@@ -983,6 +983,43 @@ def check_output_comparisons():
     print(f"Output comparison checks passed for {words} AND words and {comparisons} residue cases")
 
 
+def check_addresses():
+    # Four x bits, two address blocks of length two, four data bits.
+    # Shared bottom gates compute two pair ANDs and two parities. Each
+    # address uses a zero test on five mismatch bits, hence MOD-6 suffices.
+    strings = list(product(range(2), repeat=4))
+    indices = list(product(range(2), repeat=2))
+    tables = {}
+    for y in strings:
+        output = {}
+        # The partial sums on gates outside X and S count data mismatches.
+        observations = tuple((1-bit) % 6 for bit in y)
+        for x, address_bits in product(strings, repeat=2):
+            left = [int((x[i]+x[i+1]) % 6 == 2) for i in (0, 2)]
+            address = [(address_bits[i]+address_bits[i+1]) % 2 for i in (0, 2)]
+            scores = [2-sum(left)+sum(a != b for a, b in zip(address, index))+mismatch
+                      for index, mismatch in zip(indices, observations)]
+            total = sum(v % 6 == 0 for v in scores)
+            actual = all(x) and y[indices.index(tuple(address))]
+            assert (total % 6 != 0) == actual
+            assert (total % 6 == 0) == (1-actual)
+            output[x, address_bits] = total
+        tables[y] = output
+
+    comparisons = 0
+    for i, j in product((0, 1), (2, 3)):
+        for y, other in combinations(strings, 2):
+            first = next(t for t in range(4) if y[t] != other[t])
+            address_bits = [0]*4
+            address_bits[i], address_bits[j] = indices[first]
+            for x in strings:
+                key = x, tuple(address_bits)
+                diff = tables[y][key]-tables[other][key]
+                assert (diff % 6 != 0) == all(x)
+            comparisons += 1
+    print(f"Address checks passed for {len(strings)**3} inputs and {comparisons} comparisons")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1007,3 +1044,4 @@ if __name__ == "__main__":
     check_order_changes()
     check_translates()
     check_output_comparisons()
+    check_addresses()

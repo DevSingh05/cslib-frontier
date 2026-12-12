@@ -51,6 +51,8 @@ Theorems~\ref{manydense}--\ref{binarymixed} treat local bottom gates
 and include a version with arbitrary fixed mixed middle moduli.
 Theorem~\ref{commtop} allows a zero or nonzero test at the output
 for the word problem, in particular a MOD-6 output above MOD-6 gates.
+Theorem~\ref{addressbound} gives a wire lower bound with arbitrary
+fixed modular gates in all three layers on a different explicit target.
 We make no claim of priority.
 
 \section{Model and statements}
@@ -2497,6 +2499,120 @@ into the bias. Either $s\le n^3$ and the proofs
 apply with a fixed size exponent, or $J\ge s>n^3$ suffices. The assertions
 about many dense rows retain the polynomial size hypothesis.
 
+\subsection*{Arbitrary fixed moduli in all three layers on an address function}
+
+For a different target we can force the same observations to reveal
+an entire data string. This avoids any restriction on the prime
+factors of the two lower layers, even at unbounded fan-in.
+
+Let $n=2^r$ with $r\ge 1$. Use $n$ bits $x$, a table of $n$ bits
+$y=(y_v)_{v\in\{0,1\}^r}$, and $n$ address bits partitioned into $r$
+consecutive blocks of sizes differing by at most one. Let $a$ be the
+$r$-bit address obtained by taking the parity of each block.
+With a polarity bit $b$ the target on $3n+1$ bits is
+\[
+                  b\ \xor\ \big((\textstyle\bigwedge_i x_i)
+                                        \land y_a\big).
+\]
+This explicit family belongs to $\mathrm{ACC}^0$. Compute the parities,
+then use one conjunction per address and take their disjunction,
+followed by the polarity adjustment. Padding by ignored bits until just before
+the next length gives the same order of bounds at all lengths.
+
+\begin{thm}\label{addressbound}
+For exact computation of this family by the layered model of
+Section~\ref{joint}, allow arbitrary fixed $M,P,H\ge2$.
+The bottom and middle tests may use arbitrary accepting sets and
+moduli dividing $M$ and $P$ respectively. The output may test zero
+or nonzero modulo $H$. Even with unrestricted sharing and fan-in,
+\[
+                            I+J=\Omega(n^{3/2}).                 \tag{26}
+\]
+If instead the bottom gates are arbitrary Boolean functions of at
+most $D\ge2$ input bits, then
+\[
+                       J=\Omega\left(\frac{n^3}
+                                    {D^3(\log_2 n)^2}\right).    \tag{27}
+\]
+For $D=2$ and polynomially many middle gates there are
+$\Omega(n/\log_2 n)$ middle gates, each using $\Omega(n^2/\log_2 n)$
+distinct pairs of $x$ bits. None of their weight rows lies in the span
+of the other selected rows modulo $P$.
+\end{thm}
+\begin{proof}
+Pin $b=0$ for a nonzero output test and $b=1$ for a zero output test.
+In either case the pre-test sum must be nonzero modulo $H$ exactly
+when all $x$ bits are one and $y_a=1$. Keep a set $X$ of $k$ free
+$x$ bits and pin the others to one. Keep one free bit per address
+block, the set $S$, and pin the remaining address bits to zero.
+Every address is still available.
+
+In both arguments below a list of observations on $y$ determines
+every heavy gate's full table on $X\cup S$. The list must distinguish
+all $2^n$ data strings. Indeed, given a collision $y\ne y'$, fix
+$S$ to an address where the two strings differ. The heavy terms
+cancel in the difference of the pre-test sums. The difference
+vanishes modulo $H$ except at the all-ones input on $X$, where it is
+nonzero. The complex contraction for AND from Section~\ref{joint}
+rules this out with the respective light-gate bounds, for
+$k\ge A\log_2(s+2)$ and sufficiently small $\eta>0$. Only the two
+tables at this single address have to be killed. The observations,
+in contrast, are taken once for all addresses.
+
+\textbf{Unrestricted fan-in.}
+It suffices to treat $I+J\le n^2$, hence $s\le n^2$ after absorbing
+constant gates. Call a middle gate heavy when at least $\eta k$ of
+its inputs meet $X$, and let $h$ count these gates. After fixing $S$,
+each light gate is a function of fewer than $\eta k$ residues modulo
+$M$ on $X$, just as in the proof of (17). Observe the partial residue
+on $y$ at each of the $u$ bottom gates meeting $X\cup S$.
+For each heavy gate observe its sum modulo $P$ on the other bottom
+gates. These observations determine the required tables, so
+\[
+                           n\le u\log_2 M+h\log_2 P .
+\]
+Take the $k$ cheapest $x$ bits and the cheapest bit in each address
+block by input wire count. Then $u\le (k+2r)I/n$, since every block
+has size at least $n/(2r)$. Set $k=\lfloor c n^2/I\rfloor$ with
+$c>0$ small, using $I\ge n$. If $k$ is below $r$ or the contraction
+cutoff, then $I=\Omega(n^2/\log_2 n)$ already. Otherwise
+$u\log_2 M\le n/2$, so $h=\Omega(n)$ and $J\ge \eta kh$.
+This gives $IJ=\Omega(n^3)$ in this case, proving (26).
+
+\textbf{Local bottom gates.}
+For (27) we can suppose $s\le n^3$ as before. Take
+$k=\lceil A\log_2(n+s+2)\rceil\ge r$. Use the matching threshold
+$\lceil\eta k\rceil$ on $X$ alone, in the graph on the $n$ bits $x$.
+After the address is fixed, the vertex cover argument for (20)
+applies to the light gates. Choose $h$ heavy rows minimally generating
+all heavy rows over $\mathbb Z/P$. Let $u_2$ count bottom gates
+meeting $X\cup S$ at least twice and the data bits at least once.
+Observe up to $D u_2$ raw data bits from these gates. For each chosen
+row observe its sum on gates missing $X\cup S$, and its two sums
+per bit on gates meeting $X\cup S$ in just that bit, as in (22).
+The required tables are determined. Counting observation tuples gives
+\[
+                  n\le D u_2+(1+2(k+r))h\log_2 P .
+\]
+
+Select $X$ uniformly and one bit independently and uniformly per
+address block. Any two distinct positions are both selected with
+probability at most $4k^2/n^2$, including pairs in the same address
+block, whose probability is zero. Hence
+$\mathbb E u_2\le 4BD^2 k^2/n^2$. If $J$ is below a small constant
+times $n^3/(D^3 k^2)$, then $B\le J$ gives $Du_2\le n/2$ with
+probability at least $3/4$. For $D=2$ this holds unconditionally.
+As in (20), simultaneously every heavy gate can be required to use
+$\Omega(n^2/k)$ distinct pairs of $x$ bits. Thus $h=\Omega(n/k)$
+and each chosen row costs $\Omega(n^2/(D^2k))$ wires. This proves
+(27) and the additional assertion for pairs.
+\end{proof}
+
+The address comparison recovers $n$ independent bits. In the word
+comparison of Theorem~\ref{commtop} the entire right product has only
+60 possibilities. Counting those values alone cannot replace the
+right-side arguments there.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -2599,12 +2715,13 @@ the arithmetic copying step, graph potentials, sampling probabilities,
 the word maps, comparison cuts, the single-gate rank formula, joint
 contractions, reconstruction from shared observations and changes of
 element order in $A_5$, as well as Fourier support on translated
-subspaces and the two output comparisons. These tests are separate
-from the general proofs. Parts of the draft received independent AI checks.
+subspaces, the two output comparisons and shared address observations.
+These tests are separate from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight
-predicate and the coprime versions of Theorem~\ref{commtop}. Section~\ref{geometry} uses the Euclidean price
+predicate and the coprime versions of Theorem~\ref{commtop}.
+Section~\ref{geometry} uses the Euclidean price
 theorem as stated and Corollary~\ref{expander} uses the Gabber--Galil
 eigenvalue bound. Section~\ref{supporttop} also relies on the copying
 proposition and, for repeated factors of two, arithmetic tensor geometry.

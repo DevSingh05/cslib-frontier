@@ -4,6 +4,28 @@ This research branch studies the size of circuits for testing whether an ordered
 product of permutations in the alternating group on five letters is the identity.
 The [draft](bounds.tex) gives partial wire bounds and size bounds under structural
 hypotheses. The unrestricted superpolynomial gate lower bound is open here.
+Theorems 20–25 concern the word problem and related targets. Theorem 26
+allows unrestricted modular fan-in on a separate problem.
+
+## Unbounded fan-in with arbitrary fixed moduli at depth three
+
+Theorem 26 changes the target to an address function. Use `n = 2^r` data
+bits, `n` address bits split into `r` nearly equal blocks, `n` control bits
+and one polarity bit. Take the parity of each block to form the address.
+Return the selected data bit if every control bit is one, and zero otherwise.
+Finally XOR the result with the polarity bit.
+
+Any exact three-layer modular circuit for this function needs **Ω(n^(3/2)) wires**
+in the first two layers combined. Both lower layers may mix arbitrary
+fixed moduli, share gates and use unrestricted fan-in. The output may test
+zero or nonzero modulo any fixed integer. This includes MOD-6 throughout.
+For arbitrary two-bit bottom gates, the lower bound rises to Ω(n³ / log² n)
+wires between the bottom and middle layers.
+
+One cheap bit in each address block keeps every data position selectable.
+The same partial sums must distinguish all data strings, so counting their
+possible values suffices. The address function is itself in ACC⁰. This
+argument bounds the cost of a three-layer modular circuit for it.
 
 ## Joint cancellation at depth three
 
