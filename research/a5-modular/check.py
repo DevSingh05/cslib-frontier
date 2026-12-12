@@ -387,6 +387,146 @@ def check_freezing():
     print(f"Shared polynomial checks passed for {cases} two-stage restrictions")
 
 
+def field_rank(rows):
+    """Eliminate over the same F16 as the modular contractions."""
+    pivots = {}
+    for row in rows:
+        for i in range(len(row)):
+            if not row[i]:
+                continue
+            if i not in pivots:
+                inv = power(row[i], 14)
+                pivots[i] = [mul(x, inv) for x in row]
+                break
+            row = [x ^ mul(row[i], y) for x, y in zip(row, pivots[i])]
+    return len(pivots)
+
+
+def check_cuts():
+    from math import sqrt
+    from random import Random
+    rng = Random(2317)
+    m = 4
+    cuts = list(product((0, 1), repeat=2*m))
+    # A matrix for one split pair has rank two and an unsplit pair
+    # contributes merely a row or column factor. Check all bipartitions.
+    for cut in cuts:
+        left = [i for i, side in enumerate(cut) if side]
+        right = [i for i, side in enumerate(cut) if not side]
+        rows = []
+        for a in product((0, 1), repeat=len(left)):
+            row = []
+            for b in product((0, 1), repeat=len(right)):
+                bits = [x for _, x in sorted(zip(left+right, a+b))]
+                score = sum(x*y for x, y in zip(bits[::2], bits[1::2]))
+                row.append(power(2, 3*(score % 5)))
+            rows.append(row)
+        splits = sum(x != y for x, y in zip(cut[::2], cut[1::2]))
+        assert field_rank(rows) == 1 << splits
+
+    # Check the distance estimate itself, including unsplit pairs and
+    # duplicate sites. This does not construct a spectral point.
+    for t in (1, 2, 5, 12):
+        for _ in range(50):
+            family = rng.choices(cuts, k=t)
+            points = []
+            for i in range(0, 2*m, 2):
+                vec = [c[i]-c[i+1] for c in family]
+                if not any(vec):
+                    vec[0] = 1
+                length = sqrt(sum(x*x for x in vec))
+                points.extend([[sign*x/length for x in vec] for sign in (1, -1)])
+            for j, c in enumerate(family):
+                splits = sum(x != y for x, y in zip(c[::2], c[1::2]))
+                for radius in (0.01, 0.5, 1.5):
+                    cost = sum(sqrt(sum((x-(2*s-1)*radius*(i == j))**2
+                                        for i, x in enumerate(v)))
+                               for s, v in zip(c, points))
+                    assert cost <= 2*m+m*radius**2-2*radius*splits/sqrt(t)+1e-10
+    print(f"Geometric checks passed for {len(cuts)} cut ranks and 200 placements")
+
+
+def cube_edges(d):
+    return [(v, v ^ (1 << i)) for v in range(1 << d) for i in range(d) if not v >> i & 1]
+
+
+def margulis_edges(l):
+    # Taking undirected edges includes the inverses of all four maps.
+    edges = set()
+    for x, y in product(range(l), repeat=2):
+        v = x*l+y
+        for a in range(2):
+            for w in (((x+2*y+a) % l)*l+y, x*l+(y+2*x+a) % l):
+                if v != w:
+                    edges.add((min(v, w), max(v, w)))
+    return sorted(edges)
+
+
+def check_matching():
+    from random import Random
+    rng = Random(301)
+    balanced = 0
+    for n, edges, ratio in [(8, cube_edges(3), Fraction(3, 16)),
+                             (9, margulis_edges(3), Fraction(1, 250))]:
+        for cut in product((0, 1), repeat=n):
+            if n <= 4*sum(cut) <= 3*n:
+                assert sum(cut[i] != cut[j] for i, j in edges) >= n*ratio
+                balanced += 1
+
+    # All local linear terms, all sums of four resulting residue sets.
+    ranges = set()
+    for a, b in product(range(5), repeat=2):
+        score = [[(x*y+a*x+b*y) % 5 for y in range(2)] for x in range(2)]
+        ranges.add(frozenset(v for row in score for v in row))
+        assert field_rank([[power(2, 3*v) for v in row] for row in score]) == 2
+    sums = {frozenset({0})}
+    for _ in range(4):
+        sums = {frozenset((x+y) % 5 for x in old for y in new)
+                for old in sums for new in ranges}
+    assert sums == {frozenset(range(5))}
+
+    # Take more steps than required by the asymptotic proof on small graphs.
+    for n, edges in [(256, cube_edges(8)), (256, margulis_edges(16))]:
+        neighbors = [set() for _ in range(n)]
+        for u, v in edges:
+            neighbors[u].add(v)
+            neighbors[v].add(u)
+        assert all(len(group) <= 8 for group in neighbors)
+        for _ in range(5):
+            pool = edges
+            chosen = []
+            for _ in range(8):
+                u, v = rng.choice(pool)
+                chosen.append((u, v))
+                blocked = {u, v} | neighbors[u] | neighbors[v]
+                old = len(pool)
+                pool = [(a, b) for a, b in pool if a not in blocked and b not in blocked]
+                assert old-len(pool) <= 2*8*9
+            vertices = {v for pair in chosen for v in pair}
+            assert len(vertices) == 16
+            assert {(u, v) for u, v in edges if u in vertices and v in vertices} == set(chosen)
+            pinned = {v for v in range(n) if v not in vertices and rng.randrange(2)}
+
+            def score(active):
+                return sum(u in active and v in active for u, v in edges) % 5
+
+            reserve = [v for pair in chosen[:4] for v in pair]
+            data = [v for pair in chosen[4:] for v in pair]
+            shifts = {}
+            bias = score(pinned)
+            for bits in product((0, 1), repeat=8):
+                active = {v for v, bit in zip(reserve, bits) if bit}
+                shifts[(bias-score(pinned | active)) % 5] = active
+            assert len(shifts) == 5
+            for bits in product((0, 1), repeat=8):
+                active = {v for v, bit in zip(data, bits) if bit}
+                value = (bias + sum(x*y for x, y in zip(bits[::2], bits[1::2]))
+                         + sum(len(neighbors[v] & pinned) for v in active)) % 5
+                for a, shift in shifts.items():
+                    assert (score(pinned | active | shift) == 0) == (value == a)
+    print(f"Graph checks passed for {balanced} balanced cuts, all affine shifts and 10 matchings")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -397,3 +537,5 @@ if __name__ == "__main__":
     check_dense()
     check_support()
     check_freezing()
+    check_cuts()
+    check_matching()

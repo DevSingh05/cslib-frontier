@@ -5,6 +5,32 @@ product of permutations in the alternating group on five letters is the identity
 The [draft](bounds.tex) gives partial wire bounds and size bounds under structural
 hypotheses. The unrestricted superpolynomial gate lower bound is open here.
 
+## Euclidean geometry and mixed moduli
+
+Section 11 uses the [Euclidean price theorem](https://github.com/openai/math/blob/2c4c41bc28c6b9ea621a8ca587988cfff55c269c/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf)
+and adapts [Sra's argument with two auxiliary sites](https://hexagonmath.org/pdf/2611.01066v1#page=5).
+It allows different gates to use different partitions of the input bits.
+
+Corollary 15 considers a graph with one input bit per vertex. The output tests
+whether the number of edges joining two selected vertices is divisible by five.
+For an explicit constant-degree expander this gives a language in P. Suppose the
+circuit outputs the XOR of `s` functions. Each has binary matrix rank at most
+`2^r` across one of `t` partitions chosen by the circuit. Each side must have at
+least a quarter of the `N` inputs. Then
+
+```text
+r + log₂(5(s + 1)) = Ω(N / √t)    for t ≤ c N / (log₂ N)^(3/2).
+```
+
+For example, each function can be a modular gate on arbitrarily complicated
+inputs that are each computed on one side of its partition. In that case the
+rank is at most the modulus. The draft also allows limited communication
+between sides and proves a small-error variant. The cut restriction is
+essential. With unrestricted wiring, a single MOD-5 gate fed by literals
+and two-bit parities already computes this graph predicate.
+
+## Other bounds
+
 For dense quadratic scores, Section 8 gives an exponential lower bound when the
 quadratic parts lie near a common low-dimensional space. It also shows how to
 extract a space of matrices with large minimum rank from any polynomial-size

@@ -21,7 +21,7 @@
 \begin{document}
 \begin{center}
 {\Large\bfseries Mixed modular circuits for the $A_5$ word problem}\\[4pt]
-{\large Input wires, dense scores and adaptive polynomial queries}\\[6pt]
+{\large Input wires, shared polynomials and Euclidean tensor geometry}\\[6pt]
 Research draft $\cdot$ 12 December 2026 $\cdot$ AI-assisted
 \end{center}
 
@@ -36,8 +36,9 @@ Corollary~\ref{local} allows different separators at different gates.
 Theorem~\ref{densebound} treats dense quadratic scores with shared forms.
 Theorems~\ref{freeze} and~\ref{tree} handle shared bounded-degree
 polynomials and adaptive queries over several fields.
-The arguments are proposed here with no claim of priority. They use elementary finite
-field contractions and do not assume any tensor geometry conjecture or preprint.
+Section~\ref{geometry} uses Euclidean tensor geometry to handle different
+input cuts at different gates. Only that section depends on the Euclidean
+price theorem. We make no claim of priority.
 
 \section{Model and statements}
 Let $W_n(g)=[g_1\cdots g_n=1]$ for $n$ elements of $A_5$.
@@ -845,6 +846,232 @@ Unrestricted modular circuits can use polynomially many independent
 queries before the final two layers. The polylogarithmic path bound
 does not follow from the probabilistic simulation below.
 
+\section{Euclidean tensor geometry for different input cuts}\label{geometry}
+
+Here the geometry enters directly. A cut is a bipartition of the input
+bits. A function's matrix across a cut has one row for each assignment
+on the first side and one column for each assignment on the other.
+Different gates may have low rank across different cuts. The result below
+uses the Euclidean price theorem over a finite field \cite[Theorem 1.1]{euclid}.
+It adapts the two auxiliary sites in Sra's proof
+\cite[Theorem 3.2]{sra}. In that result the allowed cuts separate every
+pair of indices in an identity tensor. Here a cut may leave most pairs
+on the same side, and the placement depends on the list of cuts.
+
+\begin{lem}\label{cuts}
+Consider the tensor
+\[
+       T(x,y)=\prod_{i=1}^m A_i(x_i,y_i)
+\]
+of $m$ invertible two-by-two matrices over a field, $m\ge1$. Suppose
+$T=\sum_{j=1}^t T_j$, where $T_j$ has matrix rank at most $R$ across
+cut $j$. If each cut splits at least $b$ of the pairs $(x_i,y_i)$, then
+\[
+ \log_2 R\ \ge\ \frac{b}{\sqrt t}
+        -\sqrt{m W_0\log_2 t},\qquad W_0=2\sqrt{\pi\ln(2m)} .   \tag{6}
+\]
+\end{lem}
+\begin{proof}
+Let $\sigma_j(v)\in\{1,-1\}$ denote the side of bit $v$ in cut $j$.
+For each pair let $u_i$ be the normalization to unit length of
+$(\sigma_j(x_i)-\sigma_j(y_i))_{j=1}^t$. If this is the zero vector,
+choose any unit vector. Place $x_i$ at $z_{x_i}=u_i$ and $y_i$ at
+$z_{y_i}=-u_i$. For the $j$th standard unit vector $e_j$ we have
+\[
+       \sum_v \sigma_j(v)\langle z_v,e_j\rangle
+                 \ \ge\ 2b/\sqrt t .
+\]
+An unsplit pair contributes zero. A split pair contributes $2/\sqrt{t_i}$,
+where $t_i\le t$ is the number of cuts splitting that pair.
+
+Use the compatible prices $H$ of \cite[Theorem 1.1 and Section 1.1]{euclid}.
+Each $A_i$ is equivalent by invertible local maps to a binary wire.
+Its endpoints are distance two apart. Thus $H(T)=2m$, also when multiple
+bits occupy the same site. On the set $S$ of these sites, the normalized
+mean width is $W(S)=\sqrt{2\pi}\,\mathbb E\max_{z\in S}\langle g,z\rangle$
+for a standard Gaussian $g$. For $a>0$ the expected maximum is at most
+$\ln(2m)/a+a/2$ by Jensen's inequality and the Gaussian exponential
+moment. Minimizing gives $W(S)\le W_0$.
+
+For $T_j$ use two auxiliary sites at $\pm\rho e_j$, $\rho>0$. A rank
+factorization across cut $j$ gives a network. Connect each bit to the
+site $\sigma_j(v)\rho e_j$ by a binary wire, and connect the auxiliary
+sites by a wire of dimension $R$. At the two sites apply the two factor
+tables, summing over the shared rank index. This is a local linear
+restriction of the product of those wires. Thus
+\begin{align*}
+ H(T_j)&\le 2\rho\log_2 R
+       +\sum_v\sqrt{1+\rho^2-2\rho\sigma_j(v)\langle z_v,e_j\rangle}\\
+ &\le 2\rho\log_2 R+2m+m\rho^2-2\rho b/\sqrt t ,
+\end{align*}
+using $\sqrt{1+u}\le1+u/2$. Compatibility allows deletion of the
+auxiliary sites after contraction. On $S$ the function $2^{H/W(S)}$
+is additive on direct sums and monotone under restriction. An ordinary
+sum is a restriction of a direct sum, hence
+$2m\le\max_j H(T_j)+W_0\log_2 t$. Divide the resulting inequality by
+$2\rho$ and choose $\rho=\sqrt{W_0\log_2(t)/m}$ for $t>1$.
+For $t=1$ let $\rho$ tend to zero.
+\end{proof}
+
+\textbf{Application to the word problem.}
+Use $4m+1$ letters, with the $i$th block
+$a^{x_i},c^{2y_i},a^{-x_i},c^{-2y_i}$ as in Section 4, and the suffix
+$c^{-u}$. Take an XOR of $s$ arbitrary Boolean functions and an optional
+constant. Suppose that on each of the five restrictions, each function
+has rank at most $2^r$ over $\F_2$ across one of the same $t$ cuts on
+the $2m$ bits, each splitting at least $b$ pairs. If the XOR computes
+$W_{4m+1}$ exactly, then
+\[
+   \log_2(5(s+1))+r\ \ge\ b/\sqrt t-\sqrt{m W_0\log_2 t}.       \tag{7}
+\]
+Indeed the weighted sum of the five tables is
+$\lambda^{\sum_i x_i y_i}$, whose factors
+$\left(\begin{smallmatrix}1&1\\1&\lambda\end{smallmatrix}\right)$
+are invertible over $\F_{16}$. Group all terms by their chosen cut.
+Their ranks after grouping are at most $5(s+1)2^r$ by subadditivity
+and field extension. Apply Lemma~\ref{cuts}. The same proof works with
+masks if $300\,2^{2m}\eps<1$ and the rank hypothesis holds after masking.
+
+For example, split the pairs into two equal sets. One cut separates all
+$x$ from all $y$. Another swaps the roles of $x$ and $y$ on the second
+set. The leading term in (7) is $m/\sqrt2$. A function of rank one
+across one cut can have rank $2^m$ across the other, by testing equality
+between the two halves of $x$ and independently between the halves of $y$
+in the coordinates of the first cut. This explains the need to control
+the sum across different cuts.
+
+\textbf{Balanced cuts chosen by the circuit.}
+For a simple graph $G$ on $N$ vertices define
+\[
+  F_G(x)=\left[\sum_{\{u,v\}\in E(G)} x_u x_v \equiv 0\bmod 5\right].
+\]
+Let the approximation be an XOR of $s$ Boolean functions and an optional
+constant. Each function has matrix rank at most $2^r$ over $\F_2$ across
+one of $t$ cuts. The list can depend on the circuit. Call a cut balanced
+if each side contains at least $N/4$ vertices.
+
+\begin{thm}\label{match}
+Suppose $G$ has maximum degree at most $D$, every listed cut crosses
+at least $\gamma N$ edges for $\gamma>0$, and the XOR has error $\eps$
+on uniform independent bits. For any integer $k\ge5$ satisfying
+\[
+       k\le \frac{\gamma N}{8D^2},\qquad
+       t(2/e)^{\gamma k/(2D)}<1,\qquad 2^{2k}\eps<1 ,
+\]
+inequality (7) holds with $m=k-4$ and $b=\gamma k/(2D)-4$.
+\end{thm}
+\begin{proof}
+Choose $k$ edges sequentially, uniformly from the edges still available.
+After a choice delete all edges incident to either endpoint or to any
+neighbor of either endpoint. At most $2D(D+1)\le4D^2$ edges disappear
+per step, so at most $\gamma N/2$ in total. The chosen edges form an
+induced matching. At each step and for every fixed listed cut, the
+conditional probability of crossing is at least
+$(\gamma N/2)/(ND/2)=\gamma/D$. For the final number $X$ of crossings
+of this cut, conditioning one step at a time gives
+\[
+ \pr[X<\gamma k/(2D)]\le 2^{\gamma k/(2D)}\mathbb E[2^{-X}]
+ \le 2^{\gamma k/(2D)}(1-\gamma/(2D))^k
+ \le (2/e)^{\gamma k/(2D)} .
+\]
+A union bound gives a matching with all crossing counts at least
+$\gamma k/(2D)$.
+
+The expected number of errors on the cube of the $2k$ matched bits
+over a uniform setting of all other bits is $2^{2k}\eps$. Fix a setting
+giving no errors. Since the matching is induced, the score becomes a
+constant plus a sum of terms $xy+\alpha x+\beta y$, one per matched
+edge. Each such term attains at least two residues, since its mixed
+difference is one. Reserve four edges. Their sum attains all five
+residues. Indeed, adding a set containing two distinct residues to a
+nonempty proper subset of $\mathbb Z/5$ increases its size by at least
+one, since that subset cannot be invariant under a nonzero translation.
+
+Use the reserved edges to shift the residue to all five values.
+Each cut still splits at least $b$ pairs. Pinning bits only takes
+submatrices of the original gate matrices. The argument for (7) applies,
+since the two-by-two factor for each pair differs from the original one
+only by invertible row and column scalings from the two linear terms.
+\end{proof}
+
+\begin{cor}\label{expander}
+There is a language in $\mathrm P$ such that at every large length $N$
+an exact representation as above with balanced cuts satisfies
+\[
+    r+\log_2(5(s+1))=\Omega(N/\sqrt t)
+      \qquad\text{for } 1\le t\le c N/(\log_2 N)^{3/2}
+\]
+for a sufficiently small absolute $c>0$. For fixed $B\ge0$, with
+$t,r\le(\log_2 N)^B$, even uniform error at most $2^{-(\log_2 N)^{2B+3}}$
+requires $s=2^{\Omega((\log_2 N)^2)}$.
+\end{cor}
+\begin{proof}
+Put $l=\lfloor\sqrt N\rfloor$ and use the Margulis graph on
+$\mathbb Z_l^2$, padding with isolated vertices to length $N$.
+As in \cite[Construction 8.1]{hlw}, join $(x,y)$ to
+$(x+2y+a,y)$ and $(x,y+2x+a)$ for $a=0,1$, taking the transformations
+and their inverses. For $F_G$ remove loops and merge parallel edges.
+This graph is computable in polynomial time and has degree at most eight.
+
+Each balanced cut induces sides $U,V$ of size at least $N/5$ on the
+$l^2$ original vertices for large $N$. The original eight-regular
+multigraph has second eigenvalue at most $5\sqrt2$ by
+\cite[Theorem 8.2]{hlw}. Applying the graph Laplacian to the indicator
+of $U$ minus its mean gives at least $(8-5\sqrt2)|U||V|/l^2$ crossing
+edges with multiplicity. There are at most eight copies per pair, so
+$\gamma=(8-5\sqrt2)/200$ works for the simple graph.
+
+Take $k=\lfloor\gamma N/(8D^2)\rfloor$ with $D=8$. In (7) the leading
+term is $\Omega(N/\sqrt t)$ and the loss is
+$O(\sqrt N(\log_2 N)^{3/4})$, at most half the leading term for small
+enough $c$. For the error claim instead take
+$k=\lfloor(\log_2 N)^{2B+3}/3\rfloor$. The three hypotheses of
+Theorem~\ref{match} hold for large $N$. The leading term is
+$\Omega(k/\sqrt t)$ and the loss is
+$O(\sqrt k(\log_2\log_2 N)^{3/4})$. Both the loss and $r$ are
+$o(k/\sqrt t)$, and $k/\sqrt t=\Omega((\log_2 N)^{3B/2+3})$.
+This also rules out distributions of such circuits of the same size
+with the stated worst-input error, by fixing the coins.
+\end{proof}
+
+\textbf{A version without the expander theorem.}
+Take $N=2^d$ and $G$ the $d$-dimensional Boolean cube. Every balanced
+cut with sides $U,V$ crosses at least $|U||V|/N\ge3N/16$ edges. Indeed
+route every pair from $U$ to $V$ by flipping differing coordinates in
+order. Any undirected edge in direction $i$ is used by at most
+$2\cdot 2^{i-1}2^{d-i}=N$ ordered pairs, since the starting suffix and
+ending prefix are fixed for each orientation. Apply Theorem~\ref{match}
+with $D=d$, $\gamma=3/16$ and $k=\lfloor\gamma N/(8d^2)\rfloor$.
+For fixed $0<\delta\le1$ and $1\le t\le N^{1-\delta}$ this gives
+$r+\log_2(5(s+1))=\Omega(N/(d^3\sqrt t))$ in the exact case,
+since the subtracted term is only $O(\sqrt{N}d^{-1/4})$.
+
+\textbf{What the rank hypothesis means for mixed modular circuits.}
+A deterministic two-party protocol exchanging at most $r$ bits gives
+rank at most $2^r$ over $\F_2$, since accepting transcripts partition
+the ones into rectangles. In particular a penultimate weighted modular
+test of modulus $M$ whose inputs are computed separately on the two
+sides has rank at most $M$. One side need only send its partial residue.
+This permits arbitrary circuits within each side, including arbitrary
+mixes of moduli and unbounded fan-in. Each penultimate gate chooses its
+own cut from the list. Sharing intermediate computations is allowed.
+
+For $\xor\circ\md_3\circ\xor$, even the bottom parities may cross.
+For a given middle gate, assign each input parity to either side to
+evaluate. Let $r_A$ be the binary rank of the parts on side $A$ of the
+parities assigned to $B$, and define $r_B$ symmetrically. Exchange the
+values of bases, then send one partial residue. The gate has rank at
+most $3\cdot 2^{r_A+r_B}$, by counting transcripts. Thus
+Corollary~\ref{expander} applies with $r=\max_j(r_{A,j}+r_{B,j})+\log_2 3$,
+even if many individual parities cross their assigned cut.
+
+The balance and rank hypotheses matter. For example, the score defining
+$F_G$ itself is an affine combination of literals and pair parities
+modulo five, by the identity for $2x_u x_v$ below. A single unrestricted
+$\md_5$ gate on those signals computes $F_N$. This is a lower bound for
+a restricted architecture even when the allowed moduli include five.
+It does not exclude unrestricted polynomial-size circuits.
+
 \section{What transfers and what remains open}
 
 \textbf{Why the first rank restriction stalls.}
@@ -897,12 +1124,14 @@ unrestricted higher alternating layers remain open here.
 The companion script \texttt{check.py} checks finite examples of the group
 blocks, contractions, change of coordinates, signed directions, simultaneous
 quadratic restrictions, the support lemma, two-stage block substitutions,
-the separator criterion, prime-power interpolation and Chinese remainder
-recombination. These tests are separate
+the separator criterion, prime-power interpolation, Chinese remainder
+recombination, cut ranks, placements and induced matchings. These tests are separate
 from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem, and the composite-output result uses
-Tomar's preprint as stated.
+Tomar's preprint as stated. Section~\ref{geometry} uses the Euclidean price
+theorem as stated and Corollary~\ref{expander} uses the Gabber--Galil
+eigenvalue bound.
 
 \begin{thebibliography}{9}
 \bibitem{cgpt} A. Chattopadhyay, N. Goyal, P. Pudl\'ak and D. Th\'erien,
@@ -921,5 +1150,14 @@ Theorem 3.40 (depth two), December 2026.
 \bibitem{fu} B. Fu and Y. Fu,
 \href{https://arxiv.org/abs/2611.02385v1}{Exponential lower bounds for products of
 cubic polynomials over prime fields}, Section 16 (bounded bottom fan-in), November 2026.
+\bibitem{euclid} OpenAI,
+\href{https://github.com/openai/math/blob/2c4c41bc28c6b9ea621a8ca587988cfff55c269c/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf}{Euclidean geometry in the asymptotic spectrum of tensors},
+Theorem 1.1 and Section 1.1, November 24, 2026.
+\bibitem{sra} S. Sra,
+\href{https://hexagonmath.org/pdf/2611.01066v1#page=5}{Euclidean tensor prices and sharp multiquadratic composition bounds},
+Theorem 3.2 and proof, version 1.
+\bibitem{hlw} S. Hoory, N. Linial and A. Wigderson,
+\href{https://webusers.imj-prg.fr/~julien.marche/Ref_GL_GT/LinialHooryWigderson_expander_survey.pdf#page=65}{Expander graphs and their applications},
+Construction 8.1 and Theorem 8.2, Bull. Amer. Math. Soc. 43 (2006), p.~503.
 \end{thebibliography}
 \end{document}
