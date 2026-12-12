@@ -793,6 +793,137 @@ def check_joint():
     print(f"Joint contraction checks passed for 15 row orbits, {checked} deficient maps and 3 radices")
 
 
+def check_sections():
+    from random import Random
+    rng = Random(1228)
+    # Three left bits, four right bits. Gates include constants, gates on
+    # either side, gates meeting X once, and a gate meeting X twice and Y once.
+    left = list(product(range(2), repeat=3))
+    right = list(product(range(2), repeat=4))
+    cases = 0
+    collisions = 0
+    for p, modulus in ((2, 4), (3, 3), (3, 9), (2, 6), (3, 6)):
+        for width in (2, 3):
+            sets = [(), (2,), (0, 1), (0, 3), (2, 4), (3, 5), (0, 5), (1, 2), (3,)]
+            if width == 3:
+                sets += [(0, 1, 5), (0, 3, 5), (1, 4, 5)]
+            observed = sorted({i for a in sets if sum(j < 3 for j in a) >= 2 for i in a if i >= 3})
+            assert observed == ([] if width == 2 else [5])
+            for _ in range(8):
+                table = [{w: rng.randrange(2) for w in product(range(2), repeat=len(a))}
+                         for a in sets]
+                generators = [[rng.randrange(modulus) for _ in sets] for _ in range(2)]
+                if modulus == 4:
+                    generators[0] = [2*v % modulus for v in generators[0]]
+                known = {}
+                for y in right:
+                    def evaluate(i, x):
+                        return table[i][tuple((x+y)[v] for v in sets[i])]
+
+                    sections = []
+                    transcript = [y[i-3] for i in observed]
+                    for row in generators:
+                        base = sum(row[i]*evaluate(i, left[0]) for i, a in enumerate(sets)
+                                   if all(j >= 3 for j in a)) % modulus
+                        single = {(v, bit): sum(
+                            row[i]*evaluate(i, (bit,)*3) for i, a in enumerate(sets)
+                            if [j for j in a if j < 3] == [v]) % modulus
+                            for v in range(3) for bit in range(2)}
+                        transcript.extend([base, *single.values()])
+                        sections.append([(base + sum(single[v, x[v]] for v in range(3))
+                                          + sum(row[i]*evaluate(i, x) for i, a in enumerate(sets)
+                                                if sum(j < 3 for j in a) >= 2)) % modulus
+                                         for x in left])
+                    if tuple(transcript) in known:
+                        collisions += 1
+                        assert known[tuple(transcript)] == sections
+                    known[tuple(transcript)] = sections
+                    for a, b in ((1, 0), (0, 1), (p, -1), (-1, p)):
+                        row = [(a*v+b*w) % modulus for v, w in zip(*generators)]
+                        for index, x in enumerate(left):
+                            actual = sum(v*evaluate(i, x) for i, v in enumerate(row)) % modulus
+                            assert actual == (a*sections[0][index]+b*sections[1][index]) % modulus
+                            cases += 1
+    assert collisions > 0
+    print(f"Shared observation checks passed for {cases} row evaluations and {collisions} collisions")
+
+
+def check_order_changes():
+    identity = tuple(range(5))
+    group = [g for g in permutations(range(5))
+             if sum(a > b for a, b in combinations(g, 2)) % 2 == 0]
+    by_order = {q: {g for g in group if g != identity and group_pow(g, q) == identity}
+                for q in (2, 3)}
+    cases = 0
+    for q, other in [(2, 3), (3, 2)]:
+        factors = {compose(x, y): (x, y) for x in by_order[q] for y in by_order[q]}
+        for goal in by_order[other]:
+            for slopes in product(range(1, q), repeat=2*(q-1)):
+                for bit in (0, 1):
+                    result = identity
+                    for i, g in enumerate(factors[goal]):
+                        block = slopes[i*(q-1):(i+1)*(q-1)]
+                        use = next(w for w in product(range(2), repeat=q-1)
+                                   if sum(x*y for x, y in zip(w, block)) % q == 1)
+                        for take, slope in zip(use, block):
+                            result = compose(result, group_pow(g, take*bit*slope))
+                    assert result == (goal if bit else identity)
+                    cases += 1
+    print(f"Group order changes passed for all {cases} two-factor tests")
+
+
+def check_translates():
+    from random import Random
+    rng = Random(2471)
+    spaces = 0
+    for m, h in ((4, 1), (6, 2), (7, 1), (8, 3)):
+        for _ in range(8):
+            # Store a form by its nonzero pairs. Affine offsets are immaterial.
+            pairs = list(combinations(range(m), 2))
+            forms = [[(i, j) for i, j in pairs if rng.randrange(2)] for _ in range(h)]
+            tables = [[sum((x >> i & 1)*(x >> j & 1) for i, j in form) % 2
+                       for x in range(1 << m)] for form in forms]
+            basis = []
+            space = {0}
+            while (1+h)*len(basis) < m:
+                v = next(v for v in range(1 << m) if v not in space
+                         and all(t[u ^ v] == t[u] ^ t[v] for u in basis for t in tables))
+                basis.append(v)
+                space |= {u ^ v for u in space}
+            for t in tables:
+                for b in range(1 << m):
+                    for u in space:
+                        for v in basis:
+                            assert t[b ^ u ^ v] ^ t[b ^ u] == t[b ^ v] ^ t[b]
+            spaces += 1
+
+    # Every systematic binary embedding with two additional rows, including
+    # zero and repeated rows. Compute the Fourier sums from the truth tables.
+    # In the two cases below p has order q-1 modulo q. Thus a sum of powers
+    # of a primitive q-th root vanishes iff all q coefficients agree modulo p.
+    tests = 0
+    for p, q in ((3, 5), (5, 3)):
+        assert len({pow(p, i, q) for i in range(q-1)}) == q-1
+        for r in range(1, 5):
+            cube = range(1 << r)
+            signs = [[1-2*((v & z).bit_count() % 2) for z in cube] for v in cube]
+            for a, b in product(cube, repeat=2):
+                extra = [int(signs[a][z] < 0)+int(signs[b][z] < 0) for z in cube]
+                supports = []
+                for c in cube:
+                    weights = [((z ^ c).bit_count()+extra[z]) % q for z in cube]
+                    support = 0
+                    for row in signs:
+                        coeff = [0]*q
+                        for w, sign in zip(weights, row):
+                            coeff[w] += sign
+                        support += any((v-coeff[0]) % p for v in coeff[1:])
+                    supports.append(support)
+                assert sum(supports) >= 3**r
+                tests += 1
+    print(f"Translated restrictions passed for {spaces} spaces and {tests} Fourier tests")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -813,3 +944,6 @@ if __name__ == "__main__":
     check_cut_count()
     check_single_gate()
     check_joint()
+    check_sections()
+    check_order_changes()
+    check_translates()

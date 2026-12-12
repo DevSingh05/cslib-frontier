@@ -24,7 +24,43 @@ is `I J = Ω(n³ / (1 + log(1 + B/n)))`, where `B` counts bottom gates.
 
 The proof adapts the [idea of cancelling a collection of gates at once](https://arxiv.org/pdf/2612.00841v1#page=5)
 and gives a self-contained argument using two contractions. The bound counts
-wires. It still permits polynomially many gates.
+wires. It still permits polynomially many gates. With bottom parities, the
+same bounds allow all middle moduli dividing twice an odd prime power,
+including a mixture of MOD-2, MOD-3 and MOD-6.
+
+## Many dense gates at depth three
+
+Theorems 22–24 consider the same two exact tasks with polynomially many
+middle gates. Now each bottom gate may compute any Boolean function of at
+most two positions. A position is a letter for the word problem and a bit
+for AND. The lower bounds below count bottom-to-middle wires, including
+each use of a shared bottom gate.
+
+| Middle moduli | Bottom gates | Lower bound on `J` |
+| --- | --- | --- |
+| Divisors of one fixed prime power | Arbitrary on two positions | Ω(n³ / log² n) |
+| Divisors of 6 | Arbitrary on two positions | Ω(n^(5/2) / log² n) |
+| Divisors of 6 | Parities on at most two positions | Ω(n³ / log² n) |
+
+In the prime-power case, Ω(n / log n) middle gates must each use
+Ω(n² / log n) distinct pairs. None of their weight rows lies in the span
+of the other selected rows modulo that prime power. For MOD-3 this is
+linear independence over the field of three elements.
+
+The proof selects a small set of positions. It records enough partial
+sums to recover how the densely connected gates behave on every setting
+of these positions. If too few sums were recorded, two inputs agreeing
+on them would force the remaining gates to distinguish two different
+target values. A contraction rules that out. For arbitrary fixed middle
+moduli and fixed bottom width, Theorem 23 gives an exponent above two
+by fixing the observations one prime at a time.
+
+Theorem 24 improves the exponent from 7/3 to 5/2 for arbitrary
+two-position gates and middle moduli dividing twice an odd prime power.
+It finds a binary subspace on every translate of which all the observations
+modulo two are affine. On at least one translate the target retains
+exponentially many Fourier coefficients in odd characteristic. This forces
+Ω(√n / log n) dense middle gates, even when the bottom gates are shared.
 
 ## A necessary condition without a partition hypothesis
 
@@ -114,7 +150,8 @@ path, then choose a depth-two modular circuit on the original bits. With the
 fixed gate moduli and acceptance rules in Section 10, some leaf needs
 `2^Ω(n^(1/8))` gates. The tree itself can have any number of leaves.
 
-The composite output reductions in Sections 6, 7 and 10 use [Tomar, Theorem 3.40](https://arxiv.org/pdf/2612.00720v5#page=31).
+The composite output reductions in Sections 6, 7 and 10 and the additional
+weight predicate in Section 15 use [Tomar, Theorem 3.40](https://arxiv.org/pdf/2612.00720v5#page=31).
 
 ## Reproduce the checks
 

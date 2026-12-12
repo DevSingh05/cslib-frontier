@@ -21,7 +21,7 @@
 \begin{document}
 \begin{center}
 {\Large\bfseries Mixed modular circuits for the $A_5$ word problem}\\[4pt]
-{\large Input wires, shared polynomials and Euclidean tensor geometry}\\[6pt]
+{\large Wire bounds, joint cancellation and Euclidean tensor geometry}\\[6pt]
 Research draft $\cdot$ 12 December 2026 $\cdot$ AI-assisted
 \end{center}
 
@@ -46,7 +46,10 @@ a necessary property of an unrestricted signal for any output modulus
 on the independent-set target. Corollary~\ref{wordcuts} gives an analogous
 condition on the original $A_5$ letters with XOR output.
 Theorem~\ref{wirejoint} gives a stronger bound on the combined wires
-of the first two layers via joint cancellation. We make no claim of priority.
+of the first two layers via joint cancellation.
+Theorems~\ref{manydense}--\ref{binarymixed} treat local bottom gates
+and include a version with arbitrary fixed mixed middle moduli.
+We make no claim of priority.
 
 \section{Model and statements}
 Let $W_n(g)=[g_1\cdots g_n=1]$ for $n$ elements of $A_5$.
@@ -1710,7 +1713,8 @@ $P=p^a$. Both layers allow arbitrary accepting sets and biases. The
 top gate takes a weighted sum of middle bits with a bias. Let $I$ count
 input wires and $J$ count bottom-to-middle wires. Merge repeated wires
 into weights and omit unused gates. Fan-in and sharing are unrestricted.
-All constants in this section may depend on the fixed moduli.
+Write $\ell=1+\log_2(1+B/n)$. All constants in this section may depend
+on the fixed moduli.
 
 \begin{thm}\label{wirejoint}
 For each of the following tasks,
@@ -1724,8 +1728,7 @@ For each of the following tasks,
 modulo any fixed $H\ge2$. Equivalently a zero test computes its complement.
 \end{itemize}
 If $B=O(n)$ the bound improves to $\Omega(n^{3/2})$.
-For $W_n$ with bottom parities, writing $\ell=1+\log_2(1+B/n)$, we
-also have the tradeoff
+For $W_n$ with bottom parities we also have the tradeoff
 \[
                           I J=\Omega(n^3/\ell).                 \tag{18}
 \]
@@ -1936,6 +1939,416 @@ Its full monomial has coefficient $(1+\lambda)^{n-1}\ne0$.
 Some middle gate must therefore use at least $n-1$ bottom parities.
 \end{proof}
 
+\subsection*{Many dense gates at once}\label{lots}
+
+Now allow \emph{arbitrary} Boolean bottom gates depending on at most
+$D\ge2$ positions each. In the word problem a position is one letter.
+Keep the prime-power middle modulus $P$ and the output conventions
+of Theorem~\ref{wirejoint}. Write $G_j$ for the graph on the first
+$N=\lfloor n/2\rfloor$ positions formed by placing a clique on the
+positions of each input to middle gate $j$, intersected with $[N]$.
+Here $N$ is local to this subsection. Let $W_j$ be the row of weights
+of gate $j$ on the $B$ bottom bits, padding by zeros, over $\mathbb Z/P$.
+Use any fixed lifts of the weights for gates of smaller modulus.
+
+\begin{thm}\label{manydense}
+For either exact task of Theorem~\ref{wirejoint}, if $s$ is polynomial
+in $n$, then
+\[
+                        J=\Omega\left(\frac{n^3}
+                                    {D^3(\log_2 n)^2}\right).   \tag{20}
+\]
+The bound holds with unrestricted sharing. For $D=2$, there are
+$\Omega(n/\log_2 n)$ middle gates, each with
+$\Omega(n^2/\log_2 n)$ distinct input pairs. They can be chosen so
+that none of their rows is in the span of the others over $\mathbb Z/P$.
+For prime $P$ this gives linearly independent rows. The constants may
+depend on the polynomial size exponent and fixed moduli.
+\end{thm}
+
+We prove a scale-dependent bound with $n^3$ replaced by $mn^2$ for
+$1\le m\le\lfloor n/4\rfloor$, using $m$ right bits as in Section~\ref{joint}.
+For $D=2$ the number of dense gates then becomes $\Omega(m/\log_2 n)$.
+For $W_n$ the bounds at this scale tolerate uniform word error $\eps$
+when
+\[
+                   60^3\,2^{k+m}\eps<1,\qquad
+                   k=\lceil A\log_2(s+2)\rceil\le N,             \tag{21}
+\]
+for a sufficiently large constant $A$. For instance, error
+$2^{-(\log_2 n)^a}$ with fixed $a>1$ and bounded $D$ gives
+$J=\Omega(n^2(\log_2 n)^{a-2})$, by taking
+$m=\lfloor(\log_2 n)^a/2\rfloor$.
+
+\begin{proof}
+Fix $X\subseteq[N]$ of size $k$. A gate is now heavy if $G_j[X]$
+has a matching of size $t=\lceil\eta k\rceil$, with $\eta>0$ small
+and fixed. All other gates admit covers of size at most $2\eta k$
+on $X$ by taking the endpoints of maximal matchings.
+Choose a minimal sublist generating the rows of the heavy gates,
+of size $h$. This means inclusion-minimal, so none of those rows
+is in the span of the other chosen rows.
+
+\textbf{Cancellation of the heavy gates.}
+Choose the same left and right letter lists as in the proof of
+Theorem~\ref{wirejoint} for $W_n$, now using the middle modulus $P$
+for the left contraction. On the right we need a list with the
+following property in characteristic $p$. No polynomial of degree
+less than $m$ in the right bits gives the product matrix. Such a list
+exists by the argument of Section~\ref{general} with $u=1$ and $z_i=-1$.
+Indeed the contraction is nonzero for at least one list and vanishes on
+every polynomial of degree below $m$. Use one common masking choice
+for the $60^2 2^{k+m}$ inputs by (21). All encoded bits remain local to
+their positions. For AND pin the other bits to one as before.
+
+Let $b_2$ count bottom gates meeting $X$ at least twice and $Y$ at
+least once. Observe the right bits of all such gates, using at most
+$D b_2$ bits. For each chosen row and each setting of the extra letters,
+observe its partial sum on bottom gates disjoint from $X$. For each
+$i\in X$ observe two more partial sums on gates meeting $X$ exactly
+in $i$, with $x_i$ set to zero and one respectively. These observations
+determine each chosen score on the whole left cube. Gates meeting $X$
+twice but missing $Y$ contribute known functions of $x$. The row span
+then determines all heavy scores, adding the known biases separately.
+
+We claim that equal observations on two right inputs imply equal right
+targets. If not, compare the two left tables. All heavy terms cancel
+from the difference of the two sums before the output test. Fixing a
+light gate's cover makes each of its bottom inputs a literal or a
+constant on the remaining left bits. Thus on each branch the gate is
+one modular test of an affine sum. Only two right inputs are being
+compared, so the remaining phase directions may depend on them.
+
+For AND the difference is zero modulo the output modulus except at
+$x=\mathbf1$, where it is nonzero. Contract as before over $\mathbb C$,
+using negatives of $P$th roots. The probability that any light term
+survives is at most
+\[
+                 2s\,2^{2\eta k} P(1-1/P)^{k-2\eta k},
+\]
+by expanding the residue test on each branch and counting matches
+only on the free coordinates. This is less than one for small $\eta$
+and large $A$. The divisibility argument of Section~\ref{joint} gives
+a contradiction.
+
+For $W_n$ write $P=2^f v$ with $v$ odd, and put
+$\beta=1-119/(120v)$, $\alpha=1-59/(60v)$.
+The characteristic-two survival upper bound for any light term in
+either table, over all settings of the extra letters, is
+\[
+       2\cdot60^2 s\,2^{2\eta k}v\,120^{2^f-1}\beta^{k-2\eta k}.
+\]
+It is smaller than $\alpha^k$ for small $\eta$ and large $A$. Thus some
+contraction gives a nonzero left product matrix $T$ and kills all
+light terms of both tables. Summing over the suffixes as before gives
+$T\rho(g)\rho(R(y))=T\rho(g)\rho(R(y'))$ for every $g$.
+The row argument of Section~\ref{joint} proves $R(y)=R(y')$, again
+a contradiction. This proves the claim.
+
+The right target, either AND or the right product matrix, therefore
+has a lookup representation. Over characteristic $p$, the right bits
+cost degree at most $D b_2$ in total. For each modular observation,
+binomial interpolation costs degree at most $P-1$ in the corresponding
+bottom bits, each of degree at most $D$ in $y$. Thus
+\[
+               m\le D b_2+3600 (P-1)D(2k+1)h .                 \tag{22}
+\]
+We used that the target has degree $m$, also immediate for AND.
+
+\textbf{Counting the wires.}
+Choose $X$ uniformly. Then $\mathbb E b_2\le B D^2 k^2/N^2$
+by the union bound on pairs. If $J\ge c mN^2/(D^3k^2)$ for a small
+absolute $c$, the desired wire count already holds. Otherwise $B\le J$
+gives $D b_2\le m/2$ with probability at least $3/4$ by Markov's
+inequality. For $D=2$ this conclusion is automatic, irrespective of $J$.
+
+Simultaneously, with probability at least $3/4$ every heavy gate
+has at least $c' N^2/k$ distinct edges in $G_j$, for a small enough
+fixed $c'>0$. Indeed a graph with fewer edges has probability at most
+\[
+           \binom{|E(G_j)|}{t}(k/N)^{2t}
+                       \le \big(\exp(1)c'/\eta\big)^t
+\]
+of contributing a matching, and we may sum over all $s$ gates by
+the choice of $A$. Fix a set satisfying both conclusions. By (22)
+the chosen generating sublist contains $\Omega(m/(Dk))$ rows.
+Each such row comes from a gate with at least
+$c'N^2/(k\binom D2)$ distinct bottom inputs. Multiplying gives the
+claimed lower bound, including the assertion for pairs.
+\end{proof}
+
+\textbf{A weight predicate with composite output.}
+There is a version of (17) and (20) for a single weight predicate
+with a composite output. It uses \cite[Theorem 3.40]{tomar} and the
+depth-two simulation of Section 6. Fix a prime $q>2$ coprime to
+$MPH$ for (17), and to $PH$ for (20). The target is
+$[\wt(x)=0\bmod q]$, with a nonzero test modulo $H$ at the output
+(or a zero test for the complementary target). For (20) allow arbitrary
+local gates at the bottom, as above. The $D=2$ conclusion about the rows holds too.
+
+To prove this, use the same observations and require them to determine
+$\wt(y)\bmod q$. Otherwise there are two right inputs with equal
+observations and different residues. Pin unused bits to zero. The
+difference of the pre-test sums is nonzero modulo $H$ precisely on the
+union of two distinct left residue classes. Off the union both
+sums vanish, and on it exactly one vanishes. This is a nonempty proper
+set of residues since $q>2$. The heavy terms have cancelled.
+
+For (17) each light gate has fewer than $\eta k$ inputs meeting $X$.
+Guess those input bits and check each guess by one modular test of an
+affine sum, absorbing the remaining inputs into the gate's bias.
+For (20) guess a vertex cover of at most $2\eta k$ bits instead,
+checking the guessed bits and using one modular test on the branch.
+Thus in both cases each remaining gate is a sum of at most $2^{2\eta k}$
+products of at most $2\eta k+1$ tests on literals. As in the simulation
+of Section 6, for each prime dividing $H$ the output expansion multiplies
+only constantly many such tables. Use $\operatorname{lcm}(M,P,H)$ in
+that simulation for (17), and $\operatorname{lcm}(P,H)$ for (20).
+The resulting depth-two circuit has a bottom modulus coprime to $q$
+and logarithmic size at most
+\[
+           O\big(\log(s+2)+\eta k+1\big)
+           +\log_2\left(\sum_{j\le C(\eta k+1)}\binom{k}{j}\right)
+\]
+for a fixed $C$. Taking $\eta$ small then $A$ large contradicts
+\cite[Theorem 3.40]{tomar} for the two-residue predicate.
+
+Finally the observations determine $\lambda^{\wt(y)}$ for $\lambda$
+of order $q$ in characteristic $p$. For (17) apply the proof of (19)
+with contraction survival probability one since $\lambda$ is not a
+$u$th root. For (20) use its degree $m$ in (22). The remaining wire
+counts are unchanged. This extension does not cover a zero test for
+the singleton target itself. Two rejecting sums there might be
+different nonzero residues, so the difference need not vanish off
+the two selected classes.
+
+\subsection*{Mixed middle moduli}
+
+Two variants allow middle gates of different characteristics, including
+a single gate that tests a composite residue.
+
+\textbf{Parity bottom gates.}
+With bottom parities, (17) and (18) for $W_n$ continue to hold if
+all middle moduli divide $2p^a$ for a fixed odd prime $p$. The same
+is true of (17) for AND. Indeed the only change in the observations
+for Theorem~\ref{wirejoint} is one extra bit per partial sum, its
+residue modulo two. This is a parity on $y$, so is another observation
+of the first kind in (19), with $M=2$. Replacing $b$ by $b+3600h$
+only changes the constants. The light-gate argument there depends
+on the bottom modulus alone. For (20) with parity bottom gates this
+also gives the same bound, including the row conclusion at $D=2$,
+provided the rows are taken over $\mathbb Z/(2p^a)$ and the right
+degree argument is adjusted as follows.
+
+Use the proof of (22) with parity bottom gates of width at most $D$.
+There are $O(kh)$ modular observations, each splitting into a parity
+on $y$ and a residue modulo $p^a$ of a sum of functions on at most
+$D$ bits. In characteristic $p$, arbitrary lookups expand into at
+most $2^{O(kh)}$ phases with directions in $\{1,-1\}$, times
+polynomials of degree $O(Dkh+D b_2)$, including the observed raw
+bits. Here the parity is a character with
+its constant term, and the prime-power part uses binomial interpolation.
+On the right use the letter list in Lemma~\ref{observations} with
+$u=2$ instead of $u=1$. The same contraction proof gives $D(kh+b_2)=\Omega(m)$.
+The light-gate argument on the left still works for the composite
+modulus by splitting off its power of two. This proves the assertion
+by the same counting argument, with $b_2=0$ in the pair case.
+
+\begin{thm}\label{mixedlocal}
+Allow arbitrary Boolean bottom gates on at most a fixed $D\ge2$
+positions, and let every middle modulus divide the fixed integer
+$P=\prod_{i=1}^t p_i^{a_i}$, now with any number $t\ge1$ of distinct
+primes. Set
+\[
+  d_i=D p_i^{a_i-1},\qquad
+  E=1+d_1+d_1d_2+\cdots+d_1\cdots d_{t-1},
+\]
+where $E=1$ for $t=1$ and the indices can be ordered by increasing $d_i$.
+For either exact task of Theorem~\ref{wirejoint} with polynomially
+many middle gates,
+\[
+                    J=\Omega\left(
+                           n^{2+1/E}/(\log_2 n)^2\right).        \tag{23}
+\]
+The implicit constant may also depend on the polynomial size exponent.
+For $D=2$ we obtain $\Omega(n^{1/E}/\log_2 n)$ dense gates in the
+sense of Theorem~\ref{manydense}, with no row in the span of the
+others modulo $P$. For example, $P=6$ and $D=2$ give $E=3$.
+\end{thm}
+\begin{proof}
+Use $m=\lfloor n/4\rfloor$. Keep the matching, cover, and observations
+from Theorem~\ref{manydense}. The cancellation step still works for
+any fixed $P$. For $W_n$ we describe the new right letter list below.
+Suppose there are $R$ observed symbols, counting each raw bit and
+each residue modulo $P$ as one, so
+\[
+                   R\le D b_2+3600(2k+1)h .
+\]
+Over $\F_{p_i}$ the base-$p_i$ digits of each observed residue modulo
+$p_i^{a_i}$ are polynomials of degree at most $d_i$ in the right bits.
+Indeed the coefficient of $T^{p_i^j}$ in $(1+T)^z$ is digit $j$
+in characteristic $p_i$, by factoring along the digits of the
+nonnegative integer $z$. Its degree in the bottom outputs is at
+most $p_i^j$, and substitution multiplies degree by at most $D$.
+Weights can be replaced by nonnegative representatives. We thus have
+at most $a_i R$ polynomials to fix over each field, including raw bits.
+Fixing all these values fixes the observations by the Chinese
+remainder theorem.
+
+For AND write each right bit as one minus a fresh bit. At the all-zero
+fresh input the target is one. Successively use Theorem~\ref{freeze}
+with a common auxiliary prime outside the list and unit initial weights.
+For fixed $d_i$, reducing to $l$ remaining variables at step $i$ needs
+at most $C_i(1+R)l^{d_i}$ current variables. Hence $C(1+R)^E$
+original variables suffice to leave one variable after all steps,
+by composing these bounds from the last step backwards. The surviving
+bit changes AND but none of the observations.
+
+For $W_n$ we must also change the ordered product. No prime is assumed
+absent from $P$. At step $i$ use elements of order $q_i=3$ if $p_i\ne3$
+and of order $q_i=2$ otherwise. We can prescribe in advance a list
+of letters of order $q_i$ so that after freezing this step, blocks of
+bits can be identified to realize any prescribed list of order
+$q_{i+1}$, with only a constant factor in the variable budget.
+Here is the construction.
+
+Every 3-cycle is a product of two double transpositions and conversely
+every double transposition is a product of two 3-cycles, by relabeling
+\[
+ (1\,2)(4\,5)\,(2\,3)(4\,5)=(1\,2\,3),\qquad
+ (1\,2\,3)(1\,2\,4)=(1\,3)(2\,4).
+\]
+When orders agree use one factor. For each desired factor $g$ of
+order $q_i$, plan $q_i-1$ consecutive surviving bits. In the proof of
+Theorem~\ref{freeze}, the lengths and locations of the fresh coordinate
+groups are fixed before the polynomials are evaluated. Put the letter
+$g^y$ at every input position of each corresponding fresh group.
+Use unit weights modulo $q_i$ for this step. After freezing, the
+individual surviving bits in these groups give $g^{b y'}$ with
+$b\ne0\bmod q_i$. Among $q_i-1$ such coefficients some subset sums
+to one, since adding $\{0,b\}$ strictly enlarges every nonempty proper
+residue set modulo the prime $q_i$. Tie these bits to the desired new
+bit and pin the others to zero. Tie together the factors of each desired
+letter. Their product now has exactly the desired order and value.
+
+Start the backwards planning with one nonidentity letter of order
+$q_t$ at the final output of the last freezing step. Each step producing
+$l$ desired letters needs at most $4l$ surviving bits before the extra
+identifications, so the cost is still at most $C_i'(1+R)l^{d_i}$.
+Extra original positions can be identities. The list depends on the
+size bounds and group elements, not the values of any observations.
+The forward substitutions preserve earlier identities, fix zero and
+never increase the remaining degrees. They would give two inputs with
+the same observations and different products.
+
+In either case $m<C(1+R)^E$ is necessary, hence
+$b_2+kh=\Omega(m^{1/E})$. In the counting argument for (20), if $J$
+is smaller than a sufficiently small constant times $m^{1/E}N^2/k^2$,
+then with probability at least $3/4$ the $b_2$ term accounts for less
+than half of this lower bound. Choose $X$ also satisfying the same
+density conclusion for all heavy gates. This forces
+$h=\Omega(m^{1/E}/k)$, proving (23) by the per-gate wire count.
+For $D=2$ we again have $b_2=0$ regardless of $J$.
+\end{proof}
+
+\subsection*{Two-position gates and a factor of two}
+
+For a middle modulus twice an odd prime power we can improve the
+exponent $7/3$ for arbitrary two-position gates. The key is to make
+the binary observations affine on \emph{every translate} of one
+subspace. The freedom to choose a translate protects the word target.
+
+\begin{thm}\label{binarymixed}
+Suppose every bottom gate is an arbitrary Boolean function of at most
+two positions, all middle moduli divide $P=2p^a$ for a fixed odd
+prime $p$, and the number of middle gates is polynomial in $n$.
+For either exact task of Theorem~\ref{wirejoint},
+\[
+                     J=\Omega\left(n^{5/2}/(\log_2 n)^2\right).    \tag{24}
+\]
+There are $\Omega(\sqrt n/\log_2 n)$ middle gates each using
+$\Omega(n^2/\log_2 n)$ distinct pairs, with no selected weight row
+in the span of the other selected rows modulo $P$.
+\end{thm}
+\begin{proof}
+Use the matching argument of Theorem~\ref{manydense}, with
+$m=\lfloor n/4\rfloor$ and $k=\lceil A\log_2(s+2)\rceil$. Pick $X$
+so that every heavy gate uses $\Omega(n^2/k)$ distinct pairs.
+Here $b_2=0$. For $W_n$ take every right letter to be $g^{y_i}$,
+where $g$ has order $q\in\{3,5\}$ different from $p$. Cancellation
+on the left uses no assumption on the right list. Thus the
+$O(kh)$ observations of the $h$ selected rows determine
+$\wt(y)\bmod q$, or $\mathrm{AND}_m(y)$ for the other task.
+
+\textbf{One space for every translate.}
+Modulo two each observation has degree at most two in $y$. Only the
+$X$-disjoint sums can be quadratic, since a bottom gate meeting $X$
+has at most one position in $Y$. There are at most $3600h$ such sums.
+For each quadratic $Q$ its polar form
+\[
+                  Q(u+v)+Q(u)+Q(v)+Q(0)
+\]
+is alternating bilinear over $\F_2$. There is a common totally
+isotropic subspace of dimension $r\ge m/(1+3600h)$.
+Indeed after choosing $i$ independent vectors, orthogonality to them
+for all forms imposes at most $3600hi$ linear equations, so we
+can extend whenever $m-3600hi>i$. Write the resulting embedding as
+$z\mapsto Uz$ from $\F_2^r$ into $\F_2^m$. On $y=b+Uz$ all the
+binary observations are affine, for any $b$.
+
+\textbf{A sparse expansion on every translate.}
+Work over an algebraic closure of $\F_p$. Use the Boolean Fourier
+basis $(-1)^{v\cdot z}$ and count nonzero coefficients. An arbitrary
+function of one binary observation has at most two coefficients.
+Each bottom bit as a function of $y$ has at most four, and after the
+substitution each character remains a signed character. All these
+bits together use only $O(m^2)$ possible frequencies, coming from
+sets of size at most two before substitution. Each observed sum
+modulo $p^a$ admits arbitrary lookups of degree at most $p^a-1$ in the
+bottom bits, by binomial interpolation. Thus one such lookup uses
+$m^{O(1)}$ frequencies from a common list, uniformly in its values.
+Expanding a joint lookup in products of individual residue indicators
+gives support at most
+\[
+                             2^{O(kh\log_2 m)}
+\]
+on every translate. Here products add frequency vectors. There are
+only $P^{O(kh)}$ possible observation tuples.
+
+\textbf{A translate with large support.}
+For AND use $b=\mathbf 1$. The restriction is the point mass at zero
+with all $2^r$ coefficients nonzero. For the word problem choose
+$\lambda$ of order $q$ and read out $\lambda^{\wt(y)}$. Take $r$
+independent rows of $U$ as coordinate projections by a change of basis.
+Set $b$ to zero outside these rows and vary its $r$ pivot bits $c_i$.
+The target becomes
+\[
+                f(z)\prod_{i=1}^r \lambda^{z_i\mathbin{\mathrm{XOR}}c_i}
+\]
+with the same nowhere-zero $f$ for every $c$. The array of unnormalized
+Fourier coefficients indexed by $(c,v)$ is, up to ordering, the
+tensor power $A^{\otimes r}$ applied to the value vector of $f$, where
+\[
+  A=\begin{pmatrix}
+      1&\lambda\\
+      1&-\lambda\\
+      \lambda&1\\
+      \lambda&-1
+     \end{pmatrix}.
+\]
+Any two rows are independent, since $p$ is odd and $\lambda^2\ne\pm1$.
+Thus every nonzero input to $A$ gives at least three nonzero entries.
+Inductively $A^{\otimes r}$ gives at least $3^r$ on any nonzero input.
+Indeed apply the first $r-1$ factors to both slices. At least one slice
+has $3^{r-1}$ nonzero entries, each giving a nonzero pair to the last
+factor. Averaging over $c$ gives some translate with at least
+$(3/2)^r$ nonzero coefficients.
+
+Comparing supports gives $m/(1+3600h)\le r=O(kh\log_2 m)$, forcing
+$h=\Omega(\sqrt{n/(k\log_2 n)})$. Multiplying by the pair count and
+using $k=O(\log_2 n)$ proves (24).
+\end{proof}
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -2035,10 +2448,13 @@ quadratic restrictions, the support lemma, two-stage block substitutions,
 the separator criterion, prime-power interpolation, Chinese remainder
 recombination, cut ranks, placements, induced matchings, residue weights,
 the arithmetic copying step, graph potentials, sampling probabilities,
-the word maps, comparison cuts the single-gate rank formula and the joint contractions. These tests are separate
-from the general proofs. Parts of the draft received independent AI checks.
+the word maps, comparison cuts, the single-gate rank formula, joint
+contractions, reconstruction from shared observations and changes of
+element order in $A_5$, as well as Fourier support on translated
+subspaces. These tests are separate from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
-bounds use the cited graph theorem, and the composite-output result uses
+bounds use the cited graph theorem. The reductions in Sections 6, 7
+and 10 and the additional weight predicate in Section~\ref{joint} use
 Tomar's preprint as stated. Section~\ref{geometry} uses the Euclidean price
 theorem as stated and Corollary~\ref{expander} uses the Gabber--Galil
 eigenvalue bound. Section~\ref{supporttop} also relies on the copying
