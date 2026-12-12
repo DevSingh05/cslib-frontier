@@ -527,6 +527,70 @@ def check_matching():
     print(f"Graph checks passed for {balanced} balanced cuts, all affine shifts and 10 matchings")
 
 
+def check_support_test():
+    # The independent-set test on a matching becomes x <= y coordinatewise
+    # after complementing the second endpoint. The weight filter works
+    # across every partition, including those leaving some pairs intact.
+    m = 3
+    for bits in product((0, 1), repeat=2*m):
+        x, y = bits[::2], bits[1::2]
+        accepted = all(not (a and not b) for a, b in zip(x, y))
+        for cut in product((0, 1), repeat=2*m):
+            difference = [v if i % 2 == 0 else -v for i, v in enumerate(bits)]
+            left = sum(w for w, c in zip(difference, cut) if c)
+            right = sum(w for w, c in zip(difference, cut) if not c)
+            mask = sum((left == j)*(right == -j) for j in range(-m, m+1))
+            assert accepted*mask == (x == y)
+
+    # Every possible nonzero diagonal over Z/6, including both zero divisors.
+    for values in product(range(1, 6), repeat=4):
+        p = max((2, 3), key=lambda p: sum(v % p != 0 for v in values))
+        assert sum(v % p != 0 for v in values) >= 2
+        for x in range(4):
+            shift = next(h for h in range(4) if values[x ^ h] % p)
+            w = values[x ^ shift]
+            assert w*pow(w, -1, p) % p == 1
+    print("Matching weight filter and all 625 nonzero MOD-6 diagonals passed")
+
+
+def check_center_copy():
+    # Enumerate even errors and arbitrary lifts via their exact denominators.
+    # Include partial diagonals, negative weights and nonunit entries.
+    m = 2
+    q = m+1
+    bits = list(product((0, 1), repeat=m))
+    aux = list(product(range(q), repeat=m))
+    shifts = [0, 1]
+    cases = errors = 0
+    for a in range(2, 7):
+        modulus = 1 << a
+        diag = [0, -(1 << (a-1)), 3, 0]
+        owners = [next(h for h in shifts if diag[g ^ h] % modulus) for g in range(4)]
+        for x, y, u, v in product(bits, bits, aux, aux):
+            z = Fraction(0)
+            for g in bits:
+                local = [c-b+i-j for c, b, i, j in zip(g, x, u, v)]
+                assert all((h == 0) == (h % (q+1) == 0) for h in local)
+                filt = sum(c*c-b*b-2*d*j+2*b*i for c, b, d, i, j in zip(g, x, y, u, v))
+                assert (filt == 0) == (filt % (4*m*q+1) == 0)
+                survives = not any(local) and filt == 0
+                if x == y:
+                    assert survives == (g == x and u == v)
+                if survives:
+                    label = 2*g[0]+g[1]
+                    h = owners[label]
+                    w = diag[label ^ h]+3*modulus
+                    denominator = w & -w
+                    lift = w if x == y else -5*modulus
+                    z += Fraction(lift, denominator)
+                    errors += int(x != y)
+            assert z.denominator == 1
+            assert z % 2 == int(x == y and u == v)
+            cases += 1
+    assert errors > 0
+    print(f"Arithmetic copy checks passed for {cases} entries, {errors} surviving off-diagonal lifts")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -539,3 +603,5 @@ if __name__ == "__main__":
     check_freezing()
     check_cuts()
     check_matching()
+    check_support_test()
+    check_center_copy()

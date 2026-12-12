@@ -37,8 +37,9 @@ Theorem~\ref{densebound} treats dense quadratic scores with shared forms.
 Theorems~\ref{freeze} and~\ref{tree} handle shared bounded-degree
 polynomials and adaptive queries over several fields.
 Section~\ref{geometry} uses Euclidean tensor geometry to handle different
-input cuts at different gates. Only that section depends on the Euclidean
-price theorem. We make no claim of priority.
+input cuts at different gates. Section~\ref{supporttop} extends that method
+to composite output tests on another target. These two sections rely on
+the indicated tensor geometry results. We make no claim of priority.
 
 \section{Model and statements}
 Let $W_n(g)=[g_1\cdots g_n=1]$ for $n$ elements of $A_5$.
@@ -1072,6 +1073,196 @@ $\md_5$ gate on those signals computes $F_N$. This is a lower bound for
 a restricted architecture even when the allowed moduli include five.
 It does not exclude unrestricted polynomial-size circuits.
 
+\section{Composite output tests from diagonal support}\label{supporttop}
+
+A zero test modulo six can distinguish two inputs even when its sums
+on those inputs coincide modulo two. Instead of expanding that test into
+products, we use the support of the sum before testing it. The price
+of a tensor on a matching diagonal can survive arbitrary nonzero weights.
+This observation uses the copying result of \cite[Proposition 5.2]{euclid}.
+For powers of two we also use the arithmetic tensor comparison
+\cite[Theorems 5.8 and 8.1]{arith}.
+
+Use the same padded simple Margulis graphs $G$ on $N$ vertices as in
+Corollary~\ref{expander}. Let
+\[
+ J_G(x,z)= z\oplus
+   \left[\text{no edge of $G$ has both endpoints selected by $x$}\right].
+\]
+This language is in $\mathrm{AC}^0$ by testing all edges in parallel.
+The extra bit $z$ lets us treat either output polarity with one target.
+
+A table has a factorization of length $R$ across a cut over a ring if it
+is a sum of $R$ products of one function of each side, with coefficients
+in that ring. A partition into $R$ monochromatic rectangles suffices.
+We use this definition to avoid any convention about rank over rings
+with zero divisors.
+
+\begin{thm}\label{compositecuts}
+Fix $H=2^a u\ge2$ with $u$ odd and squarefree, allowing $u=1$ or $a=0$.
+Suppose a weighted sum of $s$ Boolean signals with a bias, tested for zero
+or nonzero modulo $H$, computes $J_G$ exactly. There are $t$ balanced
+cuts of the $N$ data bits. For each fixed $z$ each signal has a
+factorization of length at most $2^r$ over $\mathbb Z/H$ across one
+of those cuts. For sufficiently small $c_H>0$,
+\[
+ r+\log_2(s+1)=\Omega_H(N/\sqrt t)
+ \qquad \left(1\le t\le \frac{c_H N}{(\log_2 N)^{3/2}}\right).
+\]
+In particular this includes output moduli $6,12,24$ and every power
+of two. The interior can use any moduli and depth subject to the stated
+factorizations. The bound also holds when one output residue other than
+zero is singled out, by adjusting the bias.
+\end{thm}
+
+For instance, a signal testing a sum modulo $M$ of functions each local
+to one side has a factorization of length at most $M$ over every ring.
+Sum over the possible residues on the first side, multiplying its
+residue indicator by the corresponding acceptance function on the other
+side. The exchange of parity values at the end of Section~\ref{geometry}
+also gives such a factorization by rectangles. With fixed $t$ and
+polynomial factorization lengths the size bound is exponential.
+
+\textbf{Reduction to a weighted diagonal.}
+Fix $z$ so that the sum is nonzero modulo $H$ exactly on independent
+sets. For a nonzero test take $z=0$, and for a zero test take $z=1$.
+Choose an induced matching of $m=\Theta(N)$ edges as in
+Theorem~\ref{match} with $k=m$, without reserving any edges.
+Each cut splits at least $b=\Omega(m)$ pairs. Pin all outside bits
+to zero and complement the second endpoint of every pair. On the new
+bits $(x_i,y_i)$ the sum can now be nonzero exactly when $x_i\le y_i$
+for every $i$, and is nonzero on every such input.
+
+Multiply the sum by $[\sum_i (x_i-y_i)=0]$, using ordinary integer sums
+inside this indicator. Its factorization length across every cut is
+at most $2m+1$, by summing over the partial difference on one side.
+The resulting table vanishes off $x=y$ and is nonzero everywhere on
+$x=y$ over $\mathbb Z/H$. Group terms by cut, including the bias in
+one group. Each group has length at most
+\[
+              R=(2m+1)(s+1)2^r.
+\]
+We may round $R$ down to an integer. Among the pairwise coprime
+components $2^a$ (if $a>0$) and the primes dividing $u$, one component
+is nonzero on at least a $1/d$ fraction of the diagonal, where $d$ is
+the number of components. Reduce the factorization to that component.
+Write $A$ for the resulting table.
+
+There are $L=d(m+1)$ simultaneous translations
+$(x,y)\mapsto(x\oplus v,y\oplus v)$ whose nonzero diagonal sets cover
+the diagonal. Indeed $L$ uniform independent shifts miss an expected
+at most $2^m\exp(-L/d)<1$ entries. Each shift is local at every bit.
+We will use the first shift covering a given diagonal entry, so different
+components and different nonzero weights need never be added together.
+
+\textbf{Price upper bound.}
+Use the antipodal placement and notation $S,W_0$ of Lemma~\ref{cuts}.
+In the field case take $A$ over that field. In the case $2^a$ choose an
+integer lift of each factor separately, and sum their products to give
+an integer table $\widetilde A$ of rank at most $R$ per group over
+$\mathbb C$. Its off-diagonal entries are multiples of $2^a$.
+For either table, the two-site construction in Lemma~\ref{cuts} bounds
+its price, for any $\rho>0$, by
+\[
+ U(\rho)=2m+m\rho^2-2\rho b/\sqrt t+
+                     2\rho\log_2 R+ W_0\log_2 t .                \tag{8}
+\]
+The bound holds for every compatible Euclidean system on the full flat
+over the respective field. It holds also for every shifted table.
+
+\textbf{Field components.}
+Suppose the chosen component is prime. For each shifted $A$, append at
+the origin a copy of each common bit $x_i=y_i$. By
+\cite[Proposition 5.2 and Theorem 5.3]{euclid}, each copy costs zero
+because its endpoints span a segment through the origin. All $m$ labels
+are now available together at that site. Contract there with a function
+of the label vector. Use the reciprocal of the shifted diagonal entry
+if this is the first shift covering the vector, and zero otherwise.
+The sum over shifts gives the unweighted product of $m$ binary wires.
+Thus $2m\le U(\rho)+W_0\log_2 L$. There is no need to identify the
+nonzero weights by a circuit.
+
+\textbf{A power-of-two component.}
+Now suppose the chosen component is $2^a$ with $a\ge2$.
+The integer lift can have off-diagonal entries before reduction, and the
+nonzero diagonal entries modulo $2^a$ need not be units. We construct
+a dyadic approximation, with an even integer error, to a larger product
+of wires. This is a finite version of the copying construction in
+\cite[proof of Proposition 5.2]{euclid}, retaining the auxiliary indices.
+
+Set $q=m+1$. For each pair append output indices $u_i,v_i$ in
+$\{0,\ldots,q-1\}$ at the endpoints $x_i,y_i$ respectively, and an
+internal bit $g_i$ at the origin. Impose
+\[
+                        g_i=x_i+v_i-u_i                           \tag{9}
+\]
+over the integers. This costs a shared label of dimension $q+1$ on the
+two endpoints and the origin. Indeed $g_i-x_i+u_i-v_i$ lies in
+$[-q,q]$, so use the Fourier expansion of the zero test modulo $q+1$
+over $\mathbb C$. Each character splits into three local factors.
+The collinear label has price $2\log_2(q+1)$. Local multiplication
+retains $x_i,y_i$ and introduces the new indices. Impose also
+\[
+             \sum_i (g_i^2-x_i^2-2y_i v_i+2x_i u_i)=0 .          \tag{10}
+\]
+This is a sum of local integer weights with absolute total at most
+$2mq$. A Fourier expansion modulo $4mq+1$ costs a sum of at most
+$4mq+1$ local operations. When $x=y$, (9) makes the summands in (10)
+equal to $(g_i-x_i)^2$. Hence precisely $g=x$ and $u=v$ survive there.
+For arbitrary $x,y,u,v$, (9) allows at most one $g$. The Fourier
+expansions are only used to bound prices. The masks themselves are
+integer indicators.
+
+At the origin contract the $g$ indices with a dyadic scalar table,
+chosen separately for each shift. At label $g$ use zero unless this
+shift is the first covering $(g,g)$. If it is first, write that shifted
+integer entry as $2^j w$ with $w$ odd and $0\le j<a$, and use $2^{-j}$.
+Sum the resulting tensors over shifts, calling the result $Z$.
+Its denominator divides $2^{a-1}$. On $x=y,u=v$ it is an odd integer.
+On $x=y,u\ne v$ it is zero. On $x\ne y$ every surviving entry is even,
+since the lift was divisible by $2^a$ there. Thus for
+\[
+               Y=[x=y][u=v],\qquad Y-Z\in 2\mathbb Z
+                  \quad\text{entrywise},
+\]
+the integrality conclusion follows from the construction even though
+the local maps used denominators. The price upper bound is
+\[
+ P_t(Z)\le U(\rho)+2m\log_2(q+1)+W_0\log_2\big(L(4mq+1)\big) ,
+\]
+where $P_t$ takes the supremum of ordinary complex prices over
+the whole $t$-dimensional Euclidean flat. Indeed the center is contracted
+before summing, so only the sites in $S$ are charged for the sums.
+
+Apply \cite[Theorem 8.1]{arith}, using the modular flat guaranteed in
+\cite[Theorem 5.8]{arith}. The target $Y$ is a product of shared labels.
+Take radix two, $B=0$ since $Z$ is integral, $Q=1$, and zero norm error.
+The integral congruence case of the theorem gives
+\[
+           P_t(Z)\ge w(Y)=2m+2m\log_2 q .
+\]
+The larger auxiliary alphabet adds a net cost of only
+$2m\log_2(1+1/q)\le 2/\ln 2$ to the comparison.
+
+\begin{proof}[Conclusion of Theorem~\ref{compositecuts}]
+In both cases (8) now gives
+\[
+  2\rho\big(b/\sqrt t-\log_2 R\big)
+           \le m\rho^2+O_H\big(W_0\log_2(2mt)\big).
+\]
+Taking $\rho=\sqrt{W_0\log_2(2mt)/m}$ proves
+$\log_2 R\ge b/\sqrt t-O_H(\sqrt m(\log_2 m)^{3/4})$
+for the stated range of $t$. As $m=\Theta(N)$ and $b=\Omega(m)$,
+choosing $c_H$ sufficiently small absorbs the loss and the
+$O(\log N)$ from the integer difference mask.
+\end{proof}
+
+This argument uses a singleton accepting or rejecting residue. An odd
+prime square in the output modulus is also outside the result.
+Field reduction could lose a nonzero multiple of that prime. The
+arithmetic comparison used here requires an even radix. There is no
+claim of hardness for unrestricted $\mathrm{ACC}^0$ for this target.
+
 \section{What transfers and what remains open}
 
 \textbf{Why the first rank restriction stalls.}
@@ -1125,13 +1316,15 @@ The companion script \texttt{check.py} checks finite examples of the group
 blocks, contractions, change of coordinates, signed directions, simultaneous
 quadratic restrictions, the support lemma, two-stage block substitutions,
 the separator criterion, prime-power interpolation, Chinese remainder
-recombination, cut ranks, placements and induced matchings. These tests are separate
+recombination, cut ranks, placements, induced matchings, residue weights
+and the arithmetic copying step. These tests are separate
 from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem, and the composite-output result uses
 Tomar's preprint as stated. Section~\ref{geometry} uses the Euclidean price
 theorem as stated and Corollary~\ref{expander} uses the Gabber--Galil
-eigenvalue bound.
+eigenvalue bound. Section~\ref{supporttop} also relies on the copying
+proposition and, for repeated factors of two, arithmetic tensor geometry.
 
 \begin{thebibliography}{9}
 \bibitem{cgpt} A. Chattopadhyay, N. Goyal, P. Pudl\'ak and D. Th\'erien,
@@ -1159,5 +1352,8 @@ Theorem 3.2 and proof, version 1.
 \bibitem{hlw} S. Hoory, N. Linial and A. Wigderson,
 \href{https://webusers.imj-prg.fr/~julien.marche/Ref_GL_GT/LinialHooryWigderson_expander_survey.pdf#page=65}{Expander graphs and their applications},
 Construction 8.1 and Theorem 8.2, Bull. Amer. Math. Soc. 43 (2006), p.~503.
+\bibitem{arith} OpenAI,
+\href{https://github.com/openai/math/blob/2c4c41bc28c6b9ea621a8ca587988cfff55c269c/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf}{Arithmetic tensor geometry},
+Theorems 5.8 and 8.1, December 9, 2026, pp.~16, 27.
 \end{thebibliography}
 \end{document}

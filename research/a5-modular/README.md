@@ -29,6 +29,22 @@ between sides and proves a small-error variant. The cut restriction is
 essential. With unrestricted wiring, a single MOD-5 gate fed by literals
 and two-bit parities already computes this graph predicate.
 
+## Composite output gates
+
+Section 12 changes the target to testing whether the selected vertices form
+an independent set, with one extra bit to select the output polarity.
+Theorem 16 gives the same asymptotic size bound for an output testing zero
+or nonzero modulo any fixed integer whose odd part is squarefree. Examples
+include MOD-6, MOD-8, MOD-12 and MOD-24. Here each signal has a factorization
+of length at most `2^r` over the output residue ring across one listed cut.
+In particular, at most `2^r` monochromatic rectangles suffice.
+
+The proof uses the common-label copying result in the Euclidean paper. For
+repeated factors of two it uses the integral congruence case of
+[Arithmetic tensor geometry, Theorem 8.1](https://github.com/openai/math/blob/2c4c41bc28c6b9ea621a8ca587988cfff55c269c/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf).
+This target is in AC⁰. The lower bound concerns how the circuit combines
+inputs across the partitions.
+
 ## Other bounds
 
 For dense quadratic scores, Section 8 gives an exponential lower bound when the
@@ -44,7 +60,7 @@ path, then choose a depth-two modular circuit on the original bits. With the
 fixed gate moduli and acceptance rules in Section 10, some leaf needs
 `2^Ω(n^(1/8))` gates. The tree itself can have any number of leaves.
 
-The composite output argument uses [Tomar, Theorem 3.40](https://arxiv.org/pdf/2612.00720v5#page=31).
+The composite output reductions in Sections 6, 7 and 10 use [Tomar, Theorem 3.40](https://arxiv.org/pdf/2612.00720v5#page=31).
 
 ## Reproduce the checks
 
