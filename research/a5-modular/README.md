@@ -2,10 +2,31 @@
 
 This research branch studies the size of circuits for testing whether an ordered
 product of permutations in the alternating group on five letters is the identity.
-The [draft](bounds.tex) gives partial wire bounds and size bounds under structural
-hypotheses. The unrestricted superpolynomial gate lower bound is open here.
-Theorems 20–25 concern the word problem and related targets. Theorem 26
-allows unrestricted modular fan-in on a separate problem.
+The [draft](bounds.tex) gives gate and wire lower bounds. The original
+XOR of MOD-3 tests on arbitrary parities remains open here.
+
+## Exponential gate lower bound
+
+Under the [Euclidean price theorem, Theorem 1.1](https://github.com/openai/math/blob/2c4c41bc28c6b9ea621a8ca587988cfff55c269c/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf),
+Section 16 gives an exponential lower bound for the A₅ word problem in
+the following order, from input to output.
+
+1. Any number of shared, unbounded affine parities.
+2. Weighted MOD-4 gates with arbitrary accepting sets and unrestricted fan-in.
+3. One weighted MOD-6 zero or nonzero test.
+
+**Corollary 28 forces 2^Ω(n) middle gates.** It also covers MOD-3 output
+and XORs of arbitrary two-bit gates in the middle layer. If the error on
+uniform valid words is at most `2^(-(log₂ n)^c)` for fixed `c > 1`, it
+still forces superpolynomially many middle gates.
+
+Theorem 27 also applies to MOD-5 on bits and to an analogue on trits.
+The trit result constrains the coefficients on a binary encoding of
+each trit. The [proof](bounds.tex) adapts [Liu and Zhou's controlled
+swap construction](https://arxiv.org/pdf/2612.02236v1#page=5) to finite
+fields. A quadratic phase has bounded price on a triangle. A projection
+of the target gives many copies of a table with strictly higher price
+per coordinate. The price difference forces exponentially many terms.
 
 ## Unbounded fan-in with arbitrary fixed moduli at depth three
 
@@ -121,7 +142,7 @@ for zero or nonzero tests of **any fixed output modulus**, including MOD-9.
 It counts how many easy partitions a gate can have. The earlier theorem for a
 short list of partitions uses stronger arithmetic hypotheses on the modulus.
 
-Section 16 shows the obstruction to turning these statements into a general
+Section 17 shows the obstruction to turning these statements into a general
 size bound. A single MOD-3 gate on linearly many literals and pair parities can
 already have exponential rank across every balanced partition.
 

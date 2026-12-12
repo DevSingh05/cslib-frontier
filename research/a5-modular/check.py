@@ -1020,6 +1020,117 @@ def check_addresses():
     print(f"Address checks passed for {len(strings)**3} inputs and {comparisons} comparisons")
 
 
+def check_phase_bound():
+    from random import Random
+    rng = Random(1226)
+    def inner(x, y):
+        return sum(a*b for a, b in zip(x, y))
+
+    sums = 0
+    projections = 0
+    for radix in (2, 3):
+        # Work over F41 for binary phases, and F16 for ternary phases.
+        # Both coefficient fields contain fifth roots.
+        if radix == 2:
+            add = lambda x, y: (x+y) % 41
+            times = lambda x, y: x*y % 41
+            root, lam = 9, 10
+        else:
+            add = lambda x, y: x ^ y
+            times = mul
+            root, lam = power(2, 5), power(2, 3)
+
+        def powers(a, order):
+            values = [1]
+            for _ in range(order):
+                values.append(times(values[-1], a))
+            assert values[-1] == 1 and len(set(values)) == order
+            return values[:-1]
+
+        phases = powers(root, 4 if radix == 2 else 3)
+        chars = phases[::2] if radix == 2 else phases
+        fifths = powers(lam, 5)
+        pairs = list(product(range(radix), repeat=2))
+        triples = list(product(range(radix), repeat=3))
+        # Sum out one coordinate, then search the full label space of the
+        # remaining two. Test proportionality by cross multiplication.
+        for trial in range(120):
+            coeff = [rng.randrange(len(phases)) if trial else 0 for _ in range(9)]
+            table = {}
+            for x in triples:
+                linear = sum(a*t for a, t in zip(coeff, x))
+                products = [x[i]*x[j] for i in range(3) for j in range(i, 3)]
+                quadratic = sum(a*t for a, t in zip(coeff[3:], products))
+                e = linear + (2 if radix == 2 else 1)*quadratic
+                table[x[:2]] = add(table.get(x[:2], 0), phases[e % len(phases)])
+            if not any(table.values()):
+                continue
+            pivot = next(x for x in pairs if table[x])
+            labels = []
+            for u, v in product(pairs, repeat=2):
+                moved = {}
+                for x in pairs:
+                    y = tuple((a+b) % radix for a, b in zip(x, u))
+                    moved[x] = times(chars[inner(x, v) % radix], table[y])
+                if all(times(table[pivot], moved[x]) == times(moved[pivot], table[x])
+                       for x in pairs):
+                    labels.append((u, v))
+            assert len(labels) == radix**2
+            assert all((inner(u, b)-inner(v, a)) % radix == 0
+                       for (u, v), (a, b) in combinations(labels, 2))
+            sums += 1
+
+        # Realize a nonconstant predicate with an auxiliary coordinate by
+        # counting projective hyperplanes, then sum with a character.
+        directions = [v for v in triples if next((i for i in v if i), 0) == 1]
+        baseline = (radix**2-1)//(radix-1)
+        for mask in range(1 << len(pairs)):
+            support = [x+(0,) for j, x in enumerate(pairs) if mask >> j & 1]
+            for j, x in enumerate(pairs):
+                total = 0
+                for t in range(radix):
+                    count = 0
+                    for y in support:
+                        delta = tuple(a-b for a, b in zip(x+(t,), y))
+                        count += sum(inner(v, delta) % radix == 0 for v in directions)-baseline
+                    exponent = count*pow(radix**2, -1, 5) % 5
+                    total = add(total, times(chars[t], fifths[exponent]))
+                scalar = add(lam, 40 if radix == 2 else 1)
+                assert total == (scalar if mask >> j & 1 else 0), (radix, mask, j, total, scalar, directions)
+                projections += 1
+    print(f"Quadratic phase checks passed for {sums} stabilized sums and {projections} projections")
+
+
+def check_switch():
+    from math import sqrt, log2
+    for radix in (2, 3, 5, 7):
+        width = 1+sqrt(3)
+        k = 16*radix
+        loss = radix*(radix-1)*radix**(-(2+4*k*(2-sqrt(3))/radix)/width)
+        assert width*log2(1-loss) > -log2(radix)/2
+    cases = 0
+    for radix in (2, 3):
+        registers = list(product(range(radix), repeat=radix))
+        def swap(t, x, y):
+            return x[:t]+y[t:t+1]+x[t+1:], y[:t]+x[t:t+1]+y[t+1:]
+        for t, u in product(range(radix), repeat=2):
+            for x, y in product(registers, repeat=2):
+                left, right = swap(u, *swap(t, x, y))
+                for i in range(radix):
+                    expected = (y[i], x[i]) if (i == t) != (i == u) else (x[i], y[i])
+                    assert (left[i], right[i]) == expected
+                cases += 1
+    # Compare an entire zero class with complements of classes. Here the
+    # vanishing class itself must determine every low-degree coefficient.
+    for radix, q, d, n in [(2, 3, 2, 12), (3, 2, 2, 8), (2, 5, 1, 10)]:
+        masks = [i for i in range(1 << n) if i.bit_count() <= d]
+        for residue in range(q):
+            rows = ([int(x & i == i) for i in masks] for x in range(1 << n)
+                    if x.bit_count() % q == residue)
+            assert full_column_rank(rows, radix, len(masks))
+    print(f"Switch contraction checks passed for {cases} cases and 10 weight classes")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1045,3 +1156,5 @@ if __name__ == "__main__":
     check_translates()
     check_output_comparisons()
     check_addresses()
+    check_phase_bound()
+    check_switch()

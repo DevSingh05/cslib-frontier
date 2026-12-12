@@ -21,13 +21,16 @@
 \begin{document}
 \begin{center}
 {\Large\bfseries Mixed modular circuits for the $A_5$ word problem}\\[4pt]
-{\large Wire bounds, joint cancellation and Euclidean tensor geometry}\\[6pt]
+{\large Gate and wire bounds via Euclidean tensor geometry and cancellation}\\[6pt]
 Research draft $\cdot$ 12 December 2026 $\cdot$ AI-assisted
 \end{center}
 
 \textbf{Scope.}
 The goal is a superpolynomial size lower bound for unrestricted
-$\xor\circ\md_3\circ\xor$. This note proves partial results. The first unconditional
+$\xor\circ\md_3\circ\xor$. Section~\ref{phasegates} gives
+an exponential \emph{gate} bound for a different order of moduli,
+including $\md_6\circ\md_4\circ\xor$, assuming the Euclidean price
+theorem. The first unconditional
 wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -2613,6 +2616,291 @@ comparison of Theorem~\ref{commtop} the entire right product has only
 60 possibilities. Counting those values alone cannot replace the
 right-side arguments there.
 
+\section{An exponential gate bound for quadratic phases}\label{phasegates}
+
+Here the Euclidean theorem gives a gate count without any restriction
+on cuts, ranks of quadratic forms, or sharing. The order of the moduli
+matters. In particular the binary result below concerns a MOD-6 output
+over MOD-4 gates on arbitrary parities. It leaves the original
+$\xor\circ\md_3\circ\xor$ question open.
+
+Fix a prime $l$ and use inputs $x\in\F_l^m$. A score is one of
+\[
+ \begin{array}{ll}
+ l=2: & c+\sum_i a_i x_i+2\sum_{i<j} b_{ij}x_ix_j\pmod 4,\\
+ l>2: & Q(x)\pmod l,\qquad \deg Q\le2 .
+ \end{array}                                                     \tag{28}
+\]
+In the first line use the bit representatives. Each of $s$ signals is
+an arbitrary Boolean function of at most $r$ scores. The lists may
+differ and all coefficients are unrestricted subject to (28).
+A single output gate tests a biased weighted sum of the signals for
+zero or nonzero modulo $H=l^a p^b$, where $p\ne l$ is prime,
+$a\ge0$, $b\ge1$. For $a=0$ any accepting set is allowed.
+Write $N_0(x)=|\{i:x_i=0\}|$.
+
+\begin{thm}\label{phasebound}
+Assume the Euclidean price theorem \cite[Theorem 1.1]{euclid}.
+For any fixed prime $q$ different from $l,p$, computing
+$[N_0(x)=0\bmod q]$ exactly in this model requires
+\[
+                     r+\log_2(s+1)=\Omega_{l,p,H,q}(m).          \tag{29}
+\]
+In particular $r=o(m)$ forces exponentially many signals.
+The same bound holds for any single residue in place of zero.
+\end{thm}
+
+\begin{cor}\label{wordphase}
+Under the same price theorem, computing $W_n$ exactly on valid words
+with the binary model (28) on the encoding bits requires
+$r+\log_2(s+1)=\Omega_H(n)$. More generally the lower bound is
+$\Omega_H(m)$ for $m\le n-1$ and uniform word error $\eps$ satisfying
+$60\cdot 2^m\eps<1$. For $\eps\le2^{-(\log_2 n)^c}$, $c>1$ fixed,
+and bounded $r$, this is a superpolynomial gate bound.
+\end{cor}
+\begin{proof}
+Choose $q\in\{3,5\}$ different from $p$. At $m$ positions insert either
+the identity or a fixed element of order $q$, according as a bit is
+one or zero. Use identities elsewhere. In the error case choose
+common masks for the $2^m$ words as in Section 2. Each encoded bit
+is a literal or a constant, so (28) is preserved. Apply (29).
+\end{proof}
+
+For example, (29) counts the MOD-4 gates themselves in
+$\md_6\circ\md_4\circ\xor$, even with arbitrarily many shared bottom
+parities of unrestricted fan-in. Indeed the lift of a parity modulo
+four is the sum of its bits minus twice the sum of their pair products,
+by induction using $u\xor v=u+v-2uv$. Conversely $2uv=u+v-(u\xor v)$,
+so every binary score in (28) is available. The model also includes
+$\md_3\circ\xor$ on arbitrary two-bit gates and, more generally,
+on products of arbitrary affine parities. It allows each output input
+to combine up to $r$ such tests by any Boolean operation.
+
+For $l=3$, $p=2$, $H=2$, $q=5$ this counts the middle gates of
+$\xor\circ\md_3\circ\md_3$ on \emph{trit} inputs, with arbitrary tests
+on affine ternary forms in the bottom layer. Each bottom test has
+ternary degree at most two. In a Boolean encoding of a trit by the
+valid pairs $00,01,10$ of values $0,1,2$, the two coefficients in
+a bottom affine form in this model encode a single coefficient
+$(w,2w)$. The theorem does not allow independently weighted raw bits
+in this example.
+
+\subsection*{A three-site price bound over finite fields}
+
+We adapt the stabilizer argument of Liu and Zhou
+\cite[Section 2, (1)--(3) and Figure 1]{liu}. They work over the
+complex numbers. We give the linear algebra over an algebraic closure
+$K$ of $\F_p$, including $p=2$ when $l$ is odd. We also use several
+controlled permutations and a finite-field projection from weight
+tests. No complex norm estimate is transferred between characteristics.
+
+Let $\zeta$ have order $l$ in $K$. Call the functions $\zeta^{Q(x)}$
+for odd $l$ and $\iota^{Q(x)}$ with $\iota^2=-1$ for $l=2$ phases,
+using (28). Products and affine substitutions over $\F_l$ preserve
+this class. In the binary case use the parity lift above, and in terms
+already multiplied by two substitute only modulo two.
+
+On the space of tables on $\F_l^d$, use the operators
+\[
+             P(u,v)f(x)=\zeta^{v\cdot x} f(x+u).
+\]
+They multiply up to scalars by adding labels. Their commutator is
+the scalar $\zeta^{u\cdot v'-u'\cdot v}$, giving a nondegenerate
+alternating form on the $2d$ label coordinates. Call a nonzero table
+stabilized if it is a simultaneous eigenvector for a $d$-dimensional
+isotropic label space $L$. Every phase is stabilized. For each
+translation the quotient of the translated phase by the original is
+a constant times a linear character, since even for $l=2$ the
+difference of the exponents is constant plus twice an affine bit
+modulo four. Taking the cancelling modulations gives $d$ independent
+labels, necessarily commuting on a common eigenvector.
+
+Summing out a coordinate preserves stabilization unless the result is
+zero. Keep the labels of $L$ whose modulation on that coordinate is
+zero and project away the two label entries there. The surviving
+operators still have the sum as eigenvector. The projected space has
+dimension $d-1$: if the pure translation there belongs to $L$, the
+condition is automatic and projection loses one dimension. Otherwise
+the condition costs one dimension since $L=L^\perp$, and projection
+is injective. The projected form still vanishes.
+
+\begin{lem}\label{stabupper}
+Distribute $d$ coordinates among the vertices of a unit equilateral
+triangle. Every stabilized table has price at most
+$d(\log_2 l)/2$.
+\end{lem}
+\begin{proof}
+We detail the splitting argument to avoid assuming a normal form in
+positive characteristic. At a site with $j$ coordinates, a symplectic
+pair of local labels can be put by a local change of basis into the
+usual translation and modulation on one $l$-valued factor, up to
+scalars. Indeed rescale both operators to have $l$th power one.
+One operator cycles the eigenspaces of the other through all $l$
+distinct eigenvalues by the commutation rule. Transport a basis of
+one eigenspace around this cycle. Operators commuting with both now
+act only on the remaining factor, by preserving the eigenspaces and
+acting identically on each. Repeating on the symplectic complement
+realizes a full symplectic basis in this form. In particular any
+isotropic list of independent labels can be made coordinate
+modulations by completing to such a basis.
+
+If $L$ has a nonzero label on just one site, make it a modulation.
+This fixes one coordinate. Subtract multiples of that label from
+the others to clear the coordinate, since all their translations there
+vanish. Split off this one-site vector and proceed by induction.
+If two labels supported on a pair of sites have nonzero local pairing,
+their two local pairings are opposite. Normalize to $1,-1$ and
+choose local bases so the two operators, up to scalars, translate
+both coordinates together and modulate their difference. The joint
+eigenspace on these factors is a line: the difference is fixed and
+translation determines all coefficients from one. It gives a wire of
+dimension $l$ up to local basis changes. The other labels can be
+cleared on both factors, because the two labels span a maximal
+isotropic space on these two coordinates and the rest commute with
+them. Split off the wire and proceed by induction. This costs
+$\log_2 l$ for two coordinates.
+
+Otherwise let the site sizes be $a',b',c'$. The projection of $L$
+onto each site's label space is surjective, since a nonzero vector
+orthogonal to its image would give a single-site label in $L^\perp=L$.
+Thus the space of labels supported on the first two sites has dimension
+$a'+b'-c'$. It projects injectively onto each of those sites and the
+images are isotropic. Hence $a'+b'-c'\le\min(a',b')$.
+Cycling gives $a'=b'=c'=j$. At each site the images from the two
+incident pairs are orthogonal to each other by global commutation.
+Being maximal isotropic, they coincide. Make these images coordinate
+modulations. The first two sites then satisfy $j$ affine equations
+with invertible coefficients on each side, so the first index
+determines the second. It also determines the third. The table
+is a sum of at most $l^j$ product tensors and costs at most
+$(3/2)j\log_2 l$ by the triangle's half-perimeter. This completes
+the induction, with scalars as the zero-coordinate case.
+\end{proof}
+
+\subsection*{A table expensive on the triangle}
+
+Choose a fixed large integer $k$ divisible by $l$. Assign distinct
+binary strings of length $k$ to the $l$ possible control values $t$,
+using $l$ disjoint blocks of length $k/l$ and marking just block $t$
+with ones. The permutation $\pi_t$ of the two registers
+$x,y\in\F_l^k$ swaps their entries at the marked coordinates.
+Use the indicator table
+\[
+        U((t,x),y,z)=[z=\pi_t(x,y)],\qquad z\in\F_l^{2k}.
+\]
+It has $d_0=4k+1$ coordinates, placed at $A,B,C$ as grouped above.
+
+\begin{lem}\label{stabgap}
+For some fixed $k$ and $\gamma>0$ depending only on $l$, a sum of
+stabilized tables with scalar coefficients equal to $U^{\otimes h}$
+requires at least $2^{\gamma h}$ terms.
+\end{lem}
+\begin{proof}
+Reflect $A,B$ through $C$ to $A',B'$ as in
+\cite[Figure 1]{liu}. The five sites have width $W=1+\sqrt3$.
+Contract two copies at $C$ by equality of $z$. Split the result
+into equal and unequal controls. Equal controls give a product of
+$2k+1$ wires of dimension $l$ on $AA'$ and $BB'$, of total price
+$D=(4k+2)\log_2 l$. Each fixed unequal pair of controls has no
+control wire and swaps at least $2k/l$ data pairs. Each such pair
+replaces two wires of length two by two of length $\sqrt3$. Thus
+each unequal term has price at most
+$D-(2+4k(2-\sqrt3)/l)\log_2 l$.
+Writing the equal part as the contraction minus the unequal terms
+and using spectral subadditivity, the contraction has price at least
+\[
+  D+W\log_2\left(1-l(l-1)
+          l^{-(2+4k(2-\sqrt3)/l)/W}\right).
+\]
+Take $k$ large enough that the correction exceeds
+$-(\log_2 l)/2$. The sum of the two input prices bounds the
+contraction price, so one triangle gives $U$ price at least
+$(d_0/2+1/4)\log_2 l$. Use this placement for all copies.
+Lemma~\ref{stabupper} bounds each summand even when its labels mix
+different copies. Since the triangle has width $3/2$, the sum
+needs at least $l^{h/6}$ terms.
+\end{proof}
+
+\subsection*{From a modular output to the expensive table}
+
+\begin{proof}[Proof of Theorem~\ref{phasebound}]
+First eliminate the $l$-part of the output. We give details because
+a zero test of a composite residue is generally not a low-degree
+polynomial in characteristic $p$.
+
+A multilinear polynomial on $M$ bits over $\F_l$ of degree at most
+$e$ vanishing on one weight class modulo $q$ is zero if
+$M\ge ql(e+1)$. Induct on $e$, the constant case being immediate.
+Compare the settings $01$ and $10$ at any two bits. The difference
+has degree at most $e-1$ on $M-2$ bits and vanishes on one shifted
+class, so vanishes identically. Thus the original function is
+symmetric. By uniqueness of multilinear coefficients it is a linear
+combination of $\binom{\wt(x)}j$ for $j\le e$. These have period
+the least power of $l$ strictly exceeding $e$, by the binomial
+identity in Section~\ref{general}. The given weight class sees every
+residue of that period by coprimality and the length bound.
+
+Suppose $a>0$. The indicator that the pre-test sum is nonzero
+modulo $l^a$ has degree at most $l^a-1$ in the signal bits by
+binomial interpolation. For odd $l$ each signal has degree at most
+$2(l-1)r$ over $\F_l$ by interpolating its $r$ arguments.
+For $l=2$ the two digits of (28) have degrees at most one and two:
+the low bit is affine and the high bit adds the pairwise carries of
+the low summands to the high bits. A lookup thus costs at most $3r$.
+On every subcube where coordinate $i$ ranges over zero and one fixed
+nonzero value, the nonzero indicator has degree $O_{l,H}(r)$.
+It vanishes on a whole weight class, since on the inputs where the
+test requires zero modulo $H$ it must vanish. This holds for both
+polarities, choosing any other class when the output tests nonzero.
+Unless $r=\Omega_{l,H,q}(m)$ already, the preceding paragraph forces
+it to vanish everywhere on every such subcube. These cover the
+domain. We can therefore use just the $p^b$ test.
+
+Over $K$ the output now has degree at most $D=p^b-1$ in the signal
+bits. Each lookup expands into at most $L^r$ phases by the invertible
+character matrix of its residue groups, where $L=4$ for $l=2$ and
+$L=l$ otherwise. Products remain phases. The output is consequently
+a linear combination of at most
+\[
+                            R=(s+1)^D L^{rD}
+\]
+phases. Reserve $q-1$ inputs and set any number of them to zero,
+the rest to one. This produces all $q$ weight tests on
+$M=m-q+1$ coordinates. Combining them with powers of $\lambda\in K$
+of order $q$ expresses $\lambda^{N_0(x)}$ using at most $qR$ phases.
+
+\textbf{Projection with constant overhead per copy.}
+On any fixed number $j$ of $l$-ary coordinates every function to
+$\F_q$ is a linear combination modulo $q$ of constants and indicators
+of affine linear equations over $\F_l$. Indeed sum
+$[v\cdot(x-u)=0]$ over one $v$ per one-dimensional direction.
+The value at $u$ exceeds the common value away from $u$ by
+$l^{j-1}$, invertible modulo $q$. This gives every point indicator.
+For each direction absorb one offset indicator using the fact that
+all $l$ offsets sum to one. Including a constant, this leaves at most
+$1+(l-1)(l^j-1)/(l-1)=l^j$ terms. Realize coefficients by at most
+$q-1$ repetitions each.
+
+Factor $U$ into $2k$ equality tests $E_i$ comparing one output
+coordinate to the corresponding routed input. Each uses only the
+control, one entry from each input register and one output entry.
+With a separate auxiliary variable $v_i\in\F_l$, realize
+$E_i[v_i=0]$ modulo $q$ by the zero count of at most $(q-1)l^5$
+affine forms on these five coordinates. Use these forms as inputs
+of the weight phase, padding with nonzero constants. This costs
+$C=2k(q-1)l^5$ inputs per copy, so we can take $h=\lfloor M/C\rfloor$
+disjoint copies. Multiply by the character of the sum of all the
+auxiliary variables and sum them out. For each equality the factor is
+\[
+          \sum_{v_i\in\F_l}\zeta^{v_i}\lambda^{E_i[v_i=0]}
+                              =(\lambda-1)E_i.
+\]
+The result is $(\lambda-1)^{2kh} U^{\otimes h}$. On the representation
+side affine substitution and multiplication preserve phases, and
+summation leaves stabilized tables or zero. Thus $qR\ge l^{h/6}$ by
+Lemma~\ref{stabgap}. Taking logarithms proves (29).
+\end{proof}
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -2715,18 +3003,19 @@ the arithmetic copying step, graph potentials, sampling probabilities,
 the word maps, comparison cuts, the single-gate rank formula, joint
 contractions, reconstruction from shared observations and changes of
 element order in $A_5$, as well as Fourier support on translated
-subspaces, the two output comparisons and shared address observations.
+subspaces, the two output comparisons, shared address observations,
+phase projections, weight-class interpolation and the controlled swaps.
 These tests are separate from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight
 predicate and the coprime versions of Theorem~\ref{commtop}.
-Section~\ref{geometry} uses the Euclidean price
+Sections~\ref{geometry} and~\ref{phasegates} use the Euclidean price
 theorem as stated and Corollary~\ref{expander} uses the Gabber--Galil
 eigenvalue bound. Section~\ref{supporttop} also relies on the copying
 proposition and, for repeated factors of two, arithmetic tensor geometry.
 
-\begin{thebibliography}{9}
+\begin{thebibliography}{99}
 \bibitem{cgpt} A. Chattopadhyay, N. Goyal, P. Pudl\'ak and D. Th\'erien,
 \href{https://users.math.cas.cz/~pudlak/cgpt.pdf#page=10}{Lower bounds for circuits with
 $\md_m$ gates}, Section 4, Theorem 14 (graph with a lower cutoff on subset size).
@@ -2758,5 +3047,8 @@ Theorems 5.8 and 8.1, December 9, 2026, pp.~16, 27.
 \bibitem{heavy} B. Fu and Y. Fu,
 \href{https://arxiv.org/pdf/2612.00841v1#page=5}{Fifth-power lower bounds for products of bounded-degree polynomials over prime fields},
 version 1, December 1, 2026, Sections 1.4 and 5 (cancellation idea).
+\bibitem{liu} Y. Liu and H. Zhou,
+\href{https://arxiv.org/pdf/2612.02236v1#page=3}{Exponential lower bounds on exact stabilizer rank of magic states},
+version 1, December 1, 2026, Section 2, pp.~3--5, Figure 1.
 \end{thebibliography}
 \end{document}
