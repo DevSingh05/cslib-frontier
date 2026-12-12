@@ -4,6 +4,12 @@ This research branch studies the size of circuits for testing whether an ordered
 product of permutations in the alternating group on five letters is the identity.
 The [draft](bounds.tex) gives partial wire bounds and size bounds under structural
 hypotheses. The unrestricted superpolynomial gate lower bound is open here.
+
+For dense quadratic scores, Section 8 gives an exponential lower bound when the
+quadratic parts lie near a common low-dimensional space. It also shows how to
+extract a space of matrices with large minimum rank from any polynomial-size
+representation by quadratic residue tests.
+
 The composite output argument uses [Tomar, Theorem 3.40](https://arxiv.org/pdf/2612.00720v5#page=31).
 
 ## Reproduce the checks

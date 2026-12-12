@@ -214,6 +214,76 @@ def check_separators():
     print(f"Separator checks passed for {1 << len(edges)} DAGs, {checked} valid cuts")
 
 
+def dot(x, y):
+    return sum(a*b for a, b in zip(x, y)) % 3
+
+
+def signed_direction(rows, length):
+    """Solve the small cases independently by exhaustive enumeration."""
+    for v in product((0, 1, -1), repeat=length):
+        if sum(v) % 5 and all(dot(row, v) == 0 for row in rows):
+            return v
+    return None
+
+
+def check_dense():
+    # All systems through t = 2, including dependent and zero equations.
+    systems = 0
+    for t in range(3):
+        length = 2*t+1
+        for rows in product(list(product(range(3), repeat=length)), repeat=t):
+            assert signed_direction(rows, length) is not None
+            systems += 1
+        pairing = [tuple(int(j//2 == i) for j in range(2*t)) for i in range(t)]
+        assert signed_direction(pairing, 2*t) is None
+
+    # Simultaneously restrict dense, nonsparse forms, allowing negative slopes.
+    from random import Random
+    rng = Random(2312)
+    trials = 0
+    for h, m in [(0, 5), (1, 4), (2, 4), (3, 3)]:
+        k = m+h*m*(m-1)
+        for _ in range(10):
+            forms = []
+            for _ in range(h):
+                a = [[0]*k for _ in range(k)]
+                for i in range(k):
+                    for j in range(i+1):
+                        a[i][j] = a[j][i] = rng.randrange(1, 3)
+                forms.append(a)
+            directions = []
+            start = 0
+            for i in range(m):
+                end = start+1+2*h*i
+                rows = [[dot(row, v) for row in a[start:end]]
+                        for a in forms for v in directions]
+                w = signed_direction(rows, end-start)
+                assert w is not None
+                directions.append((0,)*start + w + (0,)*(k-end))
+                start = end
+            offset = [int(-1 in column) for column in zip(*directions)]
+            images = {}
+            for y in product((0, 1), repeat=m):
+                x = [bit+sum(a*b for a, b in zip(y, col))
+                     for bit, col in zip(offset, zip(*directions))]
+                assert set(x) <= {0, 1}
+                images[y] = x
+            for a in forms:
+                values = {y: dot(x, [dot(row, x) for row in a])
+                          for y, x in images.items()}
+                bias = values[(0,)*m]
+                coeff = [values[tuple(int(i == j) for j in range(m))]-bias
+                         for i in range(m)]
+                assert all((dot(coeff, y)+bias) % 3 == value
+                           for y, value in values.items())
+            # Every one of the contractions must survive on the actual target.
+            target = [power(2, 3*(sum(x) % 5)) for x in images.values()]
+            for z in product([power(2, 5*i) for i in range(3)], repeat=m):
+                assert contract(target, z) != 0
+            trials += 1
+    print(f"Dense score checks passed for {systems} ternary systems and {trials} block tests")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -221,3 +291,4 @@ if __name__ == "__main__":
     check_field()
     check_arithmetic()
     check_separators()
+    check_dense()

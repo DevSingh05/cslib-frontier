@@ -33,6 +33,7 @@ are shared. A second bound applies to each middle gate's own pattern of interact
 Section~\ref{general} extends the argument to fixed depth, with a second
 reduction for composite output moduli in Theorem~\ref{crt}.
 Corollary~\ref{local} allows different separators at different gates.
+Theorem~\ref{densebound} treats dense quadratic scores with shared forms.
 The arguments are proposed here with no claim of priority. They use elementary finite
 field contractions and do not assume any tensor geometry conjecture or preprint.
 
@@ -532,6 +533,145 @@ test, choose a fixed prime $q$ coprime to their product and hardwire the
 prefix. Theorem~\ref{crt} applies to the remaining bits, with a constant
 shift of lengths. This only rules out suitably small wire counts.
 
+\section{Dense quadratic scores with shared forms}\label{dense}
+
+A graph with all pairs present says little about linear relations among
+the coefficients. We now use those relations. This section does not require
+the graph theorem or the composite-output result.
+
+On Boolean inputs $x$ consider a middle score
+\[
+ P_j(x)=a_j(x)+\sum_{\nu=1}^h c_{j\nu}Q_\nu(x)
+           + f_j(B_jx) + R_j(x) \pmod 3 .                       \tag{3}
+\]
+Here $a_j$ is affine, $Q_1,\ldots,Q_h$ are arbitrary common quadratic
+forms over $\F_3$, $B_j$ has rank $r_j$ over $\F_3$, and $f_j$ is arbitrary.
+The remainder $R_j$ is a sum of functions on sets of bits. Its interaction
+graph places a clique on each such set. The matrices, functions and graphs
+can differ across gates. In particular a quadratic residual matrix of
+rank $r_j$ is allowed by $f_j(B_j x)$: if $B_jx=B_jx'$ for a symmetric
+$B_j$, then $x^t B_jx=(x')^t B_jx'$. Its diagonal is free to change
+because $x_i^2=x_i$ on bits.
+
+\begin{thm}\label{densebound}
+Use $k$ data bits and suppose all five tests $[\wt(x)=u\bmod 5]$,
+$u=0,\ldots,4$, have XOR representations by at most $s$ residue tests each
+of scores~(3), with an optional constant. The same $h$ forms must work
+across the representations. Let $m\ge1$ with $m+hm(m-1)\le k$.
+If all $R_j=0$ and $r_j\le r$, then
+\[
+                 5(3s+1)\,3^r\ \ge\ (3/2)^m.                 \tag{4}
+\]
+More precisely $5+3\sum_{u,j}3^{r_j}$ suffices on the left.
+If each interaction graph has at most $E$ edges and $r_j\le r$, then
+\[
+          \log_2(s+1)+r+1
+             =\Omega\left(\frac{m^2}{m+E}\right) .           \tag{5}
+\]
+The constants are absolute. For $W_n$ take $k\le n-1$ and the masked
+restriction of Section 2 whenever $300\,2^k\eps<1$. In particular the
+hypothesis holds if the raw encoded scores have the stated decomposition:
+substitution of literals and constants cannot increase ranks or create
+new interactions between data positions. For this application count
+edges between distinct letters. Quadratic forms on the raw bits give
+common quadratic parts after substitution, since changing the suffix only
+changes constant inputs. Affine offsets in $B_jx$ can be absorbed in $f_j$.
+\end{thm}
+
+For instance, take $h\le k^{1/2}$, $r=o(k^{1/4})$ and $E=0$.
+Choosing $m=\lfloor k^{1/4}/2\rfloor$ forces $s=2^{\Omega(k^{1/4})}$.
+All the graphs of the original scores may be complete, and individual
+quadratic matrices may have full rank. With $h=0$ one may take $m=k$.
+The theorem also applies to a single Boolean $\md_5$ test on $k+4$ bits
+by fixing four bits to adjust the residue.
+
+\begin{lem}\label{signed}
+Given $t$ homogeneous ternary linear constraints on $2t+1$ coordinates,
+there is a solution $v$ whose representatives in $\{0,1,-1\}$ have
+sum nonzero modulo five.
+\end{lem}
+\begin{proof}
+After elimination there are $b\ge t+1$ free coordinates $y_1,\ldots,y_b$,
+with at most $t$ pivot coordinates given by linear forms in $y$.
+Pick a free coordinate $i$ such that no nonzero pivot form is proportional
+to $y_i$. Sum the signed coordinate sums over the slice $y_i=1$.
+Every other free coordinate, and every nonzero pivot form, takes each
+ternary value equally often. Only $y_i$ contributes, giving $3^{b-1}$
+modulo five. This is nonzero. The length threshold is tight for the
+lemma: on $2t$ coordinates impose $v_{2j-1}+v_{2j}=0$ for every pair.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{densebound}]
+Use disjoint blocks of lengths $1+2h(i-1)$ for $1\le i\le m$.
+Choose ternary directions $v_i$ supported in block $i$ in order.
+With $Q_\nu(x)=x^t A_\nu x$ for symmetric $A_\nu$, impose
+$v_i^t A_\nu v_j=0$ for $j<i$ and all $\nu$. There are at most $h(i-1)$
+linear constraints. Lemma~\ref{signed} gives a direction of nonzero
+signed sum $d_i$ modulo five.
+
+Set each bit in block $i$ to $y_i$ for a $+1$ entry, $1-y_i$ for
+a $-1$ entry and zero otherwise. Pin unused bits to zero. This single
+substitution works for every gate. Over $\F_3$ it is an affine map
+$x=x_0+\sum_i v_i y_i$. Every shared quadratic becomes affine on
+Boolean $y$, since the cross coefficients vanish. The ordinary Hamming
+weight becomes $w_0+\sum_i d_i y_i$ modulo five. In particular no data
+coordinate of the new target disappears.
+
+Each phase from $f_j$ expands into at most $3^{r_j}$ affine phases by
+Fourier expansion on the image of the linear map over $\F_3$, using
+$\omega$ in the characteristic-two coefficient field. Indeed the ternary
+character matrix is invertible, and a product of characters of linear
+forms is one character. If $R_j=0$, the resulting phases are all affine.
+The five output tests still combine to $\lambda^{\wt(x)}$.
+Its contraction is $\lambda^{w_0}\prod_i(z_i+\lambda^{d_i})$, always
+nonzero. Each affine phase survives with probability $(2/3)^m$, proving~(4).
+
+For~(5), the new graph is a subgraph of the image of the old one under
+identification of vertices in each block, so has at most $E$ edges.
+Put $C'=5(3s+1)3^r$ and $l=128\lceil\log_2 C'\rceil$.
+If $l>m$ the bound follows directly. Otherwise restrict to $l$ of the
+new bits, pinning the others to zero. If all the induced graphs had
+vertex covers of size at most $l/8$, on fixing the cover bits every
+residual phase would become affine. Lemma~\ref{test} with $C'$ terms
+applies since every $d_i$ remains nonzero. Thus every $l$-subset
+induces a matching of size $\lfloor l/16\rfloor+1$ in some graph.
+The matching count in Section~\ref{exceptions}, now for at most $5s$
+graphs, gives $E>m^2/(2048l)$. Combining the cases proves~(5).
+\end{proof}
+
+\begin{cor}[A subspace forced by the gates]\label{code}
+Suppose all the scores are quadratic. Let $m+hm(m-1)\le k$.
+For any integer $r\ge0$ with $5(3s+1)3^r<(3/2)^m$ there are
+$h+1$ actual score matrices over $\F_3$ such that every nonzero
+combination of them has rank greater than $r$ after arbitrary diagonal
+changes. In particular these matrices are independent modulo diagonal
+matrices. For $s\le k^c$ they can be chosen to span a space of dimension
+$\Omega_c(k/\log^2 k)$ with minimum rank $\Omega_c(\log k)$ even after
+both arbitrary diagonal changes and $\Omega_c(\log k)$ adversarial
+off-diagonal pair changes.
+\end{cor}
+\begin{proof}
+Represent a score by its symmetric matrix, absorbing linear terms
+into an affine offset. Start with no matrices. Whenever at most $h$
+have been chosen, take them as the common forms in (3), padding by
+zeros. If every gate matrix were within rank $r$ of their span after
+diagonal changes, (4) would fail. Select a matrix outside this neighborhood.
+In any combination with coefficients not all zero, normalize the last
+nonzero coefficient to one. Its matrix was chosen far from the span of
+all earlier matrices. This proves the first assertion.
+
+Take $m=\lceil B\log_2 k\rceil$, $h=\lfloor k/(2m^2)\rfloor$ and
+$r=\lfloor m/4\rfloor$. For large $k$ the conditions hold if $B$ is
+large enough depending on $c$, since $3^{1/4}<3/2$.
+Each change to one symmetric pair has rank at most two, so even
+$\lfloor r/4\rfloor$ such changes leave rank greater than $r/2$.
+\end{proof}
+In the word problem application the matrices refer to the scores on the
+chosen data bits. With the same masks and a fixed quadratic score on the
+encoded input, changing the suffix only changes the affine offset.
+Thus the selected matrices come from distinct gates of the same circuit.
+This does not exclude polynomially many unrelated high-rank matrices.
+
 \section{What transfers and what remains open}
 
 \textbf{Why the first rank restriction stalls.}
@@ -577,12 +717,13 @@ $\left(\begin{smallmatrix}1&1\\1&\omega\end{smallmatrix}\right)$.
 The final nonzero row $(u,v)$ gives $u z_m+v$, nonzero with probability
 at least $2/3$. Thus a bare random contraction, without the prior restriction,
 cannot give exponential suppression even for this path. The sparse-graph
-argument succeeds by first pinning coordinates. Dense quadratic scores and
+argument succeeds by first pinning coordinates. Unrestricted dense quadratic scores and
 unrestricted higher alternating layers remain open here.
 
 \textbf{Checks and limitations.}
 The companion script \texttt{check.py} checks finite examples of the group
-blocks, contractions, change of coordinates, separator criterion, prime-power
+blocks, contractions, change of coordinates, signed directions, simultaneous quadratic restrictions,
+separator criterion, prime-power
 interpolation and Chinese remainder recombination. These tests are separate
 from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
