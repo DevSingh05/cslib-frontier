@@ -924,6 +924,65 @@ def check_translates():
     print(f"Translated restrictions passed for {spaces} spaces and {tests} Fourier tests")
 
 
+def check_output_comparisons():
+    identity = tuple(range(5))
+    group = [g for g in permutations(range(5))
+             if sum(a > b for a, b in combinations(g, 2)) % 2 == 0]
+    inverse = {g: tuple(g.index(i) for i in range(5)) for g in group}
+
+    def commutator(a, b):
+        return compose(compose(a, b), compose(inverse[a], inverse[b]))
+
+    by_order = {q: [g for g in group if g != identity and group_pow(g, q) == identity]
+                for q in (2, 3, 5)}
+    pairs = {commutator(a, b): (a, b) for a, b in product(by_order[3], repeat=2)}
+    assert commutator((0, 1, 3, 4, 2), (1, 2, 0, 3, 4)) == (2, 1, 3, 0, 4)
+
+    def reverse_word(word):
+        return [(i, inverse[g]) for i, g in reversed(word)]
+
+    def and_word(a, start, k):
+        if k == 1:
+            return [(start, a)]
+        b, c = pairs[a]
+        left = and_word(b, start, k//2)
+        right = and_word(c, start+k//2, k//2)
+        return left + right + reverse_word(left) + reverse_word(right)
+
+    words = 0
+    for a in by_order[3]:
+        for k in (1, 2, 4, 8):
+            word = and_word(a, 0, k)
+            assert len(word) == k*k
+            for x in product(range(2), repeat=k):
+                value = identity
+                for i, g in word:
+                    if x[i]:
+                        value = compose(value, g)
+                assert value == (a if all(x) else identity)
+                words += 1
+
+    comparisons = 0
+    for q, elements in by_order.items():
+        noncommuting = {t: next(a for a in elements if commutator(a, t) != identity)
+                        for t in group if t != identity}
+        for r, other in permutations(group, 2):
+            u = inverse[r]
+            t = compose(u, other)
+            a = noncommuting[t]
+            for j in range(q):
+                left = group_pow(a, j)
+                first = commutator(left, compose(u, r))
+                second = commutator(left, compose(u, other))
+                # With a zero test, the first sum always vanishes.
+                assert first == identity and (second == identity) == (j == 0)
+                # With a nonzero test, use a different suffix.
+                w = commutator(a, t)
+                assert first != w and (second == w) == (j == 1)
+                comparisons += 1
+    print(f"Output comparison checks passed for {words} AND words and {comparisons} residue cases")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -947,3 +1006,4 @@ if __name__ == "__main__":
     check_sections()
     check_order_changes()
     check_translates()
+    check_output_comparisons()

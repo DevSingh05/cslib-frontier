@@ -62,6 +62,28 @@ modulo two are affine. On at least one translate the target retains
 exponentially many Fourier coefficients in odd characteristic. This forces
 Ω(√n / log n) dense middle gates, even when the bottom gates are shared.
 
+## MOD-6 at the output as well
+
+Theorem 25 extends the word problem bounds to a zero or nonzero output
+test. For example, take MOD-6 at the output, a mixture of MOD-2, MOD-3 and
+MOD-6 in the middle, and any of the following bottom layers.
+
+* Unrestricted parities give `I + J = Ω(n^(3/2) / √log n)`.
+* Arbitrary Boolean gates on two positions give `J = Ω(n^(5/2) / log² n)`.
+* Parities on at most two positions give `J = Ω(n³ / log² n)`.
+
+These exact wire bounds allow arbitrary sharing and any number of gates.
+In particular the second bound includes MOD-6 gates on two positions.
+The case with unrestricted MOD-6 gates at all three layers remains open
+for this argument.
+
+The proof places the right word and its inverse in a commutator. For two
+different right products the first pre-test sum can be made zero on the
+entire left cube. The second detects a nontrivial set of weights modulo
+five. This step uses [Tomar, Theorem 3.40](https://arxiv.org/pdf/2612.00720v5#page=31).
+The draft gives a separate, self-contained proof with weaker bounds for
+arbitrary fixed output moduli, even if all the primes 2, 3 and 5 occur.
+
 ## A necessary condition without a partition hypothesis
 
 Corollary 19 applies to any polynomial-size XOR of Boolean signals computing

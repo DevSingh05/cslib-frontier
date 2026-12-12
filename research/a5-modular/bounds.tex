@@ -49,6 +49,8 @@ Theorem~\ref{wirejoint} gives a stronger bound on the combined wires
 of the first two layers via joint cancellation.
 Theorems~\ref{manydense}--\ref{binarymixed} treat local bottom gates
 and include a version with arbitrary fixed mixed middle moduli.
+Theorem~\ref{commtop} allows a zero or nonzero test at the output
+for the word problem, in particular a MOD-6 output above MOD-6 gates.
 We make no claim of priority.
 
 \section{Model and statements}
@@ -2349,6 +2351,152 @@ $h=\Omega(\sqrt{n/(k\log_2 n)})$. Multiplying by the pair count and
 using $k=O(\log_2 n)$ proves (24).
 \end{proof}
 
+\subsection*{Zero and nonzero output tests on the word problem}
+
+The previous word arguments used linearity of the output over
+characteristic two. A different placement of the letters lets the
+two pre-test sums agree modulo the output modulus on a prescribed
+set, even if acceptance is a zero test.
+
+\begin{thm}\label{commtop}
+Compute $W_n$ exactly, now with either a zero or a nonzero test of a
+biased weighted sum modulo any fixed $H\ge2$ at the output.
+Keep the bottom and middle layers specified for each bound below.
+\begin{itemize}
+\item For (17), including its linear-$B$ improvement and its extension
+to bottom parities and middle moduli dividing $2p^a$ for odd $p$,
+the same bounds hold if some $q\in\{2,3,5\}$ is coprime to $MPH$.
+Without this condition we have
+\[
+                  I+J=\Omega\left(n^{4/3}/(\log_2 n)^{2/3}\right).
+                                                                  \tag{25}
+\]
+\item For the exact polynomial-size bounds (20), (23), (24) and the
+parity extension of (20), the same bounds hold if some
+$q\in\{2,3,5\}$ is coprime to $PH$. Without this condition the
+same bounds hold with an extra divisor $(\log_2 n)^2$.
+\end{itemize}
+The versions using the coprime prime invoke
+\cite[Theorem 3.40]{tomar}. In particular, with arbitrary Boolean
+gates on two positions followed by middle moduli dividing six and an
+output zero test modulo six, (24) gives
+$J=\Omega(n^{5/2}/(\log_2 n)^2)$. With two-position parities in place
+of those Boolean gates the exponent is three.
+\end{thm}
+\begin{proof}
+Write $[a,t]=ata^{-1}t^{-1}$. Use words with product
+\[
+                  [L(x),u R(y)] w^{-1},\qquad u,w\in A_5.
+\]
+There is room for $N=\lfloor n/5\rfloor$ left slots and
+$m=\lfloor n/5\rfloor$ right slots, their inverses in reverse order,
+the two occurrences of $u^{\pm1}$ and a suffix, padding with identities.
+An original position and its inverse position count as a single slot.
+The graph on the $N$ left slots still gets at most $\binom D2$ edges
+from one local bottom gate. The sum of input wire counts over left
+slots is at most $I$. Each right slot still reads only one bit of $y$.
+The right word $R(y)$ is the list from the respective proof, with this
+new $m$.
+
+\textbf{The comparison.}
+First use the coprime prime. Select $k$ left slots for $k$ bits and put
+$L(x)=a^{\wt(x)}$ for an element $a$ of order $q$. Record observations
+as before for all choices of $a,u,w$. These are only constantly many
+settings. In (19) the first observations need only record the right
+partial residues, and concatenation still keeps a common bottom list
+of size $O(B)$. For the local bounds take the graph, heavy rows and
+partial sums just as in Theorem~\ref{manydense}. The observations
+determine the full left tables of every heavy gate in every setting.
+
+Suppose two right inputs $y,y'$ have identical observations but
+distinct products. Take $u=R(y)^{-1}$ and put $t=uR(y')\ne1$.
+Choose $a$ of the indicated order not commuting with $t$. Such an $a$
+exists for each $q$. Indeed if $t$ commuted with every element of
+order $q$, it would preserve each of their fixed sets. For $q=2,3$
+these include all singletons or all pairs respectively, forcing $t=1$.
+For $q=5$ the centralizer of a 5-cycle consists of its powers, since
+a commuting permutation is determined by the image of one point.
+Two different cyclic subgroups of order five intersect trivially.
+
+The two products before the suffix are now $1$ and $[a^{\wt(x)},t]$.
+The latter takes distinct values on all $q$ residues, since equality
+at two exponents would make their difference power commute with $t$.
+For a zero output test take $w=1$. The first pre-test sum vanishes
+modulo $H$ everywhere, and the second vanishes exactly at weight
+zero modulo $q$. For a nonzero output test take $w=[a,t]$. The first
+sum vanishes everywhere and the second is nonzero precisely at weight
+one modulo $q$. Hence a nonzero test on the difference computes a
+nonempty proper set of residues in both cases. This use of a whole
+table of vanishing sums avoids subtracting two unconstrained
+nonzero residues.
+
+All heavy gates cancel in that difference. The depth-two simulation
+for the weight predicate above now applies verbatim to the light gates,
+using the stated coprimality in each case. Its size contradicts
+\cite[Theorem 3.40]{tomar} when $k\ge A\log_2(s+2)$ and $\eta$ is
+small enough. Thus the observations determine $R(y)$. The right-side
+proofs and wire counts are unchanged up to constants. In particular
+for (24) only the $X$-disjoint observations can still be quadratic
+modulo two, and there are $O(h)$ of them.
+
+\textbf{Removing coprimality.}
+Use $k$ a power of two. In $K=k^2$ selected left slots realize
+$L(x)=a^{\mathrm{AND}_k(x)}$ for any 3-cycle $a$, with each slot
+reading just one bit. For $k=1$ this needs one slot. Every 3-cycle
+is a commutator of two 3-cycles by relabeling
+\[
+                         [(3\,4\,5),(1\,2\,3)]=(1\,3\,4).
+\]
+Take the commutator of the two words for the halves, quadrupling
+length at each doubling of $k$. The same comparison as before, now
+with a noncommuting 3-cycle, makes the difference nonzero modulo $H$
+only at $x=\mathbf1$, where it is indeed nonzero. We use the complex
+contractions for AND, so no external depth-two theorem is needed.
+
+For (25) assume $I+J\le n^2$ as before. Choose $k$ the largest power
+of two at most $c n/\sqrt I$ with $c$ small. If the bound is below
+one or $k<A\log_2(s+2)$, then $I=\Omega(n^2/(\log_2 n)^2)$ already.
+Otherwise take the $K$ cheapest slots. They meet at most
+$O(KI/n)$ bottom gates, small enough for (19). Retain as heavy
+each gate with at least $\eta k$ inputs meeting these slots.
+For each of the two right inputs the light gates remain functions
+of fewer than $\eta k$ modular tests on the $k$ bits, even with
+multiple occurrences of each bit. The AND contraction kills their
+difference, contrary to its exceptional value. Thus (19) gives
+$h=\Omega(n/\log_2 n)$ and $J\ge \eta kh$. In particular
+$J\sqrt I=\Omega(n^2/\log_2 n)$, proving (25).
+
+For the local bounds round $A\log_2(s+2)$ up to a power of two $k$.
+Choose the $K$ slots uniformly and use the matching threshold
+$t_0=\lceil\eta k\rceil$ on these slots. Fixing the bits read by
+a light gate's cover, at most $2\eta k$ bits, leaves each of its
+bottom inputs depending on at most one free bit. Thus the same
+two-table AND contraction works again. For each chosen heavy row
+group the single-slot partial sums by the actual bit read, using
+two sums per bit. Observe as before the right bits of every bottom
+gate meeting at least two selected slots and the right side.
+Thus the observation count stays $O(D b_2+kh)$, and only the
+$X$-disjoint sums can be quadratic on the right when $D=2$.
+
+Now $\mathbb E b_2\le BD^2 K^2/N^2$. A graph with fewer than
+$c'N^2/k^3$ edges has probability at most
+\[
+          \binom{|E|}{t_0}(K/N)^{2t_0}
+                          \le (\exp(1)c'/\eta)^{t_0}
+\]
+of furnishing the matching. Compared with the counting proof for
+(20), the threshold on $J$ from the $b_2$ estimate and the wire
+count per dense row both decrease by a factor $k^2$. The required
+row counts from the right-side arguments are unchanged. This gives
+the stated extra divisor also for (23) and (24).
+\end{proof}
+
+The exact lower bounds on $J$ in (20), (23), (24) and their extensions
+above hold even without a size assumption. Absorb constant middle gates
+into the bias. Either $s\le n^3$ and the proofs
+apply with a fixed size exponent, or $J\ge s>n^3$ suffices. The assertions
+about many dense rows retain the polynomial size hypothesis.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -2451,11 +2599,12 @@ the arithmetic copying step, graph potentials, sampling probabilities,
 the word maps, comparison cuts, the single-gate rank formula, joint
 contractions, reconstruction from shared observations and changes of
 element order in $A_5$, as well as Fourier support on translated
-subspaces. These tests are separate from the general proofs. Parts of the draft received independent AI checks.
+subspaces and the two output comparisons. These tests are separate
+from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
-and 10 and the additional weight predicate in Section~\ref{joint} use
-Tomar's preprint as stated. Section~\ref{geometry} uses the Euclidean price
+and 10 use Tomar's preprint as stated, as do the additional weight
+predicate and the coprime versions of Theorem~\ref{commtop}. Section~\ref{geometry} uses the Euclidean price
 theorem as stated and Corollary~\ref{expander} uses the Gabber--Galil
 eigenvalue bound. Section~\ref{supporttop} also relies on the copying
 proposition and, for repeated factors of two, arithmetic tensor geometry.
