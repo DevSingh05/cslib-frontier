@@ -741,6 +741,58 @@ def check_single_gate():
     print("Single MOD-3 gate rank formula passed for 0..7 pairs")
 
 
+def check_joint():
+    # The nonzero functionals on the characteristic-two permutation
+    # quotient are exactly the nonempty even subsets of the five letters.
+    group = [g for g in permutations(range(5))
+             if sum(a > b for a, b in combinations(g, 2)) % 2 == 0]
+    for mask in range(1, 32):
+        if mask.bit_count() % 2:
+            continue
+        def image(g):
+            return sum(((mask >> g[i]) & 1) << i for i in range(5))
+        assert len({tuple(image(compose(g, r)) for g in group) for r in group}) == 60
+
+    # A full-cube sum of any function of rank-deficient parities is zero.
+    # This includes functions of many dependent but nonconstant parities.
+    checked = 0
+    for rows in product(range(8), repeat=4):
+        values = [tuple((a & x).bit_count() % 2 for a in rows) for x in range(8)]
+        if len(set(values)) < 8:
+            assert all(values.count(y) % 2 == 0 for y in set(values))
+            checked += 1
+
+    # A complex contraction of the light signals uses one common z for
+    # every bias. Compute it exactly in Z[t]/(t^2-c*t+1) for orders 3,4,6.
+    for modulus, c in [(3, -1), (4, 0), (6, 1)]:
+        roots = [(1, 0)]
+        for _ in range(modulus):
+            a, b = roots[-1]
+            roots.append((-b, a+c*b))
+        assert roots[-1] == (1, 0) and len(set(roots[:-1])) == modulus
+        # The exponents of z are chosen to hit every multiple of the
+        # all-ones slope once. Each residue indicator then contracts to zero.
+        sums = [[0, 0] for _ in range(modulus)]
+        for x in product(range(2), repeat=modulus):
+            exponent = sum(i for i, bit in enumerate(x) if not bit)
+            coeff = roots[exponent % modulus]
+            for i in range(2):
+                sums[sum(x) % modulus][i] += (-1)**(modulus-sum(x))*coeff[i]
+        assert not any(any(pair) for pair in sums)
+        # Add arbitrary multiples of h at every input and one exceptional
+        # residue only at the all-ones point, then reduce both coefficients.
+        for h in range(2, 14):
+            for residue in range(h):
+                result = [0, 0]
+                for x in product(range(2), repeat=modulus):
+                    score = h*(1+sum(x)**2)+residue*prod(x)
+                    exponent = sum(i for i, bit in enumerate(x) if not bit)
+                    for i in range(2):
+                        result[i] += (-1)**(modulus-sum(x))*roots[exponent % modulus][i]*score
+                assert [v % h for v in result] == [residue, 0]
+    print(f"Joint contraction checks passed for 15 row orbits, {checked} deficient maps and 3 radices")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -760,3 +812,4 @@ if __name__ == "__main__":
     check_word_maps()
     check_cut_count()
     check_single_gate()
+    check_joint()

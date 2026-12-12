@@ -5,6 +5,27 @@ product of permutations in the alternating group on five letters is the identity
 The [draft](bounds.tex) gives partial wire bounds and size bounds under structural
 hypotheses. The unrestricted superpolynomial gate lower bound is open here.
 
+## Joint cancellation at depth three
+
+Theorem 20 gives a wire lower bound with unrestricted fan-in and sharing.
+Let `I` count input wires and `J` count wires from the bottom to the middle
+layer. Bottom gates are arbitrary modular tests with moduli dividing a fixed
+integer. The middle tests use divisors of one fixed prime power. The draft
+derives
+
+```text
+I + J = Ω(n^(3/2) / √log n)
+```
+
+for the exact A₅ word problem with XOR output and for AND with any fixed
+nonzero modular output test. With linearly many bottom gates the denominator
+drops out. For bottom parities and XOR output the tradeoff on the word problem
+is `I J = Ω(n³ / (1 + log(1 + B/n)))`, where `B` counts bottom gates.
+
+The proof adapts the [idea of cancelling a collection of gates at once](https://arxiv.org/pdf/2612.00841v1#page=5)
+and gives a self-contained argument using two contractions. The bound counts
+wires. It still permits polynomially many gates.
+
 ## A necessary condition without a partition hypothesis
 
 Corollary 19 applies to any polynomial-size XOR of Boolean signals computing
@@ -20,7 +41,7 @@ for zero or nonzero tests of **any fixed output modulus**, including MOD-9.
 It counts how many easy partitions a gate can have. The earlier theorem for a
 short list of partitions uses stronger arithmetic hypotheses on the modulus.
 
-Section 15 shows the obstruction to turning these statements into a general
+Section 16 shows the obstruction to turning these statements into a general
 size bound. A single MOD-3 gate on linearly many literals and pair parities can
 already have exponential rank across every balanced partition.
 

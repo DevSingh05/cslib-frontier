@@ -45,7 +45,8 @@ the indicated tensor geometry results. Section~\ref{many} instead derives
 a necessary property of an unrestricted signal for any output modulus
 on the independent-set target. Corollary~\ref{wordcuts} gives an analogous
 condition on the original $A_5$ letters with XOR output.
-We make no claim of priority.
+Theorem~\ref{wirejoint} gives a stronger bound on the combined wires
+of the first two layers via joint cancellation. We make no claim of priority.
 
 \section{Model and statements}
 Let $W_n(g)=[g_1\cdots g_n=1]$ for $n$ elements of $A_5$.
@@ -1693,6 +1694,248 @@ contradiction would follow. Thus one gate works for all deletions.
 This constraint still permits a single parity to connect all positions
 before deletion.
 
+\section{Joint cancellation and a depth-three wire bound}\label{joint}
+
+The rank example below motivates testing many gates at once. We use
+the idea of keeping sections of selected gates fixed while changing
+the other inputs, as in Fu and Fu \cite[Sections 1.4 and 5]{heavy}.
+We work directly with the modular sums. In particular we need neither
+a classification of polynomial factors nor an occurrence lower bound
+from that paper.
+
+Use a layered depth-three circuit with $B$ bottom tests of weighted
+sums modulo divisors of a fixed $M\ge2$. Each of $s$ middle gates tests
+a weighted sum of bottom bits modulo a divisor of a fixed prime power
+$P=p^a$. Both layers allow arbitrary accepting sets and biases. The
+top gate takes a weighted sum of middle bits with a bias. Let $I$ count
+input wires and $J$ count bottom-to-middle wires. Merge repeated wires
+into weights and omit unused gates. Fan-in and sharing are unrestricted.
+All constants in this section may depend on the fixed moduli.
+
+\begin{thm}\label{wirejoint}
+For each of the following tasks,
+\[
+           I+J=\Omega\left(n^{3/2}/\sqrt{\log_2(2n)}\right).
+                                                               \tag{17}
+\]
+\begin{itemize}
+\item Compute $W_n$ exactly with an XOR output, allowing a constant flip.
+\item Compute $\mathrm{AND}_n$ exactly with an output testing nonzero
+modulo any fixed $H\ge2$. Equivalently a zero test computes its complement.
+\end{itemize}
+If $B=O(n)$ the bound improves to $\Omega(n^{3/2})$.
+For $W_n$ with bottom parities, writing $\ell=1+\log_2(1+B/n)$, we
+also have the tradeoff
+\[
+                          I J=\Omega(n^3/\ell).                 \tag{18}
+\]
+\end{thm}
+
+For (17) it suffices to study $I+J\le n^2$, hence $s\le n^2$
+after dropping constant middle gates. The proof of (18) does not
+require this size assumption. These are counts of wires and exclude
+neither linear gate count with dense wiring nor polynomial size.
+
+\subsection*{A test for the information left after fixing some gates}
+
+Here and below split the variable positions into a left set $X$ of
+$k$ bits and a right set $Y$ of $m$ bits, with other inputs fixed.
+In the word problem each variable selects one of two letters. The
+observation we need on the right is the following.
+
+\begin{lem}\label{observations}
+On $m$ Boolean inputs consider the following list of observations.
+\begin{itemize}
+\item $b$ residues of weighted affine sums of the inputs modulo $M$.
+\item $h$ residues modulo $P$ of weighted affine sums of a common
+list of $B$ bottom tests as above.
+\end{itemize}
+Suppose an arbitrary function of the observations gives $\mathrm{AND}_m$.
+Alternatively, fix a list of $m$ group elements $g_i$ in $A_5$ as
+specified below and suppose the observations determine the ordered
+product $\prod_i g_i^{y_i}$ on all inputs $y$. Then
+\[
+             b+h\log_2(2+B/h)=\Omega(m),                         \tag{19}
+\]
+with a zero second term for $h=0$. In particular if $b\le c_0m$ for
+a sufficiently small constant, then
+$h=\Omega(m/(1+\log_2(1+B/m)))$.
+\end{lem}
+\begin{proof}
+Work over an algebraic closure of $\F_p$, and write $M=p^e u$ with
+$p\nmid u$. Take a contraction $D_z$ on the $m$ bits with $z_i$
+independently uniform on the \emph{negatives} of the $u$th roots of
+unity. For AND the contraction is always one. For the group case use
+the permutation quotient representation of Section~\ref{general} in
+this characteristic. That argument, now sampling the negatives so
+that $z_i=-v_i$ is possible for every $u$th root $v_i$, gives a
+fixed list $g_i$ for which the matrix contraction is nonzero with
+probability at least $\alpha^m$, $\alpha=1-59/(60u)$.
+The list is chosen before the observations.
+
+An arbitrary scalar or matrix function of a single residue modulo $P$
+expands in the binomial coefficient basis of Section~\ref{general}.
+It has degree at most $P-1$ in the bottom bits. Expand a joint lookup
+using products of the scalar bases for its different arguments.
+After collecting the common bottom monomials the result has the form
+\[
+         \sum_{|A|\le (P-1)h} f_A(\text{first $b$ residues})
+                                    \prod_{i\in A} B_i(y),
+\]
+where $B_i(y)$ now denotes a bottom bit. The first $b$ residues are
+expanded by the same polynomial and character formula as the bottom
+bits. Each residue costs at most $u$ phase choices and polynomial
+degree $p^e-1$, even with arbitrary coefficients in the joint lookup.
+Consequently with $D=(P-1)h$ there are at most
+\[
+             u^{b+D}\sum_{j=0}^{\min(D,B)}\binom Bj
+\]
+terms, each a polynomial of degree at most $(p^e-1)(b+D)$ times a
+product of $u$th roots raised to individual bits. A term contracts
+to zero if the number of matches $z_i=-v_i$ exceeds its degree.
+The moment bound of Section~\ref{general} gives
+\[
+ \alpha^m\le (u\,120^{p^e-1})^{b+D}
+      \left(\sum_{j=0}^{\min(D,B)}\binom Bj\right)
+      \left(1-\frac{119}{120u}\right)^m .
+\]
+The last base is strictly less than $\alpha$. The binomial sum is at
+most $(e_{\rm nat} B/D)^D$ for $1\le D\le B/2$, using
+$e_{\rm nat}=\exp(1)$, and at most $2^B$ otherwise for $D>B/2$.
+Taking logarithms proves (19). For the last assertion put
+$L=1+\log_2(1+B/m)$. The function $h\log_2(2+B/h)$ is increasing,
+and at $h=\delta m/L$ it is $O(\delta(1+\log_2(1/\delta))m)$
+for $0<\delta<1$. Choose $\delta$ small.
+\end{proof}
+
+\subsection*{Extracting the observations from a circuit}
+
+Let $m=\lfloor n/4\rfloor$. Choose $X$ from the first $\lfloor n/2\rfloor$
+positions and take $Y$ to be $m$ positions later in the input, leaving
+one position between the two sets and a suffix position for the group
+construction. In the AND case pin all unused bits to one.
+Let $b$ count distinct bottom gates meeting $X$, counting a shared gate
+only once. We will declare a middle gate heavy if it has at least
+$\eta k$ inputs meeting $X$, for a small fixed $\eta>0$. Write $h$ for
+the number of heavy gates. The claim is that for $k\ge A\log_2(s+2)$
+the circuit supplies the observations of
+Lemma~\ref{observations}, with $b$ observations of the first kind
+and at most $3600h$ of the second kind. For XOR over bottom parities
+in the word problem we can take $\eta=1$ and any $k\ge1$.
+
+\textbf{Why the other gates can be removed.}
+For each fixed right input $y$, a light gate depends on fewer than
+$\eta k$ bottom tests involving $x$. All other inputs enter its bias.
+Under any fixed letter substitutions a bottom test has a fixed linear
+part on $x$, independent of $y$. Its bias may vary with $y$.
+The same is true with the two extra letters varied in the word problem.
+
+In the AND case work over $\mathbb C$. Expand the light gate as a
+function of the residues of those bottom sums modulo $M$, using the
+Fourier basis on the product group. The resulting at most $M^{\eta k}$
+phases have directions independent of $y$. For $z_i$ uniform on the
+negatives of the $M$th roots, each phase survives with probability
+$(1-1/M)^k$. Therefore some $D_z$ kills all light gates and the
+constant simultaneously for \emph{every} $y$, since
+$(s+1)M^{\eta k}(1-1/M)^k<1$ for small $\eta$ and large $A$.
+
+In the word case work in characteristic two. Put $M=2^f v$ with $v$
+odd. Use the same polynomial and character expansion as in
+Lemma~\ref{observations} on the fewer than $\eta k$ left residues.
+There are at most $v^{\eta k}$ directions, again independent of the
+other letters. The polynomial degree is at most $(2^f-1)\eta k$.
+For independent uniform $v$th roots $z_i$, the probability any light
+gate or the constant can survive for \emph{any} values of the other
+letters is at most
+\[
+    (s+1)(v\,120^{2^f-1})^{\eta k}
+                         (1-119/(120v))^k .
+\]
+This follows by counting directions, since a match count greater than
+the degree kills every choice of polynomial coefficients. Use the list
+of left letters $g_i^{x_i}$ from Section~\ref{general} in characteristic
+two giving survival probability at least $(1-59/(60v))^k$ for
+the product matrix. For small $\eta$ then large $A$, this exceeds
+the light-gate bound. Thus we can fix $z$ with all light contributions
+zero and
+\[
+               T=D_z\left(\prod_{i\in X}\rho(g_i)^{x_i}\right)\ne0.
+\]
+When $M=2$ take all $z_i=1$. The sum over the Boolean cube in
+characteristic two kills every function of fewer than $k$ parities,
+because every nonempty fiber of their linear map has even size.
+This also kills a gate whose incoming affine parts on $X$ have binary
+rank less than $k$, regardless of fan-in. The left list with nonzero
+$T$ exists by the same averaging argument. In this case only gates
+of full projected rank need be retained.
+
+\textbf{Why the right input is still tested.}
+Observe the right partial residues modulo $M$ at all $b$ bottom gates
+meeting $X$. This determines their entire tables on $x$ for every
+setting of the extra letters. For each heavy gate observe its partial
+sum modulo $P$ on the other bottom gates, once per setting of the
+extra letters. These are precisely observations of the two kinds
+in Lemma~\ref{observations}. For the word case we spell out below how
+to keep the bottom list common. The observations determine each heavy
+gate's full table on $x$.
+
+For AND, let $Z$ be the integer sum before the nonzero output test.
+The observations determine $D_z(Z)$ exactly, since the light
+contributions vanish. If $y$ is not all ones, every entry of $Z$ is a
+multiple of $H$, so the contraction belongs to $H\mathbb Z[\zeta_M]$
+for a primitive $M$th root $\zeta_M$. If $y$ is all ones, the entry
+at $x=\mathbf1$ is not divisible by $H$ and has coefficient one.
+All other entries remain multiples of $H$. This contraction cannot
+be in $H\mathbb Z[\zeta_M]$, since a rational algebraic integer is
+an integer. Hence the observations determine $\mathrm{AND}_m$.
+No coprimality with $H$ was used.
+
+For the word problem, write $L(x)$ for the left product and $R(y)$
+for the right product on the list fixed by Lemma~\ref{observations}
+in characteristic $p$. Use all words with product
+$L(x)gR(y)w^{-1}$ for $g,w\in A_5$, with identity letters elsewhere.
+The XOR output is linear over the characteristic-two field. Contract
+over $x$, then combine over $w$ with matrix weights $\rho(w)$ as in
+Section~\ref{general}. The observations determine
+\[
+                          T\rho(g)\rho(R(y)) \qquad(g\in A_5)
+\]
+in characteristic two. These matrices distinguish all possible $R(y)$.
+Indeed a nonzero row of $T$ lifts to a nonconstant row on five
+coordinates, since a constant row vanishing on the all-ones vector in
+characteristic two is zero. No nonidentity permutation can fix every
+$A_5$-translate of that row. For any two distinct positions we can
+place different entries there by two-transitivity (adjust the parity
+on two unused positions). Thus $R(y)$ itself is determined, and its matrix in the
+possibly different characteristic $p$ can be read by a lookup.
+
+There are only $60^2$ settings of $g,w$. For each, the $X$-disjoint
+bottom tests form a list of at most $B$ tests on $y$. Concatenate
+the lists for all settings, so the common list size in (19) is at most
+$3600B$ and the number of second observations is at most $3600h$.
+These constant factors do not affect the conclusion.
+
+\begin{proof}[Conclusion of Theorem~\ref{wirejoint}]
+Every position matters, hence $I\ge n$. For the $k$ least expensive
+left positions, by number of input wires, we have $b\le3k I/n$ for
+large $n$. Choose $k=\lfloor c n^2/I\rfloor$ with small fixed $c>0$.
+This fits on the left and makes $b\le c_0m$.
+When the required lower cutoff on $k$ holds, (19) forces
+\[
+                h=\Omega(n/\ell),\qquad J\ge\eta k h .
+\]
+Thus $IJ=\Omega(n^3/\ell)$ whenever $k\ge1$ and the cutoff holds.
+If $k<A\log_2(s+2)$ in the proof of (17), we already have
+$I=\Omega(n^2/\log_2 n)$ since we may assume $s\le n^2$.
+Otherwise $\ell=O(\log_2 n)$ since $B\le J\le n^2$, and the
+arithmetic-geometric mean inequality gives (17). For $B=O(n)$
+use $\ell=O(1)$. For (18) the only omitted case is $k=0$, when
+$I=\Omega(n^2)$. Here $J\ge n-1$, since the five-suffix combination of Section 2
+has polynomial degree $n-1$ on the data bits in characteristic two.
+Its full monomial has coefficient $(1+\lambda)^{n-1}\ne0$.
+Some middle gate must therefore use at least $n-1$ bottom parities.
+\end{proof}
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -1792,7 +2035,7 @@ quadratic restrictions, the support lemma, two-stage block substitutions,
 the separator criterion, prime-power interpolation, Chinese remainder
 recombination, cut ranks, placements, induced matchings, residue weights,
 the arithmetic copying step, graph potentials, sampling probabilities,
-the word maps, comparison cuts and the single-gate rank formula. These tests are separate
+the word maps, comparison cuts the single-gate rank formula and the joint contractions. These tests are separate
 from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem, and the composite-output result uses
@@ -1830,5 +2073,8 @@ Construction 8.1 and Theorem 8.2, Bull. Amer. Math. Soc. 43 (2006), p.~503.
 \bibitem{arith} OpenAI,
 \href{https://github.com/openai/math/blob/2c4c41bc28c6b9ea621a8ca587988cfff55c269c/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf}{Arithmetic tensor geometry},
 Theorems 5.8 and 8.1, December 9, 2026, pp.~16, 27.
+\bibitem{heavy} B. Fu and Y. Fu,
+\href{https://arxiv.org/pdf/2612.00841v1#page=5}{Fifth-power lower bounds for products of bounded-degree polynomials over prime fields},
+version 1, December 1, 2026, Sections 1.4 and 5 (cancellation idea).
 \end{thebibliography}
 \end{document}
