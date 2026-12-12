@@ -284,6 +284,109 @@ def check_dense():
     print(f"Dense score checks passed for {systems} ternary systems and {trials} block tests")
 
 
+def full_column_rank(rows, p, dimension):
+    """Gaussian elimination of an evaluation matrix over the prime field."""
+    pivots = {}
+    for row in rows:
+        for i in range(dimension):
+            value = row[i]
+            if value:
+                if i not in pivots:
+                    pivots[i] = [x*pow(value, -1, p) % p for x in row]
+                    break
+                row = [(x-value*y) % p for x, y in zip(row, pivots[i])]
+    return len(pivots) == dimension
+
+
+def check_support():
+    # If evaluation off the chosen level has zero kernel, no nonzero
+    # low-degree polynomial can be supported entirely on that level.
+    count = 0
+    for p, q in [(2, 3), (2, 5), (3, 5), (5, 2)]:
+        for n in range(1, 8):
+            masks = [a for a in range(1 << n) if 2*a.bit_count() < n]
+            matrix = [[int(x & a == a) for a in masks] for x in range(1 << n)]
+            weights = product(range(1, q), repeat=n) if n <= 4 else [
+                (1,)*n, tuple(1+i % (q-1) for i in range(n))]
+            for b in weights:
+                sums = [sum(w for i, w in enumerate(b) if x >> i & 1) % q
+                        for x in range(1 << n)]
+                for a in range(q):
+                    rows = [r for s, r in zip(sums, matrix) if s != a]
+                    assert full_column_rank(rows, p, len(masks)), (p, q, n, b, a)
+                    count += 1
+        # The strict inequality matters. The linear polynomial x-y
+        # on two bits is supported entirely on the weight-one level.
+        assert not full_column_rank([[1, 0, 0], [1, 1, 1]], p, 3)
+    print(f"Support lemma checks passed for {count} evaluation matrices")
+
+
+def block_length(p, degree, h, m):
+    return m+2*(p-1)*h*sum((degree-j+1)*comb(m, j) for j in range(1, degree+1))
+
+
+def freeze(p, degree, h, m, weights, query):
+    """Find blocks by direct search. Use integer masks for Boolean vectors."""
+    directions = []
+    start = 0
+    for i in range(m):
+        end = block_length(p, degree, h, i+1)
+        # Compare answers on inputs of weight < degree in the old variables.
+        # The difference polynomial has degree at most degree-1 in those bits.
+        old = [sum(a) for j in range(degree) for a in combinations(directions, j)]
+        expected = [query(x) for x in old]
+        for mask in range(1, 1 << (end-start)):
+            v = mask << start
+            if sum(w for j, w in enumerate(weights[start:end]) if mask >> j & 1) % 5:
+                if all(query(x | v) == t for x, t in zip(old, expected)):
+                    directions.append(v)
+                    break
+        else:
+            raise AssertionError("no valid direction")
+        start = end
+    assert start == len(weights)
+    return directions
+
+
+def check_freezing():
+    from random import Random
+    rng = Random(50112)
+    cases = 0
+    for p, degree, h, m in [(2, 3, 1, 3), (3, 2, 1, 4), (3, 1, 2, 4)]:
+        n = block_length(p, degree, h, m)
+        for _ in range(8):
+            # First freeze a binary parity on 3n original bits. The next
+            # queries can be chosen from its answer. Check the entire final
+            # cube directly in the original coordinates.
+            weights = [rng.randrange(1, 5) for _ in range(3*n)]
+            parity = rng.getrandbits(3*n)
+            first = freeze(2, 1, 1, n, weights, lambda x: (x & parity).bit_count() % 2)
+            assert all((v & parity).bit_count() % 2 == 0 for v in first)
+            new_weights = [sum(w for j, w in enumerate(weights) if v >> j & 1) % 5
+                           for v in first]
+            assert all(new_weights)
+            terms = [[(sum(1 << j for j in rng.sample(range(3*n), d)), rng.randrange(1, p))
+                      for d in range(degree+1) for _ in range(n)] for _ in range(h)]
+
+            def query(x):
+                return tuple(sum(c for a, c in poly if x & a == a) % p for poly in terms)
+
+            def lift(y):
+                return sum(v for i, v in enumerate(first) if y >> i & 1)
+
+            blocks = freeze(p, degree, h, m, new_weights, lambda y: query(lift(y)))
+            final = list(map(lift, blocks))
+            assert all(sum(w for j, w in enumerate(weights) if v >> j & 1) % 5
+                       for v in final)
+            assert all(not (v & w) for v, w in combinations(final, 2))
+            for y in range(1 << m):
+                x = sum(v for i, v in enumerate(final) if y >> i & 1)
+                assert (x & parity).bit_count() % 2 == 0
+                assert query(x) == query(0)
+            cases += 1
+    print(f"Shared polynomial checks passed for {cases} two-stage restrictions")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -292,3 +395,5 @@ if __name__ == "__main__":
     check_arithmetic()
     check_separators()
     check_dense()
+    check_support()
+    check_freezing()

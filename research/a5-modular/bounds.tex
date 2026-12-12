@@ -21,7 +21,7 @@
 \begin{document}
 \begin{center}
 {\Large\bfseries Mixed modular circuits for the $A_5$ word problem}\\[4pt]
-{\large Parity restrictions, input wires and sparse interactions}\\[6pt]
+{\large Input wires, dense scores and adaptive polynomial queries}\\[6pt]
 Research draft $\cdot$ 12 December 2026 $\cdot$ AI-assisted
 \end{center}
 
@@ -34,6 +34,8 @@ Section~\ref{general} extends the argument to fixed depth, with a second
 reduction for composite output moduli in Theorem~\ref{crt}.
 Corollary~\ref{local} allows different separators at different gates.
 Theorem~\ref{densebound} treats dense quadratic scores with shared forms.
+Theorems~\ref{freeze} and~\ref{tree} handle shared bounded-degree
+polynomials and adaptive queries over several fields.
 The arguments are proposed here with no claim of priority. They use elementary finite
 field contractions and do not assume any tensor geometry conjecture or preprint.
 
@@ -672,6 +674,177 @@ encoded input, changing the suffix only changes the affine offset.
 Thus the selected matrices come from distinct gates of the same circuit.
 This does not exclude polynomially many unrelated high-rank matrices.
 
+\section{Fixing shared polynomial values on disjoint blocks}\label{poly}
+
+The affine reduction of Section~\ref{dense} uses the additive dependence
+on the common quadratics. A different tensor argument permits arbitrary
+dependence on shared polynomials of any fixed degree. We first work over
+one field and then allow adaptive queries over several fields.
+
+\begin{lem}[Support on the Boolean cube]\label{support}
+Let $p,q$ be distinct primes, and let every $b_i$ be nonzero modulo $q$.
+A nonzero function $F$ on $\{0,1\}^n$ of multilinear degree $e$ over
+$\F_p$ supported on a single level of $\sum_i b_i x_i\bmod q$ satisfies
+$2e\ge n$.
+\end{lem}
+\begin{proof}
+In an extension of $\F_p$ choose $\lambda$ of order $q$. In coordinate
+$i$ use the basis of functions $1,\lambda^{b_i x_i}$, independent because
+$\lambda^{b_i}\ne1$. In the tensor product of these bases a monomial of
+degree at most $e$ uses the second basis vector in at most $e$ positions.
+Multiplying that monomial by $\lambda^{\sum_i b_i x_i}$ forces the
+second basis vector at every position outside the monomial, hence in
+at least $n-e$ positions. On the given support this multiplication
+just scales $F$ by a nonzero constant. The spans are disjoint if $2e<n$.
+\end{proof}
+
+For $D\ge1$ put
+\[
+  L_p(D,h,m)=m+2(p-1)h\sum_{j=1}^D(D-j+1)\binom mj .
+\]
+A block substitution pins some bits to zero and sets each of the others
+equal to one of $m$ new bits. Each new bit has its own nonempty block.
+
+\begin{thm}\label{freeze}
+On $k\ge L_p(D,h,m)$ bits let $Q_1,\ldots,Q_h$ be polynomials of degree
+at most $D$ over $\F_p$. Given any $b_i\ne0\bmod q$, there is a block
+substitution making every $Q_\nu$ identically $Q_\nu(0)$ and keeping all
+$m$ coefficients of the new weighted sum nonzero modulo $q$.
+\end{thm}
+\begin{proof}
+Suppose $i-1$ blocks have already been assigned, with bits $y_1,\ldots,y_{i-1}$.
+Write $X(y)$ for the resulting old input with all unused coordinates zero.
+In a fresh group of coordinates let $v$ be a vector of Boolean variables,
+zero elsewhere. Multilinearize
+\[
+       Q_\nu(X(y)+v)-Q_\nu(X(y))
+           =\sum_{A\subseteq[i-1]} y_A P_{\nu,A}(v),
+       \qquad y_A=\prod_{a\in A}y_a .
+\]
+The vectors $X(y)$ and $v$ have disjoint supports.
+Each coefficient vanishes at zero and has degree at most $D-|A|$,
+so only $|A|<D$ matters. The simultaneous zero indicator
+$\prod_{\nu,A}(1-P_{\nu,A}^{p-1})$ has value one at zero and degree at most
+\[
+             e_i=(p-1)h\sum_{a=0}^{D-1}(D-a)\binom{i-1}{a}.
+\]
+Use $2e_i+1$ fresh coordinates. By Lemma~\ref{support} some common zero
+$v_i$ has nonzero weighted sum modulo $q$. Replace $v$ by $v_i y_i$.
+For both choices of $y_i$ the difference vanishes identically.
+This preserves all previous identities. Summing the block lengths by
+$\sum_{i=1}^m\binom{i-1}{a}=\binom m{a+1}$ gives exactly $L_p(D,h,m)$.
+\end{proof}
+
+\textbf{Nonlinear dependence on common scores.}
+In Theorem~\ref{densebound} replace (3) by
+\[
+      P_j(x)=a_j(x)+f_j(Q_1(x),\ldots,Q_h(x),B_jx)+R_j(x)
+                 \pmod 3 .
+\]
+Allow any $f_j$ and common ternary polynomials of degree at most $D$.
+Both (4) and (5) hold with the condition $L_3(D,h,m)\le k$.
+Indeed, Theorem~\ref{freeze} with $q=5$ makes all common arguments
+constant. The rank of the remaining linear map cannot increase, and
+the edge count cannot increase under a block substitution. The last
+two paragraphs of the proof of Theorem~\ref{densebound} now apply.
+When taking five suffixes, count the union of the five lists of restricted
+polynomials, of size at most five times the original list size. For fixed
+$D$ and $0<\delta\le1$, if $h\le k^{1-\delta}$, $r=o(k^{\delta/D})$ and
+$E=0$, this gives $s=2^{\Omega_D(k^{\delta/D})}$ by taking $m$ a small
+constant times $k^{\delta/D}$, rounded down.
+
+\section{Adaptive queries with several moduli}\label{adaptive}
+
+Consider a decision tree. A node queries the value of a degree-at-most-$D$
+polynomial on the original bits over one of a fixed list of prime fields
+$\F_{p_1},\ldots,\F_{p_t}$. The query and the field can depend on previous
+answers. Every path uses at most $h_i$ queries over $\F_{p_i}$. At a leaf,
+a depth-two circuit on the original bits has at most $s$ bottom modular
+gates of moduli dividing $M$ and a modular output gate of modulus dividing
+$M$. All gates allow weights and biases. The bottom gates allow any
+accepting sets. The output accepts zero or its complement, or any set if
+its modulus is a prime power. The leaf circuit can depend arbitrarily on
+the path. No bound on the number of leaves is needed.
+
+\begin{thm}\label{tree}
+Fix the fields, $M\ge2$ and a prime $q$ coprime to $Mp_1\cdots p_t$.
+Write $L_i(m)=L_{p_i}(D,h_i,m)$. For all sufficiently large $m$, if
+\[
+         k\ge (L_1\circ\cdots\circ L_t)(m),
+\]
+a tree computing $[\wt(x)=a\bmod q]$ on $k$ bits satisfies
+$\log_2(s+1)=\Omega_{M,q}(m)$, for every residue $a$.
+For composite output with at least two prime factors this uses
+\cite[Theorem 3.40]{tomar}.
+\end{thm}
+\begin{proof}
+Record the queries on the path taken by the all-zero input. First freeze
+all recorded queries over $\F_{p_1}$ using Theorem~\ref{freeze}, leaving
+$(L_2\circ\cdots\circ L_t)(m)$ bits with nonzero weights modulo $q$.
+Repeat for each field. Substitution cannot raise the degree of any
+remaining polynomial, and all substitutions fix zero. The order of
+freezing need not match the query order. Each input in the final cube
+takes the recorded path by induction on the queries. The single leaf
+therefore computes the weighted target on $m$ bits. Retain at least
+$m/(q-1)$ bits of one nonzero weight and pin the others to zero.
+Divide by the common weight to obtain an ordinary residue test.
+
+For composite output apply the depth-two result as in
+Theorem~\ref{crt}, with no separator. For prime-power output here is
+a direct proof. Reserve $q-1$ bits to shift the residue to each of the
+$q$ possibilities, leaving $l\ge m/(q-1)-(q-1)$ bits. In characteristic
+$p$ of the output prime power $p^e$, combine the $q$ tests with weights
+$\lambda^j$ for their respective residues $j$, using a primitive $q$th
+root of unity $\lambda$. As in Theorem~\ref{depth}, with $u$ the
+prime-to-$p$ part of $M$, this gives $\lambda^{\wt(x)}$ as a sum of
+at most $q(s+1)^{p^e-1}u^{p^e-1}$ polynomial times phase terms, each of
+polynomial degree bounded by a constant $H'$ depending only on $M$.
+Use independent $z_i$ uniform on the negatives of the $u$th roots of
+unity. The target contraction never vanishes since $\lambda^u\ne1$.
+For each term, the probability of at most $H'$ matches is bounded by
+$2^{H'}(1-1/(2u))^l$ by the binomial moment bound. A union bound
+gives the claimed exponential lower bound.
+\end{proof}
+
+\textbf{One language for all fixed modulus lists.}
+Consider the language of strings $1^q0x$ with $q\ge2$ and $q\mid\wt(x)$,
+rejecting strings without this format. It belongs to $\mathrm P$ by
+counting. For each fixed list choose one prime $q$ outside it and coprime
+to $M$, and fix the prefix. For fixed $t,D$ and $h_i\le(\log_2 n)^b$
+with $b$ fixed and nonnegative, the leaf size on inputs of length $n$
+is at least $2^{n^{\Omega(1)}}$. Indeed, for $m\ge1$,
+$L_i(m)\le C_i(1+h_i)m^D$, so the composition is at most
+\[
+        C (1+\max_i h_i)^{1+D+\cdots+D^{t-1}}m^{D^t}.
+\]
+Thus $m=\lfloor n^{1/(2D^t)}\rfloor$ fits for large $n$. More generally,
+write $J=1+D+\cdots+D^{t-1}$. Even $h_i\le n^\gamma$ for every $i$
+permits $m=\lfloor c n^{(1-\gamma J)/D^t}\rfloor$ if $0\le\gamma<1/J$
+and $c>0$ is sufficiently small. For example, two fields with quadratic
+queries and $n^{1/6}$ queries per field give an exponent of order $n^{1/8}$.
+
+The model also
+covers shared ordinary modular gates queried adaptively on affine sums
+of raw bits. For each prime power $p^e$ in a gate modulus one can read
+the residue by querying the coefficients of $(1+T)^{\mathrm{sum}}$ up
+to degree $p^e-1$ as in Theorem~\ref{depth}. Use all the associated primes
+in the fixed list. The restriction here is on queries per path.
+
+The same language gives a small-error statement. On that fixed prefix
+take the remaining bits uniform. For $k$ designated bits the average number
+of errors on their cube over settings of the other bits is $2^k\eps$.
+If this is less than one there is an exact cube with a shifted residue.
+Choose $m=\lceil(\log_2 n)^2\rceil$ and take $k$ equal to the displayed
+composition in Theorem~\ref{tree}. This is polylogarithmic, so for some
+fixed $A$ depending on the query bounds, error $2^{-(\log_2 n)^A}$
+requires $s=2^{\Omega((\log_2 n)^2)}$. The same holds for randomized
+trees with that worst-input error by fixing their coins under this
+distribution. For the $A_5$ word problem use $q=5$ when permitted,
+the five-cycle restriction, and the mask argument of Section 2.
+Unrestricted modular circuits can use polynomially many independent
+queries before the final two layers. The polylogarithmic path bound
+does not follow from the probabilistic simulation below.
+
 \section{What transfers and what remains open}
 
 \textbf{Why the first rank restriction stalls.}
@@ -722,9 +895,10 @@ unrestricted higher alternating layers remain open here.
 
 \textbf{Checks and limitations.}
 The companion script \texttt{check.py} checks finite examples of the group
-blocks, contractions, change of coordinates, signed directions, simultaneous quadratic restrictions,
-separator criterion, prime-power
-interpolation and Chinese remainder recombination. These tests are separate
+blocks, contractions, change of coordinates, signed directions, simultaneous
+quadratic restrictions, the support lemma, two-stage block substitutions,
+the separator criterion, prime-power interpolation and Chinese remainder
+recombination. These tests are separate
 from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem, and the composite-output result uses
