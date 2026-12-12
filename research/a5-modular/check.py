@@ -591,6 +591,76 @@ def check_center_copy():
     print(f"Arithmetic copy checks passed for {cases} entries, {errors} surviving off-diagonal lifts")
 
 
+def check_projections():
+    from math import sqrt
+    # Compute potentials by solving the grounded Laplacian over the rationals.
+    # Its solutions differ from the pseudoinverse solutions by constants.
+    n = 16
+    edges = margulis_edges(4)
+    basis = [[Fraction((-1)**((i & mask).bit_count()), 4) for i in range(n)]
+             for mask in (1, 2, 4)]
+    d = len(basis)
+    lap = [[Fraction(0) for _ in range(n)] for _ in range(n)]
+    for i, j in edges:
+        lap[i][i] += 1
+        lap[j][j] += 1
+        lap[i][j] -= 1
+        lap[j][i] -= 1
+    rows = [lap[i][:-1]+[v[i] for v in basis] for i in range(n-1)]
+    for col in range(n-1):
+        pivot = rows[col][col]
+        rows[col] = [x/pivot for x in rows[col]]
+        for i in range(n-1):
+            if i != col:
+                rows[i] = [x-rows[i][col]*y for x, y in zip(rows[i], rows[col])]
+    potentials = [row[n-1:] for row in rows] + [[Fraction(0)]*d]
+    w = [[x-y for x, y in zip(potentials[i], potentials[j])] for i, j in edges]
+    for v in range(n):
+        for h in range(d):
+            assert sum(a[h]*((i == v)-(j == v)) for (i, j), a in zip(edges, w)) == basis[h][v]
+    for h, f in product(range(d), repeat=2):
+        assert sum(a[h]*a[f] for a in w) == sum(basis[h][i]*potentials[i][f] for i in range(n))
+
+    # Test the score bound for cuts around one reference and an unrelated cut.
+    kappa = (8-5*sqrt(2))/8
+    eta = 0.5
+    tau = 4*sqrt(d/n)/(kappa*eta)
+    sites = [[float(x)/tau for x in a] if sum(x*x for x in a) <= tau*tau else [0]*d for a in w]
+    checked = 0
+    for changes in range(5):
+        for subset in combinations(range(n), changes):
+            signs = [(-1 if i in subset else 1)*(-1)**(i % 2) for i in range(n)]
+            direction = [sum(x*y for x, y in zip(v, signs)) for v in basis]
+            norm = sqrt(sum(x*x for x in direction))
+            assert norm >= eta*sqrt(n)
+            unit = [float(x)/norm for x in direction]
+            score = sum((signs[i]-signs[j])*sum(x*y for x, y in zip(u, unit))
+                        for (i, j), u in zip(edges, sites))
+            assert score >= kappa*eta**2*n/(8*sqrt(d))
+            checked += 1
+    assert all(sum(x*(-1)**(i//8) for i, x in enumerate(v)) == 0 for v in basis)
+    print(f"Projection checks passed for {checked} cuts and one orthogonal counterexample")
+
+
+def check_priority_matching():
+    # Path with five edges. Adjacent edges and edges separated by one other
+    # edge conflict. Integrate the independent thinning coins analytically.
+    m, k = 5, 3
+    conflicts = [[j for j in range(m) if abs(i-j) <= 2] for i in range(m)]
+    cap = max(map(len, conflicts))
+    totals = [0]*m
+    trials = 0
+    for sample in combinations(range(m), k):
+        for priorities in permutations(range(m)):
+            retain = [i for i in sample if priorities[i] == min(priorities[j] for j in conflicts[i])]
+            assert all(j not in conflicts[i] for i, j in combinations(retain, 2))
+            for i in retain:
+                totals[i] += len(conflicts[i])
+            trials += 1
+    assert all(Fraction(t, cap*trials) == Fraction(k, m*cap) for t in totals)
+    print(f"Priority matching checks passed for all {trials} samples and orders")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -605,3 +675,5 @@ if __name__ == "__main__":
     check_matching()
     check_support_test()
     check_center_copy()
+    check_projections()
+    check_priority_matching()

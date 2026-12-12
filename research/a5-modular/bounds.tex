@@ -38,7 +38,9 @@ Theorems~\ref{freeze} and~\ref{tree} handle shared bounded-degree
 polynomials and adaptive queries over several fields.
 Section~\ref{geometry} uses Euclidean tensor geometry to handle different
 input cuts at different gates. Section~\ref{supporttop} extends that method
-to composite output tests on another target. These two sections rely on
+to composite output tests on another target. Section~\ref{space} allows
+each signal to choose its own cut correlated with one real subspace.
+These three sections rely on
 the indicated tensor geometry results. We make no claim of priority.
 
 \section{Model and statements}
@@ -1263,6 +1265,196 @@ Field reduction could lose a nonzero multiple of that prime. The
 arithmetic comparison used here requires an even radix. There is no
 claim of hardness for unrestricted $\mathrm{ACC}^0$ for this target.
 
+\section{Many cuts correlated with one subspace}\label{space}
+
+A separate cut for every gate can make the loss in (6) too large.
+We now permit any number of cuts and charge for how well their sign
+vectors project onto a common real subspace. This extends both graph
+bounds to families with exponentially many distinct cuts. The size
+exponent is weaker than for a short list.
+
+Keep the simple Margulis graph on its $n=\lfloor\sqrt N\rfloor^2$
+active vertices, ignoring isolated padding when defining the sign
+vectors. The sign vector $\sigma\in\{1,-1\}^n$ specifies the side of
+each vertex. For a fixed $0<\eta\le1$ require that some $d$-dimensional
+subspace $V\subseteq\mathbf1^\perp$ satisfies
+\[
+                    \|P_V\sigma\|_2\ge\eta\sqrt n                \tag{11}
+\]
+for each chosen cut, where $P_V$ denotes orthogonal projection. The
+subspace and cuts can depend on the circuit. There is no separate
+balance condition.
+
+\begin{thm}\label{spread}
+Consider either of the following models on the corresponding graph target.
+\begin{itemize}
+\item For $F_G$, use an XOR of $s$ signals with optional bias as in
+Corollary~\ref{expander}. Each signal has binary matrix rank at most
+$2^r$ across its chosen cut.
+\item For $J_G$, use the output test and factorizations of
+Theorem~\ref{compositecuts}, with $s$ signals and length at most $2^r$
+across the chosen cuts for each fixed selector bit.
+\end{itemize}
+Replace the list restriction in each model by (11).
+Put $w=\sqrt{\min\{d,\log_2 k\}}$.
+For all sufficiently large integers $k\le n/2$ and
+$1\le d\le c k/(\log_2 k)^{3/2}$, an exact circuit satisfies
+\[
+       r\ \ge\ c k/\sqrt d
+       \qquad\text{or}\qquad
+       \log_2(s+1)\ \ge\ c k/(dw),                 \tag{12}
+\]
+where $c>0$ depends only on $\eta$ and the fixed output modulus.
+The same holds at error at most $2^{-2k-3}$ under uniform inputs for
+$F_G$, and under a distribution specified below, independent of the
+circuit, for $J_G$. Thus it also holds for distributions of circuits
+with these resource bounds and that worst-input error.
+\end{thm}
+
+For example, partition the active vertices into two equal classes when
+$n$ is even. Take $V$ spanned by the normalized difference of their
+indicators. Any cut obtained by changing at most a quarter of the signs
+of this reference cut satisfies (11) with $\eta=1/2$. This gives
+exponentially many choices for each gate independently. More generally
+take the centered subspace of vectors constant on each of $d+1$ classes.
+Then (11) asks that the class means of the signs have weighted variance
+at least $\eta^2$, with classes weighted by their sizes.
+
+\textbf{From vertex signs to antipodal sites.}
+Orient each edge $e$ arbitrarily and let $b_e$ be the difference
+of the two standard basis vectors indexed by its endpoints. Write
+$L=\sum_e b_e b_e^\top$ for the graph Laplacian and $L^+$ for its
+inverse on $\mathbf1^\perp$, extended by zero on constants.
+On $\mathbf1^\perp$ we have $L\ge\kappa I$ for
+$\kappa=(8-5\sqrt2)/8$. Indeed the multigraph quadratic form is at
+least $(8-5\sqrt2)I$ there, and merging edges decreases that form by at
+most a factor of eight. Thus the number $M$ of simple edges lies between
+$n-1$ and $4n$. Define $w_e=P_V L^+ b_e$. Then
+\[
+ \sum_e (b_e^\top\sigma)w_e=P_V\sigma,\qquad
+ \sum_e w_e w_e^\top=P_V L^+ P_V\le\kappa^{-1}P_V .
+\]
+The second identity bounds $\sum_e\|w_e\|^2$ by $d/\kappa$.
+Put $\tau=4\sqrt{d/n}/(\kappa\eta)$. Discard the vectors of norm
+greater than $\tau$, replacing them by zero. At most $d/(\kappa\tau^2)$
+are discarded. In any unit direction $v\in V$ the absolute change to
+the first sum projected on $v$ is at most
+\[
+    2\sqrt{d/(\kappa\tau^2)}
+             \left(\sum_e\langle w_e,v\rangle^2\right)^{1/2}
+                   \le \eta\sqrt n/2 .
+\]
+Divide the remaining vectors by $\tau$ and complete each to a unit
+vector $u_e$ by appending one coordinate. With
+$v_\sigma=P_V\sigma/\|P_V\sigma\|$ extended by a zero coordinate, set
+$f_\sigma(e)=(b_e^\top\sigma)\langle u_e,v_\sigma\rangle$.
+We have $|f_\sigma(e)|\le2$ and
+\[
+                 \sum_e f_\sigma(e)
+                   \ge \kappa\eta^2 n/(8\sqrt d).               \tag{13}
+\]
+
+\textbf{One random matching for all the signals.}
+Call two distinct edges conflicting if they share an endpoint or have
+adjacent endpoints. Let $C_e$ consist of $e$ and all its conflicts, so
+$|C_e|\le K=2\cdot8\cdot9$. Choose a uniform $k$-subset of the $M$
+edges. Independently give every edge of the graph a uniform continuous
+priority and a coin of success probability $|C_e|/K$, all independent.
+Retain a sampled edge precisely if its priority is smallest in $C_e$
+and its coin succeeds. The result $I$ is an induced matching, and
+each sampled edge has conditional retention probability $1/K$.
+
+For a fixed cut the expected sum of $f_\sigma$ over $I$ is at least
+$\kappa\eta^2 k/(32K\sqrt d)$ by (13). For some constants $a,A>0$
+depending only on $\eta$,
+\[
+       \pr\left[\sum_{e\in I} f_\sigma(e)<a k/\sqrt d\right]
+                      \le \exp(-A k/d).                        \tag{14}
+\]
+Here are details of the concentration estimate. Expose the sample in
+order without replacement, then the independent priority and coin
+pairs in the union of the sampled neighborhoods. Pad to $Kk$ pairs
+with unused randomness if needed. In the first $k$ steps the conditional
+expectation is based on the sampled sum divided by $K$, averaging the
+unrevealed part. Two choices at one step can be coupled by transposing
+those edges in the remaining draw, changing that conditional expectation
+by at most $4/K$. Later, one exposed pair affects at most $K$ selected
+edges, changing the sum by at most $2K$. Thus the conditional expectation
+martingale has at most $(K+1)k$ increments of magnitude at most $2K$.
+For a conditionally centered increment $X$ bounded by $B$, convexity on
+$[-B,B]$ gives $\mathbb E[\exp(tX)\mid\mathrm{past}]\le\cosh(tB)
+\le\exp(t^2 B^2/2)$. Multiplying these conditional bounds and optimizing
+the exponential Markov bound at half the stated expectation proves (14).
+
+\begin{proof}[Conclusion of Theorem~\ref{spread}]
+Assume both alternatives of (12) fail. We may decrease $\eta$ to
+at most $1/2$. For the empty list of signals use a dummy cut with
+equally sized sides up to rounding and choose $V$ containing its
+centered sign vector. By (14) and a union bound over the chosen cuts
+(including the dummy cut if needed), with probability at least $3/4$
+all their matching sums are at least $ak/\sqrt d$, for $c$ small and
+$k$ large. Only the
+selector value used in Section~\ref{supporttop} matters for $J_G$.
+
+For $J_G$ the input distribution draws $I$ as above, pins all unmatched
+bits to zero, and draws the matched bits and selector uniformly.
+For $F_G$ take the unmatched bits independently uniform as well, so the
+whole input is uniform. In either case the expected number of errors
+on the remaining cube, before drawing its bits, is at most
+$2^{2k+1}2^{-2k-3}=1/4$. Thus we can fix a matching and outside bits
+for which the cube is exact and all matching sums have the lower bound.
+This distribution used only the graph and $k$. Fixing the coins under
+it proves the assertion for randomized circuits.
+
+Use the induced matching as in Theorem~\ref{match} for $F_G$ or
+Theorem~\ref{compositecuts} for $J_G$. Reserving four edges in the
+first case loses at most eight in any matching sum, leaving at least
+$ak/(2\sqrt d)$ in both cases for large $k$. Write $m\le k$ for the
+remaining pair count. Place the two bits of each edge at $u_e,-u_e$
+in orientation order. For the signal with cut $\sigma$ use auxiliary
+sites $\pm\rho v_\sigma$. The calculation of Lemma~\ref{cuts} now gives
+the upper bound
+\[
+  2m+m\rho^2-\rho ak/(2\sqrt d)+2\rho r
+\]
+for the signal's price before the integer difference mask, since the
+linear term in the distance estimate is exactly minus $\rho$ times the
+matching sum. For the lifted ring case use the factor lift of each
+signal, including the mask at an additional cost
+$2\rho\log_2(2m+1)$ in the rank term. The bias can be included as a
+rank-one signal on any of the chosen cuts.
+
+Sum the signals individually, using at most $5(s+1)$ terms for $F_G$.
+For $J_G$ use the same shifts, copying and comparison as before, now
+in ambient dimension $d+1$. The argument uses only that the sites are
+antipodal, so that all pairs still span the origin. In addition to
+$W(S)\le W_0$ we have $W(S)\le\sqrt{2\pi}\,\mathbb E\|g\|
+\le\sqrt{2\pi(d+1)}$ for a standard Gaussian in dimension $d+1$.
+Thus $W(S)=O(w)$. In both cases the price comparison yields, for $0<\rho\le1$,
+\[
+  \rho ak/(2\sqrt d)
+   \le k\rho^2+2\rho r+
+        O_H\left(w\,(\log_2(s+1)+\log_2 k)\right).
+\]
+Here $H=2$ for the XOR case. Set $\rho=a/(4\sqrt d)$, reducing $a$
+to at most one if needed. The left side minus $k\rho^2$ equals
+$a^2 k/(16d)$. The right side after removing $k\rho^2$ is smaller
+for sufficiently small $c$, by the two assumed failures and the bound
+on $d$. This contradiction proves (12).
+\end{proof}
+
+In particular with $k=\lfloor n/2\rfloor$, fixed $d$ and $r=o(n)$
+force $s=2^{\Omega(n)}$. Polynomial size and
+polylogarithmic $r$ are impossible even for $d\le n^{1-\delta}$ for
+any fixed $\delta>0$. With $d,r\le(\log_2 N)^B$, taking
+$k=\lceil(\log_2 N)^{2B+3}\rceil$ gives a superpolynomial size bound
+at the error in Theorem~\ref{spread}. The family of all balanced cuts
+does not satisfy (11) in small dimension. For even $n$ a uniformly
+balanced sign vector has covariance $\frac n{n-1}P_{\mathbf1^\perp}$,
+by symmetry and the zero sum. Its expected squared projection is only
+$nd/(n-1)$. This gives a concrete limitation of the common subspace
+condition.
+
 \section{What transfers and what remains open}
 
 \textbf{Why the first rank restriction stalls.}
@@ -1316,8 +1508,8 @@ The companion script \texttt{check.py} checks finite examples of the group
 blocks, contractions, change of coordinates, signed directions, simultaneous
 quadratic restrictions, the support lemma, two-stage block substitutions,
 the separator criterion, prime-power interpolation, Chinese remainder
-recombination, cut ranks, placements, induced matchings, residue weights
-and the arithmetic copying step. These tests are separate
+recombination, cut ranks, placements, induced matchings, residue weights,
+the arithmetic copying step, graph potentials and sampling probabilities. These tests are separate
 from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem, and the composite-output result uses

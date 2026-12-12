@@ -45,6 +45,20 @@ repeated factors of two it uses the integral congruence case of
 This target is in AC⁰. The lower bound concerns how the circuit combines
 inputs across the partitions.
 
+## A separate partition for every gate
+
+Theorem 17 applies to both graph targets. Replace the short list of partitions
+by a common real subspace of dimension `d` perpendicular to the constant vector.
+Each gate chooses a partition whose ±1 sign vector on the active vertices has
+at least a fixed positive fraction of its norm in that subspace. For example,
+the gate can change any quarter of the signs in a common balanced partition.
+This permits exponentially many distinct choices.
+
+For fixed `d` and `r = o(N)`, the circuit still needs exponentially many
+signals. For `d ≤ N^(1−δ)` with fixed `δ > 0` and polylogarithmic `r`, the
+bound remains superpolynomial. Section 13 also gives a small-error version.
+The subspace condition leaves open the case of unrelated partitions.
+
 ## Other bounds
 
 For dense quadratic scores, Section 8 gives an exponential lower bound when the
