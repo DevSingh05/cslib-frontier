@@ -1,0 +1,610 @@
+% Authors: Christian Reitwiessner, OpenAI Codex (AI-assisted research draft)
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,microtype}
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=blue,citecolor=blue]{hyperref}
+\newtheorem{thm}{Theorem}
+\newtheorem{lem}[thm]{Lemma}
+\newtheorem{cor}[thm]{Corollary}
+\newcommand{\F}{\mathbb F}
+\newcommand{\ind}{\mathbf 1}
+\newcommand{\xor}{\mathrm{XOR}}
+\newcommand{\md}{\mathrm{MOD}}
+\newcommand{\calC}{\mathcal C}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\wt}{\operatorname{wt}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\pr}{\mathop{\rm Pr}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\begin{document}
+\begin{center}
+{\Large\bfseries Mixed modular circuits for the $A_5$ word problem}\\[4pt]
+{\large Parity restrictions, input wires and sparse interactions}\\[6pt]
+Research draft $\cdot$ 12 December 2026 $\cdot$ AI-assisted
+\end{center}
+
+\textbf{Scope.}
+The goal is a superpolynomial size lower bound for unrestricted
+$\xor\circ\md_3\circ\xor$. This note proves partial results. The first unconditional
+wire bound counts only input wires into the bottom layer, even when bottom gates
+are shared. A second bound applies to each middle gate's own pattern of interactions.
+Section~\ref{general} extends the argument to fixed depth, with a second
+reduction for composite output moduli in Theorem~\ref{crt}.
+Corollary~\ref{local} allows different separators at different gates.
+The arguments are proposed here with no claim of priority. They use elementary finite
+field contractions and do not assume any tensor geometry conjecture or preprint.
+
+\section{Model and statements}
+Let $W_n(g)=[g_1\cdots g_n=1]$ for $n$ elements of $A_5$.
+Use any fixed injective bit encoding of each letter, and require correctness only
+on valid words. All logs in size bounds are binary unless specified. Error $\eps$ is the fraction of failures under independent uniform
+letters. A bottom gate is an arbitrary affine parity of input bits. Each of $s$
+middle gates applies an arbitrary Boolean test to a weighted sum modulo three of
+bottom outputs, with a bias. The output is their XOR with an optional constant.
+Weights and repeated wires are allowed. A skipped raw input can be routed through
+a unary parity. An extra parity directly at the output can be routed through one
+more middle gate. Counts below refer to the layered presentation.
+
+Fix one position for a suffix, put $N=n-1$, and use $[N]$ as data positions.
+Let $B_i\subseteq[N]$ be the letters read by bottom gate $i$ and
+$w_i=|B_i|$. Counting all input wires gives at least $\sum_i w_i$.
+For each middle gate $j$, let $G_j$ have vertex set $[N]$ with a clique on
+every $B_i$ feeding $j$. Repeated pairs count once. Write
+\[
+  C=5(3s+1),\qquad L=128\lceil\log_2 C\rceil .
+\]
+
+\begin{thm}\label{main}
+Suppose $L\le K\le N$ and $300\,2^K\eps<1$. Then
+\begin{align}
+ \sum_i w_i &\ \ge\ \frac{N}{32}
+           \left(1+\left\lfloor\log_2(K/L)\right\rfloor\right),\label{wires}\\
+ \max_j |E(G_j)| &\ >\ \frac{N^2}{2048L}.\label{edges}
+\end{align}
+In particular, for exact polynomial-size circuits the first bound is
+$\Omega(n\log n)$, with unrestricted fan-in at both lower layers.
+If each bottom gate reads at most $k\ge2$ letters, some middle gate uses
+more than $N^2/(2048L\binom{k}{2})$ distinct bottom gates. This last result
+already holds for $K=L$.
+\end{thm}
+
+For context, Fu and Fu \cite[Section 16]{fu} study the fan-in-two
+case via products of bounded-degree polynomials. Here the interaction graph
+is allowed to vary across the middle gates. The same proof applies to
+a single $[\wt(x)=0\bmod 5]$ target on bits by reserving four bits
+for the five different suffix weights and taking $N=n-4$, in the exact case.
+
+For polynomial size and $\eps\le 2^{-(\log_2 n)^2}$, take
+$K=\lfloor(\log_2 n)^2\rfloor-9$. This gives $\Omega(n\log\log n)$ input
+wires and $\Omega(n^2/\log n)$ pairs in at least one middle gate.
+These are different resources. One bottom parity on all letters creates a
+clique in the graph even though it reveals only one bit. Section~\ref{exceptions}
+handles this situation directly.
+
+\section{Two ingredients}
+
+\textbf{Restriction and masks.}
+Choose any $m$-subset $S$ of data positions. Put $c^{x_i}$ at those positions,
+where $c$ is a fixed 5-cycle, $x_i\in\{0,1\}$, and use identity letters elsewhere
+except for the suffix $c^{-a}$, $0\le a\le4$. The resulting tests are
+$[\wt(x)\equiv a\bmod 5]$. As in the group product self-reduction
+\cite{mask}, replace each letter $g_i$ by $h_{i-1}^{-1}g_i h_i$, with
+$h_0=h_n=1$ and independent uniform internal masks. The product telescopes.
+Each word with the prescribed product has exactly one preimage in the masks,
+by successive solution for $h_i$. Thus any one test input fails with probability
+at most $60\eps$. If $300\,2^m\eps<1$, the union bound supplies a single mask
+choice giving all five truth tables exactly. The masks may depend on $S$.
+Each encoded bit is now a literal or a constant. Each restricted bottom parity
+has support contained in $B_i\cap S$.
+
+Work over $\F_{16}$ with $\lambda$ of order five and $\omega$ of order three.
+The weighted sum of the five outputs with coefficients $\lambda^a$ equals
+$T(x)=\lambda^{\wt(x)}$. XOR is field addition. Every function on $\mathbb Z/3$
+is a linear combination of $1,\omega^z,\omega^{2z}$ by the invertible
+three-point Fourier matrix. Consequently $T$ is a sum of at most $C$ terms
+of the form scalar times $\omega^{P(x)}$, where $P$ is a middle score
+or its multiple, or constant. We use Boolean values in the score modulo three
+and Boolean indicators in the outer sum in characteristic two.
+
+\begin{lem}[Contraction with exceptional parities]\label{test}
+Suppose for each score there are at most $r$ binary linear forms, called
+controls, such that after fixing their values the score agrees on that fiber
+with an affine function modulo three of the individual bits. The forms and
+affine functions may differ from term to term. Then
+\[
+                  1\le C\,8^r(3/4)^m.
+\]
+In particular, if $m\ge L$, some score needs more than $m/8$ controls.
+\end{lem}
+\begin{proof}
+For independent uniform $z_i$ in $\{1,\omega,\omega^2\}$ use the functional
+\[
+       D_z(f)=\sum_{x\in\{0,1\}^m} f(x)\prod_{i:x_i=0}z_i.
+\]
+Then $D_z(T)=\prod_i(z_i+\lambda)\ne0$. Split a score into at most $2^r$
+fibers. Each fiber indicator is a product of at most $r$ affine binary
+polynomials, hence has degree at most $r$ in characteristic two.
+The remaining phase is a scalar times $\prod_i u_i^{x_i}$ for $u_i^3=1$.
+On a monomial $x_A$ of the indicator, the contraction is proportional to
+\[
+                \prod_{i\in A}u_i\prod_{i\notin A}(z_i+u_i).
+\]
+It vanishes whenever more than $r$ coordinates satisfy $z_i=u_i$.
+For a fixed phase this count $X$ is binomial with parameters $m,1/3$.
+Thus $\pr[X\le r]\le4^r\mathbb E[4^{-X}]=4^r(3/4)^m$.
+A union bound proves the inequality. For $r\le m/8$ its right side
+is at most $C(2^{3/8}3/4)^m<1$ when $m\ge L$.
+\end{proof}
+
+\section{Proof of Theorem~\ref{main}}\label{exceptions}
+
+\textbf{Input wires.}
+For each $L\le m\le K$ and every size-$m$ set $S$, more than $m/8$ bottom
+gates must meet $S$ at least twice. Otherwise their outputs serve as controls
+for every middle gate. All remaining bottom gates are literals or constants,
+contradicting Lemma~\ref{test}. This argument counts a shared gate once.
+Take $S$ uniform among sets of this size. A union bound over pairs gives
+\[
+   m/8 < \sum_i \min\{1,(m w_i/N)^2\}.
+\]
+Divide by $m$ and sum over $m=L,2L,4L,\ldots\le K$. A positive width $w$
+contributes at most $4w/N$: below $N/w$ the summands are $mw^2/N^2$
+and above it they are $1/m$, two geometric series. This proves~\eqref{wires}.
+
+\textbf{Interaction graphs.}
+For a fixed middle gate a vertex cover of $G_j[S]$ supplies controls by
+fixing the corresponding free bits. Each remaining input parity then reads
+at most one free bit. Endpoints of a maximal matching form such a cover.
+For $m=L$ put $h=\lfloor m/16\rfloor+1$.
+Every $S$ of size $m$ must therefore induce a matching of size at least $h$
+in at least one graph. For a graph of $E$ edges the probability of this event
+is at most
+\[
+       \binom{E}{h}(m/N)^{2h}
+       \ \le\ \left(\frac{e E m^2}{hN^2}\right)^h .
+\]
+Indeed, each matching requires $2h$ particular vertices and there are at most
+$\binom{E}{h}$ choices. If every $E\le N^2/(2048m)$, the last expression
+is at most $(e/128)^h$. Even after summing over $s$ graphs this is less
+than one. This proves~\eqref{edges}.\hfill$\square$
+
+\textbf{Dense exceptions.}
+One may delete a different list of bottom gates at each middle gate before
+forming $G_j$, provided the deleted parities there have joint binary rank
+at most $L/16$ in the original encoded bits. Rank cannot increase under
+the literal substitutions. Use a basis for the deleted signals as controls
+and use the matching proof with $h=\lfloor L/32\rfloor+1$.
+The bound becomes $(e/64)^h$, still small enough for the union bound.
+Thus~\eqref{edges} holds for these residual graphs too. In particular,
+if all residual graphs have $O(n^{2-\delta})$ edges for fixed $0<\delta<1$,
+exact size is $\exp(\Omega(n^\delta))$ even with unbounded middle fan-in.
+This implication uses $L\le N$ or else size is already exponential.
+
+
+\section{Arbitrary parity coordinates on a word restriction}
+
+The previous contraction privileges individual input bits. For $A_5$ we can
+also test an arbitrary common binary change of coordinates. Here we pay
+four letters per bit and use a smaller control threshold.
+
+Let $4k+1\le n$. Choose $c=(1\,2\,3\,4\,5)$ and $a=(2\,5)(3\,4)$.
+For data bits $x_i$ and independently chosen coefficients $b_i\in\mathbb Z/5$
+put the following four letters in block $i$:
+\[
+      a^{x_i},\quad c^{2b_i},\quad a^{-x_i},\quad c^{-2b_i}.
+\]
+Their product is $c^{b_i x_i}$ since $aca^{-1}=c^{-1}$ and $-4=1\bmod5$.
+Append $c^{-u}$, padding by identities as needed. For an exact circuit the
+binary linear parts of the bottom parities on $x$ are now fixed, independent
+of $b,u$. Only biases vary. The same holds for some fixed mask choice
+if $300\,10^k\eps<1$, by a union bound over $b,x,u$.
+
+\begin{thm}\label{basis}
+Assume exact computation or $300\,10^k\eps<1$ and a fixed successful
+mask as above. Fix the binary linear parts just described. On \emph{every} binary affine
+injection $x=v+My$ of $m\ge L$ bits into $k$ bits, some middle gate has
+incoming linear parts on $y$ which cannot all be written as
+\[
+        e_i+z,\qquad i\in\{0,\ldots,m\},\quad z\in U,
+        \qquad e_0=0,
+\]
+for a gate-dependent binary subspace $U$ of dimension at most $m/64$.
+Here $e_i$ are coordinate functionals. Consequently in any common invertible
+basis on $k\ge L$ bits the total weight of the transformed bottom linear
+parts is at least
+\[
+     \frac{k}{256}\big(1+\lfloor\log_2(k/L)\rfloor\big).
+\]
+\end{thm}
+\begin{proof}
+Suppose every gate had such a space. For each fixed $b$ the indicator
+argument of Lemma~\ref{test} bounds the probability of nonzero contraction by
+$C\,8^{m/64}(3/4)^m$, since fixing a basis of $U$ leaves only literals.
+The five output tests combined with weights $\lambda^u$ now give
+$\lambda^{b\cdot x(y)}$.
+
+Choose $m$ independent rows of $M$ with index set $I$. Set other $b_i$ to
+zero. For every fixed $z$ the contraction of the target as a function of
+$t_i=\lambda^{b_i}$ is
+\[
+        \sum_y\left(\prod_{\ell:y_\ell=0}z_\ell\right)
+                    \prod_{i\in I}t_i^{x_i(y)} .
+\]
+This is a nonzero multilinear polynomial since the $2^m$ monomials are
+distinct and all coefficients are nonzero. On the grid of fifth roots it is
+nonzero on at least a $(4/5)^m$ fraction: induct on $m$ using a nonzero
+coefficient polynomial in the last variable, then exclude at most one root.
+Average over independent $b_I,z$. This would imply
+\[
+        1\le C\,\big(8^{1/64}\,15/16\big)^m<1 .
+\]
+For the last inequality, $2^{1/128}8^{1/64}15/16<1$.
+For the weight statement, first change basis and then vary only a subset
+of its coordinates. The dyadic sum from Theorem~\ref{main} applies with
+threshold $m/64$ in place of $m/8$.
+\end{proof}
+
+This is a constraint on the binary matrix of the bottom linear map.
+It does not charge a circuit for a basis change it never performs.
+For example, even dense linear forms that become single bits after the
+same basis change fail the condition, unless enough additional forms are present.
+
+\section{More than three layers}\label{general}
+
+The next result allows mixed moduli throughout the interior. It needs a
+prime-power output modulus. It uses a graph theorem of Chattopadhyay, Goyal,
+Pudl\'ak and Th\'erien \cite{cgpt}. Define $\ell_1(x)=\lceil\log_2 x\rceil$
+for $x>1$ and let $\ell_{j+1}(x)$ count the iterations of $\ell_j$ needed
+to reach at most one. In particular $\ell_2$ is the iterated logarithm.
+
+\begin{thm}\label{depth}
+Consider a strictly layered depth-$d$ circuit, $d\ge3$ fixed, with output
+a Boolean test modulo a fixed prime power $p^a$. Every other gate is a
+Boolean test of a weighted sum modulo a divisor of a fixed integer $M$.
+Constants and negations at inputs are allowed. Assume at most $n^c$ gates for
+fixed $c$. If it computes $W_n$ exactly, the wires into layers $1$ through
+$d-2$ alone number
+\[
+          \Omega_{d,c,M,p^a}\big(n\,\ell_{d-2}((n-1)/\lceil A\log_2 n\rceil)\big)
+\]
+for a sufficiently large fixed $A$. In particular the depth-three bound is
+$\Omega(n\log n)$, and the depth-four bound is of order at least
+$n\log^* n$. The result holds for unrestricted fan-ins.
+\end{thm}
+
+\textbf{Graph reduction.}
+Merge input vertices for all bits of a letter into one source, deleting
+parallel edges only in the graph. Use $N=n-1$ sources and omit the suffix
+source. Keep only the first $d-2$ layers. For a set $S$ of $m$ sources,
+a separator is a set of vertices whose deletion leaves no vertex reachable
+from two distinct surviving members of $S$. Sources may be deleted.
+We prove that for $A\log_2 n\le m\le N$ every separator has size $r>\eta m$
+for a fixed $\eta>0$. This implies weak $\lceil A\log_2 n\rceil,\eta$-inseparability
+in the terminology of \cite[Section 4]{cgpt}, since it holds for every set,
+hence also in expectation. Their Theorem 14 then gives the displayed
+bound with graph depth $d-2$ and $N$ inputs. Empty layers may be padded by a private chain from a source
+of constant length. The earlier circuit argument in \cite[Theorem 3]{cgpt}
+removes just the output gate. Here we can remove the penultimate layer too.
+
+\textbf{Alphabet and test.}
+Enlarge $M$ to $\mathrm{lcm}(M,2)$, so that the prime-to-$p$ roots below are closed under negation. Write $M=p^b u$ with $p\nmid u$, and put $H=p^b-1$, $D=p^a-1$.
+Work over an algebraic closure $K$ of $\F_p$, and choose $z_i$ independently
+uniform among the $u$-th roots of unity, including the case $u=1$.
+Let $\rho$ act by permutation of coordinates on
+$V=K^5/K(1,1,1,1,1)$. No nonzero vector is fixed by all of $A_5$:
+if a representative changes only by a constant vector under each 3-cycle,
+the two fixed coordinates force that constant to be zero. Invariance under
+all 3-cycles then forces all coordinates equal.
+
+For each of the $m$ chosen positions, independently sample $g_i$ uniformly
+from $A_5$ and insert $g_i^{x_i}$, with other data letters identity.
+Use all 60 suffixes $g^{-1}$ and combine the circuit outputs with matrix
+coefficients $\rho(g)$. The resulting matrix-valued tensor is
+$T(x)=\prod_i\rho(g_i)^{x_i}$ in word order. Its contraction equals
+\[
+           D_z(T)=\prod_i\big(z_i I+\rho(g_i)\big).
+\]
+For a fixed nonzero vector $v$, at most one choice of $z_i$ can kill $v$
+for any given $g_i$. Moreover at least one $g_i$ sends $v$ outside its line.
+Indeed, a common invariant line would define a homomorphism
+$A_5\to K^\times$, necessarily trivial since 3-cycles generate $A_5$
+and each is conjugate to its inverse there. We just ruled out a fixed vector.
+Applying the factors from right to left to a fixed nonzero vector therefore gives
+\[
+      \pr_{g,z}[D_z(T)\ne0]\ \ge\ \alpha^m,\qquad
+      \alpha=1-\frac{59}{60u}.
+\]
+
+\textbf{One modular test.}
+A test of an integer affine sum of Boolean variables modulo $M$ is a sum
+of at most $u$ expressions
+\[
+            Q(x)\prod_i v_i^{x_i},
+            \qquad v_i^u=1,\quad \deg Q\le H .
+\]
+Indeed the test is a function of its residues modulo $p^b$ and $u$.
+Expand on the latter by the invertible $u$-point Fourier matrix.
+Each coefficient depends only on the former. Replace weights and bias
+by nonnegative representatives modulo $M$. For $0\le j<p^b$ the coefficient
+of $t^j$ in $(1+t)^{\mathrm{sum}}$ depends only on the residue modulo $p^b$
+because $(1+t)^{p^b}=1+t^{p^b}$ in characteristic $p$. These functions form
+a basis by triangularity on $0,\ldots,p^b-1$. Each has degree at most $j$ in
+the bits, since a weight $w$ contributes $1+x_i((1+t)^w-1)$. This proves the
+claim also for tests with modulus dividing $M$. For the output gate alone
+the same argument gives a polynomial of degree at most $D$ in its input bits.
+
+\textbf{Conditioning the separator.}
+Fix the $g_i$ and a suffix. Branch on at most $2^r$ assignments to the
+separator, using one binary variable $x_i$ for each separated source in $S$. Other sources are fixed.
+Replace these vertices by the guessed values. Each remaining vertex
+through layer $d-2$ is a function of at most one free bit, hence a literal
+or constant. Check each guessed gate against its original operation on
+the substituted predecessors. This check is one modular test of an affine
+sum of literals. Checks on guessed sources have degree one. The product
+of the checks is the branch indicator, as is seen by visiting gates in
+topological order. Every input has exactly one consistent branch.
+
+Each penultimate gate on the branch is also one such test. Expand the top
+polynomial on at most $s\le n^c$ penultimate gate values into at most
+$(s+1)^D$ multilinear monomials. Multiplying in the branch checks shows
+that all 60 outputs together are sums of at most
+\[
+         60\,2^r(s+1)^D u^{r+D}
+\]
+polynomial times phase terms, each of degree at most $(H+1)(r+D)$
+in its polynomial part. The degree bound includes source checks.
+All substitutions here are performed separately for each assignment,
+including inconsistent ones on which the checks vanish.
+
+\textbf{Contradiction.}
+For each term, as in Lemma~\ref{test}, its contraction is zero if more
+than $(H+1)(r+D)$ coordinates satisfy $z_i=-v_i$.
+With $B=120$, a binomial moment bound gives
+\[
+  \alpha^m\ \le\
+   60(s+1)^D(2u)^{r+D} B^{(H+1)(r+D)}
+   \left(1-\frac{1-1/B}{u}\right)^m .
+\]
+The right-hand probability bound holds for every fixed list of $g_i$, so
+also after averaging. Since $\beta=1-(1-1/B)/u<\alpha$, put
+$R=2uB^{H+1}$ and choose $\eta>0$ with $R^\eta<(\alpha/\beta)^{1/2}$.
+For $r\le\eta m$ we obtain
+$(\alpha/\beta)^{m/2}\le 60(s+1)^D R^D$, impossible once $m\ge A\log_2 n$
+for large enough $A$. This proves Theorem~\ref{depth}.\hfill$\square$
+
+For the separator assertion alone, error $\eps$ is allowed whenever
+$3600\,2^m\eps<1$. For each fixed list of $g_i$ the mask argument gives
+all 60 tables correctly for some masks. Those masks can depend on the list
+but must be chosen before $z$. This gives the stated contraction upper bound
+uniformly in the list. The use of Theorem 14 above requires all scales
+through $N$, so this observation alone gives no constant-error wire bound.
+
+\section{Composite output moduli via a depth-two reduction}
+
+Here is a second way to remove the last two layers. It covers a composite
+output such as $\md_6$ when the target modulus is coprime to all gate moduli.
+This section uses the exponential depth-two theorem in Tomar's preprint
+\cite[Theorem 3.40]{tomar} as an input. The reduction itself is elementary.
+
+\begin{thm}\label{crt}
+Fix $M,q\ge2$ with $\gcd(M,q)=1$. Consider depth $d\ge3$ as in
+Theorem~\ref{depth}, now with any fixed output modulus $h\ge2$ dividing
+$M$ and a zero or nonzero acceptance test (an offset is allowed).
+For the Boolean function $[\wt(x)=0\bmod q]$, the same lower bound on
+wires through layer $d-2$ holds, with constants allowed to depend on $q$. For $q\in\{2,3,5\}$ it holds also for $W_n$.
+In particular the latter includes any mixture of moduli $2,3,6$ throughout
+a fixed number of layers.
+\end{thm}
+
+\begin{proof}
+Use the same graph as before. On $m$ selected input bits set the remaining
+bits to zero. For $W_n$ use powers of an element of order $q$ (a double
+transposition, a 3-cycle or a 5-cycle), with identities elsewhere.
+Let $r$ be the size of a separator. We give an exact depth-two simulation
+on the selected bits with at most
+\[
+             (s+1)^{O_{M,q}(1)}\exp\big(O_{M,q}(r)\big)
+             \sum_{j=0}^{\min(m,C_M(r+1))}\binom mj
+\]
+bottom gates for a constant positive integer $C_M$. Here $s$ is the original
+gate count. The new bottom modulus is a constant coprime to $q$.
+
+Write $Z$ for the biased sum tested at the output. For each $p^a\Vert h$,
+compute conceptually the bit $f_p=[Z\ne0\bmod p^a]$ over $\F_p$.
+The branch argument above gives a sum of at most
+$2^r(s+1)^D u^{r+D}$ polynomial times phase terms, with
+$D=p^a-1$, $u$ the prime-to-$p$ part of $M$, and polynomial degree at
+most $C_M(r+1)$. Here no negation closure of the sampling alphabet is
+needed, so use the original $M$. Multilinearize each polynomial and
+expand into monomials, giving the binomial sum in the bound.
+
+Choose an auxiliary prime $l$ not dividing $qM$. Over a finite extension
+of $\F_p$ take $\theta$ of order $l$. On Boolean inputs
+$x_i=(\theta^{x_i}-1)/(\theta-1)$. Thus each degree-$j$ monomial costs
+at most $2^j$ phases, absorbed in the exponential and constant factors.
+Multiplying phases gives a scalar times a character of a single weighted
+sum modulo $lu$, which divides $lM$. Replace this phase by a linear
+combination of its at most $lu$ residue indicators, all implementable by
+biased zero tests modulo $lM$. Project extension-field coefficients by
+any $\F_p$-linear map to $\F_p$ fixing $1$. This preserves the sum since
+the indicator entries and the desired bit belong to $\F_p$.
+
+Lift the coefficients for $f_p$ to integers, multiply by $h/p$, and sum
+all these expressions at a single $\md_h$ gate. Modulo $p^a$ the terms
+for other primes vanish, while this component is zero precisely when
+$f_p=0$. Hence the new zero test agrees exactly with $[Z=0\bmod h]$,
+and its complement works as well. Constant offsets can use a constant
+bottom gate. This is the advertised depth-two simulation.
+
+By \cite[Theorem 3.40]{tomar} its bottom count plus one is at least
+$\exp(\gamma m)$ for a fixed $\gamma>0$ depending on $q,h,lM$.
+For $r\le\eta m$, the logarithm of the displayed upper bound divided by
+$m$ is at most
+\[
+ O_{M,q}\big(\log(s+1)/m+\eta+1/m\big)
+   +H_{\rm bin}\big(C_M(\eta+1/m)\big),
+\]
+where $H_{\rm bin}$ denotes binary entropy in natural units and we choose
+the argument below $1/2$. This uses the binomial theorem with probabilities
+$t$ and $1-t$ to bound $\sum_{j\le mt}\binom mj\le\exp(m H_{\rm bin}(t))$.
+Choose $\eta$ sufficiently small, then $A$ sufficiently large. The expression
+is smaller than $\gamma$ for all large $n$ and $m\ge A\log_2 n$.
+The same graph theorem finishes the proof.
+\end{proof}
+
+The total wire lower bounds also hold with skip connections in circuits
+of depth at most $d$. Insert identity gates to subdivide each wire into
+at most $d$ wires, placing the output at level $d$. Unary nonzero tests
+realize identities. Merge duplicate wires into weights first if needed,
+keeping the padded size polynomial. The assertion counting only the first
+$d-2$ layers is for layered circuits.
+
+The precise obstruction for this reduction is now visible. A small separator
+makes all but the last two layers inexpensive to simulate. A dense circuit
+can lack any such separator. The graph theorem then forces many wires,
+but permits polynomially many gates. The coprimality qualification matters
+too: computing a single fixed $\md_q$ itself is easy when that modulus is
+available. No conclusion about all of $\mathrm{ACC}^0$ follows.
+
+\section{Different separators for different gates}
+
+The argument gives a gate count as well when the circuit has suitable local
+structure. The condition below permits unbounded fan-in at every layer.
+For each penultimate gate $j$, let $P_j$ consist of its ancestors through
+layer $d-2$, including the input sources, but excluding $j$ itself. As
+above, use one source per data letter and omit the suffix. For $S$ a set
+of data sources let $r_j(S)$ be the minimum separator size in $P_j$.
+
+\begin{cor}\label{local}
+For $W_n$ in either of the models of Theorems~\ref{depth} and~\ref{crt}
+(with $q=5$ in the second), there are constants $a_0,\eta>0$ depending
+only on the fixed moduli such that the following holds for all large $m$.
+If $|S|=m$ and $3600\,2^m\eps<1$, then
+\[
+      \log_2(s+1)\ge a_0 m
+       \quad\text{or}\quad
+      \max_j r_j(S)>\eta m .
+\]
+Here $s$ may count only penultimate gates. For the composite case the
+same preprint input is required as in Theorem~\ref{crt}.
+\end{cor}
+\begin{proof}
+Suppose every $r_j(S)\le\eta m$. Use a different separator for
+each $j$. For any fixed choice of the test letters use the masks as above.
+The truth table of gate $j$ alone is a sum over its own guesses of
+products of at most $1+r_j(S)$ modular tests on literals, counting the
+gate itself. For the composite case this is done separately in each
+characteristic $p\mid h$. A monomial of the top polynomial uses at most
+$D$ such tables, so expanding their product costs at most $2^{D\eta m}$
+branches with at most $D(1+\eta m)$ tests per branch.
+Shared interior gates cause no problem since the expansion is an identity
+of functions on the same inputs. Thus the previous bounds hold with $r$
+replaced by $D\eta m$ (use the largest $D$ over the relevant primes).
+Choosing first $\eta$, then $a_0$, sufficiently small proves the claim.
+\end{proof}
+
+For example, join two data sources in $H_j$ when their paths meet in
+$P_j$. A vertex cover of $H_j[S]$ separates $S$ in $P_j$.
+For any $m$ as in Corollary~\ref{local} with $\log_2(s+1)<a_0m$,
+a uniform $m$-subset must induce a matching of size
+$t=\lfloor\eta m/2\rfloor+1$ in some $H_j$. Hence
+\[
+       1\le s\left(\frac{e\,\max_j |E(H_j)|\,m^2}{t N^2}\right)^t .
+\]
+For polynomially many penultimate gates and exact computation, or error
+at most $2^{-(\log_2 n)^2}$, take $m$ a sufficiently large constant
+times $\log_2 n$. Some cone needs $\Omega(n^2/\log n)$ interacting pairs.
+If each layer-$(d-2)$ gate has at most $k\ge2$ data ancestors, the
+penultimate gate must have at least $\Omega(n^2/(k^2\log n))$ distinct
+predecessors, by covering its graph with cliques.
+For exact computation, if each graph has $O(n^{2-\delta})$ edges for
+fixed $0<\delta<1$, taking $m$ a sufficiently small constant times
+$n^\delta$ forces $s=2^{\Omega(n^\delta)}$.
+
+\textbf{A single language for varying moduli.}
+For a wire lower bound with no coprimality qualification on the circuit
+family, consider the language of strings $1^q0x$ with $q\ge2$ and
+$q\mid\wt(x)$. It is in P by counting and division.
+Given any fixed finite list of gate moduli and a zero or nonzero output
+test, choose a fixed prime $q$ coprime to their product and hardwire the
+prefix. Theorem~\ref{crt} applies to the remaining bits, with a constant
+shift of lengths. This only rules out suitably small wire counts.
+
+\section{What transfers and what remains open}
+
+\textbf{Why the first rank restriction stalls.}
+Let $c_3=(1\,2\,3)$ and $a_3=(1\,2)(4\,5)$. Their commutator
+$a_3 c_3 a_3^{-1}c_3^{-1}=c_3$ embeds $\sum x_i y_i\bmod3$ by four-letter
+blocks. The associated character matrix over $\F_4$ has rank $2^k$ because
+it is a Kronecker power of an invertible two-by-two matrix. Yet each residue
+test is just one middle gate on $3k$ bottom parities:
+$2x_i y_i=x_i+y_i-(x_i\oplus y_i)$. A bound on the rank of each unrestricted
+middle gate cannot give the desired separation by that restriction.
+
+\textbf{Why small error matters.}
+For every fixed integer $a\ge1$, a polynomial-size constant-depth
+$\mathrm{ACC}^0$ circuit can be simulated with worst-input error at most
+$2^{-\lceil\log_2 n\rceil^a}$ by a distribution of polynomial-size
+constant-depth modular-only circuits. This elementary variant of the
+probabilistic simulation in \cite{hk} allows extra fixed depth depending on $a$.
+For a circuit of size $S$, replace each OR by the OR of
+$\lceil\log_2 n\rceil^a+\lceil\log_2(S+1)\rceil$ independent random subset
+parities of its inputs. For any nonzero input to that OR each test is a fair bit.
+Use complements for AND and union-bound failures on the exact gate values.
+The remaining polylogarithmic ORs can be evaluated exactly by a constant-height
+tree of fan-in $\lceil\log_2 n\rceil$ (for large $n$). On $t$ bits, the sum of
+all $2^t$ subset parities is zero on zero and $2^{t-1}$ otherwise, so one
+nonzero test modulo three suffices. New moduli are only two and three.
+Fixing the coins gives the same error bound under the uniform word distribution.
+Thus a lower bound ruling out even this small error for \emph{every} fixed
+depth and fixed set of moduli would suffice to separate $W$ from $\mathrm{ACC}^0$.
+
+\textbf{The gap.}
+Neither bound in Theorem~\ref{main} precludes polynomial size. For example
+the dictionary of all two-bit parities already costs $\Theta(n^2)$ and
+creates every pair. On the Boolean cube, these parities together with
+literals express every quadratic score over $\F_3$ by the same identity for
+$2x_i y_i$. An XOR of arbitrary quadratic residue tests is therefore a
+concrete remaining case for this method. Moreover, after grouping binary
+variables into pairs, a single middle score can contain
+$\sum_i x_{2i-1}x_{2i}$. Its phase is a product over the pairs.
+For a still sharper obstruction take $P(x)=\sum_{i<m}x_i x_{i+1}$.
+With the all-coordinate contraction $D_z$, each step on its phase multiplies a
+two-entry row by an invertible diagonal matrix and
+$\left(\begin{smallmatrix}1&1\\1&\omega\end{smallmatrix}\right)$.
+The final nonzero row $(u,v)$ gives $u z_m+v$, nonzero with probability
+at least $2/3$. Thus a bare random contraction, without the prior restriction,
+cannot give exponential suppression even for this path. The sparse-graph
+argument succeeds by first pinning coordinates. Dense quadratic scores and
+unrestricted higher alternating layers remain open here.
+
+\textbf{Checks and limitations.}
+The companion script \texttt{check.py} checks finite examples of the group
+blocks, contractions, change of coordinates, separator criterion, prime-power
+interpolation and Chinese remainder recombination. These tests are separate
+from the general proofs. Parts of the draft received independent AI checks.
+There has been no Lean verification or human review. The higher-depth wire
+bounds use the cited graph theorem, and the composite-output result uses
+Tomar's preprint as stated.
+
+\begin{thebibliography}{9}
+\bibitem{cgpt} A. Chattopadhyay, N. Goyal, P. Pudl\'ak and D. Th\'erien,
+\href{https://users.math.cas.cz/~pudlak/cgpt.pdf#page=10}{Lower bounds for circuits with
+$\md_m$ gates}, Section 4, Theorem 14 (graph with a lower cutoff on subset size).
+\bibitem{mask} A. Moitra, E. Mossel and C. Sandon,
+\href{https://proceedings.mlr.press/v125/moitra20a/moitra20a.pdf#page=11}{Parallels Between Phase Transitions and Circuit Complexity?},
+Proposition 18 and discussion following (2020).
+\bibitem{hk} K. A. Hansen and M. Kouck\'y,
+\href{https://www.cs.au.dk/~arnsfelt/Papers/acc-cc.pdf}{A new characterization of
+$\mathrm{ACC}^0$ and probabilistic $\mathrm{CC}^0$},
+Theorems 3 and 7, Corollary 9 (2009).
+\bibitem{tomar} T. S. Tomar,
+\href{https://arxiv.org/abs/2612.00720v5}{Lower bounds for inner product and Kronecker powers},
+Theorem 3.40 (depth two), December 2026.
+\bibitem{fu} B. Fu and Y. Fu,
+\href{https://arxiv.org/abs/2611.02385v1}{Exponential lower bounds for products of
+cubic polynomials over prime fields}, Section 16 (bounded bottom fan-in), November 2026.
+\end{thebibliography}
+\end{document}

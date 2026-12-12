@@ -1,0 +1,223 @@
+"""Finite checks for the research note. Python 3.10+, standard library only.
+Authors: Christian Reitwiessner, OpenAI Codex (AI-assisted research draft)
+"""
+from itertools import permutations, product, combinations
+from math import comb, prod
+from fractions import Fraction
+
+
+def mul(x, y):
+    """Polynomial basis of F16 modulo T^4 + T + 1."""
+    r = 0
+    while y:
+        if y & 1:
+            r ^= x
+        y >>= 1
+        x <<= 1
+        if x & 16:
+            x ^= 19
+    return r
+
+
+def power(x, n):
+    r = 1
+    for _ in range(n):
+        r = mul(r, x)
+    return r
+
+
+def contract(values, z):
+    a = values[:]
+    for v in z[::-1]:
+        a = [mul(a[i], v) ^ a[i + 1] for i in range(0, len(a), 2)]
+    assert len(a) == 1
+    return a[0]
+
+
+def check_field():
+    assert set(power(2, n) for n in range(15)) == set(range(1, 16))
+    mu3 = [power(2, j * 5) for j in range(3)]
+    mu5 = [power(2, j * 3) for j in range(5)]
+    for m in range(1, 7):
+        xs = list(product(range(2), repeat=m))
+        target = [mu5[sum(x) % 5] for x in xs]
+        path = [mu3[sum(a*b for a, b in zip(x, x[1:])) % 3] for x in xs]
+        probes = list(product(mu3, repeat=m))
+        assert all(contract(target, z) for z in probes)
+        assert sum(bool(contract(path, z)) for z in probes) >= 2*len(probes)//3
+        # The zero phase suffices by rescaling each z by the local phase.
+        for r in range(m + 1):
+            values = [prod(x[:r]) for x in xs]
+            assert sum(bool(contract(values, z)) for z in probes) == 2**(m-r)*3**r
+    # Arbitrary affine changes of three data bits and all choices of slopes.
+    count = 0
+    for rows in permutations(range(1, 8), 3):
+        mapped = [tuple((a & y).bit_count() % 2 for a in rows) for y in range(8)]
+        if len(set(mapped)) != 8:
+            continue
+        count += 1
+        # Translation is absorbed by sign changes of slopes and an overall scalar.
+        tables = [[mu5[sum(i*j for i, j in zip(b, x)) % 5] for x in mapped]
+                  for b in product(range(5), repeat=3)]
+        assert all(sum(bool(contract(t, z)) for t in tables) >= 4**3
+                   for z in product(mu3, repeat=3))
+    assert count == 168
+    print("F16 checks passed for m = 1..6 and all 168 invertible 3-bit maps")
+
+
+def compose(g, h):
+    return tuple(g[i] for i in h)
+
+
+def group_pow(g, n):
+    t = tuple(range(5))
+    for _ in range(n % 60):
+        t = compose(t, g)
+    return t
+
+
+def check_group():
+    group = [g for g in permutations(range(5))
+             if sum(a > b for a, b in combinations(g, 2)) % 2 == 0]
+    assert len(group) == 60
+    a, c = (0, 4, 3, 2, 1), (1, 2, 3, 4, 0)
+    assert a in group and c in group
+    for x, b in product(range(2), range(5)):
+        assert compose(compose(group_pow(a, x), group_pow(c, 2*b)),
+                       compose(group_pow(a, -x), group_pow(c, -2*b))) == group_pow(c, b*x)
+    for t in group:
+        assert len({(h, compose(group_pow(h, -1), t)) for h in group}) == 60
+        assert all(compose(h, compose(group_pow(h, -1), t)) == t for h in group)
+    # Quotient by constants, normalized to last coordinate zero.
+    for p in (2, 3, 5, 7):
+        for v in product(range(p), repeat=4):
+            if not any(v):
+                continue
+            line = {tuple(i*x % p for x in v) for i in range(p)}
+            w = v + (0,)
+            assert any(tuple((w[g[i]]-w[g[4]]) % p for i in range(4)) not in line
+                       for g in group)
+    print("A5 blocks, mask bijections and quotient lines passed for p = 2,3,5,7")
+
+
+def check_arithmetic():
+    assert 2*8**16*3**128 < 4**128
+    assert 2*8**2*15**128 < 16**128
+    for n in range(1, 129):
+        for w in range(1, n+1):
+            # The ratio of the two sides, without the factor four.
+            assert sum(min(Fraction(m*w, n), Fraction(n, m*w))
+                       for m in (1 << i for i in range(n.bit_length()))) <= 4
+    # Build the interpolation table [z!=0 mod p^a] over Fp and CRT recombination.
+    for h in range(2, 101):
+        components = []
+        rest = h
+        for p in range(2, h+1):
+            if rest % p:
+                continue
+            pa = 1
+            while rest % p == 0:
+                pa *= p
+                rest //= p
+            coeff = [0]
+            for i in range(1, pa):
+                coeff.append((1-sum(a*comb(i, j) for j, a in enumerate(coeff))) % p)
+            components.append((p, pa, coeff))
+        for z in range(3*h):
+            total = 0
+            for p, pa, coeff in components:
+                digit = sum(a*comb(z, j) for j, a in enumerate(coeff)) % p
+                assert digit == int(z % pa != 0)
+                total += h//p * digit
+            assert (total % h == 0) == (z % h == 0)
+    # Check the algebraic monomial-to-phase conversion separately.
+    # This tests the final Fourier step directly for primes 2,3, using l=7 and l=2.
+    for p, l, theta in [(2, 7, 2), (3, 2, 2)]:
+        def times(x, y):
+            if p == 3:
+                return x*y % 3
+            # F8 modulo T^3 + T + 1.
+            out = 0
+            while y:
+                if y & 1:
+                    out ^= x
+                y >>= 1
+                x <<= 1
+                if x & 8:
+                    x ^= 11
+            return out
+        def add(x, y):
+            return x ^ y if p == 2 else (x+y) % 3
+        powers = [1]
+        for j in range(l):
+            powers.append(times(powers[-1], theta))
+        assert powers[-1] == 1 and len(set(powers[:-1])) == l
+        for bits in product(range(2), repeat=5):
+            # Expand product(theta^x_i - 1) by subsets and compare both sides.
+            left = 0
+            for mask in product(range(2), repeat=len(bits)):
+                term = powers[sum(i*j for i, j in zip(mask, bits)) % l]
+                left = add(left, times(term, (-1)**(len(bits)-sum(mask)) % p))
+            right = prod(bits)
+            for _ in bits:
+                right = times(right, add(theta, p-1))
+            assert left == right
+    print("Contraction constants, dyadic bound, CRT h = 2..100 and phase expansion passed")
+
+
+def check_separators():
+    # Exhaust all labelled acyclic digraphs in this fixed order on three
+    # sources and three gate vertices. Test every source/gate separator.
+    edges = [(i, j) for j in range(3, 6) for i in range(j)]
+    xs = list(product(range(2), repeat=3))
+    checked = 0
+    for encoded in range(1 << len(edges)):
+        incoming = [[] for _ in range(6)]
+        for t, (i, j) in enumerate(edges):
+            if encoded >> t & 1:
+                incoming[j].append(i)
+        for mask in range(64):
+            reach = [0 if mask >> i & 1 else (1 << i) for i in range(3)]
+            for j in range(3, 6):
+                support = 0
+                if not mask >> j & 1:
+                    for i in incoming[j]:
+                        support |= reach[i]
+                reach.append(support)
+            if any(r.bit_count() > 1 for r in reach):
+                continue
+            checked += 1
+            # The substituted predecessor of every check depends on at most
+            # one free source. Validate the combinatorial hitting criterion.
+            for x in range(3):
+                for y in range(x):
+                    live = {x, y} - {i for i in range(3) if mask >> i & 1}
+                    if len(live) < 2:
+                        continue
+                    a, b = {x}, {y}
+                    for j in range(3, 6):
+                        if not mask >> j & 1:
+                            if a.intersection(incoming[j]):
+                                a.add(j)
+                            if b.intersection(incoming[j]):
+                                b.add(j)
+                    assert a.isdisjoint(b)
+        # One nontrivial choice of cut, with a second layer of guessed gates.
+        for x in xs:
+            valid = []
+            for guesses in product(range(2), repeat=3):
+                z = [*x, *guesses]
+                if all(z[j] == int(sum(z[i] for i in incoming[j]) % j == 0)
+                       for j in range(3, 6)):
+                    valid.append(z)
+            assert len(valid) == 1
+    print(f"Separator checks passed for {1 << len(edges)} DAGs, {checked} valid cuts")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Run without -O so assertions are enabled")
+    check_group()
+    check_field()
+    check_arithmetic()
+    check_separators()
