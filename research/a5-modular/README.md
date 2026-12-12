@@ -5,6 +5,25 @@ product of permutations in the alternating group on five letters is the identity
 The [draft](bounds.tex) gives partial wire bounds and size bounds under structural
 hypotheses. The unrestricted superpolynomial gate lower bound is open here.
 
+## A necessary condition without a partition hypothesis
+
+Corollary 19 applies to any polynomial-size XOR of Boolean signals computing
+the word problem. Some single signal must have high binary matrix rank across
+almost every partition of the letter positions. More precisely, for each fixed
+`δ > 0` it has rank exceeding `2^(cδ n)` for some positive constant `cδ` on
+all but `2^(δ n)` of the `2^n` oriented cuts of the first `n` letters. The
+suffix letter can be placed on either side. The proof uses a dihedral subgroup
+of A₅ and a random comparison cut.
+
+Theorem 18 gives a related necessary condition on the independent-set target
+for zero or nonzero tests of **any fixed output modulus**, including MOD-9.
+It counts how many easy partitions a gate can have. The earlier theorem for a
+short list of partitions uses stronger arithmetic hypotheses on the modulus.
+
+Section 15 shows the obstruction to turning these statements into a general
+size bound. A single MOD-3 gate on linearly many literals and pair parities can
+already have exponential rank across every balanced partition.
+
 ## Euclidean geometry and mixed moduli
 
 Section 11 uses the [Euclidean price theorem](https://github.com/openai/math/blob/2c4c41bc28c6b9ea621a8ca587988cfff55c269c/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf)

@@ -41,7 +41,11 @@ input cuts at different gates. Section~\ref{supporttop} extends that method
 to composite output tests on another target. Section~\ref{space} allows
 each signal to choose its own cut correlated with one real subspace.
 These three sections rely on
-the indicated tensor geometry results. We make no claim of priority.
+the indicated tensor geometry results. Section~\ref{many} instead derives
+a necessary property of an unrestricted signal for any output modulus
+on the independent-set target. Corollary~\ref{wordcuts} gives an analogous
+condition on the original $A_5$ letters with XOR output.
+We make no claim of priority.
 
 \section{Model and statements}
 Let $W_n(g)=[g_1\cdots g_n=1]$ for $n$ elements of $A_5$.
@@ -1455,7 +1459,285 @@ by symmetry and the zero sum. Its expected squared projection is only
 $nd/(n-1)$. This gives a concrete limitation of the common subspace
 condition.
 
+\section{A necessary property of an unrestricted output signal}\label{many}
+
+We can drop all a priori conditions on the cuts and allow \emph{every}
+output modulus for the independent-set target, at the price of changing
+the conclusion. We prove that some one signal entering the output has
+few cuts of low factorization length, simultaneously at all length
+thresholds. Many easy cuts for each signal would let us find a single
+comparison cut. This argument uses ordinary matrices and the random
+matching of Section~\ref{space}, independently of the tensor preprints.
+
+Keep the graph, $n,M$ and $k$ of Section~\ref{space}. Allow the
+following representations with $s\ge1$ arbitrary Boolean signals.
+\begin{itemize}
+\item For $J_G$ take a weighted sum with a bias tested for zero or
+nonzero modulo any fixed $H\ge2$. For the signals fix the selector
+to the value in Section~\ref{supporttop}, and work over $\mathbb Z/H$.
+\item For $F_G$ take an XOR with optional bias and use $\F_2$.
+\end{itemize}
+For signal $j$ let $\mathcal B_j(r)$ be the set of sign vectors on
+the $n$ active vertices admitting a cut across which the signal has
+factorization length at most $2^r$. Count both orientations, with no
+balance requirement. Isolated padding bits may be put on either side
+to witness membership. There is no assumption on internal computations.
+
+\begin{thm}\label{fewcuts}
+Suppose the representation is exact or has error at most $2^{-2k-3}$
+under the corresponding distribution of Theorem~\ref{spread}.
+There exists one signal $j$ such that for every $r\ge0$, with
+\[
+ v=\left\lceil C_H\frac{n}{k}
+        \left(r+\log_2(2k)+\sqrt{k\log_2(s+1)}\right)\right\rceil ,
+\]
+we have
+\[
+                  |\mathcal B_j(r)|
+                 \ \le\ 2\left(\sum_{i=0}^{v-1}\binom Mi\right)^2 .       \tag{15}
+\]
+Here $C_H$ is a sufficiently large constant, with $H=2$ for XOR.
+\end{thm}
+
+For an exact polynomial-size circuit, set $k=\lfloor n/2\rfloor$.
+The same signal has only $2^{O(\sqrt n(\log n)^{3/2})}$ cuts of
+polynomial factorization length, out of $2^n$ oriented cuts.
+More strongly, for every fixed $\delta>0$ there is $c_\delta>0$ such
+that its length exceeds $2^{c_\delta n}$ on all but $2^{\delta n}$
+cuts, for sufficiently large $n$. Indeed the binomial sum up to $l\le M/2$
+is at most $(eM/l)^l$ for $l\ge1$, and $M\le4n$.
+This also gives a size lower bound. If every signal admits at least
+$2^{\delta n}$ cuts of length at most $2^{c_\delta n}$, then the
+representation requires $2^{\Omega_\delta(n)}$ signals, by taking
+$c_\delta$ and the constant in the size exponent sufficiently small
+for fixed $H$.
+
+\begin{proof}
+Suppose each signal violates (15) at some threshold $r_j$, and let $v_j$
+be the corresponding value of $v$. Necessarily $v_j\le M$. We give
+the argument for one signal, temporarily suppressing the subscript.
+Across each oriented edge $e=(u,w)$ record the difference
+$D_e(\sigma)=(\sigma_u-\sigma_w)/2\in\{-1,0,1\}$. As the active graph
+is connected, these differences determine the signs up to an additive
+constant, with at most two possibilities. The pair of sets of positive
+and negative edges determines the differences. Consequently for at
+least one choice $\zeta\in\{1,-1\}$ the family
+\[
+              \{\{e:D_e(\sigma)=\zeta\}:\sigma\in\mathcal B_j(r)\}
+\]
+has more than $\sum_{i<v}\binom Mi$ members. It shatters a set of $v$
+edges, meaning every subset occurs as the intersection with that set.
+For completeness, the Sauer--Shelah bound follows by induction on $M$.
+Remove the last coordinate and take the union and intersection of the
+two sections. Their sizes sum to the original size. The union cannot
+shatter $v$ coordinates and the intersection cannot shatter $v-1$ if
+the original family shatters no $v$-set. Pascal's identity finishes
+the induction, with the empty ground set and $v=0$ immediate.
+
+Sample the matching $I$ as in Section~\ref{space}, and independently
+give all edges fair signs $\xi_e$. On each retained edge the comparison
+cut assigns the first endpoint sign $\xi_e$ and the second $-\xi_e$.
+Define the gain
+\[
+       X_j=\max_{\sigma\in\mathcal B_j(r_j)}
+                    \sum_{e\in I}\xi_e D_e(\sigma).
+\]
+Using just the signs on the shattered set, choose a witness $\sigma$
+having $D_e=\zeta$ there exactly where $\xi_e=\zeta$. Each shattered
+edge then has expected signed contribution at least $1/2$ before
+sampling. All other signs are independent of this witness and contribute
+zero in expectation. Hence
+\[
+                 \mathbb E X_j\ge \frac{k v_j}{2KM}.
+\]
+The bounded differences proof of (14) also bounds the lower tail of
+this maximum. With priorities, coins and signs fixed, exchanging one
+edge of the sample changes every candidate sum by at most two, and
+so changes the maximum by at most two. This bounds the increments
+while exposing the sample by the same transposition coupling.
+On the sampled neighborhoods expose the edge signs together with
+priorities and coins. Each step changes at most $K$ terms per candidate,
+so the increment bound $2K$ still holds. In particular with probability
+at least $3/4$, simultaneously for every signal,
+\[
+            X_j\ge\frac{k v_j}{2KM}-C\sqrt{k\log_2(s+1)}
+                   \ge r_j+\log_2(100 k(s+1)\log_2(2H)).         \tag{16}
+\]
+The first inequality uses a union bound and an absolute constant $C$.
+For the second take $C_H$ sufficiently large. Here $M\le4n$ and
+$v_j\le M$ imply $\log_2(s+1)\le k$ for large $C_H$, so
+$\sqrt{k\log_2(s+1)}\ge\log_2(s+1)$.
+
+As in Theorem~\ref{spread} there is a simultaneous choice satisfying
+(16) and giving an exact cube of matched inputs. For $F_G$, reserve
+four pairs for the usual shifts, losing at most four units of gain.
+For $J_G$ complement the second endpoint in each pair and use the
+integer difference mask. Write $m$ for the remaining number of pairs.
+A cut attaining $X_j$ differs from the comparison cut on at most
+$m-X_j+4$ remaining bits. Indeed a pair contributes one minus the
+number of disagreements at its two endpoints. Moving a bit across a
+cut at most doubles the factorization length over any ring, by splitting
+on the value of the bit. Pinning and complementing bits cannot increase
+the length. The resulting length on the comparison cut is at most
+$2^{m+r_j-X_j+4}$ per signal before the mask. A bias has length one
+and can be charged the same bound as any one signal, since $X_j\le|I|$.
+
+For $F_G$ the five-table combination has matrix rank $2^m$ over
+$\F_{16}$ across this cut. Each pair is split, so each factor is
+invertible, possibly transposed. But the sum bound
+$5(s+1)\max_j 2^{m+r_j-X_j+4}$ is smaller by (16).
+For $J_G$ the masked table is diagonal after reordering rows and columns,
+with $2^m$ nonzero diagonal entries in $\mathbb Z/H$. Its image as a
+linear map has cardinality at least $2^{2^m}$, since every diagonal
+entry independently gives at least two outputs, even for zero divisors.
+A length-$R$ factorization factors the map through $(\mathbb Z/H)^R$,
+so $R\ge2^m/\log_2 H$. The upper bound
+$(2m+1)(s+1)\max_j 2^{m+r_j-X_j+4}$ contradicts this by (16).
+\end{proof}
+
+A gate depending on only $n-b$ of the active inputs admits at least
+$2^b$ cuts of length one, by putting every relevant bit and all padding
+on one side. Thus the signal above in a polynomial-size circuit must
+depend on all but $O(\sqrt n(\log n)^{3/2})$ active bits. More generally
+(15) bounds the number of cuts across which its computation can be
+implemented with low deterministic communication. The theorem does not
+bound how cheaply a circuit can construct a signal of high rank on
+almost all cuts.
+
+\textbf{The word problem on the original letter positions.}
+Here no cut hypothesis or graph input is needed. The cuts partition
+letters, keeping each letter's encoding together.
+
+\begin{cor}\label{wordcuts}
+For an XOR of $s\ge1$ arbitrary Boolean signals with optional bias
+computing $W_{n+1}$, the conclusion (15) holds with $M=n-1$,
+$H=2$, and any $1\le k\le n/2$, for an absolute constant $C_2$.
+Use binary matrix rank on valid words, counting the sign vectors on
+the first $n$ positions and allowing the last position on either side.
+Uniform word error is allowed if $600\,4^{2k}\eps<1$.
+\end{cor}
+\begin{proof}
+Use the path on the first $n$ positions, orienting each edge in word
+order. It is connected, has maximum degree at most eight, and has
+$M=n-1$ edges, so the proof through (16) works without change.
+We need only realize a tensor of rank $2^m$ on the resulting
+comparison cut, where $m=|I|$.
+
+Use the ten-element subgroup generated by $a,c$ from Section 4.
+Over $\F_{16}$ it has a representation
+\[
+  \rho(c)=\begin{pmatrix}\lambda&0\\0&\lambda^{-1}\end{pmatrix},
+  \qquad
+  \rho(a)=\begin{pmatrix}0&1\\1&0\end{pmatrix}.
+\]
+Indeed $c^5=a^2=1$ and $aca=c^{-1}$, and the ten normal forms
+$c^i a^j$ are distinct. At each matched position use the four letters
+$1,c,a,ca$. At unmatched data positions put the identity. Use all
+ten suffixes $g^{-1}$ from the subgroup. By the masking argument of
+Section 2, one common choice of masks gives correct answers on all
+these words, since there are at most $10\cdot 4^{2k}$ tests before
+masking. For each data assignment the sum of those ten outputs weighted
+by $\rho(g)_{11}$ equals the $(1,1)$ entry of the ordered product
+of the data matrices.
+
+The four matrices for the four letters form a basis, since
+$\lambda\ne\lambda^{-1}$ and the two diagonal and two off-diagonal
+matrices span their respective spaces. Apply a local linear map at each
+matched position, taking linear combinations of its four slices with
+the coefficients expressing the following matrix units in this basis.
+At the first endpoint use $E_{1i}$ for $i=1,2$ and at the second use
+$E_{j1}$ for $j=1,2$. By multilinearity this replaces each consecutive
+pair by $[i=j]E_{11}$. The resulting table is a product of $m$ equality
+matrices. Its rank is $2^m$ since each pair is split.
+
+For each signal and suffix, conditioning, local alphabet permutations
+from masks, field extension, and the four-to-two local maps preserve the
+upper bound on the signal's rank across its chosen cut. Only now move
+the disagreeing indices to the comparison cut, paying a factor of two
+per index. With no reserved edges, (16) gives the contradictory upper
+bound $10(s+1)\max_j 2^{m+r_j-X_j}<2^m$.
+\end{proof}
+
+\textbf{A wiring consequence.}
+In an exact polynomial-size $\xor\circ\md_h\circ\xor$ circuit for
+$W_{n+1}$ with fixed $h\ge2$, one middle gate satisfies the following
+simultaneously for all deletions of $b$ of its input parities.
+Join the data positions read by each surviving parity into a clique.
+If the resulting graph has $c$ connected components including isolated
+vertices, then
+\[
+                      c=O(b+\sqrt{n\log_2(s+1)}).
+\]
+Here $s$ counts middle gates. To see the sharper estimate without the
+binomial sum, choose $k=\lfloor n/2\rfloor$. For a cut constant on the
+components, first fix a value of the suffix letter. For each deleted
+parity send the partial parity from one side, then send the residue of
+the local sum on that side. The other side can evaluate the gate.
+This gives binary rank at most $2^b h$ for each fixed suffix and
+$60\cdot 2^b h$ when the suffix varies, by concatenation.
+
+Contract the components in the data path and take a spanning tree of
+the resulting connected graph. Its larger bipartition class has at
+least $c/2$ vertices. For $c\ge2$ choose one incident tree edge for
+each such vertex and use a representative path edge for it. Fix the
+signs in the smaller class to $+1$. The remaining signs are free,
+so on each chosen edge its difference is either zero or one fixed
+nonzero sign, independently. Retain the more frequent of those two
+possible nonzero orientations across edges. This shatters at least
+$c/4$ edges for one of the two polarities in the proof of (15).
+If every gate had a deletion violating the claimed estimate for a
+sufficiently large constant, we could start that proof directly with
+these shattered sets, taking $r_j=b_j+\log_2(60h)$ for the deletion
+at gate $j$. Inequality (16) and Corollary~\ref{wordcuts}'s rank
+contradiction would follow. Thus one gate works for all deletions.
+This constraint still permits a single parity to connect all positions
+before deletion.
+
 \section{What transfers and what remains open}
+
+\textbf{A single gate with high rank across all large cuts.}
+The following example tests the strength of Corollary~\ref{wordcuts}.
+It also satisfies the wiring consequence even with a stronger component
+bound. Complete the graph of Corollary~\ref{expander} on $n$ positions
+by attaching each padding vertex as a leaf to a distinct active vertex.
+This is possible for all large $n$. Denote the connected graph by $G'$.
+It has degree at most nine. Use one nonconstant encoding bit $x_i$ per
+letter, and take the single middle signal
+\[
+           B(x)=\left[\sum_{\{i,j\}\in E(G')}x_i x_j
+                                       \equiv0\bmod3\right].
+\]
+The identity $2x_i x_j=x_i+x_j-(x_i\oplus x_j)$ implements this using
+$O(n)$ literals and pair parities. Deleting $b$ parities leaves at most
+$b+1$ components.
+
+For every cut with smaller side of size $l$ the binary rank of $B$ is
+at least $2^{\Omega(l)-1}$, with an absolute constant in the exponent.
+Indeed if at least $l/2$ leaf edges cross we already have linearly many
+crossing edges. Otherwise each side contains at least $l/4$ active
+vertices since every active vertex supports at most one leaf. The
+Laplacian bound of Section~\ref{space} on the active graph gives at
+least $\kappa l/8$ crossing edges. Greedy selection as in
+Theorem~\ref{match} now gives an induced matching of $h=\Omega(l)$
+crossing edges. Pinning the other bits to zero is a valid submatrix
+restriction, since either bit value can be realized by a valid letter.
+
+On these pairs the table is $[|X\cap Y|=0\bmod3]$, indexed by subsets
+of $[h]$ on the two sides. Over $\F_2$ it factors as
+$Z\,\mathrm{diag}(c_{|A|})\, Z^\top$, where $Z_{X,A}=[A\subseteq X]$,
+$c_0=1$ and $c_j=[3\nmid j]$ for $j>0$. Indeed on the intersection
+bits $z_i$ the table is
+\[
+       1+\prod_i(1+(1+\omega)z_i)+
+          \prod_i(1+(1+\omega^2)z_i),
+\]
+and $\omega^2=1+\omega$. The triangular matrix $Z$ is invertible.
+Thus the rank is $1+\sum_{3\nmid j}\binom hj\ge2^{h-1}$, by pairing
+subsets differing at one fixed element when $h>0$.
+Consequently a gate of linear size can have at most
+$2\sum_{j\le C(r+1)}\binom nj$ cuts of rank at most $2^r$, for some
+absolute $C$. Its rank alone cannot distinguish it from the signal
+required by Corollary~\ref{wordcuts}.
 
 \textbf{Why the first rank restriction stalls.}
 Let $c_3=(1\,2\,3)$ and $a_3=(1\,2)(4\,5)$. Their commutator
@@ -1509,7 +1791,8 @@ blocks, contractions, change of coordinates, signed directions, simultaneous
 quadratic restrictions, the support lemma, two-stage block substitutions,
 the separator criterion, prime-power interpolation, Chinese remainder
 recombination, cut ranks, placements, induced matchings, residue weights,
-the arithmetic copying step, graph potentials and sampling probabilities. These tests are separate
+the arithmetic copying step, graph potentials, sampling probabilities,
+the word maps, comparison cuts and the single-gate rank formula. These tests are separate
 from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem, and the composite-output result uses

@@ -661,6 +661,86 @@ def check_priority_matching():
     print(f"Priority matching checks passed for all {trials} samples and orders")
 
 
+def check_word_maps():
+    from functools import reduce
+    a, c = (0, 4, 3, 2, 1), (1, 2, 3, 4, 0)
+    identity = tuple(range(5))
+    rho = {}
+    for i in range(5):
+        h = group_pow(c, i)
+        u, v = power(2, 3*i), power(2, 3*(-i % 5))
+        rho[h] = (u, 0, 0, v)
+        rho[compose(h, a)] = (0, u, v, 0)
+    assert len(rho) == 10
+    for g, h in product(rho, repeat=2):
+        x, y = rho[g], rho[h]
+        assert rho[compose(g, h)] == tuple(
+            mul(x[2*i], y[j]) ^ mul(x[2*i+1], y[j+2]) for i, j in product(range(2), repeat=2))
+
+    # E11 = (rho(c) + lambda^(-1) I)/(lambda + lambda^(-1)).
+    # Multiplication on the right or left by rho(a) gives E12 or E21.
+    alphabet = [identity, c, a, compose(c, a)]
+    u, v = rho[c][0], rho[c][3]
+    inv = power(u ^ v, 14)
+    unit = {0: mul(v, inv), 1: inv}
+    maps = [[unit, {2: mul(v, inv), 3: inv}], [unit, {2: mul(u, inv), 3: inv}]]
+    cases = 0
+    for m in range(1, 4):
+        # Weighted sum over suffixes selects exactly the product matrix entry.
+        table = {idx: rho[reduce(compose, (alphabet[i] for i in idx))][0]
+                 for idx in product(range(4), repeat=2*m)}
+        for bits in product(range(2), repeat=2*m):
+            result = 0
+            choices = [maps[i % 2][x].items() for i, x in enumerate(bits)]
+            for term in product(*choices):
+                index, coeffs = zip(*term)
+                result ^= reduce(mul, coeffs, table[index])
+            assert result == int(bits[::2] == bits[1::2])
+            cases += 1
+    print(f"Dihedral representation passed 100 products and {cases} transformed word entries")
+
+
+def check_cut_count():
+    # Every nonempty family of sign vectors on a path of three vertices.
+    signs = list(product((-1, 1), repeat=3))
+    patterns = [tuple((a-b)//2 for a, b in zip(s, s[1:])) for s in signs]
+    assert all(patterns.count(p) <= 2 for p in patterns)
+    for mask in range(1, 1 << len(signs)):
+        family = [p for i, p in enumerate(patterns) if mask >> i & 1]
+        gains = [max(sum(a*b for a, b in zip(p, x)) for p in family)
+                 for x in product((-1, 1), repeat=2)]
+        for side in (-1, 1):
+            supports = {tuple(a == side for a in p) for p in family}
+            dim = max(j for j in range(3) for subset in combinations(range(2), j)
+                      if len({tuple(p[i] for i in subset) for p in supports}) == 2**j)
+            assert len(supports) <= sum(comb(2, i) for i in range(dim+1))
+            assert 2*sum(gains) >= len(gains)*dim
+    # Compare moving one bit with the number of row/column mismatches.
+    for cut in product((-1, 1), repeat=6):
+        for orient in product((-1, 1), repeat=3):
+            new_cut = [v for x in orient for v in (x, -x)]
+            gain = sum(x*(a-b)//2 for x, a, b in zip(orient, cut[::2], cut[1::2]))
+            assert sum(a != b for a, b in zip(cut, new_cut)) == 3-gain
+    # Diagonal maps with zero divisors, including the odd prime square.
+    cases = 0
+    for h in (4, 6, 9, 12):
+        for a, b in product(range(1, h), repeat=2):
+            assert len({(a*x % h, b*y % h) for x, y in product(range(h), repeat=2)}) >= 4
+            cases += 1
+    print(f"Cut counts passed 255 families, 512 cut comparisons and {cases} ring diagonals")
+
+
+def check_single_gate():
+    for h in range(8):
+        rows = [[int((x & y).bit_count() % 3 == 0) for y in range(1 << h)]
+                for x in range(1 << h)]
+        expected = 1+sum(comb(h, j) for j in range(1, h+1) if j % 3)
+        rank = field_rank(rows)
+        assert rank == expected
+        assert 2*rank >= 1 << h
+    print("Single MOD-3 gate rank formula passed for 0..7 pairs")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -677,3 +757,6 @@ if __name__ == "__main__":
     check_center_copy()
     check_projections()
     check_priority_matching()
+    check_word_maps()
+    check_cut_count()
+    check_single_gate()
