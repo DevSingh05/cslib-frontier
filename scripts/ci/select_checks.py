@@ -29,16 +29,29 @@ _WEB_WORKFLOW_PATH_RE = re.compile(
 )
 
 
+_SUBTREE_AGENTS_RE = re.compile(r"CslibFrontier/(?:[A-Za-z_][A-Za-z0-9_]*/)+AGENTS\.md")
+
+
+def is_subtree_agents_md(path: str) -> bool:
+    """Whether `path` is a subtree `CslibFrontier/<Area>/.../AGENTS.md` guide."""
+    return _SUBTREE_AGENTS_RE.fullmatch(path) is not None
+
+
 def prose_path(path: str) -> bool:
     """Markdown maintained as prose, outside the compiled registries and Guide."""
     return (path in {"AGENTS.md", "README.md", "CONTRIBUTING.md", "ROADMAP.md"}
-            or re.fullmatch(r"(policy|roadmap|results)/[^/]+\.md", path) is not None)
+            or re.fullmatch(r"(policy|roadmap|results)/[^/]+\.md", path) is not None
+            or is_subtree_agents_md(path))
 
 
 def manual_markdown_path(path: str) -> bool:
     """Markdown pages under `manual/` (excluding `manual/**/data/*` code and fixtures)."""
     return re.fullmatch(
         r"manual/(?:(?!data/)[a-z][a-z0-9-]*/)?[A-Za-z0-9_-]+\.md", path) is not None
+
+
+# A Lean source of the library or of a test or results library.
+LEAN_SOURCE = re.compile(r"CslibFrontier(?:Tests|Results)?(?:/[^/]+)*\.lean")
 
 
 def web_only_path(path: str) -> bool:
@@ -67,13 +80,13 @@ def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
     lean_unaffected = all(prose_path(path) or web_only_path(path) for path in paths)
     origin_unaffected = all(
         prose_path(path) or web_only_path(path) or path == "references.bib"
-        or re.fullmatch(r"CslibFrontier(?:Tests|Results)?(?:/[^/]+)*\.lean", path)
+        or LEAN_SOURCE.fullmatch(path)
         for path in paths)
     tooling_unaffected = all(
         prose_path(path) or web_only_path(path) or path == "references.bib"
         or manual_markdown_path(path)
         or (path != "CslibFrontierResults/Registry.lean"
-            and re.fullmatch(r"CslibFrontier(?:Tests|Results)?(?:/[^/]+)*\.lean", path) is not None)
+            and LEAN_SOURCE.fullmatch(path) is not None)
         for path in paths)
     return (event != "pull_request" or not lean_unaffected,
             not origin_unaffected,
