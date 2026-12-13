@@ -10683,6 +10683,7 @@ public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Count
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NoncommABP
 public import CslibFrontier.Computability.Distributed.BenOr.Basic
 public import CslibFrontier.Computability.PCP.GenericComposition
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTally
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 public import CslibFrontier.Probability.PMF.Union
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Control

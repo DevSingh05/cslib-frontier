@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTerminalEvaluator
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTally
 -- The scored evaluator reuses the private product contour helpers and waiting-step lemma.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TerminalEvaluator
 -- The scored evaluator unfolds the private walk routes and their charges.
@@ -6946,6 +6947,157 @@ theorem nativeRankTally_saved_bounds {α : Type} {ea : α ↪ List Bool}
   · intro origin offset found
     obtain ⟨clear, offsetLe, charge⟩ := digit found
     change (tally.enc z).length + (encScoredQuery K askq).length + 1 ≤
+      330 * (offset + 1) + (24 * (C * clock) + 18 * d + 4 * countBits) at charge
+    exact ⟨clear, offsetLe, by omega⟩
+
+/-- Instantiate the scored walk tally with the replayed row and the capped rank precision. The
+cap for the count is the requested order statistic. -/
+noncomputable def nativeWalkRankTally (m : ℕ) (p : EstimatorParams)
+    (rounds N capacity K depth ports k : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth) :=
+  scoredWalkTallyProc p rounds N capacity K depth (RankTallyParams.root (m := m) rounds depth)
+    RankTallyParams.place (fun _ => k) (RankTallyParams.root_space rounds depth)
+    RankTallyParams.place_space RankTallyParams.place_bound (budget_const k) hN hdepth
+    (fun x => (replayRoot_valid rounds depth x.owner).1)
+    (fun x => let ⟨_, group, _⟩ := replayRoot_valid rounds depth x.owner; group)
+    (fun x => let ⟨_, _, kind⟩ := replayRoot_valid rounds depth x.owner; kind) ports
+
+/-- Carry catalytic memory through the walk contour. It is independent of the walk control and
+the digit-address calculation. -/
+def walkTallyMotion {K : ℕ} (C : Type)
+    (walk : Tour ℕ (WalkState K) (WalkIndex K) (WalkRequest K) (Option (ℕ ⊕ WalkState K))) :
+    Tour (ℕ × C) (WalkState K) (WalkIndex K) (WalkRequest K) (Option (ℕ ⊕ WalkState K)) :=
+  { toControl := walk.toControl
+    step := fun (state, node) =>
+      (walk.step (state.1, node)).map fun (target, next) => ((target, state.2), next)
+    pre := fun (state, node) i =>
+      (walk.pre (state.1, node) i).map fun (target, prev) => ((target, state.2), prev) }
+
+/-- Interpret the walk and digit requests of a scored walk tally by the walk reply `move`,
+carrying the catalytic register through each reply. -/
+noncomputable def walkTallyReply {C : Type} {K : ℕ}
+    (walk : Tour ℕ (WalkState K) (WalkIndex K) (WalkRequest K) (Option (ℕ ⊕ WalkState K)))
+    (place : ℕ) (read : WalkState K → ℕ → ℕ → Dig)
+    (move : WalkRequest K → ℕ → Option (ℕ ⊕ WalkState K) × ℕ) :
+    ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → (ℕ × ℕ × C) →
+      ScoreTerminalTour.Answer (WalkState K) × ℕ × ℕ × C :=
+  ScoreTerminalTour.reply (walkTallyMotion C walk) place (fun node s => read node s.1)
+    (fun q state => (move q state.1).map id (fun target => (target, state.2)))
+
+/-- A walk rank tally runs the walk contour of its replayed row and leaves the word, cursor,
+and catalytic memory intact. The memory-carrying motion keeps the walk control, and the rank
+uses the saturated walk bucket count. -/
+theorem nativeWalkRankTally_runsTo {α C : Type} {ea : α ↪ List Bool}
+    (m : ℕ) (F : PairedTimeLayerFamily ea) (a : α) (p : EstimatorParams)
+    (rounds N capacity K depth k : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+    (params : RankTallyParams m) (keep : Context m → ℕ → ℕ → ℕ → Bool)
+    (exposed : ℕ → Fin K → Bool) (moves : PairedRowMotion m K)
+    (read : WalkState K → ℕ → ℕ → Dig) (word cursor : ℕ) (memory : C) :
+    let tally := nativeWalkRankTally m p rounds N capacity K depth F.dIn k hN hdepth
+    let owner := replayRoot rounds depth params.owner
+    let walk := walkGraph p rounds N owner capacity keep exposed moves F a
+    let move := walkGraphReply p rounds N owner capacity keep exposed moves F a
+    let count := nativeWalkBucketCount F a p rounds N owner capacity keep exposed moves read
+      cursor params.place word
+    (walkTallyMotion C walk).toControl = walk.toControl ∧
+      tally.RunsTo params (walkTallyReply walk params.place read move)
+        (tally.start params, none) (word, cursor, memory)
+        (some (.inl (min k count)), word, cursor, memory) := by
+  intro tally owner walk move count
+  refine ⟨rfl, ?_⟩
+  have run := scoredWalkTally_runsTo p rounds N capacity F a K depth
+    (RankTallyParams.root rounds depth) (fun _ => read)
+    RankTallyParams.place (fun _ => k) (RankTallyParams.root_space rounds depth)
+    RankTallyParams.place_space RankTallyParams.place_bound (budget_const k) hN hdepth
+    (fun x => (replayRoot_valid rounds depth x.owner).1)
+    (fun x => (replayRoot_valid rounds depth x.owner).2.1)
+    (fun x => (replayRoot_valid rounds depth x.owner).2.2)
+    params keep exposed moves word cursor
+  refine run.mapState (fun (word, cursor) => (word, cursor, memory)) ?_
+  rintro q ⟨word, cursor⟩
+  exact ScoreTerminalTour.reply_mapState walk (walkTallyMotion C walk) (·, memory) params.place
+    (fun k s => read k s.1) move _ rfl (fun _ _ => rfl) q word cursor
+
+/-- Bound the walk rank tally's saved queries and replies in terms of the normalized row clock.
+A decoded walk request is posed at a legal walk state, with one of its candidates for a probe,
+and a digit query releases credit proportional to the suffix already traversed. -/
+theorem nativeWalkRankTally_saved_bounds {α : Type} {ea : α ↪ List Bool}
+    (m : ℕ) (F : PairedTimeLayerFamily ea) (p : EstimatorParams)
+    (rounds N capacity K depth k : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth) :
+    let tally := nativeWalkRankTally m p rounds N capacity K depth F.dIn k hN hdepth
+    ∃ B : ℕ, ∀ (params : RankTallyParams m),
+      let owner := replayRoot rounds depth params.owner
+      let base := TerminalFrame.stackClock p rounds N owner [] + (encNat (k + 1)).length + 1
+      let absolute := B * base + 246 * params.place
+      (∀ n ≤ k, (encScoredWalkAnswer K (some (.inl n))).length ≤ absolute) ∧
+      ∀ (a : α) (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+        (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig)
+        {z : tally.Z} {askq},
+        tally.Saves params z askq → ∀ word cursor : ℕ,
+        let walk := walkGraph p rounds N owner capacity keep exposed moves F a
+        (tally.enc z).length + (encScoredWalkQuery K askq).length + 1 ≤ absolute ∧
+        (encScoredWalkAnswer K
+          (ScoreTerminalTour.reply walk params.place read
+            (walkGraphReply p rounds N owner capacity keep exposed moves F a)
+            askq (word, cursor)).1).length ≤ absolute ∧
+        (∀ {r}, scoredWalkQuery askq = some r →
+          ∃ s, WalkLegal p rounds N owner capacity F.dIn s ∧
+            (r = .step s ∨ ∃ i ∈ walk.cands s, r = .back s i)) ∧
+        ∀ {origin offset}, ScoreTerminalTour.digitOffset params.place askq word =
+          some (origin, offset) →
+          word = 0 ∧ offset ≤ params.place + 4 ∧
+          (tally.enc z).length + (encScoredWalkQuery K askq).length + 1 ≤
+            330 * (offset + 1) + B * base := by
+  intro tally
+  obtain ⟨C, bounds⟩ := scoredWalkTally_saved_bounds p rounds N capacity F K depth
+    (RankTallyParams.root (m := m) rounds depth) RankTallyParams.place (fun _ => k)
+    (RankTallyParams.root_space rounds depth) RankTallyParams.place_space
+    RankTallyParams.place_bound (budget_const k) hN hdepth
+    (fun x => (replayRoot_valid rounds depth x.owner).1)
+    (fun x => (replayRoot_valid rounds depth x.owner).2.1)
+    (fun x => (replayRoot_valid rounds depth x.owner).2.2)
+  let d := Nat.card Dig
+  refine ⟨30 * C + 18 * d + 1600, ?_⟩
+  intro params owner base absolute
+  let clock := TerminalFrame.stackClock p rounds N owner [] + 1
+  let countBits := (encNat (k + 1)).length
+  have room : (30 * C + 18 * d + 1600) * base ≥
+      30 * (C * clock) + 18 * d + 4 * countBits + 1600 := by
+    have hclock : clock ≤ base := by dsimp only [clock, base]; omega
+    have hcount : countBits ≤ base := by dsimp only [countBits, base]; omega
+    have hpos : 0 < base := by dsimp only [base]; omega
+    have hc := Nat.mul_le_mul_left (30 * C) hclock
+    have hd := Nat.le_mul_of_pos_right (18 * d) hpos
+    have hb := Nat.mul_le_mul_left 4 hcount
+    have hs := Nat.mul_le_mul_left 1600 (Nat.succ_le_of_lt hpos)
+    rw [Nat.mul_one] at hs
+    rw [Nat.add_mul, Nat.add_mul, Nat.mul_assoc 30]
+    simp only [Nat.mul_assoc] at hc
+    omega
+  have countSize : (encNat k).length ≤ countBits :=
+    Turing.MultiTapeTM.length_encNat_mono (Nat.le_succ _)
+  constructor
+  · intro n hn
+    simp only [encScoredWalkAnswer, ScoreTerminalTour.encAnswer, encOption_some,
+      List.length_cons, length_encSum, Sum.elim_inl]
+    have := (Turing.MultiTapeTM.length_encNat_mono hn).trans countSize
+    dsimp only [absolute]
+    omega
+  intro a keep exposed moves read z askq hsave word cursor walk
+  obtain ⟨frame, reply, route, digit⟩ :=
+    (bounds a params).2 keep exposed moves read hsave word cursor
+  refine ⟨?_, ?_, route, ?_⟩
+  · change (tally.enc z).length + (encScoredWalkQuery K askq).length + 1 ≤
+      30 + 4 * countBits +
+      6 * (5 + 4 * (C * clock) + 2 * (20 * (params.place + 6) + d)) +
+      3 * (5 + 2 * (C * clock) + 2 * (params.place + 11 + d)) at frame
+    dsimp only [absolute]
+    omega
+  · change _ ≤ max (5 + 4 * (C * clock) + 2 * (20 * (params.place + 6) + d) + 2)
+      ((encNat k).length + 2) at reply
+    apply reply.trans (max_le ?_ ?_) <;> dsimp only [absolute] <;> omega
+  · intro origin offset found
+    obtain ⟨clear, offsetLe, charge⟩ := digit found
+    change (tally.enc z).length + (encScoredWalkQuery K askq).length + 1 ≤
       330 * (offset + 1) + (24 * (C * clock) + 18 * d + 4 * countBits) at charge
     exact ⟨clear, offsetLe, by omega⟩
 

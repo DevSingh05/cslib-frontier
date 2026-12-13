@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedMotion
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTally
 -- Reads the private `clampedStreams` of the retained score rows.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedHistory
 -- Unfolds the marks of `walkGraph` to its root port selections.
@@ -47,18 +48,6 @@ namespace ActiveTrail
 open Cslib Cslib.Complexity Cslib.Probability Cslib.RowCompression NormalizedMoments
 open Turing.MultiTapeTM Matrix.FourthRootHierarchyParams ContributionStack
 open Cslib.SignedDigitStream Cslib.StreamArithmetic Finset
-
-/-- The number of scored marks of the walk contour at the sink of `cursor` whose start reads
-the rounded word `word` at place `place`. -/
-@[expose] def nativeWalkBucketCount {α : Type} {ea : α ↪ List Bool} {m K : ℕ}
-    (F : PairedTimeLayerFamily ea) (a : α) (p : EstimatorParams) (rounds N : ℕ)
-    (root : Context m) (capacity : ℕ) (keep : Context m → ℕ → ℕ → ℕ → Bool)
-    (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K)
-    (read : WalkState K → ℕ → ℕ → Dig) (cursor place word : ℕ) : ℕ :=
-  let g := walkGraph p rounds N root capacity keep exposed motion F a
-  let height := walkSinkHeight p rounds N root + (2 * (place + 5) + 2)
-  ((ScoreTerminalTour.tour g place read).marks true height
-    ((word, cursor), .motion (.node (.complete [])))).length
 
 /-- The score digit of an exposed port: zero off the finite exposure test or at a hole, and
 otherwise the scheduled digit of the row output at the port's ordinal. -/
