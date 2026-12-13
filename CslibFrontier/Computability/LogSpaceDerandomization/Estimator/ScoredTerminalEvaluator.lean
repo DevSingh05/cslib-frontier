@@ -7044,7 +7044,8 @@ theorem nativeWalkRankTally_saved_bounds {α : Type} {ea : α ↪ List Bool}
             (r = .step s ∨ ∃ i ∈ walk.cands s, r = .back s i)) ∧
         ∀ {origin offset}, ScoreTerminalTour.digitOffset params.place askq word =
           some (origin, offset) →
-          word = 0 ∧ offset ≤ params.place + 4 ∧
+          word = 0 ∧ (∃ i : Fin K, origin = .node (.select (.start i))) ∧
+          offset ≤ params.place + 4 ∧
           (tally.enc z).length + (encScoredWalkQuery K askq).length + 1 ≤
             330 * (offset + 1) + B * base := by
   intro tally
@@ -7096,10 +7097,10 @@ theorem nativeWalkRankTally_saved_bounds {α : Type} {ea : α ↪ List Bool}
       ((encNat k).length + 2) at reply
     apply reply.trans (max_le ?_ ?_) <;> dsimp only [absolute] <;> omega
   · intro origin offset found
-    obtain ⟨clear, offsetLe, charge⟩ := digit found
+    obtain ⟨clear, port, offsetLe, charge⟩ := digit found
     change (tally.enc z).length + (encScoredWalkQuery K askq).length + 1 ≤
       330 * (offset + 1) + (24 * (C * clock) + 18 * d + 4 * countBits) at charge
-    exact ⟨clear, offsetLe, by omega⟩
+    exact ⟨clear, port, offsetLe, by omega⟩
 
 variable {α RPar C : Type} {ea : α ↪ List Bool} {encRPar : RPar ↪ List Bool}
   (ec : C ↪ List Bool) (e : NumExpr RowOutputInput) {m K : ℕ}

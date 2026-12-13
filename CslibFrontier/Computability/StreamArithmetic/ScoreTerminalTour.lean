@@ -896,14 +896,14 @@ theorem saved_input_length_le (encK : κ ↪ List Bool) (encI : ι ↪ List Bool
   omega
 
 /-- At a digit call the composed tour saves only the relative score suffix, its bounded
-candidate, the originating motion label, and the tour counters. The origin is legal, the
+candidate, the originating motion label, and the tour counters. The origin is marked and legal, the
 offset lies within the requested precision and the rounded word is clear. -/
 theorem digitOffset_saves {P : κ → Prop} {K word i : ℕ} {a : κ}
     {f : Tour.Frame (Node κ) (Candidate ι)} {q : Request κ ι}
     (encK : κ ↪ List Bool) (encI : ι ↪ List Bool)
     (hs : (tour m t read).toControl.Saves (Legal m t P) K f q)
     (hd : digitOffset t q word = some (a, i)) :
-    word = 0 ∧ P a ∧ i ≤ t + 4 ∧
+    word = 0 ∧ P a ∧ m.mark a = true ∧ i ≤ t + 4 ∧
       (encFrame encK encI f).length +
         (encRequest κ ι encK encI q).length + 1 ≤
         330 * (i + 1) + 24 * (encK a).length + 18 * Nat.card Dig +
@@ -959,7 +959,7 @@ theorem digitOffset_saves {P : κ → Prop} {K word i : ℕ} {a : κ}
     have legal := hs.1.node
     rw [hnode] at legal
     have offset := (ScoreWordTour.digitOffset_spec hj).2.1
-    refine ⟨hw, legal.1, by omega, ?_⟩
+    refine ⟨hw, legal.1, legal.2.1, by omega, ?_⟩
     dsimp only [B, I] at hframe hreq
     dsimp only [encFrame]
     omega
@@ -1706,7 +1706,10 @@ theorem inverseProbe_saved_bound {P : κ → Prop} {K word i : ℕ} {a : κ}
         (encRequest κ ι encK encI q).length + 1 ≤
         330 * (i + 1) + 24 * (encK a).length + 18 * Nat.card Dig +
           4 * (encNat (K + 1)).length :=
-  digitOffset_saves m t read encK encI hs (digitOffset_of_inverseProbeOffset t hd)
+  by
+    obtain ⟨clear, legal, _, offset, size⟩ :=
+      digitOffset_saves m t read encK encI hs (digitOffset_of_inverseProbeOffset t hd)
+    exact ⟨clear, legal, offset, size⟩
 
 end InverseProbe
 
@@ -2938,7 +2941,7 @@ theorem digit_read_charges [DecidableEq ι] (cap : Par → ℕ) (P : Par → κ 
       (stackSystem.encFrame (probeFrame hplace hdigit hother hinit tally q true)).length + 1 +
           D * j ≤ D * j + carry := by
   intro k system' request carry j z
-  obtain ⟨hw, _, hi, hlen⟩ := digitOffset_saves (motion p) (place p) (score p)
+  obtain ⟨hw, _, _, hi, hlen⟩ := digitOffset_saves (motion p) (place p) (score p)
     encK encI hs hd
   have hsplit : D * (place p + 4) = D * j + D * i := by
     rw [← Nat.mul_add, Nat.sub_add_cancel hi]

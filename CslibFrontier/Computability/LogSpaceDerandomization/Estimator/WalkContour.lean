@@ -73,31 +73,6 @@ open ContributionStack
 
 variable {m K : ℕ}
 
-/-- The terminal contour states, with walk states between a selection and its result. -/
-inductive WalkState (K : ℕ) where
-  /-- Walk the kept lists of the row selected at `ready`: the pending ordinal `o` in the list
-  produced at group `producingGroup - lag`. -/
-  | walk (ready : State K) (lag o : ℕ)
-  /-- A state of the terminal contour. -/
-  | node (k : TerminalState K)
-
-/-- A predecessor index: a walk guess with the ready state's token, or a terminal index. -/
-inductive WalkIndex (K : ℕ) where
-  /-- The previous walk ordinal, with the token that recovers the ready state. -/
-  | walk (port : Option (Fin K)) (o : ℕ)
-  /-- An index of the terminal contour. -/
-  | node (i : TerminalIndex K)
-  deriving DecidableEq
-
-/-- A request for one edge of the walk contour. -/
-inductive WalkRequest (K : ℕ) where
-  /-- Administrative request. -/
-  | idle
-  /-- Follow a forward edge. -/
-  | step (node : WalkState K)
-  /-- Probe one candidate predecessor. -/
-  | back (node : WalkState K) (candidate : WalkIndex K)
-
 variable (p : EstimatorParams) (rounds N : ℕ) (root : Context m) (capacity : ℕ)
   (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
   (motion : PairedRowMotion m K) {α : Type} {e : α ↪ List Bool}
@@ -1004,27 +979,6 @@ theorem walkGraph_hasBelow (node : ℕ × WalkState K) :
 end Below
 
 section View
-
-/-- The walk state tag precedes its payload: the ready state with the binary group lag and walk
-ordinal, or a terminal state. -/
-enc_inductive encWalkState (K : ℕ) : WalkState K where
-  | walk : (encState K), encNat, encNat
-  | node : (encTerminalState K)
-
-/-- A walk guess with its bounded token and binary walk ordinal, or a terminal index. -/
-enc_inductive encWalkIndex (K : ℕ) : WalkIndex K where
-  | walk : (encTerminalToken K), encNat
-  | node : (encTerminalIndex K)
-
-/-- A request tag, followed by the walk state and a candidate for a probe. -/
-enc_inductive encWalkRequest (K : ℕ) : WalkRequest K where
-  | idle
-  | step : (encWalkState K)
-  | back : (encWalkState K), (encWalkIndex K)
-
-/-- A rejection, or a tagged binary count or new walk-contour state. -/
-abbrev encWalkAnswer (K : ℕ) :=
-  encOption (encSum encNat (encWalkState K))
 
 /-- The contour frame with a tagged walk-contour state and candidate. -/
 abbrev encWalkContour (K : ℕ) :=

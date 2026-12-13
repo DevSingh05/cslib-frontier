@@ -76,13 +76,6 @@ theorem walkMark_inSpace (K : ℕ) :
   · cases k <;> rfl
   all_goals rfl
 
-/-- A scored walk request carries a walk-contour state and either a walk or a score index. -/
-abbrev encScoredWalkQuery (K : ℕ) :=
-  ScoreTerminalTour.encRequest (WalkState K) (WalkIndex K) (encWalkState K) (encWalkIndex K)
-
-/-- A scored walk reply is rejection, a binary count, or the next scored walk node. -/
-abbrev encScoredWalkAnswer (K : ℕ) := ScoreTerminalTour.encAnswer (encWalkState K)
-
 /-- The walk request of the motion branches of a scored request. A marked state takes the
 score-attachment branch instead. -/
 def scoredWalkQuery (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) :
@@ -390,7 +383,7 @@ theorem scoredWalkTally_runsTo (t : Par) (keep : Context m → ℕ → ℕ → �
 /-- The scored walk tally's saved raw frame, request and reply fit the root clock and score
 precision, and the reply budget covers the final count. A decoded walk request is posed at a
 legal walk state, with one of its candidates for a probe. A selected digit charges the saved
-frame to the relative offset and the originating state. -/
+frame to the relative offset and identifies the originating root port. -/
 theorem scoredWalkTally_saved_bounds :
     let k := scoredWalkTallyProc p rounds N capacity K depth init place cap
       hinit hplace hplaceBound hcap hN hdepth henv hgroup hkind F.dIn
@@ -415,7 +408,8 @@ theorem scoredWalkTally_saved_bounds :
             (r = .step s ∨ ∃ i ∈ g.cands s, r = .back s i)) ∧
         ∀ {origin offset}, ScoreTerminalTour.digitOffset (place t) q word =
           some (origin, offset) →
-          word = 0 ∧ offset ≤ place t + 4 ∧
+          word = 0 ∧ (∃ i : Fin K, origin = .node (.select (.start i))) ∧
+          offset ≤ place t + 4 ∧
           (k.enc z).length + (encScoredWalkQuery K q).length + 1 ≤
             330 * (offset + 1) + (24 * B + 18 * Nat.card Dig +
               4 * (encNat (cap t + 1)).length) := by
@@ -448,11 +442,20 @@ theorem scoredWalkTally_saved_bounds :
       exact scoredWalkQuery_saved p rounds N (init t) capacity keep exposed motion F input
         (place t) (cap t) score hs hr
     · intro origin offset hd
-      obtain ⟨clear, legal, hoffset, hframe⟩ := ScoreTerminalTour.digitOffset_saves
+      obtain ⟨clear, legal, marked, hoffset, hframe⟩ := ScoreTerminalTour.digitOffset_saves
         g (place t) score (encWalkState K) (encWalkIndex K) hs hd
       have hlen := hn origin legal
       change (k.enc z).length + (encScoredWalkQuery K q).length + 1 ≤ _ at hframe
-      exact ⟨clear, hoffset, by omega⟩
+      have port : ∃ i : Fin K, origin = .node (.select (.start i)) := by
+        change (walkControl p rounds N (init t) capacity F.dIn).mark origin = true at marked
+        rw [walkControl_mark] at marked
+        rcases origin with _ | (k | _ | _ | _)
+        · cases marked
+        · cases k with
+          | start i => exact ⟨i, rfl⟩
+          | entered => cases marked
+        all_goals cases marked
+      exact ⟨clear, port, hoffset, by omega⟩
 
 end View
 

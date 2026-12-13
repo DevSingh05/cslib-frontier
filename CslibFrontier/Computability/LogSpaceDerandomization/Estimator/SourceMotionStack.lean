@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Guar
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowEstimateDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorPrefixSchedule
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkState
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoreStack
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
@@ -264,9 +265,6 @@ def backwardOnStack {Q B : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
 
 private def siblingMotion {K : ℕ} (chosen : Option (Fin K)) (q : Query K) : Query K :=
   if siblingQueryAllowed chosen q then q else .nop
-
-/-- List framing for the entered source records that still need to be undone. -/
-abbrev encPendingSource (K : ℕ) := encList (encSourceRecord (K := K))
 
 /-- The framed root row followed by the unconsumed source records, innermost first. -/
 abbrev encSourceSiblingInput (m K : ℕ) :=
@@ -1459,14 +1457,6 @@ theorem prepareActiveSourceOnStack_paired_charge {Q B : Type}
 
 namespace ActiveTrail
 
-/-- A start is a cursor with an outgoing row port. After the first entry,
-the child row and outgoing port are both replayed from the entered trail. -/
-inductive State (K : ℕ) where
-  /-- Start of a root row port before any recursive entry. -/
-  | start (port : Fin K)
-  /-- The most recent entered record and its enclosing records. -/
-  | entered (record : SourceRecord K) (older : List (SourceRecord K))
-
 variable {m K : ℕ}
 
 /-- The records entered by this state in order from newest to oldest. -/
@@ -1691,28 +1681,6 @@ theorem graph_sound :
 
 section Terminal
 
-/-- Terminal states keep the entered source records through the exact move.
-Endpoint completion consumes a record and its reverse port together. -/
-inductive TerminalState (K : ℕ) where
-  /-- Select the descriptor at the replayed row and cursor. -/
-  | select (ready : State K)
-  /-- An exact leaf has been selected; the cursor is still at its source. -/
-  | exact (records : List (SourceRecord K)) (leaf : TerminalFrame)
-  /-- An exact move returned an incoming port at the current cursor. -/
-  | arrived (records : List (SourceRecord K)) (leaf : TerminalFrame) (incoming : ℕ)
-  /-- The remaining endpoint maps, innermost first. An empty stack is the sink. -/
-  | complete (records : List (SourceRecord K))
-
-/-- The terminal graph uses the source selector's index before the exact
-move and the terminal traversal's index after it. A completion also records
-the bounded source port erased with the completed record. -/
-inductive TerminalIndex (K : ℕ) where
-  /-- Predecessor of a source entry or exact selection. -/
-  | select (port : Option (Fin K))
-  /-- A terminal predecessor, with the extra token used by completions. -/
-  | terminal (candidate : TerminalTour.Candidate) (token : Option (Fin K))
-  deriving DecidableEq
-
 /-- A request for one edge of the complete terminal graph. -/
 inductive TerminalRequest (K : ℕ) where
   /-- Administrative request. -/
@@ -1722,9 +1690,6 @@ inductive TerminalRequest (K : ℕ) where
   /-- Probe one candidate predecessor. -/
   | back (node : TerminalState K) (candidate : TerminalIndex K)
 
-/-- An optional bounded inverse port. -/
-abbrev encTerminalToken (K : ℕ) := encOption (encFinite (Fin K))
-
 private theorem length_terminalToken_le (token : Option (Fin K)) :
     (encTerminalToken K token).length ≤ K + 1 := by
   cases token with
@@ -1733,25 +1698,6 @@ private theorem length_terminalToken_le (token : Option (Fin K)) :
     have bits := length_encFinite_lt i
     rw [Nat.card_fin] at bits
     exact Nat.succ_le_succ bits.le
-
-/-- The state tag distinguishes a bounded root port from a framed entered
-record followed by its older records. -/
-enc_inductive encState (K : ℕ) : State K where
-  | start : (encFinite (Fin K))
-  | entered : (encSourceRecord (K := K)), (encPendingSource K)
-
-/-- The stage tag precedes the state payload. Exact nodes store the entered
-trail and the selected leaf. Arrivals add the binary incoming port. -/
-enc_inductive encTerminalState (K : ℕ) : TerminalState K where
-  | select : (encState K)
-  | exact : (encPendingSource K), encTerminalFrame
-  | arrived : (encPendingSource K), encTerminalFrame, encNat
-  | complete : (encPendingSource K)
-
-/-- A finite source selector, or a framed terminal guess with its bounded token. -/
-enc_inductive encTerminalIndex (K : ℕ) : TerminalIndex K where
-  | select : (encTerminalToken K)
-  | terminal : TerminalTour.encCandidate, (encTerminalToken K)
 
 /-- A request tag, followed by the traversal node and a candidate for a probe. -/
 enc_inductive encTerminalRequest (K : ℕ) : TerminalRequest K where

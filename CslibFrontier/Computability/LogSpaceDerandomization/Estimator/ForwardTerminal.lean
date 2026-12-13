@@ -18125,7 +18125,7 @@ theorem scoredTally_guarded_saved_bounds :
       exact scoredMotionQuery_saved F input p rounds N (init t) M accept (place t) (cap t)
         score hs hr
     · intro origin offset hd
-      obtain ⟨clear, legal, hoffset, hframe⟩ := ScoreTerminalTour.digitOffset_saves
+      obtain ⟨clear, legal, _, hoffset, hframe⟩ := ScoreTerminalTour.digitOffset_saves
         guarded (place t) score (encNode K) (encCandidate K) hs hd
       have hlen := hn origin legal
       change (k.enc z).length + (encScoredQuery K q).length + 1 ≤ _ at hframe
