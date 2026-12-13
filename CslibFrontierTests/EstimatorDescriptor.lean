@@ -239,8 +239,8 @@ private def copyActionOracle (offset : ℕ) : DescriptorVisitOracle 3 1 (ℕ × 
 
 private theorem copyActionOracle_agrees (offset : ℕ) : (copyActionOracle offset).Agrees
     (fun _ z => some (z + offset)) Prod.snd false (fun y memory => (true, memory + y)) := by
-  refine ⟨fun _ _ => rfl, fun _ _ => rfl, ?_, ?_, ?_, ?_⟩
-  · intro r s token z h
+  refine ⟨fun _ _ => rfl, fun _ _ _ => rfl, ?_, ?_, ?_, ?_⟩
+  · intro r s token z _ h
     rw [(Prod.mk.inj (Option.some.inj h)).2.symm]
   · intro r resolve s
     simp only [copyActionOracle, Option.bind_some]
@@ -248,7 +248,7 @@ private theorem copyActionOracle_agrees (offset : ℕ) : (copyActionOracle offse
   · intro r resolve s
     simp only [copyActionOracle]
     cases resolve.resolve (s.1 + offset) <;> rfl
-  · intro r s token z h t ht
+  · intro r s token z _ h t ht
     have hz := (Prod.mk.inj (Option.some.inj h)).2
     subst z
     change t.1 = s.1 + offset at ht

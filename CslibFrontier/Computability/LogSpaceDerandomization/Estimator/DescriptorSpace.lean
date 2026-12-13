@@ -738,6 +738,20 @@ theorem Desc.visitContext_isSome_of_firstRowCall (D : Desc m) (p : EstimatorPara
   obtain ⟨visit, hv, _⟩ := Option.bind_eq_some_iff.mp h
   exact Option.isSome_iff_exists.mpr ⟨visit, hv⟩
 
+/-- The first lookup of a product or of a negative residual reads a row of correction kind:
+the left factor of the product, or the negative correction. -/
+theorem Desc.firstRowCall_isCorrection (D : Desc m) (p : EstimatorParams) (τ : RowTaskData m)
+    (rounds N M d P : ℕ) (σ : EnvData 3) {r : RowCallData m}
+    (hk : D.kind = .product ∨ D.kind = .neg) (h : D.firstRowCall p τ rounds N M d P σ = some r) :
+    r.task.kind.isCorrection = true := by
+  obtain ⟨visit, -, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨child, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+  rcases hk with hk | hk <;> simp only [hk, DescKind.firstRowTask] at hc
+  · obtain ⟨κ, hκ, rfl⟩ := Option.map_eq_some_iff.mp hc
+    exact RowKind.isCorrection_of_leftFactor hκ
+  · cases hc
+    rfl
+
 /-- The selected lookup uses the smaller table budget from the admissible descriptor. -/
 theorem Desc.firstRowCall_budget_add_slack_le (D : Desc m) (p : EstimatorParams)
     (τ : RowTaskData m) (rounds N M d P : ℕ) (σ : EnvData 3) {r : RowCallData m}

@@ -18489,16 +18489,16 @@ theorem PairedRowMotion.descriptorOracle_agrees {R : Type} (M : PairedRowMotion 
       cursor = s.1) :
     (M.descriptorOracle read).Agrees lookup Prod.snd fallback act := by
   refine ⟨fun _ _ => rfl, ?_, ?_, hread, hcursor, ?_⟩
-  · intro row s
+  · intro row s _
     rw [← hleft]
     cases he : M.left row s.1 with
     | none => simp [descriptorOracle, he]
     | some pair => rcases pair with ⟨_, _⟩; simp [descriptorOracle, he]
-  · intro row s token z h
+  · intro row s token z _ h
     change (M.left row s.1).map (fun (t, y) => (t, y, s.2)) = some (token, z) at h
     obtain ⟨⟨t, y⟩, _, he⟩ := Option.map_eq_some_iff.mp h
     exact (congrArg (Prod.snd ∘ Prod.snd) he).symm
-  · intro row s token z h t ht
+  · intro row s token z _ h t ht
     change (M.left row s.1).map (fun (token, y) => (token, y, s.2)) = some (token, z) at h
     obtain ⟨⟨k, y⟩, hleft, he⟩ := Option.map_eq_some_iff.mp h
     have hback := (M.left_eq_some_iff row s.1 y k).mp hleft

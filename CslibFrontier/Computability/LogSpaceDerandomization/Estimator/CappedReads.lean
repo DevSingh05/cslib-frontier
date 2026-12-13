@@ -106,6 +106,39 @@ only the exposed ports into columns with at most `K` exposed ports, as `PortSyst
   else cut x i
 
 variable {F a N p ζBits ηBits c margin} in
+open Classical in
+/-- At a row of non-correction kind, the position is the final candidate position `encodedPos`,
+cut at the source mask and the capacity. -/
+theorem cappedPos_of_not_isCorrection {precision K : ℕ} {τ : RowTask P concreteParams}
+    (h : τ.kind.isCorrection = false) (read : DescriptorRead concreteParams.m) (M : ℕ)
+    (σ : Environment P 3) (x : ZMod P) (i : Fin N) :
+    cappedPos F a N p ζBits ηBits c margin precision K read τ M σ x i =
+      if τ.frame.X (copyBase P concreteParams) σ x ∧
+          i.val < compatibleCapacity concreteParams.K 1 0 then
+        encodedPos F a N p ζBits ηBits c margin read τ M σ x i.val
+      else none := by
+  simp only [cappedPos, h, Bool.false_eq_true, ↓reduceIte]
+
+variable {F a N p ζBits ηBits c margin} in
+/-- **At a correction row, an unexposed port has no position**, even when its final candidate
+position `encodedPos` is present inside the source mask and the capacity. So at correction rows
+the capped positions `cappedPos` differ from the uncapped `encodedPos` at every such port. -/
+theorem cappedPos_eq_none_of_not_exposed {precision K : ℕ} {τ : RowTask P concreteParams}
+    (h : τ.kind.isCorrection = true) (read : DescriptorRead concreteParams.m) (M : ℕ)
+    (σ : Environment P 3) {x y : ZMod P} {i : Fin N}
+    (hpos : encodedPos F a N p ζBits ηBits c margin read τ M σ x i.val = some y)
+    (hexposed : ¬ PortSystem.Exposed τ σ
+      (encodedEntry F a N p ζBits ηBits c margin precision read τ M σ)
+      (encodedRank F a N p ζBits ηBits c margin precision read τ M σ) x y) :
+    cappedPos F a N p ζBits ηBits c margin precision K read τ M σ x i = none := by
+  classical
+  simp only [cappedPos, h, ↓reduceIte]
+  split_ifs
+  · rw [hpos]
+    simp [Option.filter, hexposed]
+  · rfl
+
+variable {F a N p ζBits ηBits c margin} in
 /-- The final candidate positions at budget `M` read only calls below `M`. -/
 theorem encodedPos_congr {read read' : DescriptorRead concreteParams.m} {M : ℕ}
     (h : read.EqBelow read' M) (τ : RowTask P concreteParams) (σ : Environment P 3)

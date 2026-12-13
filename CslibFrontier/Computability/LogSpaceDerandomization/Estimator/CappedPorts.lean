@@ -24,7 +24,6 @@ since every exposed port has auxiliary score one.
 
 ## Main definitions
 
-* `RowKind.isCorrection`: the correction kinds, those of the narrow rows.
 * `PortSystem.Exposed`: the source and correction test of a port, on finite approximations.
 * `PortSystem.inCount`: the number of exposed ports reaching a target.
 * `PortSystem.capPos`: the exposed ports into columns with at most `K` exposed ports.
@@ -44,18 +43,6 @@ public section
 namespace Matrix.HierarchyParams.H4RankEnvironment
 
 open Finset Cslib Cslib.RowCompression
-
-/-- The correction kinds `pilotCorr` and `corr`, whose tasks have narrow multipliers. They are
-the kinds of the left factors of products. -/
-@[expose] def RowKind.isCorrection {S : Type} : RowKind S → Bool
-  | .pilotCorr _ | .corr _ => true
-  | _ => false
-
-/-- The left factor of a product has a correction kind. -/
-theorem RowKind.isCorrection_of_leftFactor {S : Type} {T : ℕ} {kind κ : RowKind S}
-    (h : kind.leftFactor T = some κ) : κ.isCorrection = true := by
-  rcases kind with _ | j | (_ | i) | (_ | i) | (_ | i) <;>
-    simp only [RowKind.leftFactor, Option.some.injEq, reduceCtorEq] at h <;> subst h <;> rfl
 
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ} [Fact P.Prime]
   {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ}

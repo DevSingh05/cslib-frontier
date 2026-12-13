@@ -561,16 +561,19 @@ structure DescriptorVisitOracle (m K : ℕ) (S R : Type) where
   undo : RowCallData m → Fin K → S → S
 
 /-- The state and answer laws of a restoring visit. The observation records the registers
-the endpoint action may change. Cursor moves preserve that observation. -/
+the endpoint action may change. Cursor moves preserve that observation. The midpoint laws are
+needed only at rows of correction kind, the left factors of products. -/
 structure DescriptorVisitOracle.Agrees {m K : ℕ} {S R C : Type}
     (o : DescriptorVisitOracle m K S R) (lookup : RowCallData m → ℕ → Option ℕ)
     (observe : S → C) (fallback : R) (act : ℕ → C → R × C) : Prop where
   /-- Setting the cursor stores the requested position and preserves the observation. -/
   move_state : ∀ z s, (o.cursor (o.move z s), observe (o.move z s)) = (z, observe s)
   /-- The midpoint move succeeds precisely at the port's position. -/
-  left_pos : ∀ r s, (o.left r s).map (fun b => o.cursor b.2) = lookup r (o.cursor s)
+  left_pos : ∀ r s, r.task.kind.isCorrection = true →
+    (o.left r s).map (fun b => o.cursor b.2) = lookup r (o.cursor s)
   /-- A successful midpoint move preserves the observation. -/
-  left_state : ∀ r s token z, o.left r s = some (token, z) → observe z = observe s
+  left_state : ∀ r s token z, r.task.kind.isCorrection = true → o.left r s = some (token, z) →
+    observe z = observe s
   /-- A port visit applies the action at the mapped endpoint, if present. -/
   read_action : ∀ r resolve s,
     let result := o.read r resolve s
@@ -580,7 +583,8 @@ structure DescriptorVisitOracle.Agrees {m K : ℕ} {S R C : Type}
   /-- A port visit returns to its source. -/
   read_cursor : ∀ r resolve s, o.cursor (o.read r resolve s).2 = o.cursor s
   /-- The inverse token restores the source and preserves the observation of the right visit. -/
-  undo_state : ∀ r s token z, o.left r s = some (token, z) → ∀ t, o.cursor t = o.cursor z →
+  undo_state : ∀ r s token z, r.task.kind.isCorrection = true → o.left r s = some (token, z) →
+    ∀ t, o.cursor t = o.cursor z →
     (o.cursor (o.undo r token t), observe (o.undo r token t)) = (o.cursor s, observe t)
 
 /-- Read the source or target symbol of a copy descriptor. -/
@@ -964,6 +968,29 @@ theorem productLeftCall_eq_some (D : Desc m) (p : EstimatorParams) (τ : RowTask
   split at h
   · exact h
   · cases h
+
+/-- The paired lookup of a product descriptor is at a row of correction kind. -/
+theorem productLeftCall_isCorrection (D : Desc m) (p : EstimatorParams)
+    (τ : RowTaskData m) (rounds N M d P : ℕ) (σ : EnvData 3) {row : RowCallData m}
+    (h : D.productLeftCall p τ rounds N M d P σ = some row) :
+    row.task.kind.isCorrection = true := by
+  unfold productLeftCall at h
+  split at h
+  · exact D.firstRowCall_isCorrection p τ rounds N M d P σ (.inl ‹_›) h
+  · cases h
+
+/-- The final child of a negative-residual descriptor is a row of correction kind, so its
+delegated read is a read of a correction row. -/
+theorem terminalReadCall_isCorrection_of_neg (D : Desc m) (p : EstimatorParams)
+    (τ : RowTaskData m) (rounds N M d P : ℕ) (σ : EnvData 3) {r : TerminalReadCall m}
+    (hk : D.kind = .neg) (h : D.terminalReadCall p τ rounds N M d P σ = some r) :
+    r.row.task.kind.isCorrection = true := by
+  unfold terminalReadCall at h
+  obtain ⟨v, -, h⟩ := Option.bind_eq_some_iff.mp h
+  simp only [hk, reduceCtorEq, ↓reduceIte] at h
+  obtain ⟨row, hrow, he⟩ := Option.bind_eq_some_iff.mp h
+  cases he
+  exact D.firstRowCall_isCorrection p τ rounds N M d P σ (.inr hk) hrow
 
 /-- Interpret the finite requests of a product descriptor. The right visit runs the
 terminal check at its endpoint, using the original environment. The callbacks supply the
@@ -1406,28 +1433,32 @@ theorem restoringVisit_spec {R C : Type} [Fintype R] (fallback : R)
       | none => simp
       | some first =>
         simp only [Option.bind_some, Option.any_some, Option.elim_some]
-        rw [← ho.left_pos first s]
+        have hcorr : first.task.kind.isCorrection = true :=
+          D.productLeftCall_isCorrection p τ rounds N M d P σ (by
+            simp only [productLeftCall, hk, ↓reduceIte, hf])
+        rw [← ho.left_pos first s hcorr]
         cases hl : o.left first s with
         | none => simp
         | some pair =>
           obtain ⟨token, z⟩ := pair
-          have hz := ho.left_state first s token z hl
+          have hz := ho.left_state first s token z hcorr hl
           by_cases hm : first.acceptsMidpoint P (o.cursor z)
           · cases hs : D.secondRowCall p τ rounds N M d P σ with
             | none =>
-              obtain ⟨hc, hs⟩ := Prod.mk.inj (ho.undo_state first s token z hl z rfl)
+              obtain ⟨hc, hs⟩ := Prod.mk.inj (ho.undo_state first s token z hcorr hl z rfl)
               simp [hs, hc, hz]
             | some second =>
               let resolve := endpointMap τ P σ v none
               let result := o.read second resolve z
-              have hu := ho.undo_state first s token z hl result.2 (ho.read_cursor second resolve z)
+              have hu := ho.undo_state first s token z hcorr hl result.2
+                (ho.read_cursor second resolve z)
               obtain ⟨hc, hs⟩ := Prod.mk.inj hu
               dsimp only [result, resolve] at hc hs
               have ha := ho.read_action second resolve z
               dsimp only [resolve] at ha
               rw [hz] at ha
               simp [hm, hctx, ← Option.bind_guard, hc, hs, ha, endpointMap_resolve_none]
-          · obtain ⟨hc, hs⟩ := Prod.mk.inj (ho.undo_state first s token z hl z rfl)
+          · obtain ⟨hc, hs⟩ := Prod.mk.inj (ho.undo_state first s token z hcorr hl z rfl)
             simp [hm, Option.filter_some_neg (Bool.eq_false_iff.mpr hm), hc, hs, hz]
   | prep | direct | neg =>
     cases hv : D.visitPrelude p τ M d P σ (o.cursor s) with

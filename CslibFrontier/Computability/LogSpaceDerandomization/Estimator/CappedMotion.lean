@@ -71,22 +71,6 @@ abbrev PortSystem.CorrectionReadAgrees {HP : FourthRootHierarchyParams 16 1 16 3
       lookup ⟨.ofTask task, clock, ofEnv env, port.val⟩ z.val =
         (Q.pos task clock env z port).map ZMod.val
 
-/-- The paired lookup of a product descriptor is at a row of correction kind. -/
-theorem Desc.productLeftCall_isCorrection {m : ℕ} (D : Desc m) (p : EstimatorParams)
-    (τ : RowTaskData m) (rounds N M d P : ℕ) (σ : EnvData 3) {row : RowCallData m}
-    (h : D.productLeftCall p τ rounds N M d P σ = some row) :
-    row.task.kind.isCorrection = true := by
-  unfold Desc.productLeftCall at h
-  split at h
-  · rename_i hk
-    unfold Desc.firstRowCall at h
-    obtain ⟨visit, -, h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨child, hc, rfl⟩ := Option.map_eq_some_iff.mp h
-    simp only [hk, DescKind.firstRowTask, RowTaskData.resolveLeft] at hc
-    obtain ⟨κ, hκ, rfl⟩ := Option.map_eq_some_iff.mp hc
-    exact RowKind.isCorrection_of_leftFactor hκ
-  · cases h
-
 end Matrix.HierarchyParams.H4RankEnvironment
 
 namespace Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal
