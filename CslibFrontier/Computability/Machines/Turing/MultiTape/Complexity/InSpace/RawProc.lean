@@ -22,11 +22,13 @@ on a frame, with a relation describing its runs for given answers.
 
 * `Turing.MultiTapeTM.RawProc`: raw procedures.
 * `Turing.MultiTapeTM.RawProc.RunsTo`: the runs of a raw procedure.
+* `Turing.MultiTapeTM.RawProc.comap`: a function of the parameters.
 
 ## Main results
 
 * `Turing.MultiTapeTM.RawProc.RunsTo.congr`: runs depend on the answers that occur.
 * `Turing.MultiTapeTM.RawProc.RunsTo.calls`: the runs of a body that follows a raw procedure.
+* `Turing.MultiTapeTM.RawProc.RunsTo.comap`: the runs with a function of the parameters.
 -/
 
 public section
@@ -91,6 +93,20 @@ theorem again_space (k : RawProc encP encQ encB encR) :
     (budget_prod (snd (encProd encP (encSilentOption encB)) k.enc) hp.snd'))
   exact optionElimSnd h₁ h₂
 
+/-- A function of the parameters. -/
+@[expose] def comap {Par' : Type} {encP' : Par' ↪ List Bool} (k : RawProc encP encQ encB encR)
+    (f : Par' → Par) (hf : ComputableInSpace f encP' encP fun x => (encP' x).length) :
+    RawProc encP' encQ encB encR where
+  Z := k.Z
+  enc := k.enc
+  start x := k.start (f x)
+  view x := k.view (f x.1, x.2)
+  Saves x := k.Saves (f x)
+  start_space := budget_comp_linear k.start_space hf
+  view_space := budget_comp_linear k.view_space (budget_prod
+    (budget_comp_linear hf (fst encP' (encProd k.enc (encSilentOption encB))))
+    (snd encP' (encProd k.enc (encSilentOption encB))))
+
 variable (k : RawProc encP encQ encB encR)
 
 /-- The runs of a raw procedure from a frame, a returned value and a state, if `oracle` answers the
@@ -130,6 +146,14 @@ theorem RunsTo.congr {Inv : σ → Prop} (h : k.RunsTo x oracle c s t)
     obtain ⟨h₁, h₂⟩ := ho _ _ _ hS hs
     obtain ⟨h₃, h₄⟩ := ih h₂
     exact ⟨.ask hv hS (h₁ ▸ h₃), h₄⟩
+
+/-- The runs with a function of the parameters are those at the image of the parameters. -/
+theorem RunsTo.comap {Par' : Type} {encP' : Par' ↪ List Bool} {f : Par' → Par}
+    {hf : ComputableInSpace f encP' encP fun x => (encP' x).length} {x : Par'}
+    (h : k.RunsTo (f x) oracle c s t) : (k.comap f hf).RunsTo x oracle c s t := by
+  induction h with
+  | ret hv => exact .ret hv
+  | ask hv hS _ ih => exact .ask hv hS ih
 
 variable {α φ : Type} {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) ⊕ β) × σ}
   {encF : φ ↪ List Bool} {encS : σ ↪ List Bool} {a : α} {W n : ℕ} {l : List φ}

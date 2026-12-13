@@ -28,6 +28,7 @@ large binary counts never cause a list of that length to be allocated.
 ## Main results
 
 * `Turing.MultiTapeTM.ComputableInSpace.listReverse`: reverse a framed list.
+* `Turing.MultiTapeTM.ComputableInSpace.listMap`: map a framed list element by element.
 * `Turing.MultiTapeTM.ComputableInSpace.listDrop`, `.listTake`: slice with a binary counter.
 * `Turing.MultiTapeTM.ComputableInSpace.bitsDrop`, `.bitsGetD`, `.bitsReverse`: the same for a
   plain bit word, and reading one of its bits.
@@ -62,6 +63,51 @@ theorem listReverse {α : Type} (enc : α ↪ List Bool) :
     (budget_cons (snd (encList enc) enc) (fst (encList enc) enc)) hspace hstate
   refine hfold.weaken (.of_le_linear 8 8 fun _ => by omega) |>.of_enc_eq fun l => ?_
   simp only [List.foldl_flip_cons_eq_append', List.append_nil]
+
+/-- **Map a framed list** by a function in linear space that lengthens an element by at most `c`,
+in space linear in the list. -/
+theorem listMap {α β : Type} {enc : α ↪ List Bool} {enc' : β ↪ List Bool} {g : α → β} (c : ℕ)
+    (hg : ComputableInSpace g enc enc' fun a => (enc a).length)
+    (hc : ∀ a, (enc' (g a)).length ≤ (enc a).length + c) :
+    ComputableInSpace (List.map g) (encList enc) (encList enc')
+      (fun l => (encList enc l).length) := by
+  have hmap (l : List α) :
+      (encList enc' (l.map g)).length ≤ (2 * c + 1) * (encList enc l).length := by
+    rw [Turing.MultiTapeTM.length_encList, Turing.MultiTapeTM.length_encList, List.map_map]
+    induction l with
+    | nil => simp
+    | cons a l ih =>
+      simp only [List.map_cons, List.sum_cons, Function.comp_apply]
+      have := hc a
+      nlinarith
+  have hfoldl (l : List α) (acc : List β) :
+      l.foldl (fun acc a => g a :: acc) acc = (l.map g).reverse ++ acc := by
+    induction l generalizing acc with
+    | nil => rfl
+    | cons a l ih => simp [ih]
+  have hstate (l : List α) (i : ℕ) (_hi : i ≤ l.length) :
+      (encList enc' ((l.take i).foldl (fun acc a => g a :: acc) [])).length ≤
+        (2 * c + 1) * (encList enc l).length := by
+    rw [hfoldl, List.append_nil, length_encList_reverse]
+    exact (hmap _).trans (Nat.mul_le_mul_left _ (length_encList_take_le enc l i))
+  have hspace (l : List α) (i : ℕ) (hi : i < l.length) :
+      (encProd (encList enc') enc
+        ((l.take i).foldl (fun acc a => g a :: acc) [], l[i])).length ≤
+          (4 * c + 3) * ((encList enc l).length + 1) := by
+    have ha := length_le_encList_of_mem enc (List.getElem_mem hi)
+    have hs := hstate l i hi.le
+    rw [length_encProd]
+    dsimp only
+    nlinarith
+  have hfold := ComputableInSpace.foldl (encL := encList enc)
+    (of_inO ComputableInDegree.id'.inO_one)
+    (budget_const (Bs := fun l => (encList enc l).length) ([] : List β))
+    (budget_cons (budget_comp_linear hg (snd (encList enc') enc)) (fst (encList enc') enc))
+    hspace hstate
+  have hlin := hfold.weaken (S₁ := fun l => (encList enc l).length)
+    (.of_le_linear (8 * c + 8) (8 * c + 8) fun l => by nlinarith)
+  refine (budget_comp_linear (listReverse enc') hlin).of_enc_eq fun l => ?_
+  rw [hfoldl, List.append_nil, List.reverse_reverse]
 
 /-- Drop a binary-counted prefix without allocating storage according to its numeric length. -/
 theorem listDrop {α : Type} (enc : α ↪ List Bool) :

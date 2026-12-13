@@ -34,6 +34,8 @@ as the run witness (`ProcSystem.calls_proc`).
 
 ## Main results
 
+* `Turing.MultiTapeTM.ProcSystem.body_proc`, `Turing.MultiTapeTM.ProcSystem.body_leaf`: the
+  answer of the body on a frame.
 * `Turing.MultiTapeTM.ProcSystem.calls_leaf`, `Turing.MultiTapeTM.ProcSystem.calls_raw`, and
   `Turing.MultiTapeTM.ProcSystem.calls_proc`: the runs of a request.
 * `Turing.MultiTapeTM.ProcSystem.computableInSpace`: the value of a system in small space.
@@ -122,6 +124,19 @@ noncomputable def body (x : (((P.Frame × Option β) × List P.Frame) × σ) × 
 
 variable {P} {W n : ℕ} {a : α} {l : List P.Frame}
 
+/-- The body on a frame of a procedure answers like the procedure, and keeps the state. -/
+theorem body_proc {q : Req} {k : P.κ} (hq : P.kind q = some k) (z : Option (Σ k, (P.proc k).Z))
+    (o : Option β) (s : σ) : P.body (((((q, z), o), l), s), a) =
+      (((P.proc k).again (P.par ((q, l), a)) (z.bind (untag k)) o).map
+        (fun x => ((q, some ⟨k, x.1⟩), (x.2, none))) id, s) := by
+  simp only [body, ans, ansProc, hq, Option.elim_some, wrap]
+
+/-- The body on a frame of a leaf answers like the leaf. -/
+theorem body_leaf {q : Req} (hq : P.kind q = none) (z : Option (Σ k, (P.proc k).Z))
+    (o : Option β) (s : σ) : P.body (((((q, z), o), l), s), a) =
+      (.inr (P.leaf (((q, l), s), a)).1, (P.leaf (((q, l), s), a)).2) := by
+  simp only [body, ans, hq, Option.elim_none]
+
 /-- **A leaf** answers at once. -/
 theorem calls_leaf {q : Req} (hq : P.kind q = none) {s : σ}
     (hf : (P.encFrame (q, none)).length ≤ W) (hs : (encS s).length ≤ W) :
@@ -150,10 +165,10 @@ theorem calls_raw {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv :
       (s : σ) (hs : Inv s) : P.body ((((((q, z) : P.Frame), o), l), s), a) =
         (((P.proc k).view (p, c)).map (fun q' => (((q, some ⟨k, q'.1⟩) : P.Frame),
           ((q'.2, none) : P.Frame))) id, s) := by
+    rw [body_proc hq, hp, RawProc.again_eq]
     rcases hz with ⟨hz, rfl⟩ | ⟨rfl, rfl⟩
-    · simp only [body, ans, ansProc, hq, Option.elim_some, hp, RawProc.again_eq, hz, wrap]
-    · simp only [body, ans, ansProc, hq, Option.elim_some, hp, RawProc.again_eq,
-        Option.bind_none, Option.elim_none, wrap]
+    · rw [hz]; rfl
+    · rfl
   exact hrun.calls (body := P.body) (encF := P.encFrame) (encS := encS)
     (frame := fun z => (q, some ⟨k, z⟩)) (child := fun q' => (q', none)) (c₀ := ((q, none), none))
     (hbody _ _ _ (.inr ⟨rfl, rfl⟩))

@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcSystem
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Redirect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
@@ -19,7 +20,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 
 The sum of the first `n` answers, as a procedure with a loop and as a system, and the value of a
 complete binary tree of `nand` gates, as a system of one procedure and a leaf. A raw procedure
-repeats a request until its reply is true.
+repeats a request until its reply is true. A system of parities answers odd numbers by a subcall
+for their predecessors.
 -/
 
 public section
@@ -338,5 +340,79 @@ example : awaitTrue.RunsTo () (fun _ (n : ℕ) => (decide (0 < n), n + 1))
   refine .ask (z := ()) (q := ()) rfl trivial ?_
   refine .ask (z := ()) (q := ()) rfl trivial ?_
   exact .ret rfl
+
+/-! ### A redirection -/
+
+/-- The parities of numbers, as leaves. -/
+@[expose] noncomputable def parities : ProcSystem encUnary encUnit encNat encBool encUnit where
+  κ := Empty
+  finite := inferInstance
+  kind _ := none
+  proc := Empty.elim
+  leaf := fun (((q, _), s), _) => (decide (q % 2 = 0), s)
+  par _ := ()
+  kind_space := budget_const none
+  leaf_space := budget_prod (budget_natEq (budget_natMod leafRegs_space.fst' (budget_const 2))
+    (budget_const 0)) leafRegs_space.snd'
+  par_space := budget_const ()
+
+/-- Odd numbers are answered by the negated parity of their predecessors. -/
+@[expose] noncomputable def oddByPred : ProcSystem.Redirect encUnit encNat encBool where
+  sel q := decide (q % 2 = 1)
+  target x := x.1 - 1
+  post x := !x.2
+  sel_space := budget_natEq (budget_natMod (budget_id (.refl _)) (budget_const 2)) (budget_const 1)
+  target_space := budget_natSub (fst encNat encUnit) (budget_const 1)
+  post_space := budget_boolNot (snd _ _)
+
+/-- The frames of the parities with redirection. -/
+theorem length_oddByPred (n : ℕ) (z : Option (Σ k, ((parities.redirect oddByPred).proc k).Z)) :
+    ((parities.redirect oddByPred).encFrame (n, z)).length ≤ 2 * (encNat n).length + 5 := by
+  rcases z with _ | ⟨_ | ⟨⟩, u⟩
+  · simp [ProcSystem.encFrame]
+  · contradiction
+  · have h : ((parities.redirect oddByPred).encFrame (ProcSystem.redirectFrame n)).length ≤ _ :=
+      ProcSystem.length_encFrame_redirect n
+    have hc : Nat.card (parities.κ ⊕ Unit) = 1 := by
+      change Nat.card (Empty ⊕ Unit) = 1
+      simp
+    exact h.trans_eq (by omega)
+
+/-- **The redirection answers the parity**: an odd number makes one subcall. -/
+theorem calls_oddByPred (n : ℕ) :
+    Calls (parities.redirect oddByPred).body (parities.redirect oddByPred).encFrame encUnit n
+      (2 * (encNat n).length + 5) [] (((n, none), none), ()) (2 * (encNat n).length + 6)
+      (decide (n % 2 = 0), ()) := by
+  by_cases hn : n % 2 = 1
+  · have hpred := length_encNat_mono (Nat.sub_le n 1)
+    have h := ProcSystem.calls_redirect (T := parities) (D := oddByPred) (l := []) (a := n)
+      (W := 2 * (encNat n).length + 5) (n := 2 * (encNat n).length + 6) (n₁ := 0)
+      (t := (decide ((n - 1) % 2 = 0), ())) (by simpa [oddByPred] using hn)
+      (length_oddByPred n none) (length_oddByPred n _) (Nat.zero_le _) (Nat.zero_le _)
+      (by
+        have : ((parities.redirect oddByPred).encFrame (ProcSystem.redirectFrame n)).length ≤
+          2 * (encNat n).length + 5 := length_oddByPred n _
+        omega)
+      (ProcSystem.calls_redirect_leaf (by simp [oddByPred]; omega) rfl
+        ((length_oddByPred (n - 1) none).trans (by omega)) (Nat.zero_le _))
+    have hpost : (oddByPred.post ((n, ()), decide ((n - 1) % 2 = 0)), ()) =
+        (decide (n % 2 = 0), ()) := by
+      have h₁ : (n - 1) % 2 = 0 := by omega
+      simp [oddByPred, h₁, hn]
+    exact hpost ▸ h
+  · exact ProcSystem.calls_redirect_leaf (by simpa [oddByPred] using hn) rfl
+      (length_oddByPred n none) (Nat.zero_le _)
+
+/-- **The parity with redirection** in logarithmic space. -/
+theorem oddByPred_space : ComputableInSpace (fun n => (decide (n % 2 = 0), ())) encUnary
+    (encProd encBool encUnit) fun n => n + (2 * (encNat n).length + 5) +
+      (2 * (encNat n).length + 6) + Nat.log2 (encUnary n).length := by
+  have hinit : ComputableInSpace (fun n : ℕ => (n, ())) encUnary (encProd encNat encUnit)
+      fun n => n :=
+    budget_prod (budget_unaryToNat ((budget_id (.refl _)).mono_le fun n => by simp))
+      (budget_const ())
+  exact (parities.redirect oddByPred).computableInSpace (init := fun n => (n, ()))
+    (W := fun n => 2 * (encNat n).length + 5) (B := fun n => 2 * (encNat n).length + 6) (b := 1)
+    hinit (fun v => by cases v <;> rfl) calls_oddByPred
 
 end CslibFrontierTests.Procedures
