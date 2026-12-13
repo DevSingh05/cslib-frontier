@@ -5,6 +5,24 @@ product of permutations in the alternating group on five letters is the identity
 The [draft](bounds.tex) gives gate and wire lower bounds. The original
 XOR of MOD-3 tests on arbitrary parities remains open here.
 
+## XOR over MOD-3 over XOR
+
+Section 17 derives a necessary condition on unrestricted circuits for the
+A₅ word problem under the Euclidean price theorem linked below. Encode each
+trit by Boolean tests of affine ternary equations. Theorem 35 says that on
+**every** such encoding of linear dimension and linear length, a circuit
+with subexponentially many middle gates has a signal requiring linearly
+many adaptive queries to ternary quadratics or binary parities.
+
+Corollary 36 gives an exponential lower bound in the original order of
+moduli under a condition on the coefficients. For instance, group data bits
+in triples and use the three one-hot patterns in each triple. In a dense
+quadratic score, each 3×3 cross block becomes quadratic in the trits
+precisely when its row sums agree and its column sums agree modulo three.
+The proof also allows low-rank deviations and a different sublinear-rank
+collection of arbitrary parities at each gate. General matrices can violate
+this condition.
+
 ## Exponential gate lower bound
 
 Under the [Euclidean price theorem, Theorem 1.1](https://github.com/openai/math/blob/2c4c41bc28c6b9ea621a8ca587988cfff55c269c/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf),
@@ -183,7 +201,7 @@ for zero or nonzero tests of **any fixed output modulus**, including MOD-9.
 It counts how many easy partitions a gate can have. The earlier theorem for a
 short list of partitions uses stronger arithmetic hypotheses on the modulus.
 
-Section 17 shows the obstruction to turning these statements into a general
+Section 18 shows the obstruction to turning these statements into a general
 size bound. A single MOD-3 gate on linearly many literals and pair parities can
 already have exponential rank across every balanced partition.
 

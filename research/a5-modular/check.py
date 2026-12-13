@@ -1223,6 +1223,63 @@ def check_triple_covers():
     print(f"Triple-cover checks passed for {cases} restrictions and the ternary obstruction")
 
 
+def check_ternary_charts():
+    from random import Random
+    rng = Random(350)
+    # Independent interpolation of a 3 x 3 lookup using every total-degree
+    # two polynomial. Compare it with the row and column test on all tables.
+    points = list(product(range(3), repeat=2))
+    basis = [(a, b) for a, b in points if a+b <= 2]
+    quadratics = {tuple(sum(v*x**a*y**b for (a, b), v in zip(basis, coeff)) % 3
+                        for x, y in points)
+                  for coeff in product(range(3), repeat=6)}
+    assert len(quadratics) == 3**6
+    for table in product(range(3), repeat=9):
+        rows = [sum(table[i:i+3]) % 3 for i in (0, 3, 6)]
+        cols = [sum(table[i::3]) % 3 for i in range(3)]
+        assert (len(set(rows)) == len(set(cols)) == 1) == (table in quadratics)
+
+    # Check the two nonlinear coefficient matrices on a non-coordinate
+    # plane in three trits. Diagonals can move into the quadratic part.
+    for _ in range(100):
+        raw = [[rng.randrange(3) for _ in range(9)] for _ in range(9)]
+        matrix = [[(raw[i][j]+raw[j][i]) % 3 for j in range(9)] for i in range(9)]
+        a = [[2*sum(matrix[u][3*j+1]-matrix[u][3*j+2] for u in range(3*i, 3*i+3)) % 3
+              for j in range(3)] for i in range(3)]
+        b = [[sum(matrix[u][v] for u in range(3*i, 3*i+3) for v in range(3*j, 3*j+3)) % 3
+              for j in range(3)] for i in range(3)]
+        residual = []
+        for x, y in points:
+            t = (x, y, (x+y) % 3)
+            value = sum(matrix[3*i+t[i]][3*j+t[j]] for i, j in points)
+            defect = sum(t[i]**2*(a[i][j]*t[j]+b[i][j]*t[j]**2) for i, j in points if i != j)
+            residual.append((value-defect) % 3)
+        assert tuple(residual) in quadratics
+
+    # Transcribe affine indicators on redundant trit coordinates to F16,
+    # including products of overlapping parity queries on those indicators.
+    omega = power(2, 5)
+    forms = list(product(range(3), repeat=3))
+    for x, y in points:
+        bits = [int(dot(f, (1, x, y)) == 0) for f in forms]
+        for j, f in enumerate(forms):
+            u = dot(f, (1, x, y))
+            assert 1 ^ power(omega, u) ^ power(omega, 2*u) == bits[j]
+        for _ in range(40):
+            terms = {frozenset()}
+            result = 1
+            for _ in range(4):
+                inputs = rng.sample(range(len(forms)), 4)
+                result &= sum(bits[i] for i in inputs) % 2
+                new = set()
+                for term, i in product(terms, inputs):
+                    new.symmetric_difference_update([term | {i}])
+                terms = new
+            assert all(len(term) <= 4 for term in terms)
+            assert sum(prod(bits[i] for i in term) for term in terms) % 2 == result
+    print("Ternary chart checks passed for 19683 blocks, 100 planes and 360 parity products")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1252,3 +1309,4 @@ if __name__ == "__main__":
     check_switch()
     check_weighted_switch()
     check_triple_covers()
+    check_ternary_charts()

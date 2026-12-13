@@ -34,6 +34,8 @@ theorem. Corollary~\ref{wordbranches} treats arbitrary fixed output
 moduli and a disjunction of branches in different characteristics.
 Theorem~\ref{triples} gives a nearly cubic gate bound at bounded
 bottom width for $\md_3\circ\xor\circ\md_3$.
+Section~\ref{charts} returns to the original order of moduli through
+Boolean encodings of a ternary cube.
 The first unconditional wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -3184,6 +3186,171 @@ whole ternary domain. For instance the polynomials $0$ and
 $x^2-x$ agree on bits, but their phases summed over $\F_3$ in
 characteristic two give $1$ and $\zeta^2$ respectively.
 
+\section{Returning to XOR of MOD-3 tests on parities}\label{charts}
+
+We now use the full Boolean model of Section 1. We derive a necessary
+condition on \emph{every} circuit in this model and gate bounds under
+restrictions on the score coefficients. We do not obtain a general
+superpolynomial lower bound. The point of the construction is to
+query a Boolean circuit only on valid inputs while still getting a
+function on the entire ternary cube.
+
+\subsection*{Binary encodings of a ternary cube}
+
+Use the four-letter blocks of Section 4 with $k$ binary data bits.
+Their product with the suffix is $c^{b\cdot x-u}$, where we can
+choose $b_i\in\mathbb Z/5$ and $u\in\mathbb Z/5$ independently of
+the setting of the data bits. Before the middle gates, this means
+that the $B$ bottom parities have the same binary linear parts on $x$
+for every choice of $b,u$. Only their biases can change.
+
+Choose $m\le k$ and $k$ affine forms $f_i$ on $\F_3^m$ such that
+their linear parts span the dual space. Put
+\[
+                        x_i=[f_i(y)=0] \qquad(y\in\F_3^m).
+\]
+Choose $m$ independent forms by their linear parts. Set $b_i=1$
+on this basis and zero elsewhere, with $u=0$. In the affine
+coordinates given by these forms, the required output is exactly
+$[N_0(y)=0\bmod5]$. Every value of $y$ gives a Boolean word
+restriction. No value of a gate on a non-Boolean bit is being used.
+
+For each restricted middle signal allow a decision tree with two
+kinds of queries. One returns any quadratic over $\F_3$ on $y$.
+The other returns the parity of any subset of the $k$ binary data
+bits, with a possible constant flip. The leaf returns a bit.
+Trees and all queries may differ across gates.
+
+\begin{thm}\label{chartbound}
+Assume the price theorem \cite[Theorem 1.1]{euclid}. Let
+$4k+1\le n$. For any exact circuit for $W_n$ in the model
+$\xor\circ\md_3\circ\xor$, and for every choice of the forms and
+basis above, suppose that each signal can be evaluated with at most
+$r$ quadratic queries and $h$ parity queries on each path. Then
+\[
+       \log_2(s+1)+r+h\log_2(2+k/h)=\Omega(m),                    \tag{34}
+\]
+with zero last term when $h=0$. In particular, if $k=O(m)$ and
+$s=2^{o(m)}$, at least one signal requires depth $\Omega(m)$
+in these trees. A fixed choice of the forms and basis works also
+with word error $\eps$ if $60\cdot 3^m\eps<1$, using a common
+successful mask for that choice.
+\end{thm}
+\begin{proof}
+Use an algebraic closure of $\F_2$ containing $\zeta$ of order three.
+An accepting path is a product of query-answer indicators. Each
+quadratic answer costs at most three ternary phases. Each parity
+answer is an affine polynomial in the $x_i$ over $\F_2$, including
+when the answer required is zero. Multiply these affine polynomials
+and multilinearize. A monomial in $j$ data bits costs at most
+$3^j$ phases by expanding
+$[f_i=0]=1+\zeta^{f_i}+\zeta^{-f_i}$. There are at most
+$3^r 2^h$ leaves, since path probabilities for uniform independent
+answers sum to one. Including a possible output flip, we obtain
+a linear combination of at most
+\[
+       1+s\,9^r 2^h\sum_{j=0}^{\min(h,k)}\binom{k}{j}3^j
+\]
+quadratic phases. The logarithm of this bound is
+$O(1+\log_2(s+1)+r+h\log_2(2+k/h))$, using the binomial estimate
+of Section~\ref{joint} when $h\le k/2$ and $4^k$ otherwise.
+The projection in the proof of Theorem~\ref{phasebound}, with
+$l=3,p=2,q=5$, needs $2^{\Omega(m)}$ phases. This proves (34).
+For the error case use the union bound of Section 2 on $3^m$ words.
+\end{proof}
+
+For example, one can set aside at each middle gate a different
+collection of unbounded parities whose binary linear parts jointly
+have rank $h$. Query a basis, recover their values and adjust the
+bias. This costs $h$ queries even if the collection has exponentially
+many members. The remaining score can itself be any function of $r$
+ternary quadratics. This last property is about the \emph{sum} with
+its weights and permits cancellation among the remaining parities.
+
+\subsection*{A matrix criterion for dense interactions}
+
+Here is a test on the coefficients, including the case of completely
+dense quadratic scores. Set $k=3d$ and group the data bits into
+$d$ ordered triples. At each middle gate we may first set aside
+parities of joint rank at most $h$ as above. Assume all remaining
+parities depend on at most two of the data bits after the four-letter
+substitution. Then the remaining score has the form
+\[
+                  x^\top M_j x+\text{affine terms}\pmod3
+\]
+for a symmetric matrix $M_j$. Indeed $u\xor v=u+v-2uv$ for bits,
+also allowing a constant flip of the parity. Diagonal entries
+may be changed freely. The following criterion also applies whenever
+the remaining score happens to be quadratic by cancellation.
+
+Put $(x_{i,0},x_{i,1},x_{i,2})=([t_i=0],[t_i=1],[t_i=2])$.
+Writing $t^{[2]}$ for the vector of squares, this is
+$x=c_0+Ut+Vt^{[2]}$ over $\F_3$, with respective blocks
+$(1,0,0)^\top,(0,-1,1)^\top,(-1,-1,-1)^\top$ in the constant and
+the two block-diagonal maps. Define
+\[
+            A_j=2V^\top M_j U,\qquad B_j=V^\top M_j V .
+\]
+Up to a ternary quadratic the score is
+\[
+            (t^{[2]})^\top A_j t+(t^{[2]})^\top B_j t^{[2]}.     \tag{35}
+\]
+Diagonals of both matrices in (35) can again be ignored since
+$t_i^3=t_i$ and $t_i^4=t_i^2$.
+
+Let $T$ be any $d$-by-$m$ ternary matrix of full column rank.
+Use $t=Ty$ and choose $m$ independent rows of $T$. In the word
+construction select only the bit $[t_i=0]$ on these rows.
+The coefficients $M_j$ below are those for this choice of word.
+When they do depend on the selector, a hypothesis used to choose
+$T$ in advance must hold for the resulting selector as well.
+
+\begin{cor}\label{defect}
+Under the hypotheses of Theorem~\ref{chartbound} in this setting, put
+\[
+ R=\max_j\min_{D,E\ \mathrm{diagonal}}
+       \rank_{\F_3}\big[\, (A_j-D)T\ \mid\ B_j-E\,\big].
+\]
+Then
+\[
+             \log_2(s+1)+R+h\log_2(2+3d/h)=\Omega(m).             \tag{36}
+\]
+\end{cor}
+\begin{proof}
+Take a rank factorization of the displayed block matrix as $FG$,
+with at most $R$ columns in $F$. The expression (35), after diagonal
+changes, is the dot product of $(t^{[2]})^\top F$ and
+$G\binom{y}{t^{[2]}}$, where the latter input denotes the stacked
+column of the two vectors. Both factors consist of quadratics or
+lower-degree functions of $y$. Query at most $2R$ entries, the one
+remaining quadratic and the $h$ parity controls. Every bit in a
+triple tests an affine ternary equation, so (34) applies.
+\end{proof}
+
+An immediate use is to take $T=I_d$. Even full-rank $M_j$ are
+allowed with $R=0$. In fact, for distinct triples $i,i'$ the
+$3$-by-$3$ cross block of $M_j$ contributes only a ternary quadratic
+exactly when its three row sums agree and its three column sums
+agree modulo three. On the chosen inputs the block gives its own
+lookup table, up to a nonzero factor. In the unique representation
+by monomials of individual degree at most two, summing over one
+coordinate extracts the negative of its square coefficient.
+Constant sums in both directions therefore eliminate exactly the
+monomials of total degree above two. Equivalently these are the
+vanishing conditions on the corresponding off-diagonal entries
+of $A_j,B_j$. The criterion allows an independent arbitrary circulant
+block for every pair and gate, since each such block has constant
+row and column sums. There is no common low-rank assumption on the
+remaining bilinear form.
+
+There is also a use with $m\ll d$. Suppose for all selectors the
+$B_j$ are diagonal and, after discarding diagonals, all the $A_j$
+annihilate the same subspace of dimension $m$. Take a basis of that
+subspace as $T$. With $h=0$, (36) gives $2^{\Omega(m)}$ gates even
+when the discarded cubic interactions have rank as large as $d-m$
+before restriction. Only the linear parts of those cubic terms
+need a common kernel. Arbitrary quadratic terms survive.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -3288,10 +3455,11 @@ contractions, reconstruction from shared observations and changes of
 element order in $A_5$, as well as Fourier support on translated
 subspaces, the two output comparisons, shared address observations,
 phase projections, weight-class interpolation, controlled swaps and
-weighted diagonal recovery, triple covers and the ternary obstruction.
+weighted diagonal recovery, triple covers, the ternary obstruction,
+ternary block interpolation and parity products.
 These tests are separate from the general proofs. Parts of earlier
 sections received independent AI checks. The gate bounds in
-Section~\ref{phasegates} have not received independent review.
+Sections~\ref{phasegates} and~\ref{charts} have not received independent review.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight
