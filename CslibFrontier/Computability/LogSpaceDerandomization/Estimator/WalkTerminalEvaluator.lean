@@ -1337,6 +1337,210 @@ private theorem selectionQuery_charge : ∃ T : ℕ, ∀ {root : Context m} {k :
 
 end WalkMotionCharge
 
+section SelectorRoot
+
+open Cslib.RowCompression
+
+variable {Q B : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
+  (p : EstimatorParams) (rounds N capacity : ℕ)
+  (rowCall : OrdinalStack.Request K → Q)
+  (hcall : ComputableInSpace rowCall (OrdinalStack.encRequest K) eq
+    fun r => (OrdinalStack.encRequest K r).length)
+  (rowReply : B → Option (OrdinalStack.Reply K))
+  (hreply : ComputableInSpace rowReply eb (encOption (OrdinalStack.encReply K))
+    fun r => (eb r).length)
+
+/-- The node of a walk-contour frame saved at a request is the request's state. -/
+private theorem walkSaved_node {root : Context m} {ports cap : ℕ}
+    {f : Tour.Frame (WalkState K) (WalkIndex K)} {q : WalkRequest K}
+    (h : (walkControl p rounds N root capacity ports).Saves
+      (WalkLegal p rounds N root capacity ports) cap f q) :
+    q = .idle ∨ (∃ i, q = .back f.node i) ∨ q = .step f.node := by
+  rcases h.2 with idle | ⟨i, _, back⟩ | ⟨_, up⟩
+  · exact .inl idle
+  · exact .inr (.inl ⟨i, back⟩)
+  · exact .inr (.inr up)
+
+/-- A forward walk selector suspended at a source motion fits the root clock. It runs at a
+forward step of a walk state. -/
+private theorem walkForward_root_charge (ports : ℕ) :
+    let k := walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+    ∃ C : ℕ, ∀ {root : Context m} {req : WalkRequest K} {cap : ℕ}
+      {f : Tour.Frame (WalkState K) (WalkIndex K)} {z : k.Z} {q : Query K},
+      root.ValidGroup →
+      (walkControl p rounds N root capacity ports).Saves
+        (WalkLegal p rounds N root capacity ports) cap f req →
+      k.Saves (walkForwardAt p rounds N root req) z (sourceCall q) →
+      (k.enc z).length + 2 * (encQuery K q).length + 1 ≤
+          C * ((root.query.getD ⟨0, 0, 0⟩).budget + 1) ∧
+        (q.Normalized ∧ (∀ k i, q ≠ .pre k (.motion i))) ∧
+        ∃ ready lag o, req = .step (.walk ready lag o) := by
+  intro k
+  obtain ⟨F, hF⟩ := walkForward_motion_charge (m := m) (K := K) p N capacity rowCall hcall
+    rowReply hreply
+  obtain ⟨T, hT⟩ := selectionQuery_charge (m := m) (K := K) p rounds N
+  obtain ⟨D, hD⟩ := TerminalFrame.candidate_charge m p.walk N
+  obtain ⟨R, hR⟩ := TerminalFrame.replay_charge (m := m) p rounds N
+  refine ⟨F * (R + 2 * D + 4), ?_⟩
+  intro root req cap f z q hg hc hs
+  let clock := (root.query.getD ⟨0, 0, 0⟩).budget
+  cases hpar : walkForwardAt p rounds N root req with
+  | none =>
+    rw [hpar] at hs
+    exact hs.elim
+  | some a =>
+    rw [hpar] at hs
+    have hquery : a.query = a.ready.selectionQuery p rounds N root := by
+      unfold walkForwardAt at hpar
+      split at hpar <;> first | (obtain rfl := Option.some.inj hpar; rfl) | cases hpar
+    have valid : ∀ qk ∈ a.query, qk.producingGroup < groups qk.budget := by
+      intro qk hqk
+      obtain ⟨_, _, _, _, hb, hp, hgroup, _⟩ := hT hg (hquery ▸ Option.mem_def.mp hqk)
+      rw [hb, hp]
+      exact hgroup
+    obtain ⟨lag, o, hp, selected, found, size, _, shape⟩ := hF valid hs
+    obtain ⟨hreq, _⟩ := walkForwardAt_walk p rounds N hpar hp
+    refine ⟨?_, shape, _, _, _, hreq⟩
+    -- The ready trail replays: the contour frame is at the walk state.
+    have node : f.node = .walk a.ready lag o := by
+      rcases walkSaved_node p rounds N capacity hc with idle | ⟨_, back⟩ | up
+      · rw [hreq] at idle
+        cases idle
+      · rw [hreq] at back
+        cases back
+      · rw [hreq] at up
+        exact (WalkRequest.step.inj up).symm
+    have legal := hc.1.node
+    rw [node] at legal
+    obtain ⟨⟨owner, hown⟩, _, _⟩ := legal
+    have recs := (hR hg hown).2.2
+    -- The selected descriptor and the walked group fit the root clock.
+    have extra : (encList encTerminalFrame (selected.toList)).length +
+        a.query.elim 0 (fun qk => dyadicSlack (groups qk.budget) (qk.producingGroup - lag)) ≤
+        (2 * D + 2) * (clock + 1) := by
+      cases hqk : a.query with
+      | none =>
+        cases selected with
+        | none => simp
+        | some f =>
+          obtain ⟨qk, hq, _⟩ := found f rfl
+          rw [hqk] at hq
+          cases hq
+      | some qk =>
+        obtain ⟨_, _, _, _, hb, hpg, hgroup, hle, _⟩ := hT hg (hquery ▸ hqk)
+        have slack : dyadicSlack (groups qk.budget) (qk.producingGroup - lag) ≤ clock + 1 :=
+          (dyadicSlack_groups_le _ _).trans (by omega)
+        cases selected with
+        | none =>
+          simp only [Option.toList_none, Option.elim_some]
+          change 0 + _ ≤ _
+          nlinarith
+        | some f =>
+          obtain ⟨qk', hq', hl, member⟩ := found f rfl
+          rw [hqk, Option.some.injEq] at hq'
+          subst hq'
+          have pg : qk.producingGroup < groups qk.budget := by
+            rw [hb, hpg]
+            exact hgroup
+          have bits := hD pg member
+          have fslack : f.slack qk ≤ clock + 1 := by
+            unfold TerminalFrame.slack
+            rw [hl]
+            exact slack
+          simp only [Option.toList_some, encList_cons, List.length_append, length_frame,
+            Option.elim_some]
+          change 2 * (encTerminalFrame f).length + 1 + 0 + _ ≤ _
+          have := Nat.mul_le_mul_left D fslack
+          nlinarith
+    have split : (encList encTerminalFrame
+        (selected.toList ++ a.ready.records.map SourceRecord.terminal)).length =
+        (encList encTerminalFrame selected.toList).length +
+          (encList encTerminalFrame (a.ready.records.map SourceRecord.terminal)).length := by
+      simp only [encList_append, List.length_append]
+    rw [split] at size
+    change _ + R * _ ≤ R * clock at recs
+    have key : (encList encTerminalFrame selected.toList).length +
+        (encList encTerminalFrame (a.ready.records.map SourceRecord.terminal)).length +
+        a.query.elim 0 (fun qk => dyadicSlack (groups qk.budget) (qk.producingGroup - lag)) +
+        1 ≤ (R + 2 * D + 4) * (clock + 1) := by
+      have e1 : (R + 2 * D + 4) * (clock + 1) =
+          R * clock + R + (2 * D + 2) * (clock + 1) + 2 * clock + 2 := by ring
+      rw [e1]
+      omega
+    exact size.trans ((Nat.mul_le_mul_left F key).trans (le_of_eq (Nat.mul_assoc _ _ _).symm))
+
+/-- A backward walk selector suspended at a source motion fits the root clock. A motion other
+than the no-op undoes a selected entered record. -/
+private theorem walkBackward_root_charge (ports : ℕ) :
+    let k := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+    ∃ C : ℕ, ∀ {root : Context m} {req : WalkRequest K} {cap : ℕ}
+      {f : Tour.Frame (WalkState K) (WalkIndex K)} {z : k.Z} {q : Query K},
+      root.ValidGroup →
+      (walkControl p rounds N root capacity ports).Saves
+        (WalkLegal p rounds N root capacity ports) cap f req →
+      k.Saves (walkInverseAt p rounds N root req) z (sourceCall q) →
+      (k.enc z).length + 2 * (encQuery K q).length + 1 ≤
+          C * ((root.query.getD ⟨0, 0, 0⟩).budget + 1) ∧
+        (q.Normalized ∧ (∀ k i, q ≠ .pre k (.motion i))) ∧
+        (q ≠ .nop → ∃ r older t o,
+          req = .back (.node (.select (.entered r older))) (.walk t o)) := by
+  intro k
+  obtain ⟨B, hB⟩ := walkBackward_motion_charge (m := m) (K := K) p N capacity rowCall hcall
+    rowReply hreply
+  obtain ⟨R, hR⟩ := TerminalFrame.replay_charge (m := m) p rounds N
+  refine ⟨B * (R + 1), ?_⟩
+  intro root req cap f z q hg hc hs
+  let clock := (root.query.getD ⟨0, 0, 0⟩).budget
+  cases hpar : walkInverseAt p rounds N root req with
+  | none =>
+    rw [hpar] at hs
+    exact hs.elim
+  | some a =>
+    rw [hpar] at hs
+    obtain ⟨size, _, shape⟩ := hB hs
+    obtain ⟨a', ha, motion, _⟩ :=
+      walkBackward_motion_save p N capacity rowCall hcall rowReply hreply hs
+    obtain rfl := Option.some.inj ha
+    have unit : B ≤ B * (R + 1) * (clock + 1) := by
+      rw [Nat.mul_assoc]
+      exact Nat.le_mul_of_pos_right _ (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+    cases hr : a.record with
+    | none =>
+      rw [hr, Option.elim_none, Nat.zero_add, Nat.mul_one] at size
+      refine ⟨size.trans unit, shape, fun moving => ?_⟩
+      rcases motion with rfl | ⟨r, hr', _⟩
+      · exact (moving rfl).elim
+      · rw [hr] at hr'
+        cases hr'
+    | some r =>
+      obtain ⟨older, t, o, hreq, hrecs⟩ := walkInverseAt_record p rounds N hpar hr
+      refine ⟨?_, shape, fun _ => ⟨r, older, t, o, hreq⟩⟩
+      have node : f.node = .node (.select (.entered r older)) := by
+        rcases walkSaved_node p rounds N capacity hc with idle | ⟨_, back⟩ | up
+        · rw [hreq] at idle
+          cases idle
+        · rw [hreq] at back
+          exact ((WalkRequest.back.inj back).1).symm
+        · rw [hreq] at up
+          cases up
+      have legal := hc.1.node
+      rw [node] at legal
+      obtain ⟨owner, hown⟩ := legal
+      have bits := (hR hg hown).2.2
+      rw [hr, Option.elim_some, hrecs] at size
+      change (encList encTerminalFrame ((r :: older).map SourceRecord.terminal)).length +
+        R * _ ≤ R * clock at bits
+      change _ ≤ B * ((encList encTerminalFrame ((r :: older).map SourceRecord.terminal)).length
+        + 1) at size
+      have pay : (encList encTerminalFrame ((r :: older).map SourceRecord.terminal)).length + 1 ≤
+          (R + 1) * (clock + 1) := by
+        have e1 : (R + 1) * (clock + 1) = R * clock + R + clock + 1 := by ring
+        rw [e1]
+        omega
+      exact size.trans ((Nat.mul_le_mul_left B pay).trans (le_of_eq (Nat.mul_assoc _ _ _).symm))
+
+end SelectorRoot
+
 section WalkEvaluator
 
 variable {α Par Q B C : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
@@ -2587,6 +2791,458 @@ theorem walkEvaluator_product_replay_charge :
   rw [Nat.mul_succ] at released
   change (P.encFrame frame).length + 1 + 2 * (etq childReq).length ≤ A at size
   change (P.encFrame frame).length + 1 + (A * child.row.clock + 2 * (etq childReq).length) ≤ _
+  omega
+
+/-- A contour suspended at a selector request and the selector suspended at a source motion,
+including a no-op between selector phases, fit in one linear reserve at the root clock. A motion
+other than the no-op is made at a forward step of a walk state, or at a backward request from a
+selected entered record. -/
+theorem walkEvaluator_selection_motion_charge :
+    let P := terminalSystem
+    let contour := P.proc contourKind
+    ∃ C : ℕ, ∀ {cmd : ContourCommand K} {waiting : List P.Frame} {a : α}
+      {request : WalkRequest K} {direction : Bool} {f : contour.Z}
+      {z : (P.proc (selectorKind direction)).Z} {q : Query K},
+      let entry : WalkCall Q K := .inr (.inr cmd)
+      let ask : WalkCall Q K := .inr (.inl request)
+      let motion : WalkCall Q K := .inl (.inr (.inl q))
+      let frame : P.Frame := (entry, some ⟨contourKind, f⟩)
+      let fs : P.Frame := (ask, some ⟨selectorKind direction, z⟩)
+      let root := terminalRoot waiting a
+      P.kind ask = some (selectorKind direction) →
+      contour.Saves (P.par ((entry, waiting), a)) f ask →
+      (P.proc (selectorKind direction)).Saves (P.par ((ask, frame :: waiting), a)) z motion →
+      ((P.encFrame frame).length + (P.encFrame fs).length + 2 + 2 * (etq motion).length ≤
+        2 * (etq entry).length + C * ((root.query.getD ⟨0, 0, 0⟩).budget + 1)) ∧
+      (q.Normalized ∧ (∀ k i, q ≠ .pre k (.motion i))) ∧
+      (q ≠ .nop → (direction = true ∧ ∃ k lag o, request = .step (.walk k lag o)) ∨
+        (direction = false ∧ ∃ r older t o,
+          request = .back (.node (.select (.entered r older))) (.walk t o))) := by
+  intro P contour
+  let _ := P.finite
+  obtain ⟨E, hE⟩ := walkEvaluator_contour_charge ordinary replayContext hreplayContext
+    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F
+    hN hdepth
+  obtain ⟨Fw, hF⟩ := walkForward_root_charge (m := m) (K := K) p rounds N capacity ordinalCall
+    hrowCall ordinalReply hrowReply F.dIn
+  obtain ⟨Bw, hB⟩ := walkBackward_root_charge (m := m) (K := K) p rounds N capacity ordinalCall
+    hrowCall ordinalReply hrowReply F.dIn
+  let fixed := 4 * Nat.card P.κ + 80 + 8 * (encNat (K + 2)).length
+  refine ⟨E + (Fw + Bw) + fixed, ?_⟩
+  intro cmd waiting a req direction f z q entry ask motion frame fs root _ hc hs
+  let clock := (root.query.getD ⟨0, 0, 0⟩).budget
+  have group : root.ValidGroup := (replayRoot_valid rounds depth _).2.1
+  have charged := hE hc
+  change (P.encFrame frame).length + 1 + 2 * (etq ask).length ≤
+    2 * (etq entry).length + 2 * Nat.card P.κ + 66 +
+      8 * (encNat (cmd.cap + 1)).length + E * (TerminalFrame.stackClock p rounds N root [] + 1)
+    at charged
+  rw [TerminalFrame.stackClock_nil] at charged
+  have cap : (encNat (cmd.cap + 1)).length ≤ (encNat (K + 2)).length := by
+    apply Turing.MultiTapeTM.length_encNat_mono
+    cases cmd <;> simp [ContourCommand.cap]
+  change ∃ r, (walkControl p rounds N root capacity F.dIn).Saves
+    (WalkLegal p rounds N root capacity F.dIn) cmd.cap f r ∧ ask = .inr (.inl r) at hc
+  obtain ⟨r, hr, tag⟩ := hc
+  obtain rfl : req = r := Sum.inl.inj (Sum.inr.inj tag)
+  have selKind : (encFinite P.κ (selectorKind direction)).length ≤ Nat.card P.κ :=
+    (length_encFinite_lt (α := P.κ) (selectorKind direction)).le
+  -- The selector's size, query shape and route.
+  obtain ⟨size, shape, route⟩ : ((P.proc (selectorKind direction)).enc z).length +
+        2 * (encQuery K q).length + 1 ≤ (Fw + Bw) * (clock + 1) ∧
+      (q.Normalized ∧ (∀ k i, q ≠ .pre k (.motion i))) ∧
+      (q ≠ .nop → (direction = true ∧ ∃ k lag o, req = .step (.walk k lag o)) ∨
+        (direction = false ∧ ∃ r older t o,
+          req = .back (.node (.select (.entered r older))) (.walk t o))) := by
+    cases direction
+    · obtain ⟨call, step, tag⟩ := hs
+      obtain rfl : call = sourceCall q := (Sum.inl.inj tag).symm
+      change (walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall
+        ordinalReply hrowReply).Saves (walkInverseAt p rounds N root req) z (sourceCall q)
+        at step
+      obtain ⟨bound, shape, route⟩ := hB group hr step
+      refine ⟨bound.trans (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)), shape,
+        fun moving => .inr ⟨rfl, route moving⟩⟩
+    · obtain ⟨call, step, tag⟩ := hs
+      obtain rfl : call = sourceCall q := (Sum.inl.inj tag).symm
+      change (walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall
+        ordinalReply hrowReply).Saves (walkForwardAt p rounds N root req) z (sourceCall q)
+        at step
+      obtain ⟨bound, shape, route⟩ := hF group hr step
+      exact ⟨bound.trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)), shape,
+        fun _ => .inl ⟨rfl, route⟩⟩
+  refine ⟨?_, shape, route⟩
+  have selector : (P.encFrame fs).length + 1 + 2 * (etq motion).length ≤
+      2 * (etq ask).length + 2 * Nat.card P.κ + 9 + (Fw + Bw) * (clock + 1) := by
+    change (P.encFrame (ask, some ⟨selectorKind direction, z⟩)).length + 1 +
+      2 * ((encQuery K q).length + 3) ≤ _
+    rw [P.length_encFrame_some]
+    omega
+  have const : fixed ≤ fixed * (clock + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos clock)
+  change _ ≤ 2 * (etq entry).length + (E + (Fw + Bw) + fixed) * (clock + 1)
+  rw [Nat.add_mul, Nat.add_mul]
+  change _ ≤ _ + E * (clock + 1) at charged
+  have hfix : fixed = 4 * Nat.card P.κ + 80 + 8 * (encNat (K + 2)).length := rfl
+  omega
+
+/-- A contour at a forward step of a walk state and its suspended selector fit within the clock
+released by the selected product child. The walked lag and ordinal are paid by the slack of the
+entered descriptor's group, which the child's first read releases. -/
+theorem walkEvaluator_forward_motion_charge :
+    let P := terminalSystem
+    let contour := P.proc contourKind
+    let selector := P.proc (selectorKind true)
+    ∃ C : ℕ, ∀ {cmd : ContourCommand K} {waiting : List P.Frame} {a : α}
+      {k : State K} {lag o : ℕ} {f : contour.Z} {z : selector.Z} {q : Query K}
+      {tag : ProductVisit.Request K} {child : PairedChild m K},
+      let entry : WalkCall Q K := .inr (.inr cmd)
+      let ask : WalkCall Q K := .inr (.inl (.step (.walk k lag o)))
+      let motion : WalkCall Q K := .inl (.inr (.inl q))
+      let frame : P.Frame := (entry, some ⟨contourKind, f⟩)
+      let root := terminalRoot waiting a
+      contour.Saves (P.par ((entry, waiting), a)) f ask →
+      selector.Saves (P.par ((ask, frame :: waiting), a)) z motion →
+      productRowInput p rounds N depth tag (some (root, q)) = some child →
+      (P.encFrame frame).length + 1 +
+          ((P.encFrame (ask, some ⟨selectorKind true, z⟩)).length +
+            1 + 2 * (etq motion).length) +
+          C * child.row.clock ≤
+        2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  intro P contour selector
+  let _ := P.finite
+  obtain ⟨A, hA⟩ := walkForwardSaved_charge (m := m) (K := K) p rounds N capacity F.dIn hN
+  obtain ⟨B, hB⟩ := walkForward_motion_charge (m := m) (K := K) p N capacity ordinalCall
+    hrowCall ordinalReply hrowReply
+  obtain ⟨D, hD⟩ := pairedSite_child_slack_charge (m := m) p rounds N depth K
+  obtain ⟨T, hT⟩ := selectionQuery_charge (m := m) (K := K) p rounds N
+  let G := 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length
+  refine ⟨(A + B + G) * D, ?_⟩
+  intro cmd waiting a k lag o f z q tag child entry ask motion frame root hc hs lower
+  have group : root.ValidGroup := (replayRoot_valid rounds depth _).2.1
+  have lowered := (Option.filter_eq_some_iff.mp lower).1
+  obtain ⟨addr, f0, older, owner, row, address, drop, howner, hrow, pays⟩ := hD group lowered
+  -- The selector enters a selected descriptor of the walked group on the ready trail.
+  obtain ⟨call, step, tagged⟩ := hs
+  obtain rfl : call = sourceCall q := (Sum.inl.inj tagged).symm
+  change (walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
+    hrowReply).Saves (some ⟨k, k.selectionQuery p rounds N root, some (lag, o)⟩) z
+    (sourceCall q) at step
+  have valid : ∀ qk ∈ k.selectionQuery p rounds N root,
+      qk.producingGroup < groups qk.budget := by
+    intro qk hqk
+    obtain ⟨_, _, _, _, hb, hp, hgroup, _⟩ := hT group (Option.mem_def.mp hqk)
+    rw [hb, hp]
+    exact hgroup
+  obtain ⟨lag', o', hp, selected, found, size, addressed, _⟩ := hB valid step
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hp)
+  dsimp only at size found addressed
+  obtain ⟨fsel, rfl, trail⟩ := addressed address
+  rw [drop] at trail
+  obtain ⟨hf0, hold⟩ := List.cons.inj trail
+  subst f0
+  subst older
+  obtain ⟨qk, hq, hl, member⟩ := found fsel rfl
+  obtain ⟨owner', row', howner', hrow', hb, hpg, _⟩ := hT group hq
+  rw [howner] at howner'
+  obtain rfl := Option.some.inj howner'
+  rw [hrow] at hrow'
+  obtain rfl := Option.some.inj hrow'
+  have slack : (k.selectionQuery p rounds N root).elim 0
+      (fun qk => Cslib.RowCompression.dyadicSlack (groups qk.budget)
+        (qk.producingGroup - lag)) = fsel.slack row.query := by
+    rw [hq, Option.elim_some, hb, hpg, TerminalFrame.slack, hl]
+  rw [slack] at size
+  have below : lag ≤ row.query.producingGroup :=
+    hl ▸ hpg ▸ (TerminalFrame.mem_candidates.mp member).1
+  -- The contour frame fits the ready trail and the same slack.
+  change ∃ r, (walkControl p rounds N root capacity F.dIn).Saves
+    (WalkLegal p rounds N root capacity F.dIn) cmd.cap f r ∧ ask = .inr (.inl r) at hc
+  obtain ⟨r, hr, tagr⟩ := hc
+  obtain rfl : r = .step (.walk k lag o) := (Sum.inl.inj (Sum.inr.inj tagr)).symm
+  have framed := hA group hr howner hrow below
+  have hsl : fsel.slack row.query = Cslib.RowCompression.dyadicSlack (groups row.query.budget)
+      (row.query.producingGroup - lag) := by
+    rw [TerminalFrame.slack, hl]
+  rw [← hsl] at framed
+  have cap : (encNat (cmd.cap + 1)).length ≤ (encNat (K + 2)).length := by
+    apply Turing.MultiTapeTM.length_encNat_mono
+    cases cmd <;> simp [ContourCommand.cap]
+  -- Collect both frames against the released clock.
+  let bits := (encList encTerminalFrame (fsel :: k.records.map SourceRecord.terminal)).length
+  have older : (encList encTerminalFrame (k.records.map SourceRecord.terminal)).length ≤ bits := by
+    simp only [bits, encList_cons, List.length_append, length_frame]
+    omega
+  have selBits : (encList encTerminalFrame
+      ((some fsel).toList ++ k.records.map SourceRecord.terminal)).length = bits := rfl
+  rw [selBits] at size
+  have kinds : (encFinite P.κ contourKind).length + (encFinite P.κ (selectorKind true)).length ≤
+      2 * Nat.card P.κ := by
+    have := (length_encFinite_lt (α := P.κ) contourKind).le
+    have := (length_encFinite_lt (α := P.κ) (selectorKind true)).le
+    omega
+  let X := bits + fsel.slack row.query + 1
+  have hX : X = bits + fsel.slack row.query + 1 := rfl
+  have hbits : bits =
+      (encList encTerminalFrame (fsel :: k.records.map SourceRecord.terminal)).length := rfl
+  replace size : _ ≤ B * X := size
+  replace pays : X + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget := pays
+  clear slack hsl
+  have head : (P.encFrame frame).length + 1 +
+      ((P.encFrame (ask, some ⟨selectorKind true, z⟩)).length + 1 + 2 * (etq motion).length) ≤
+      2 * (etq entry).length + (A + B + G) * X := by
+    have fixed : G ≤ G * X := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    have mono : A * ((encList encTerminalFrame (k.records.map SourceRecord.terminal)).length +
+        fsel.slack row.query + 1) ≤ A * X :=
+      Nat.mul_le_mul_left A (by omega)
+    rw [P.length_encFrame_some, P.length_encFrame_some]
+    change 2 * (etq entry).length + 2 * (encFinite P.κ contourKind).length +
+        (encWalkContour K f).length + 3 + 1 +
+        (2 * ((encWalkRequest K (.step (.walk k lag o))).length + 2) +
+          2 * (encFinite P.κ (selectorKind true)).length +
+          ((walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
+            hrowReply).enc z).length + 3 + 1 + 2 * ((encQuery K q).length + 3)) ≤ _
+    have hG : G = 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length := rfl
+    rw [Nat.add_mul, Nat.add_mul]
+    omega
+  have paid := Nat.mul_le_mul_left (A + B + G) pays
+  rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.mul_assoc] at paid
+  omega
+
+/-- A contour at a backward request from a selected entered record and its suspended selector
+fit within the clock released by the checked product child. The walk guesses are paid by the
+slack of the record's group, which the child's first read releases. -/
+theorem walkEvaluator_backward_motion_charge :
+    let P := terminalSystem
+    let contour := P.proc contourKind
+    let selector := P.proc (selectorKind false)
+    ∃ C : ℕ, ∀ {cmd : ContourCommand K} {waiting : List P.Frame} {a : α}
+      {record : SourceRecord K} {older : List (SourceRecord K)} {token : Option (Fin K)}
+      {o : ℕ} {f : contour.Z} {z : selector.Z} {q : Query K}
+      {tag : ProductVisit.Request K} {child : PairedChild m K},
+      let entry : WalkCall Q K := .inr (.inr cmd)
+      let request : WalkRequest K :=
+        .back (.node (.select (.entered record older))) (.walk token o)
+      let ask : WalkCall Q K := .inr (.inl request)
+      let motion : WalkCall Q K := .inl (.inr (.inl q))
+      let frame : P.Frame := (entry, some ⟨contourKind, f⟩)
+      let root := terminalRoot waiting a
+      contour.Saves (P.par ((entry, waiting), a)) f ask →
+      selector.Saves (P.par ((ask, frame :: waiting), a)) z motion →
+      productRowInput p rounds N depth tag (some (root, q)) = some child →
+      (P.encFrame frame).length + 1 +
+          ((P.encFrame (ask, some ⟨selectorKind false, z⟩)).length +
+            1 + 2 * (etq motion).length) +
+          C * child.row.clock ≤
+        2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  intro P contour selector
+  let _ := P.finite
+  obtain ⟨A, hA⟩ := walkBackwardSaved_charge (m := m) (K := K) p rounds N capacity F.dIn
+  obtain ⟨B, hB⟩ := walkBackward_motion_charge (m := m) (K := K) p N capacity ordinalCall
+    hrowCall ordinalReply hrowReply
+  obtain ⟨D, hD⟩ := pairedSite_child_slack_charge (m := m) p rounds N depth K
+  let G := 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length
+  refine ⟨(A + B + G) * D, ?_⟩
+  intro cmd waiting a record older token o f z q tag child entry request ask motion frame root
+    hc hs lower
+  have group : root.ValidGroup := (replayRoot_valid rounds depth _).2.1
+  have lowered := (Option.filter_eq_some_iff.mp lower).1
+  obtain ⟨addr, f0, older0, owner, row, address, drop, howner, hrow, pays⟩ := hD group lowered
+  -- The selector returns through or replays the selected record.
+  obtain ⟨call, step, tagged⟩ := hs
+  obtain rfl : call = sourceCall q := (Sum.inl.inj tagged).symm
+  change (walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
+    hrowReply).Saves (walkInverseAt p rounds N root request) z (sourceCall q) at step
+  cases hpar : walkInverseAt p rounds N root request with
+  | none =>
+    rw [hpar] at step
+    exact step.elim
+  | some par =>
+  rw [hpar] at step
+  obtain ⟨size, addressed, _⟩ := hB step
+  obtain ⟨r, hr, trail⟩ := addressed address
+  obtain ⟨older', t', o', hreq, hrecs⟩ := walkInverseAt_record p rounds N hpar hr
+  simp only [request, WalkRequest.back.injEq, WalkState.node.injEq,
+    TerminalState.select.injEq, State.entered.injEq, WalkIndex.walk.injEq] at hreq
+  obtain ⟨⟨h1, h2⟩, -⟩ := hreq
+  subst h1 h2
+  rw [hr, Option.elim_some, hrecs] at size
+  rw [drop, hrecs, List.map_cons] at trail
+  obtain ⟨hf0, hold⟩ := List.cons.inj trail
+  subst f0
+  subst older0
+  -- The contour frame fits the record's trail and its group slack.
+  change ∃ r, (walkControl p rounds N root capacity F.dIn).Saves
+    (WalkLegal p rounds N root capacity F.dIn) cmd.cap f r ∧ ask = .inr (.inl r) at hc
+  obtain ⟨r', hr', tagr⟩ := hc
+  obtain rfl : r' = request := (Sum.inl.inj (Sum.inr.inj tagr)).symm
+  have framed := hA group hr' howner hrow
+  have cap : (encNat (cmd.cap + 1)).length ≤ (encNat (K + 2)).length := by
+    apply Turing.MultiTapeTM.length_encNat_mono
+    cases cmd <;> simp [ContourCommand.cap]
+  let bits := (encList encTerminalFrame ((record :: older).map SourceRecord.terminal)).length
+  have kinds : (encFinite P.κ contourKind).length + (encFinite P.κ (selectorKind false)).length ≤
+      2 * Nat.card P.κ := by
+    have := (length_encFinite_lt (α := P.κ) contourKind).le
+    have := (length_encFinite_lt (α := P.κ) (selectorKind false)).le
+    omega
+  let X := bits + record.terminal.slack row.query + 1
+  replace framed : (encWalkContour K f).length + 2 * (encWalkRequest K request).length ≤
+      36 + 4 * (encNat (cmd.cap + 1)).length + A * X := framed
+  replace pays : X + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget := pays
+  have head : (P.encFrame frame).length + 1 +
+      ((P.encFrame (ask, some ⟨selectorKind false, z⟩)).length + 1 + 2 * (etq motion).length) ≤
+      2 * (etq entry).length + (A + B + G) * X := by
+    have fixed : G ≤ G * X := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    have mono : B * (bits + 1) ≤ B * X := Nat.mul_le_mul_left B (by dsimp only [X]; omega)
+    change _ ≤ B * (bits + 1) at size
+    rw [P.length_encFrame_some, P.length_encFrame_some]
+    change 2 * (etq entry).length + 2 * (encFinite P.κ contourKind).length +
+        (encWalkContour K f).length + 3 + 1 +
+        (2 * ((encWalkRequest K request).length + 2) +
+          2 * (encFinite P.κ (selectorKind false)).length +
+          ((walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
+            hrowReply).enc z).length + 3 + 1 + 2 * ((encQuery K q).length + 3)) ≤ _
+    have hG : G = 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length := rfl
+    rw [Nat.add_mul, Nat.add_mul]
+    omega
+  have paid := Nat.mul_le_mul_left (A + B + G) pays
+  rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.mul_assoc] at paid
+  omega
+
+/-- The selected product's clock drop pays for the contour and selector, as
+well as the fixed extra cost of the guarded callback chain. Inverse rollback
+uses the forward edge of the same selected row. -/
+private theorem walkEvaluator_selection_product_charge (B : ℕ) :
+    let P := terminalSystem
+    let contour := P.proc contourKind
+    ∃ C : ℕ, ∀ {cmd : ContourCommand K} {waiting : List P.Frame} {a : α}
+      {request : WalkRequest K} {forward rollback : Bool} {f : contour.Z}
+      {z : (P.proc (selectorKind forward)).Z} {q : Query K}
+      {undo : Option (Fin K)} {child : PairedChild m K} {tailCost : ℕ},
+      let entry : WalkCall Q K := .inr (.inr cmd)
+      let ask : WalkCall Q K := .inr (.inl request)
+      let motion : WalkCall Q K := .inl (.inr (.inl q))
+      let frame : P.Frame := (entry, some ⟨contourKind, f⟩)
+      let selector : P.Frame := (ask, some ⟨selectorKind forward, z⟩)
+      let root := terminalRoot waiting a
+      ((forward = true ∧ ∃ k lag o, request = .step (.walk k lag o)) ∨
+        (forward = false ∧ ∃ record older token o,
+          request = .back (.node (.select (.entered record older))) (.walk token o))) →
+      contour.Saves (P.par ((entry, waiting), a)) f ask →
+      (P.proc (selectorKind forward)).Saves (P.par ((ask, frame :: waiting), a)) z motion →
+      productRowInput p rounds N depth (undo.elim .left .undo)
+        ((motionQuery q (if rollback then .undo else .move)).map (root, ·)) = some child →
+      tailCost ≤ 2 * (etq motion).length + B →
+      (P.encFrame frame).length + (P.encFrame selector).length + 2 + tailCost +
+          C * child.row.clock ≤
+        2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  intro P contour
+  obtain ⟨A, payForward⟩ := walkEvaluator_forward_motion_charge ordinary replayContext
+    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply
+    p rounds capacity N depth F hN hdepth
+  obtain ⟨D, payBackward⟩ := walkEvaluator_backward_motion_charge ordinary replayContext
+    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply
+    p rounds capacity N depth F hN hdepth
+  refine ⟨A + D + B, ?_⟩
+  intro cmd waiting a req forward rollback f z q undo child tailCost entry ask motion frame
+    selector root route contourSaved selectorSaved checked tailPaid
+  obtain ⟨tag, selected, hselected, row, _, drop⟩ :=
+    productRowInput_guarded_row p rounds N depth root q undo rollback
+      (replayRoot_valid rounds depth _).2.1 checked
+  let rootClock := (root.query.getD ⟨0, 0, 0⟩).budget
+  have pay (lower other : ℕ)
+      (head : (P.encFrame frame).length + 1 +
+          ((P.encFrame selector).length + 1 + 2 * (etq motion).length) +
+            lower * selected.row.clock ≤ 2 * (etq entry).length + lower * rootClock) :
+      (P.encFrame frame).length + (P.encFrame selector).length + 2 + tailCost +
+          (lower + other + B) * child.row.clock ≤
+        2 * (etq entry).length + (lower + other + B) * rootClock := by
+    have slack := Nat.mul_le_mul_left (other + B) (Nat.succ_le_iff.mpr drop)
+    rw [row] at head
+    rw [Nat.mul_succ, Nat.add_mul, Nat.add_mul] at slack
+    change other * child.row.clock + B * child.row.clock + (other + B) ≤
+      other * rootClock + B * rootClock at slack
+    simp only [Nat.add_mul]
+    omega
+  rcases route with ⟨rfl, k, lag, o, rfl⟩ | ⟨rfl, record, older, token, o, rfl⟩
+  · exact pay A D (payForward contourSaved selectorSaved hselected)
+  · rw [Nat.add_comm A D]
+    exact pay D A (payBackward contourSaved selectorSaved hselected)
+
+/-- A checked moving product callback of a selected motion starts a walk traversal of its child.
+The contour, the selector, the guarded callback chain and the child request fit in the clock
+released by the child. -/
+theorem walkEvaluator_contour_product_charge (guardKind pairedKind : ordinary.κ) (G D : ℕ)
+    (guardCharge : ∀ {q : Query K} {traceFrames : List ordinary.Frame} {a : α}
+      {z : (ordinary.proc guardKind).Z} {phase : Callback K},
+      (ordinary.proc guardKind).Saves (ordinary.par ((.inr (.inl q), traceFrames), a))
+        z (.inr (.inr phase)) →
+      (ordinary.encFrame (.inr (.inl q), some ⟨guardKind, z⟩)).length + 1 +
+          2 * (er (.inr (.inr phase))).length ≤ 2 * (er (.inr (.inl q))).length + G)
+    (pairedCharge : ∀ {params : Par} {z : (ordinary.proc pairedKind).Z}
+      (undo : Bool) {tag : ProductVisit.Request K},
+      (ordinary.proc pairedKind).Saves params z (productCall tag) →
+      (ordinary.encFrame (.inr (.inr (if undo then .undo else .move)),
+        some ⟨pairedKind, z⟩)).length + 1 + 2 * (er (productCall tag)).length ≤ D) :
+    let P := terminalSystem
+    ∃ C : ℕ, ∀ {cmd : ContourCommand K} {waiting : List P.Frame} {a : α}
+      {request : WalkRequest K} {forward rollback : Bool} {q : Query K}
+      {undo : Option (Fin K)} {childReq : WalkCall Q K}
+      {f : (P.proc contourKind).Z} {z : (P.proc (selectorKind forward)).Z}
+      {zg : (P.proc (liftedKind guardKind)).Z} {zm : (P.proc (liftedKind pairedKind)).Z}
+      {zp : (P.proc (productKindHere undo)).Z},
+      let entry : WalkCall Q K := .inr (.inr cmd)
+      let ask : WalkCall Q K := .inr (.inl request)
+      let motion : WalkCall Q K := .inl (.inr (.inl q))
+      let phase : WalkCall Q K := .inl (.inr (.inr (if rollback then .undo else .move)))
+      let product : WalkCall Q K := .inl (productCall (undo.elim .left .undo))
+      let fc : P.Frame := (entry, some ⟨contourKind, f⟩)
+      let fs : P.Frame := (ask, some ⟨selectorKind forward, z⟩)
+      let fg : P.Frame := (motion, some ⟨liftedKind guardKind, zg⟩)
+      let fm : P.Frame := (phase, some ⟨liftedKind pairedKind, zm⟩)
+      let fp : P.Frame := (product, some ⟨productKindHere undo, zp⟩)
+      let productPar := P.par ((product, fm :: fg :: fs :: fc :: waiting), a)
+      let root := terminalRoot waiting a
+      ((forward = true ∧ ∃ k lag o, request = .step (.walk k lag o)) ∨
+        (forward = false ∧ ∃ r older token o,
+          request = .back (.node (.select (.entered r older))) (.walk token o))) →
+      (∀ child, productRowInput p rounds N depth (undo.elim .left .undo)
+          productPar.motionSite = some child →
+        productPar.motionSite = (motionQuery q (if rollback then .undo else .move)).map (root, ·)) →
+      (P.proc contourKind).Saves (P.par ((entry, waiting), a)) f ask →
+      (P.proc (selectorKind forward)).Saves (P.par ((ask, fc :: waiting), a)) z motion →
+      (P.proc (liftedKind guardKind)).Saves (P.par ((motion, fs :: fc :: waiting), a)) zg phase →
+      (P.proc (liftedKind pairedKind)).Saves (P.par ((phase, fg :: fs :: fc :: waiting), a))
+        zm product →
+      (P.proc (productKindHere undo)).Saves productPar zp childReq →
+      ∃ child, productRowInput p rounds N depth (undo.elim .left .undo)
+          productPar.motionSite = some child ∧
+        childReq = .inr (.inr (childContourCommand child)) ∧
+        (P.encFrame fc).length + (P.encFrame fs).length + (P.encFrame fg).length +
+            (P.encFrame fm).length + (P.encFrame fp).length + 5 +
+            2 * (etq childReq).length + C * child.row.clock ≤
+          2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  intro P
+  obtain ⟨B, payTail⟩ := walkEvaluator_guarded_product_charge ordinary replayContext
+    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply
+    p rounds capacity N depth F hN hdepth guardKind pairedKind G D guardCharge pairedCharge
+  obtain ⟨C, payHead⟩ := walkEvaluator_selection_product_charge ordinary replayContext
+    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply
+    p rounds capacity N depth F hN hdepth B
+  refine ⟨C, ?_⟩
+  intro cmd waiting a req forward rollback q undo childReq f z zg zm zp entry ask motion phase
+    product fc fs fg fm fp productPar root route site hc hs hg hm hp
+  obtain ⟨child, checked, request, tailPaid⟩ := payTail rollback hg hm hp
+  have lower : productRowInput p rounds N depth (undo.elim .left .undo)
+      ((motionQuery q (if rollback then .undo else .move)).map (root, ·)) = some child := by
+    rw [← site child checked]
+    exact checked
+  have paid := payHead route hc hs lower tailPaid
+  refine ⟨child, checked, request, ?_⟩
+  change (P.encFrame fc).length + (P.encFrame fs).length + 2 +
+      ((P.encFrame fg).length + (P.encFrame fm).length + (P.encFrame fp).length + 3 +
+        2 * (etq childReq).length) + C * child.row.clock ≤
+    2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget at paid
   omega
 
 end WalkEvaluator
