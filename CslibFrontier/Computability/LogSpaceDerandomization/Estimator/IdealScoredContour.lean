@@ -26,12 +26,15 @@ test on the reads' streams `encodedStreams` and positions `encodedPos`, from the
 machine that `exposureReplies_ideal` describes.
 
 The contracts are discharged at rows of the canonical form `Row.ofCall ⟨.ofTask τ, M, ofEnv σ,
-port⟩`, under the machine's hypotheses of `exposureReplies_ideal` at those rows. The rates are
-fixed by `idealReadRate`; the row ceiling and the exponent bound follow from the bounds on the
-machine's scopes; the typed catalytic memory is part of the shared invariant; the lower-budget
-descriptor visits and operand digits remain premises. The exposure test `encodedExposed` is
-applied at every admitted root that reaches an outer source, whatever the kind of its task;
-nothing restricts it to correction rows, and none of the lemmas used needs that restriction.
+port⟩`, under the machine's hypotheses of `exposureReplies_ideal` at those rows. Only the given
+contour's root is assumed canonical: the roots of its paired children are canonical by
+`SourceTour.replayPaired_canonical`, and the scanned owners by `TerminalFrame.replay_canonical`.
+The rates are fixed by `idealReadRate`; the row ceiling and the exponent bound follow from the
+bounds on the machine's scopes; the typed catalytic memory is part of the shared invariant; the
+lower-budget descriptor visits and operand digits remain premises. The exposure test
+`encodedExposed` is applied at every admitted canonical root that reaches an outer source,
+whatever the kind of its task; nothing restricts it to correction rows, and none of the lemmas
+used needs that restriction.
 
 ## Main results
 
@@ -40,9 +43,9 @@ nothing restricts it to correction rows, and none of the lemmas used needs that 
 * `ForwardTerminal.encodedExposed`, `ForwardTerminal.encodedExposed_ofTask`: the exposure test
   computed from the reads, and its value at a row of a mathematical task.
 * `PairedTimeLayerFamily.idealScored_contour_graph_calls`: positive-clock contours run on the
-  scored stack over the native arithmetic stack, with the reads' retention bits, when the scoped
-  roots are canonical rows and the machine answers the lower-budget visits and digits at the
-  owners replayed from them.
+  scored stack over the native arithmetic stack, with the reads' retention bits, from a canonical
+  root, when the machine answers the lower-budget visits and digits at the owners replayed from
+  canonical roots.
 -/
 
 public section
@@ -209,21 +212,20 @@ selector scans, the child guards and the exposure checks are discharged with
 `exposureReplies_ideal`, at the read rate `idealReadRate`, the group rate twice that and no
 offset; the machine's clock rate `rate` must be at least the group rate (`hrate`).
 
-The owners that a contour replays from a canonical root are canonical
-(`TerminalFrame.replay_canonical`), and every row in a scope of the machine has at most the
+The contour's root is canonical, and so are the roots of its paired children
+(`SourceTour.replayPaired_canonical`) and the owners that a contour replays from a canonical root
+(`TerminalFrame.replay_canonical`); every row in a scope of the machine has at most the
 initial clock and an exponent within the initial allowance
 (`Invocation.context_exponent_le`), which the limit `limit a` must cover.
 
 The premises left are:
 * the invariant's contracts for the forward and digit readers and the workspace bound, as in
   `nativeOperands_contour_graph_calls`;
-* every admitted root `rootOf waiting` is a canonical row context `⟨P, p.roof, some (Row.ofCall
-  ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩`;
-* at every canonical owner replayed from an admitted root, the machine's lower-budget hypotheses
-  of `exposureReplies_ideal`: the descriptor visits and the operand digits at every cursor.
-
-The root premise quantifies over all waiting stacks, not only those reached by a run of the
-machine; it is where the canonical form of the rows is assumed rather than proved. -/
+* the given stack's root is a canonical row context `⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M,
+  ofEnv σ, port⟩)⟩`;
+* at every canonical owner replayed from an admitted canonical root `rootOf waiting`, the
+  machine's lower-budget hypotheses of `exposureReplies_ideal`: the descriptor visits and the
+  operand digits at every cursor. -/
 theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concreteParams) (hθ : 0 ≤ θ)
     (hrate : 2 * idealReadRate q p.walk s.ηBits ≤ rate) :
     ∃ c coeff : ℕ, ∀ (a : α), s.toParams (F.logSize a) = p →
@@ -271,8 +273,7 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
           Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
       c * (X.W + 1) + 2 * (encNat word).length + 1 ≤ W →
       (∀ waiting, Admitted (rootOf waiting) →
-        ∃ τ M σ port, rootOf waiting = canonical τ M σ port) →
-      (∀ waiting, Admitted (rootOf waiting) → ∀ frames τ M σ port,
+        (∃ τ M σ port, rootOf waiting = canonical τ M σ port) → ∀ frames τ M σ port,
         TerminalFrame.replay p rounds q.N (rootOf waiting) frames = some (canonical τ M σ port) →
           τ.frame.a ≤ limit a → ∀ x : ZMod P,
           let row (g i : ℕ) : Row concreteParams.m := ⟨.ofTask τ, ofEnv σ, ⟨M, g, i⟩⟩
@@ -307,7 +308,7 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
         (budget : ℕ),
       let root := rootOf waiting
       let entry : TerminalCall (ScoreStack.StackRequest e K K) K := .inr (.inr cmd)
-      Inv (cursor, memory) →
+      Inv (cursor, memory) → (∃ τ M σ port, root = canonical τ M σ port) →
       raw.RunsTo (input cmd waiting)
         (terminalGraphReply p rounds q.N F a resolve (accept root) moves root)
         (raw.start (input cmd waiting), none) cursor out →
@@ -331,7 +332,7 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
     capacity live hlive hforward hvalueInv hcapacity
   refine ⟨X, invEq, widthEq, ?_⟩
   intro word W resolve keptRead accept initialRow moves raw input rootOf Admitted canonical hW
-    rootCanonical machine
+    machine
   -- The machine rates: the read rate `R`, the group rate `2 * R` and no offset.
   let R := idealReadRate q p.walk s.ηBits
   have overhead : clampedUpdateOverhead concreteParams.m p.walk q.N ≤ R := le_max_left _ _
@@ -375,15 +376,26 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
       simp only [State.selectionContext, canonical, Context.withOrdinal_ofCall]
       exact keepPort τ M σ port port'.val x
     | entered => rfl
-  refine contour keep exposed p.roof word W two dim hW ?_ ?_ ?_
-  · intro cmd waiting contour selector req k owner row addr live root admitted contourTag
+  refine contour keep exposed p.roof word W (fun root => ∃ τ M σ port, root = canonical τ M σ port)
+    two dim hW ?_ ?_ ?_ ?_
+  · -- The lower row of a paired replay from a canonical root is canonical.
+    rintro root o d u ⟨τ, M, σ, port, rfl⟩ replayed
+    obtain ⟨τ', σ', row, -⟩ :=
+      SourceTour.replayPaired_canonical p rounds q.N p.roof τ M σ port o d replayed
+    refine ⟨τ', u.row.clock, σ', u.row.port, ?_⟩
+    change (⟨P, p.roof, some (Row.ofCall u.row)⟩ : Context concreteParams.m) =
+      ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ', u.row.clock, ofEnv σ', u.row.port⟩)⟩
+    rw [← row]
+  · intro cmd waiting contour selector req k owner row addr live root admitted rootGood contourTag
       selectorTag selected replayed query group history hlag hvalid inv ownerCtx i hi legal
     change TerminalFrame.replay p rounds q.N (rootOf waiting) _ = _ at replayed
-    obtain ⟨τ₀, M₀, σ₀, port₀, rootEq⟩ := rootCanonical waiting admitted
+    obtain ⟨τ₀, M₀, σ₀, port₀, rootEq⟩ := rootGood
+    change rootOf waiting = _ at rootEq
     obtain ⟨τ, M, σ, port, rfl, -⟩ :=
       TerminalFrame.replay_canonical p rounds q.N p.roof τ₀ M₀ σ₀ port₀ (rootEq ▸ replayed)
     obtain ⟨ceiling, exponent⟩ := fits _ τ M σ port (congrArg Context.row ownerCtx)
-    have answers := machine waiting admitted _ τ M σ port replayed exponent
+    have answers := machine waiting admitted ⟨τ₀, M₀, σ₀, port₀, rootEq⟩ _ τ M σ port replayed
+      exponent
     have xval : (live.1 : ZMod P).val = live.1 := ZMod.val_cast_of_lt inv.1
     obtain ⟨probes, -⟩ := exposureReplies_ideal hq hs a rounds widths hw hwidth init hinit depth
       hN hdepth henv hgroup hkind lookup hlookup rate 0 R (2 * R) hlimit hlimitSize
@@ -404,7 +416,8 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
     rfl
   · intro waiting contour selector query caller source x mem addr row root history site
       scopedKeep
-      selected group probeHistory admitted route sourceTag callerTag inv hsel hlag hvalid ownerCtx
+      selected group probeHistory admitted rootGood route sourceTag callerTag inv hsel hlag hvalid
+      ownerCtx
       i hi legal
     have valid := replayRoot_valid rounds depth
       ((idealScored).par ((.inr (.inl .idle), waiting), a)).contour.1
@@ -419,12 +432,14 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
       childOrdinalCheck_of_site p rounds q.N depth valid.1 valid.2.1 valid.2.2 hsite
     have replayed : TerminalFrame.replay p rounds q.N (rootOf waiting) _ = some owner :=
       (childOrdinalCheck_scope p rounds q.N root check).2
-    obtain ⟨τ₀, M₀, σ₀, port₀, rootEq⟩ := rootCanonical waiting admitted
+    obtain ⟨τ₀, M₀, σ₀, port₀, rootEq⟩ := rootGood
+    change rootOf waiting = _ at rootEq
     obtain ⟨τ, M, σ, port, rfl, -⟩ :=
       TerminalFrame.replay_canonical p rounds q.N p.roof τ₀ M₀ σ₀ port₀ (rootEq ▸ replayed)
     cases hsel'
     obtain ⟨ceiling, exponent⟩ := fits _ τ M σ port (congrArg Context.row ownerCtx)
-    have answers := machine waiting admitted _ τ M σ port replayed exponent
+    have answers := machine waiting admitted ⟨τ₀, M₀, σ₀, port₀, rootEq⟩ _ τ M σ port replayed
+      exponent
     have xval : (x : ZMod P).val = x := ZMod.val_cast_of_lt inv.1
     obtain ⟨probes, -⟩ := exposureReplies_ideal hq hs a rounds widths hw hwidth init hinit depth
       hN hdepth henv hgroup hkind lookup hlookup rate 0 R (2 * R) hlimit hlimitSize
@@ -435,10 +450,12 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
     have value := probes addr i hlag hi ⟨legal, _, _, rfl⟩
     rw [xval] at value
     exact value
-  · intro waiting contour selector query source w x mem root history admitted route sourceTag inv
+  · intro waiting contour selector query source w x mem root history admitted rootGood route
+      sourceTag inv
     -- The root replays itself; it is canonical.
-    obtain ⟨τ, M, σ, port, rootEq⟩ := rootCanonical waiting admitted
-    have answers := machine waiting admitted [] τ M σ port (congrArg some rootEq)
+    obtain ⟨τ, M, σ, port, rootEq⟩ := rootGood
+    have answers := machine waiting admitted ⟨τ, M, σ, port, rootEq⟩ [] τ M σ port
+      (congrArg some rootEq)
     change root = _ at rootEq
     obtain ⟨node, hnode⟩ : ∃ node, guardedSource query = some node := by
       cases h : guardedSource query with

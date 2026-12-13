@@ -133,12 +133,17 @@ stack**, under the value contracts of its call semantics `systemMeaning`. This i
 `ContributionStack.system (ForwardTerminal.system …)` (of which the native arithmetic stack
 `systemWithNativeOperands` is an instance; its walk is the scored stack's `p.walk`), the meaning
 `X` given by `systemMeaning` at a capacity of at least `c` times the initial clock plus one, the
-contour state `X.Inv` and no restriction on the replies (`AnswerOk` is `True`).
+contour state `X.Inv` together with a predicate `Good` of the contour's root, and no restriction on
+the replies (`AnswerOk` is `True`). `Good` holds at the root of the given stack and passes from a
+root to the context `⟨root.modulus, root.roof, some (Row.ofCall u.row)⟩` of the lower row of every
+paired replay `replayPaired` from it, which is where the paired children of the contour start.
 
 The controller runs, the scope replay, the active ordinal group, the legality and cost of the
 retention probes and exposure reads, and every frame charge are proved. The premises left concern
-roots with a positive clock and the contour's field and roof (`Admitted`):
+roots with a positive clock and the contour's field and roof (`Admitted`); the value contracts
+concern only roots satisfying `Good`:
 * the workspace bound `W` covers `c` times the meaning's width plus the word;
+* `Good` passes along paired replays;
 * the shared invariant `Inv` is closed under the cursor moves of the contour's terminal graph, of
   the source graph and its guarded steps, and of the paired children;
 * at the selector and child-guard scans, `X` answers each legal retention probe with the bit of
@@ -165,7 +170,7 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
       c * ((init a).rowBudget + 1) ≤ capacity →
       let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
       ∀ (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : Context m → ℕ × Node K → Bool)
-        (modulus roof word W : ℕ),
+        (modulus roof word W : ℕ) (Good : Context m → Prop),
       let resolve (scope : Context m) (x : ℕ) := scope.query.bind fun row =>
         TerminalFrame.resolveKept m p.walk K N row.budget (keep scope x)
           row.producingGroup row.ordinal
@@ -183,6 +188,8 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
       let Admitted (root : Context m) := 0 < (root.query.getD ⟨0, 0, 0⟩).budget ∧
         root.modulus = modulus ∧ root.roof = roof
       c * (X.W + 1) + 2 * (encNat word).length + 1 ≤ W →
+      (∀ root o d u, Good root → replayPaired p rounds N root o d = some u →
+        Good ⟨root.modulus, root.roof, some (Row.ofCall u.row)⟩) →
       (∀ root, Admitted root → ∀ req x mem, Inv (x, mem) →
         Inv ((terminalGraphReply p rounds N F a resolve (accept root) moves root req x).2, mem)) →
       (∀ root, Admitted root → ∀ q x mem, Inv (x, mem) →
@@ -196,7 +203,7 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
         (contour selector : (nativeTrace).Frame) (req : TerminalRequest K)
         k owner row (addr : TerminalFrame.OrdinalRequest) (s : ℕ × VertexMemory),
         let root := rootOf waiting
-        Admitted root →
+        Admitted root → Good root →
         contour.1 = .inr (.inr cmd) → selector.1 = .inr (.inl req) →
         selectionState req = some k →
         TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
@@ -224,7 +231,7 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
         let group := addr.replay row
         let probeHistory := (.inl (.inl (.ordinalGroup addr)), none) ::
           nativeWaiting (nativeReplay (caller :: source :: history))
-        Admitted root → routeCallback q .guard = .guard →
+        Admitted root → Good root → routeCallback q .guard = .guard →
         source.1 = .inl (.inr (.inl q)) → caller.1 = .inl (.inr (.inr .guard)) →
         Inv (x, mem) → selected = some row →
         addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true →
@@ -241,7 +248,7 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
         (source : (nativeTrace).Frame) (w x : ℕ) (mem : VertexMemory),
         let root := rootOf waiting
         let history := selector :: contour :: waiting
-        Admitted root → routeCallback q .guard = .exposure →
+        Admitted root → Good root → routeCallback q .guard = .exposure →
         source.1 = .inl (.inr (.inl q)) → Inv (x, mem) →
         ∃ (row : KeptVisitInput) (node : Node K) (digits : RetentionInputDigits ι)
           (pos : ℕ → Option ι)
@@ -293,7 +300,7 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
         (budget : ℕ),
       let root := rootOf waiting
       let entry : TerminalCall (ScoreStack.StackRequest e K K) K := .inr (.inr cmd)
-      Inv (cursor, memory) →
+      Inv (cursor, memory) → Good root →
       raw.RunsTo (input cmd waiting)
         (terminalGraphReply p rounds N F a resolve (accept root) moves root)
         (raw.start (input cmd waiting), none) cursor out →
@@ -330,10 +337,10 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
     (B * (E + D + 1) + Jc * (E + Ic + 1) + Te * (E + Se + 1) + Ve * (Ue + 1))
   refine ⟨c, coeff, ?_⟩
   intro ι a Inv capacity live hlive hforward hoperandInv hcapacity X keep exposed modulus roof
-    word W resolve keptRead accept initialRow moves raw input rootOf Admitted hW graphClosed
-    stepClosed pairedClosed selectorValues guardValues exposureValues n cmd waiting cursor
-    memory out budget root entry inv traversal entryBound budgetBound pos clockEq field roofEq
-    paid
+    word W Good resolve keptRead accept initialRow moves raw input rootOf Admitted hW goodPaired
+    graphClosed stepClosed pairedClosed selectorValues guardValues exposureValues n cmd waiting
+    cursor memory out budget root entry inv rootGood traversal entryBound budgetBound pos clockEq
+    field roofEq paid
   obtain ⟨-, -, invEq, widthEq, -⟩ :=
     (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
   have toX (s) (h : Inv s) : X.Inv s := invEq ▸ h
@@ -426,10 +433,12 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
     (ContributionStack.system_controller_runsTo F m p.walk K N b ηBits rounds p widths hw hwidth
       init hinit depth hN hdepth henv hgroup hkind read hread rate a X)
     (AnswerOk := fun _ => True) (fun _ _ _ _ => trivial) (fun _ _ => rfl) keep exposed modulus
-    roof word W (fun _ _ x mem => X.Inv (x, mem)) ?_ ?_ n cmd waiting cursor memory out budget
-    (toX _ inv) traversal entryBound budgetBound pos clockEq field roofEq paid
-  · intro cmd waiting cursor memory out good _ clockPos field' roof' root entry control proc params
-      contourFrame graphReply graph move Inv' frameBudget ordReply groupCharge
+    roof word W (fun _ waiting x mem => X.Inv (x, mem) ∧ Good (rootOf waiting)) ?_ ?_ n cmd
+    waiting cursor memory out budget ⟨toX _ inv, rootGood⟩ traversal entryBound budgetBound pos
+    clockEq field roofEq paid
+  · intro cmd waiting cursor memory out ready _ clockPos field' roof' root entry control proc
+      params contourFrame graphReply graph move Inv' frameBudget ordReply groupCharge
+    obtain ⟨good, rootGood⟩ := ready
     have admitted : Admitted root := ⟨clockPos, field', roof'⟩
     let rawRoot := ((nativeScored).par ((.inr (.inl .idle), waiting), a)).contour.1
     have unfoldRoot : root = replayRoot rounds depth rawRoot := rfl
@@ -495,14 +504,15 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
         refine ⟨charge, fun i hi => ?_⟩
         obtain ⟨legal, need⟩ := admit i hi
         exact ⟨legal, need, guardValues waiting fc fs q caller source y mem' addr row admitted
-          route sourceTag callerTag (ofX _ inv') hsel hlag hvalid
+          rootGood route sourceTag callerTag (ofX _ inv') hsel hlag hvalid
           (by change _ = site.elim (fun _ => root) Prod.snd; rw [hs]; exact ownerEq) i hi legal⟩
       · intro source w y mem' route sourceTag ⟨same, inv'⟩
         change w = word at same
         subst w
         obtain ⟨row, node, digits, pos, replies, rowQuery, picked, exposedEq, ordinalReplies,
           idle, first, rank, probeValues, arithValues⟩ :=
-          exposureValues waiting fc fs q source word y mem' admitted route sourceTag (ofX _ inv')
+          exposureValues waiting fc fs q source word y mem' admitted rootGood route sourceTag
+            (ofX _ inv')
         have ownerEq (caller : (nativeTrace).Frame)
             (callerTag : caller.1 = .inl (.inr (.inr .exposure))) :=
           scoredTerminalShared_guard_owner e F tally native Parameters.context
@@ -564,10 +574,25 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
       refine ⟨charge, fun i hi => ?_⟩
       obtain ⟨legal, need⟩ := admit i hi
       exact ⟨legal, need, (selectorValues cmd waiting contour selector req k owner row addr s
-        admitted contourTag selectorTag selected replayed query hlag hvalid (ofX _ good) ownerEq
+        admitted rootGood contourTag selectorTag selected replayed query hlag hvalid (ofX _ good)
+        ownerEq
         i hi legal)⟩
-  · intro _ _ _ _ _ _ x mem _ _ _ _ _ _ good
-    exact good
+  · intro _ waiting _ _ child trail x mem ready _ context childFixed constants origin _ _ good
+    refine ⟨good, ?_⟩
+    obtain ⟨o, d, u, replayed, row⟩ := origin
+    have idle : ((nativeScored).par ((.inr (.inl .idle), trail), a)).contour.1 = child.context :=
+      congrArg Prod.fst context
+    have childRoot : rootOf trail = child.context := by
+      change replayRoot rounds depth ((nativeScored).par ((.inr (.inl .idle), trail), a)).contour.1
+        = _
+      rw [idle, childFixed]
+    obtain ⟨sameField, sameRoof⟩ := constants
+    change child.modulus = _ at sameField
+    change child.roof = _ at sameRoof
+    rw [childRoot]
+    change Good ⟨child.modulus, child.roof, some (Row.ofCall child.row)⟩
+    rw [sameField, sameRoof, ← row]
+    exact goodPaired _ o d u ready.2 replayed
 
 /-- **Positive-clock contours run on the scored stack over the arithmetic stack of the forward
 stack, with the cursor in the field.** This is `nativeScored_contour_graph_calls` with the shared
@@ -581,8 +606,9 @@ recursive motion bounded by `terminalRecursivePairedRowMotion_cursorBelow`).
 
 The premises left are those of `nativeScored_contour_graph_calls` other than the closure: the
 invariant's contracts for the forward and operand readers (`hlive`, `hforward`, `hoperandInv`),
-the workspace bound, and the value contracts at the selector scans, the child guards and the
-exposure checks. -/
+the workspace bound, the passage of the root predicate `Good` along paired replays, and the value
+contracts at the selector scans, the child guards and the exposure checks of roots satisfying
+`Good`. -/
 theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
     let meaning := ContributionStack.systemMeaning F m p.walk K N b ηBits rounds p widths hw hwidth
       init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
@@ -596,7 +622,7 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
       c * ((init a).rowBudget + 1) ≤ capacity →
       let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
       ∀ (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : Context m → ℕ × Node K → Bool)
-        (roof word W : ℕ),
+        (roof word W : ℕ) (Good : Context m → Prop),
       let resolve (scope : Context m) (x : ℕ) := scope.query.bind fun row =>
         TerminalFrame.resolveKept m p.walk K N row.budget (keep scope x)
           row.producingGroup row.ordinal
@@ -615,11 +641,13 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
         root.modulus = modulus ∧ root.roof = roof
       2 ≤ modulus → F.dim a ≤ modulus →
       c * (X.W + 1) + 2 * (encNat word).length + 1 ≤ W →
+      (∀ root o d u, Good root → replayPaired p rounds N root o d = some u →
+        Good ⟨root.modulus, root.roof, some (Row.ofCall u.row)⟩) →
       (∀ (cmd : ContourCommand K) (waiting : List (nativeTrace).Frame)
         (contour selector : (nativeTrace).Frame) (req : TerminalRequest K)
         k owner row (addr : TerminalFrame.OrdinalRequest) (s : ℕ × VertexMemory),
         let root := rootOf waiting
-        Admitted root →
+        Admitted root → Good root →
         contour.1 = .inr (.inr cmd) → selector.1 = .inr (.inl req) →
         selectionState req = some k →
         TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
@@ -647,7 +675,7 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
         let group := addr.replay row
         let probeHistory := (.inl (.inl (.ordinalGroup addr)), none) ::
           nativeWaiting (nativeReplay (caller :: source :: history))
-        Admitted root → routeCallback q .guard = .guard →
+        Admitted root → Good root → routeCallback q .guard = .guard →
         source.1 = .inl (.inr (.inl q)) → caller.1 = .inl (.inr (.inr .guard)) →
         Inv (x, mem) → selected = some row →
         addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true →
@@ -664,7 +692,7 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
         (source : (nativeTrace).Frame) (w x : ℕ) (mem : VertexMemory),
         let root := rootOf waiting
         let history := selector :: contour :: waiting
-        Admitted root → routeCallback q .guard = .exposure →
+        Admitted root → Good root → routeCallback q .guard = .exposure →
         source.1 = .inl (.inr (.inl q)) → Inv (x, mem) →
         ∃ (row : KeptVisitInput) (node : Node K) (digits : RetentionInputDigits ι)
           (pos : ℕ → Option ι)
@@ -716,7 +744,7 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
         (budget : ℕ),
       let root := rootOf waiting
       let entry : TerminalCall (ScoreStack.StackRequest e K K) K := .inr (.inr cmd)
-      Inv (cursor, memory) →
+      Inv (cursor, memory) → Good root →
       raw.RunsTo (input cmd waiting)
         (terminalGraphReply p rounds N F a resolve (accept root) moves root)
         (raw.start (input cmd waiting), none) cursor out →
@@ -734,12 +762,13 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
     precision hθ
   refine ⟨c, coeff, ?_⟩
   intro ι a Typed modulus capacity live Inv hlive hforward hoperandInv hcapacity X keep exposed
-    roof word W resolve keptRead accept initialRow moves raw input rootOf Admitted two dim hW
+    roof word W Good resolve keptRead accept initialRow moves raw input rootOf Admitted two dim hW
+    goodPaired
   have bounded : moves.CursorBelow modulus :=
     terminalRecursivePairedRowMotion_cursorBelow p rounds N resolve F a depth hN hdepth
       initialRow accept dim fun _ => replayRoot_modulus_le rounds depth two le_rfl
   refine run a Inv capacity live hlive hforward hoperandInv hcapacity keep exposed modulus roof
-    word W hW ?_ ?_ ?_
+    word W Good hW goodPaired ?_ ?_ ?_
   · rintro root ⟨-, field, -⟩ req x mem ⟨hx, typed⟩
     exact ⟨terminalGraphReply_cursor_lt p rounds N root resolve (accept root) F a bounded
       field.le dim req hx, typed⟩
@@ -809,8 +838,9 @@ local notation "opsWaiting" =>
 the native stack's operand reader keeps `Inv` once its supplied digit reader `readValue` does,
 and the meaning `X` of the native stack, which exists for every admissible capacity, has the
 invariant `Inv` and the width `max (capacity + 1) live`. The premises left are the invariant's
-contracts for the forward and digit readers, the field and workspace bounds, and the value
-contracts of `nativeScored_contour_graph_calls` for `X`. -/
+contracts for the forward and digit readers, the field and workspace bounds, the passage of the
+root predicate `Good` along paired replays, and the value contracts of
+`nativeScored_contour_graph_calls` for `X` at roots satisfying `Good`. -/
 theorem nativeOperands_contour_graph_calls (hθ : 0 ≤ θ) :
     ∃ c coeff : ℕ, ∀ {ι : Type} (a : α) (Typed : VertexMemory → Prop) (modulus capacity live : ℕ),
       let Inv (s : ℕ × VertexMemory) := s.1 < modulus ∧ Typed s.2
@@ -822,7 +852,7 @@ theorem nativeOperands_contour_graph_calls (hθ : 0 ≤ θ) :
       c * ((init a).rowBudget + 1) ≤ capacity →
       ∃ X : (nativeOps).Meaning a, X.Inv = Inv ∧ X.W = max (capacity + 1) live ∧
       ∀ (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : Context m → ℕ × Node K → Bool)
-        (roof word W : ℕ),
+        (roof word W : ℕ) (Good : Context m → Prop),
       let resolve (scope : Context m) (x : ℕ) := scope.query.bind fun row =>
         TerminalFrame.resolveKept m p.walk K N row.budget (keep scope x)
           row.producingGroup row.ordinal
@@ -841,11 +871,13 @@ theorem nativeOperands_contour_graph_calls (hθ : 0 ≤ θ) :
         root.modulus = modulus ∧ root.roof = roof
       2 ≤ modulus → F.dim a ≤ modulus →
       c * (X.W + 1) + 2 * (encNat word).length + 1 ≤ W →
+      (∀ root o d u, Good root → replayPaired p rounds N root o d = some u →
+        Good ⟨root.modulus, root.roof, some (Row.ofCall u.row)⟩) →
       (∀ (cmd : ContourCommand K) (waiting : List (opsTrace).Frame)
         (contour selector : (opsTrace).Frame) (req : TerminalRequest K)
         k owner row (addr : TerminalFrame.OrdinalRequest) (s : ℕ × VertexMemory),
         let root := rootOf waiting
-        Admitted root →
+        Admitted root → Good root →
         contour.1 = .inr (.inr cmd) → selector.1 = .inr (.inl req) →
         selectionState req = some k →
         TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
@@ -873,7 +905,7 @@ theorem nativeOperands_contour_graph_calls (hθ : 0 ≤ θ) :
         let group := addr.replay row
         let probeHistory := (.inl (.inl (.ordinalGroup addr)), none) ::
           opsWaiting (opsReplay (caller :: source :: history))
-        Admitted root → routeCallback q .guard = .guard →
+        Admitted root → Good root → routeCallback q .guard = .guard →
         source.1 = .inl (.inr (.inl q)) → caller.1 = .inl (.inr (.inr .guard)) →
         Inv (x, mem) → selected = some row →
         addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true →
@@ -890,7 +922,7 @@ theorem nativeOperands_contour_graph_calls (hθ : 0 ≤ θ) :
         (source : (opsTrace).Frame) (w x : ℕ) (mem : VertexMemory),
         let root := rootOf waiting
         let history := selector :: contour :: waiting
-        Admitted root → routeCallback q .guard = .exposure →
+        Admitted root → Good root → routeCallback q .guard = .exposure →
         source.1 = .inl (.inr (.inl q)) → Inv (x, mem) →
         ∃ (row : KeptVisitInput) (node : Node K) (digits : RetentionInputDigits ι)
           (pos : ℕ → Option ι)
@@ -942,7 +974,7 @@ theorem nativeOperands_contour_graph_calls (hθ : 0 ≤ θ) :
         (budget : ℕ),
       let root := rootOf waiting
       let entry : TerminalCall (ScoreStack.StackRequest e K K) K := .inr (.inr cmd)
-      Inv (cursor, memory) →
+      Inv (cursor, memory) → Good root →
       raw.RunsTo (input cmd waiting)
         (terminalGraphReply p rounds N F a resolve (accept root) moves root)
         (raw.start (input cmd waiting), none) cursor out →

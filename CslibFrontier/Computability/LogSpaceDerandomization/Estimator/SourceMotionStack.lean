@@ -680,6 +680,23 @@ theorem productRowInput_reverse_row {m K : ℕ} (p : EstimatorParams) (rounds N 
   simpa only [productRowInput, Option.isSome_some, ↓reduceIte, Option.filter_map, Function.comp_def]
     using congrArg (Option.filter fun row : RowCallData m => decide (0 < row.clock)) same
 
+/-- A child selected at a guarded site moves on the lower row of a paired replay
+`replayPaired` from the site's root. -/
+theorem pairedSite_child_replayPaired {m K : ℕ} (p : EstimatorParams) (rounds N depth : ℕ)
+    (root : Context m) (q : Query K) {tag : ProductVisit.Request K} {child : PairedChild m K}
+    (h : pairedChild (pairedSite p rounds N depth (some (root, q))) tag = some child) :
+    ∃ o d u, replayPaired p rounds N root o d = some u ∧ u.row = child.row := by
+  by_cases ready : replayReady rounds depth root = true
+  · simp only [pairedSite, ready, ↓reduceIte] at h
+    obtain ⟨params, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨⟨address, u⟩, hr, hp⟩ := Option.bind_eq_some_iff.mp hp
+    obtain ⟨-, hu, -⟩ := pairedRequest_spec p rounds N root hr
+    obtain ⟨outgoing, -, hp⟩ := Option.bind_eq_some_iff.mp hp
+    cases hp
+    refine ⟨address.origin, address.offset, u, hu, ?_⟩
+    cases tag <;> simp only [reduceCtorEq] at h <;> (cases h; rfl)
+  · simp [pairedSite, ready, pairedChild] at h
+
 /-- A checked recursive callback gives the original motion request a child
 with the same row. This also accounts for rollback, where the guarded
 controller reissues the corresponding forward edge. -/
@@ -16411,8 +16428,9 @@ theorem scoredTerminal_contour_product_charge
   exact ⟨child, checked, routed, contour, positive, drop, charge⟩
 
 /-- A product callback under a contour can spend the budget left after its
-four waiting frames. An admitted child uses the smaller contour's certificate
-and pays its product frame from the same clock decrease. -/
+four waiting frames. An admitted child uses the smaller contour's certificate,
+which may use that the child's row is the lower row of a paired replay from the
+root, and pays its product frame from the same clock decrease. -/
 theorem scoredTerminal_contour_product_calls
     (scopeReplay : Context.ScopeReplay p rounds N
       (fun waiting a => rowContext (base.par ((scoreCall (.inr (.inl none)), waiting), a)))
@@ -16475,6 +16493,7 @@ theorem scoredTerminal_contour_product_calls
         (P.par ((childReq, fp :: history), a)).contour = (child.context, cmd) →
         replayRoot rounds depth child.context = child.context →
         (child.context.modulus = root.modulus ∧ child.context.roof = root.roof) →
+        (∃ o d u, replayPaired p rounds N root o d = some u ∧ u.row = child.row) →
         (sysHere.encFrame (childReq, none)).length ≤ W →
         2 * (scoreTerminalEnc childReq).length + coeff * child.row.clock ≤ W →
         0 < child.row.clock → child.row.clock < clock →
@@ -16586,7 +16605,9 @@ theorem scoredTerminal_contour_product_calls
       p rounds N depth hN hdepth classify θ b precision undo history a live child returned W
       (budget - spent) _ AnswerOk checked entrySize liveSize resultSize
       ((Nat.sub_le ..).trans budgetBound) remaining
-      (children child checked context childFixed constants childSize childBudget positive smaller)
+      (children child checked context childFixed constants
+        (pairedSite_child_replayPaired p rounds N depth root request paired) childSize childBudget
+        positive smaller)
       ok
 
 /-- Execute the paired phase under a suspended contour and selector. Local
@@ -16651,6 +16672,7 @@ theorem scoredTerminal_contour_paired_graph_calls
         (P.par ((childReq, trail), a)).contour = (child.context, cmd) →
         replayRoot rounds depth child.context = child.context →
         (child.context.modulus = root.modulus ∧ child.context.roof = root.roof) →
+        (∃ o d u, replayPaired p rounds N root o d = some u ∧ u.row = child.row) →
         trail.drop 5 = waiting →
         (sysHere.encFrame (childReq, none)).length ≤ W →
         2 * (scoreTerminalEnc childReq).length + coeff * child.row.clock ≤ W →
@@ -16736,8 +16758,8 @@ theorem scoredTerminal_contour_paired_graph_calls
       have call := runProduct coeff degree M hzero (waiting := waiting) (q := q)
         (rollback := rollback) (undo := undo) request w x mem budget W AnswerOk route hc hs hg
         hSave address fixed room budgetBound frameBound (stateBound _ good)
-        (stateBound _ nextInv) answerOk (fun child _ context childFixed constants =>
-          children child _ w x mem good context childFixed constants rfl)
+        (stateBound _ nextInv) answerOk (fun child _ context childFixed constants origin =>
+          children child _ w x mem good context childFixed constants origin rfl)
       have sameBudget : budget - (spent +
           ((sysHere.encFrame fm).length + 1)) =
           budget - ((sysHere.encFrame fc).length + (sysHere.encFrame fs).length +
@@ -16822,6 +16844,7 @@ theorem scoredTerminal_contour_guarded_graph_calls
         (P.par ((childReq, trail), a)).contour = (child.context, cmd) →
         replayRoot rounds depth child.context = child.context →
         (child.context.modulus = root.modulus ∧ child.context.roof = root.roof) →
+        (∃ o d u, replayPaired p rounds N root o d = some u ∧ u.row = child.row) →
         trail.drop 5 = waiting →
         (sysHere.encFrame (childReq, none)).length ≤ W →
         2 * (scoreTerminalEnc childReq).length + coeff * child.row.clock ≤ W →
@@ -23408,9 +23431,10 @@ local notation "sharedTrace" => ProcSystem.withRequestTrace sharedTerminal
 open NormalizedMoments in
 /-- Execute a positive-clock contour on the shared stack by induction on its
 replayed row clock. The arithmetic contracts hold on an admissible set of calls.
-A checked product child inherits the field and roof and extends the waiting stack.
-The local arithmetic contracts remain required on that extended stack, and may use
-that the root has a positive clock and the given field and roof. The frame factors
+A checked product child inherits the field and roof, moves on the lower row of a paired
+replay `replayPaired` from the root, and extends the waiting stack. The local
+arithmetic contracts remain required on that extended stack, and may use that the
+root has a positive clock and the given field and roof. The frame factors
 `D`, `Ic` and `Se` of the probe charges are positive. -/
 theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
     (replay : Context.ScopeReplay p rounds N
@@ -23635,6 +23659,10 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
         trail.drop 5 = waiting →
         input (childContourCommand child) trail = (child.context, childContourCommand child) →
         replayRoot rounds depth child.context = child.context →
+        (child.context.modulus = (sharedRoot waiting a).modulus ∧
+          child.context.roof = (sharedRoot waiting a).roof) →
+        (∃ o d u, replayPaired p rounds N (sharedRoot waiting a) o d = some u ∧
+          u.row = child.row) →
         0 < child.row.clock →
         child.row.clock < ((sharedRoot waiting a).query.getD ⟨0, 0, 0⟩).budget →
         X.Inv (x, mem) →
@@ -23867,13 +23895,13 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
         normalized (fun k i eq => (noExact k i eq).elim) rootEq enough pairedRoom room
         entryFit stateBound ⟨rfl, seated⟩ answerOk replyFits productFits ?_ ?_
       · intro child trail w x mem childCmd childReq childOut good context
-          childFixed constants trailSuffix childSize childBudget pos drop
+          childFixed constants origin trailSuffix childSize childBudget pos drop
         obtain ⟨same, invariant⟩ := good
         change w = word at same
         subst w
         have rawContext : input childCmd trail = (child.context, childCmd) := context
         have readyChild := childReady cmd waiting cursor memory child trail x mem
-          allowed trailSuffix rawContext childFixed pos drop invariant
+          allowed trailSuffix rawContext childFixed constants origin pos drop invariant
         have childField := constants.1.trans field
         have childRoof := constants.2.trans exponentRoof
         have initEq : initialRow child.row = child.context := by
