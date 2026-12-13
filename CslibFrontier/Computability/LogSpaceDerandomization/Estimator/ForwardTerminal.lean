@@ -30402,14 +30402,17 @@ open Classical in
 Each delegated visit of another row uses the child clock and its composed endpoint map. A
 delegated visit of a correction row and the product midpoint requests use the paired motion of
 the row oracle, including its inverse-port check. The lower retention and descriptor visits
-supply the earlier rows other than correction rows. -/
+supply the earlier rows other than correction rows. They are needed only at the rows satisfying
+`Good`, which must include every row that a delegated terminal read of the visited row enters;
+the canonical rows of `Context.terminalRead_ofTask_eq_some` are an instance. The paired motion
+need only keep cursors in the field, as the invariant does. -/
 theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {ι : Type}
     {mask : RowCallData m → ℕ → Finset ι}
     {Δ : RowCallData m → ℕ → ℕ → ι → Fin 2 → ℝ}
     (X : ∀ row x, CandidateRow (mask row x) (Δ row x))
     (increment : RowCallData m → ℕ → ℕ → ι → Fin 2 → ℕ → Dig)
     (vertex : ι → ℕ) (hvertex : ∀ z, vertex z < (init a).modulus)
-    (r : Row m) {κ : DescriptorTerminal.Kind}
+    (Good : RowCallData m → Prop) (r : Row m) {κ : DescriptorTerminal.Kind}
     (hkindAt : DescriptorTerminal.kindAt m descriptor = some κ)
     (hordinal : r.query.ordinal = descriptor) (state : ℕ × VertexMemory)
     (hsource : state.1 < (init a).modulus) (hroof : (init a).roof = p.roof)
@@ -30419,7 +30422,8 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
         ℕ × VertexMemory → (Bool × ZMod 2) × ℕ × VertexMemory)
     (fallback : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
     (hmotionRead : read = readWithPairedMotion motion fallback)
-    (hmotionBound : ∀ sub x t y, (motion a).left sub x = some (t, y) → y < (init a).modulus) :
+    (hmotionBound : ∀ sub x t y, x < (init a).modulus → (motion a).left sub x = some (t, y) →
+      y < (init a).modulus) :
     let sys := system (P) l capacity N rate readOperand hoperand
     let route : Route K := .inl (.inl (.visit (.inr descriptor)))
     let modulus := (init a).modulus
@@ -30443,22 +30447,25 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
         (((some v).filter (· < modulus)).bind target.endpoint.resolve).bind resolve
       let D := Desc.ofNat m N r.slack r.query.ordinal
       A.Inv state → A.Occurs i → c.row = some r →
+      (∀ live, A.Inv live → live.1 < modulus) →
+      (∀ (q : DescriptorTerminal.Request K) (target : Desc.TerminalReadCall m),
+        c.terminalRead p rounds N q = some target → Good target.row) →
       (∀ sub map live,
         let (reply, _, memory) := readEndpoint sub map live
         (reply, memory) = ((lookup sub live.1).bind map.resolve).elim ((false, 0), live.2)
           (fun v => (resolve v).elim ((false, 0), live.2)
             (fun z => action.runNative (widths a) z live.2))) →
       (∀ sub map live, let (_, cursor, _) := readEndpoint sub map live; cursor = live.1) →
-      (∀ (sub : RowCallData m) (x : ℕ), sub.clock + r.slack ≤ r.query.budget →
+      (∀ (sub : RowCallData m) (x : ℕ), Good sub → sub.clock + r.slack ≤ r.query.budget →
         0 < sub.clock → ∀ g < groups sub.clock,
           (Y sub x).count (rowCapacity sub.clock) g = count sub.clock g) →
-      (∀ (sub : RowCallData m) (live : ℕ × VertexMemory),
+      (∀ (sub : RowCallData m) (live : ℕ × VertexMemory), Good sub →
         sub.clock + r.slack ≤ r.query.budget → A.Inv live → 0 < sub.clock →
         ∀ g < groups sub.clock, ∀ k < count sub.clock g, ∀ stack : List sys.Frame,
           let child := sys.par ((.inl (.inl (.kept (.inl (some k)))), stack), a)
           A.Occurs child → child.forward.context.row = some (row sub g k) →
           A.value child live = (.inl (.inr (.inr ((Y sub live.1).keep g k))), live)) →
-      (∀ (target : Desc.TerminalReadCall m) (live : ℕ × VertexMemory),
+      (∀ (target : Desc.TerminalReadCall m) (live : ℕ × VertexMemory), Good target.row →
         target.row.clock + r.slack ≤ r.query.budget → A.Inv live → 0 < target.row.clock →
         ∀ g < groups target.row.clock,
           ∀ j < descCount m l N (dyadicSlack (groups target.row.clock) g),
@@ -30477,7 +30484,8 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
       let out := observedCandidate (widths a) id action resolve state endpoint
       A.value i state = (comparisonReply out.1, out.2) := by
   intro sys route modulus rowCapacity Y position lookup count row A waiting i c action resolve
-    finish D hstate hi hrow hendpointRead hendpointCursor hcount hkeep hdesc endpoint out
+    finish D hstate hi hrow hbelow hgood hendpointRead hendpointCursor hcount hkeep hdesc endpoint
+    out
   let o := (motion a).descriptorOracle readEndpoint
   have hleft (sub : RowCallData m) (x : ℕ) (hc : sub.task.kind.isCorrection = true) :
       ((motion a).left sub x).map Prod.snd = lookup sub x := by
@@ -30504,8 +30512,9 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
           widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
           (hoperand := hoperand) rate (X target.row live.1) (increment target.row live.1)
           vertex q hdelegate target.row hcorr live action (finish target)
-          (hcount target.row live.1 hdrop) A (saved :: waiting) hl hc hr ha
-          (fun v _ => hresolve v) (hkeep target.row live hdrop hl) (hdesc target live hdrop hl)
+          (hcount target.row live.1 (hgood q target hcall) hdrop) A (saved :: waiting) hl hc
+          hr ha (fun v _ => hresolve v) (hkeep target.row live (hgood q target hcall) hdrop hl)
+          (hdesc target live (hgood q target hcall) hdrop hl)
         let observed := observedCandidate (widths a) vertex action (finish target) live
           (position target.row live.1)
         change A.value child live = (comparisonReply observed.1, observed.2) at hentry
@@ -30526,8 +30535,8 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
         have hentry := system_enterVisit_capped_value F m l capacity K N b ηBits rounds p
           widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
           (hoperand := hoperand) rate motion fallback hmotionRead q hdelegate target.row hcorr
-          live action (finish target) (fun t y h => hmotionBound _ _ t y h) A (saved :: waiting)
-          hl hc hr ha (fun v _ => hresolve v)
+          live action (finish target) (fun t y h => hmotionBound _ _ t y (hbelow live hl) h) A
+          (saved :: waiting) hl hc hr ha (fun v _ => hresolve v)
         let observed := observedCandidate (widths a) id action (finish target) live
           (((motion a).left target.row live.1).map Prod.snd)
         change A.value child live = (comparisonReply observed.1, observed.2) at hentry
@@ -30537,7 +30546,7 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
             simpa [lookup, hcorr, hp, observed, observedCandidate] using hreadAction
           | some pair =>
             obtain ⟨t, z⟩ := pair
-            have hz : z < modulus := hmotionBound _ _ t z hp
+            have hz : z < modulus := hmotionBound _ _ t z (hbelow live hl) hp
             cases hm : target.endpoint.resolve z <;>
               simpa [lookup, hcorr, hp, observed, observedCandidate, finish, Option.filter, hz,
                 hm] using hreadAction

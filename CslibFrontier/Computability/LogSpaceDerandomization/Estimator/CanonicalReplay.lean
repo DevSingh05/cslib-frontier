@@ -25,8 +25,10 @@ recursive lookups of the forward stack stay among such contexts: every lower row
 from a canonical row's descriptors is the data of a mathematical task and environment, at a
 smaller clock. Hence every owner that a chain of terminal records replays from a canonical root is
 canonical, with a clock at most the root's, and so is the lower row of every paired replay from a
-canonical root. Separately, every row in a scope of the forward stack has its numeric exponent
-bounded by the initial row's exponent allowance.
+canonical root; a delegated terminal read at a canonical row also keeps its port below the port
+cap and its kind within a common depth bound. Separately, every row in a scope of the forward
+stack has its numeric exponent bounded by the initial row's exponent allowance, and its kind depth
+bounded as at the initial row.
 
 ## Main results
 
@@ -38,6 +40,10 @@ bounded by the initial row's exponent allowance.
   canonical root is the data of a mathematical task and environment, at a smaller clock.
 * `ForwardTerminal.Invocation.context_exponent_le`: the exponent of a row in a reconstructed
   scope is at most the initial exponent allowance.
+* `ForwardTerminal.Context.terminalRead_ofTask_eq_some`: a delegated terminal read at a canonical
+  row enters a canonical row, below the port cap and within the kind-depth bound.
+* `ForwardTerminal.Invocation.context_kindBound`: a row in a reconstructed scope keeps the
+  initial kind-depth bound.
 -/
 
 public section
@@ -237,6 +243,64 @@ theorem Invocation.context_exponent_le {α : Type} (p : EstimatorParams) (rounds
   obtain ⟨r', hr', task⟩ := base
   rw [← task]
   exact Context.exponent_le_reconstruct p rounds N init a q waiting hr'
+
+/-- A delegated terminal read at a row of a mathematical task and environment over the context's
+field enters the data of a mathematical task and environment, below the port cap and within a
+common kind-depth bound, at a clock that pays the row's slack. -/
+theorem Context.terminalRead_ofTask_eq_some (p : EstimatorParams) (rounds N bound : ℕ) {K : ℕ}
+    {c : Context HP.m} (τ : RowTask P HP) (σ : Environment P 3) (query : KeptVisitInput)
+    (hrow : c.row = some ⟨.ofTask τ, ofEnv σ, query⟩) (hmod : c.modulus = P) (hN : 0 < N)
+    (hbase : 20 + 8 * rounds ≤ bound) (hkind : (RowTaskData.ofTask τ).kind.depth rounds ≤ bound)
+    {q : DescriptorTerminal.Request K} {call : Desc.TerminalReadCall HP.m}
+    (h : c.terminalRead p rounds N q = some call) :
+    (∃ (τ' : RowTask P HP) (σ' : Environment P 3),
+      call.row = ⟨.ofTask τ', call.row.clock, ofEnv σ', call.row.port⟩) ∧
+      call.row.port < N ∧ call.row.task.kind.depth rounds ≤ bound := by
+  have read : (Desc.ofNat HP.m N (⟨.ofTask τ, ofEnv σ, query⟩ : Row HP.m).slack
+      query.ordinal).terminalReadCall {p with roof := c.roof} (.ofTask τ) rounds N query.budget
+      (⟨.ofTask τ, ofEnv σ, query⟩ : Row HP.m).slack P (ofEnv σ) = some call := by
+    unfold Context.terminalRead at h
+    rw [hrow, hmod] at h
+    exact q.terminalChild_eq_some _ _ _ rounds N _ _ _ _ h
+  obtain ⟨τ', σ', row, -⟩ := Desc.terminalReadCall_ofTask_eq_some _ _ τ rounds N _ _ σ read
+  exact ⟨⟨τ', σ', row⟩, c.terminalRead_port_lt p rounds N hN h,
+    Desc.terminalReadCall_depth_le _ _ _ rounds N _ _ _ bound _ hbase hkind read⟩
+
+/-- Every row in the scope of a reconstructed invocation keeps the initial bound on kind depth.
+Selecting a comparison side keeps the row's task. -/
+theorem Invocation.context_kindBound {α : Type} (p : EstimatorParams) (rounds : ℕ)
+    {m l capacity K N b ηBits : ℕ} (init : α → Context m) (stack : Stack m l capacity K N b ηBits)
+    (a : α) {bound : ℕ} (hbase : 20 + 8 * rounds ≤ bound)
+    (hkind : (init a).KindBound rounds bound) {r : Row m}
+    (hr : (Invocation.reconstruct p rounds init (stack, a)).context.row = some r) :
+    r.task.kind.depth rounds ≤ bound := by
+  obtain ⟨q, waiting⟩ := stack
+  let i := Invocation.reconstruct p rounds init ((q, waiting), a)
+  have base : ∃ r', i.base.row = some r' ∧ r'.task = r.task := by
+    change i.context.row = some r at hr
+    unfold Invocation.context at hr
+    split at hr
+    · exact ⟨r, hr, rfl⟩
+    · split at hr
+      · cases hr
+      · simp only [Context.replayKept] at hr
+        obtain ⟨r', hr', kept⟩ := Option.bind_eq_some_iff.mp hr
+        refine ⟨r', hr', ?_⟩
+        simp only [Row.kept] at kept
+        split at kept <;> cases kept <;> rfl
+  obtain ⟨r', hr', task⟩ := base
+  rw [← task]
+  have reconstruct : ∀ (q : Request K) (waiting : List (Request K ×
+      Option (Σ k, (controller m l capacity K N b ηBits k).Z))),
+      (Turing.MultiTapeTM.ProcSystem.reconstruct init (fun c q => c.step p rounds N q)
+        ((q, waiting), a)).KindBound rounds bound := by
+    intro q waiting
+    induction waiting generalizing q with
+    | nil => exact (init a).kindBound_step p rounds N bound q hbase hkind
+    | cons f waiting ih =>
+      rw [Turing.MultiTapeTM.ProcSystem.reconstruct_cons]
+      exact Context.kindBound_step p rounds N bound _ q hbase (ih f.1)
+  exact reconstruct q waiting r' hr'
 
 end ForwardTerminal
 
