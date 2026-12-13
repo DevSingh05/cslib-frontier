@@ -569,6 +569,7 @@ public import CslibFrontier.Foundations.Data.List.RadixSort
 public import CslibFrontier.Logics.Propositional.CNF.DenseRenaming
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Lookup
 public import CslibFrontier.Algorithms.WordRAM.CSR
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.ListCapacity
 public import CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit
 public import CslibFrontier.DataStructure.Rope.Join
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Composition
@@ -11807,6 +11808,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Subquadratic
 public import CslibFrontier.GameTheory.Mechanism.CriticalBid
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalCost
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.UncappedPorts
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Blow
 public import CslibFrontier.Languages.Probabilistic.Sum
 public import CslibFrontier.Foundations.RingTheory.Trace.Reproducing
