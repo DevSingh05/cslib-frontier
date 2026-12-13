@@ -474,11 +474,11 @@ private def leaf (x : (trace × (ℕ × ℕ × C)) × α) : RoutedReply kindRepl
     (.inl (checkWalk walk parent site waiting word cursor), state)
 
 include ownerSpace roofSpace in
-private theorem leaf_space :
+private theorem leaf_space : P.Spaced →
     let er := encPair traceEnc live
     ComputableInSpace (leaf ec e P idle owner roof) (encPair er ea) (encPair answer live)
       fun x => (er x.1).length + (ea x.2).length.log2 := by
-  intro er
+  intro spaced er
   let B (x : (trace × (ℕ × ℕ × C)) × α) := (er x.1).length + (ea x.2).length.log2
   have ctx : CoversContext er ea B := .refl _
   have logBound : (fun x : _ × α => (ea x.2).length.log2) ≼ B :=
@@ -488,7 +488,7 @@ private theorem leaf_space :
   let base := budget_comp_linear (baseTrace_space (m := m) (A := A) (walk := walk)
     (scale := scale) (rounds := rounds) ec e P idle) regs.fst'
   let delegate := budget_let (S := fun a => (ea a).length.log2)
-    (budget_prod base state) P.leaf_space ctx logBound
+    (budget_prod base state) (P.leaf_space spaced) ctx logBound
   let par := budget_let (S := fun a => (ea a).length.log2) regs.fst'
     (parameters_space (m := m) (walk := walk) (scale := scale) (rounds := rounds)
       ec e P idle owner ownerSpace roof roofSpace) ctx logBound
@@ -516,6 +516,7 @@ noncomputable def system :
   leaf := leaf ec e P idle owner roof
   par := parameters ec e P idle owner roof
   kind_space := kind_space ec e P
+  Spaced := P.Spaced
   leaf_space := leaf_space ec e P idle owner ownerSpace roof roofSpace
   par_space := parameters_space ec e P idle owner ownerSpace roof roofSpace
 

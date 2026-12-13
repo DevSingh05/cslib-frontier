@@ -879,7 +879,7 @@ noncomputable def system {α σ : Type} (encA : α ↪ List Bool) (encS : σ ↪
   kind_space := budget_finite ofCall
     (encVectorPrefixRequest_call_budget (budget_id (.refl _)))
   par_space := budget_parameters lines walk hinit
-  leaf_space := by
+  leaf_space _ := by
     let encR := encRegisters lines walk
     let encStack := encPair encR encS
     have hregs := budget_registers (encR := encStack) (encA := encA) (.refl _)
@@ -1337,7 +1337,7 @@ theorem computableInSpace_value {α σ : Type}
     exact initial_legal lines walk _ (hcount a)
   have hcalls (a : α) := (X a).calls (fun p _ k _ s _ =>
       ⟨_, (proc lines walk k).runsTo_raw p _ s⟩) initialRequest [] (hlegal a) (hstartInv a)
-  have hspace := P.computableInSpace
+  have hspace := P.computableInSpace trivial
     (budget_prod (budget_const initialRequest) hstart) (fun d => (length_encFinite_lt d).le) hcalls
   let B a := S a + W a + (init a).clock + Nat.log2 (encA a).length
   have hclock : (fun a => (init a).clock + 1) ≼ B :=

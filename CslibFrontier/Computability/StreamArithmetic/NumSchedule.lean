@@ -1110,7 +1110,7 @@ noncomputable def system {α σ : Type} (encA : α ↪ List Bool) (encS : σ ↪
     exact (optionElim none h).of_enc_eq fun q => by cases q <;> rfl
   par_space := ProcSystem.reconstruct_space hinit (ScheduleContext.step_space e)
     ScheduleContext.length_step_le
-  leaf_space := by
+  leaf_space _ := by
     let encStack := encPair (encScheduledRegisters e) encS
     have h := budget_registers (encR := encStack) (encA := encA) (.refl _)
     have hl := budget_comp_linear (leafData_space (e := e) encS)
@@ -1330,7 +1330,7 @@ private theorem computableInSpace_run_tagged {α σ : Type}
   have hs : S ≼ B := .of_le fun a => by dsimp [B]; omega
   have hw : W ≼ B := .of_le fun a => by dsimp [B]; omega
   have hlog : (fun a => Nat.log2 (encA a).length) ≼ B := .of_le fun a => by dsimp [B]; omega
-  have hspace := P.computableInSpace
+  have hspace := P.computableInSpace trivial
     (budget_prod (hq.weaken hlog) (hstart.weaken hs)) (fun d => (length_encFinite_lt d).le) calls
   have hd : (fun a => frameBudget e ((I a).cap)) ≼ B := by
     have hbound : (fun a => (I a).cap) ≼ (fun a => Nat.log2 (encA a).length) := by

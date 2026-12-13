@@ -31,6 +31,7 @@ as other wrappers of this library do, so that `T` forwards to the redirected sys
 * `Turing.MultiTapeTM.ProcSystem.redirect`: the redirected system.
 * `Turing.MultiTapeTM.ProcSystem.redirectForwarding`: `T` forwards to the redirected system at the
   requests that are not selected.
+* `Turing.MultiTapeTM.ProcSystem.withLeaf`: `T` with other leaves, under another space condition.
 
 ## Main results
 
@@ -41,6 +42,10 @@ as other wrappers of this library do, so that `T` forwards to the redirected sys
   through `Forwarding.calls_of_return`.
 * `Turing.MultiTapeTM.ProcSystem.length_encFrame_redirect`: the frame of a subcall costs the
   request and a constant.
+* `Turing.MultiTapeTM.ProcSystem.redirect_body_withLeaf`: leaves that agree with those of `T` off
+  the selected requests give the same redirected body. So runs proved for a system whose leaves
+  call an ideal oracle at the selected requests (with `Spaced := False`) are runs of the system
+  with computable leaves.
 
 The value of the redirected system in small space is
 `Turing.MultiTapeTM.ProcSystem.computableInSpace`, since it is a system of procedures.
@@ -116,7 +121,8 @@ frames. The parameters are the request and those of `T`. -/
     let _ := T.finite
     exact budget_ite D.sel_space (budget_const _)
       (budget_finite (fun o : Option T.κ => o.map Sum.inl) T.kind_space)
-  leaf_space := by
+  Spaced := T.Spaced
+  leaf_space spaced := by
     let _ := T.finite
     let regs := encPair (encPair encReq (encList (encPair encReq (encOption
       (encSigma (encFinite (T.κ ⊕ Unit)) fun k => (T.redirectProc D k).enc))))) encS
@@ -124,7 +130,8 @@ frames. The parameters are the request and those of `T`. -/
       .refl _
     have live := budget_registers cover
     exact budget_let (S := fun a => Nat.log2 (encA a).length)
-      (budget_prod (budget_comp_linear (T.eraseTrace_space) live.fst') live.snd') T.leaf_space
+      (budget_prod (budget_comp_linear (T.eraseTrace_space) live.fst') live.snd')
+      (T.leaf_space spaced)
       cover (.of_le fun _ => Nat.le_add_left _ _)
   par_space := by
     let _ := T.finite
@@ -245,6 +252,52 @@ theorem length_encFrame_redirect (q : Req) :
   have hk := length_encFinite_lt (α := (T.redirect D).κ) (Sum.inr ())
   exact Nat.add_le_add_right (Nat.add_le_add (Nat.add_le_add_left
     (Nat.mul_le_mul_left 2 hk.le) _) (Nat.le_of_eq rfl)) 3
+
+section WithLeaf
+
+variable (T) in
+/-- `T` with its leaves replaced by `leaf`, computable in small space under the condition
+`Spaced`. With `Spaced := False`, `leaf` may call an oracle without a space bound. -/
+@[expose] def withLeaf (leaf : ((Req × List T.Frame) × σ) × α → β × σ) (Spaced : Prop)
+    (leaf_space : Spaced → let _ := T.finite; ComputableInSpace leaf
+      (encPair (encPair (encPair encReq (encList T.encFrame)) encS) encA) (encPair encB encS)
+        fun x => (encPair (encPair encReq (encList T.encFrame)) encS x.1).length +
+          Nat.log2 (encA x.2).length) :
+    ProcSystem encA encPar encReq encB encS :=
+  { T with leaf, Spaced, leaf_space }
+
+/-- **Selected requests never reach a leaf**: if `leaf` agrees with the leaves of `T` at the
+requests that are leaves of `T` and not selected, then the redirected systems of `T` and of `T`
+with the leaves `leaf` have the same body. So the runs of one are the runs of the other, and a
+system whose leaves at the selected requests are an ideal oracle without a space bound has the
+runs of a system with computable leaves. -/
+theorem redirect_body_withLeaf {leaf : ((Req × List T.Frame) × σ) × α → β × σ} {Spaced : Prop}
+    {leaf_space} (hleaf : ∀ (q : Req) (l : List (T.redirect D).Frame) (s : σ) (a : α),
+      D.sel q = false → T.kind q = none →
+        leaf (((q, T.eraseFrames l), s), a) = T.leaf (((q, T.eraseFrames l), s), a)) :
+    ((T.withLeaf leaf Spaced leaf_space).redirect D).body = (T.redirect D).body := by
+  funext x
+  obtain ⟨⟨⟨⟨⟨q, z⟩, o⟩, waiting⟩, s⟩, a⟩ := x
+  cases hk : (T.redirect D).kind q with
+  | some k =>
+    have hk' : ((T.withLeaf leaf Spaced leaf_space).redirect D).kind q = some k := hk
+    exact (((T.withLeaf leaf Spaced leaf_space).redirect D).body_proc_of_kind hk' z o waiting s
+      a).trans ((T.redirect D).body_proc_of_kind hk z o waiting s a).symm
+  | none =>
+    have hk' : ((T.withLeaf leaf Spaced leaf_space).redirect D).kind q = none := hk
+    refine (((T.withLeaf leaf Spaced leaf_space).redirect D).body_leaf_of_kind hk' z o waiting s
+      a).trans (Eq.trans ?_ ((T.redirect D).body_leaf_of_kind hk z o waiting s a).symm)
+    have hsel : D.sel q = false := by
+      cases h : D.sel q
+      · rfl
+      · rw [kind_redirect_of_sel h] at hk
+        cases hk
+    have hT : T.kind q = none := by
+      rw [kind_redirect_of_not_sel hsel] at hk
+      exact Option.map_eq_none_iff.mp hk
+    exact congrArg (Prod.map Sum.inr id) (hleaf q _ s a hsel hT)
+
+end WithLeaf
 
 end ProcSystem
 

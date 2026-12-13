@@ -2447,7 +2447,7 @@ noncomputable def systemWithReplay
     have scope := budget_comp_linear (replayPrecision_space _) regs.snd'
     have hp := budget_comp_linear hselect (budget_prod base scope)
     exact budget_prod hp (budget_comp_linear scoreRequest_inSpace regs.fst')
-  leaf_space := by
+  leaf_space _ := by
     let eq := encCall encK encI
     let ef := encPair eq (encOption (encSigma (encFinite Bool) fun k => (controller tally k).enc))
     let er := encPair (encPair eq (encList ef)) (encPair encNat encS)

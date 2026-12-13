@@ -1228,7 +1228,7 @@ noncomputable def keptMotionSystem {α S : Type} (m l K N : ℕ)
     leaf := fun ((regs, s), a) => read a (ProcSystem.reconstruct init' motionStep (regs, a)) s
     kind_space := ?_
     par_space := hpar
-    leaf_space := ?_ }
+    leaf_space _ := ?_ }
   · refine (sumElim (encE := encOption (encFinite Unit))
       (budget_const (encIn := encOption encNat) none)
       (sumElim (budget_const (encIn := encNat) (some ())) (budget_const (encIn := encNat) none)))
@@ -1566,7 +1566,7 @@ theorem computableInSpace_descriptorOrdinalMotion {α S : Type} (m l K N : ℕ)
       (fun a => Nat.log2 (encA a).length) :=
     budget_sumInr (budget_sumInl (encKeptVisitInput_ordinal_budget hinit))
   have hinput := budget_prod (hrootSpace.weaken hlog) (hsource.weaken hbase)
-  have hspace := P.computableInSpace (b := 1) hinput (fun b => by cases b <;> decide) hcalls
+  have hspace := P.computableInSpace trivial (b := 1) hinput (fun b => by cases b <;> decide) hcalls
   have hclock : (fun a => (init a).budget) ≼ B := by
     refine .trans ?_ hlog
     simpa only [encUnary_apply, List.length_replicate] using

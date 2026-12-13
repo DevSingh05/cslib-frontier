@@ -168,9 +168,9 @@ theorem descriptorVisits_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a :
     (depth : ℕ) (hN : 0 < q.N) (hdepth : 20 + 8 * concreteParams.k ≤ depth)
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth concreteParams.k ≤ depth)
-    (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+    {Spaced : Prop} (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
       Reply q.K × ℕ × VertexMemory)
-    (hlookup : ComputableInSpace lookup
+    (hlookup : Spaced → ComputableInSpace lookup
       (encPair (encReadRegisters concreteParams.m q.K) enc)
       (encPair (encReply q.K) encState)
       fun x => (encReadRegisters concreteParams.m q.K x.1).length +
@@ -184,7 +184,7 @@ theorem descriptorVisits_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a :
     (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
     {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
       Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue
+    (hvalue : Spaced → ComputableInSpace readValue
       (encPair (encOperandRegisters concreteParams.m q.K) enc)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m q.K x.1).length +
@@ -366,9 +366,9 @@ theorem descriptorVisits_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a :
     rw [hmodulus] at hx ⊢
     exact PairedRowMotion.left_cursor_lt bounded h hx
   let supplied := exactOrRecursive F q.N q.c (floorOrSupplied b s.ηBits readValue)
-  have operandSpace := readOperands_inSpace q.N p.walk s.ζBits q.margin rate limit hlimit
-    hlimitSize supplied (exactOrRecursive_inSpace F q.N q.c _
-      (floorOrSupplied_inSpace b s.ηBits readValue hvalue))
+  have operandSpace (spaced : Spaced) := readOperands_inSpace q.N p.walk s.ζBits q.margin rate
+    limit hlimit hlimitSize supplied (exactOrRecursive_inSpace F q.N q.c _
+      (floorOrSupplied_inSpace b s.ηBits readValue (hvalue spaced)))
   let Good (row : RowCallData concreteParams.m) : Prop :=
     (∃ (τ : RowTask P concreteParams) (σ : Environment P 3),
       row = ⟨.ofTask τ, row.clock, ofEnv σ, row.port⟩) ∧ row.port < q.N ∧
@@ -628,9 +628,9 @@ variable {α TPar : Type} {enc : α ↪ List Bool} {encTallyParams : TPar ↪ Li
   (depth : ℕ) (hN : 0 < q.N) (hdepth : 20 + 8 * rounds ≤ depth)
   (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
   (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-  (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+  {Spaced : Prop} (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
     Reply q.K × ℕ × VertexMemory)
-  (hlookup : ComputableInSpace lookup
+  (hlookup : Spaced → ComputableInSpace lookup
     (encPair (encReadRegisters concreteParams.m q.K) enc)
     (encPair (encReply q.K) ContributionStack.encState)
     fun x => (encReadRegisters concreteParams.m q.K x.1).length +
@@ -652,7 +652,7 @@ variable {α TPar : Type} {enc : α ↪ List Bool} {encTallyParams : TPar ↪ Li
   (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
   {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
     Dig × ℕ × VertexMemory}
-  (hvalue : ComputableInSpace readValue
+  (hvalue : Spaced → ComputableInSpace readValue
     (encPair (encOperandRegisters concreteParams.m q.K) enc)
     (encPair encDig ContributionStack.encState)
     fun x => (encOperandRegisters concreteParams.m q.K x.1).length +

@@ -52,12 +52,12 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
       (fun _ => by simp [ForwardTerminal.Context.ValidGroup])
       (fun _ => by simp)
       (fun s => (.inl (.inr (.inr true)), s.1.2))
-      (budget_prod (budget_const _) (budget_registers (.refl _)).snd')
+      (fun _ : True => budget_prod (budget_const _) (budget_registers (.refl _)).snd')
     let q : ForwardTerminal.Request 1 := .visit (.inr 8)
     let digit : ForwardTerminal.Request 1 := .retention (.inr (some (0, 0)))
     let combined := ForwardTerminal.ContributionStack.system leaf 0 1 1 4
       (fun s => (.inr (Cslib.StreamArithmetic.toDig 1), s.1.2.1 + 1, s.1.2.2))
-      (let state := (budget_registers (.refl _)).snd'
+      (fun _ : True => let state := (budget_registers (.refl _)).snd'
        budget_prod (budget_const _) (budget_prod (budget_natSucc state.fst') state.snd'))
     let relative : Route 1 := operandRoute 9 true 7
     let replay (origin : ℕ) := operand

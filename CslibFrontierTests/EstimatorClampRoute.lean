@@ -220,7 +220,7 @@ example :
       leaf x := (answer, update x.1.2)
       kind_space := budget_const none
       par_space := budget_const par
-      leaf_space := by
+      leaf_space _ := by
         let ef := encPair encQ (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ =>
           encUnit))
         let er := encPair (encPair encQ (encList ef)) encS
@@ -502,7 +502,7 @@ example :
       leaf x := (.inl false, x.1.2)
       kind_space := budget_const none
       par_space := budget_const (⟨11, 0, none⟩ : Context 3)
-      leaf_space := budget_prod (budget_const _) (budget_registers (.refl _)).snd'
+      leaf_space _ := budget_prod (budget_const _) (budget_registers (.refl _)).snd'
     }
     let raw := (Proc.ask (fun _ : ℕ => ScoreTerminalTour.Request.nop) Prod.snd
       (budget_const (encIn := encNat) (encB := SourceTour.encScoredQuery 3) .nop)

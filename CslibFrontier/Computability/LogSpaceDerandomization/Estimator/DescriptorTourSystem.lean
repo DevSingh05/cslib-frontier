@@ -149,7 +149,7 @@ noncomputable def system {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLa
   leaf := leafAnswer F p N
   kind_space := sumElim (budget_const (some ())) (budget_const none)
   par_space := systemPar_inSpace encA
-  leaf_space := leafAnswer_inSpace F p N
+  leaf_space _ := leafAnswer_inSpace F p N
 
 /-- A leaf directly below a waiting tour runs the exact move in that tour's context. -/
 private theorem system_leaf {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
@@ -325,7 +325,7 @@ theorem exists_inSpace_run {α : Type} {encA : α ↪ List Bool}
   choose run hrun hlen using hex
   refine ⟨run, ?_, hrun⟩
   have hinit' := budget_prod (budget_sumInl (encC := encRequest) hinit.fst') hinit.snd'
-  have h := (system (m := m) F p N).computableInSpace_with_answers hinit'
+  have h := (system (m := m) F p N).computableInSpace_with_answers trivial hinit'
     (W := fun a => workspace (init a).1) (B := fun a => workspace (init a).1 + 1)
     (b := fun a => workspace (init a).1)
     (AnswerOk := fun a ans => (encAnswer ans).length ≤ workspace (init a).1)

@@ -276,7 +276,8 @@ noncomputable def withHostStack :
     par := fun (trace, a) => P.par (hostTrace P trace, a)
     leaf := fun ((trace, s), a) => P.leaf ((hostTrace P trace, s), a)
     kind_space := ?_
-    leaf_space := ?_
+    Spaced := P.Spaced
+    leaf_space spaced := ?_
     par_space := ?_ }
   · let target := encOption (encFinite (P.κ ⊕ Unit))
     have tag : ComputableInSpace (fun k : Option P.κ => k.map Sum.inl)
@@ -291,7 +292,7 @@ noncomputable def withHostStack :
       .of_le fun _ => Nat.le_add_left _ _
     have live := budget_registers cover
     have args := budget_prod (budget_comp_linear (hostTrace_space P) live.fst') live.snd'
-    exact budget_let (S := fun a => (ea a).length.log2) args P.leaf_space cover input
+    exact budget_let (S := fun a => (ea a).length.log2) args (P.leaf_space spaced) cover input
   · let V (x : _ × α) := (traceEncoding x.1).length + (ea x.2).length.log2
     have cover : CoversContext traceEncoding ea V := .refl _
     have input : (fun x : _ × α => (ea x.2).length.log2) ≼ V :=

@@ -37,7 +37,7 @@ calls.
 * `Turing.MultiTapeTM.ProcSystem.calls_leaf`, `Turing.MultiTapeTM.ProcSystem.calls_raw`,
   `Turing.MultiTapeTM.ProcSystem.calls_proc`: the runs of a request.
 * `Turing.MultiTapeTM.ProcSystem.computableInSpace_with_answers`: the value of a system in
-  small space, with an input-dependent bound on its answers.
+  small space, with an input-dependent bound on its answers, if its leaves are (`Spaced`).
 * `Turing.MultiTapeTM.ProcSystem.computableInSpace`: the same with a fixed answer-size bound.
 -/
 
@@ -49,7 +49,8 @@ open ComputableInSpace Cslib.Encoding
 
 /-- A system of procedures. The kind of a request is a procedure, or a *leaf*, which answers at once
 and may change the state. The parameters of a request are computed from the waiting frames and the
-input; a leaf also reads the state. -/
+input; a leaf also reads the state. The leaves are computable in small space under the condition
+`Spaced`, which the space theorems require. -/
 structure ProcSystem {α Par Req β σ : Type} (encA : α ↪ List Bool) (encPar : Par ↪ List Bool)
     (encReq : Req ↪ List Bool) (encB : β ↪ List Bool) (encS : σ ↪ List Bool) where
   /-- The kinds of procedures. -/
@@ -64,7 +65,11 @@ structure ProcSystem {α Par Req β σ : Type} (encA : α ↪ List Bool) (encPar
   /-- The parameters of a request above waiting frames. -/
   par : (Req × List (Req × Option (Σ k, (proc k).Z))) × α → Par
   kind_space : ComputableInSpace kind encReq (encOption (encFinite _)) fun q => (encReq q).length
-  leaf_space : ComputableInSpace leaf
+  /-- The condition under which the leaves are computable in small space. It is `True` for a
+  machine; a system whose leaves call an ideal oracle without a space bound takes it `False`, so
+  that its runs can still be stated (see `ProcSystem.redirect_body_withLeaf`). -/
+  Spaced : Prop := True
+  leaf_space : Spaced → ComputableInSpace leaf
     (encPair (encPair (encPair encReq (encList (encPair encReq (encOption
       (encSigma (encFinite _) fun k => (proc k).enc))))) encS) encA) (encPair encB encS) fun x =>
         (encPair (encPair encReq (encList (encPair encReq (encOption
@@ -570,7 +575,7 @@ private theorem par_regs_space (hF : encF = P.encFrame) :
   omega
 
 /-- The answer of a leaf, next to the registers. -/
-private theorem leaf_regs_space (hF : encF = P.encFrame) :
+private theorem leaf_regs_space (hF : encF = P.encFrame) (spaced : P.Spaced) :
     ComputableInSpace (fun x : ((((P.Frame × Option β) × List P.Frame) × σ) × α) =>
       P.leaf (((x.1.1.1.1.1, x.1.1.2), x.1.2), x.2))
       (encPair (encPair (encPair (encPair encF (encOption encB)) (encList encF)) encS) encA)
@@ -582,7 +587,7 @@ private theorem leaf_regs_space (hF : encF = P.encFrame) :
       (encPair (encPair (encPair encReq (encList encF)) encS) encA) (encPair encB encS) fun x =>
         (encPair (encPair encReq (encList encF)) encS x.1).length + Nat.log2 (encA x.2).length := by
     rw [hF]
-    exact P.leaf_space
+    exact P.leaf_space spaced
   refine budget_subst (f := fun x : ((((P.Frame × Option β) × List P.Frame) × σ) × α) =>
     (((x.1.1.1.1.1, x.1.1.2), x.1.2) : (Req × List P.Frame) × σ)) hleaf
     ((ComputableInLogSpace.pair (P.reqs_space encF hF) (.snd _ encS)).comp' (.fst _ encA))
@@ -595,7 +600,7 @@ private theorem leaf_regs_space (hF : encF = P.encFrame) :
 end Regs
 
 /-- **The body** works in space linear in what it reads, and logarithmic in the input. -/
-private theorem body_space : ComputableInSpace P.body
+private theorem body_space (spaced : P.Spaced) : ComputableInSpace P.body
     (encPair (encPair (encPair (encPair P.encFrame (encOption encB)) (encList P.encFrame)) encS)
       encA)
     P.encAns fun x => (encPair (encPair (encPair P.encFrame (encOption encB))
@@ -607,7 +612,7 @@ private theorem body_space : ComputableInSpace P.body
     (.of_le fun _ => le_rfl)
   have hf := hreg.fst'.fst'.fst'
   have hl := hreg.fst'.snd'
-  have hleaf := P.leaf_regs_space (encB := encB) P.encFrame rfl
+  have hleaf := P.leaf_regs_space (encB := encB) P.encFrame rfl spaced
   have hpar := P.par_regs_space (encB := encB) (encS := encS) P.encFrame rfl
   have hdata := budget_prod (budget_prod (budget_prod hpar hf.fst')
     (budget_prod hf.snd' hreg.fst'.fst'.snd')) hreg.snd'
@@ -627,13 +632,14 @@ private theorem body_space : ComputableInSpace P.body
 
 end Space
 
-/-- **The value of a system of procedures.** If the frames in control and the states have length at
+/-- **The value of a system of procedures.** If the leaves are computable in small space
+(`P.Spaced`), the frames in control and the states have length at
 most `W`, and the saved frames along any chain of calls have cost at most `B`, then the space is
 `O(S + W + B + b + log n)`, where `S` is that of the first request. The answer bound `b`
 only applies to values admitted by the run predicate. See
 `Turing.MultiTapeTM.ComputableInSpace.recWithCalls`. -/
 theorem computableInSpace_with_answers (P : ProcSystem encA encPar encReq encB encS)
-    {init : α → Req × σ}
+    (spaced : P.Spaced) {init : α → Req × σ}
     {f : α → β × σ} {S W B b : α → ℕ} {AnswerOk : α → β → Prop}
     (hinit : ComputableInSpace init encA (encPair encReq encS) S)
     (hb : ∀ a v, AnswerOk a v → (encB v).length ≤ b a)
@@ -645,10 +651,11 @@ theorem computableInSpace_with_answers (P : ProcSystem encA encPar encReq encB e
   have hinit' : ComputableInSpace (fun a => ((((init a).1, none) : P.Frame), (init a).2)) encA
       (encPair P.encFrame encS) S :=
     budget_prod (budget_prod hinit.fst' (budget_const none)) hinit.snd'
-  exact ComputableInSpace.recWithCalls hinit' P.body_space hb h
+  exact ComputableInSpace.recWithCalls hinit' (P.body_space spaced) hb h
 
 /-- A fixed bound on all answer words is absorbed into the space constant. -/
-theorem computableInSpace (P : ProcSystem encA encPar encReq encB encS) {init : α → Req × σ}
+theorem computableInSpace (P : ProcSystem encA encPar encReq encB encS) (spaced : P.Spaced)
+    {init : α → Req × σ}
     {f : α → β × σ} {S W B : α → ℕ} {b : ℕ}
     (hinit : ComputableInSpace init encA (encPair encReq encS) S)
     (hb : ∀ v : β, (encB v).length ≤ b)
@@ -656,7 +663,7 @@ theorem computableInSpace (P : ProcSystem encA encPar encReq encB encS) {init : 
       (f a)) :
     ComputableInSpace f encA (encPair encB encS)
       fun a => S a + W a + B a + Nat.log2 (encA a).length := by
-  refine (P.computableInSpace_with_answers hinit (b := fun _ => b)
+  refine (P.computableInSpace_with_answers spaced hinit (b := fun _ => b)
     (fun _ v _ => hb v) h).weaken ⟨b + 1, fun a => ?_⟩
   have h₁ : b ≤ b * (S a + W a + B a + Nat.log2 (encA a).length + 1) :=
     Nat.le_mul_of_pos_right _ (by omega)

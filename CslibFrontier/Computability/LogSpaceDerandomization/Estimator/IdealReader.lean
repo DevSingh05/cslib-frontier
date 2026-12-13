@@ -518,9 +518,9 @@ theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a
     (depth : ℕ) (hN : 0 < q.N) (hdepth : 20 + 8 * rounds ≤ depth)
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-    (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+    {Spaced : Prop} (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
       Reply q.K × ℕ × VertexMemory)
-    (hlookup : ComputableInSpace lookup
+    (hlookup : Spaced → ComputableInSpace lookup
       (encPair (encReadRegisters concreteParams.m q.K) enc)
       (encPair (encReply q.K) encState)
       fun x => (encReadRegisters concreteParams.m q.K x.1).length +
@@ -530,7 +530,7 @@ theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a
     (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
     {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
       Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue
+    (hvalue : Spaced → ComputableInSpace readValue
       (encPair (encOperandRegisters concreteParams.m q.K) enc)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m q.K x.1).length +
@@ -722,9 +722,9 @@ theorem exposureReplies_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a : 
     (depth : ℕ) (hN : 0 < q.N) (hdepth : 20 + 8 * rounds ≤ depth)
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-    (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+    {Spaced : Prop} (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
       Reply q.K × ℕ × VertexMemory)
-    (hlookup : ComputableInSpace lookup
+    (hlookup : Spaced → ComputableInSpace lookup
       (encPair (encReadRegisters concreteParams.m q.K) enc)
       (encPair (encReply q.K) encState)
       fun x => (encReadRegisters concreteParams.m q.K x.1).length +
@@ -734,7 +734,7 @@ theorem exposureReplies_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a : 
     (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
     {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
       Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue
+    (hvalue : Spaced → ComputableInSpace readValue
       (encPair (encOperandRegisters concreteParams.m q.K) enc)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m q.K x.1).length +
@@ -835,8 +835,10 @@ theorem exposureReplies_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a : 
   have hgroups : groups M - 1 + 1 = groups M := Nat.sub_add_cancel (Nat.succ_pos _)
   have hcap : 0 < cap := Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)
   -- The native operand reader is an instance of the shared evaluator's reader.
-  have hoperand := readOperands_inSpace q.N p.walk s.ζBits q.margin rate limit hlimit hlimitSize _
-    (exactOrRecursive_inSpace F q.N q.c _ (floorOrSupplied_inSpace b s.ηBits readValue hvalue))
+  have hoperand (spaced : Spaced) :=
+    readOperands_inSpace q.N p.walk s.ζBits q.margin rate limit hlimit hlimitSize _
+      (exactOrRecursive_inSpace F q.N q.c _
+        (floorOrSupplied_inSpace b s.ηBits readValue (hvalue spaced)))
   -- The retention bits do not depend on the row's port.
   have hkeep : keep = encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
       ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, 0⟩)⟩ x.val := by
@@ -893,9 +895,9 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_machine (hq : q.Valid)
     (machineDepth : ℕ) (hmachineDepth : 20 + 8 * rounds ≤ machineDepth)
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ machineDepth)
-    (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+    {Spaced : Prop} (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
       Reply q.K × ℕ × VertexMemory)
-    (hlookup : ComputableInSpace lookup
+    (hlookup : Spaced → ComputableInSpace lookup
       (encPair (encReadRegisters concreteParams.m q.K) enc)
       (encPair (encReply q.K) encState)
       fun x => (encReadRegisters concreteParams.m q.K x.1).length +
@@ -905,7 +907,7 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_machine (hq : q.Valid)
     (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
     {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
       Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue
+    (hvalue : Spaced → ComputableInSpace readValue
       (encPair (encOperandRegisters concreteParams.m q.K) enc)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m q.K x.1).length +

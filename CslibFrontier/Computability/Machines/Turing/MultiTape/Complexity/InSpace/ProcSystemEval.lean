@@ -304,6 +304,7 @@ is reconstructed from the current stack. -/
     let ((request, waiting), _) := x
     (P.par x, (request, waiting.map Prod.fst))
   kind_space := P.kind_space
+  Spaced := P.Spaced
   leaf_space := P.leaf_space
   par_space := by exact replayParameters_space P
 

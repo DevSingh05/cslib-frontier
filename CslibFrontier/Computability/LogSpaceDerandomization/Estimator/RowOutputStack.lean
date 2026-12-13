@@ -918,7 +918,8 @@ def system (cap : α → ℕ)
     have hbase := budget_comp_linear (project_space (e := e) P) (budget_registers hcover)
     exact budget_prod hnum (budget_let (S := fun a => (encA a).length.log2)
       hbase P.par_space hcover hinput)
-  leaf_space := by
+  Spaced := P.Spaced
+  leaf_space spaced := by
     let er := encPair (encTrace (e := e) P) encS
     have hcover : CoversContext er encA _ := .refl _
     have hinput : (fun x : _ × α => (encA x.2).length.log2) ≼
@@ -926,7 +927,7 @@ def system (cap : α → ℕ)
     have regs := budget_registers hcover
     have hbase := budget_comp_linear (project_space (e := e) P) regs.fst'
     have hleaf := budget_let (S := fun a => (encA a).length.log2)
-      (budget_prod hbase regs.snd') P.leaf_space hcover hinput
+      (budget_prod hbase regs.snd') (P.leaf_space spaced) hcover hinput
     have hq := budget_comp_linear (baseRequest_space e K) regs.fst'.fst'
     have hidle := budget_prod (budget_const (encB := OrdinalStack.encReply K)
       (.inr (.inr (.inr zeroDig)))) regs.snd'
@@ -1923,14 +1924,14 @@ variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
   (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
   (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
   (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-  (read : (Invocation m K × ℕ × VertexMemory) × α →
+  {Spaced : Prop} (read : (Invocation m K × ℕ × VertexMemory) × α →
     ForwardTerminal.Reply K × ℕ × VertexMemory)
-  (hread : ComputableInSpace read (encPair (encReadRegisters m K) encA)
+  (hread : Spaced → ComputableInSpace read (encPair (encReadRegisters m K) encA)
     (encPair (ForwardTerminal.encReply K) encState)
     fun x => (encReadRegisters m K x.1).length + Nat.log2 (encA x.2).length)
   (readOperand : (Parameters m K × ℕ × VertexMemory) × α →
     ForwardTerminal.Reply K × ℕ × VertexMemory)
-  (hoperand : ComputableInSpace readOperand (encPair (encOperandRegisters m K) encA)
+  (hoperand : Spaced → ComputableInSpace readOperand (encPair (encOperandRegisters m K) encA)
     (encPair (ForwardTerminal.encReply K) encState)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
   (rate : ℕ)
@@ -3422,7 +3423,8 @@ noncomputable def dispatchSystem (P : ProcSystem ea ep eq eb es) (layout : Layou
     refine (budget_prod args choice).of_enc_eq ?_
     rintro ⟨trace, a⟩
     cases h : project P layout trace <;> simp [h]
-  leaf_space := by
+  Spaced := P.Spaced
+  leaf_space spaced := by
     let enc := encPair (encTrace P layout) es
     let V (x : _ × α) := (enc x.1).length + (ea x.2).length.log2
     have cover : CoversContext enc ea V := .refl _
@@ -3432,7 +3434,8 @@ noncomputable def dispatchSystem (P : ProcSystem ea ep eq eb es) (layout : Layou
     have trace := budget_comp_linear (project_space P layout) regs.fst'
     have args := budget_prod (budget_optionGetD ((layout.idle, []) : Q × List P.Frame) trace)
       regs.snd'
-    have leaf := budget_let (S := fun a => (ea a).length.log2) args P.leaf_space cover input
+    have leaf := budget_let (S := fun a => (ea a).length.log2) args (P.leaf_space spaced) cover
+      input
     let zero := budget_prod (budget_const (encB := eb) layout.zero) regs.snd'
     let ordinary := budget_ite (budget_optionIsSome trace) leaf zero
     let tag := regs.fst'.fst'
@@ -4122,7 +4125,8 @@ noncomputable def withSchedule
       | .inl _ => P.leaf ((hostTrace primary rounds P idle t, s), a)
       | .inr _ => (encode zeroDig, s)
     kind_space := kind_space primary rounds entry entrySpace P
-    leaf_space := ?_
+    Spaced := P.Spaced
+    leaf_space spaced := ?_
     par_space := ?_ }
   · let regs := encPair trace es
     let V (x : _ × α) := (regs x.1).length + (ea x.2).length.log2
@@ -4132,7 +4136,8 @@ noncomputable def withSchedule
     have live := budget_registers cover
     have old := budget_comp_linear (hostTrace_space primary rounds P idle saved) live.fst'
     have args := budget_prod old live.snd'
-    have read := budget_let (S := fun a => (ea a).length.log2) args P.leaf_space cover input
+    have read := budget_let (S := fun a => (ea a).length.log2) args (P.leaf_space spaced) cover
+      input
     have q := budget_comp_linear (hostRequest_space primary rounds) live.fst'.fst'
     refine (budget_ite (budget_optionIsSome q) read
       (budget_prod (budget_const (encode zeroDig)) live.snd')).of_enc_eq ?_

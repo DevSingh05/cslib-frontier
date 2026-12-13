@@ -455,7 +455,7 @@ private def operandTestBase (e : NumExpr RowOutputInput) (i : Parameters 3 3) :
   leaf x := (.inr (.inr (.inr zeroDig)), x.1.2 + 1)
   kind_space := ComputableInSpace.budget_const none
   par_space := ComputableInSpace.budget_const i
-  leaf_space :=
+  leaf_space _ :=
     budget_prod (budget_const _) (budget_natAdd
       (budget_registers (.refl _ : CoversContext _ _ _)).snd' (budget_const 1))
 
@@ -2384,7 +2384,7 @@ example :
       leaf := fun x => (.inl (.inr (.inr false)), x.1.2)
       kind_space := budget_const none
       par_space := budget_const selected
-      leaf_space := budget_prod
+      leaf_space _ := budget_prod
         (budget_const (encB := ForwardTerminal.encReply 3) (.inl (.inr (.inr false))))
         (budget_registers (show CoversContext _ encUnit _ from .refl _)).snd' }
   let init : Unit → Bool ⊕ TerminalFrame × Context 3 := fun _ => .inr (⟨1, 2⟩, root)
@@ -2450,7 +2450,7 @@ example (F : PairedTimeLayerFamily encUnit) :
       par_space := by
         have regs := budget_registers (encR := estack) (encA := encUnit) (.refl _)
         exact (budget_headD (idle, none) regs.snd').fst'
-      leaf_space := by
+      leaf_space _ := by
         have regs := budget_registers
           (show CoversContext (encPair estack state) encUnit _ from .refl _)
         exact budget_prod (budget_const reply) regs.snd' }
@@ -3626,7 +3626,7 @@ example :
         leaf x := (leafReply x.1.1.1, min (x.1.2 + 1) 8)
         kind_space := budget_finite startKind (budget_id (.refl _))
         par_space := budget_const ()
-        leaf_space := budget_prod (budget_comp_linear
+        leaf_space _ := budget_prod (budget_comp_linear
           (budget_finite leafReply (budget_id (.refl _)))
           (budget_registers (.refl _ : CoversContext _ _ _)).fst'.fst')
           (budget_natMin (budget_natAdd
@@ -4008,7 +4008,7 @@ example :
         leaf x := (toDig 1, x.1.2)
         kind_space := budget_const none
         par_space := (budget_registers (.refl _)).fst'
-        leaf_space := budget_prod (budget_const _) (snd _ encNat |> fun h =>
+        leaf_space _ := budget_prod (budget_const _) (snd _ encNat |> fun h =>
           budget_comp_linear h (budget_registers (.refl _))) }
     let entry : Bool → Bool := id
     let encAddress := RowOutputStack.ValueOperand.encCopyReadAddress 3
@@ -4069,7 +4069,7 @@ example :
         leaf x := (.inl (toDig 1), x.1.2)
         kind_space := budget_const none
         par_space := budget_const owner
-        leaf_space := budget_prod (budget_const (encB := eb) (.inl (toDig 1)))
+        leaf_space _ := budget_prod (budget_const (encB := eb) (.inl (toDig 1)))
           (budget_registers (show CoversContext _ encUnit _ from .refl _)).snd' }
     let idle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e 1) 1) :=
       .inl (.inr (.inr .tally))

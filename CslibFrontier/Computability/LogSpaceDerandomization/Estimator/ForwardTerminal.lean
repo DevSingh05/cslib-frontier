@@ -9738,7 +9738,7 @@ noncomputable def system :
       .refl _
     budget_comp_linear (sumElim (budget_id (enc := encPar) (.refl _)) (budget_const default))
       (budget_registers hcover).fst'
-  leaf_space := systemLeaf_inSpace P p F (hN := hN) (hdepth := hdepth)
+  leaf_space _ := systemLeaf_inSpace P p F (hN := hN) (hdepth := hdepth)
     (systemProc P p (ports := F.dIn) (hN := hN) (hdepth := hdepth))
 
 /-- The modeled storage for one invocation of the terminal tour. The clock coefficient
@@ -9897,7 +9897,7 @@ theorem tally_inSpace {init : α → Par × ℕ} {S : α → ℕ}
   have hi' := budget_prod (budget_sumInl (encC := encRequest) hi.fst') hi.snd'
   let output : α → Answer × ℕ := fun a =>
     (some (.inl (P.tally p (N := N) F a (init a).1 (init a).2)), (init a).2)
-  have h := T.computableInSpace_with_answers (f := output) hi'
+  have h := T.computableInSpace_with_answers trivial (f := output) hi'
     (W := W) (B := fun a => W a + 1) (b := W)
     (AnswerOk := fun a ans => (encAnswer ans).length ≤ W a) (fun _ _ h => h) ?_
   · have hs : S ≼ (fun a => S a + Nat.log2 (enc a).length) :=
@@ -16473,7 +16473,7 @@ noncomputable def system :
     exact budget_parameters p rounds N init depth hinit hN hdepth henv hgroup hrow hcover
       (.of_le fun _ => Nat.le_add_left _ _) regs.fst'
       regs.snd'
-  leaf_space := by
+  leaf_space _ := by
     let eq := encRequest K
     let ek := encFinite (Unit ⊕ Option (Fin K))
     let ef := encPair eq (encOption (encSigma ek fun k => (procedures lower k).enc))
@@ -18818,7 +18818,7 @@ noncomputable def system {α : Type} (m l capacity K N b ηBits rounds : ℕ) (p
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
     (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
-    (hread : ComputableInSpace read
+    {Spaced : Prop} (hread : Spaced → ComputableInSpace read
       (encPair (encReadRegisters m K) encA) (encReaderReply K)
       fun s => (encReadRegisters m K s.1).length + Nat.log2 (encA s.2).length) :
     ProcSystem encA (encInvocation m K) (encRequest K) (encReply K)
@@ -18861,7 +18861,8 @@ noncomputable def system {α : Type} (m l capacity K N b ηBits rounds : ℕ) (p
             (.inl (.inr (.inl r.1)), r.2, memory)
     kind_space := kind_inSpace m K
     par_space := hinv
-    leaf_space := by
+    Spaced := Spaced
+    leaf_space spaced := by
       let encR := encLeafInput m l capacity K N b ηBits (encPair encNat encVertexMemory)
       let S (v : (Stack m l capacity K N b ηBits × ℕ × VertexMemory) × α) :=
         (encR v.1).length + Nat.log2 (encA v.2).length
@@ -18886,7 +18887,7 @@ noncomputable def system {α : Type} (m l capacity K N b ηBits rounds : ℕ) (p
       have hi := budget_let (S := fun a => Nat.log2 (encA a).length)
         regs.fst' hinv hcover hinput
       have hcallback := budget_let (S := fun a => Nat.log2 (encA a).length)
-        (budget_prod hi regs.snd') hread hcover hinput
+        (budget_prod hi regs.snd') (hread spaced) hcover hinput
       have hact := budget_comp_linear (scopeAction_inSpace m l capacity K N b ηBits) regs.fst'
       have hres := budget_let (S := fun a => Nat.log2 (encA a).length)
         (budget_prod regs.fst' hcallback.snd'.fst')
@@ -18939,8 +18940,8 @@ variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
   (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
   (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
   (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-  (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
-  (hread : ComputableInSpace read
+  {Spaced : Prop} (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+  (hread : Spaced → ComputableInSpace read
     (encPair (encReadRegisters m K) encA) (encReaderReply K)
     fun s => (encReadRegisters m K s.1).length + Nat.log2 (encA s.2).length)
 
@@ -21418,6 +21419,7 @@ variable {α : Type} {encA : α ↪ List Bool}
 abbrev encState := encPair encNat encVertexMemory
 
 variable (P : ProcSystem encA (encInvocation m K) (encRequest K) (encReply K) encState)
+  {Spaced : Prop}
 
 private theorem forwardAsk_space (m K : ℕ) :
     ComputableInSpace (fun x : Parameters m K × Request K => forwardRoute x.2)
@@ -22972,7 +22974,7 @@ and requests its unscaled update digits. Forward invocations receive the forward
 with local saved states erased. -/
 noncomputable def system (l capacity N rate : ℕ)
     (read : (Parameters m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
-    (hread : ComputableInSpace read (encPair (encOperandRegisters m K) encA)
+    (hread : Spaced → ComputableInSpace read (encPair (encOperandRegisters m K) encA)
       (encPair (encReply K) encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length) :
     ProcSystem encA (encParameters m K) (encRoute K) (encReply K) encState where
@@ -22989,7 +22991,8 @@ noncomputable def system (l capacity N rate : ℕ)
       operandLeaf l capacity N rate a read i state
   kind_space := kind_inSpace P
   par_space := parameters_inSpace P l capacity N rate
-  leaf_space := by
+  Spaced := P.Spaced ∧ Spaced
+  leaf_space spaced := by
     let et := encTrace P l capacity N rate
     let er := encPair et encState
     let V (x : (Trace P l capacity N rate × ℕ × VertexMemory) × α) :=
@@ -23000,11 +23003,11 @@ noncomputable def system (l capacity N rate : ℕ)
     have regs := budget_registers hcover
     have hproj := budget_comp_linear (project_inSpace P l capacity N rate) regs.fst'
     have hf := budget_let (S := fun a => Nat.log2 (encA a).length)
-      (budget_prod hproj regs.snd') P.leaf_space hcover hinput
+      (budget_prod hproj regs.snd') (P.leaf_space spaced.1) hcover hinput
     have hi := budget_let (S := fun a => Nat.log2 (encA a).length)
       regs.fst' (parameters_inSpace P l capacity N rate) hcover hinput
     have hop := budget_let (S := fun a => Nat.log2 (encA a).length)
-      (budget_prod hi regs.snd') hread hcover hinput
+      (budget_prod hi regs.snd') (hread spaced.2) hcover hinput
     have hv := budget_comp_linear (legalOperand_inSpace m l capacity K N rate) hi
     have ht := budget_optionIsSome (budget_comp_linear (forward_inSpace K) regs.fst'.fst')
     have hzero := budget_prod (budget_const (encB := encReply K) (.inr zeroDig)) regs.snd'
@@ -23014,7 +23017,7 @@ noncomputable def system (l capacity N rate : ℕ)
     rintro ⟨⟨⟨(q | q) | q, waiting⟩, state⟩, a⟩ <;> rfl
 
 variable {read : (Parameters m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory}
-  {hread : ComputableInSpace read (encPair (encOperandRegisters m K) encA)
+  {hread : Spaced → ComputableInSpace read (encPair (encOperandRegisters m K) encA)
     (encPair (encReply K) encState)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
 
@@ -25830,14 +25833,15 @@ noncomputable def systemWithNativeOperands (F : PairedTimeLayerFamily encA)
     (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
     (readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
+    (hvalue : Spaced → ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length) :
     ProcSystem encA (encParameters m K) (encRoute K) (encReply K) encState :=
   let read := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
   system P l capacity N rate (readOperands N walk ζBits margin rate limit read)
-    (readOperands_inSpace N walk ζBits margin rate limit hlimit hlimitSize read
-      (exactOrRecursive_inSpace F N scale _ (floorOrSupplied_inSpace b ηBits readValue hvalue)))
+    fun spaced => readOperands_inSpace N walk ζBits margin rate limit hlimit hlimitSize read
+      (exactOrRecursive_inSpace F N scale _
+        (floorOrSupplied_inSpace b ηBits readValue (hvalue spaced)))
 
 /-- The native operand dispatcher is an instance of the shared arithmetic evaluator.
 Its reader preserves every state invariant preserved by the supplied recursive reader
@@ -25847,11 +25851,11 @@ theorem systemWithNativeOperands_eq_system (F : PairedTimeLayerFamily encA)
     (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
     (readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
+    (hvalue : Spaced → ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
       (encPair encDig encState) fun x =>
         (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length) :
     ∃ (reader : (Parameters m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
-      (hreader : ComputableInSpace reader (encPair (encOperandRegisters m K) encA)
+      (hreader : Spaced → ComputableInSpace reader (encPair (encOperandRegisters m K) encA)
         (encPair (encReply K) encState) fun x =>
           (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length),
       systemWithNativeOperands P F l capacity N rate walk ζBits margin scale b ηBits
@@ -25861,8 +25865,10 @@ theorem systemWithNativeOperands_eq_system (F : PairedTimeLayerFamily encA)
         ∀ i s, i.forward.base.ValidGroup → Inv s → Inv (reader ((i, s), a)).2 := by
   let value := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
   let reader := readOperands N walk ζBits margin rate limit value
-  have space := readOperands_inSpace N walk ζBits margin rate limit hlimit hlimitSize value
-    (exactOrRecursive_inSpace F N scale _ (floorOrSupplied_inSpace b ηBits readValue hvalue))
+  have space (spaced : Spaced) :=
+    readOperands_inSpace N walk ζBits margin rate limit hlimit hlimitSize value
+      (exactOrRecursive_inSpace F N scale _
+        (floorOrSupplied_inSpace b ηBits readValue (hvalue spaced)))
   refine ⟨reader, space, rfl, ?_⟩
   intro a Inv stable i s valid live
   have floorStable : Inv (floorOrSupplied b ηBits readValue ((i, s), a)).2 := by
@@ -25913,7 +25919,7 @@ theorem systemWithNativeOperands_coefficient (F : PairedTimeLayerFamily encA)
     {hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length}
     {hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length}
     {readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
-    {hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
+    {hvalue : Spaced → ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
     (call : Call) (place : ℕ) (a : α) (state : ℕ × VertexMemory) :
@@ -25961,7 +25967,7 @@ theorem systemWithNativeOperands_exact (F : PairedTimeLayerFamily encA)
     {hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length}
     {hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length}
     {readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
-    {hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
+    {hvalue : Spaced → ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
     (call : Call) (place : ℕ) (a : α) (state : ℕ × VertexMemory) :
@@ -26005,7 +26011,7 @@ private theorem systemWithNativeOperands_floor (F : PairedTimeLayerFamily encA)
     {hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length}
     {hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length}
     {readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
-    {hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
+    {hvalue : Spaced → ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
     (q : Route K) (call : RowSignalRead) (a : α) (state : ℕ × VertexMemory) :
@@ -26039,7 +26045,7 @@ private theorem systemWithNativeOperands_floor (F : PairedTimeLayerFamily encA)
 forward requests and reserves its arithmetic frames for their own replay. -/
 theorem system_scopeReplay (l capacity N rate rounds : ℕ) (p : EstimatorParams)
     (read : (Parameters m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
-    (hread : ComputableInSpace read (encPair (encOperandRegisters m K) encA)
+    (hread : Spaced → ComputableInSpace read (encPair (encOperandRegisters m K) encA)
       (encPair (encReply K) encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
     (replay : Context.ScopeReplay p rounds N
@@ -26211,12 +26217,12 @@ variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
   (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
   (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
   (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-  (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
-  (hread : ComputableInSpace read (encPair (encReadRegisters m K) encA)
+  {Spaced : Prop} (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+  (hread : Spaced → ComputableInSpace read (encPair (encReadRegisters m K) encA)
     (encPair (encReply K) encState)
     fun x => (encReadRegisters m K x.1).length + Nat.log2 (encA x.2).length)
   {readOperand : (Parameters m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory}
-  {hoperand : ComputableInSpace readOperand (encPair (encOperandRegisters m K) encA)
+  {hoperand : Spaced → ComputableInSpace readOperand (encPair (encOperandRegisters m K) encA)
     (encPair (encReply K) encState)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
 
@@ -29093,7 +29099,7 @@ theorem systemWithNativeOperands_contribution_value (rate ζBits margin scale : 
     (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
     {readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
+    (hvalue : Spaced → ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
     {a : α} {ι : Type} (address : ArithmeticCall) (call : Call) (candidates : ℕ → Option ι)
@@ -29136,12 +29142,12 @@ theorem systemWithNativeOperands_contribution_value (rate ζBits margin scale : 
     hstate hi hrow hcall hplace hcompare hrecursive
   have hdescriptor' : call.descriptor < descCount m l N r.query.slack := hdescriptor
   let supplied := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
-  have hsupplied := exactOrRecursive_inSpace F N scale _
-    (floorOrSupplied_inSpace b ηBits readValue hvalue)
+  have hsupplied (spaced : Spaced) := exactOrRecursive_inSpace F N scale _
+    (floorOrSupplied_inSpace b ηBits readValue (hvalue spaced))
   refine system_contribution_value F m l capacity K N b ηBits rounds p widths hw hwidth init hinit
     depth hN hdepth henv hgroup hkind read hread
-    (hoperand := readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
-      supplied hsupplied)
+    (hoperand := fun spaced => readOperands_inSpace N p.walk ζBits margin rate limit hlimit
+      hlimitSize supplied (hsupplied spaced))
     rate address call candidates coefficient value r state hvalid hdescriptor A waiting
     hstate hi hrow hcall hplace hcompare ?_
   intro hsignal hsame bit t ht parent stack trace child ho hr howner
@@ -32038,7 +32044,7 @@ noncomputable def systemMeaning (rate : ℕ) :
   let _ := sys.finite
   let forward := system_forward_transition F m l capacity K N b ηBits rounds p widths hw hwidth init
     hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
-  let contribution := @system_contribution_transition K m α encA base readOperand hoperand l
+  let contribution := @system_contribution_transition K m α encA base _ readOperand hoperand l
       capacity N rate
     (system_candidate_base F m l capacity K N b ηBits rounds p widths hw hwidth init hinit depth
       hN hdepth henv hgroup hkind read hread)
@@ -32054,7 +32060,7 @@ noncomputable def systemMeaning (rate : ℕ) :
     init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   let clampCharge := @system_clamp_transition _ _ F m l capacity K N b ηBits rounds p widths hw
       hwidth
-    init hinit depth hN hdepth henv hgroup hkind read hread readOperand hoperand rate
+    init hinit depth hN hdepth henv hgroup hkind _ read hread readOperand hoperand rate
   let defaultCharge := system_oldDefault_transition F m l capacity K N b ηBits rounds p widths hw
     hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   let previousBound := max previousCharge.choose defaultCharge.choose
@@ -32067,7 +32073,7 @@ noncomputable def systemMeaning (rate : ℕ) :
   let rankCharge (threshold : Bool) :=
     @system_groupRank_transition _ _ F m l capacity K N b ηBits rounds p widths hw hwidth init
         hinit depth
-      hN hdepth henv hgroup hkind read hread readOperand hoperand rate threshold
+      hN hdepth henv hgroup hkind _ read hread readOperand hoperand rate threshold
   let clampBound := clampPrecisionOverhead + (2 * Nat.card sys.κ + 3)
   let rowCharge := max priorCharge (max clampBound resolveCharge.choose)
   let operandCharge := system_rankOperand_transition F m l capacity K N b ηBits rounds p widths hw
@@ -32077,7 +32083,7 @@ noncomputable def systemMeaning (rate : ℕ) :
   let rankCharges := max (rankBound false) (rankBound true)
   let finalRankCharge := @system_finalRank_transition _ _ F m l capacity K N b ηBits rounds p
       widths hw
-    hwidth init hinit depth hN hdepth henv hgroup hkind read hread readOperand hoperand rate
+    hwidth init hinit depth hN hdepth henv hgroup hkind _ read hread readOperand hoperand rate
   let exprCharge := system_expression_transition base (hread := hoperand) l capacity N rate
     (by intro a waiting index; cases index <;> rfl) (fun _ _ _ => rfl)
   let finalRankBound := finalRankPrecisionOverhead capacity + (2 * Nat.card sys.κ + 3)
@@ -32486,9 +32492,9 @@ variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
   (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
   (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
   (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-  (read :
+  {Spaced : Prop} (read :
     (Invocation concreteParams.m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
-  (hread : ComputableInSpace read (encPair (encReadRegisters concreteParams.m K) encA)
+  (hread : Spaced → ComputableInSpace read (encPair (encReadRegisters concreteParams.m K) encA)
     (encPair (encReply K) encState)
     fun x => (encReadRegisters concreteParams.m K x.1).length + Nat.log2 (encA x.2).length)
 
@@ -32507,7 +32513,8 @@ private theorem systemWithNativeOperands_descriptorDigit_value (rate ζBits marg
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
     {readValue :
       (Parameters concreteParams.m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
+    (hvalue : Spaced →
+      ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m K x.1).length + Nat.log2 (encA x.2).length)
     {a : α} {ι : Type} (vertex : ι ↪ ℕ) (address : ArithmeticCall) (call : Call)
@@ -32604,7 +32611,8 @@ private theorem nativeCandidateTests_value (rate ζBits margin scale : ℕ)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
     {readValue :
       (Parameters concreteParams.m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
+    (hvalue : Spaced →
+      ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m K x.1).length + Nat.log2 (encA x.2).length)
     {a : α} {B digitBits : ℕ} {ι : Type} {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
@@ -32664,10 +32672,11 @@ private theorem nativeCandidateTests_value (rate ζBits margin scale : ℕ)
           state) := by
   intro sys state M group n Y modulus countAt row DAt cand hcount hendpoint A hstate hkeep hdesc
   let supplied := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
-  have hsupplied := exactOrRecursive_inSpace F N scale _
-    (floorOrSupplied_inSpace b ηBits readValue hvalue)
-  have hspace := readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
-    supplied hsupplied
+  have hsupplied (spaced : Spaced) := exactOrRecursive_inSpace F N scale _
+    (floorOrSupplied_inSpace b ηBits readValue (hvalue spaced))
+  have hspace (spaced : Spaced) :=
+    readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
+    supplied (hsupplied spaced)
   have visitDescriptor (g : ℕ) (hg : g ≤ group) (j : ℕ)
       (hj : j < descCount concreteParams.m l N (dyadicSlack (groups M) g))
       (action : CandidateEndpointAction) (stack : List sys.Frame) (live : ℕ × VertexMemory)
@@ -32805,7 +32814,8 @@ theorem systemWithNativeOperands_rowInput_value (rate budget ζBits margin scale
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
     {readValue :
       (Parameters concreteParams.m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
+    (hvalue : Spaced →
+      ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m K x.1).length + Nat.log2 (encA x.2).length)
     {a : α} {B digitBits : ℕ} {ι : Type} {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
@@ -32891,10 +32901,11 @@ theorem systemWithNativeOperands_rowInput_value (rate budget ζBits margin scale
     A waiting i hstate hi hrow hkindRoute hcall hready hceiling hplace hkeep hdesc
     hclamp hrecursive input
   let supplied := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
-  have hsupplied := exactOrRecursive_inSpace F N scale _
-    (floorOrSupplied_inSpace b ηBits readValue hvalue)
-  have hspace := readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
-    supplied hsupplied
+  have hsupplied (spaced : Spaced) := exactOrRecursive_inSpace F N scale _
+    (floorOrSupplied_inSpace b ηBits readValue (hvalue spaced))
+  have hspace (spaced : Spaced) :=
+    readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
+    supplied (hsupplied spaced)
   have bounds := (KeptVisitInput.validCandidate_iff concreteParams.m l capacity N _).1 hvalid
   obtain ⟨_, compare⟩ := nativeCandidateTests_value F l capacity K N b ηBits rounds p
     widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
@@ -32940,7 +32951,8 @@ private theorem nativeClampedGroupValues (rate budget readLimit ζBits margin sc
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
     {readValue :
       (Parameters concreteParams.m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
+    (hvalue : Spaced →
+      ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m K x.1).length + Nat.log2 (encA x.2).length)
     {a : α} {B digitBits : ℕ} {ι : Type} {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
@@ -33035,10 +33047,11 @@ private theorem nativeClampedGroupValues (rate budget readLimit ζBits margin sc
   intro sys state M group n Y modulus countAt row DAt before next count old term hcount
     hendpoint hincrement hterm A hInv hkeep hdesc hprior hrecursive OnRow
   let supplied := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
-  have hsupplied := exactOrRecursive_inSpace F N scale _
-    (floorOrSupplied_inSpace b ηBits readValue hvalue)
-  have hspace := readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
-    supplied hsupplied
+  have hsupplied (spaced : Spaced) := exactOrRecursive_inSpace F N scale _
+    (floorOrSupplied_inSpace b ηBits readValue (hvalue spaced))
+  have hspace (spaced : Spaced) :=
+    readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
+    supplied (hsupplied spaced)
   have counts : X.count n group = countAt group := by
     have this := hcount group le_rfl
     change (ClampedRowDigits.candidateRow X capacity b ηBits M increment).count n group = _ at this
@@ -33106,7 +33119,8 @@ theorem systemWithNativeOperands_clampedRows_values
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
     {readValue :
       (Parameters concreteParams.m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
+    (hvalue : Spaced →
+      ComputableInSpace readValue (encPair (encOperandRegisters concreteParams.m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m K x.1).length + Nat.log2 (encA x.2).length)
     {a : α} {B digitBits : ℕ} {ι : Type} {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
@@ -33259,10 +33273,11 @@ theorem systemWithNativeOperands_clampedRows_values
     have hroom : precision + 24 ≤ rate * ((init a).rowBudget + 1) :=
       hplace.trans ((Nat.le_add_right ..).trans (headroom.trans ceiling))
     let supplied := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
-    have suppliedSpace := exactOrRecursive_inSpace F N scale _
-      (floorOrSupplied_inSpace b ηBits readValue hvalue)
-    have operandSpace := readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
-      supplied suppliedSpace
+    have suppliedSpace (spaced : Spaced) := exactOrRecursive_inSpace F N scale _
+      (floorOrSupplied_inSpace b ηBits readValue (hvalue spaced))
+    have operandSpace (spaced : Spaced) :=
+      readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
+        supplied (suppliedSpace spaced)
     refine system_rowOutputOperand_value F concreteParams.m l capacity K N b ηBits rounds p
       widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
       (hoperand := operandSpace) rate precision final (r := row g c) ordinal hord
@@ -33510,7 +33525,7 @@ noncomputable def system :
     have root := budget_ofInput hinit hcover (.of_le fun _ => Nat.le_add_left _ _)
     have request := budget_comp_linear (groupRequest_inSpace K) regs.fst'
     exact budget_prod root (budget_comp_linear (groupQuery_inSpace m) (budget_prod root request))
-  leaf_space := by
+  leaf_space _ := by
     let et := encTrace m walk capacity K N
     let er := encPair et encState
     let B (x : _ × α) := (er x.1).length + Nat.log2 (encA x.2).length
@@ -34047,7 +34062,8 @@ noncomputable def sharedSystem :
     have query := budget_query (budget_comp_linear hcontext replay)
     exact budget_prod (budget_prod root
       (budget_ite (budget_optionIsSome request) query (budget_const none))) replay
-  leaf_space := by
+  Spaced := P.Spaced
+  leaf_space spaced := by
     let er := encPair (encSharedTrace (m := m) (walk := walk) (capacity := capacity) (K := K)
         (N := N) P) encState
     have hcover : CoversContext er encA _ := .refl _
@@ -34060,7 +34076,7 @@ noncomputable def sharedSystem :
       budget_comp_linear (project_inSpace (m := m) (walk := walk) (capacity := capacity) (K := K)
           (N := N) P) regs.fst'
     have hleaf := budget_let (S := fun a => Nat.log2 (encA a).length)
-      (budget_prod hproj regs.snd') P.leaf_space hcover hinput
+      (budget_prod hproj regs.snd') (P.leaf_space spaced) hcover hinput
     have hdone := budget_prod (budget_sumInr (encB := encBool)
       (budget_sumInr (encB := encOption encNat) hleaf.fst')) hleaf.snd'
     have hidle := budget_prod (budget_const (encB := encReply K) (.inr (.inl none))) regs.snd'

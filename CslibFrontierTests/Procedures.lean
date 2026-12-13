@@ -22,7 +22,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 The sum of the first `n` answers, as a procedure with a loop and as a system, and the value of a
 complete binary tree of `nand` gates, as a system of one procedure and a leaf. A child call
 also returns a binary word of input-dependent length to its waiting caller. A system of parities
-answers odd numbers by a subcall for their predecessors.
+answers odd numbers by a subcall for their predecessors; with these redirected, its leaves at odd
+numbers may be replaced by wrong ones without a space bound.
 -/
 
 public section
@@ -125,7 +126,7 @@ noncomputable def residue : Proc encB encB encNat encNat :=
   par := fun ((q, _), _) => q
   kind_space := budget_ite (encB := encOption (encFinite Unit)) (fst encBool encNat)
     (budget_const (some ())) (budget_const none)
-  leaf_space := budget_prod (budget_natMod leafRegs_space.fst'.snd' (budget_const 2))
+  leaf_space _ := budget_prod (budget_natMod leafRegs_space.fst'.snd' (budget_const 2))
     leafRegs_space.snd'
   par_space := request_space
 
@@ -235,8 +236,9 @@ abbrev encReq : Req ↪ List Bool := encPair encNat encNat
     have h := budget_ite (budget_natIsZero (fst encNat encNat))
       (budget_const (encB := encOption (encFinite Unit)) none) (budget_const (some ()))
     exact h.of_enc_eq fun q => by simp
-  leaf_space := budget_prod (budget_natEq (budget_natMod leafRegs_space.fst'.snd' (budget_const 2))
-    (budget_const 1)) leafRegs_space.snd'
+  leaf_space _ := budget_prod
+    (budget_natEq (budget_natMod leafRegs_space.fst'.snd' (budget_const 2)) (budget_const 1))
+    leafRegs_space.snd'
   par_space := request_space
 
 /-- The encoding of the frames of the gates. -/
@@ -322,7 +324,7 @@ theorem tree_space : ComputableInSpace (fun n => (tree n 0, ())) encUnary (encPa
       (encPair encReq encUnit) fun n => n :=
     budget_prod (budget_prod (budget_unaryToNat ((budget_id (.refl _)).mono_le fun n => by simp))
       (budget_const 0)) (budget_const ())
-  exact gates.computableInSpace (init := fun n => ((n, 0), ())) (W := fun n => 6 * n + 30)
+  exact gates.computableInSpace trivial (init := fun n => ((n, 0), ())) (W := fun n => 6 * n + 30)
     (B := fun n => n * (6 * n + 31)) (b := 1) hinit (fun v => by cases v <;> rfl)
     fun n => calls_tree n n 0 [] le_rfl (by positivity)
 
@@ -444,7 +446,7 @@ end RawAdapters
   leaf := fun (((q, _), s), _) => (decide (q % 2 = 0), s)
   par _ := ()
   kind_space := budget_const none
-  leaf_space := budget_prod (budget_natEq (budget_natMod leafRegs_space.fst' (budget_const 2))
+  leaf_space _ := budget_prod (budget_natEq (budget_natMod leafRegs_space.fst' (budget_const 2))
     (budget_const 0)) leafRegs_space.snd'
   par_space := budget_const ()
 
@@ -504,9 +506,31 @@ theorem oddByPred_space : ComputableInSpace (fun n => (decide (n % 2 = 0), ())) 
       fun n => n :=
     budget_prod (budget_unaryToNat ((budget_id (.refl _)).mono_le fun n => by simp))
       (budget_const ())
-  exact (parities.redirect oddByPred).computableInSpace (init := fun n => (n, ()))
+  exact (parities.redirect oddByPred).computableInSpace trivial
+    (init := fun n => (n, ()))
     (W := fun n => 2 * (encNat n).length + 5) (B := fun n => 2 * (encNat n).length + 6) (b := 1)
     hinit (fun v => by cases v <;> rfl) calls_oddByPred
+
+/-- The parities with a wrong answer at odd numbers and no space condition for their leaves. -/
+@[expose] noncomputable def wrongParities : ProcSystem encUnary encUnit encNat encBool encUnit :=
+  parities.withLeaf (fun x => (true, x.1.2)) False False.elim
+
+/-- Odd numbers are redirected, so the wrong leaves never answer: the redirected bodies agree. -/
+theorem wrongParities_body :
+    (wrongParities.redirect oddByPred).body = (parities.redirect oddByPred).body :=
+  ProcSystem.redirect_body_withLeaf fun q _ _ _ hq _ => by
+    have hq : q % 2 = 0 := by simp [oddByPred] at hq; omega
+    simp [parities, hq]
+
+/-- The runs of the parities with redirection are runs of the wrong parities with redirection. -/
+example (n : ℕ) :
+    Calls (wrongParities.redirect oddByPred).body (wrongParities.redirect oddByPred).encFrame
+      encUnit n (2 * (encNat n).length + 5) [] (((n, none), none), ()) (2 * (encNat n).length + 6)
+      (decide (n % 2 = 0), ()) :=
+  wrongParities_body ▸ calls_oddByPred n
+
+/-- The wrong parities do not claim small space for their leaves. -/
+example : ¬wrongParities.Spaced := id
 
 /-- The parities forward to their redirection at even numbers. -/
 example : (parities.redirectForwarding oddByPred).admits 4 := rfl

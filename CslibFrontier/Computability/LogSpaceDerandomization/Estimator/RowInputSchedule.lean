@@ -644,7 +644,7 @@ noncomputable def system {α S : Type} (m l N : ℕ) (encA : α ↪ List Bool) (
       readLeaf read (((ProcSystem.reconstruct initial stackStep (regs, a)).1, s), a)
     kind_space := budget_finite procKind (encRowInputRequest_call_budget (budget_id (.refl _)))
     par_space := hpar
-    leaf_space := ?_ }
+    leaf_space _ := ?_ }
   let encR := encStackRegisters m l N
   let encRegs := encPair encR encS
   have hregs := budget_registers (encR := encRegs) (encA := encA) (.refl _)
@@ -887,7 +887,7 @@ theorem computableInSpace_run {α S : Type} (m l N : ℕ)
   have hlog : (fun a => Nat.log2 (encA a).length) ≼ B := .of_le fun a => by dsimp [B]; omega
   have hstart' := budget_prod (budget_const (encB := encRowInputRequest) initialRequest)
     (hstart.weaken hbase)
-  have hspace := P.computableInSpace hstart' (fun d => (length_encFinite_lt d).le) hcalls
+  have hspace := P.computableInSpace trivial hstart' (fun d => (length_encFinite_lt d).le) hcalls
   have hclock : (fun a => (init a).clock) ≼ B := by
     refine .trans ?_ hlog
     simpa only [encUnary_apply, List.length_replicate] using

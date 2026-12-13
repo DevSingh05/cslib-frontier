@@ -340,11 +340,12 @@ private def stackLeaf (x : (trace × (ℕ × S)) × α) :=
         a)).map
       Sum.inr (word, ·)
 
-private theorem stackLeaf_space :
+private theorem stackLeaf_space : tally.Spaced ∧ row.Spaced →
     let er := encPair encTraceHere (encPair encNat encS)
     ComputableInSpace (stackLeaf (m := m) tally row walk capacity N classify θ b precision)
       (encPair er encA) (encPair (encReply K) (encPair encNat encS))
       fun x => (er x.1).length + (encA x.2).length.log2 := by
+  intro spaced
   let es := encPair encNat encS
   let er := encPair encTraceHere es
   let B := fun x : (trace × (ℕ × S)) × α => (er x.1).length + (encA x.2).length.log2
@@ -355,12 +356,12 @@ private theorem stackLeaf_space :
     (budget_prod (budget_comp_linear
       (tallyTrace_space
           (m := m) tally row walk capacity N classify θ b precision) regs.fst') regs.snd')
-    tally.leaf_space hc logBound
+    (tally.leaf_space spaced.1) hc logBound
   have r := budget_let (S := fun a => (encA a).length.log2)
     (budget_prod (budget_comp_linear
       (rowTrace_space
           (m := m) tally row walk capacity N classify θ b precision) regs.fst') regs.snd'.snd')
-    row.leaf_space hc logBound
+    (row.leaf_space spaced.2) hc logBound
   have tr := budget_prod (budget_sumInl (encC := OrdinalStack.encReply K) t.fst') t.snd'
   have rr := budget_prod (budget_sumInr (encB := encTourReply K) r.fst')
     (budget_prod regs.snd'.fst' r.snd')
@@ -390,6 +391,7 @@ def system (scope : TourScope encT m := .keep encT m) :
   kind_space := stackKind_space tally row
   par_space := parameters_space tally row walk capacity N classify θ b precision rowContext place
     hcontext hplace scope
+  Spaced := tally.Spaced ∧ row.Spaced
   leaf_space := stackLeaf_space (m := m) tally row walk capacity N classify θ b precision
 
 private def scoreOwner (c : Context m) : Bool :=

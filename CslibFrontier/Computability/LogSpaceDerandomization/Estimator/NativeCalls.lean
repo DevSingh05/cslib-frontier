@@ -52,12 +52,12 @@ variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
   (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
   (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
   (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-  (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
-  (hread : ComputableInSpace read (encPair (encReadRegisters m K) encA)
+  {Spaced : Prop} (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+  (hread : Spaced → ComputableInSpace read (encPair (encReadRegisters m K) encA)
     (encPair (encReply K) encState)
     fun x => (encReadRegisters m K x.1).length + Nat.log2 (encA x.2).length)
   {readOperand : (Parameters m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory}
-  {hoperand : ComputableInSpace readOperand (encPair (encOperandRegisters m K) encA)
+  {hoperand : Spaced → ComputableInSpace readOperand (encPair (encOperandRegisters m K) encA)
     (encPair (encReply K) encState)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
 
@@ -75,7 +75,7 @@ theorem systemWithNativeOperands_controller_runsTo
     (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
     (readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
+    (hvalue : Spaced → ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
     (a : α) :

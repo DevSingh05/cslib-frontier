@@ -7943,12 +7943,12 @@ private def leaf (x : (trace × S) × α) : (StackReply B K) × S :=
   | .inr (.inl _) => (motionReply none, x.1.2)
 
 include hcontext in
-private theorem leaf_space :
+private theorem leaf_space : base.Spaced →
     let input := encPair encTrace es
     ComputableInSpace (leaf base idle rowContext rowCall hcall rowReply hreply motion childGuard
       walk capacity N classify θ b precision) (encPair input ea) (encPair ei es)
       fun x => (input x.1).length + (ea x.2).length.log2 := by
-  intro input
+  intro spaced input
   let budget := fun x : (trace × S) × α => (input x.1).length + (ea x.2).length.log2
   have covered : CoversContext input ea budget := .refl _
   have logBound : (fun x => (ea x.2).length.log2) ≼ budget := .of_le fun _ => Nat.le_add_left _ _
@@ -7956,7 +7956,7 @@ private theorem leaf_space :
   have call := budget_comp_linear (baseTrace_space base idle rowCall hcall rowReply hreply motion
     childGuard walk capacity N classify θ b precision) regs.fst'
   have reply := budget_let (S := fun a => (ea a).length.log2) (budget_prod call regs.snd')
-    base.leaf_space covered logBound
+    (base.leaf_space spaced) covered logBound
   have chosen := budget_optionIsSome (budget_comp_linear basePart_space regs.fst'.fst')
   have tag := budget_optionGetD .exposure (budget_comp_linear tagPart_space regs.fst'.fst')
   have isLocal := budget_comp_linear (of_finite (encB := encBool) Callback.isLocal) tag
@@ -7998,6 +7998,7 @@ def system : ProcSystem ea param er ei es where
   kind_space := kind_space base motion
   par_space := parameters_space base idle rowContext hcontext rowCall hcall rowReply hreply motion
     childGuard walk capacity N classify θ b precision
+  Spaced := base.Spaced
   leaf_space := leaf_space base idle rowContext hcontext rowCall hcall rowReply hreply motion
     childGuard walk capacity N classify θ b precision
 
@@ -9986,13 +9987,13 @@ private def descentLeaf
   | .inr _ => (.inr (emptyPreparation K), x.1.2)
 
 include hscope in
-private theorem descentLeaf_space :
+private theorem descentLeaf_space : ordinary.Spaced →
     let input := encPair dtrace es
     ComputableInSpace
       (descentLeaf (m := m) rowCall hcall rowReply hreply walk capacity N ordinary scope hK)
       (encPair input ea) (encPair db es)
       fun x => (input x.1).length + (ea x.2).length.log2 := by
-  intro input
+  intro spaced input
   let budget := fun x : _ × α => (input x.1).length + (ea x.2).length.log2
   have covered : CoversContext input ea budget := .refl _
   have logBound : (fun x => (ea x.2).length.log2) ≼ budget :=
@@ -10001,7 +10002,7 @@ private theorem descentLeaf_space :
   have frame := budget_comp_linear (descentTrace_space (m := m) rowCall hcall rowReply
     hreply walk capacity N ordinary scope hscope hK) regs.fst'
   have leaf := budget_let (S := fun a => (ea a).length.log2)
-    (budget_prod frame regs.snd') ordinary.leaf_space covered logBound
+    (budget_prod frame regs.snd') (ordinary.leaf_space spaced) covered logBound
   have ordinaryCall := budget_comp_linear
     (sumElim (budget_const (encB := encBool) true) (budget_const false)) regs.fst'.fst'
   exact (budget_ite ordinaryCall (budget_prod (budget_sumInl leaf.fst') leaf.snd')
@@ -10028,6 +10029,7 @@ def withSourceDescent : ProcSystem ea
   kind_space := descentKind_space ordinary
   par_space := descentParameters_space rowContext hcontext rowCall hcall rowReply hreply
     walk capacity N ordinary scope hscope hK
+  Spaced := ordinary.Spaced
   leaf_space := descentLeaf_space (m := m) rowCall hcall rowReply hreply walk capacity N
     ordinary scope hscope hK
 
@@ -11933,13 +11935,13 @@ private def evaluatorLeaf (x : (ttrace × (ℕ × ℕ × C)) × α) :=
     (liftedProjection (m := m) ordinary ordinalCall x.1.1) x.1.1.1 x.1.2 x.2
 
 include hreplayContext hN hdepth in
-private theorem evaluatorLeaf_space :
+private theorem evaluatorLeaf_space : ordinary.Spaced →
     let input := encPair etr (encMotionState em)
     ComputableInSpace (evaluatorLeaf ordinary replayContext ordinalCall hrowCall
       ordinalReply hrowReply p rounds capacity N depth F hN hdepth) (encPair input ea)
       (encPair etb (encMotionState em))
       (fun x => (input x.1).length + (ea x.2).length.log2) := by
-  intro input
+  intro spaced input
   let cover : CoversContext input ea _ := .refl _
   have logarithm : (fun x : _ × α => (ea x.2).length.log2) ≼
       (fun x => (input x.1).length + (ea x.2).length.log2) :=
@@ -11951,7 +11953,7 @@ private theorem evaluatorLeaf_space :
   have root := budget_comp_linear (replayRoot_inSpace m rounds depth)
     (budget_comp_linear hreplayContext par)
   have base := budget_let (S := fun a => (ea a).length.log2) (budget_prod proj regs.snd')
-    ordinary.leaf_space cover logarithm
+    (ordinary.leaf_space spaced) cover logarithm
   have active := budget_comp_linear activeTerminal_space regs.fst'.fst'
   have req := budget_optionGetD .idle active
   have cursor := regs.snd'.snd'.fst'
@@ -11985,6 +11987,7 @@ def withTerminalEvaluator : ProcSystem ea etp etq etb (encMotionState em) where
   par_space := evaluatorParameters_space ordinary replayContext hreplayContext motionSite
     hmotionSite ordinalCall
     hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+  Spaced := ordinary.Spaced
   leaf_space := evaluatorLeaf_space ordinary replayContext hreplayContext ordinalCall
     hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
 

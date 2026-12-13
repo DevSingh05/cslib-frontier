@@ -1806,7 +1806,8 @@ noncomputable def routedSystem :
     have args := routedPrepare_space protocol P k cap hcap
     exact budget_prod (budget_let (S := fun a => (encA a).length.log2)
       args.fst' P.par_space hc logBound) args.snd'
-  leaf_space := by
+  Spaced := P.Spaced
+  leaf_space spaced := by
     let er := encPair (encRoutedTrace protocol P k) (encPair encNat encS)
     let V (x : _ × α) := (er x.1).length + (encA x.2).length.log2
     have hc : CoversContext er encA V := .refl _
@@ -1816,7 +1817,8 @@ noncomputable def routedSystem :
     have prepared := budget_let (S := fun a => (encA a).length.log2)
       regs.fst' (routedPrepare_space protocol P k cap hcap) hc logBound
     have old := budget_let (S := fun a => (encA a).length.log2)
-      (budget_prod prepared.fst' regs.snd') P.leaf_space hc logBound
+      (budget_prod prepared.fst' regs.snd') (P.leaf_space spaced) hc
+      logBound
     have route := budget_comp_linear (localCommand_space eq) regs.fst'.fst'
     have args := budget_optionGetD (false, ScoreBucketProc.Request.count) route
     have hbound : (fun x : _ × α => (routedPrepare protocol P k cap (x.1.1, x.2)).2) ≼ V := by

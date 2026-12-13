@@ -46,8 +46,8 @@ theorem systemWithNativeOperands_scopeReplay (F : PairedTimeLayerFamily encA)
     (limit : α → ℕ)
     (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
-    (readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
-    (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
+    {Spaced : Prop} (readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
+    (hvalue : Spaced → ComputableInSpace readValue (encPair (encOperandRegisters m K) encA)
       (encPair encDig encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
     (replay : Context.ScopeReplay p rounds N
@@ -94,8 +94,8 @@ variable {α TPar : Type} {ea : α ↪ List Bool} {encTallyParams : TPar ↪ Lis
   (l rate walk ζBits margin scale b' ηBits : ℕ) (limit : α → ℕ)
   (hlimit : ComputableInSpace limit ea encNat fun a => Nat.log2 (ea a).length)
   (hlimitSize : limit ≼ fun a => Nat.log2 (ea a).length)
-  (readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
-  (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) ea)
+  {Spaced : Prop} (readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
+  (hvalue : Spaced → ComputableInSpace readValue (encPair (encOperandRegisters m K) ea)
     (encPair encDig ContributionStack.encState)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (ea x.2).length)
 
@@ -188,9 +188,9 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
     (machineDepth : ℕ) (hmachineDepth : 20 + 8 * rounds ≤ machineDepth)
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ machineDepth)
-    (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+    {Spaced : Prop} (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
       Reply q.K × ℕ × VertexMemory)
-    (hlookup : ComputableInSpace lookup
+    (hlookup : Spaced → ComputableInSpace lookup
       (encPair (encReadRegisters concreteParams.m q.K) enc)
       (encPair (encReply q.K) encState)
       fun x => (encReadRegisters concreteParams.m q.K x.1).length +
@@ -200,7 +200,7 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
     (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
     {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
       Dig × ℕ × VertexMemory}
-    (hvalue : ComputableInSpace readValue
+    (hvalue : Spaced → ComputableInSpace readValue
       (encPair (encOperandRegisters concreteParams.m q.K) enc)
       (encPair encDig encState)
       fun x => (encOperandRegisters concreteParams.m q.K x.1).length +
