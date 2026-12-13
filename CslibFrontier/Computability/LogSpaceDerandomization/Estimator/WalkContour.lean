@@ -42,6 +42,8 @@ of `terminalGraph`.
 * `walkAct_inSpace`, `walkAct_eq`: the native view of the walk contour enumerates its numbered
   candidates in linear workspace and agrees with the tour controller; `walkRawProc` is the
   resulting contour procedure.
+* `walkScanProc_run`, `walkScanProc_saves`: one walk step on the common stack returns the
+  scanned group's `keptRouteAt` and suspends within that group's slack.
 -/
 
 public section
@@ -52,6 +54,7 @@ namespace Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.SourceTour.Gu
 namespace ActiveTrail
 
 open Cslib.Complexity Cslib.RowCompression Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open ContributionStack
 
 variable {m K : ℕ}
 
@@ -1549,6 +1552,119 @@ def walkRawProc {P : Type} {eP : P ↪ List Bool} (K ports depth : ℕ)
         (walkAct_control_eq p rounds N (initial t) capacity ports hN (cap t) f reply).symm)
 
 end View
+
+section WalkScan
+
+variable {Q B : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
+  (rowCall : OrdinalStack.Request K → Q)
+  (hcall : ComputableInSpace rowCall (OrdinalStack.encRequest K) eq
+    fun r => (OrdinalStack.encRequest K r).length)
+  (rowReply : B → Option (OrdinalStack.Reply K))
+  (hreply : ComputableInSpace rowReply eb (encOption (OrdinalStack.encReply K))
+    fun r => (eb r).length)
+
+/-- The input of a walk step on the stack: the replayed row query, then the binary group lag and
+walk ordinal. -/
+abbrev encWalkScan := encPair (encOption encKeptVisitInput) (encPair encNat encNat)
+
+/-- A walk step runs only on a replayed row whose producing group covers the lag. -/
+def walkScanEnabled (a : Option KeptVisitInput × ℕ × ℕ) : Bool :=
+  a.1.elim false fun q => decide (a.2.1 ≤ q.producingGroup)
+
+private theorem walkScanEnabled_space :
+    ComputableInSpace walkScanEnabled encWalkScan encBool fun a => (encWalkScan a).length := by
+  have query := fst (encOption encKeptVisitInput) (encPair encNat encNat)
+  have lag := (snd (encOption encKeptVisitInput) (encPair encNat encNat)).fst'
+  have group := encKeptVisitInput_producingGroup_budget (budget_optionGetD ⟨0, 0, 0⟩ query)
+  refine (budget_boolAnd (budget_optionIsSome query)
+    (budget_boolNot (budget_natLt group lag))).of_enc_eq ?_
+  rintro ⟨_ | q, lag, o⟩
+  · rfl
+  · by_cases h : lag ≤ q.producingGroup <;> simp [walkScanEnabled, h]; omega
+
+/-- The walk step input of a stack walk step. -/
+def walkScanInput (a : Option KeptVisitInput × ℕ × ℕ) : KeptVisitInput × ℕ × ℕ :=
+  (a.1.getD (⟨0, 0, 0⟩ : KeptVisitInput), a.2.1, a.2.2)
+
+private theorem walkScanInput_space :
+    ComputableInSpace walkScanInput encWalkScan TerminalFrame.encWalkInput
+      fun a => (encWalkScan a).length :=
+  budget_prod (budget_optionGetD (⟨0, 0, 0⟩ : KeptVisitInput) (fst _ _)) (snd _ _)
+
+/-- One step of the group walk on the common stack. The retention tests of the scanned group are
+asked as ordinal callbacks; only the presence of an answer is used. A trail without a replayed
+row, or a lag beyond its producing group, rejects without a subcall. -/
+noncomputable def walkScanProc (walk capacity N : ℕ) :
+    Proc encWalkScan (encCall eq K) (encStackReply eb K) encKeptRoute :=
+  let step := (TerminalFrame.walkStepProc m walk capacity N).comap walkScanInput
+    walkScanInput_space
+  let ask := budget_comp_linear (childGuardRequest_space (K := K) rowCall hcall)
+    (snd encWalkScan (encOption TerminalFrame.encOrdinalRequest))
+  let asked := step.mapAsk (fun x => childGuardRequest rowCall x.2) ask
+  let answered := asked.mapAns (fun r => (childGuardReply (K := K) rowReply r).isSome)
+    (budget_optionIsSome (childGuardReply_space (K := K) rowReply hreply))
+  answered.guard none walkScanEnabled_space
+
+/-- With restoring retention answers for the scanned group, a stack walk step returns that
+group's `keptRouteAt` and leaves the shared state in place. -/
+theorem walkScanProc_run {S : Type} (walk capacity N : ℕ) (q : KeptVisitInput) (lag o : ℕ)
+    (hlag : lag ≤ q.producingGroup) (keep : ℕ → ℕ → Bool)
+    (reply : Call Q K → S → StackReply B K × S) (s : S)
+    (hn : (reply (.inl (rowCall (.inr (.inl none)))) s).2 = s)
+    (hkeep : ∀ i < descriptorCandidateCount m walk capacity N (groups q.budget)
+        (q.producingGroup - lag),
+      (childGuardReply rowReply
+          (reply (.inl (rowCall (.inr (.inl (some ⟨lag, i⟩))))) s).1).isSome =
+        keep (q.producingGroup - lag) i ∧
+        (reply (.inl (rowCall (.inr (.inl (some ⟨lag, i⟩))))) s).2 = s) :
+    ((walkScanProc (m := m) rowCall hcall rowReply hreply walk capacity N).script
+      (some q, lag, o)).run reply s =
+      (TerminalFrame.keptRouteAt m walk capacity N q.budget keep (q.producingGroup - lag) o,
+        s) := by
+  have enabled : walkScanEnabled (some q, lag, o) = true := by simp [walkScanEnabled, hlag]
+  dsimp only [walkScanProc]
+  rw [Proc.run_guard]
+  simp only [enabled, ↓reduceIte]
+  rw [Proc.run_mapAns _ _
+    (oracle := fun r live => (reply r live).map (fun r => (childGuardReply rowReply r).isSome) id)
+    (fun _ _ => rfl)]
+  change (((TerminalFrame.walkStepProc m walk capacity N).script (q, lag, o)).mapAsk
+    (childGuardRequest rowCall)).run _ s = _
+  rw [Proc.run_mapAsk (childGuardRequest rowCall) _ (fun _ _ => rfl)]
+  refine TerminalFrame.run_walkStepProc m walk capacity N q lag o keep _ s hn ?_
+  intro i hi
+  obtain ⟨hk, hs⟩ := hkeep i hi
+  exact Prod.ext hk hs
+
+/-- A suspended stack walk step fits the slack of the scanned group: its frame is the frame of
+`walkStepProc`, and every request is an in-range retention test of that group. -/
+theorem walkScanProc_saves (walk capacity N : ℕ) :
+    ∃ C : ℕ, ∀ {q : KeptVisitInput} {lag o : ℕ}
+      {z : (walkScanProc (m := m) rowCall hcall rowReply hreply walk capacity N).Z}
+      {next : Call Q K}, q.producingGroup < groups q.budget →
+      (walkScanProc (m := m) rowCall hcall rowReply hreply walk capacity N).Saves
+        (some q, lag, o) z next →
+      lag ≤ q.producingGroup ∧ ∃ r, next = .inl (rowCall (.inr (.inl r))) ∧
+        (r = none ∨ ∃ i, r = some ⟨lag, i⟩ ∧
+          ((⟨lag, i⟩ : TerminalFrame.OrdinalRequest).replay q).validCandidate m walk capacity N =
+            true) ∧
+        ((walkScanProc (m := m) rowCall hcall rowReply hreply walk capacity N).enc z).length +
+          (encOption TerminalFrame.encOrdinalRequest r).length + 1 ≤
+            C * dyadicSlack (groups q.budget) (q.producingGroup - lag) := by
+  obtain ⟨C, hC⟩ := TerminalFrame.walkStepProc_saves m walk capacity N
+  refine ⟨C, fun {q lag o z next} hg saved => ?_⟩
+  change (if walkScanEnabled (some q, lag, o) then
+    ∃ r, (TerminalFrame.walkStepProc m walk capacity N).Saves (q, lag, o) z r ∧
+      next = childGuardRequest rowCall r else False) at saved
+  by_cases enabled : walkScanEnabled (some q, lag, o) = true
+  · simp only [enabled, ↓reduceIte] at saved
+    have hlag : lag ≤ q.producingGroup := by simpa [walkScanEnabled] using enabled
+    obtain ⟨r, hs, rfl⟩ := saved
+    obtain ⟨requests, size⟩ := hC hlag hg hs
+    exact ⟨hlag, r, rfl, requests, size⟩
+  · simp [enabled] at saved
+
+end WalkScan
 
 end ActiveTrail
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.SourceTour.GuardedMotion.Stack
