@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 public import Mathlib.Data.ZMod.Basic
--- Share Maps, hit, joint_count, avoid, word_orbit and remove_loss with the induced bound.
-import all CslibFrontier.Foundations.Combinatorics.Additive.GreedySumset
+import CslibFrontier.Foundations.Combinatorics.Additive.GreedySumset
+import CslibFrontier.Foundations.Data.Finset.Markov
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 /-!
 # Arithmetic triangle removal in exponent six
@@ -60,7 +62,8 @@ private abbrev Plane (p q : ℕ) (ι κ : Type*) := (ι → ZMod p) × (κ → Z
 variable {J : Type*} [Fintype J]
 
 -- Independent matrices over the two fields.
-private abbrev Rng (p q k l : ℕ) (ι κ : Type*) := Maps p k ι × Maps q l κ
+private abbrev Rng (p q k l : ℕ) (ι κ : Type*) :=
+  Matrix (Fin k) ι (ZMod p) × Matrix (Fin l) κ (ZMod q)
 
 private def hashMap (r : Rng p q k l ι κ) :
     Plane p q ι κ →+ Plane p q (Fin k) (Fin l) :=
@@ -88,11 +91,13 @@ private theorem total_excess (k l : ℕ) (U : Finset (Plane p q ι κ)) :
   rw [mul_sum]
   refine sum_le_sum fun v hv => ?_
   have he : (univ.filter fun r : Rng p q k l ι κ => hashMap r v = 0) =
-      hit k v.1 0 ×ˢ hit l v.2 0 := by
+      (univ.filter fun M : Matrix (Fin k) ι (ZMod p) => M *ᵥ v.1 = 0) ×ˢ
+      (univ.filter fun M : Matrix (Fin l) κ (ZMod q) => M *ᵥ v.2 = 0) := by
     ext r
-    simp [hit, hashMap, Prod.ext_iff]
+    simp [hashMap, Prod.ext_iff]
   rw [← card_filter, he]
-  exact joint_count k l v 0 (mem_erase.mp hv).1
+  simpa only [Prod.fst_zero, Prod.snd_zero, sub_zero] using
+    joint_count k l v 0 (mem_erase.mp hv).1
 
 open scoped Classical in
 private theorem pick (k l C : ℕ) (W U : J → Finset (Plane p q ι κ)) (hc : 0 < C)
@@ -106,9 +111,8 @@ private theorem pick (k l C : ℕ) (W U : J → Finset (Plane p q ι κ)) (hc : 
   let bad (i : J) := univ.filter fun r => C ≤ f i r
   have hb (i) : 2 * #(bad i) ≤ Fintype.card R := by
     have hr : #(bad i) * C ≤ ∑ r, f i r := by
-      rw [← smul_eq_mul, ← sum_const]
-      exact (sum_le_sum (s := bad i) fun r hr => (mem_filter.mp hr).2).trans
-        (sum_le_sum_of_subset (subset_univ _))
+      rw [mul_comm]
+      exact mul_card_filter_le_sum univ _ (f i) fun _ _ he => he
     have hd : 0 < D := Nat.mul_pos (pow_pos (Fact.out : p.Prime).pos k)
       (pow_pos (Fact.out : q.Prime).pos l)
     apply Nat.le_of_mul_le_mul_right _ (Nat.mul_pos hc hd)
@@ -132,12 +136,10 @@ private theorem pick (k l C : ℕ) (W U : J → Finset (Plane p q ι κ)) (hc : 
       card_pos.mpr ⟨v, mem_filter.mpr ⟨mem_erase.mpr ⟨hn, hv⟩, he⟩⟩
     have := Nat.le_mul_of_pos_right C hv'
     omega
-  · have he : ({v ∈ U i | hashMap r v = 0}).erase 0 =
-        {v ∈ (U i).erase 0 | hashMap r v = 0} := by ext; simp [and_assoc]
-    unfold excess at hh
-    rw [← he] at hh
-    rw [card_erase_eq_ite] at hh
-    split at hh <;> omega
+  · have hu : excess (U i) r < C := (Nat.le_add_left _ _).trans_lt hh
+    unfold excess at hu
+    rw [filter_erase, card_erase_eq_ite] at hu
+    split at hu <;> omega
 
 omit [Fintype J] in
 private theorem diag {A B : Type*} [AddCommGroup A] [AddCommGroup B]
@@ -317,18 +319,20 @@ private theorem roll_eq (x : Fin 3 → J → Plane 2 3 ι κ) (f g h : Fin 3 →
       ∀ r, x (r + 0) (f r) + x (r + 1) (g r) + x (r + 2) (h r) = 0 by simpa using this
   exact ⟨fun e r => congrArg (chunk · r) e, fun he => chunk_ext he⟩
 
+private theorem cyclic_zero {A : Type*} [AddCommGroup A] (x : Fin 3 → A) (i : Fin 3) :
+    x i + x (i + 1) + x (i + 2) = 0 ↔ x 0 + x 1 + x 2 = 0 := by
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl
+  · rfl
+  · change x 1 + x 2 + x 0 = 0 ↔ _
+    rw [add_comm _ (x 0), add_assoc]
+  · change x 2 + x 0 + x 1 = 0 ↔ _
+    rw [add_assoc, add_comm (x 2)]
+
 omit [Fintype ι] [Fintype κ] [Fintype J] in
 private theorem roll_diag (x : Fin 3 → J → Plane 2 3 ι κ)
     (hd : ∀ i, x 0 i + x 1 i + x 2 i = 0) (f : Fin 3 → J) :
     roll x 0 f + roll x 1 f + roll x 2 f = 0 := by
-  refine (roll_eq x f f f).mpr fun r => ?_
-  have h := hd (f r)
-  fin_cases r
-  · exact h
-  · rw [add_comm, ← add_assoc]
-    exact h
-  · rw [add_assoc, add_comm]
-    exact h
+  exact (roll_eq x f f f).mpr fun r => (cyclic_zero (fun c => x c (f r)) r).mpr (hd _)
 
 omit [Fintype ι] [Fintype κ] [Fintype J] in
 private theorem roll_inj (x : Fin 3 → J → Plane 2 3 ι κ)
@@ -644,11 +648,7 @@ private theorem orbit_increment {κ : Type*} [DecidableEq κ] (J : Finset α)
       obtain ⟨h₁, h₂⟩ := mem_filter.mp ha
       obtain ⟨h₃, h₄⟩ := mem_filter.mp hb
       exact inj _ h₁ _ h₃ (h₂.trans h₄.symm) he
-  have ht : ∑ b ∈ J.image f, #(U b) = #J := by
-    simp only [U, card_filter]
-    rw [sum_comm]
-    simp only [sum_ite_eq, sum_boole, Nat.cast_id]
-    rw [filter_eq_self.mpr fun _ hx => mem_image_of_mem _ hx]
+  have ht : ∑ b ∈ J.image f, #(U b) = #J := (card_eq_sum_card_image f J).symm
   have := sum_le_sum hb
   rwa [← sum_mul, ht, sum_const, smul_eq_mul] at this
 
@@ -799,15 +799,6 @@ private def flatten (t : ℕ) : (Fin t → V ι κ) ≃+ V (Fin t × ι) (Fin t 
 private def shift (ι A : Type*) (σ : Equiv.Perm (Fin t)) :
     Equiv.Perm (Fin t × ι → A) :=
   Equiv.arrowCongr (Equiv.prodCongr σ.symm (Equiv.refl _)) (Equiv.refl _)
-
-private theorem cyclic_zero {A : Type*} [AddCommGroup A] (x : Fin 3 → A) (i : Fin 3) :
-    x i + x (i + 1) + x (i + 2) = 0 ↔ x 0 + x 1 + x 2 = 0 := by
-  rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl
-  · rfl
-  · change x 1 + x 2 + x 0 = 0 ↔ _
-    rw [add_comm _ (x 0), add_assoc]
-  · change x 2 + x 0 + x 1 = 0 ↔ _
-    rw [add_assoc, add_comm (x 2)]
 
 private abbrev Edges (x : Fin 3 → I → V ι κ) :=
   {e : Fin 3 → I // x 0 (e 0) + x 1 (e 1) + x 2 (e 2) = 0}
@@ -1049,7 +1040,8 @@ public theorem mixed_triangle_removal
       obtain ⟨w, hw⟩ := hs
       exact ⟨fun a => ⟨fun _ => w a, hd _⟩, mem_filter.mpr ⟨mem_univ _, fun _ => hw⟩⟩
     obtain ⟨J, hj, hne, he, hcl, htr⟩ := word_orbit (cloud x S) hn (closed_cloud x S hc)
-    refine ⟨#S, #J, ?_, ?_, powered x hi S hs hc ht J hj hne hcl htr _ (by positivity) he⟩
+    refine ⟨#S, #J, ?_, ?_,
+      powered x hi S hs hc ht J hj hne hcl htr _ (pow_pos (Nat.succ_pos _) _) he⟩
     · simpa only [card_univ, Fintype.card_fun, Fintype.card_fin] using hu
     · simpa only [Fintype.card_fun, Fintype.card_fin] using J.card_le_univ
 

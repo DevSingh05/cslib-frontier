@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.Field.ZMod
@@ -87,7 +88,9 @@ private theorem zero_count [DecidableEq ι] (v : ι → ZMod p) (hv : v ≠ 0) (
 
 variable {k : ℕ}
 
-private theorem avoid {α R : Type*} [Fintype α] [Fintype R] [Nonempty R]
+/-- If at most half of the choices are bad for each index, a single choice
+avoids the bad sets for at least half of the indices. -/
+public theorem avoid {α R : Type*} [Fintype α] [Fintype R] [Nonempty R]
     (bad : α → Finset R) (hbad : ∀ i, 2 * #(bad i) ≤ Fintype.card R) :
     ∃ (M : R) (S : Finset α), Fintype.card α ≤ 2 * #S ∧ ∀ i ∈ S, M ∉ bad i := by
   classical
@@ -149,10 +152,14 @@ private theorem hit_count (k : ℕ) (v w : ι → ZMod p) :
     exact zero_count _ (sub_ne_zero.mpr (by assumption)) _
 
 open scoped Classical in
-private theorem joint_count (k l : ℕ) (v w : (ι → ZMod p) × (κ → ZMod q)) (h : v ≠ w) :
-    #(hit k v.1 w.1 ×ˢ hit l v.2 w.2) * (p ^ k * q ^ l) ≤
-      Fintype.card (Maps p k ι × Maps q l κ) *
+/-- Bound simultaneous collisions of two independent linear maps. An equal coordinate
+costs its entire output space. At most one of the two coordinates can be equal. -/
+public theorem joint_count (k l : ℕ) (v w : (ι → ZMod p) × (κ → ZMod q)) (h : v ≠ w) :
+    #({M ∈ (univ : Finset (Matrix (Fin k) ι (ZMod p))) | M *ᵥ (v.1 - w.1) = 0} ×ˢ
+      {M ∈ (univ : Finset (Matrix (Fin l) κ (ZMod q))) | M *ᵥ (v.2 - w.2) = 0}) * (p ^ k * q ^ l) ≤
+      Fintype.card (Matrix (Fin k) ι (ZMod p) × Matrix (Fin l) κ (ZMod q)) *
         (1 + (if v.1 = w.1 then p ^ k else 0) + if v.2 = w.2 then q ^ l else 0) := by
+  change #(hit k v.1 w.1 ×ˢ hit l v.2 w.2) * (p ^ k * q ^ l) ≤ _
   rw [card_product, mul_mul_mul_comm, hit_count, hit_count, Fintype.card_prod,
     mul_mul_mul_comm]
   apply Nat.mul_le_mul_left
@@ -393,7 +400,8 @@ private theorem mixed_bound {J : Type*} [Fintype J] [Finite ι] [Finite κ]
 
 -- Tensor powers remove a polynomial loss. Taking t = (v+1)sd makes a
 -- strict gap grow at least as fast as (2^s)^d relative to v^t.
-private theorem remove_loss {u v C d : ℕ}
+/-- A polynomial factor in the length of a tensor power disappears in the base inequality. -/
+public theorem remove_loss {u v C d : ℕ}
     (h : ∀ t : ℕ, u ^ t ≤ (C * (t + 1)) ^ d * v ^ t) : u ≤ v := by
   by_cases hd : d = 0
   · simpa [hd] using h 1
@@ -1019,7 +1027,7 @@ private theorem word_frequency {α : Type*} {t : ℕ} (x : Fin t → α) (a : α
   Fintype.card_congr (Equiv.subtypeEquiv (q := fun i => x i = a) σ fun _ => Iff.rfl)
 
 /-- Choose a whole permutation orbit by pigeonholing the letter counts. -/
-private theorem word_orbit {α : Type*} [Fintype α] {t : ℕ} (E : Finset (Fin t → α))
+public theorem word_orbit {α : Type*} [Fintype α] {t : ℕ} (E : Finset (Fin t → α))
     (hne : E.Nonempty) (hE : ∀ x ∈ E, ∀ σ : Equiv.Perm (Fin t), x ∘ σ ∈ E) :
     ∃ J ⊆ E, J.Nonempty ∧ #E ≤ (t + 1) ^ Fintype.card α * #J ∧
       (∀ x ∈ J, ∀ σ : Equiv.Perm (Fin t), x ∘ σ ∈ J) ∧
