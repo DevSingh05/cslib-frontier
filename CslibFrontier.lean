@@ -4644,6 +4644,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.ExhaustiveCountFallb
 public import CslibFrontier.Algorithms.Lean.Karger.Memory.Contract
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Loop
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.FinalTables
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkReach
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Hardwire
 public import CslibFrontier.Computability.PolyTime.CommonCountingAccum
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.Hardness

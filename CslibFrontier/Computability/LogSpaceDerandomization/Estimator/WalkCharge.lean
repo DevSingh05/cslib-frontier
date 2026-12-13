@@ -155,6 +155,18 @@ theorem walkLegal_complete_nil (ports : ℕ) :
     WalkLegal (K := K) p rounds N root capacity ports (.node (.complete [])) :=
   terminalLegal_complete_nil p rounds N root ports
 
+/-- A predecessor height of the empty completion: two root clocks for the terminal phases and
+a walk of at most `walkLagBound + 2` states per record. -/
+def walkSinkHeight : ℕ :=
+  TerminalFrame.stackClock p rounds N root [] + TerminalFrame.stackClock p rounds N root [] + 3 +
+    (walkLagBound p rounds N root + 2) * (TerminalFrame.stackClock p rounds N root [] + 1)
+
+/-- The empty completion is below `walkSinkHeight`. -/
+theorem walkGraph_sink_below (y : ℕ) :
+    (walkGraph p rounds N root capacity keep accept motion F input).Below
+      (walkSinkHeight p rounds N root) (y, .node (.complete [])) :=
+  walkGraph_complete_below p rounds N root capacity keep accept motion F input y []
+
 end Halts
 
 section Charge
