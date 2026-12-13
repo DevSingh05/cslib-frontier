@@ -252,10 +252,24 @@ def walkGraph :
   step := walkStep p rounds N root capacity keep accept motion F input
   pre := walkPre p rounds N root capacity keep accept motion F input
 
-/-- Walk states replay their ready state's trail; the other states are legal as in the terminal
-contour. -/
+/-- A walk ordinal is the ordinal the selection starts from, a position below the candidate
+count of its list, or a position of the preceding list, which is below the candidate count one
+group later. -/
+def WalkOrdinal (k : State K) (lag o : ℕ) : Prop :=
+  startOrdinal p rounds N root k = some o ∨
+    o < walkBound p rounds N root capacity k.records lag ∨
+    ∃ l, lag = l + 1 ∧ o < walkBound p rounds N root capacity k.records l
+
+/-- A bound on every group lag of a walk state: the root clock, or the root row's producing
+group. Child rows produce at most at the logarithm of their clock. -/
+def walkLagBound : ℕ :=
+  max (TerminalFrame.stackClock p rounds N root []) (root.query.getD ⟨0, 0, 0⟩).producingGroup
+
+/-- Walk states replay their ready state's trail, with a bounded lag and walk ordinal; the
+other states are legal as in the terminal contour. -/
 def WalkLegal (ports : ℕ) : WalkState K → Prop
-  | .walk k _ _ => TerminalFrame.Replays p rounds N root (k.records.map SourceRecord.terminal)
+  | .walk k lag o => TerminalFrame.Replays p rounds N root (k.records.map SourceRecord.terminal) ∧
+    lag ≤ walkLagBound p rounds N root ∧ WalkOrdinal p rounds N root capacity k lag o
   | .node k => TerminalLegal p rounds N root ports k
 
 section Sound
@@ -285,6 +299,83 @@ private theorem walkRoute_lt {k : State K} {lag o x : ℕ} {r : ℕ ⊕ ℕ}
     simp only [walkBound, hr, Option.bind_some, Context.query_of_row hrow, Option.elim_some]
     rw [← hb, ← hg]
     exact hlt
+  · cases h
+
+/-- A replayed trail has at most the root clock. -/
+private theorem stackClock_le_of_replay {frames : List TerminalFrame} {owner : Context m}
+    (h : TerminalFrame.replay p rounds N root frames = some owner) :
+    TerminalFrame.stackClock p rounds N root frames ≤
+      TerminalFrame.stackClock p rounds N root [] := by
+  induction frames generalizing owner with
+  | nil => exact le_rfl
+  | cons f frames ih =>
+    change TerminalFrame.replayStep p rounds N f (TerminalFrame.replay p rounds N root frames) =
+      some owner at h
+    obtain ⟨parent, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨call, ht, -⟩ := Option.bind_eq_some_iff.mp h
+    exact (TerminalFrame.stackClock_cons_lt p rounds N root hp ht).le.trans (ih hp)
+
+/-- Every replayed row produces at a group within `walkLagBound`. -/
+private theorem producingGroup_le_of_replay {frames : List TerminalFrame} {owner : Context m}
+    {row : Row m} (h : TerminalFrame.replay p rounds N root frames = some owner)
+    (hrow : owner.row = some row) :
+    row.query.producingGroup ≤ walkLagBound p rounds N root := by
+  cases frames with
+  | nil =>
+    obtain rfl := Option.some.inj h
+    simp [walkLagBound, Context.query_of_row hrow]
+  | cons f frames =>
+    have hclock := stackClock_le_of_replay p rounds N root h
+    change TerminalFrame.replayStep p rounds N f (TerminalFrame.replay p rounds N root frames) =
+      some owner at h
+    obtain ⟨parent, hp, h'⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨call, ht, he⟩ := Option.bind_eq_some_iff.mp h'
+    obtain rfl := Option.some.inj he
+    obtain rfl := Option.some.inj hrow.symm
+    have hreplay : TerminalFrame.replay p rounds N root (f :: frames) =
+        some { parent with row := some (Row.ofCall call.row) } := h
+    simp only [TerminalFrame.stackClock, TerminalFrame.stackQuery, hreplay, Option.bind_some,
+      Context.query, Option.map_some, Option.getD_some, Row.ofCall] at hclock
+    simp only [Row.ofCall, walkLagBound, groups, Nat.add_sub_cancel]
+    exact le_max_of_le_left ((Nat.log_le_self 2 _).trans hclock)
+
+/-- A successful walk step has a group lag within `walkLagBound`. -/
+private theorem walkRoute_lag_le {k : State K} {lag o x : ℕ} {r : ℕ ⊕ ℕ}
+    (h : walkRoute p rounds N root capacity keep k lag o x = some r) :
+    lag ≤ walkLagBound p rounds N root := by
+  obtain ⟨owner, hr, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨q, hq, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h
+  · rename_i hlag
+    obtain ⟨row, hrow, -, hg⟩ := State.selectionContext_query k hq
+    exact hg ▸ hlag |>.trans (producingGroup_le_of_replay p rounds N root hr hrow)
+  · cases h
+
+/-- A walk step into the preceding list leaves a group above the current one, and its position
+is below the candidate count of the current list. -/
+private theorem walkRoute_old {k : State K} {lag o x c : ℕ}
+    (h : walkRoute p rounds N root capacity keep k lag o x = some (.inl c)) :
+    lag + 1 ≤ walkLagBound p rounds N root ∧
+      c < walkBound p rounds N root capacity k.records lag := by
+  obtain ⟨owner, hr, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨q, hq, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h
+  · rename_i hlag
+    obtain ⟨row, hrow, hb, hg⟩ := State.selectionContext_query k hq
+    obtain ⟨hc, -⟩ := (TerminalFrame.keptRouteAt_eq_old m p.walk capacity N q.budget _).mp h
+    have hpos : 0 < q.producingGroup - lag := by
+      rcases hj : q.producingGroup - lag with _ | j
+      · rw [hj] at hc
+        exact absurd hc (Nat.not_lt_zero _)
+      · exact Nat.succ_pos _
+    refine ⟨?_, ?_⟩
+    · have := producingGroup_le_of_replay p rounds N root hr hrow
+      rw [← hg] at this
+      omega
+    · simp only [walkBound, hr, Option.bind_some, Context.query_of_row hrow, Option.elim_some]
+      rw [← hb, ← hg]
+      unfold descriptorCandidateCount
+      omega
   · cases h
 
 private theorem index_mem_select (k : State K) : index k ∈ selectCandidates k.records := by
@@ -455,7 +546,7 @@ private theorem walk_pre_eq_node {x : ℕ} {s : TerminalState K} {y : ℕ × Wal
     rfl
 
 private theorem walk_pre_eq {x y : ℕ × WalkState K}
-    (hx : WalkLegal p rounds N root F.dIn x.2)
+    (hx : WalkLegal p rounds N root capacity F.dIn x.2)
     (h : (walkGraph p rounds N root capacity keep accept motion F input).step x = some y) :
     let t := walkGraph p rounds N root capacity keep accept motion F input
     t.idx x.2 ∈ t.cands y.2 ∧ t.pre y (t.idx x.2) = some x := by
@@ -600,10 +691,10 @@ private theorem walk_step_eq {x y : ℕ × WalkState K} {i : WalkIndex K}
       rfl
 
 private theorem walk_pre_legal {x y : ℕ × WalkState K} {i : WalkIndex K}
-    (hy : WalkLegal p rounds N root F.dIn y.2)
+    (hy : WalkLegal p rounds N root capacity F.dIn y.2)
     (hi : i ∈ (walkGraph p rounds N root capacity keep accept motion F input).cands y.2)
     (h : (walkGraph p rounds N root capacity keep accept motion F input).pre y i = some x) :
-    WalkLegal p rounds N root F.dIn x.2 := by
+    WalkLegal p rounds N root capacity F.dIn x.2 := by
   have edge := walk_step_eq p rounds N root capacity keep accept motion F input hi h
   rcases y with ⟨y, ⟨k, _ | lag, c⟩ | s⟩
   · change i ∈ [WalkIndex.node (.select (index k))] at hi
@@ -612,15 +703,17 @@ private theorem walk_pre_legal {x y : ℕ × WalkState K} {i : WalkIndex K}
       some (y, WalkState.node (.select k)) else none) = some x at h
     split at h
     · cases h
-      exact hy
+      exact hy.1
     · cases h
   · change i ∈ (List.range _).map (WalkIndex.walk (index k)) at hi
     obtain ⟨o, _, rfl⟩ := List.mem_map.mp hi
     change (if index k = index k ∧ walkRoute p rounds N root capacity keep k lag o y =
       some (.inl c) then some (y, WalkState.walk k lag o) else none) = some x at h
     split at h
-    · cases h
-      exact hy
+    · rename_i hc
+      cases h
+      exact ⟨hy.1, by have := hy.2.1; omega,
+        .inr (.inl (walkRoute_lt p rounds N root capacity keep hc.2))⟩
     · cases h
   · rcases s with (port | ⟨r, older⟩) | ⟨records, leaf⟩ | ⟨records, leaf, q⟩ | records
     · cases hi
@@ -630,18 +723,23 @@ private theorem walk_pre_legal {x y : ℕ × WalkState K} {i : WalkIndex K}
       obtain ⟨owner, hown, h⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨x', -, h⟩ := Option.bind_eq_some_iff.mp h
       split at h
-      · cases h
+      · rename_i hc
+        cases h
         obtain ⟨rfl, rfl⟩ := predecessor_eq_some_iff.mp hp
-        exact ⟨owner, hown⟩
+        exact ⟨⟨owner, hown⟩, walkRoute_lag_le p rounds N root capacity keep hc.1,
+          .inr (.inl (walkRoute_lt p rounds N root capacity keep hc.1))⟩
       · cases h
     · obtain ⟨t', o, rfl⟩ := walk_of_mem_walkTokens p rounds N root capacity hi
       change (predecessor records t').bind _ = some x at h
       obtain ⟨k, hp, h⟩ := Option.bind_eq_some_iff.mp h
       split at h
-      · cases h
+      · rename_i hc
+        cases h
         obtain ⟨rfl, rfl⟩ := predecessor_eq_some_iff.mp hp
-        exact TerminalTour.replays_of_legal p rounds N root F.dIn
-          (k := .source (origin k.records leaf)) hy
+        exact ⟨TerminalTour.replays_of_legal p rounds N root F.dIn
+          (k := .source (origin k.records leaf)) hy,
+          walkRoute_lag_le p rounds N root capacity keep hc.1,
+          .inr (.inl (walkRoute_lt p rounds N root capacity keep hc.1))⟩
       · cases h
     all_goals
       obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
@@ -652,15 +750,16 @@ private theorem walk_pre_legal {x y : ℕ × WalkState K} {i : WalkIndex K}
         (y := (y, _)) (x := (x', s')) (by exact hy) trivial hi' hp).1
 
 private theorem walk_step_legal {x y : ℕ × WalkState K}
-    (hx : WalkLegal p rounds N root F.dIn x.2)
+    (hx : WalkLegal p rounds N root capacity F.dIn x.2)
     (h : (walkGraph p rounds N root capacity keep accept motion F input).step x = some y) :
-    WalkLegal p rounds N root F.dIn y.2 := by
+    WalkLegal p rounds N root capacity F.dIn y.2 := by
   rcases x with ⟨x, ⟨k, lag, o⟩ | s⟩
   · change (walkRoute p rounds N root capacity keep k lag o x).bind _ = some y at h
-    obtain ⟨r, -, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨r, hr, h⟩ := Option.bind_eq_some_iff.mp h
     rcases r with c | i
     · cases h
-      exact hx
+      obtain ⟨hl, hc⟩ := walkRoute_old p rounds N root capacity keep hr
+      exact ⟨hx.1, hl, .inr (.inr ⟨lag, rfl, hc⟩)⟩
     · change enterLeaf p rounds N root accept motion k ⟨lag, i⟩ x = some y at h
       unfold enterLeaf at h
       split at h
@@ -680,8 +779,8 @@ private theorem walk_step_legal {x y : ℕ × WalkState K}
     cases s with
     | select k =>
       change (startOrdinal p rounds N root k).map _ = some y at hs
-      obtain ⟨o, -, rfl⟩ := Option.map_eq_some_iff.mp hs
-      exact hx
+      obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp hs
+      exact ⟨hx, Nat.zero_le _, .inl ho⟩
     | exact | arrived | complete =>
       rw [walkStep_node p rounds N root capacity keep accept motion F input
         (fun s h => by cases h)] at hs
@@ -707,7 +806,7 @@ step and the guarded entry of the walk's record, has a unique indexed inverse on
 and both directions preserve legality. -/
 theorem walkGraph_sound :
     (walkGraph p rounds N root capacity keep accept motion F input).Sound
-      (WalkLegal p rounds N root F.dIn) (fun _ => True) where
+      (WalkLegal p rounds N root capacity F.dIn) (fun _ => True) where
   step_eq _ _ hi h := walk_step_eq p rounds N root capacity keep accept motion F input hi h
   pre_eq hx _ h := walk_pre_eq p rounds N root capacity keep accept motion F input hx h
   pre_legal hy _ hi h :=
@@ -722,61 +821,6 @@ end Sound
 
 
 section Below
-
-/-- A bound on every group lag that a walk step accepts: the root clock, or the root row's
-producing group. Child rows produce at most at the logarithm of their clock. -/
-def walkLagBound : ℕ :=
-  max (TerminalFrame.stackClock p rounds N root []) (root.query.getD ⟨0, 0, 0⟩).producingGroup
-
-/-- A replayed trail has at most the root clock. -/
-private theorem stackClock_le_of_replay {frames : List TerminalFrame} {owner : Context m}
-    (h : TerminalFrame.replay p rounds N root frames = some owner) :
-    TerminalFrame.stackClock p rounds N root frames ≤
-      TerminalFrame.stackClock p rounds N root [] := by
-  induction frames generalizing owner with
-  | nil => exact le_rfl
-  | cons f frames ih =>
-    change TerminalFrame.replayStep p rounds N f (TerminalFrame.replay p rounds N root frames) =
-      some owner at h
-    obtain ⟨parent, hp, h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨call, ht, -⟩ := Option.bind_eq_some_iff.mp h
-    exact (TerminalFrame.stackClock_cons_lt p rounds N root hp ht).le.trans (ih hp)
-
-/-- Every replayed row produces at a group within `walkLagBound`. -/
-private theorem producingGroup_le_of_replay {frames : List TerminalFrame} {owner : Context m}
-    {row : Row m} (h : TerminalFrame.replay p rounds N root frames = some owner)
-    (hrow : owner.row = some row) :
-    row.query.producingGroup ≤ walkLagBound p rounds N root := by
-  cases frames with
-  | nil =>
-    obtain rfl := Option.some.inj h
-    simp [walkLagBound, Context.query_of_row hrow]
-  | cons f frames =>
-    have hclock := stackClock_le_of_replay p rounds N root h
-    change TerminalFrame.replayStep p rounds N f (TerminalFrame.replay p rounds N root frames) =
-      some owner at h
-    obtain ⟨parent, hp, h'⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨call, ht, he⟩ := Option.bind_eq_some_iff.mp h'
-    obtain rfl := Option.some.inj he
-    obtain rfl := Option.some.inj hrow.symm
-    have hreplay : TerminalFrame.replay p rounds N root (f :: frames) =
-        some { parent with row := some (Row.ofCall call.row) } := h
-    simp only [TerminalFrame.stackClock, TerminalFrame.stackQuery, hreplay, Option.bind_some,
-      Context.query, Option.map_some, Option.getD_some, Row.ofCall] at hclock
-    simp only [Row.ofCall, walkLagBound, groups, Nat.add_sub_cancel]
-    exact le_max_of_le_left ((Nat.log_le_self 2 _).trans hclock)
-
-/-- A successful walk step has a group lag within `walkLagBound`. -/
-private theorem walkRoute_lag_le {k : State K} {lag o x : ℕ} {r : ℕ ⊕ ℕ}
-    (h : walkRoute p rounds N root capacity keep k lag o x = some r) :
-    lag ≤ walkLagBound p rounds N root := by
-  obtain ⟨owner, hr, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨q, hq, h⟩ := Option.bind_eq_some_iff.mp h
-  split at h
-  · rename_i hlag
-    obtain ⟨row, hrow, -, hg⟩ := State.selectionContext_query k hq
-    exact hg ▸ hlag |>.trans (producingGroup_le_of_replay p rounds N root hr hrow)
-  · cases h
 
 /-- Walk states unwind to their selection one group at a time. -/
 private theorem walk_below_le {k : State K} {B : ℕ}
