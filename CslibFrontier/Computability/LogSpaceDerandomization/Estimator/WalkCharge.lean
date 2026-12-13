@@ -16,18 +16,23 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceM
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 
 /-!
-# Termination and frame bounds of the walk contour
+# Termination, frame bounds and local leaf of the walk contour
 
 Every walk-contour state reaches a halt: a selection's walk climbs at most `walkLagBound`
 groups before it enters a record, which spends row clock. A legal walk-contour frame fits in the
 root clock: a walk ordinal and every walk guess is a candidate position of a replayed row, whose
-binary width is linear in the slack of its group and so in the row's clock.
+binary width is linear in the slack of its group and so in the row's clock. The edges at
+terminal states are run by the terminal contour's local leaf; walk states, walk guesses and
+selections are routed to the walk selectors on the stack.
 
 ## Main results
 
 * `walkGraph_halts`: every state of the walk contour reaches a halted state.
 * `walkRegister_charge`: a legal walk-contour state and its candidates fit in the root clock.
 * `walkFrame_charge`, `walkSaved_charge`: the same for a suspended contour frame and its request.
+* `walkGraph_congr`: the walk contour reads the paired motion only below the root clock.
+* `walkLocalReply_eq`: the terminal contour's local leaf realizes the walk contour's exact moves,
+  arrivals and completions, and rejects the requests not routed to a walk selector.
 -/
 
 public section
@@ -405,6 +410,290 @@ theorem walkSaved_charge (K ports : ℕ) (hN : 0 < N) :
   omega
 
 end Charge
+
+section Motion
+
+/-- The walk contour reads the paired motion only through first-child requests of replayed
+trails, so motions that agree below the root clock give the same edges. -/
+theorem walkGraph_congr (B : PairedRowMotion m K)
+    (agree : ∀ row, row.clock < TerminalFrame.stackClock p rounds N root [] →
+      motion.move row = B.move row) :
+    (∀ x, (walkGraph p rounds N root capacity keep accept motion F input).step x =
+      (walkGraph p rounds N root capacity keep accept B F input).step x) ∧
+    ∀ y i, (walkGraph p rounds N root capacity keep accept motion F input).pre y i =
+      (walkGraph p rounds N root capacity keep accept B F input).pre y i := by
+  constructor
+  · rintro ⟨x, ⟨k, lag, o⟩ | s⟩
+    · change (walkRoute p rounds N root capacity keep k lag o x).bind _ =
+        (walkRoute p rounds N root capacity keep k lag o x).bind _
+      cases walkRoute p rounds N root capacity keep k lag o x with
+      | none => rfl
+      | some r =>
+        rcases r with c | i
+        · rfl
+        · simp only [Option.bind_some, Sum.elim_inr, enterLeaf]
+          split
+          · rfl
+          · cases replayed : trailOwner p rounds N root k.records with
+            | none => rfl
+            | some parent =>
+              simp only [Option.bind_some]
+              rw [(TerminalFrame.sourceMotion_congr p rounds N ⟨lag, i⟩ parent motion B
+                (fun row h => agree row (sourceFirstRead_replay_clock_lt p rounds N root
+                  replayed h)) x 0 none).1]
+    · rcases s with k | _ | _ | records
+      · rfl
+      · rfl
+      · rfl
+      · cases records <;> rfl
+  · rintro ⟨y, ⟨k, _ | lag, o⟩ | s⟩ (⟨t, c⟩ | i)
+    any_goals rfl
+    · cases i <;> rfl
+    · rcases s with (port | ⟨r, older⟩) | _ | _ | _
+      any_goals rfl
+      change (predecessor older t).bind _ = (predecessor older t).bind _
+      cases predecessor older t with
+      | none => rfl
+      | some k =>
+        simp only [Option.bind_some]
+        cases replayed : trailOwner p rounds N root older with
+        | none => rfl
+        | some parent =>
+          simp only [Option.bind_some]
+          rw [(TerminalFrame.sourceMotion_congr p rounds N r.terminal parent motion B
+            (fun row h => agree row (sourceFirstRead_replay_clock_lt p rounds N root replayed
+              h)) 0 y r.incoming).2]
+    · rcases s with (port | ⟨r, older⟩) | _ | _ | records
+      all_goals rcases i with _ | ⟨c, tok⟩
+      any_goals rfl
+      all_goals cases c <;> cases tok <;> rfl
+
+end Motion
+
+section Leaf
+
+/-- The terminal request that a walk request at a terminal state poses; walk states and walk
+guesses pose none. -/
+def terminalRequestOf : WalkRequest K → TerminalRequest K
+  | .step (.node k) => .step k
+  | .back (.node k) (.node i) => .back k i
+  | _ => .idle
+
+private theorem terminalRequestOf_space (K : ℕ) :
+    ComputableInSpace (terminalRequestOf (K := K)) (encWalkRequest K) (encTerminalRequest K)
+      fun q => (encWalkRequest K q).length := by
+  have up := budget_comp_linear (optionElim none (encWalkState_node_field0?_inSpace K))
+    (encWalkRequest_step_field0?_inSpace K)
+  have node := budget_comp_linear (optionElim none (encWalkState_node_field0?_inSpace K))
+    (encWalkRequest_back_field0?_inSpace K)
+  have idx := budget_comp_linear (optionElim none (encWalkIndex_node_field0?_inSpace K))
+    (encWalkRequest_back_field1?_inSpace K)
+  have step := (encTerminalRequest_step_inSpace K
+    (budget_optionGetD (TerminalState.complete []) up)).weaken
+    (show _ ≼ (fun q => (encWalkRequest K q).length) from ⟨4, fun _ => by dsimp only; omega⟩)
+  have back := (encTerminalRequest_back_inSpace K
+    (budget_optionGetD (TerminalState.complete []) node)
+    (budget_optionGetD (TerminalIndex.select none) idx)).weaken
+    (show _ ≼ (fun q => (encWalkRequest K q).length) from ⟨5, fun _ => by dsimp only; omega⟩)
+  have both := budget_boolAnd (budget_optionIsSome node) (budget_optionIsSome idx)
+  refine (budget_ite (budget_optionIsSome up) step
+    (budget_ite both back (budget_const .idle))).of_enc_eq ?_
+  rintro (_ | (_ | k) | ⟨_ | k, _ | i⟩) <;> rfl
+
+/-- Tag a terminal reply as a reply of the walk contour. -/
+def liftNodeReply (r : Option (ℕ ⊕ TerminalState K) × ℕ) : Option (ℕ ⊕ WalkState K) × ℕ :=
+  (r.1.map (Sum.map id .node), r.2)
+
+/-- Run exact moves and completions of the walk contour with the terminal contour's local leaf.
+Requests at walk states and walk guesses are rejected at the original cursor; the evaluator
+routes the ones with an edge to the walk selectors. -/
+noncomputable def walkLocalReply (q : WalkRequest K) (x : ℕ) : Option (ℕ ⊕ WalkState K) × ℕ :=
+  liftNodeReply (terminalLocalReply p rounds N root F input (terminalRequestOf q) x)
+
+/-- Forward requests at a selection or a walk state go to the forward walk selector. -/
+def walkForwardRoute (q : WalkRequest K) : Bool := (forwardSite q).isSome
+
+/-- Backward probes of a walk guess or of a selection go to the backward walk selector. -/
+def walkBackwardRoute (q : WalkRequest K) : Bool := (walkInverseSite q).isSome
+
+/-- The walk requests that need the ordinal evaluator. -/
+def walkNeedsSelection (q : WalkRequest K) : Bool := walkForwardRoute q || walkBackwardRoute q
+
+theorem walkForwardRoute_inSpace (K : ℕ) :
+    ComputableInSpace (walkForwardRoute (K := K)) (encWalkRequest K) encBool
+      fun q => (encWalkRequest K q).length :=
+  budget_optionIsSome (forwardSite_space K)
+
+theorem walkNeedsSelection_inSpace (K : ℕ) :
+    ComputableInSpace (walkNeedsSelection (K := K)) (encWalkRequest K) encBool
+      fun q => (encWalkRequest K q).length :=
+  budget_boolOr (walkForwardRoute_inSpace K) (budget_optionIsSome (walkInverseSite_space K))
+
+private theorem liftNodeReply_terminalResult (x : ℕ) (move : Option (ℕ × TerminalState K)) :
+    liftNodeReply (terminalResult x move) = walkResult x (move.map (Prod.map id .node)) := by
+  rcases move with _ | ⟨y, k⟩ <;> rfl
+
+private theorem terminalLocalReply_idle_like (q : TerminalRequest K) (x : ℕ)
+    (h : localQuery q = none) :
+    terminalLocalReply p rounds N root F input q x = (none, x) := by
+  simp [terminalLocalReply, h, TerminalTour.oracle_idle]
+
+/-- The local leaf realizes every edge of the walk contour that the evaluator does not route to
+a walk selector, and rejects at the original cursor otherwise. -/
+theorem walkLocalReply_eq (q : WalkRequest K) (x : ℕ) (h : walkNeedsSelection q = false) :
+    walkLocalReply p rounds N root F input q x =
+      walkResult x (match q with
+        | .idle => none
+        | .step s => (walkGraph p rounds N root capacity keep accept motion F input).step (x, s)
+        | .back s i =>
+          (walkGraph p rounds N root capacity keep accept motion F input).pre (x, s) i) := by
+  simp only [walkNeedsSelection, walkForwardRoute, walkBackwardRoute, Bool.or_eq_false_iff,
+    Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at h
+  obtain ⟨hf, hb⟩ := h
+  have base (t : TerminalRequest K) (ht : needsSelection t = false) :
+      terminalLocalReply p rounds N root F input t x =
+        terminalResult x (match t with
+          | .idle => none
+          | .step k => (baseGraph p rounds N root accept motion F input).step (x, k)
+          | .back k i => (baseGraph p rounds N root accept motion F input).pre (x, k) i) :=
+    terminalLocalReply_eq p rounds N root (fun _ _ => none) accept motion F input t x ht
+  have hidle (r : WalkRequest K) (hr : terminalRequestOf r = .idle) :
+      walkLocalReply p rounds N root F input r x = (none, x) := by
+    unfold walkLocalReply
+    rw [hr, terminalLocalReply_idle_like p rounds N root F input _ x rfl]
+    rfl
+  rcases q with _ | (⟨k, lag, o⟩ | s) | ⟨⟨k, _ | lag, o⟩ | s, ⟨t, c⟩ | i⟩
+  · rfl
+  · cases hf
+  · by_cases hsel : ∃ k, s = .select k
+    · obtain ⟨k, rfl⟩ := hsel
+      cases hf
+    · have ht : needsSelection (.step s) = false := by
+        cases s with
+        | select k => exact (hsel ⟨k, rfl⟩).elim
+        | _ => rfl
+      change liftNodeReply (terminalLocalReply p rounds N root F input (.step s) x) = _
+      rw [base _ ht, liftNodeReply_terminalResult]
+      change _ = walkResult x (walkStep p rounds N root capacity keep accept motion F input
+        (x, .node s))
+      rw [walkStep_node p rounds N root capacity keep accept motion F input
+        (fun t h => hsel ⟨t, h⟩)]
+  -- walk state, walk guess at lag zero
+  · rw [hidle _ rfl]
+    rfl
+  -- walk state at lag zero, terminal index
+  · rw [hidle _ rfl]
+    rcases i with t | _
+    · have hne : t ≠ index k := fun he => by simp [walkInverseSite, he] at hb
+      simp [walkGraph, walkPre, hne, walkResult]
+    · rfl
+  -- walk state, walk guess
+  · rw [hidle _ rfl]
+    have hne : t ≠ index k := fun he => by simp [walkInverseSite, he] at hb
+    simp [walkGraph, walkPre, hne, walkResult]
+  -- walk state, terminal index
+  · rw [hidle _ rfl]
+    rfl
+  -- terminal state, walk guess
+  · rw [hidle _ rfl]
+    rcases s with (port | ⟨r, older⟩) | ⟨records, leaf⟩ | _ | _
+    · rfl
+    · have hp : predecessor older t = none := by
+        simpa [walkInverseSite, inverseTrialOf] using hb
+      simp [walkGraph, walkPre, hp, walkResult]
+    · have hp : predecessor records t = none := by
+        simpa [walkInverseSite, inverseTrialOf] using hb
+      simp [walkGraph, walkPre, hp, walkResult]
+    · rfl
+    · rfl
+  -- terminal state, terminal index
+  · change liftNodeReply (terminalLocalReply p rounds N root F input (.back s i) x) = _
+    rcases s with k | ⟨records, leaf⟩ | ⟨records, leaf, q⟩ | records
+    · rw [terminalLocalReply_idle_like p rounds N root F input _ x (by simp [localQuery,
+        undecorate])]
+      cases k <;> cases i <;> rfl
+    · rcases i with tok | ⟨c, tok⟩
+      · rw [terminalLocalReply_idle_like p rounds N root F input _ x (by simp [localQuery,
+          undecorate, localCandidate])]
+        rfl
+      · rw [base _ rfl, liftNodeReply_terminalResult]
+        cases c <;> cases tok <;> rfl
+    · rw [base _ rfl, liftNodeReply_terminalResult]
+      rfl
+    · rw [base _ rfl, liftNodeReply_terminalResult]
+      rfl
+
+private theorem liftNodeReply_space (K : ℕ) :
+    let e := encPair (encTerminalAnswer K) encNat
+    ComputableInSpace (liftNodeReply (K := K)) e (encPair (encWalkAnswer K) encNat)
+      fun r => (e r).length := by
+  intro e
+  have node := (encWalkState_node_inSpace K (budget_id (enc := encTerminalState K) (.refl _))
+    ).weaken (show _ ≼ (fun x => (encTerminalState K x).length) from
+      ⟨4, fun _ => by dsimp only; omega⟩)
+  have sum := sumElim (budget_sumInl (encC := encWalkState K) (budget_id (enc := encNat) (.refl _)))
+    (budget_sumInr (encB := encNat) node)
+  have answer := optionElim (encE := encWalkAnswer K) none (budget_optionSome sum)
+  refine (budget_prod (budget_comp_linear answer (fst _ _)) (snd _ _)).of_enc_eq ?_
+  rintro ⟨_ | (_ | _), _⟩ <;> rfl
+
+/-- The walk contour's local leaf runs in the workspace of the terminal contour's leaf. -/
+theorem budget_walkLocalReply {ρ : Type} {eR : ρ ↪ List Bool} {B : ρ × α → ℕ}
+    (depth : ℕ) {init : ρ × α → Context m}
+    {request : ρ × α → WalkRequest K} {cursor : ρ × α → ℕ}
+    (hc : ComputableInSpace init (encPair eR e) encContext B)
+    (hq : ComputableInSpace request (encPair eR e) (encWalkRequest K) B)
+    (hx : ComputableInSpace cursor (encPair eR e) encNat B)
+    (hcover : CoversContext eR e B) (hinput : (fun x => Nat.log2 (e x.2).length) ≼ B)
+    (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+    (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
+    (hkind : ∀ a, ∀ row ∈ (init a).row, row.task.kind.depth rounds ≤ depth) :
+    ComputableInSpace (fun x => walkLocalReply p rounds N (init x) F x.2 (request x) (cursor x))
+      (encPair eR e) (encPair (encWalkAnswer K) encNat) B := by
+  have leaf := budget_terminalLocalReply p rounds N F depth hc
+    (budget_comp_linear (terminalRequestOf_space K) hq) hx hcover hinput hN hdepth henv hgroup
+    hkind
+  exact budget_comp_linear (liftNodeReply_space K) leaf
+
+/-- A walk-contour callback follows the graph transition at the live cursor, returning the
+original cursor when the candidate or step is rejected. -/
+noncomputable def walkGraphReply (q : WalkRequest K) (x : ℕ) : Option (ℕ ⊕ WalkState K) × ℕ :=
+  let g := walkGraph p rounds N root capacity keep accept motion F input
+  walkResult x (match q with
+    | .idle => none
+    | .step k => g.step (x, k)
+    | .back k i => g.pre (x, k) i)
+
+/-- The walk-contour callback realizes the graph's edges on legal states. -/
+theorem walkGraphReply_oracle :
+    (walkGraph p rounds N root capacity keep accept motion F input).Oracle
+      (WalkLegal p rounds N root capacity F.dIn) (fun _ => True)
+      (walkGraphReply p rounds N root capacity keep accept motion F input) := by
+  let g := walkGraph p rounds N root capacity keep accept motion F input
+  have move (x : ℕ) (r : Option (ℕ × WalkState K)) :
+      let o := walkResult x r
+      (Tour.answerNode (some o.1)).map (o.2, ·) = r ∧ (r = none → o.2 = x) := by
+    rcases r with _ | ⟨y, k⟩ <;> simp [walkResult, Tour.answerNode]
+  refine ⟨fun _ => rfl, ?_, ?_⟩
+  · intro k i x _ _ _
+    exact move x (g.pre (x, k) i)
+  · intro k x _ _
+    exact move x (g.step (x, k))
+
+/-- Motions that agree below the root clock give the same walk-contour callback. -/
+theorem walkGraphReply_congr (B : PairedRowMotion m K)
+    (agree : ∀ row, row.clock < TerminalFrame.stackClock p rounds N root [] →
+      motion.move row = B.move row) :
+    walkGraphReply p rounds N root capacity keep accept motion F input =
+      walkGraphReply p rounds N root capacity keep accept B F input := by
+  obtain ⟨step, pre⟩ := walkGraph_congr p rounds N root capacity keep accept motion F input B agree
+  funext q x
+  rcases q with _ | k | ⟨k, i⟩
+  · rfl
+  · exact congrArg (walkResult x) (step (x, k))
+  · exact congrArg (walkResult x) (pre (x, k) i)
+
+end Leaf
 
 end ActiveTrail
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.SourceTour.GuardedMotion.Stack
