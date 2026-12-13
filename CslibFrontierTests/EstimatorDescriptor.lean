@@ -871,7 +871,7 @@ example :
       k.RunsTo child read (k.start child, none) false
         (ForwardTerminal.comparisonReply (false, 0), false) := by
   dsimp only
-  exact ⟨by decide, ForwardTerminal.enterVisit_runs_zero (by decide) _ _⟩
+  exact ⟨by decide, ForwardTerminal.enterVisit_runs_zero (by decide) (by decide) _ _⟩
 
 -- The retained-list scan selects the retention controller for candidate two of this group.
 -- Rejection by the representative check avoids digit readers that would change the state.

@@ -35,6 +35,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPrime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcAnswer
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcCond
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcGuard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -194,6 +195,8 @@ inductive RowAction (K : ℕ) where
   | select
   /-- Read the lower row as a restoring visit using the descriptor's endpoint map. -/
   | visit (q : DescriptorTerminal.Request K)
+  /-- Read the outgoing port of a correction row by its paired midpoint motion. -/
+  | capped
   deriving Fintype
 
 namespace TerminalFrame
@@ -398,6 +401,7 @@ private def rowKind : RowAction K → Option Kind
   | .enter => some .enterRow
   | .select => some .selectKept
   | .visit q => if q.delegatesTerminal then some .enterVisit else none
+  | .capped => none
 
 private def compareKind (q : CandidateEqRequest) : Option Kind :=
   q.endpoint.map fun _ => .visitCandidate
@@ -477,7 +481,7 @@ theorem kind_inSpace (m K : ℕ) :
 own scope before inspecting an endpoint. -/
 def Request.keepsScope : Request K → Bool
   | .kept (.inl _) => false
-  | .kept (.inr _) | .row .enter | .row .select | .visit _ | .ordinalGroup _
+  | .kept (.inr _) | .row .enter | .row .select | .row .capped | .visit _ | .ordinalGroup _
     | .candidate (some (.inl _)) => true
   | .retention _ | .candidate _ | .compare _ => false
   | .detectorScope _ => false
@@ -960,6 +964,12 @@ private theorem descriptorVisitAsk_length_le (q : DescriptorTerminal.Request K) 
     have ht := (length_encFinite_lt q).le
     simp only [encRequestRepr, encSum_inr, encSum_inl, List.length_cons]
     omega
+
+/-- Read the outgoing port of a correction row by one paired midpoint request. -/
+private noncomputable def cappedProc : Proc encPar (encRequest K) (encReply K) (encReply K) :=
+  (Proc.ask (fun _ => Request.row (K := K) .capped) Prod.snd
+    (budget_const (encB := encRequest K) (.row .capped)) (snd encPar (encReply K))).guard
+    (comparisonReply (false, 0)) (budget_optionIsSome hq)
 
 /-- Invoke the row-entry, retained-list, retention, comparison and descriptor procedures through
 one evaluator. A missing reconstructed query returns failure. -/
@@ -5657,8 +5667,34 @@ end Space
 
 /-! ### Common evaluator -/
 
-private noncomputable abbrev contextProc (m l K N b ηBits : ℕ) (k : Kind) :=
-  proc Context.query (budget_query (budget_id (enc := encContext (m := m)) (.refl _)))
+/-- The reconstructed row is a correction row. Its child visits use the paired motion. -/
+def Context.correctionRow (c : Context m) : Bool :=
+  c.row.any fun r => r.task.kind.isCorrection
+
+private theorem correctionRow_inSpace (m : ℕ) :
+    ComputableInSpace (Context.correctionRow (m := m)) encContext encBool
+      fun c => (encContext c).length := by
+  have hr := encContext_row_budget (budget_id (enc := encContext (m := m)) (.refl _))
+  have hk := encRowTaskData_kind_budget (encRow_task_budget (budget_optionGetD (emptyRow m) hr))
+  have hc := budget_comp_linear (RowKind.cases_inSpace (encB := encBool) m false
+    (budget_const false)
+    (budget_finite (fun i : Fin 3 => decide (i ≠ 2)) (fst (encFinite (Fin 3)) encNat))) hk
+  refine (budget_boolAnd (budget_optionIsSome hr) hc).of_enc_eq ?_
+  intro c
+  cases h : c.row with
+  | none => simp [Context.correctionRow, h]
+  | some r =>
+    cases hk : r.task.kind <;> simp [Context.correctionRow, h, hk, RowKind.isCorrection]
+
+/-- A child visit of a correction row reads the paired motion. Other kinds use the
+controllers of `proc`. -/
+private noncomputable abbrev contextProc (m l K N b ηBits : ℕ) :
+    Kind → Proc (encContext (m := m)) (encRequest K) (encReply K) (encReply K)
+  | .enterVisit => Proc.cond Context.correctionRow (correctionRow_inSpace m)
+    (cappedProc Context.query (budget_query (budget_id (enc := encContext (m := m)) (.refl _))))
+    (proc Context.query (budget_query (budget_id (enc := encContext (m := m)) (.refl _)))
+      m l K N b ηBits .enterVisit)
+  | k => proc Context.query (budget_query (budget_id (enc := encContext (m := m)) (.refl _)))
     m l K N b ηBits k
 
 /-- The native controllers with the row query extracted from reconstructed registers. -/
@@ -6183,6 +6219,7 @@ theorem descriptorVisit_charge (m l K N b ηBits : ℕ) :
 replayed row as its input. -/
 theorem enterVisit_runs {State : Type} {m l K N b ηBits : ℕ} {c : Context m}
     {p : KeptVisitInput} (hp : c.query = some p) (hpos : 0 < p.budget)
+    (hcorr : c.correctionRow = false)
     {read : Request K → State → Reply K × State} {s : State} {result : Reply K × State}
     (hrun : let k := controller m l K N b ηBits .visitList
       k.RunsTo c read (k.start c, none) s result) :
@@ -6190,11 +6227,13 @@ theorem enterVisit_runs {State : Type} {m l K N b ηBits : ℕ} {c : Context m}
     k.RunsTo c read (k.start c, none) s result := by
   let list := listVisitProc Context.query
     (budget_query (budget_id (enc := encContext (m := m)) (.refl _))) m l K N
-  let k := proc Context.query
-    (budget_query (budget_id (enc := encContext (m := m)) (.refl _))) m l K N b ηBits .enterVisit
+  let k := contextProc m l K N b ηBits .enterVisit
   have hlist := (list.runsTo_raw c read s).unique hrun
   have hscript : (k.script c).run read s = result := by
-    dsimp only [k, proc]
+    dsimp only [k, contextProc]
+    rw [Proc.run_cond]
+    simp only [hcorr, Bool.false_eq_true, ↓reduceIte]
+    dsimp only [proc]
     rw [Proc.run_guard]
     simp only [hp, Option.getD_some, hpos.ne', decide_false, Bool.not_false, ↓reduceIte]
     exact hlist
@@ -6211,28 +6250,81 @@ theorem enterVisit_charge (m l K N b ηBits : ℕ) :
       ((controller m l K N b ηBits .enterVisit).enc z).length +
         (encRequest K req).length + 1 ≤ C * p.slack := by
   obtain ⟨C, hC⟩ := listVisit_charge m l K N b ηBits
-  refine ⟨C, fun {c p z req} hp hg h => ?_⟩
-  change (if !decide ((c.query.getD ⟨0, 0, 0⟩).budget = 0) then
-    (controller m l K N b ηBits .visitList).Saves c z req else False) at h
-  split at h
-  · exact hC hp hg h
-  · exact h.elim
+  let X := (encRequest K (.row .capped)).length
+  refine ⟨C + X + 2, fun {c p z req} hp hg h => ?_⟩
+  have hslack := p.slack_pos
+  have hscale := Nat.le_mul_of_pos_right (C + X + 2) hslack
+  rcases z with z | z
+  · obtain ⟨-, h⟩ := h
+    change (if c.query.isSome then req = .row .capped else False) at h
+    simp only [hp, Option.isSome_some, ↓reduceIte] at h
+    subst h
+    change (encUnit z).length + 1 + X + 1 ≤ _
+    cases z
+    change 0 + 1 + X + 1 ≤ _
+    omega
+  · obtain ⟨-, h⟩ := h
+    change (if !decide ((c.query.getD ⟨0, 0, 0⟩).budget = 0) then
+      (controller m l K N b ηBits .visitList).Saves c z req else False) at h
+    split at h
+    · have hlist := hC hp hg h
+      have hmore := Nat.mul_le_mul_right p.slack (show C + 1 ≤ C + X + 2 by omega)
+      rw [Nat.add_mul, one_mul] at hmore
+      change ((controller m l K N b ηBits .visitList).enc z).length + 1 +
+        (encRequest K req).length + 1 ≤ _
+      omega
+    · exact h.elim
 
 /-- A restoring child visit at zero clock returns absence without opening the final list. -/
 theorem enterVisit_runs_zero {State : Type} {m l K N b ηBits : ℕ} {c : Context m}
-    (hz : (c.query.getD ⟨0, 0, 0⟩).budget = 0)
+    (hz : (c.query.getD ⟨0, 0, 0⟩).budget = 0) (hcorr : c.correctionRow = false)
     (read : Request K → State → Reply K × State) (s : State) :
     let k := controller m l K N b ηBits .enterVisit
     k.RunsTo c read (k.start c, none) s (comparisonReply (false, 0), s) := by
-  let k := proc Context.query
-    (budget_query (budget_id (enc := encContext (m := m)) (.refl _))) m l K N b ηBits .enterVisit
+  let k := contextProc m l K N b ηBits .enterVisit
   have hscript : (k.script c).run read s = (comparisonReply (false, 0), s) := by
-    dsimp only [k, proc]
+    dsimp only [k, contextProc]
+    rw [Proc.run_cond]
+    simp only [hcorr, Bool.false_eq_true, ↓reduceIte]
+    dsimp only [proc]
     rw [Proc.run_guard]
     simp only [hz, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   change k.raw.RunsTo c read (k.start c, none) s (comparisonReply (false, 0), s)
   rw [← hscript]
   exact k.runsTo_raw c read s
+
+/-- A child visit of a correction row asks one paired midpoint read and returns its reply. -/
+theorem enterVisit_runs_capped {State : Type} {m l K N b ηBits : ℕ} {c : Context m}
+    {p : KeptVisitInput} (hp : c.query = some p) (hcorr : c.correctionRow = true)
+    (read : Request K → State → Reply K × State) (s : State) :
+    let k := controller m l K N b ηBits .enterVisit
+    k.RunsTo c read (k.start c, none) s (read (.row .capped) s) := by
+  let k := contextProc m l K N b ηBits .enterVisit
+  have hscript : (k.script c).run read s = read (.row .capped) s := by
+    dsimp only [k, contextProc]
+    rw [Proc.run_cond]
+    simp only [hcorr, ↓reduceIte]
+    dsimp only [cappedProc]
+    rw [Proc.run_guard]
+    simp only [hp, Option.isSome_some, ↓reduceIte]
+    rfl
+  change k.raw.RunsTo c read (k.start c, none) s _
+  rw [← hscript]
+  exact k.runsTo_raw c read s
+
+/-- A positive-clock child visit of another row saves the frames of the final-list scan. -/
+theorem enterVisit_saves {m l K N b ηBits : ℕ} {c : Context m} {p : KeptVisitInput}
+    (hp : c.query = some p) (hpos : 0 < p.budget) (hcorr : c.correctionRow = false)
+    {z : (controller m l K N b ηBits .enterVisit).Z} {req : Request K}
+    (hs : (controller m l K N b ηBits .enterVisit).Saves c z req) :
+    ∃ frame, (controller m l K N b ηBits .visitList).Saves c frame req := by
+  rcases z with z | z
+  · exact absurd hs.1 (by simp [hcorr])
+  · obtain ⟨-, hs⟩ := hs
+    change (if !decide ((c.query.getD ⟨0, 0, 0⟩).budget = 0) then
+      (controller m l K N b ηBits .visitList).Saves c z req else False) at hs
+    simp only [hp, Option.getD_some, hpos.ne', decide_false, Bool.not_false, ↓reduceIte] at hs
+    exact ⟨z, hs⟩
 
 /-- Row entry can suspend only to scan the final list of a positive-clock row. -/
 theorem entry_saves {m l K N b ηBits : ℕ} {c : Context m}
@@ -6261,6 +6353,7 @@ private def Kind.calls : Kind → Request K → Prop
   | .visitCandidate, .visit _ => True
   | .descriptor _, .descriptor _ | .visitDescriptor _, .descriptor _ => True
   | .visitDescriptor _, .row (.visit _) => True
+  | .enterVisit, .row .capped => True
   | _, _ => False
 
 /-- Within one producing group, a controller can only call a later tier. Across groups
@@ -6309,6 +6402,10 @@ private theorem Kind.calls_replay_cases {k : Kind} {q : Request K} (h : k.calls 
       · exact h.elim
       · exact .inl (show (1 : Fin 8) < 5 by decide)
       · exact h.elim
+    | row a =>
+      cases a with
+      | capped => exact .inl (show (1 : Fin 8) < 7 by decide)
+      | _ => exact h.elim
     | _ => exact h.elim
   | selectKept =>
     cases q with
@@ -6429,12 +6526,20 @@ private theorem controller_calls {m l K N b ηBits : ℕ} {c : Context m} {k : K
     obtain ⟨r, rfl⟩ := listVisit_calls hs
     cases r <;> trivial
   | enterVisit =>
-    change (if !decide ((c.query.getD ⟨0, 0, 0⟩).budget = 0) then
-      (controller m l K N b ηBits .visitList).Saves c z req else False) at hs
-    split at hs
-    · obtain ⟨r, rfl⟩ := listVisit_calls hs
-      cases r <;> trivial
-    · exact hs.elim
+    rcases z with z | z
+    · obtain ⟨-, hs⟩ := hs
+      change (if c.query.isSome then req = .row .capped else False) at hs
+      split at hs
+      · subst hs
+        exact trivial
+      · exact hs.elim
+    · obtain ⟨-, hs⟩ := hs
+      change (if !decide ((c.query.getD ⟨0, 0, 0⟩).budget = 0) then
+        (controller m l K N b ηBits .visitList).Saves c z req else False) at hs
+      split at hs
+      · obtain ⟨r, rfl⟩ := listVisit_calls hs
+        cases r <;> trivial
+      · exact hs.elim
   | descriptor κ =>
     obtain ⟨r, _, rfl, _, _⟩ := descriptor_saves hs
     exact trivial
@@ -6454,7 +6559,12 @@ private theorem controller_saves_query {m l K N b ηBits : ℕ} {c : Context m} 
   cases hq : c.query with
   | some q => exact ⟨q, rfl⟩
   | none =>
-    cases k <;>
+    cases k
+    case enterVisit =>
+      rcases z with z | z <;>
+        simp [controller, contextProc, Proc.cond, cappedProc, proc, listVisitProc, Proc.raw,
+          Proc.guard, hq] at hs
+    all_goals
       simp [controller, contextProc, proc, entryProc, selectionProc, retentionProc,
         representativeProc, comparisonProc, candidateVisitProc, listVisitProc, descriptorVisitProc,
         guardCandidate, liftReply, Proc.raw, Proc.guard, Proc.map, Proc.mapAns, hq] at hs
@@ -18159,6 +18269,121 @@ private theorem exactVisitLeaf_valid (a : α) (stack : Stack m l K N b ηBits)
 
 end ExactLeaf
 
+/-- A reader reply that reports a successful paired midpoint move. -/
+private def movedReply : Reply K → Bool
+  | .inl (.inl _) => true
+  | _ => false
+
+private theorem movedReply_inSpace (K : ℕ) :
+    ComputableInSpace (movedReply (K := K)) (encReply K) encBool
+      fun r => (encReply K r).length :=
+  (sumElim (of_finite (encIn := encFinite (DescriptorTerminal.Reply K)) (encB := encBool)
+      (fun r => movedReply (.inl r)))
+    (budget_const (encIn := encDig) false)).of_enc_eq fun r => by cases r <;> rfl
+
+section CappedLeaf
+
+variable {α : Type} {encA : α ↪ List Bool} (m l K N b ηBits rounds depth : ℕ)
+  (p : EstimatorParams) (init : α → Context m) (hdepth : 20 + 8 * rounds ≤ depth)
+  (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
+  (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
+
+/-- Pass a vertex through the pending endpoint maps of the terminal scope. -/
+noncomputable def scopeResolve (v : (Stack m l K N b ηBits × ℕ) × α) : Option ℕ :=
+  let ((stack, y), a) := v
+  let root : ReplayRoot m rounds depth := ⟨init a, henv a, hgroup a, hkind a⟩
+  DescEndpointMap.scanStack (ReplayRoot.step p (N := N) hdepth) (fun q => !q.keepsScope)
+    (fun (c, q) => c.val.endpointCheck p rounds N q) (stack, root) (init a).modulus y
+
+/-- The endpoint maps are scanned in the space of the stack, the vertex and the input. -/
+theorem scopeResolve_inSpace (hN : 0 < N)
+    (hinit : ComputableInSpace init encA encContext fun a => Nat.log2 (encA a).length) :
+    ComputableInSpace (scopeResolve m l K N b ηBits rounds depth p init hdepth henv hgroup hkind)
+      (encPair (encLeafInput m l K N b ηBits encNat) encA) (encOption encNat)
+      (fun v => (encLeafInput m l K N b ηBits encNat v.1).length + Nat.log2 (encA v.2).length) := by
+  let e := encLeafInput m l K N b ηBits encNat
+  let E := encPair e encA
+  let S := fun v : (Stack m l K N b ηBits × ℕ) × α => (e v.1).length + Nat.log2 (encA v.2).length
+  have hcover : CoversContext e encA S := .refl _
+  have hinput : (fun v : (Stack m l K N b ηBits × ℕ) × α => Nat.log2 (encA v.2).length) ≼ S :=
+    .of_le fun _ => Nat.le_add_left _ _
+  have regs := budget_registers hcover
+  let rootEnc := encReplayRoot m rounds depth
+  have hr : ComputableInSpace (fun v : (Stack m l K N b ηBits × ℕ) × α =>
+      (⟨init v.2, henv v.2, hgroup v.2, hkind v.2⟩ : ReplayRoot m rounds depth))
+      E rootEnc S := (budget_ofInput hinit hcover hinput).of_enc_eq fun _ => rfl
+  have hrp := rootReplay_inSpace m l K N b ηBits rounds depth p hN hdepth
+  have hstop := budget_boolNot (keepsScope_inSpace K)
+  have hc := (endpointCheck_inSpace (K := K) (m := m) p rounds N).of_encIn_eq
+    (encIn' := encPair rootEnc (encRequest K))
+    (fun s : ReplayRoot m rounds depth × Request K => (s.1.val, s.2)) (fun _ => rfl)
+  have hmod := encContext_modulus_budget (budget_ofInput hinit hcover hinput)
+  refine (budget_comp_linear (DescEndpointMap.scanStack_inSpace hrp hstop hc)
+    (budget_prod (budget_prod regs.fst' hr) (budget_prod hmod regs.snd'))).of_enc_eq ?_
+  intro v
+  rfl
+
+/-- Read a correction row's outgoing port by the paired midpoint motion of the supplied
+reader. A successful move's endpoint passes through the pending endpoint maps and the action
+runs there. The leaf keeps the original cursor, so no inverse move is needed. -/
+noncomputable def cappedLeaf (w : VertexWidths) (action : CandidateEndpointAction)
+    (call : Invocation m K)
+    (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+    (v : (Stack m l K N b ηBits × ℕ × VertexMemory) × α) : Reply K × ℕ × VertexMemory :=
+  let ((stack, x, memory), a) := v
+  let moved := read ((call, x, memory), a)
+  let resolved := scopeResolve m l K N b ηBits rounds depth p init hdepth henv hgroup hkind
+    ((stack, moved.2.1), a)
+  if movedReply moved.1 && resolved.isSome then
+    let update := action.runNative w (resolved.getD 0) memory
+    (comparisonReply update.1, x, update.2)
+  else (comparisonReply (false, 0), x, memory)
+
+private theorem cappedLeaf_map_frames (w : VertexWidths) (call : Invocation m K)
+    (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+    (q : Request K) (waiting : List (Request K × Option (Σ k,
+      (controller m l K N b ηBits k).Z))) (s : ℕ × VertexMemory) (a : α) :
+    cappedLeaf m l K N b ηBits rounds depth p init hdepth henv hgroup hkind w
+        (scopeAction (q, waiting)) call read (((q, waiting), s), a) =
+      cappedLeaf m l K N b ηBits rounds depth p init hdepth henv hgroup hkind w
+        (scopeAction ((q, waiting.map fun x => (x.1, none)) : Stack m l K N b ηBits)) call read
+        ((((q, waiting.map fun x => (x.1, none)) : Stack m l K N b ηBits), s), a) := by
+  let Z := Option (Σ k, (controller m l K N b ηBits k).Z)
+  have hs : scopeAction ((q, waiting.map fun x => (x.1, none)) : Stack m l K N b ηBits) =
+      scopeAction (q, waiting) := scopeAction_map_frames q waiting
+  have h (y : ℕ) :
+      DescEndpointMap.scanStack (ReplayRoot.step p (m := m) (N := N) (K := K) hdepth)
+        (fun req : Request K => !req.keepsScope)
+        (fun v : ReplayRoot m rounds depth × Request K => v.1.val.endpointCheck p rounds N v.2)
+        ((q, waiting.map fun x => (x.1, (none : Z))),
+          (⟨init a, henv a, hgroup a, hkind a⟩ : ReplayRoot m rounds depth)) (init a).modulus y =
+      DescEndpointMap.scanStack (ReplayRoot.step p (m := m) (N := N) (K := K) hdepth)
+        (fun req : Request K => !req.keepsScope)
+        (fun v : ReplayRoot m rounds depth × Request K => v.1.val.endpointCheck p rounds N v.2)
+        ((q, waiting), (⟨init a, henv a, hgroup a, hkind a⟩ : ReplayRoot m rounds depth))
+        (init a).modulus y :=
+    DescEndpointMap.scanStack_map_frames (fun _ : Z => (none : Z)) _ _ _ _ q waiting _ y
+  rw [hs]
+  simp only [cappedLeaf, scopeResolve, h]
+  rfl
+
+private theorem cappedLeaf_valid (a : α) (stack : Stack m l K N b ηBits)
+    (action : CandidateEndpointAction) (call : Invocation m K)
+    (read : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+    {B n : ℕ} {s : ℕ × VertexMemory} (hs : RegistersValid (init a).modulus B n s) :
+    RegistersValid (init a).modulus B n
+      (cappedLeaf m l K N b ηBits rounds depth p init hdepth henv hgroup hkind
+        (vertexWidths B n) action call read ((stack, s), a)).2 := by
+  rcases s with ⟨x, memory⟩
+  obtain ⟨hx, T, rfl⟩ := hs
+  dsimp only [cappedLeaf]
+  split
+  · rw [CandidateEndpointAction.runNative_ofState]
+    exact ⟨hx, _, rfl⟩
+  · exact ⟨hx, T, rfl⟩
+
+end CappedLeaf
+
 private def requestLocalOp : Request K → Option DescriptorTerminal.LocalOp
   | .descriptor q => q.localOp
   | _ => none
@@ -18174,6 +18399,7 @@ private theorem requestLocalOp_inSpace (K : ℕ) :
 
 private def Request.pairedToken : Request K → Option (Option (Fin K))
   | .descriptor q => q.productMotion
+  | .row .capped => some none
   | _ => none
 
 private theorem pairedToken_inSpace (K : ℕ) :
@@ -18182,8 +18408,10 @@ private theorem pairedToken_inSpace (K : ℕ) :
   let e := encOption (encFinite (Option (Fin K)))
   have h := of_finite (encIn := encFinite (DescriptorTerminal.Request K)) (encB := e)
     DescriptorTerminal.Request.productMotion
+  have hr := of_finite (encIn := encFinite (RowAction K)) (encB := e)
+    (fun a => (Request.row a).pairedToken)
   refine (budget_comp_linear (sumElim (budget_const (encIn := encKeptMotionRequest) none)
-    (sumElim h (budget_const (encIn := encRowOrCandidate K) none)))
+    (sumElim h (sumElim hr (budget_const (encIn := encCandidateRequest) none))))
     (requestRepr_inSpace K)).of_enc_eq ?_
   intro q
   cases q <;> rfl
@@ -18207,6 +18435,21 @@ private theorem rejectProductMotion_inSpace (m K : ℕ) :
   let hr := encContext_row_budget (encInvocation_base_budget m K hi)
   exact budget_boolAnd hq ((budget_boolNot (budget_optionIsSome hr)).of_enc_eq fun i => by
     cases i.base.row <;> rfl)
+
+/-- The paired read of a correction row's outgoing port. -/
+def Request.isCapped : Request K → Bool
+  | .row .capped => true
+  | _ => false
+
+private theorem cappedRequest_inSpace (K : ℕ) :
+    ComputableInSpace (Request.isCapped (K := K)) (encRequest K) encBool
+      (fun q => (encRequest K q).length) :=
+  (budget_comp_linear (sumElim (budget_const (encIn := encKeptMotionRequest) false)
+    (sumElim (budget_const (encIn := encFinite (DescriptorTerminal.Request K)) false)
+      (sumElim (of_finite (encIn := encFinite (RowAction K)) (encB := encBool)
+        (fun a => (Request.row a).isCapped))
+        (budget_const (encIn := encCandidateRequest) false))))
+    (requestRepr_inSpace K)).of_enc_eq (fun q => by cases q <;> rfl)
 
 /-- Inter-stage no-ops for the retained-list, retention and representative scans. -/
 def Request.isNoop : Request K → Bool
@@ -18479,7 +18722,8 @@ theorem PairedRowMotion.descriptorOracle_agrees {R : Type} (M : PairedRowMotion 
       RowCallData m → DescEndpointMap m → ℕ × VertexMemory → R × ℕ × VertexMemory)
     (lookup : RowCallData m → ℕ → Option ℕ) (fallback : R)
     (act : ℕ → VertexMemory → R × VertexMemory)
-    (hleft : ∀ row x, (M.left row x).map Prod.snd = lookup row x)
+    (hleft : ∀ row x, row.task.kind.isCorrection = true →
+      (M.left row x).map Prod.snd = lookup row x)
     (hread : ∀ row resolve s,
       let (reply, _, memory) := read row resolve s
       (reply, memory) =
@@ -18489,8 +18733,9 @@ theorem PairedRowMotion.descriptorOracle_agrees {R : Type} (M : PairedRowMotion 
       cursor = s.1) :
     (M.descriptorOracle read).Agrees lookup Prod.snd fallback act := by
   refine ⟨fun _ _ => rfl, ?_, ?_, hread, hcursor, ?_⟩
-  · intro row s _
-    rw [← hleft]
+  · intro row s hc
+    change _ = lookup row s.1
+    rw [← hleft row s.1 hc]
     cases he : M.left row s.1 with
     | none => simp [descriptorOracle, he]
     | some pair => rcases pair with ⟨_, _⟩; simp [descriptorOracle, he]
@@ -18556,6 +18801,9 @@ noncomputable def system {α : Type} (m l K N b ηBits rounds : ℕ) (p : Estima
           if call.rejectRetentionRead b ηBits then (.inr (toDig 0), x, memory)
           else if call.rejectProductMotion then
             (descriptorVisitReply (.inr (.inl false)), x, memory)
+          else if stack.1.isCapped then
+            cappedLeaf m l K N b ηBits rounds depth p init hdepth henv hgroup hkind
+              (widths a) (scopeAction stack) call read v
           else read ((call, x, memory), a)) fun op =>
             let r := (replay (stack, a)).localResult p rounds N op x
             (.inl (.inr (.inl r.1)), r.2, memory)
@@ -18586,9 +18834,24 @@ noncomputable def system {α : Type} (m l K N b ηBits rounds : ℕ) (p : Estima
         regs.fst' hinv hcover hinput
       have hcallback := budget_let (S := fun a => Nat.log2 (encA a).length)
         (budget_prod hi regs.snd') hread hcover hinput
+      have hact := budget_comp_linear (scopeAction_inSpace m l K N b ηBits) regs.fst'
+      have hres := budget_let (S := fun a => Nat.log2 (encA a).length)
+        (budget_prod regs.fst' hcallback.snd'.fst')
+        (scopeResolve_inSpace m l K N b ηBits rounds depth p init hdepth henv hgroup hkind
+          hN hinit) hcover hinput
+      have hmoved := budget_comp_linear (movedReply_inSpace K) hcallback.fst'
+      have hupdate := budget_candidateEndpointAction (budget_ofInput hw hcover hinput) hact
+        (budget_optionGetD 0 hres) regs.snd'.snd' (hwidth.comp Prod.snd |>.trans hinput)
+      have hcapped := budget_ite (budget_boolAnd hmoved (budget_optionIsSome hres))
+        (budget_prod (budget_comp_linear (comparisonReply_space K) hupdate.fst')
+          (budget_prod regs.snd'.fst' hupdate.snd'))
+        (budget_prod (budget_const (encB := encReply K) (comparisonReply (false, 0)))
+          regs.snd')
+      have hcall := budget_ite (budget_comp_linear (cappedRequest_inSpace K) regs.fst'.fst')
+        hcapped hcallback
       have hpaired := budget_ite (budget_comp_linear (rejectProductMotion_inSpace m K) hi)
         (budget_prod (budget_const (encB := encReply K)
-          (descriptorVisitReply (.inr (.inl false)))) regs.snd') hcallback
+          (descriptorVisitReply (.inr (.inl false)))) regs.snd') hcall
       have hdigit := budget_ite (budget_comp_linear (rejectRetentionRead_inSpace m K b ηBits) hi)
         (budget_prod (budget_const (encB := encReply K) (.inr (toDig 0))) regs.snd') hpaired
       have hother := budget_ite (budget_optionIsSome hop)
@@ -18599,7 +18862,6 @@ noncomputable def system {α : Type} (m l K N b ηBits rounds : ℕ) (p : Estima
         regs.snd'
       have hmove := budget_prod (budget_sumInl (encC := encDig) he.fst')
         (budget_prod he.snd' regs.snd'.snd')
-      have hact := budget_comp_linear (scopeAction_inSpace m l K N b ηBits) regs.fst'
       have hvisit := exactVisitLeaf_inSpace F m l K N b ηBits rounds depth p init
         hdepth henv hgroup hkind hN hinit hcover hinput (budget_ofInput hw hcover hinput)
         (hwidth.comp Prod.snd |>.trans hinput) hact regs
@@ -18610,7 +18872,7 @@ noncomputable def system {α : Type} (m l K N b ηBits rounds : ℕ) (p : Estima
       cases hq : exactMode m stack.1 with
       | none =>
         cases hn : stack.1.isNoop <;> cases ho : requestLocalOp stack.1 <;>
-          simp [hq, hn, ho, replay, inv]
+          simp [hq, hn, ho, replay, inv, cappedLeaf]
       | some restore => cases restore <;> simp [hq] }
 
 section FrameCharge
@@ -18673,7 +18935,12 @@ theorem system_leaf_valid (a : α) (B n : ℕ) (hw' : widths a = vertexWidths B 
         · exact hs
         · split
           · exact hs
-          · exact hreadValid (Invocation.reconstruct p rounds init ((q, waiting), a)) (x, memory) hs
+          · split
+            · rw [hw']
+              exact cappedLeaf_valid m l K N b ηBits rounds depth p init hdepth henv hgroup hkind
+                a (q, waiting) _ _ read hs
+            · exact hreadValid (Invocation.reconstruct p rounds init ((q, waiting), a))
+                (x, memory) hs
       | some op =>
         let c := ProcSystem.reconstruct init (fun c q' => c.step p rounds N q') ((q, waiting), a)
         have hmod : c.modulus = (init a).modulus :=
@@ -18708,6 +18975,12 @@ theorem system_leaf_reconstruct
     · rfl
     · cases requestLocalOp active
       · rw [Invocation.reconstruct_map_frames p rounds init a (active, waiting)]
+        simp only [Option.elim_none]
+        split_ifs
+        all_goals first
+          | rfl
+          | exact cappedLeaf_map_frames m l K N b ηBits rounds depth p init hdepth henv hgroup
+              hkind _ _ read active waiting (x, memory) a
       · rfl
   | some restore =>
     have he := exactLeaf_map_frames F m l K N b ηBits rounds depth p init hdepth
@@ -29079,6 +29352,7 @@ theorem system_listVisit_value (rate : ℕ) {a : α} (q : Request K) (entry : Bo
       let i := sys.par ((route, waiting), a)
       A.Inv state → A.Occurs i → i.forward.context.row = some r →
       r.query.producingGroup < groups r.query.budget → (entry → 0 < r.query.budget) →
+      (entry → r.task.kind.isCorrection = false) →
       (∀ c < count, ∀ stack : List sys.Frame,
         let child := sys.par ((.inl (.inl (.kept (.inl (some c)))), stack), a)
         let target := {r with query := {r.query with ordinal := c}}
@@ -29094,7 +29368,9 @@ theorem system_listVisit_value (rate : ℕ) {a : α} (q : Request K) (entry : Bo
         A.value child state = (comparisonReply result.1, result.2)) →
       let answer := selected.elim ((false, 0), state) (fun _ => result)
       A.value i state = (comparisonReply answer.1, answer.2) := by
-  intro sys route count selected A waiting i hstate hi hrow hg hclock hkeep hvisit output
+  intro sys route count selected A waiting i hstate hi hrow hg hclock hcorr hkeep hvisit output
+  have hcorrRow (h : entry = true) : i.forward.context.correctionRow = false := by
+    simp [Context.correctionRow, hrow, hcorr h]
   let code := if entry then Kind.enterVisit else Kind.visitList
   let tag := forwardKind (P) (hread := hoperand) l N rate code
   have hk : A.kind i = some tag := (A.kind_eq route waiting hi.1).symm.trans (by
@@ -29126,7 +29402,7 @@ theorem system_listVisit_value (rate : ℕ) {a : α} (q : Request K) (entry : Bo
         i.forward.context, none) state (comparisonReply output.1, output.2) := by
     cases entry with
     | false => exact hrun
-    | true => exact enterVisit_runs hquery (hclock rfl) hrun
+    | true => exact enterVisit_runs hquery (hclock rfl) (hcorrRow rfl) hrun
   have hlift := system_forward_runsTo (P) (hread := hoperand) l N rate code
     (RawProc.RunsTo.comap (invocationContext_inSpace m K) hrun')
   refine value_eq_of_answers (m := m) (K := K) A answer hi hk hstate hlift ?_
@@ -29136,18 +29412,11 @@ theorem system_listVisit_value (rate : ℕ) {a : α} (q : Request K) (entry : Bo
   change ∃ reqF, (controller m l K N b ηBits code).Saves i.forward.context z reqF ∧
     req = forwardRoute reqF at hs
   obtain ⟨reqF, hs, rfl⟩ := hs
-  have hz : (sys.proc tag).Z = (controller m l K N b ηBits .visitList).Z := by
-    cases entry <;> rfl
-  let frame := cast hz z
-  have hsList : (controller m l K N b ηBits .visitList).Saves i.forward.context frame reqF := by
+  obtain ⟨frame, hsList⟩ : ∃ frame,
+      (controller m l K N b ηBits .visitList).Saves i.forward.context frame reqF := by
     cases entry with
-    | false => exact hs
-    | true =>
-      change (if !decide ((i.forward.context.query.getD ⟨0, 0, 0⟩).budget = 0) then
-        (controller m l K N b ηBits .visitList).Saves i.forward.context z reqF else False) at hs
-      have hframe : frame = z := cast_eq hz z
-      simpa only [hframe, hquery, Option.getD_some, (hclock rfl).ne', decide_false,
-        Bool.not_false, ↓reduceIte] using hs
+    | false => exact ⟨z, hs⟩
+    | true => exact enterVisit_saves hquery (hclock rfl) (hcorrRow rfl) hs
   change (if i.forward.context.query.isSome then
     ∃ sub, (descriptorKeptVisitProc m l K N).Saves (i.forward.context.query.getD ⟨0, 0, 0⟩)
       frame sub ∧ reqF = listVisitAsk sub else False) at hsList
@@ -29198,6 +29467,7 @@ private theorem system_kept_position_visit_value (rate : ℕ) {a : α} {ι : Typ
       let i := sys.par ((route, waiting), a)
       A.Inv live → A.Occurs i → i.forward.context.row = some r →
       g < groups r.query.budget → (entry → 0 < r.query.budget) →
+      (entry → r.task.kind.isCorrection = false) →
       (∀ k < count, ∀ stack : List sys.Frame,
         let child := sys.par ((.inl (.inl (.kept (.inl (some k)))), stack), a)
         A.Occurs child → child.forward.context.row = some {r with query := {r.query with
@@ -29214,14 +29484,14 @@ private theorem system_kept_position_visit_value (rate : ℕ) {a : α} {ι : Typ
         A.value child live = (comparisonReply out.1, out.2)) →
       let out := observe (Y.pos n (g + 1) r.query.ordinal)
       A.value i live = (comparisonReply out.1, out.2) := by
-  intro sys route g n count hcount hrep A waiting i hinv hi hr hg hclock hkeep hvisit out
+  intro sys route g n count hcount hrep A waiting i hinv hi hr hg hclock hcorr hkeep hvisit out
   let selected := nthCand count (fun k => Y.keep g k = true) r.query.ordinal
   have hposition : Y.pos n (g + 1) r.query.ordinal = selected.bind (Y.repPos n g) := by
     rw [CandidateRow.pos_succ, hcount]
   have result := system_listVisit_value F m l K N b ηBits rounds p
     widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
     (hoperand := hoperand) rate q entry hrequest (Y.keep g) r live out A waiting
-    hinv hi hr hg hclock hkeep (by
+    hinv hi hr hg hclock hcorr hkeep (by
       intro k hs stack child target ho ht ha hscope
       obtain ⟨hk, hretained⟩ := nthCand_spec hs
       have he : Y.pos n (g + 1) r.query.ordinal = Y.cand n g k := by
@@ -29334,7 +29604,7 @@ private theorem system_candidate_visit_rows_value (rate : ℕ) {a : α} {ι : Ty
             (hoperand := hoperand) rate Y (.visit (.inl c)) false rfl
             (row prev c) live observe rfl (hcount prev hprevRoot.le)
             (fun k _ => hrep prev hprevRoot k) A tail hinv hchild htarget
-            (hprevRoot.trans hrootGroup) (by simp)
+            (hprevRoot.trans hrootGroup) (by simp) (by simp)
             (fun k hk rest => hkeep prev hprevRoot k hk rest)
             (by
               intro k hk _ rest next hocc hrow' hact' hscope'
@@ -29377,8 +29647,9 @@ theorem system_enterVisit_value_zero (rate : ℕ) {a : α} (q : Request K)
       let i := sys.par ((route, waiting), a)
       A.Inv state → A.Occurs i →
       (i.forward.context.query.getD ⟨0, 0, 0⟩).budget = 0 →
+      i.forward.context.correctionRow = false →
       A.value i state = (comparisonReply (false, 0), state) := by
-  intro sys route A waiting i hstate hi hzero
+  intro sys route A waiting i hstate hi hzero hcorr
   let tag := forwardKind (P) (hread := hoperand) l N rate Kind.enterVisit
   have hk : A.kind i = some tag := (A.kind_eq route waiting hi.1).symm.trans (by
     change (ForwardTerminal.kind m q).map Sum.inl = some tag
@@ -29386,10 +29657,158 @@ theorem system_enterVisit_value_zero (rate : ℕ) {a : α} (q : Request K)
     rfl)
   let oracle (req : Route K) := A.value (A.step i req)
   have hrun := enterVisit_runs_zero (m := m) (l := l) (K := K) (N := N) (b := b) (ηBits := ηBits)
-    hzero (fun req => oracle (forwardRoute req)) state
+    hzero hcorr (fun req => oracle (forwardRoute req)) state
   exact A.value_eq_of_runsTo hi hk hstate
     (system_forward_runsTo (P) (hread := hoperand) l N rate Kind.enterVisit
       (RawProc.RunsTo.comap (invocationContext_inSpace m K) hrun))
+
+/-- A paired midpoint read of the reconstructed row applies the inherited endpoint maps and
+action at a successful move's endpoint. It keeps the cursor. -/
+private theorem system_cappedRead_value (rate : ℕ) {a : α} (motion : α → PairedRowMotion m K)
+    (fallback : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+    (hmotionRead : read = readWithPairedMotion motion fallback) (call : RowCallData m)
+    (state : ℕ × VertexMemory) :
+    let sys := system (P) l N rate readOperand hoperand
+    let route : Route K := .inl (.inl (.row .capped))
+    ∀ (A : sys.Meaning a) (waiting : List sys.Frame),
+      let i := sys.par ((route, waiting), a)
+      A.Inv state → A.Occurs i → i.forward.base.row = some (Row.ofCall call) →
+      let out := observedCandidate (widths a) id i.forward.action
+        (i.forward.resolveEndpoint (init a) p rounds N) state
+        (((motion a).left call state.1).map Prod.snd)
+      A.value i state = (comparisonReply out.1, out.2) := by
+  intro sys route A waiting i hstate hi hbase out
+  have hk : sys.kind route = none := by
+    change (ForwardTerminal.kind m (.row .capped : Request K)).map Sum.inl = none
+    rfl
+  rw [A.value_leaf ((A.kind_eq route waiting hi.1).symm.trans hk),
+    ← A.leaf_eq route waiting state hi.1 hk hstate]
+  let q : Request K := .row .capped
+  let stack : Stack m l K N b ηBits := (q, waiting.filterMap (projectFrame (P) l N rate))
+  change (P).leaf ((stack, state), a) = _
+  have hinv : Invocation.reconstruct p rounds init (stack, a) = i.forward := rfl
+  let root : ReplayRoot m rounds depth := ⟨init a, henv a, hgroup a, hkind a⟩
+  have hsScan (y : ℕ) :
+      scopeResolve m l K N b ηBits rounds depth p init hdepth henv hgroup hkind
+        ((stack, y), a) = i.forward.resolveEndpoint (init a) p rounds N y := by
+    change DescEndpointMap.scanStack _ _ _ (stack, root) root.val.modulus y = _
+    rw [← hinv, Invocation.resolveEndpoint_reconstruct p rounds init a stack y]
+    exact ReplayRoot.scanStack_val p hdepth root stack.1 stack.2 y
+  have hreject : i.forward.rejectProductMotion = false := by
+    simp [Invocation.rejectProductMotion, hbase]
+  have hrequest : i.forward.request = .row .capped := rfl
+  have ha : scopeAction stack = i.forward.action := rfl
+  rcases state with ⟨x, memory⟩
+  have hread : read ((i.forward, x, memory), a) =
+      (descriptorVisitReply ((motion a).productReply call none x).1,
+        ((motion a).productReply call none x).2, memory) := by
+    rw [hmotionRead]
+    simp [readWithPairedMotion, hrequest, Request.pairedToken, hbase, Row.portCall, Row.ofCall]
+  have hleaf : (P).leaf ((stack, x, memory), a) =
+      cappedLeaf m l K N b ηBits rounds depth p init hdepth henv hgroup hkind (widths a)
+        i.forward.action i.forward read ((stack, x, memory), a) := by
+    have hret : Invocation.rejectRetentionRead b ηBits i.forward = false := by
+      simp [Invocation.rejectRetentionRead, hrequest, Request.retentionDigit]
+    have hcapped : stack.1.isCapped = true := rfl
+    simp only [ForwardTerminal.system, exactMode, Request.isNoop, requestLocalOp,
+      Option.elim_none, Bool.false_eq_true, ↓reduceIte, ha, hinv, hret, hreject, hcapped]
+    rfl
+  rw [hleaf]
+  simp only [cappedLeaf, hread, hsScan]
+  cases hm : (motion a).left call x with
+  | none =>
+    simp [PairedRowMotion.productReply, ProductVisit.oracle, hm, descriptorVisitReply,
+      movedReply, out, observedCandidate]
+  | some pair =>
+    obtain ⟨t, y⟩ := pair
+    cases hr : i.forward.resolveEndpoint (init a) p rounds N y <;>
+      simp [PairedRowMotion.productReply, ProductVisit.oracle, hm, hr, descriptorVisitReply,
+        movedReply, out, observedCandidate]
+
+/-- A child visit of a correction row reads its outgoing port by the reader's paired midpoint
+motion. The inherited endpoint maps and action apply at a successful move's endpoint. -/
+theorem system_enterVisit_capped_value (rate : ℕ) {a : α} (motion : α → PairedRowMotion m K)
+    (fallback : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+    (hmotionRead : read = readWithPairedMotion motion fallback)
+    (q : DescriptorTerminal.Request K) (hdelegate : q.delegatesTerminal = true)
+    (call : RowCallData m) (hcorr : call.task.kind.isCorrection = true)
+    (live : ℕ × VertexMemory) (action : CandidateEndpointAction) (resolve : ℕ → Option ℕ)
+    (hbound : ∀ t y, (motion a).left call live.1 = some (t, y) → y < (init a).modulus) :
+    let sys := system (P) l N rate readOperand hoperand
+    let route : Route K := .inl (.inl (.row (.visit q)))
+    ∀ (A : sys.Meaning a) (waiting : List sys.Frame),
+      let i := sys.par ((route, waiting), a)
+      A.Inv live → A.Occurs i → i.forward.context.row = some (Row.ofCall call) →
+      i.forward.action = action →
+      (∀ v < (init a).modulus, i.forward.resolveEndpoint (init a) p rounds N v = resolve v) →
+      let out := observedCandidate (widths a) id action resolve live
+        (((motion a).left call live.1).map Prod.snd)
+      A.value i live = (comparisonReply out.1, out.2) := by
+  intro sys route A waiting i hinv hi hr ha hs out
+  have hrequest : ForwardTerminal.kind m (.row (.visit q) : Request K) = some .enterVisit := by
+    simp [ForwardTerminal.kind, rowKind, hdelegate]
+  let tag := forwardKind (P) (hread := hoperand) l N rate Kind.enterVisit
+  have hk : A.kind i = some tag := (A.kind_eq route waiting hi.1).symm.trans (by
+    change (ForwardTerminal.kind m (.row (.visit q))).map Sum.inl = some tag
+    rw [hrequest]
+    rfl)
+  have hquery : i.forward.context.query = some (Row.ofCall call).query :=
+    congrArg (Option.map Row.query) hr
+  have hcorrRow : i.forward.context.correctionRow = true := by
+    simp [Context.correctionRow, hr, Row.ofCall, hcorr]
+  let oracle (req : Route K) := A.value (A.step i req)
+  have hrun := enterVisit_runs_capped (m := m) (l := l) (K := K) (N := N) (b := b)
+    (ηBits := ηBits) hquery hcorrRow (fun req => oracle (forwardRoute req)) live
+  have hvalue := A.value_eq_of_runsTo hi hk hinv
+    (system_forward_runsTo (P) (hread := hoperand) l N rate Kind.enterVisit
+      (RawProc.RunsTo.comap (invocationContext_inSpace m K) hrun))
+  rw [hvalue]
+  let z : (controller m l K N b ηBits .enterVisit).Z := Sum.inl ()
+  have hsaves : (sys.proc tag).Saves i z (forwardRoute (.row .capped)) :=
+    ⟨.row .capped, ⟨hcorrRow, by
+      change (if i.forward.context.query.isSome then
+        (Request.row (K := K) .capped) = .row .capped else False)
+      simp [hquery]⟩, rfl⟩
+  obtain ⟨hstep, hchild⟩ := saved_child_occurs (m := m) (K := K) A hi hk hsaves
+  change A.value (A.step i (forwardRoute (.row .capped))) live = _
+  rw [hstep]
+  have hinvChild := forward_child_invocation F m l K N b ηBits rounds p widths hw hwidth init
+    hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
+    rate (.row (.visit q)) (.row .capped) rfl (a := a) waiting (route, some ⟨tag, z⟩) rfl
+  have hresolve := forward_child_resolve F m l K N b ηBits rounds p
+    widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+    (hoperand := hoperand) rate (.row (.visit q)) (.row .capped) rfl rfl
+    (fun _ => rfl) (a := a) waiting (route, some ⟨tag, z⟩) rfl
+  have hctx : i.forward.context = i.forward.base :=
+    i.forward.context_eq_of_non_candidate (by
+      change ForwardTerminal.kind m (.row (.visit q)) ≠ some Kind.visitCandidate
+      rw [hrequest]
+      decide)
+  let capped : Route K := .inl (.inl (.row .capped))
+  have hbase : (sys.par ((capped, (route, some ⟨tag, z⟩) :: waiting),
+      a)).forward.base.row = some (Row.ofCall call) := by
+    refine (congrArg (fun j => j.base.row) hinvChild).trans ?_
+    change (i.forward.base.step p rounds N (.row (K := K) .capped)).row = _
+    rw [← hctx]
+    exact hr
+  have haction : (sys.par ((capped, (route, some ⟨tag, z⟩) :: waiting),
+      a)).forward.action = action := (congrArg Invocation.action hinvChild).trans ha
+  have hcap := system_cappedRead_value F m l K N b ηBits rounds p
+    widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+    (hoperand := hoperand) rate motion fallback hmotionRead call live A _ hinv hchild hbase
+  dsimp only at hcap
+  rw [haction] at hcap
+  refine hcap.trans ?_
+  cases hm : (motion a).left call live.1 with
+  | none => simp [out, observedCandidate, hm]
+  | some pair =>
+    obtain ⟨t, y⟩ := pair
+    have hy := hbound t y hm
+    have hy' : ((system (P) l N rate readOperand hoperand).par
+        (((.inl (.inl (.row .capped)) : Route K), (route, some ⟨tag, z⟩) :: waiting),
+          a)).forward.resolveEndpoint (init a) p rounds N y = resolve y :=
+      (hresolve y hy).trans (hs y hy)
+    simp [out, observedCandidate, hm, hy']
 
 open Classical in
 /-- A restoring row entry visits its final retained ordinal and applies the inherited endpoint
@@ -29400,6 +29819,7 @@ theorem system_enterVisit_clamped_value (rate : ℕ) {a : α} {ι : Type}
     (X : CandidateRow mask Δ) (increment : ℕ → ι → Fin 2 → ℕ → Dig)
     (vertex : ι → ℕ) (q : DescriptorTerminal.Request K)
     (hdelegate : q.delegatesTerminal = true) (call : RowCallData m)
+    (hcorr : call.task.kind.isCorrection = false)
     (live : ℕ × VertexMemory) (action : CandidateEndpointAction) (resolve : ℕ → Option ℕ) :
     let sys := system (P) l N rate readOperand hoperand
     let route : Route K := .inl (.inl (.row (.visit q)))
@@ -29436,6 +29856,8 @@ theorem system_enterVisit_clamped_value (rate : ℕ) {a : α} {ι : Type}
     hkeep hdesc position out
   have hrequest : ForwardTerminal.kind m (.row (.visit q) : Request K) = some .enterVisit := by
     simp [ForwardTerminal.kind, rowKind, hdelegate]
+  have hcorrRow : i.forward.context.correctionRow = false := by
+    simp [Context.correctionRow, hr, root, Row.ofCall, hcorr]
   by_cases hzero : M = 0
   · have hquery : i.forward.context.query = some root.query :=
       congrArg (Option.map Row.query) hr
@@ -29444,7 +29866,7 @@ theorem system_enterVisit_clamped_value (rate : ℕ) {a : α} {ι : Type}
       exact hzero
     have result := system_enterVisit_value_zero F m l K N b ηBits rounds p
       widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
-      (hoperand := hoperand) rate (.row (.visit q)) hrequest live A waiting hinv hi hz
+      (hoperand := hoperand) rate (.row (.visit q)) hrequest live A waiting hinv hi hz hcorrRow
     simpa only [out, position, hzero, ↓reduceIte, observe, observedCandidate,
       Option.elim_none] using result
   · have hpositive : 0 < M := Nat.pos_of_ne_zero hzero
@@ -29462,7 +29884,7 @@ theorem system_enterVisit_clamped_value (rate : ℕ) {a : α} {ι : Type}
       widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
       (hoperand := hoperand) rate Y (.row (.visit q)) true hrequest
       root live observe rfl (hcount hpositive group hg) (fun k _ => hrep group k)
-      A waiting hinv hi hr hg (fun _ => hpositive)
+      A waiting hinv hi hr hg (fun _ => hpositive) (fun _ => hcorr)
       (fun k hk rest => hkeep hpositive group hg k hk rest)
       (by
         intro k hk _ stack child ho hchild haction hresolve
@@ -29715,6 +30137,7 @@ theorem system_descriptorVisit_value (rate descriptor : ℕ) {a : α}
           (hoperand := hoperand) rate (.row (.visit q))
           (by simp only [ForwardTerminal.kind, rowKind, hdelegate, ↓reduceIte])
           live A _ hlive hchild (by simp [Context.query, hempty])
+          (by simp [Context.correctionRow, hempty])
       | some t =>
         exact hterminal q t live (route, some ⟨tag, z⟩) rfl hdelegate hlive hchild hcall
           (htrow.trans (congrArg (Option.map (Row.ofCall ∘ Desc.TerminalReadCall.row)) hcall))
@@ -29795,9 +30218,10 @@ theorem system_descriptorVisit_value (rate descriptor : ℕ) {a : α}
 
 open Classical in
 /-- A recursive descriptor visits its canonical endpoint through the earlier clamped rows.
-Each delegated visit uses the child clock and its composed endpoint map. Product midpoint
-requests use the same paired motion as the row oracle, including its inverse-port check.
-The lower retention and descriptor visits supply the earlier rows. -/
+Each delegated visit of another row uses the child clock and its composed endpoint map. A
+delegated visit of a correction row and the product midpoint requests use the paired motion of
+the row oracle, including its inverse-port check. The lower retention and descriptor visits
+supply the earlier rows other than correction rows. -/
 theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {ι : Type}
     {mask : RowCallData m → ℕ → Finset ι}
     {Δ : RowCallData m → ℕ → ℕ → ι → Fin 2 → ℝ}
@@ -29813,7 +30237,8 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
       RowCallData m → DescEndpointMap m →
         ℕ × VertexMemory → (Bool × ZMod 2) × ℕ × VertexMemory)
     (fallback : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
-    (hmotionRead : read = readWithPairedMotion motion fallback) :
+    (hmotionRead : read = readWithPairedMotion motion fallback)
+    (hmotionBound : ∀ sub x t y, (motion a).left sub x = some (t, y) → y < (init a).modulus) :
     let sys := system (P) l N rate readOperand hoperand
     let route : Route K := .inl (.inl (.visit (.inr descriptor)))
     let modulus := (init a).modulus
@@ -29821,7 +30246,8 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
     let Y row x := ClampedRowDigits.candidateRow (X row x) K b ηBits row.clock (increment row x)
     let position (row : RowCallData m) x :=
       if row.clock = 0 then none else (Y row x).pos (capacity row.clock) (groups row.clock) row.port
-    let lookup row x := (position row x).map vertex
+    let lookup (row : RowCallData m) x := if row.task.kind.isCorrection then
+      ((motion a).left row x).map Prod.snd else (position row x).map vertex
     let count (clock : ℕ) := descriptorCandidateCount m l K N (groups clock)
     let row (call : RowCallData m) (g j : ℕ) :=
       {Row.ofCall call with query := ⟨call.clock, g, j⟩}
@@ -29834,7 +30260,6 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
         (((some v).filter (· < modulus)).bind target.endpoint.resolve).bind resolve
       let D := Desc.ofNat m N r.slack r.query.ordinal
       A.Inv state → A.Occurs i → c.row = some r →
-      (∀ sub x, ((motion a).left sub x).map Prod.snd = lookup sub x) →
       (∀ sub map live,
         let (reply, _, memory) := readEndpoint sub map live
         (reply, memory) = ((lookup sub live.1).bind map.resolve).elim ((false, 0), live.2)
@@ -29869,8 +30294,11 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
       let out := observedCandidate (widths a) id action resolve state endpoint
       A.value i state = (comparisonReply out.1, out.2) := by
   intro sys route modulus capacity Y position lookup count row A waiting i c action resolve
-    finish D hstate hi hrow hleft hendpointRead hendpointCursor hcount hkeep hdesc endpoint out
+    finish D hstate hi hrow hendpointRead hendpointCursor hcount hkeep hdesc endpoint out
   let o := (motion a).descriptorOracle readEndpoint
+  have hleft (sub : RowCallData m) (x : ℕ) (hc : sub.task.kind.isCorrection = true) :
+      ((motion a).left sub x).map Prod.snd = lookup sub x := by
+    simp only [lookup, hc, ↓reduceIte]
   have hagrees := (motion a).descriptorOracle_agrees readEndpoint lookup (false, 0)
     (fun v mem => (resolve v).elim ((false, 0), mem)
       (fun z => action.runNative (widths a) z mem)) hleft hendpointRead hendpointCursor
@@ -29882,33 +30310,58 @@ theorem system_descriptorVisit_clamped_value (rate descriptor : ℕ) {a : α} {�
     A waiting hstate hi hrow
     (by
       intro q target live saved hs hdelegate child hl hc hcall hr ha hresolve hdrop expected
-      have hentry := system_enterVisit_clamped_value F m l K N b ηBits rounds p
-        widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
-        (hoperand := hoperand) rate (X target.row live.1) (increment target.row live.1)
-        vertex q hdelegate target.row live action (finish target)
-        (hcount target.row live.1 hdrop) A (saved :: waiting) hl hc hr ha
-        (fun v _ => hresolve v) (hkeep target.row live hdrop hl) (hdesc target live hdrop hl)
-      let observed := observedCandidate (widths a) vertex action (finish target) live
-        (position target.row live.1)
-      change A.value child live = (comparisonReply observed.1, observed.2) at hentry
       have hreadAction := hagrees.read_action target.row target.endpoint live
       change (expected.1, expected.2.2) = _ at hreadAction
       have hreadCursor : expected.2.1 = live.1 :=
         hagrees.read_cursor target.row target.endpoint live
-      have hstateAction : (expected.1, expected.2.2) = (observed.1, observed.2.2) := by
-        rw [hcursor] at hreadAction
-        cases hp : position target.row live.1 with
-        | none =>
-          simpa [lookup, hp, observed, observedCandidate] using hreadAction
-        | some z =>
-          have hz : vertex z < modulus := hvertex z
-          cases hm : target.endpoint.resolve (vertex z) <;>
-            simpa [lookup, hp, observed, observedCandidate, finish, Option.filter, hz, hm]
-              using hreadAction
-      obtain ⟨hanswer, hmemory⟩ := Prod.mk.inj hstateAction
-      have hstate' : expected.2 = observed.2 := Prod.ext hreadCursor hmemory
-      rw [← hanswer, ← hstate'] at hentry
-      exact hentry)
+      rw [hcursor] at hreadAction
+      cases hcorr : target.row.task.kind.isCorrection with
+      | false =>
+        have hentry := system_enterVisit_clamped_value F m l K N b ηBits rounds p
+          widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+          (hoperand := hoperand) rate (X target.row live.1) (increment target.row live.1)
+          vertex q hdelegate target.row hcorr live action (finish target)
+          (hcount target.row live.1 hdrop) A (saved :: waiting) hl hc hr ha
+          (fun v _ => hresolve v) (hkeep target.row live hdrop hl) (hdesc target live hdrop hl)
+        let observed := observedCandidate (widths a) vertex action (finish target) live
+          (position target.row live.1)
+        change A.value child live = (comparisonReply observed.1, observed.2) at hentry
+        have hstateAction : (expected.1, expected.2.2) = (observed.1, observed.2.2) := by
+          cases hp : position target.row live.1 with
+          | none =>
+            simpa [lookup, hcorr, hp, observed, observedCandidate] using hreadAction
+          | some z =>
+            have hz : vertex z < modulus := hvertex z
+            cases hm : target.endpoint.resolve (vertex z) <;>
+              simpa [lookup, hcorr, hp, observed, observedCandidate, finish, Option.filter, hz,
+                hm] using hreadAction
+        obtain ⟨hanswer, hmemory⟩ := Prod.mk.inj hstateAction
+        have hstate' : expected.2 = observed.2 := Prod.ext hreadCursor hmemory
+        rw [← hanswer, ← hstate'] at hentry
+        exact hentry
+      | true =>
+        have hentry := system_enterVisit_capped_value F m l K N b ηBits rounds p
+          widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+          (hoperand := hoperand) rate motion fallback hmotionRead q hdelegate target.row hcorr
+          live action (finish target) (fun t y h => hmotionBound _ _ t y h) A (saved :: waiting)
+          hl hc hr ha (fun v _ => hresolve v)
+        let observed := observedCandidate (widths a) id action (finish target) live
+          (((motion a).left target.row live.1).map Prod.snd)
+        change A.value child live = (comparisonReply observed.1, observed.2) at hentry
+        have hstateAction : (expected.1, expected.2.2) = (observed.1, observed.2.2) := by
+          cases hp : (motion a).left target.row live.1 with
+          | none =>
+            simpa [lookup, hcorr, hp, observed, observedCandidate] using hreadAction
+          | some pair =>
+            obtain ⟨t, z⟩ := pair
+            have hz : z < modulus := hmotionBound _ _ t z hp
+            cases hm : target.endpoint.resolve z <;>
+              simpa [lookup, hcorr, hp, observed, observedCandidate, finish, Option.filter, hz,
+                hm] using hreadAction
+        obtain ⟨hanswer, hmemory⟩ := Prod.mk.inj hstateAction
+        have hstate' : expected.2 = observed.2 := Prod.ext hreadCursor hmemory
+        rw [← hanswer, ← hstate'] at hentry
+        exact hentry)
     (by
       intro q inverse first live saved hsr hmotion child hl hc hfirst hr ha hdrop expected
       have hreq : child.forward.request = .descriptor q := rfl
