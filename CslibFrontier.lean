@@ -692,6 +692,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Crossi
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ComposedVOLEACT
 public import CslibFrontier.Privacy.DifferentialPrivacy.RandomReconstruction
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Allowance
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDetourPlacement
 public import CslibFrontier.Languages.Probabilistic.Expect
 public import CslibFrontier.Computability.Probabilistic.CenteredBinomial
