@@ -210,7 +210,7 @@ use a nondeterministic polynomial-time computation. The equivalence with the tag
 machine formulation is proved in `CslibFrontier.Computability.Complexity.Classes.NPMV.Machine`. -/
 def NPMV (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | (∃ p : Polynomial ℕ, ∀ a w, R a w → w.length ≤ p.eval (enc a).length) ∧
-    {aw | R aw.1 aw.2} ∈ NP (encPair enc encBits)}
+    {aw | R aw.1 aw.2} ∈ NP (encProd enc encBits)}
 
 /-- The total functions in `NPMV`
 [Glaßer, Reitwießner and Selivanov, Definition 2.6][GlasserReitwiessnerSelivanov2008]. -/

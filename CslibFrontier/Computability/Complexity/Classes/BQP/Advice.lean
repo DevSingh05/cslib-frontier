@@ -23,7 +23,8 @@ depend on input length alone.
 
 ## Main definitions
 
-* `BQPLog`, `BQPPoly`: logarithmic and polynomial-length advice.
+* `BQPLog`: logarithmic-length advice (`BQPPoly` lives in
+  `CslibFrontier.Computability.Circuit.Quantum.NonUniform`).
 -/
 
 @[expose] public section
@@ -35,10 +36,6 @@ open Turing.MultiTapeTM
 /-- BQP with logarithmic-length Karp–Lipton advice. -/
 def BQPLog : Set (Set (List Bool)) :=
   {L | ∃ c : ℕ,
-    L ∈ WithAdvice (BQP (encPair encBits encBits)) (fun n => c * (Nat.log2 n + 1))}
-
-/-- BQP with polynomial-length Karp–Lipton advice. -/
-def BQPPoly : Set (Set (List Bool)) :=
-  {L | ∃ p : Polynomial ℕ, L ∈ WithAdvice (BQP (encPair encBits encBits)) p.eval}
+    L ∈ WithAdvice (BQP (encProd encBits encBits)) (fun n => c * (Nat.log2 n + 1))}
 
 end Cslib.Complexity

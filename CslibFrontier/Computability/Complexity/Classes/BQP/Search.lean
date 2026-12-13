@@ -67,7 +67,7 @@ noncomputable def quantumSearchSuccess (F : UniformCircuitFamily)
 def FBQP (enc : α ↪ List Bool) (out : β ↪ List Bool) : Set (α → β → Prop) :=
   {R | (∀ a, ∃ w, R a w) ∧
     ∃ F : UniformCircuitFamily, ∃ decode : List Bool × List Bool → Option β,
-      ComputableInPolyTime decode (encPair encBits encBits) (encOption out) ∧
+      ComputableInPolyTime decode (encProd encBits encBits) (encOption out) ∧
       ∀ ε : ℝ, 0 < ε → ∃ n : ℕ, ∀ a, n ≤ (enc a).length →
         1 - ε ≤ quantumSearchSuccess F decode enc R a}
 
@@ -76,7 +76,7 @@ quantum circuit and decoding its output together with the original input. -/
 def VerifiableFBQPSearch (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧
     ∃ F : UniformCircuitFamily, ∃ decode : List Bool × List Bool → Option (List Bool),
-      ComputableInPolyTime decode (encPair encBits encBits) (encOption encBits) ∧
+      ComputableInPolyTime decode (encProd encBits encBits) (encOption encBits) ∧
       ∀ a, 2 / 3 ≤ quantumSearchSuccess F decode enc R a}
 
 /-- The decision problems with polynomial-time verifiable witnesses findable in

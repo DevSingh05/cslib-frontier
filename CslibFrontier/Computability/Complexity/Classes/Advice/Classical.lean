@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.Complexity.Classes.EXP
-public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.PP
+public import CslibFrontier.Computability.Complexity.Classes.Space
 
 /-!
 # Classical advice classes
@@ -23,8 +23,8 @@ and polynomial bounds include the empty input. The pair encoding frames the advi
 
 ## Main definitions
 
-* `PLog` and `LPoly`: polynomial time with logarithmic advice and logarithmic space with
-  polynomial advice.
+* `PLog`: polynomial time with logarithmic advice (`LPoly` lives in
+  `CslibFrontier.Computability.Complexity.Classes.Advice.LogSpace`).
 * `EXPPoly`, `NEXPPoly`, `PPPoly`, `PSPACEPoly`: the corresponding classes with polynomial advice.
 * `NEPoly`: nondeterministic time singly exponential in the original input length, with polynomial
   advice. The other classes can measure their resource bounds in the full framed pair length.
@@ -40,25 +40,21 @@ open Turing Turing.MultiTapeTM
 @[expose] def PLog : Set (Set (List Bool)) :=
   ⋃ (c : ℕ), PWithAdvice fun n => c * (Nat.log2 n + 1)
 
-/-- Logarithmic space with polynomial advice. Both input and advice are read-only. -/
-@[expose] def LPoly : Set (Set (List Bool)) :=
-  ⋃ p : Polynomial ℕ, WithAdvice (L (encPair encBits encBits)) p.eval
-
 /-- Deterministic exponential time with polynomial advice. -/
 @[expose] def EXPPoly : Set (Set (List Bool)) :=
-  ⋃ p : Polynomial ℕ, WithAdvice (EXP (encPair encBits encBits)) p.eval
+  ⋃ p : Polynomial ℕ, WithAdvice (EXP (encProd encBits encBits)) p.eval
 
 /-- Nondeterministic exponential time with polynomial advice. -/
 @[expose] def NEXPPoly : Set (Set (List Bool)) :=
-  ⋃ p : Polynomial ℕ, WithAdvice (NEXP (encPair encBits encBits)) p.eval
+  ⋃ p : Polynomial ℕ, WithAdvice (NEXP (encProd encBits encBits)) p.eval
 
 /-- Polynomial time with strict majority acceptance and polynomial advice. -/
 @[expose] def PPPoly : Set (Set (List Bool)) :=
-  ⋃ p : Polynomial ℕ, WithAdvice (PP (encPair encBits encBits)) p.eval
+  ⋃ p : Polynomial ℕ, WithAdvice (PP (encProd encBits encBits)) p.eval
 
 /-- Deterministic polynomial space with polynomial advice. -/
 @[expose] def PSPACEPoly : Set (Set (List Bool)) :=
-  ⋃ p : Polynomial ℕ, WithAdvice (PSPACE (encPair encBits encBits)) p.eval
+  ⋃ p : Polynomial ℕ, WithAdvice (PSPACE (encProd encBits encBits)) p.eval
 
 /-- Nondeterministic time `O(2 ^ (c * n))` with polynomial advice, where `n` is the length of
 the original word. The clock bounds every branch on the advised input. -/
@@ -66,7 +62,7 @@ the original word. The clock bounds every branch on the advised input. -/
   {A | ∃ (p : Polynomial ℕ) (advice : ℕ → List Bool), (∀ n, (advice n).length = p.eval n) ∧
     ∃ (c d e k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeNTM k Bool State),
       ∀ x,
-        let input := encPair encBits encBits (advice x.length, x)
+        let input := encProd encBits encBits (advice x.length, x)
         machine.RunsInTime input (d * 2 ^ (c * x.length) + e) ∧ (x ∈ A ↔ machine.Accepts input)}
 
 end Cslib.Complexity

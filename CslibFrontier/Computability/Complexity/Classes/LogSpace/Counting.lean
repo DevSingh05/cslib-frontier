@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.Space.Unambiguous
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
-public import Mathlib.Data.Nat.Prime.Defs
 
 /-!
 # Counting and unambiguous logarithmic space
@@ -23,13 +22,14 @@ Identical transitions at one configuration can still contribute distinct occurre
 `WeaklyUnambiguousSharpL` prohibits distinct accepting occurrence traces from ending in
 the same first-halting configuration.
 
-`GapL` takes differences of two `SharpL` counts. `UL`, `FewL`, `LFew`, `LogFewNL`, `LogFew`,
-`VariableModL`, `PL`, and `SPL` restrict or test these counts and differences; fixed-modulus
-`Mod_k L` (including parity logspace `ModL 2`) lives in
-`CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular` as `Cslib.Complexity.ModL`.
+`UL`, `FewL`, `LFew`, `LogFewNL`, and `LogFew` restrict or test these counts (`GapL` and `PL`
+live in `CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.Basic`, `VariableModL` and
+`SPL` live in `CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.Variants`, and
+fixed-modulus `Mod_k L` lives in
+`CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular` as `Cslib.Complexity.ModL`).
 Forgetting transition multiplicities retains acceptance and the same space bound, giving `UL ⊆ NL`.
-The additions `GapL`, `LFew`, `LogFew`, `VariableModL`, `PL`, and `SPL` are definitions only
-(no theorems are proved about them in this module yet).
+The additions `LFew` and `LogFew` are definitions only (no theorems are proved about them in this
+module yet).
 
 ## Main definitions
 
@@ -39,23 +39,20 @@ The additions `GapL`, `LFew`, `LogFew`, `VariableModL`, `PL`, and `SPL` are defi
 * `Cslib.Complexity.SharpL`: accepting occurrence counts of native logspace machines.
 * `Cslib.Complexity.WeaklyUnambiguousSharpL`: accepting counts of weakly unambiguous logspace
   machines.
-* `Cslib.Complexity.GapL`: integer differences of two `SharpL` functions.
-* `Cslib.Complexity.UL`, `FewL`, `LFew`, `LogFewNL`, `LogFew`, `VariableModL`,
-  `PL`, `SPL`: unambiguous, few-path, modular and probabilistic logspace counting classes.
+* `Cslib.Complexity.UL`, `FewL`, `LFew`, `LogFewNL`, `LogFew`: unambiguous and few-path logspace
+  counting classes.
 
 ## Main results
 
 * `Cslib.Complexity.UL_subset_NL`: forgetting accepting branch multiplicity gives an NL decider.
 * `Cslib.Complexity.UL_eq_USPACE`: `UL` is unambiguous space `USPACE(log₂ n)`.
+* `Cslib.Complexity.UL_subset_FewL`: unambiguous logspace machines satisfy the fewness bound.
 * `Cslib.Complexity.UL_subset_LogFewNL`: unambiguous logspace machines are weakly unambiguous.
 
 ## References
 
 * [Complexity Zoo, symbols](https://complexityzoo.net/Complexity_Zoo:Symbols#sharpl)
 * [Complexity Zoo, logarithmic-space fewness](https://complexityzoo.net/Complexity_Zoo:L#logfew)
-* [Complexity Zoo, modular logarithmic space](https://complexityzoo.net/Complexity_Zoo:M#modl)
-* [E. Allender and M. Ogihara, *Relationships Among PL, #L, and the Determinant*]
-  (https://archive.numdam.org/item/ITA_1996__30_1_1_0/)
 * [L. Fortnow, *Counting Complexity*][Fortnow1997]
 -/
 
@@ -90,10 +87,6 @@ different first-halting configurations. Rejecting traces may have the same endpo
   {f | ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapeCTM k Bool State),
     M.CountsInLogSpace enc f ∧ ∀ a, M.WeaklyUnambiguousFrom (Cfg.init M.initial (enc a))}
 
-/-- Integer-valued differences of two `SharpL` functions. -/
-@[expose] def GapL (enc : α ↪ List Bool) : Set (α → ℤ) :=
-  {g | ∃ f₁ ∈ SharpL enc, ∃ f₂ ∈ SharpL enc, ∀ a, g a = f₁ a - f₂ a}
-
 /-- Unambiguous logarithmic space. There is one accepting branch on members and none on
 nonmembers. -/
 @[expose] def UL (enc : α ↪ List Bool) : Set (Set α) :=
@@ -109,7 +102,7 @@ on the instance paired with the binary count. -/
 @[expose] def LFew (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ f ∈ SharpL enc, ∃ p : Polynomial ℕ,
     (∀ a, f a ≤ p.eval (enc a).length) ∧
-    ∃ R : α × ℕ → Bool, ComputableInLogSpace R (encPair enc encNat) encBool ∧
+    ∃ R : α × ℕ → Bool, ComputableInLogSpace R (encProd enc encNat) encBool ∧
       ∀ a, a ∈ A ↔ R (a, f a) = true}
 
 /-- LogFewNL (FewUL), as in [Allender–Reinhardt–Zhou, §5.1.1,
@@ -122,29 +115,8 @@ on the instance paired with the binary count. See
 [Allender–Reinhardt–Zhou, §5.1.1][AllenderReinhardtZhou1999]. -/
 @[expose] def LogFew (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ f ∈ WeaklyUnambiguousSharpL enc,
-    ∃ R : α × ℕ → Bool, ComputableInLogSpace R (encPair enc encNat) encBool ∧
+    ∃ R : α × ℕ → Bool, ComputableInLogSpace R (encProd enc encNat) encBool ∧
       ∀ a, a ∈ A ↔ R (a, f a) = true}
-
-/-- Variable-modulus logspace counting (called `ModL` in [Vijayaraghavan, Definition 2.6]
-(https://eccc.weizmann.ac.il/report/2009/082/download/#page=4); fixed-modulus `Mod_k L` uses the
-name `Cslib.Complexity.ModL` in `LogSpace.Modular`). The modulus is the length of a unary string
-output in deterministic logarithmic space and must be a positive power of a prime. Membership
-uses nonzero residue of a `GapL` function. -/
-@[expose] def VariableModL (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ f ∈ GapL enc, ∃ g : α → List Bool, ComputableInLogSpace g enc encBits ∧
-    ∀ a, (∃ p e : ℕ, Nat.Prime p ∧ 0 < e ∧ g a = List.replicate (p ^ e) false) ∧
-      (a ∈ A ↔ f a % (g a).length ≠ 0)}
-
-/-- Unbounded-error probabilistic logarithmic space in its equivalent positive-gap
-characterization [Allender and Ogihara, Proposition 3(1), (3),
-and Theorem 6]
-(https://archive.numdam.org/item/ITA_1996__30_1_1_0/). -/
-@[expose] def PL (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ f ∈ GapL enc, ∀ a, a ∈ A ↔ 0 < f a}
-
-/-- Stoic probabilistic logspace, whose indicator is a `GapL` function. -/
-@[expose] def SPL (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ f ∈ GapL enc, (∀ a, f a = 0 ∨ f a = 1) ∧ ∀ a, a ∈ A ↔ f a = 1}
 
 /-- An unambiguous logspace witness yields an NL witness by forgetting transition
 multiplicity. Its accepting count is positive exactly when the resulting machine accepts. -/

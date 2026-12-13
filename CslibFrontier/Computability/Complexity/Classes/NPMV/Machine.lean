@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.N
 import CslibFrontier.Computability.Complexity.Classes.NPMV.Graph
 import CslibFrontier.Computability.Complexity.Classes.NPMV.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # The machine characterization of NPMV

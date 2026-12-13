@@ -9,22 +9,21 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
-public import CslibFrontier.Computability.Complexity.Classes.PP.Time
 
 /-!
-# Iterated exponential, quasipolynomial and majority time bounds
+# Iterated exponential and tower time and space bounds
 
 This module provides definitions only.
 
 The bottom exponent distinguishes the linear-exponent classes from their polynomial-exponent
 counterparts. The resource classes measure the bounds in the encoded input length.
+(`PEXP` lives in `CslibFrontier.Computability.Complexity.Classes.PP.AllenderTC0` and `QP` lives in
+`CslibFrontier.Computability.Complexity.Classes.QuasiP`.)
 
 ## Main definitions
 
 * `EE`, `EEE`, `EEXP`, `NEE`, `NEEXP`: iterated exponential time.
 * `ESPACE`, `EESPACE`: singly and doubly exponential space with linear bottom exponent.
-* `PEXP`: exponential time with strict majority acceptance.
-* `QP`: quasipolynomial time.
 * `TOWER`: deterministic time bounded by an exponential tower of elementary height.
 -/
 
@@ -58,15 +57,6 @@ def ESPACE (enc : α ↪ List Bool) : Set (Set α) := ⋃ c, DSPACE enc fun n =>
 
 /-- Deterministic double exponential space with linear bottom exponent. -/
 def EESPACE (enc : α ↪ List Bool) : Set (Set α) := ⋃ c, DSPACE enc fun n => 2 ^ 2 ^ (c * n)
-
-/-- Exponential time with strict majority acceptance, the analogue of `PP` for `EXP`
-[BuhrmanFortnowThierauf1998]. -/
-def PEXP (enc : α ↪ List Bool) : Set (Set α) := ⋃ k, PPTIME enc fun n => 2 ^ n ^ k
-
-/-- Quasipolynomial deterministic time `2 ^ (log n) ^ O(1)` [Babai2016GI].
-The shift in the integer logarithm also covers empty inputs. -/
-def QP (enc : α ↪ List Bool) : Set (Set α) :=
-  ⋃ k, DTIME enc fun n => 2 ^ (Nat.log2 n + 1) ^ k
 
 /-- TOWER is deterministic time bounded by a tower of twos of elementary height
 [Schmitz2016]. For each fixed `k`, iterating `x ↦ 2 ^ x` exactly `k` times on `n` gives an

@@ -23,7 +23,7 @@ in keeping with the distinction between exact and bounded-error shallow circuits
 [Høyer, Špalek][HoyerSpalek2005].
 
 `QAC0` uses exact decision and allows unbounded-control Toffoli gates in addition
-to single-qubit gates [Moore][Moore1999QuantumCircuits]. These are decision classes
+to single-qubit gates [Moore][Moore1999]. These are decision classes
 defined through a measured answer bit, with no condition on the unmeasured output.
 
 ## Main definitions

@@ -42,14 +42,14 @@ variable {α : Type}
 
 /-- Bounded-error logarithmic space with a polynomial-length rereadable random input. -/
 def BPDotL (enc : α ↪ List Bool) : Set (Set α) :=
-  BPOp enc (L (encPair enc encBits))
+  BPOp enc (L (encProd enc encBits))
 
 /-- Zero-error logarithmic space with a polynomial-length rereadable random input.
 On every supported random string the machine gives a correct answer or abstains, and at least
 half of the random strings give a definitive answer (`DecidesWithZeroError`). -/
 def ZPDotL (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Option Bool),
-    ComputableInLogSpace V (encPair enc encBits) (encOption encBool) ∧
+    ComputableInLogSpace V (encProd enc encBits) (encOption encBool) ∧
       DecidesWithZeroError enc p V A}
 
 end Cslib.Complexity

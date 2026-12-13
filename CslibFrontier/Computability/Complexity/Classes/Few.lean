@@ -31,7 +31,7 @@ open Turing.MultiTapeTM
 @[expose] def Few {α : Type} (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (f : α → ℕ) (p : Polynomial ℕ) (V : α × ℕ → Bool),
     f ∈ SharpP enc ∧ (∀ a, f a ≤ p.eval (enc a).length) ∧
-      ComputableInPolyTime V (encPair enc encNat) encBool ∧
+      ComputableInPolyTime V (encProd enc encNat) encBool ∧
       ∀ a, a ∈ A ↔ V (a, f a) = true}
 
 end Cslib.Complexity

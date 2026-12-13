@@ -35,7 +35,7 @@ variable {α : Type}
 /-- The existential operator applied to `BPP`. An input belongs to the language exactly when
 some polynomial-length certificate makes the pair belong to a `BPP` language. -/
 def ExistsBPP (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ (p : Polynomial ℕ) (B : Set (α × List Bool)), B ∈ BPP (encPair enc encBits) ∧
+  {A | ∃ (p : Polynomial ℕ) (B : Set (α × List Bool)), B ∈ BPP (encProd enc encBits) ∧
     ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length ≤ p.eval (enc a).length ∧ (a, w) ∈ B}
 
 end Cslib.Complexity

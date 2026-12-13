@@ -25,7 +25,7 @@ and in how advice is selected. In each case `n` denotes the original input lengt
 * `BPPLog`: the decider has bounded error on every pair, including pairs with incorrect advice.
 * `BPPMLog`: only the selected advice must give bounded error.
 * `BPPRLog`: advice is drawn from a length-dependent distribution independently of the verifier's
-  coins [Aaronson, §2.1 and footnote 3][Aaronson2006DeMerlinizing].
+  coins [Aaronson, §2.1 and footnote 3][Aaronson2006].
 * `BPPDoubleSlashLog`: advice depends on the length and the very coins used by the verifier
   [TrevisanVadhan2002].
 -/
@@ -38,12 +38,12 @@ open Turing.MultiTapeTM
 
 /-- Semantic BPP with logarithmic Karp–Lipton advice [KarpLipton1980]. -/
 @[expose] def BPPLog : Set (Set (List Bool)) :=
-  ⋃ (c : ℕ), WithAdvice (BPP (encPair encBits encBits)) fun n => c * (Nat.log2 n + 1)
+  ⋃ (c : ℕ), WithAdvice (BPP (encProd encBits encBits)) fun n => c * (Nat.log2 n + 1)
 
 /-- The verifier reads the framed advice/input pair and a separate word of private coins. -/
 @[expose] def IsPolyTimeAdviceVerifier (V : (List Bool × List Bool) × List Bool → Bool) :
     Prop :=
-  ComputableInPolyTime V (encPair (encPair encBits encBits) encBits) encBool
+  ComputableInPolyTime V (encProd (encProd encBits encBits) encBits) encBool
 
 /-- Syntactic BPP with logarithmic advice. Only the selected advice word must yield the correct
 answer with probability at least two thirds. -/
@@ -56,7 +56,7 @@ answer with probability at least two thirds. -/
 
 /-- Logarithmic random advice, independent of the verifier's coins. The joint probability of a
 correct answer is at least two thirds on each input
-[Aaronson, §2.1 and footnote 3][Aaronson2006DeMerlinizing]. -/
+[Aaronson, §2.1 and footnote 3][Aaronson2006]. -/
 @[expose] def BPPRLog : Set (Set (List Bool)) :=
   {A | ∃ (c : ℕ) (p : Polynomial ℕ) (advice : ℕ → PMF (List Bool))
       (V : (List Bool × List Bool) × List Bool → Bool),

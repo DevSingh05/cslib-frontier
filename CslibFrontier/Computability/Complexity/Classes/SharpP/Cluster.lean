@@ -40,10 +40,10 @@ def CLSharpP (enc : α ↪ List Bool) : Set (α → ℕ) :=
   {f | ∃ order : LinearOrder (List Bool), letI := order
     (∀ x y : List Bool, x.length < y.length → x < y) ∧
     (∃ adjacent : List Bool × List Bool → Bool,
-      ComputableInPolyTime adjacent (encPair encBits encBits) encBool ∧
+      ComputableInPolyTime adjacent (encProd encBits encBits) encBool ∧
         ∀ x y, adjacent (x, y) = true ↔ x ⋖ y) ∧
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       (∀ a, f a = acceptCount V a (p.eval (enc a).length)) ∧
       ∀ a, Set.OrdConnected {w | w.length = p.eval (enc a).length ∧ V (a, w) = true}}
 

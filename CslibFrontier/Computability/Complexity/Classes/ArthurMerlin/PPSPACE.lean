@@ -32,7 +32,7 @@ Membership is equivalent to the optimal acceptance probability being strictly ab
 @[expose] public def PPSPACE {α : Type} (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (shape : ℕ → GameShape) (V : α × List Bool → Bool),
     ComputableInPolyTime shape encUnary encGameShape ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a, a ∈ A ↔ 1 / 2 < evalRat true (shape (enc a).length) fun t => ((V (a, t)).toNat : ℚ)}
 
 end Cslib.Complexity

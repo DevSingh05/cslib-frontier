@@ -196,7 +196,7 @@ def IP (enc : α ↪ List Bool) : Set (Set α) :=
 accept with probability strictly greater than one half. On a nonmember all provers have
 acceptance probability at most one half. -/
 def IPP (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ verifier : α → WordOracleComp Unit Bool,
+  {A | ∃ verifier : α → FunctionOracleComp Unit Bool,
     IsOraclePPTOn enc encBool verifier ∧
       (∀ a ∈ A, ∃ P : Prover Unit, 1 / 2 < acceptProb (verifier a) P) ∧
       (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ 1 / 2)}

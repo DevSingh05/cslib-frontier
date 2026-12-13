@@ -60,6 +60,6 @@ def FNL (enc : α ↪ List Bool) : Set (α → List Bool) :=
 def FNLPoly : Set (List Bool → List Bool) :=
   {f | ∃ (p : Polynomial ℕ) (advice : ℕ → List Bool),
     (∀ n, (advice n).length = p.eval n) ∧
-    ∃ F ∈ FNL (encPair encBits encBits), ∀ x, f x = F (advice x.length, x)}
+    ∃ F ∈ FNL (encProd encBits encBits), ∀ x, f x = F (advice x.length, x)}
 
 end Cslib.Complexity

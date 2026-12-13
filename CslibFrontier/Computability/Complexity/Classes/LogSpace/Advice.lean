@@ -32,6 +32,6 @@ open Turing.MultiTapeTM
 @[expose] public def SharpLPoly : Set (List Bool → ℕ) :=
   {f | ∃ (p : Polynomial ℕ) (advice : ℕ → List Bool),
     (∀ n, (advice n).length = p.eval n) ∧
-    ∃ F ∈ SharpL (encPair encBits encBits), ∀ x, f x = F (advice x.length, x)}
+    ∃ F ∈ SharpL (encProd encBits encBits), ∀ x, f x = F (advice x.length, x)}
 
 end Cslib.Complexity

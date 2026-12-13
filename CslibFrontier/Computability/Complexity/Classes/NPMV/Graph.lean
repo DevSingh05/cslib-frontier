@@ -9,13 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.NondeterministicOutput
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.HaltedReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Output graphs of nondeterministic polynomial-time machines
@@ -57,11 +54,11 @@ private noncomputable def graphReplay (ntm : MultiTapeNTM k Bool State) (verdict
   tr s symbol work _ bit := .step
     (if bit then
       match (ntm.actions s.1 symbol work)[s.2.val]? with
-      | none => ChoiceTable.idle (some s)
+      | none => Action.idle (some s)
       | some a => ⟨a.inputTape, a.workTapes,
           if verdict then (if a.state.isNone then some true else none) else a.output,
           a.state.map (fun q => (q, 0))⟩
-    else ChoiceTable.idle (some (s.1, nextCandidate s.2))) Empty.elim Empty.elim
+    else Action.idle (some (s.1, nextCandidate s.2))) Empty.elim Empty.elim
 
 private def replayCfg (c : Cfg k Bool State input) (j : Candidate k State) (verdict : Bool) :
     Cfg k Bool (State × Candidate k State) input :=
@@ -77,9 +74,9 @@ private theorem replayStep_skip (c : Cfg k Bool State input) (j : Candidate k St
     simp [replayCfg, hs]
   · rw [MultiTapeTM.step_of_state (show (replayCfg c j verdict).state = some (q, j) by
       simp [replayCfg, hs]), MultiTapeMachine.toTM, MultiTapeTM.tr_ofTr]
-    change (ChoiceTable.idle _).apply _ = _
-    rw [ChoiceTable.apply_idle]
-    simp [replayCfg, hs]
+    change (Action.idle _).apply _ = _
+    rw [Action.apply_idle]
+    simp [replayCfg, hs, Cfg.withState]
 
 private theorem replayStep_take {c : Cfg k Bool State input} {q : State}
     {j : Candidate k State} (hs : c.state = some q) (verdict : Bool) :
@@ -90,13 +87,13 @@ private theorem replayStep_take {c : Cfg k Bool State input} {q : State}
   rw [MultiTapeTM.step_of_state (show (replayCfg c j verdict).state = some (q, j) by
     simp [replayCfg, hs]), MultiTapeMachine.toTM, MultiTapeTM.tr_ofTr]
   change (match (ntm.actions q c.inputSymbol c.workTapeSymbols)[j.val]? with
-    | none => ChoiceTable.idle (some (q, j))
+    | none => Action.idle (some (q, j))
     | some a => ⟨a.inputTape, a.workTapes,
         if verdict then (if a.state.isNone then some true else none) else a.output,
         a.state.map (fun s => (s, 0))⟩).apply _ = _
   split
-  · rw [ChoiceTable.apply_idle]
-    simp [replayCfg, hs]
+  · rw [Action.apply_idle]
+    simp [replayCfg, hs, Cfg.withState]
   · rename_i action _
     cases verdict <;> cases ha : action.state <;> simp [replayCfg, hs, ha, Action.apply]
 
@@ -182,20 +179,20 @@ private noncomputable def verifyGraph (ntm : MultiTapeNTM k Bool State) (enc : �
     decide ((graphReplay ntm true).runClosedCoins coins (enc a) = [true] ∧
       (graphReplay ntm false).runClosedCoins coins (enc a) = true :: w)
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_verifyGraph :
-    ComputableInPolyTime (verifyGraph ntm enc) (encPair (encPair enc encBits) encBits) encBool := by
-  let encGraph := encPair enc encBits
-  let encVerifier := encPair encGraph encBits
-  have hEncode : ComputableInPolyTime (fun a => enc a) enc encBits := of_eq fun _ => rfl
-  have ha := hEncode.comp ((fst enc encBits).comp (fst encGraph encBits))
-  have hcoins := snd encGraph encBits
-  have hrun (verdict : Bool) := ((graphReplay ntm verdict).computableInPolyTime_runClosedCoins).comp
-    (hcoins.prod ha)
-  have hw := (snd enc encBits).comp (fst encGraph encBits)
-  have hword : ComputableInPolyTime (fun ((_, w), _) => true :: w)
-      encVerifier encBits := bitsCons (const true) hw
-  exact decide_and ((hrun true).decide_eq' (const [true])) ((hrun false).decide_eq' hword)
+    ComputableInPolyTime (verifyGraph ntm enc) (encProd (encProd enc encBits) encBits) encBool := by
+  unfold verifyGraph
+  have hEnc : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => enc p.1.1)
+      (encProd (encProd enc encBits) encBits) encBits := by
+    refine (ComputableInPolyTime.of_eq (f := fun a : α => enc a) (fun _ => rfl)).comp ?_
+    polytime
+  have hrun (verdict : Bool) : ComputableInPolyTime
+      (fun p : (α × List Bool) × List Bool =>
+        (graphReplay ntm verdict).runClosedCoins p.2 (enc p.1.1))
+      (encProd (encProd enc encBits) encBits) encBits := by
+    have := (graphReplay ntm verdict).computableInPolyTime_runClosedCoins
+    polytime
+  polytime
 
 /-- A finite binary machine with polynomially bounded running time has a polynomially balanced
 successful output relation whose graph is in NP. A successful branch halts with output
@@ -215,8 +212,9 @@ theorem mem_NPMV_of_runsInPolyTime {t : α → ℕ}
       Polynomial.eval_X, Polynomial.eval_one, hinit, List.length_nil, Nat.zero_add,
       List.length_cons] at hlen ⊢
     exact (Nat.le_succ _).trans (hlen.trans (hle a))
-  refine ⟨Polynomial.C (Nat.card (Action k Bool State) * c) * (Polynomial.X + 1) ^ d,
-    verifyGraph ntm enc, computableInPolyTime_verifyGraph, IsVerifier.of_padding ?_ ?_⟩
+  refine mem_NP.mpr ⟨Polynomial.C (Nat.card (Action k Bool State) * c) * (Polynomial.X + 1) ^ d,
+    verifyGraph ntm enc, computableInPolyTime_verifyGraph,
+    mem_iff_exists_certificate_of_padding ?_ ?_⟩
   · rintro ⟨a, w⟩ coins - hverify
     let p : ntm.ComputationPath (enc a) := ⟨RelSeries.singleton _ (ntm.initCfg (enc a)), rfl⟩
     obtain ⟨q, j, hq⟩ := replayCoins_reachable (ntm := ntm) coins p 0
@@ -236,7 +234,7 @@ theorem mem_NPMV_of_runsInPolyTime {t : α → ℕ}
       exact hlen.trans (Nat.mul_le_mul_left _ (by
         rw [show q.toRunPath.length = q.time from rfl, hq]
         refine (hle a).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d))
-        exact Nat.add_le_add_right (length_le_encPair_left enc encBits (a, w)) 1))
+        exact Nat.add_le_add_right (length_le_encProd_left enc encBits (a, w)) 1))
     · have hhalt : q.last.state = none := hlast ▸ hp
       have hreplay (verdict : Bool) :
           (graphReplay ntm verdict).runClosedCoins (coins ++ List.replicate n false) (enc a) =

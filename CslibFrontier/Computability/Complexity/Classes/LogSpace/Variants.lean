@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
+public import CslibFrontier.Computability.Complexity.Classes.Time
 
 /-!
 # Time and space variants
@@ -17,9 +17,9 @@ This module provides definitions only (together with the immediate complement-cl
 `coSL_eq_SL`).
 
 `LIN` uses deterministic linear multitape time. `LOGLOG` uses a two-way read-only input
-and doubly logarithmic deterministic workspace. `SC` imposes its polynomial time and
-polylogarithmic space bounds on a single decider, and `coSL` uses the complement of a problem in
-`SL`. (`LogCFL` is defined in `CslibFrontier.Computability.Complexity.Classes.LogCFL`.)
+and doubly logarithmic deterministic workspace, and `coSL` uses the complement of a problem in
+`SL`. (`LogCFL` is defined in `CslibFrontier.Computability.Complexity.Classes.LogCFL`, and `SC`
+is defined in `CslibFrontier.Computability.Complexity.Classes.TimeSpace.StevesClass`.)
 
 ## References
 
@@ -41,10 +41,6 @@ def LIN (enc : α ↪ List Bool) : Set (Set α) := DTIME enc id
 
 /-- Deterministic doubly logarithmic workspace with a two-way read-only input tape. -/
 def LOGLOG (enc : α ↪ List Bool) : Set (Set α) := DSPACE enc (Nat.log2 ∘ Nat.log2)
-
-/-- Steve's class, polynomial time and polylogarithmic workspace on the same machine. -/
-def SC (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ d e : ℕ, A ∈ TISP enc (fun n => (n + 1) ^ d) (fun n => (Nat.log2 n + 1) ^ e)}
 
 /-- Complements of the problems in symmetric logarithmic space. -/
 def coSL (enc : α ↪ List Bool) : Set (Set α) := {A | Aᶜ ∈ SL enc}

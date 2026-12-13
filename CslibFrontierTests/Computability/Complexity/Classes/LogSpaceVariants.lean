@@ -26,7 +26,7 @@ example : ¬ (CslibFrontierTests.CountingAmbiguity.machine 2).WeaklyUnambiguousF
 
 -- The verifier can feed a tagged end marker to the NL bit-graph machine.
 example (x : List Bool) (i : ℕ) :
-    encFNLQuery encBits ⟨x, i, none⟩ = encPair encBits (encPair encNat (encOption encBool))
+    encFNLQuery encBits ⟨x, i, none⟩ = encProd encBits (encProd encNat (encOption encBool))
       (x, i, none) := rfl
 
 -- A non-vacuous `LOGNP0` query using the canonical numeric vocabulary (`Ordered.bit`,

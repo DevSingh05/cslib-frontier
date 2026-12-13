@@ -30,7 +30,7 @@ open Turing.MultiTapeTM
 /-- The weak linear-exponent exponential hierarchy has a fixed number of alternating
 quantifiers over exponentially long words, starting existentially, and a uniform verifier. -/
 @[expose] def EH {α : Type} (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ (k c : ℕ) (V : Set (α × List Bool)), V ∈ P (encPair enc encBits) ∧ ∀ a,
+  {A | ∃ (k c : ℕ) (V : Set (α × List Bool)), V ∈ P (encProd enc encBits) ∧ ∀ a,
     a ∈ A ↔ Alternation true (List.replicate (k + 1) (2 ^ (c * (enc a).length)))
       (fun w => (a, w) ∈ V)}
 

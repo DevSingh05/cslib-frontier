@@ -7,7 +7,6 @@ Authors: Christian Reitwiessner
 module
 
 public import CslibFrontier.Computability.Complexity.Classes.NPMV.Machine
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 open Cslib.Complexity
