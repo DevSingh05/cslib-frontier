@@ -238,12 +238,12 @@ private theorem exists_letterProjection (hθ : (Function.support θ).Finite) {H 
 /-- The sizes of the program of Lemma K.2 at the scale `v` (proof of Lemma K.3, p. 57): with
 `M = lg X` bits, `X = v ^ (a + H + 1)`, its trie, its code and the names of its constants fit an
 accelerator of size `X ^ 8 ≤ v ^ (8 (H + 1) (a + 1))`. -/
-private theorem lowDegree_size_le {R : Type} {K : KT R} {D : Tree} {H v a c M : ℕ}
+private theorem lowDegree_size_le {nds ht sz H v a c M : ℕ}
     (hH : 32 ≤ H) (hv : 10000 ≤ v) (hM : lg (v ^ (a + H + 1)) = M) (hMv : (3 * c + 6000) * M ≤ v)
-    (hnds : K.nds ≤ 2 ^ (3 * M + 1) + 2 ^ (M + M + 3) + 3) (hht : K.ht ≤ 3 * M + M + 4)
-    (hsize : D.size ≤ c * (M + M + 1) + 2 * (v ^ (H - 32) + 1 + 1)) :
-    K.nds ≤ v ^ (8 * (H + 1) * (a + 1)) ∧ D.size ≤ v ^ (8 * (H + 1) * (a + 1)) ∧
-      K.ht ≤ lg (max (v ^ H) (v ^ (8 * (H + 1) * (a + 1)))) ^ 2 := by
+    (hnds : nds ≤ 2 ^ (3 * M + 1) + 2 ^ (M + M + 3) + 3) (hht : ht ≤ 3 * M + M + 4)
+    (hsize : sz ≤ c * (M + M + 1) + 2 * (v ^ (H - 32) + 1 + 1)) :
+    nds ≤ v ^ (8 * (H + 1) * (a + 1)) ∧ sz ≤ v ^ (8 * (H + 1) * (a + 1)) ∧
+      ht ≤ lg (max (v ^ H) (v ^ (8 * (H + 1) * (a + 1)))) ^ 2 := by
   set X := v ^ (a + H + 1)
   have hvX : v ^ (H + 1) ≤ X := Nat.pow_le_pow_right (by omega) (by omega)
   have hvX' : v ≤ X := (Nat.le_self_pow (by omega) v).trans hvX
@@ -257,17 +257,17 @@ private theorem lowDegree_size_le {R : Type} {K : KT R} {D : Tree} {H v a c M : 
       omega
     have hX2 : X ^ 2 ≤ X ^ 3 := Nat.pow_le_pow_right (by omega) (by decide)
     have hX3 : 1 ≤ X ^ 3 := Nat.one_le_pow 3 X (by omega)
-    calc K.nds ≤ 2 * (2 ^ M) ^ 3 + 8 * (2 ^ M) ^ 2 + 3 := hnds.trans_eq (by ring)
+    calc nds ≤ 2 * (2 ^ M) ^ 3 + 8 * (2 ^ M) ^ 2 + 3 := hnds.trans_eq (by ring)
       _ ≤ 2 * (2 * X) ^ 3 + 8 * (2 * X) ^ 2 + 3 := by gcongr
       _ ≤ X ^ 4 := by nlinarith
       _ ≤ X ^ 8 := Nat.pow_le_pow_right (by omega) (by decide)
       _ ≤ _ := hX8
   · have hvH : v ^ (H - 32) ≤ v ^ H := Nat.pow_le_pow_right (by omega) (by omega)
     have hv1 : v ≤ v ^ H := Nat.le_self_pow (by omega) v
-    calc D.size ≤ v * v ^ H := by nlinarith
+    calc sz ≤ v * v ^ H := by nlinarith
       _ ≤ X ^ 8 := ((pow_succ' v H).symm.le.trans hvX).trans (Nat.le_self_pow (by decide) X)
       _ ≤ _ := hX8
-  · calc K.ht ≤ 8 * (M - 1) + 1 := by omega
+  · calc ht ≤ 8 * (M - 1) + 1 := by omega
       _ ≤ lg (X ^ 8) := hM ▸ le_lg_pow (by omega)
       _ ≤ lg (max (v ^ H) (v ^ (8 * (H + 1) * (a + 1)))) := lg_mono (hX8.trans (le_max_right _ _))
       _ ≤ _ := Nat.le_self_pow (by decide) _
