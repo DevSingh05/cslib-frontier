@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
 -- The walk reuses the private trail states, exact edges, candidates and legality of the tour.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
+-- The height bound unfolds the private replayed query behind the trail clock.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 
 /-!
 # The terminal contour with a group walk
@@ -32,6 +34,7 @@ of `terminalGraph`.
 ## Main results
 
 * `walkGraph_sound`: the walk contour is a sound predecessor tour on legal states.
+* `walkGraph_complete_below`: an explicit predecessor height of every completion state.
 * `walkGraph_hasBelow`: every state has a finite predecessor height.
 -/
 
@@ -617,52 +620,73 @@ theorem walkGraph_sound :
 
 end Sound
 
+
 section Below
 
-/-- A node whose finitely many candidate predecessors all have height certificates has one. -/
-private theorem below_of_cands {y : ℕ × WalkState K}
-    (hs : ∀ i ∈ (walkGraph p rounds N root capacity keep accept motion F input).cands y.2,
-      ∀ x, (walkGraph p rounds N root capacity keep accept motion F input).pre y i = some x →
-        ∃ h, (walkGraph p rounds N root capacity keep accept motion F input).Below h x) :
-    ∃ h, (walkGraph p rounds N root capacity keep accept motion F input).Below h y := by
-  set t := walkGraph p rounds N root capacity keep accept motion F input
-  have key : ∀ l : List (WalkIndex K),
-      (∀ i ∈ l, ∀ x, t.pre y i = some x → ∃ h, t.Below h x) →
-        ∃ H, ∀ i ∈ l, ∀ x, t.pre y i = some x → t.Below H x := by
-    intro l
-    induction l with
-    | nil => exact fun _ => ⟨0, fun _ h => (List.not_mem_nil h).elim⟩
-    | cons i l ih =>
-      intro hl
-      obtain ⟨H, hH⟩ := ih fun j hj => hl j (List.mem_cons_of_mem _ hj)
-      cases hp : t.pre y i with
-      | none =>
-        refine ⟨H, fun j hj x hx => ?_⟩
-        rcases List.mem_cons.mp hj with rfl | hj
-        · rw [hp] at hx
-          cases hx
-        · exact hH j hj x hx
-      | some z =>
-        obtain ⟨h, hz⟩ := hl i List.mem_cons_self z hp
-        refine ⟨max H h, fun j hj x hx => ?_⟩
-        rcases List.mem_cons.mp hj with rfl | hj
-        · rw [hp] at hx
-          cases hx
-          exact Tour.Below.mono t hz (le_max_right _ _)
-        · exact Tour.Below.mono t (hH j hj x hx) (le_max_left _ _)
-  obtain ⟨H, hH⟩ := key _ hs
-  exact ⟨H + 1, Or.inr hH⟩
+/-- A bound on every group lag that a walk step accepts: the root clock, or the root row's
+producing group. Child rows produce at most at the logarithm of their clock. -/
+def walkLagBound : ℕ :=
+  max (TerminalFrame.stackClock p rounds N root []) (root.query.getD ⟨0, 0, 0⟩).producingGroup
 
-/-- Walk states unwind to their selection, one group at a time. -/
-private theorem walk_below {k : State K}
-    (hk : ∀ x, ∃ h, (walkGraph p rounds N root capacity keep accept motion F input).Below h
+/-- A replayed trail has at most the root clock. -/
+private theorem stackClock_le_of_replay {frames : List TerminalFrame} {owner : Context m}
+    (h : TerminalFrame.replay p rounds N root frames = some owner) :
+    TerminalFrame.stackClock p rounds N root frames ≤
+      TerminalFrame.stackClock p rounds N root [] := by
+  induction frames generalizing owner with
+  | nil => exact le_rfl
+  | cons f frames ih =>
+    change TerminalFrame.replayStep p rounds N f (TerminalFrame.replay p rounds N root frames) =
+      some owner at h
+    obtain ⟨parent, hp, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨call, ht, -⟩ := Option.bind_eq_some_iff.mp h
+    exact (TerminalFrame.stackClock_cons_lt p rounds N root hp ht).le.trans (ih hp)
+
+/-- Every replayed row produces at a group within `walkLagBound`. -/
+private theorem producingGroup_le_of_replay {frames : List TerminalFrame} {owner : Context m}
+    {row : Row m} (h : TerminalFrame.replay p rounds N root frames = some owner)
+    (hrow : owner.row = some row) :
+    row.query.producingGroup ≤ walkLagBound p rounds N root := by
+  cases frames with
+  | nil =>
+    obtain rfl := Option.some.inj h
+    simp [walkLagBound, Context.query_of_row hrow]
+  | cons f frames =>
+    have hclock := stackClock_le_of_replay p rounds N root h
+    change TerminalFrame.replayStep p rounds N f (TerminalFrame.replay p rounds N root frames) =
+      some owner at h
+    obtain ⟨parent, hp, h'⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨call, ht, he⟩ := Option.bind_eq_some_iff.mp h'
+    obtain rfl := Option.some.inj he
+    obtain rfl := Option.some.inj hrow.symm
+    have hreplay : TerminalFrame.replay p rounds N root (f :: frames) =
+        some { parent with row := some (Row.ofCall call.row) } := h
+    simp only [TerminalFrame.stackClock, TerminalFrame.stackQuery, hreplay, Option.bind_some,
+      Context.query, Option.map_some, Option.getD_some, Row.ofCall] at hclock
+    simp only [Row.ofCall, walkLagBound, groups, Nat.add_sub_cancel]
+    exact le_max_of_le_left ((Nat.log_le_self 2 _).trans hclock)
+
+/-- A successful walk step has a group lag within `walkLagBound`. -/
+private theorem walkRoute_lag_le {k : State K} {lag o x : ℕ} {r : ℕ ⊕ ℕ}
+    (h : walkRoute p rounds N root capacity keep k lag o x = some r) :
+    lag ≤ walkLagBound p rounds N root := by
+  obtain ⟨owner, hr, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨q, hq, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h
+  · rename_i hlag
+    obtain ⟨row, hrow, -, hg⟩ := State.selectionContext_query k hq
+    exact hg ▸ hlag |>.trans (producingGroup_le_of_replay p rounds N root hr hrow)
+  · cases h
+
+/-- Walk states unwind to their selection one group at a time. -/
+private theorem walk_below_le {k : State K} {B : ℕ}
+    (hk : ∀ x, (walkGraph p rounds N root capacity keep accept motion F input).Below B
       (x, .node (.select k))) (lag x o : ℕ) :
-    ∃ h, (walkGraph p rounds N root capacity keep accept motion F input).Below h
+    (walkGraph p rounds N root capacity keep accept motion F input).Below (B + lag + 1)
       (x, .walk k lag o) := by
   induction lag generalizing x o with
   | zero =>
-    apply below_of_cands
-    intro i hi z hz
+    refine Or.inr fun i hi z hz => ?_
     change i ∈ [WalkIndex.node (.select (index k))] at hi
     obtain rfl := List.mem_singleton.mp hi
     change (if index k = index k ∧ startOrdinal p rounds N root k = some o then
@@ -672,8 +696,7 @@ private theorem walk_below {k : State K}
       exact hk x
     · cases hz
   | succ lag ih =>
-    apply below_of_cands
-    intro i hi z hz
+    refine Or.inr fun i hi z hz => ?_
     change i ∈ (List.range _).map (WalkIndex.walk (index k)) at hi
     obtain ⟨c, _, rfl⟩ := List.mem_map.mp hi
     change (if index k = index k ∧ walkRoute p rounds N root capacity keep k lag c x =
@@ -683,60 +706,68 @@ private theorem walk_below {k : State K}
       exact ih x c
     · cases hz
 
-/-- Selections unwind through the walk of their last record to a shorter trail. -/
-private theorem select_below (records : List (SourceRecord K)) :
-    ∀ k : State K, k.records = records → ∀ x, ∃ h,
-      (walkGraph p rounds N root capacity keep accept motion F input).Below h
-        (x, .node (.select k)) := by
-  induction records with
-  | nil =>
-    intro k hk x
-    apply below_of_cands
-    intro i hi
+/-- A selection with `d` records unwinds within `(walkLagBound + 2) * d + 1` steps: each record
+is undone by a walk of at most `walkLagBound + 1` states. -/
+private theorem select_below_le (k : State K) (x : ℕ) :
+    (walkGraph p rounds N root capacity keep accept motion F input).Below
+      ((walkLagBound p rounds N root + 2) * k.records.length + 1) (x, .node (.select k)) := by
+  generalize hd : k.records.length = d
+  induction d generalizing k x with
+  | zero =>
     rcases k with port | ⟨r, older⟩
-    · cases hi
-    · cases hk
-  | cons r0 older ih =>
-    intro k hk x
-    apply below_of_cands
-    intro i hi z hz
-    rcases k with port | ⟨r, older'⟩
-    · cases hk
-    · simp only [State.records, List.cons.injEq] at hk
-      obtain ⟨rfl, rfl⟩ := hk
-      obtain ⟨t', o, rfl⟩ := walk_of_mem_walkTokens p rounds N root capacity hi
-      change (predecessor older' t').bind _ = some z at hz
+    · exact Or.inr fun i hi => by cases hi
+    · simp [State.records] at hd
+  | succ d ih =>
+    refine Or.inr fun i hi z hz => ?_
+    rcases k with port | ⟨r, older⟩
+    · simp [State.records] at hd
+    · obtain ⟨t', o, rfl⟩ := walk_of_mem_walkTokens p rounds N root capacity hi
+      change (predecessor older t').bind _ = some z at hz
       obtain ⟨k, hp, hz⟩ := Option.bind_eq_some_iff.mp hz
       obtain ⟨owner, -, hz⟩ := Option.bind_eq_some_iff.mp hz
       obtain ⟨x', -, hz⟩ := Option.bind_eq_some_iff.mp hz
       split at hz
-      · cases hz
+      · rename_i hc
+        cases hz
         obtain ⟨hrec, -⟩ := predecessor_eq_some_iff.mp hp
-        exact walk_below p rounds N root capacity keep accept motion F input
-          (ih k hrec.symm) _ _ _
+        have hlag := walkRoute_lag_le p rounds N root capacity keep hc.1
+        have hlen : k.records.length = d := by
+          rw [← hrec]
+          simpa [State.records] using hd
+        refine (walk_below_le p rounds N root capacity keep accept motion F input
+          (fun x => ih k x hlen) _ _ _).mono _ ?_
+        rw [Nat.mul_succ]
+        omega
       · cases hz
 
-private theorem exact_below (x : ℕ) (records : List (SourceRecord K)) (leaf : TerminalFrame) :
-    ∃ h, (walkGraph p rounds N root capacity keep accept motion F input).Below h
+/-- An exact leaf over `d` records has a predecessor height certificate of at most
+`(walkLagBound + 2) * (d + 1) + 1`. -/
+private theorem exact_below_le (x : ℕ) (records : List (SourceRecord K)) (leaf : TerminalFrame) :
+    (walkGraph p rounds N root capacity keep accept motion F input).Below
+      ((walkLagBound p rounds N root + 2) * (records.length + 1) + 1)
       (x, .node (.exact records leaf)) := by
-  apply below_of_cands
-  intro i hi z hz
+  refine Or.inr fun i hi z hz => ?_
   obtain ⟨t', o, rfl⟩ := walk_of_mem_walkTokens p rounds N root capacity hi
   change (predecessor records t').bind _ = some z at hz
   obtain ⟨k, hp, hz⟩ := Option.bind_eq_some_iff.mp hz
   split at hz
-  · cases hz
+  · rename_i hc
+    cases hz
     obtain ⟨hrec, -⟩ := predecessor_eq_some_iff.mp hp
-    exact walk_below p rounds N root capacity keep accept motion F input
-      (select_below p rounds N root capacity keep accept motion F input _ k hrec.symm) _ _ _
+    have hlag := walkRoute_lag_le p rounds N root capacity keep hc.1
+    refine (walk_below_le p rounds N root capacity keep accept motion F input
+      (fun x => select_below_le p rounds N root capacity keep accept motion F input k x)
+      _ _ _).mono _ ?_
+    rw [hrec, Nat.mul_succ]
+    omega
   · cases hz
 
-private theorem arrived_below (x : ℕ) (records : List (SourceRecord K)) (leaf : TerminalFrame)
+private theorem arrived_below_le (x : ℕ) (records : List (SourceRecord K)) (leaf : TerminalFrame)
     (q : ℕ) :
-    ∃ h, (walkGraph p rounds N root capacity keep accept motion F input).Below h
+    (walkGraph p rounds N root capacity keep accept motion F input).Below
+      ((walkLagBound p rounds N root + 2) * (records.length + 1) + 2)
       (x, .node (.arrived records leaf q)) := by
-  apply below_of_cands
-  intro i hi z hz
+  refine Or.inr fun i hi z hz => ?_
   obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
   change i' ∈ [TerminalIndex.terminal .source none] at hi'
   obtain rfl := List.mem_singleton.mp hi'
@@ -746,17 +777,26 @@ private theorem arrived_below (x : ℕ) (records : List (SourceRecord K)) (leaf 
   simp only [baseGraph, terminalGraph, terminalPre, Option.map_eq_some_iff] at hp
   obtain ⟨_, _, he⟩ := hp
   cases he
-  exact exact_below p rounds N root capacity keep accept motion F input _ _ _
+  exact exact_below_le p rounds N root capacity keep accept motion F input _ _ _
 
-private theorem complete_below (x : ℕ) (records : List (SourceRecord K)) :
-    ∃ h, (walkGraph p rounds N root capacity keep accept motion F input).Below h
+/-- An explicit predecessor height of a completion state. A completion inverse adds a record
+only by spending row clock; an arrival inverts to an exact leaf over at most `stackClock []`
+records, and each record unwinds through a group walk of at most `walkLagBound + 1` states. The
+bound also covers isolated completion states. -/
+theorem walkGraph_complete_below (x : ℕ) (records : List (SourceRecord K)) :
+    (walkGraph p rounds N root capacity keep accept motion F input).Below
+      (TerminalFrame.stackClock p rounds N root [] +
+        TerminalFrame.stackClock p rounds N root (records.map SourceRecord.terminal) + 3 +
+        (walkLagBound p rounds N root + 2) * (TerminalFrame.stackClock p rounds N root [] + 1))
       (x, .node (.complete records)) := by
   generalize he : TerminalFrame.stackClock p rounds N root (records.map SourceRecord.terminal) = n
+  generalize hA : TerminalFrame.stackClock p rounds N root [] = A
+  generalize hW : walkLagBound p rounds N root + 2 = W
   induction n using Nat.strong_induction_on generalizing x records with
   | ind n ih =>
-    apply below_of_cands
-    intro i hi z hz
-    obtain ⟨i', -, rfl⟩ := List.mem_map.mp hi
+    rw [show A + n + 3 + W * (A + 1) = (A + n + 2 + W * (A + 1)) + 1 by omega]
+    refine Or.inr fun i hi z hz => ?_
+    obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
     obtain ⟨_, x', s', he', rfl, hp⟩ := walkPre_node_eq p rounds N root capacity keep accept
       motion F input (.inl ⟨_, rfl⟩) hz
     cases he'
@@ -769,25 +809,36 @@ private theorem complete_below (x : ℕ) (records : List (SourceRecord K)) :
       obtain ⟨rfl, _⟩ := TerminalFrame.unpopStack_spec p rounds N root hu
       have drop := TerminalFrame.unpopStack_clock_lt p rounds N root hu
       rw [he] at drop
-      exact ih _ drop y (⟨f, token⟩ :: records) rfl
+      exact (ih _ drop y (⟨f, token⟩ :: records) rfl).mono _ (by omega)
     · cases token
       · cases hp
-        exact arrived_below p rounds N root capacity keep accept motion F input _ _ _ _
+        have legal := (TerminalTour.arrival_mem_cands_iff p rounds N root F.dIn
+          (fun _ => false) (records.map SourceRecord.terminal) leaf q).mp
+          (complete_cands_project p rounds N root hi')
+        have length := SourceTour.arrival_length_le p rounds N root F legal
+        change (records.map SourceRecord.terminal).length ≤ _ at length
+        rw [List.length_map, hA] at length
+        refine (arrived_below_le p rounds N root capacity keep accept motion F input
+          x records leaf q).mono _ ?_
+        rw [hW]
+        have := Nat.mul_le_mul_left W (Nat.add_le_add_right length 1)
+        omega
       · cases hp
 
 /-- Every node of the walk contour has a predecessor height certificate: inverse completions
 spend row clock, an arrival inverts to an exact leaf, a selected record unwinds through its
-group walk (one state per group, so at most its group lag plus one), and each such walk ends in
-a selection with one record fewer. -/
+group walk, and each such walk ends in a selection with one record fewer. -/
 theorem walkGraph_hasBelow (node : ℕ × WalkState K) :
     ∃ h, (walkGraph p rounds N root capacity keep accept motion F input).Below h node := by
   rcases node with ⟨x, ⟨k, lag, o⟩ | (k | ⟨records, leaf⟩ | ⟨records, leaf, q⟩ | records)⟩
-  · exact walk_below p rounds N root capacity keep accept motion F input
-      (select_below p rounds N root capacity keep accept motion F input _ k rfl) lag x o
-  · exact select_below p rounds N root capacity keep accept motion F input _ k rfl x
-  · exact exact_below p rounds N root capacity keep accept motion F input x records leaf
-  · exact arrived_below p rounds N root capacity keep accept motion F input x records leaf q
-  · exact complete_below p rounds N root capacity keep accept motion F input x records
+  · exact ⟨_, walk_below_le p rounds N root capacity keep accept motion F input
+      (fun x => select_below_le p rounds N root capacity keep accept motion F input k x) lag x o⟩
+  · exact ⟨_, select_below_le p rounds N root capacity keep accept motion F input k x⟩
+  · exact ⟨_, exact_below_le p rounds N root capacity keep accept motion F input x records leaf⟩
+  · exact ⟨_, arrived_below_le p rounds N root capacity keep accept motion F input x records
+      leaf q⟩
+  · exact ⟨_, walkGraph_complete_below p rounds N root capacity keep accept motion F input x
+      records⟩
 
 end Below
 
