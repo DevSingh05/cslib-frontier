@@ -48,7 +48,7 @@ open ContributionStack
 variable {m K : ℕ}
 
 variable (p : EstimatorParams) (rounds N : ℕ) (root : Context m) (capacity : ℕ)
-  (keep : Context m → ℕ → ℕ → ℕ → Bool) (accept : ℕ × Node K → Bool)
+  (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
   (motion : PairedRowMotion m K) {α : Type} {e : α ↪ List Bool}
   (F : PairedTimeLayerFamily e) (input : α)
 
@@ -62,7 +62,7 @@ private def walkHeight : WalkState K → ℕ
   | .node s => (walkLagBound p rounds N root + 2) * terminalHeight p rounds N root s
 
 private theorem walkHeight_drop {start next : ℕ × WalkState K}
-    (edge : (walkGraph p rounds N root capacity keep accept motion F input).step start =
+    (edge : (walkGraph p rounds N root capacity keep exposed motion F input).step start =
       some next) :
     walkHeight p rounds N root next.2 < walkHeight p rounds N root start.2 := by
   let L := walkLagBound p rounds N root
@@ -79,7 +79,7 @@ private theorem walkHeight_drop {start next : ℕ × WalkState K}
       have hl := (walkRoute_old p rounds N root capacity keep hr).1
       change (L + 2) * T - 1 - (lag + 1) < _
       omega
-    · change enterLeaf p rounds N root accept motion k ⟨lag, i⟩ x = some next at edge
+    · change enterLeaf p rounds N root exposed motion k ⟨lag, i⟩ x = some next at edge
       unfold enterLeaf at edge
       split at edge
       · cases edge
@@ -120,18 +120,19 @@ private theorem walkHeight_drop {start next : ℕ × WalkState K}
       have hLT := Nat.mul_le_mul_left (L + 2) hT
       change (L + 2) * _ - 1 - 0 < (L + 2) * _
       omega
-    · have hs : walkStep p rounds N root capacity keep accept motion F input (x, .node s) =
+    · have hs : walkStep p rounds N root capacity keep exposed motion F input (x, .node s) =
           some next := edge
-      rw [walkStep_node p rounds N root capacity keep accept motion F input
+      rw [walkStep_node p rounds N root capacity keep exposed motion F input
         (fun t h => hsel ⟨t, h⟩)] at hs
       obtain ⟨⟨y, t⟩, hy, rfl⟩ := Option.map_eq_some_iff.mp hs
-      have drop := terminalHeight_drop p rounds N root (fun _ _ => none) accept motion F input hy
+      have drop := terminalHeight_drop p rounds N root (fun _ _ => none) (fun _ => true) motion F
+        input hy
       exact Nat.mul_lt_mul_of_pos_left drop (Nat.succ_pos _)
 
 /-- Every walk-contour state reaches a halt. A walk climbs boundedly many groups, recursive
 entry spends row clock, and later phases consume the saved trail. -/
 theorem walkGraph_halts (start : ℕ × WalkState K) :
-    let g := walkGraph p rounds N root capacity keep accept motion F input
+    let g := walkGraph p rounds N root capacity keep exposed motion F input
     ∃ sink, g.Reach start sink ∧ g.step sink = none := by
   intro g
   generalize he : walkHeight p rounds N root start.2 = n
@@ -140,7 +141,7 @@ theorem walkGraph_halts (start : ℕ × WalkState K) :
     cases h : g.step start with
     | none => exact ⟨start, .refl, h⟩
     | some next =>
-      have drop := walkHeight_drop p rounds N root capacity keep accept motion F input h
+      have drop := walkHeight_drop p rounds N root capacity keep exposed motion F input h
       rw [he] at drop
       obtain ⟨sink, reaches, halt⟩ := ih _ drop next rfl
       exact ⟨sink, Relation.ReflTransGen.head h reaches, halt⟩
@@ -163,9 +164,9 @@ def walkSinkHeight : ℕ :=
 
 /-- The empty completion is below `walkSinkHeight`. -/
 theorem walkGraph_sink_below (y : ℕ) :
-    (walkGraph p rounds N root capacity keep accept motion F input).Below
+    (walkGraph p rounds N root capacity keep exposed motion F input).Below
       (walkSinkHeight p rounds N root) (y, .node (.complete [])) :=
-  walkGraph_complete_below p rounds N root capacity keep accept motion F input y []
+  walkGraph_complete_below p rounds N root capacity keep exposed motion F input y []
 
 end Halts
 
@@ -430,10 +431,10 @@ trails, so motions that agree below the root clock give the same edges. -/
 theorem walkGraph_congr (B : PairedRowMotion m K)
     (agree : ∀ row, row.clock < TerminalFrame.stackClock p rounds N root [] →
       motion.move row = B.move row) :
-    (∀ x, (walkGraph p rounds N root capacity keep accept motion F input).step x =
-      (walkGraph p rounds N root capacity keep accept B F input).step x) ∧
-    ∀ y i, (walkGraph p rounds N root capacity keep accept motion F input).pre y i =
-      (walkGraph p rounds N root capacity keep accept B F input).pre y i := by
+    (∀ x, (walkGraph p rounds N root capacity keep exposed motion F input).step x =
+      (walkGraph p rounds N root capacity keep exposed B F input).step x) ∧
+    ∀ y i, (walkGraph p rounds N root capacity keep exposed motion F input).pre y i =
+      (walkGraph p rounds N root capacity keep exposed B F input).pre y i := by
   constructor
   · rintro ⟨x, ⟨k, lag, o⟩ | s⟩
     · change (walkRoute p rounds N root capacity keep k lag o x).bind _ =
@@ -556,9 +557,9 @@ theorem walkLocalReply_eq (q : WalkRequest K) (x : ℕ) (h : walkNeedsSelection 
     walkLocalReply p rounds N root F input q x =
       walkResult x (match q with
         | .idle => none
-        | .step s => (walkGraph p rounds N root capacity keep accept motion F input).step (x, s)
+        | .step s => (walkGraph p rounds N root capacity keep exposed motion F input).step (x, s)
         | .back s i =>
-          (walkGraph p rounds N root capacity keep accept motion F input).pre (x, s) i) := by
+          (walkGraph p rounds N root capacity keep exposed motion F input).pre (x, s) i) := by
   simp only [walkNeedsSelection, walkForwardRoute, walkBackwardRoute, Bool.or_eq_false_iff,
     Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at h
   obtain ⟨hf, hb⟩ := h
@@ -566,9 +567,9 @@ theorem walkLocalReply_eq (q : WalkRequest K) (x : ℕ) (h : walkNeedsSelection 
       terminalLocalReply p rounds N root F input t x =
         terminalResult x (match t with
           | .idle => none
-          | .step k => (baseGraph p rounds N root accept motion F input).step (x, k)
-          | .back k i => (baseGraph p rounds N root accept motion F input).pre (x, k) i) :=
-    terminalLocalReply_eq p rounds N root (fun _ _ => none) accept motion F input t x ht
+          | .step k => (baseGraph p rounds N root motion F input).step (x, k)
+          | .back k i => (baseGraph p rounds N root motion F input).pre (x, k) i) :=
+    terminalLocalReply_eq p rounds N root (fun _ _ => none) (fun _ => true) motion F input t x ht
   have hidle (r : WalkRequest K) (hr : terminalRequestOf r = .idle) :
       walkLocalReply p rounds N root F input r x = (none, x) := by
     unfold walkLocalReply
@@ -586,9 +587,9 @@ theorem walkLocalReply_eq (q : WalkRequest K) (x : ℕ) (h : walkNeedsSelection 
         | _ => rfl
       change liftNodeReply (terminalLocalReply p rounds N root F input (.step s) x) = _
       rw [base _ ht, liftNodeReply_terminalResult]
-      change _ = walkResult x (walkStep p rounds N root capacity keep accept motion F input
+      change _ = walkResult x (walkStep p rounds N root capacity keep exposed motion F input
         (x, .node s))
-      rw [walkStep_node p rounds N root capacity keep accept motion F input
+      rw [walkStep_node p rounds N root capacity keep exposed motion F input
         (fun t h => hsel ⟨t, h⟩)]
   -- walk state, walk guess at lag zero
   · rw [hidle _ rfl]
@@ -670,7 +671,7 @@ theorem budget_walkLocalReply {ρ : Type} {eR : ρ ↪ List Bool} {B : ρ × α 
 /-- A walk-contour callback follows the graph transition at the live cursor, returning the
 original cursor when the candidate or step is rejected. -/
 noncomputable def walkGraphReply (q : WalkRequest K) (x : ℕ) : Option (ℕ ⊕ WalkState K) × ℕ :=
-  let g := walkGraph p rounds N root capacity keep accept motion F input
+  let g := walkGraph p rounds N root capacity keep exposed motion F input
   walkResult x (match q with
     | .idle => none
     | .step k => g.step (x, k)
@@ -678,10 +679,10 @@ noncomputable def walkGraphReply (q : WalkRequest K) (x : ℕ) : Option (ℕ ⊕
 
 /-- The walk-contour callback realizes the graph's edges on legal states. -/
 theorem walkGraphReply_oracle :
-    (walkGraph p rounds N root capacity keep accept motion F input).Oracle
+    (walkGraph p rounds N root capacity keep exposed motion F input).Oracle
       (WalkLegal p rounds N root capacity F.dIn) (fun _ => True)
-      (walkGraphReply p rounds N root capacity keep accept motion F input) := by
-  let g := walkGraph p rounds N root capacity keep accept motion F input
+      (walkGraphReply p rounds N root capacity keep exposed motion F input) := by
+  let g := walkGraph p rounds N root capacity keep exposed motion F input
   have move (x : ℕ) (r : Option (ℕ × WalkState K)) :
       let o := walkResult x r
       (Tour.answerNode (some o.1)).map (o.2, ·) = r ∧ (r = none → o.2 = x) := by
@@ -696,9 +697,9 @@ theorem walkGraphReply_oracle :
 theorem walkGraphReply_congr (B : PairedRowMotion m K)
     (agree : ∀ row, row.clock < TerminalFrame.stackClock p rounds N root [] →
       motion.move row = B.move row) :
-    walkGraphReply p rounds N root capacity keep accept motion F input =
-      walkGraphReply p rounds N root capacity keep accept B F input := by
-  obtain ⟨step, pre⟩ := walkGraph_congr p rounds N root capacity keep accept motion F input B agree
+    walkGraphReply p rounds N root capacity keep exposed motion F input =
+      walkGraphReply p rounds N root capacity keep exposed B F input := by
+  obtain ⟨step, pre⟩ := walkGraph_congr p rounds N root capacity keep exposed motion F input B agree
   funext q x
   rcases q with _ | k | ⟨k, i⟩
   · rfl

@@ -15,16 +15,16 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Idea
 `recursiveMotion_left_eq_cappedPositionRead_of_machine` takes the exposure checker's row requests
 on waiting frames of the native arithmetic stack (`systemWithNativeOperands`) that replay the
 row's entry. This file shows that the frames which the scored stack hands to its arithmetic stack
-under an exposure check do so: the native arithmetic stack replays ordinary scope frames
-(`systemWithNativeOperands_scopeReplay`), so the scored stack's history, projected to it, replays
-the scored stack's root (`nativeShared_guard_owner`).
+under a port exposure check do so: the native arithmetic stack replays ordinary scope frames
+(`systemWithNativeOperands_scopeReplay`), so the scored stack's history below a selector at a
+root port, projected to it, replays the scored stack's root (`nativeShared_selector_owner`).
 
 ## Main results
 
 * `ContributionStack.systemWithNativeOperands_scopeReplay`: the native arithmetic stack replays
   ordinary scope frames from the idle row entry, given that its forward stack does.
-* `ActiveTrail.nativeShared_guard_owner`: under an exposure or a child guard, the projected
-  history of the scored stack over the native arithmetic stack replays the checked owner.
+* `ActiveTrail.nativeShared_selector_owner`: under a selector, the projected history of the
+  scored stack over the native arithmetic stack replays the owner of the selected state.
 * `PairedTimeLayerFamily.recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine`: at
   correction rows, the recursive motion with the exposure test computed by the row machine
   returns the positions of the reads, when the row machine's replies are read on the history of
@@ -115,38 +115,36 @@ local notation "nativeTerminal" =>
         classify θ b
     precision
 
-/-- **The scored stack's history replays the checked owner on the native arithmetic stack.** This
-is `scoredTerminalShared_guard_owner` with the arithmetic stack `systemWithNativeOperands`, whose
-scope replay comes from that of its forward stack. Under an exposure check (`outer`) the owner is
-the scored stack's root, under a child guard it is the checked child owner. -/
-theorem nativeShared_guard_owner
+/-- **The scored stack's history replays the selected owner on the native arithmetic stack.**
+This is `scoredTerminalShared_selector_owner` with the arithmetic stack
+`systemWithNativeOperands`, whose scope replay comes from that of its forward stack. Below a
+selector whose ready state replays to `owner` from the scored stack's root, the arithmetic stack's
+history replays `owner`; at a root port, whose state has no records, this is the root. -/
+theorem nativeShared_selector_owner
     (replay : Context.ScopeReplay p rounds N
       (fun waiting a => (base.par ((.row .enter, waiting), a)).context) (fun r => (r, none)))
-    (query : Query K) (outer : Bool)
-    (caller source : (nativeTerminal).Frame) (waiting : List (nativeTerminal).Frame) (a : α)
-    (guardTag : caller.1 = .inl (.inr (.inr (if outer then .exposure else .guard))))
-    (sourceTag : source.1 = .inl (.inr (.inl query))) {owner : Context m}
-    (checked :
-      let root := ((nativeTerminal).par ((.inr (.inl .idle), waiting), a)).contour.1
-      if outer then root = owner else
-        ∃ node f, guardedSource query = some node ∧
-          childOrdinalCheck p rounds N root node = .inr (f, owner)) :
+    (request : WalkRequest K) (k : State K)
+    (selector : (nativeTerminal).Frame) (waiting : List (nativeTerminal).Frame) (a : α)
+    (tag : selector.1 = .inr (.inl request)) (selected : walkSelectionState request = some k)
+    {owner : Context m}
+    (recovered : TerminalFrame.replay p rounds N
+      ((nativeTerminal).par ((.inr (.inl .idle), waiting), a)).contour.1
+      (k.records.map SourceRecord.terminal) = some owner) :
     let lower := scoredTerminalOrdinalWaiting encVertexMemory e F tally nativeShared
       (Parameters.context ∘ Prod.snd)
       (sharedOrdinalContext_space Parameters.context (Parameters.context_inSpace m K))
       numericCap numericCapSpace place placeSpace forward p rounds capacity N depth hN hdepth
           classify θ b
-      precision (caller :: source :: waiting)
+      precision (selector :: waiting)
     ((native).par ((.inl (.inl (.row .enter)),
       OrdinalStack.sharedWaiting m p.walk capacity K N init initSpace native Parameters.context
         (Parameters.context_inSpace m K) lower), a)).context = owner :=
-  scoredTerminalShared_guard_owner e F tally native Parameters.context
+  scoredTerminalShared_selector_owner e F tally native Parameters.context
     (Parameters.context_inSpace m K) init initSpace numericCap numericCapSpace place placeSpace
-    forward p rounds capacity N depth hN hdepth classify θ b precision query outer caller source
-        waiting a
+    forward p rounds capacity N depth hN hdepth classify θ b precision request k selector waiting a
     (systemWithNativeOperands_scopeReplay base F l capacity N rate walk ζBits margin scale b' ηBits
         rounds p
-      limit hlimit hlimitSize readValue hvalue replay) guardTag sourceTag checked
+      limit hlimit hlimitSize readValue hvalue replay) tag selected recovered
 
 end ActiveTrail
 
@@ -166,11 +164,11 @@ open Classical SourceTour SourceTour.GuardedMotion.Stack SourceTour.GuardedMotio
 /-- **The machine's recursive motion reads the positions of the reads at correction rows, on the
 scored stack.** This is `recursiveMotion_left_eq_cappedPositionRead_of_machine` with the
 exposure's row requests read on the history that the scored stack `scored`, built over the
-native arithmetic stack, hands to its arithmetic stack under an exposure check: the projected
-history `entryWaiting (caller :: source :: history)` below an exposure frame `caller` and a
-source frame `source`. The premise that these waiting frames replay the row's entry is no longer
-taken: it follows from the scored stack's root on `history` being the row's root context
-(`nativeShared_guard_owner`).
+native arithmetic stack, hands to its arithmetic stack under a port exposure check: the projected
+history `entryWaiting (selector :: history)` below a selector frame `selector` whose ready state
+is a root port (it has no records). The premise that these waiting frames replay the row's entry
+is no longer taken: it follows from the scored stack's root on `history` being the row's root
+context (`nativeShared_selector_owner`).
 
 The remaining hypotheses concern the machine as in
 `recursiveMotion_left_eq_cappedPositionRead_of_machine`. The scored stack's tally, ordinal start,
@@ -179,7 +177,7 @@ bound and precision are those of the correction rows' exposure. -/
 theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Valid)
     (hs : s.Valid concreteParams) (a : α) (depth : ℕ) (hN : 0 < q.N)
     (hdepth : 20 + 8 * concreteParams.k ≤ depth)
-    (exposed : Context concreteParams.m → ℕ × Node q.K → Bool)
+    (exposed : Context concreteParams.m → ℕ → Fin q.K → Bool)
     (rounds : ℕ) (widths : α → VertexWidths)
     (hw : ComputableInSpace widths enc encVertexWidths fun a => Nat.log2 (enc a).length)
     (hwidth : (fun a => (widths a).size) ≼ fun a => Nat.log2 (enc a).length)
@@ -234,10 +232,8 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
     let capacity := concreteParams.K
     let cap := compatibleCapacity capacity 1 0
     let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
-    let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
-      (scopedKeptOrdinal p.walk capacity q.N keep) (exposed root)
     let motion := walkRecursivePairedRowMotion p concreteParams.k q.N depth F a capacity keep
-      accept hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+      exposed hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
     let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
         Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
     let sys := systemWithNativeOperands
@@ -265,21 +261,22 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
           forward p rounds capacity q.N machineDepth hN hmachineDepth .correction concreteParams.θ
           (q.c + 4 + q.margin) q.precision history)
     ∀ (A : sys.Meaning a),
-    (∀ τ σ M (port : ℕ) (x : ZMod P) k, τ.kind.isCorrection = true →
+    (∀ τ σ M (port x : ℕ) (k : Fin q.K), τ.kind.isCorrection = true →
       τ.kind.depth concreteParams.k ≤ depth →
+      let z : ZMod P := x
       let row (g i : ℕ) : Row concreteParams.m := ⟨.ofTask τ, ofEnv σ, ⟨M, g, i⟩⟩
       let slack g := dyadicSlack (groups M) g
       let DAt g j := Desc.ofNat concreteParams.m q.N (slack g) j
       let count g := descCount concreteParams.m p.walk q.N (slack g)
       let endpoint g j := (DAt g j).encodedEndpoint F a p (.ofTask τ) q.N M (slack g) P
-        (ofEnv σ) x.val read.position
+        (ofEnv σ) z.val read.position
       offset + groupRate * (M + 1) ≤ rate * ((init a).rowBudget + 1) ∧ τ.frame.a ≤ limit a ∧
-      (∀ live : ℕ × VertexMemory, A.Inv live → live.1 = x.val →
+      (∀ live : ℕ × VertexMemory, A.Inv live → live.1 = z.val →
         ∃ memory : VertexCatState B digitBits, live.2 = VertexMemory.ofState memory) ∧
       (∀ g < groups M, ∀ j < count g, (DAt g j).kind ≠ .exact →
         ∀ (action : CandidateEndpointAction) (stack : List sys.Frame) (live : ℕ × VertexMemory),
           let child := sys.par ((.inl (.inl (.visit (.inr j))), stack), a)
-          A.Inv live → live.1 = x.val →
+          A.Inv live → live.1 = z.val →
           A.Occurs child → child.forward.context.row = some (row g j) →
           child.forward.action = action →
           (∀ v < P, child.forward.resolveEndpoint (init a) p rounds q.N v = some v) →
@@ -291,19 +288,20 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
         ∀ t ≤ offset + groupRate * slack g, ∀ u ≤ t + 20,
         ∀ (stack : List sys.Frame) (live : ℕ × VertexMemory),
           let operand := sys.par ((operandRoute t true u, stack), a)
-          A.Inv live → live.1 = x.val →
+          A.Inv live → live.1 = z.val →
           A.Occurs operand → operand.forward.context.row = some (row g c) →
           operand.call = some ⟨signal, j, t⟩ →
           readValue ((operand, live), a) = ((DAt g j).portDigits F a q.c p (.ofTask τ) q.N M
-            (slack g) P (ofEnv σ) x.val read u, live)) ∧
-      ∃ (ι : Type) (xs : RetentionInputDigits ι) (ps : ℕ → Option ι) (query : Query q.K)
-        (caller source : scored.Frame) (history : List scored.Frame) (live : ℕ × VertexMemory),
-        let waiting := entryWaiting (caller :: source :: history)
-        exposed (root τ M σ port) (x.val, k) = retainedExposure concreteParams.m p.walk capacity q.N
-          (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query k .correction concreteParams.θ
-          (q.c + 4 + q.margin) q.precision (keep (root τ M σ 0) x.val) xs ps ∧
-        A.Inv live ∧ live.1 = x.val ∧
-        caller.1 = .inl (.inr (.inr .exposure)) ∧ source.1 = .inl (.inr (.inl query)) ∧
+            (slack g) P (ofEnv σ) z.val read u, live)) ∧
+      ∃ (ι : Type) (xs : RetentionInputDigits ι) (ps : ℕ → Option ι) (request : WalkRequest q.K)
+        (ready : State q.K) (selector : scored.Frame) (history : List scored.Frame)
+        (live : ℕ × VertexMemory),
+        let waiting := entryWaiting (selector :: history)
+        exposed (root τ M σ port) x k = retainedPortExposure capacity k.val .correction
+          concreteParams.θ (q.c + 4 + q.margin) q.precision xs ps ∧
+        A.Inv live ∧ live.1 = z.val ∧
+        selector.1 = .inr (.inl request) ∧ walkSelectionState request = some ready ∧
+        ready.records = [] ∧
         (scored.par ((.inr (.inl .idle), history), a)).contour.1 = root τ M σ port ∧
         (∀ i < cap, ∀ j ≤ q.precision,
           let entry := sys.par ((clampedReadRoute (some i) ⟨0, j⟩ true, waiting), a)
@@ -316,21 +314,25 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
       (motion.left ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val).map Prod.snd =
         cappedPositionRead (P := P) F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K read
           ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val := by
-  intro P p read capacity cap keep accept motion root sys shared sharedSpace scored
-      entryWaiting A
+  intro P p read capacity cap keep motion root sys shared sharedSpace scored entryWaiting A
     hmachine
   refine recursiveMotion_left_eq_cappedPositionRead_of_machine hq hs a depth hN hdepth exposed
     rounds widths hw hwidth init hinit machineDepth hmachineDepth henv hgroup hkind lookup hlookup
     rate offset readRate groupRate hlimit hlimitSize hvalue hmodulus hroof hwidths hbits hrate
     hbackRate hretentionRate hplace A ?_
   intro τ σ M port x k hk hd
-  obtain ⟨hceiling, hexponent, typedMemory, visits, digits, ι, xs, ps, query, caller, source,
-    history, live, hexposed, hInv, hcursor, callerTag, sourceTag, hroot, hfirst, hrank⟩ :=
+  obtain ⟨hceiling, hexponent, typedMemory, visits, digits, ι, xs, ps, request, ready, selector,
+    history, live, hexposed, hInv, hcursor, selectorTag, selected, empty, hroot, hfirst, hrank⟩ :=
     hmachine τ σ M port x k hk hd
   refine ⟨hceiling, hexponent, typedMemory, visits, digits, ι, xs, ps, _, live, hexposed, hInv,
     hcursor, ?_, hfirst, hrank⟩
-  -- The arithmetic replay of the exposure's waiting frames is the scored stack's root.
-  rw [nativeShared_guard_owner e _ F tally start startSpace numericCap numericCapSpace place
+  -- The arithmetic replay of the selector's waiting frames is the scored stack's root.
+  have recovered : TerminalFrame.replay p rounds q.N
+      (scored.par ((.inr (.inl .idle), history), a)).contour.1
+      (ready.records.map SourceRecord.terminal) = some (root τ M σ port) := by
+    rw [hroot, empty, List.map_nil]
+    exact terminalReplay_nil _ _ _ _
+  rw [nativeShared_selector_owner e _ F tally start startSpace numericCap numericCapSpace place
     placeSpace forward p rounds capacity q.N machineDepth hN hmachineDepth .correction
         concreteParams.θ
     (q.c + 4 + q.margin) q.precision p.walk rate p.walk s.ζBits q.margin q.c (q.c + 4 + q.margin)
@@ -338,6 +340,6 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
     (ForwardTerminal.system_scopeReplay F concreteParams.m p.walk capacity q.K q.N
         (q.c + 4 + q.margin)
       s.ηBits rounds p widths hw hwidth init hinit machineDepth hN hmachineDepth henv hgroup hkind
-      lookup hlookup) query true caller source history a callerTag sourceTag hroot]
+      lookup hlookup) request ready selector history a selectorTag selected recovered]
 
 end Cslib.Complexity.PairedTimeLayerFamily

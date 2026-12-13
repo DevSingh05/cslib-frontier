@@ -1592,46 +1592,40 @@ local notation "scoreTerminalReply" =>
   (StackReply ((ScoreTerminalTour.Answer (SourceTour.Node K) ⊕ (Bool ⊕ Dig)) ⊕
       OrdinalStack.Reply K) K ⊕ Option (ℕ ⊕ WalkState K))
 
-/-- The retained bucket-rank digit for the replayed detector row.
+/-- The source-graph bucket-rank digit for the replayed detector row.
 An absent row produces the idle digit. -/
 noncomputable def retainedRankDigit (a : α) (lower : Option (RankTallyParams m))
-    (moves : PairedRowMotion m K) (read : Node K → ℕ → ℕ → Dig)
-    (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
-    (exposed : ℕ × Node K → Bool) (cursor place : ℕ) : Dig :=
+    (moves : PairedRowMotion m K) (read : Node K → ℕ → ℕ → Dig) (cursor place : ℕ) : Dig :=
   lower.elim zeroDig fun params =>
-    let count := nativeRetainedBucketCount F a p rounds N params.owner moves.left moves.back read
-      ordinal
-      exposed cursor
+    let count := nativeSourceBucketCount F a p rounds N params.owner moves.left moves.back read
+      cursor
     scoreBucketRankDigit (fun v q => min k (count v q)) k (min place (cap a))
 
 open Classical Cslib.Probability in
 /-- The admitted native rank route approximates the detector line through place `T`.
-The counts use distinct retained sources of the replayed score row, and every
+The counts are the source counts of the replayed score row, and every
 digit of this prefix is within the evaluator's precision cap. -/
 theorem abs_retainedRankPrefix_sub_lt {P : ℕ} [Fact P.Prime]
     {HP : Matrix.FourthRootHierarchyParams 16 1 16 32 8}
     (B : HierarchyBase HP) (R : ℕ → Estimates P HP) (M i T : ℕ)
     (v : VecTask P) (σ : Environment P 3) (y : ZMod P) (hkind : v.kind = .detector i)
     (a : α) (params : RankTallyParams m) (moves : PairedRowMotion m K)
-    (read : Node K → ℕ → ℕ → Dig)
-    (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
-    (exposed : ℕ × Node K → Bool) (source : ZMod P → ℕ → Dig)
+    (read : Node K → ℕ → ℕ → Dig) (source : ZMod P → ℕ → Dig)
     (q : Bool × Fin (HP.m + 1)) (hT : T ≤ cap a) :
-    let count := nativeRetainedBucketCount F a p rounds N params.owner moves.left moves.back read
-      ordinal
-      exposed y.val
+    let count := nativeSourceBucketCount F a p rounds N params.owner moves.left moves.back read
+      y.val
     let sources : Finset (ZMod P) := {x | v.scoreFrame.X (copyBase P HP) σ x}
     (∀ t ≤ T, ∀ bucket, 0 < bucket → bucket ≤ 2 ^ t →
       count t bucket = (sources.filter fun x => scoreWord (source x) t = bucket).card) →
     (∀ x ∈ sources, (streamVal fun t => (source x t).val) =
       rowEst p B R M (v.score i) σ x y) →
     |streamPrefix (fun t => (retainedRankDigit F p rounds N HP.J cap a (some params)
-      moves read ordinal exposed y.val t).val) T -
+      moves read y.val t).val) T -
       v.line (rowEst p B R M) (R M).vec (v.weights (R M).vec) q σ y| < 2 / (2 : ℝ) ^ T := by
   intro count sources hcount hread
   let saturated t bucket := min HP.J (count t bucket)
   have prefixEq : streamPrefix (fun t => (retainedRankDigit F p rounds N HP.J cap a
-      (some params) moves read ordinal exposed y.val t).val) T =
+      (some params) moves read y.val t).val) T =
       streamPrefix (fun t => (scoreBucketRankDigit saturated HP.J t).val) T := by
     unfold streamPrefix
     refine Finset.sum_congr rfl fun t ht => ?_
@@ -1642,7 +1636,7 @@ theorem abs_retainedRankPrefix_sub_lt {P : ℕ} [Fact P.Prime]
     (fun t ht bucket hlo hhi => congrArg (min HP.J) (hcount t ht bucket hlo hhi)) hread
 
 open ScoreStack.BucketRank in
-/-- Execute a guarded detector digit with native retained tallies. The admitted
+/-- Execute a guarded detector digit with native source-graph tallies. The admitted
 child uses the detector's replayed score row, and both passes preserve the
 cursor and catalytic state. The conditional inputs are the lower-call
 certificates and workspace bounds of that rank. -/
@@ -1665,8 +1659,7 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
     ∀ (a : α) (r : VectorPrefixRequest) (waiting : List S.Frame)
       (word cursor : ℕ) (memory : C) (W W' reserve : ℕ)
       (moves : PairedRowMotion m K) (read : Node K → ℕ → ℕ → Dig)
-      (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
-      (exposed : ℕ × Node K → Bool) (Inv : ℕ × ℕ × C → Prop)
+      (Inv : ℕ × ℕ × C → Prop)
       (keep : (ℕ × C) → ℕ → ℕ → Bool)
       (streams : (ℕ × C) → RetentionInputDigits ι)
       (positions : (ℕ × C) → ℕ → Option ι),
@@ -1684,7 +1677,7 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
       let entry := detectorRankEntry e K p.A p.walk scale rounds roof parent site current
       let lower := RankTallyParams.replayDetector p.walk scale rounds roof parent site current
       let rankDigit (rank : RankEntry (WalkCall (ScoreStack.StackRequest e K) K)) :=
-        retainedRankDigit F p rounds N k cap a lower moves read ordinal exposed cursor rank.place
+        retainedRankDigit F p rounds N k cap a lower moves read cursor rank.place
       let reply := if digitGuardAccepted guard then
         entry.elim (.inl zeroDig) fun rank => .inl (rankDigit rank)
         else .inl zeroDig
@@ -1710,7 +1703,7 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
         ∃ tallySpace tallyFuel,
           NativeDetectorRankInputs ec e F row replayRow hcontext forward
             p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-            rank a history moves read ordinal exposed (cursor, memory)
+            rank a history moves read (cursor, memory)
             tallySpace W tallyFuel rankFuel R rowFactor frameFactor digitCredit guardCharge
             motionBase motionCoefficient (replyBudget a) Inv keep streams positions) →
       Calls S.body S.encFrame (encMotionState ec) a W' waiting
@@ -1727,12 +1720,12 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
   refine ⟨B, R, L, rowFactor, frameFactor, digitCredit, guardCharge, motionBase, minCoeff,
     rowFactorPos, frameFactorPos, ?_⟩
   intro digitCoefficient motionCoefficient coeffFits digitCoeff a r waiting word cursor memory
-    W W' reserve moves read ordinal exposed Inv keep streams positions q check
+    W W' reserve moves read Inv keep streams positions q check
   rcases parEq : S.par ((q, waiting), a) with ⟨base, roof, parent, site, current⟩
   intro width room digit active stateFits entryFits checkFits guardOk replyOk children
   let lower := RankTallyParams.replayDetector p.walk scale rounds roof parent site current
   let rankDigit (rank : RankEntry (WalkCall (ScoreStack.StackRequest e K) K)) :=
-    retainedRankDigit F p rounds N k cap a lower moves read ordinal exposed cursor rank.place
+    retainedRankDigit F p rounds N k cap a lower moves read cursor rank.place
   let history := ordinaryWaiting (m := m) (A := p.A) (walk := p.walk) (scale := scale)
     (rounds := rounds) ec e (nativeRankedWith unitScore) idle nativeRankParent
         (nativeRankParent_space _)
@@ -1761,16 +1754,15 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
         history).symm.trans
       ownerReplay
   have native := runRank motionCoefficient coeffFits rank a history scale roof parent site current
-    params moves read ordinal exposed (cursor, memory) tallySpace W tallyFuel rankFuel Inv
+    params moves read (cursor, memory) tallySpace W tallyFuel rankFuel Inv
     keep streams positions parentEq found selected inputs
-  let count := nativeRetainedBucketCount F a p rounds N params.owner moves.left moves.back read
-      ordinal
-    exposed cursor
+  let count := nativeSourceBucketCount F a p rounds N params.owner moves.left moves.back read
+    cursor
   have replyEq : rankDigit rank =
       scoreBucketRankDigit (fun v q => min k (count v q)) k (min rank.place (cap a)) := by
     change retainedRankDigit F p rounds N k cap a
       (RankTallyParams.replayDetector p.walk scale rounds roof parent site current)
-      moves read ordinal exposed cursor rank.place = _
+      moves read cursor rank.place = _
     rw [selected]
     rfl
   rw [replyEq]

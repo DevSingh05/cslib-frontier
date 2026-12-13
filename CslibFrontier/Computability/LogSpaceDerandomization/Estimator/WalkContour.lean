@@ -32,7 +32,12 @@ selected record `⟨lag, i⟩`, which becomes an exact leaf or is entered as bef
 walk edge guesses the previous ordinal and accepts it only if the forward step reproduces the
 observed result; `keptRouteAt_inj` makes the accepted guess unique. No edge inverts a selection,
 and the cursor never moves during the walk. The exact moves, arrivals and completions are those
-of `terminalGraph`.
+of `terminalGraph` without source guards.
+
+Only a record entered from a root port is tested for exposure: `exposed x port` decides the
+entry at cursor `x` (`startExposed`), and nested entries pass. The selectors run this test inline
+on the replayed row query and its ordinal, the port, through a supplied port exposure procedure
+whose row requests go to the base evaluator (`exposeOnStack`); no record waits during the test.
 
 ## Main results
 
@@ -46,7 +51,8 @@ of `terminalGraph`.
   scanned group's `keptRouteAt` and suspends within that group's slack.
 * `walkForwardOnStack_select_runsTo`, `walkForwardOnStack_walk_runsTo`: the forward walk selector
   follows `walkGraph`'s forward edges from selections and walk states, given retention replies
-  for the scanned group (`WalkLookup`) and the guarded motion replies.
+  for the scanned group (`WalkLookup`), exposure runs at root ports (`WalkExposure`) and the
+  unguarded motion replies.
 * `walkBackwardOnStack_walk_runsTo`, `walkBackwardOnStack_select_runsTo`,
   `walkBackwardOnStack_exact_runsTo`: the backward walk selector follows `walkGraph`'s indexed
   predecessors of walk states, selected records and exact leaves; a rejected recursive guess
@@ -91,7 +97,7 @@ inductive WalkRequest (K : ℕ) where
   | back (node : WalkState K) (candidate : WalkIndex K)
 
 variable (p : EstimatorParams) (rounds N : ℕ) (root : Context m) (capacity : ℕ)
-  (keep : Context m → ℕ → ℕ → ℕ → Bool) (accept : ℕ × Node K → Bool)
+  (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
   (motion : PairedRowMotion m K) {α : Type} {e : α ↪ List Bool}
   (F : PairedTimeLayerFamily e) (input : α)
 
@@ -189,15 +195,21 @@ def walkControl (ports : ℕ) :
 
 /-- The terminal contour whose selection is not used: its exact, arrival and completion edges. -/
 private abbrev baseGraph :=
-  terminalGraph p rounds N root (fun _ _ => none) accept motion F input
+  terminalGraph p rounds N root (fun _ _ => none) (fun _ => true) motion F input
 
-/-- The record resolved by the walk becomes an exact leaf, or is entered through the guarded
-source move from the replayed owner. -/
+/-- The exposure test of a recursive entry: at a root port it is `exposed` at the cursor before
+the move; a nested entry needs no test, since its record is the forward-resolved one. -/
+def startExposed (exposed : ℕ → Fin K → Bool) : State K → ℕ → Bool
+  | .start port, x => exposed x port
+  | .entered _ _, _ => true
+
+/-- The record resolved by the walk becomes an exact leaf, or is entered through the source move
+from the replayed owner; an entry at a root port must pass the exposure test of that port. -/
 def enterLeaf (k : State K) (f : TerminalFrame) (x : ℕ) : Option (ℕ × WalkState K) :=
   if exactLeaf p rounds N root k.records f then some (x, .node (.exact k.records f)) else
     (trailOwner p rounds N root k.records).bind fun owner =>
       (f.sourceEntry p rounds N owner motion.left x).bind fun moved =>
-        if accept (x, source ⟨f, moved.1⟩ k.records) then
+        if startExposed exposed k x then
           some (moved.2, .node (.select (.entered ⟨f, moved.1⟩ k.records)))
         else none
 
@@ -207,11 +219,11 @@ def walkStep : ℕ × WalkState K → Option (ℕ × WalkState K)
   | (x, .walk k lag o) =>
     (walkRoute p rounds N root capacity keep k lag o x).bind fun r =>
       r.elim (fun c => some (x, .walk k (lag + 1) c))
-        (fun i => enterLeaf p rounds N root accept motion k ⟨lag, i⟩ x)
+        (fun i => enterLeaf p rounds N root exposed motion k ⟨lag, i⟩ x)
   | (x, .node (.select k)) =>
     (startOrdinal p rounds N root k).map fun o => (x, .walk k 0 o)
   | (x, .node k) =>
-    ((baseGraph p rounds N root accept motion F input).step (x, k)).map (Prod.map id .node)
+    ((baseGraph p rounds N root motion F input).step (x, k)).map (Prod.map id .node)
 
 /-- The indexed predecessors. A guessed walk ordinal is accepted only if the forward walk step
 at the same cursor reproduces the observed state. -/
@@ -228,7 +240,7 @@ def walkPre : ℕ × WalkState K → WalkIndex K → Option (ℕ × WalkState K)
       (r.terminal.sourceReturn p rounds N owner motion.back r.incoming y).bind fun x =>
         if walkRoute p rounds N root capacity keep k r.terminal.groupLag o x =
               some (.inr r.terminal.descriptor) ∧
-            exactLeaf p rounds N root older r.terminal = false ∧ accept (x, source r older) = true
+            exactLeaf p rounds N root older r.terminal = false ∧ startExposed exposed k x = true
           then some (x, .walk k r.terminal.groupLag o)
         else none
   | (y, .node (.exact records leaf)), .walk t o =>
@@ -238,10 +250,10 @@ def walkPre : ℕ × WalkState K → WalkIndex K → Option (ℕ × WalkState K)
         then some (y, .walk k leaf.groupLag o)
       else none
   | (y, .node (.arrived records leaf q)), .node i =>
-    ((baseGraph p rounds N root accept motion F input).pre (y, .arrived records leaf q) i).map
+    ((baseGraph p rounds N root motion F input).pre (y, .arrived records leaf q) i).map
       (Prod.map id .node)
   | (y, .node (.complete records)), .node i =>
-    ((baseGraph p rounds N root accept motion F input).pre (y, .complete records) i).map
+    ((baseGraph p rounds N root motion F input).pre (y, .complete records) i).map
       (Prod.map id .node)
   | _, _ => none
 
@@ -249,8 +261,8 @@ def walkPre : ℕ × WalkState K → WalkIndex K → Option (ℕ × WalkState K)
 def walkGraph :
     Tour ℕ (WalkState K) (WalkIndex K) (WalkRequest K) (Option (ℕ ⊕ WalkState K)) where
   toControl := walkControl p rounds N root capacity F.dIn
-  step := walkStep p rounds N root capacity keep accept motion F input
-  pre := walkPre p rounds N root capacity keep accept motion F input
+  step := walkStep p rounds N root capacity keep exposed motion F input
+  pre := walkPre p rounds N root capacity keep exposed motion F input
 
 /-- A walk ordinal is the ordinal the selection starts from, a position below the candidate
 count of its list, or a position of the preceding list, which is below the candidate count one
@@ -470,8 +482,8 @@ private theorem walkTokens_nodup (records : List (SourceRecord K)) (lag : ℕ) :
 
 /-- The terminal edges below a selection are those of the base contour. -/
 private theorem walkStep_node {x : ℕ} {k : TerminalState K} (hk : ∀ s, k ≠ .select s) :
-    walkStep p rounds N root capacity keep accept motion F input (x, .node k) =
-      ((baseGraph p rounds N root accept motion F input).step (x, k)).map
+    walkStep p rounds N root capacity keep exposed motion F input (x, .node k) =
+      ((baseGraph p rounds N root motion F input).step (x, k)).map
         (Prod.map id .node) := by
   cases k with
   | select s => exact (hk s rfl).elim
@@ -480,11 +492,11 @@ private theorem walkStep_node {x : ℕ} {k : TerminalState K} (hk : ∀ s, k ≠
 /-- A base step from an exact, arrived or completion state reaches an arrival or completion. -/
 private theorem baseStep_shape {x : ℕ} {k : TerminalState K} {y : ℕ × TerminalState K}
     (hk : ∀ s, k ≠ .select s)
-    (h : (baseGraph p rounds N root accept motion F input).step (x, k) = some y) :
+    (h : (baseGraph p rounds N root motion F input).step (x, k) = some y) :
     (∃ records, y.2 = .complete records) ∨ ∃ records leaf q, y.2 = .arrived records leaf q := by
   rcases k with s | ⟨records, leaf⟩ | ⟨records, leaf, q⟩ | records
   · exact (hk s rfl).elim
-  · obtain ⟨q, _, he⟩ := exact_step_shape p rounds N root (fun _ _ => none) accept motion F
+  · obtain ⟨q, _, he⟩ := exact_step_shape p rounds N root (fun _ _ => none) (fun _ => true) motion F
       input (y := y.1) (next := y.2) h
     exact .inr ⟨_, _, _, he⟩
   · cases h
@@ -499,7 +511,7 @@ private theorem baseStep_shape {x : ℕ} {k : TerminalState K} {y : ℕ × Termi
 private theorem basePre_shape {y : ℕ} {k : TerminalState K} {i : TerminalIndex K}
     {x : ℕ × TerminalState K}
     (hk : (∃ records, k = .complete records) ∨ ∃ records leaf q, k = .arrived records leaf q)
-    (h : (baseGraph p rounds N root accept motion F input).pre (y, k) i = some x) :
+    (h : (baseGraph p rounds N root motion F input).pre (y, k) i = some x) :
     ∀ s, x.2 ≠ .select s := by
   intro s hs
   obtain ⟨x, state⟩ := x
@@ -517,38 +529,38 @@ private theorem basePre_shape {y : ℕ} {k : TerminalState K} {i : TerminalIndex
 
 private theorem walk_pre_eq_node {x : ℕ} {s : TerminalState K} {y : ℕ × WalkState K}
     (hns : ∀ s', s ≠ .select s') (hx : TerminalLegal p rounds N root F.dIn s)
-    (h : walkStep p rounds N root capacity keep accept motion F input (x, .node s) = some y) :
+    (h : walkStep p rounds N root capacity keep exposed motion F input (x, .node s) = some y) :
     WalkIndex.node (terminalIndex s) ∈ walkCandidates p rounds N root capacity F.dIn y.2 ∧
-      walkPre p rounds N root capacity keep accept motion F input y (.node (terminalIndex s)) =
+      walkPre p rounds N root capacity keep exposed motion F input y (.node (terminalIndex s)) =
         some (x, .node s) := by
-  rw [walkStep_node p rounds N root capacity keep accept motion F input hns] at h
+  rw [walkStep_node p rounds N root capacity keep exposed motion F input hns] at h
   obtain ⟨⟨y1, y2⟩, hy', rfl⟩ := Option.map_eq_some_iff.mp h
-  have old := terminal_pre_eq p rounds N root (fun _ _ => none) accept motion F input
+  have old := terminal_pre_eq p rounds N root (fun _ _ => none) (fun _ => true) motion F input
     (x := (x, s)) (y := (y1, y2)) hx hy'
   have old1 : terminalIndex s ∈ terminalCandidates p rounds N root F.dIn y2 := old.1
-  have old2 : (baseGraph p rounds N root accept motion F input).pre (y1, y2) (terminalIndex s) =
+  have old2 : (baseGraph p rounds N root motion F input).pre (y1, y2) (terminalIndex s) =
       some (x, s) := old.2
-  rcases baseStep_shape p rounds N root accept motion F input hns hy' with
+  rcases baseStep_shape p rounds N root motion F input hns hy' with
     ⟨records', he⟩ | ⟨records', leaf', q', he⟩
   · change y2 = _ at he
     subst he
     refine ⟨List.mem_map_of_mem old1, ?_⟩
-    change Option.map (Prod.map id WalkState.node) ((baseGraph p rounds N root accept motion F
+    change Option.map (Prod.map id WalkState.node) ((baseGraph p rounds N root motion F
       input).pre (y1, .complete records') (terminalIndex s)) = some (x, .node s)
     rw [old2]
     rfl
   · change y2 = _ at he
     subst he
     refine ⟨List.mem_map_of_mem old1, ?_⟩
-    change Option.map (Prod.map id WalkState.node) ((baseGraph p rounds N root accept motion F
+    change Option.map (Prod.map id WalkState.node) ((baseGraph p rounds N root motion F
       input).pre (y1, .arrived records' leaf' q') (terminalIndex s)) = some (x, .node s)
     rw [old2]
     rfl
 
 private theorem walk_pre_eq {x y : ℕ × WalkState K}
     (hx : WalkLegal p rounds N root capacity F.dIn x.2)
-    (h : (walkGraph p rounds N root capacity keep accept motion F input).step x = some y) :
-    let t := walkGraph p rounds N root capacity keep accept motion F input
+    (h : (walkGraph p rounds N root capacity keep exposed motion F input).step x = some y) :
+    let t := walkGraph p rounds N root capacity keep exposed motion F input
     t.idx x.2 ∈ t.cands y.2 ∧ t.pre y (t.idx x.2) = some x := by
   intro t
   rcases x with ⟨x, ⟨k, lag, o⟩ | s⟩
@@ -559,7 +571,7 @@ private theorem walk_pre_eq {x y : ℕ × WalkState K}
     · cases h
       refine ⟨List.mem_map_of_mem (List.mem_range.mpr hlt), ?_⟩
       simp [t, walkGraph, walkControl, walkPre, walkIndex, hr]
-    · change enterLeaf p rounds N root accept motion k ⟨lag, i⟩ x = some y at h
+    · change enterLeaf p rounds N root exposed motion k ⟨lag, i⟩ x = some y at h
       unfold enterLeaf at h
       split at h
       · rename_i hexact
@@ -583,7 +595,7 @@ private theorem walk_pre_eq {x y : ℕ × WalkState K}
           simp only [Bool.not_eq_true] at hexact
           simp [t, walkGraph, walkControl, walkPre, walkIndex, hp, hown, hback, hr, hexact, hguard]
         · cases h
-  · have hs : walkStep p rounds N root capacity keep accept motion F input (x, .node s) =
+  · have hs : walkStep p rounds N root capacity keep exposed motion F input (x, .node s) =
         some y := h
     cases s with
     | select k =>
@@ -592,31 +604,31 @@ private theorem walk_pre_eq {x y : ℕ × WalkState K}
       exact ⟨List.mem_singleton_self _, by simp [t, walkGraph, walkControl, walkPre, walkIndex,
         terminalIndex, ho]⟩
     | exact records leaf | arrived records leaf q | complete records =>
-      exact walk_pre_eq_node p rounds N root capacity keep accept motion F input
+      exact walk_pre_eq_node p rounds N root capacity keep exposed motion F input
         (fun s h => by cases h) hx hs
 
 /-- Below a selection, a predecessor of an arrival or completion is a base predecessor. -/
 private theorem walkPre_node_eq {y : ℕ} {s : TerminalState K} {i : WalkIndex K}
     {x : ℕ × WalkState K}
     (hs : (∃ records, s = .complete records) ∨ ∃ records leaf q, s = .arrived records leaf q)
-    (h : (walkGraph p rounds N root capacity keep accept motion F input).pre (y, .node s) i =
+    (h : (walkGraph p rounds N root capacity keep exposed motion F input).pre (y, .node s) i =
       some x) :
     ∃ i' x' s', i = .node i' ∧ x = (x', .node s') ∧
-      (baseGraph p rounds N root accept motion F input).pre (y, s) i' = some (x', s') := by
-  have h : walkPre p rounds N root capacity keep accept motion F input (y, .node s) i =
+      (baseGraph p rounds N root motion F input).pre (y, s) i' = some (x', s') := by
+  have h : walkPre p rounds N root capacity keep exposed motion F input (y, .node s) i =
       some x := h
   rcases i with ⟨t, o⟩ | i'
   · rcases hs with ⟨records, rfl⟩ | ⟨records, leaf, q, rfl⟩ <;> cases h
-  · have hm : ((baseGraph p rounds N root accept motion F input).pre (y, s) i').map
+  · have hm : ((baseGraph p rounds N root motion F input).pre (y, s) i').map
         (Prod.map id WalkState.node) = some x := by
       rcases hs with ⟨records, rfl⟩ | ⟨records, leaf, q, rfl⟩ <;> exact h
     obtain ⟨⟨x', s'⟩, hp, rfl⟩ := Option.map_eq_some_iff.mp hm
     exact ⟨i', x', s', rfl, rfl, hp⟩
 
 private theorem walk_step_eq {x y : ℕ × WalkState K} {i : WalkIndex K}
-    (hi : i ∈ (walkGraph p rounds N root capacity keep accept motion F input).cands y.2)
-    (h : (walkGraph p rounds N root capacity keep accept motion F input).pre y i = some x) :
-    let t := walkGraph p rounds N root capacity keep accept motion F input
+    (hi : i ∈ (walkGraph p rounds N root capacity keep exposed motion F input).cands y.2)
+    (h : (walkGraph p rounds N root capacity keep exposed motion F input).pre y i = some x) :
+    let t := walkGraph p rounds N root capacity keep exposed motion F input
     t.step x = some y ∧ t.idx x.2 = i := by
   intro t
   rcases y with ⟨y, ⟨k, _ | lag, c⟩ | s⟩
@@ -656,7 +668,7 @@ private theorem walk_step_eq {x y : ℕ × WalkState K} {i : WalkIndex K}
         refine ⟨?_, rfl⟩
         change (walkRoute p rounds N root capacity keep k lag o x').bind _ = _
         rw [hroute]
-        change enterLeaf p rounds N root accept motion k ⟨lag, d⟩ x' = _
+        change enterLeaf p rounds N root exposed motion k ⟨lag, d⟩ x' = _
         simp only [enterLeaf] at hexact ⊢
         simp [hexact, hown, hmove, hguard]
       · cases h
@@ -671,31 +683,31 @@ private theorem walk_step_eq {x y : ℕ × WalkState K} {i : WalkIndex K}
         refine ⟨?_, rfl⟩
         change (walkRoute p rounds N root capacity keep k lag o y).bind _ = _
         rw [hroute]
-        change enterLeaf p rounds N root accept motion k ⟨lag, d⟩ y = _
+        change enterLeaf p rounds N root exposed motion k ⟨lag, d⟩ y = _
         simp [enterLeaf, hexact]
       · cases h
     all_goals
       obtain ⟨i', hmem, rfl⟩ := List.mem_map.mp hi
-      obtain ⟨_, x', s', he, rfl, hp⟩ := walkPre_node_eq p rounds N root capacity keep accept
+      obtain ⟨_, x', s', he, rfl, hp⟩ := walkPre_node_eq p rounds N root capacity keep exposed
         motion F input (by first | exact .inl ⟨_, rfl⟩ | exact .inr ⟨_, _, _, rfl⟩) h
       cases he
-      have old := terminal_step_eq p rounds N root (fun _ _ => none) accept motion F input
+      have old := terminal_step_eq p rounds N root (fun _ _ => none) (fun _ => true) motion F input
         (x := (x', s')) hmem hp
-      have hns := basePre_shape p rounds N root accept motion F input
+      have hns := basePre_shape p rounds N root motion F input
         (by first | exact .inl ⟨_, rfl⟩ | exact .inr ⟨_, _, _, rfl⟩) hp
       refine ⟨?_, congrArg WalkIndex.node old.2⟩
-      change walkStep p rounds N root capacity keep accept motion F input (x', .node s') = _
-      rw [walkStep_node p rounds N root capacity keep accept motion F input hns]
-      change ((baseGraph p rounds N root accept motion F input).step (x', s')).map _ = _
+      change walkStep p rounds N root capacity keep exposed motion F input (x', .node s') = _
+      rw [walkStep_node p rounds N root capacity keep exposed motion F input hns]
+      change ((baseGraph p rounds N root motion F input).step (x', s')).map _ = _
       rw [old.1]
       rfl
 
 private theorem walk_pre_legal {x y : ℕ × WalkState K} {i : WalkIndex K}
     (hy : WalkLegal p rounds N root capacity F.dIn y.2)
-    (hi : i ∈ (walkGraph p rounds N root capacity keep accept motion F input).cands y.2)
-    (h : (walkGraph p rounds N root capacity keep accept motion F input).pre y i = some x) :
+    (hi : i ∈ (walkGraph p rounds N root capacity keep exposed motion F input).cands y.2)
+    (h : (walkGraph p rounds N root capacity keep exposed motion F input).pre y i = some x) :
     WalkLegal p rounds N root capacity F.dIn x.2 := by
-  have edge := walk_step_eq p rounds N root capacity keep accept motion F input hi h
+  have edge := walk_step_eq p rounds N root capacity keep exposed motion F input hi h
   rcases y with ⟨y, ⟨k, _ | lag, c⟩ | s⟩
   · change i ∈ [WalkIndex.node (.select (index k))] at hi
     obtain rfl := List.mem_singleton.mp hi
@@ -743,15 +755,16 @@ private theorem walk_pre_legal {x y : ℕ × WalkState K} {i : WalkIndex K}
       · cases h
     all_goals
       obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
-      obtain ⟨_, x', s', he, rfl, hp⟩ := walkPre_node_eq p rounds N root capacity keep accept
+      obtain ⟨_, x', s', he, rfl, hp⟩ := walkPre_node_eq p rounds N root capacity keep exposed
         motion F input (by first | exact .inl ⟨_, rfl⟩ | exact .inr ⟨_, _, _, rfl⟩) h
       cases he
-      exact ((terminalGraph_sound p rounds N root (fun _ _ => none) accept motion F input).pre_legal
+      exact ((terminalGraph_sound p rounds N root (fun _ _ => none) (fun _ => true) motion F
+        input).pre_legal
         (y := (y, _)) (x := (x', s')) (by exact hy) trivial hi' hp).1
 
 private theorem walk_step_legal {x y : ℕ × WalkState K}
     (hx : WalkLegal p rounds N root capacity F.dIn x.2)
-    (h : (walkGraph p rounds N root capacity keep accept motion F input).step x = some y) :
+    (h : (walkGraph p rounds N root capacity keep exposed motion F input).step x = some y) :
     WalkLegal p rounds N root capacity F.dIn y.2 := by
   rcases x with ⟨x, ⟨k, lag, o⟩ | s⟩
   · change (walkRoute p rounds N root capacity keep k lag o x).bind _ = some y at h
@@ -760,7 +773,7 @@ private theorem walk_step_legal {x y : ℕ × WalkState K}
     · cases h
       obtain ⟨hl, hc⟩ := walkRoute_old p rounds N root capacity keep hr
       exact ⟨hx.1, hl, .inr (.inr ⟨lag, rfl, hc⟩)⟩
-    · change enterLeaf p rounds N root accept motion k ⟨lag, i⟩ x = some y at h
+    · change enterLeaf p rounds N root exposed motion k ⟨lag, i⟩ x = some y at h
       unfold enterLeaf at h
       split at h
       · rename_i hexact
@@ -774,7 +787,7 @@ private theorem walk_step_legal {x y : ℕ × WalkState K}
           obtain ⟨_, call, _, _, read, _⟩ := TerminalFrame.sourceEntry_child p rounds N hmove
           exact ⟨_, TerminalFrame.replay_cons_of_read p rounds N root hown read⟩
         · cases h
-  · have hs : walkStep p rounds N root capacity keep accept motion F input (x, .node s) =
+  · have hs : walkStep p rounds N root capacity keep exposed motion F input (x, .node s) =
         some y := h
     cases s with
     | select k =>
@@ -782,10 +795,10 @@ private theorem walk_step_legal {x y : ℕ × WalkState K}
       obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp hs
       exact ⟨hx, Nat.zero_le _, .inl ho⟩
     | exact | arrived | complete =>
-      rw [walkStep_node p rounds N root capacity keep accept motion F input
+      rw [walkStep_node p rounds N root capacity keep exposed motion F input
         (fun s h => by cases h)] at hs
       obtain ⟨⟨y1, y2⟩, hy', rfl⟩ := Option.map_eq_some_iff.mp hs
-      exact ((terminalGraph_sound p rounds N root (fun _ _ => none) accept motion F
+      exact ((terminalGraph_sound p rounds N root (fun _ _ => none) (fun _ => true) motion F
         input).step_legal (by exact hx) trivial hy').1
 
 private theorem walkCandidates_nodup (ports : ℕ) (s : WalkState K) :
@@ -805,14 +818,14 @@ private theorem walkCandidates_nodup (ports : ℕ) (s : WalkState K) :
 step and the guarded entry of the walk's record, has a unique indexed inverse on legal states,
 and both directions preserve legality. -/
 theorem walkGraph_sound :
-    (walkGraph p rounds N root capacity keep accept motion F input).Sound
+    (walkGraph p rounds N root capacity keep exposed motion F input).Sound
       (WalkLegal p rounds N root capacity F.dIn) (fun _ => True) where
-  step_eq _ _ hi h := walk_step_eq p rounds N root capacity keep accept motion F input hi h
-  pre_eq hx _ h := walk_pre_eq p rounds N root capacity keep accept motion F input hx h
+  step_eq _ _ hi h := walk_step_eq p rounds N root capacity keep exposed motion F input hi h
+  pre_eq hx _ h := walk_pre_eq p rounds N root capacity keep exposed motion F input hx h
   pre_legal hy _ hi h :=
-    ⟨walk_pre_legal p rounds N root capacity keep accept motion F input hy hi h, trivial⟩
+    ⟨walk_pre_legal p rounds N root capacity keep exposed motion F input hy hi h, trivial⟩
   step_legal hx _ h :=
-    ⟨walk_step_legal p rounds N root capacity keep accept motion F input hx h, trivial⟩
+    ⟨walk_step_legal p rounds N root capacity keep exposed motion F input hx h, trivial⟩
   nodup := walkCandidates_nodup p rounds N root capacity F.dIn
   mark_cands := by
     rintro (_ | (⟨port⟩ | ⟨r, older⟩) | _ | _ | _) h <;> first | rfl | cases h
@@ -824,9 +837,9 @@ section Below
 
 /-- Walk states unwind to their selection one group at a time. -/
 private theorem walk_below_le {k : State K} {B : ℕ}
-    (hk : ∀ x, (walkGraph p rounds N root capacity keep accept motion F input).Below B
+    (hk : ∀ x, (walkGraph p rounds N root capacity keep exposed motion F input).Below B
       (x, .node (.select k))) (lag x o : ℕ) :
-    (walkGraph p rounds N root capacity keep accept motion F input).Below (B + lag + 1)
+    (walkGraph p rounds N root capacity keep exposed motion F input).Below (B + lag + 1)
       (x, .walk k lag o) := by
   induction lag generalizing x o with
   | zero =>
@@ -853,7 +866,7 @@ private theorem walk_below_le {k : State K} {B : ℕ}
 /-- A selection with `d` records unwinds within `(walkLagBound + 2) * d + 1` steps: each record
 is undone by a walk of at most `walkLagBound + 1` states. -/
 private theorem select_below_le (k : State K) (x : ℕ) :
-    (walkGraph p rounds N root capacity keep accept motion F input).Below
+    (walkGraph p rounds N root capacity keep exposed motion F input).Below
       ((walkLagBound p rounds N root + 2) * k.records.length + 1) (x, .node (.select k)) := by
   generalize hd : k.records.length = d
   induction d generalizing k x with
@@ -878,7 +891,7 @@ private theorem select_below_le (k : State K) (x : ℕ) :
         have hlen : k.records.length = d := by
           rw [← hrec]
           simpa [State.records] using hd
-        refine (walk_below_le p rounds N root capacity keep accept motion F input
+        refine (walk_below_le p rounds N root capacity keep exposed motion F input
           (fun x => ih k x hlen) _ _ _).mono _ ?_
         rw [Nat.mul_succ]
         omega
@@ -887,7 +900,7 @@ private theorem select_below_le (k : State K) (x : ℕ) :
 /-- An exact leaf over `d` records has a predecessor height certificate of at most
 `(walkLagBound + 2) * (d + 1) + 1`. -/
 private theorem exact_below_le (x : ℕ) (records : List (SourceRecord K)) (leaf : TerminalFrame) :
-    (walkGraph p rounds N root capacity keep accept motion F input).Below
+    (walkGraph p rounds N root capacity keep exposed motion F input).Below
       ((walkLagBound p rounds N root + 2) * (records.length + 1) + 1)
       (x, .node (.exact records leaf)) := by
   refine Or.inr fun i hi z hz => ?_
@@ -899,8 +912,8 @@ private theorem exact_below_le (x : ℕ) (records : List (SourceRecord K)) (leaf
     cases hz
     obtain ⟨hrec, -⟩ := predecessor_eq_some_iff.mp hp
     have hlag := walkRoute_lag_le p rounds N root capacity keep hc.1
-    refine (walk_below_le p rounds N root capacity keep accept motion F input
-      (fun x => select_below_le p rounds N root capacity keep accept motion F input k x)
+    refine (walk_below_le p rounds N root capacity keep exposed motion F input
+      (fun x => select_below_le p rounds N root capacity keep exposed motion F input k x)
       _ _ _).mono _ ?_
     rw [hrec, Nat.mul_succ]
     omega
@@ -908,27 +921,27 @@ private theorem exact_below_le (x : ℕ) (records : List (SourceRecord K)) (leaf
 
 private theorem arrived_below_le (x : ℕ) (records : List (SourceRecord K)) (leaf : TerminalFrame)
     (q : ℕ) :
-    (walkGraph p rounds N root capacity keep accept motion F input).Below
+    (walkGraph p rounds N root capacity keep exposed motion F input).Below
       ((walkLagBound p rounds N root + 2) * (records.length + 1) + 2)
       (x, .node (.arrived records leaf q)) := by
   refine Or.inr fun i hi z hz => ?_
   obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
   change i' ∈ [TerminalIndex.terminal .source none] at hi'
   obtain rfl := List.mem_singleton.mp hi'
-  obtain ⟨_, x', s', he, rfl, hp⟩ := walkPre_node_eq p rounds N root capacity keep accept
+  obtain ⟨_, x', s', he, rfl, hp⟩ := walkPre_node_eq p rounds N root capacity keep exposed
     motion F input (.inr ⟨_, _, _, rfl⟩) hz
   cases he
   simp only [baseGraph, terminalGraph, terminalPre, Option.map_eq_some_iff] at hp
   obtain ⟨_, _, he⟩ := hp
   cases he
-  exact exact_below_le p rounds N root capacity keep accept motion F input _ _ _
+  exact exact_below_le p rounds N root capacity keep exposed motion F input _ _ _
 
 /-- An explicit predecessor height of a completion state. A completion inverse adds a record
 only by spending row clock; an arrival inverts to an exact leaf over at most `stackClock []`
 records, and each record unwinds through a group walk of at most `walkLagBound + 1` states. The
 bound also covers isolated completion states. -/
 theorem walkGraph_complete_below (x : ℕ) (records : List (SourceRecord K)) :
-    (walkGraph p rounds N root capacity keep accept motion F input).Below
+    (walkGraph p rounds N root capacity keep exposed motion F input).Below
       (TerminalFrame.stackClock p rounds N root [] +
         TerminalFrame.stackClock p rounds N root (records.map SourceRecord.terminal) + 3 +
         (walkLagBound p rounds N root + 2) * (TerminalFrame.stackClock p rounds N root [] + 1))
@@ -941,7 +954,7 @@ theorem walkGraph_complete_below (x : ℕ) (records : List (SourceRecord K)) :
     rw [show A + n + 3 + W * (A + 1) = (A + n + 2 + W * (A + 1)) + 1 by omega]
     refine Or.inr fun i hi z hz => ?_
     obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
-    obtain ⟨_, x', s', he', rfl, hp⟩ := walkPre_node_eq p rounds N root capacity keep accept
+    obtain ⟨_, x', s', he', rfl, hp⟩ := walkPre_node_eq p rounds N root capacity keep exposed
       motion F input (.inl ⟨_, rfl⟩) hz
     cases he'
     rcases i' with port | ⟨_ | f | ⟨leaf, q⟩, token⟩
@@ -962,7 +975,7 @@ theorem walkGraph_complete_below (x : ℕ) (records : List (SourceRecord K)) :
         have length := SourceTour.arrival_length_le p rounds N root F legal
         change (records.map SourceRecord.terminal).length ≤ _ at length
         rw [List.length_map, hA] at length
-        refine (arrived_below_le p rounds N root capacity keep accept motion F input
+        refine (arrived_below_le p rounds N root capacity keep exposed motion F input
           x records leaf q).mono _ ?_
         rw [hW]
         have := Nat.mul_le_mul_left W (Nat.add_le_add_right length 1)
@@ -973,15 +986,15 @@ theorem walkGraph_complete_below (x : ℕ) (records : List (SourceRecord K)) :
 spend row clock, an arrival inverts to an exact leaf, a selected record unwinds through its
 group walk, and each such walk ends in a selection with one record fewer. -/
 theorem walkGraph_hasBelow (node : ℕ × WalkState K) :
-    ∃ h, (walkGraph p rounds N root capacity keep accept motion F input).Below h node := by
+    ∃ h, (walkGraph p rounds N root capacity keep exposed motion F input).Below h node := by
   rcases node with ⟨x, ⟨k, lag, o⟩ | (k | ⟨records, leaf⟩ | ⟨records, leaf, q⟩ | records)⟩
-  · exact ⟨_, walk_below_le p rounds N root capacity keep accept motion F input
-      (fun x => select_below_le p rounds N root capacity keep accept motion F input k x) lag x o⟩
-  · exact ⟨_, select_below_le p rounds N root capacity keep accept motion F input k x⟩
-  · exact ⟨_, exact_below_le p rounds N root capacity keep accept motion F input x records leaf⟩
-  · exact ⟨_, arrived_below_le p rounds N root capacity keep accept motion F input x records
+  · exact ⟨_, walk_below_le p rounds N root capacity keep exposed motion F input
+      (fun x => select_below_le p rounds N root capacity keep exposed motion F input k x) lag x o⟩
+  · exact ⟨_, select_below_le p rounds N root capacity keep exposed motion F input k x⟩
+  · exact ⟨_, exact_below_le p rounds N root capacity keep exposed motion F input x records leaf⟩
+  · exact ⟨_, arrived_below_le p rounds N root capacity keep exposed motion F input x records
       leaf q⟩
-  · exact ⟨_, walkGraph_complete_below p rounds N root capacity keep accept motion F input x
+  · exact ⟨_, walkGraph_complete_below p rounds N root capacity keep exposed motion F input x
       records⟩
 
 end Below
@@ -1580,7 +1593,7 @@ private theorem walkAct_control_eq (ports : ℕ) (hN : 0 < N) (cap : ℕ)
 theorem walkAct_eq (hN : 0 < N) (cap : ℕ) (frame : Tour.Frame (WalkState K) (WalkIndex K))
     (answer : Option (Option (ℕ ⊕ WalkState K))) :
     walkAct p rounds N root capacity F.dIn cap frame answer =
-      (walkGraph p rounds N root capacity keep accept motion F input).toControl.act cap
+      (walkGraph p rounds N root capacity keep exposed motion F input).toControl.act cap
         frame answer :=
   walkAct_control_eq p rounds N root capacity F.dIn hN cap frame answer
 
@@ -1613,6 +1626,8 @@ variable {Q B : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
   (rowReply : B → Option (OrdinalStack.Reply K))
   (hreply : ComputableInSpace rowReply eb (encOption (OrdinalStack.encReply K))
     fun r => (eb r).length)
+  (expose : Proc encRetainedPortInput (OrdinalStack.encRequest K) (OrdinalStack.encReply K)
+    encBool)
 
 /-- The input of a walk step on the stack: the replayed row query, then the binary group lag and
 walk ordinal. -/
@@ -1977,12 +1992,109 @@ private noncomputable def walkEnterProc :
     decodeMotion decodeMotion_inSpace
   tagged.map (fun x => walkFinish x.1.1 x.1.2 x.2) (walkFinish_space K)
 
+/-- Decode a base row reply for the port exposure check; any other reply reads as a rejection. -/
+def walkExposureReply (r : StackReply B K) : OrdinalStack.Reply K :=
+  (Sum.elim rowReply (fun _ => none) r).getD (.inl false)
+
+include hreply in
+private theorem walkExposureReply_space :
+    ComputableInSpace (walkExposureReply (K := K) rowReply) (encStackReply eb K)
+      (OrdinalStack.encReply K) fun r => (encStackReply eb K r).length :=
+  (budget_optionGetD (.inl false) (sumElim hreply (budget_const none))).of_enc_eq fun r => by
+    rcases r with _ | _ <;> rfl
+
+/-- The replies seen by the port exposure check: its row requests go through the base tag. -/
+def walkExposureOracle {S : Type} (reply : Call Q K → S → StackReply B K × S)
+    (r : OrdinalStack.Request K) (s : S) : OrdinalStack.Reply K × S :=
+  (reply (.inl (rowCall r)) s).map (walkExposureReply rowReply) id
+
+/-- The port exposure check on the common stack: its row requests go to the base evaluator. -/
+noncomputable def exposeOnStack :
+    Proc encRetainedPortInput (encCall eq K) (encStackReply eb K) encBool :=
+  (expose.mapAsk (fun x => .inl (rowCall x.2))
+    (budget_sumInl (budget_comp_linear hcall (snd _ _)))).mapAns (walkExposureReply rowReply)
+    (walkExposureReply_space rowReply hreply)
+
+/-- The stack exposure check runs the port check under the decoded row replies. -/
+theorem exposeOnStack_run {S : Type} (reply : Call Q K → S → StackReply B K × S)
+    (x : KeptVisitInput × ℕ) (s : S) :
+    ((exposeOnStack rowCall hcall rowReply hreply expose).script x).run reply s =
+      (expose.script x).run (walkExposureOracle rowCall rowReply reply) s := by
+  dsimp only [exposeOnStack]
+  rw [Proc.run_mapAns _ _ (oracle := fun r live => (reply r live).map (walkExposureReply rowReply)
+    id) (fun _ _ => rfl)]
+  exact Proc.run_mapAsk (fun r => (Sum.inl (rowCall r) : Call Q K)) _ (fun _ _ => rfl) s
+
+/-- The port exposure check of a ready state at a root port: the replayed row query, which has
+the port as its ordinal. -/
+def readyPort (query : Option KeptVisitInput) : KeptVisitInput × ℕ :=
+  let q := query.getD ⟨0, 0, 0⟩
+  (q, q.ordinal)
+
+private theorem readyPort_space :
+    ComputableInSpace readyPort (encOption encKeptVisitInput) encRetainedPortInput
+      fun q => (encOption encKeptVisitInput q).length :=
+  let q := budget_optionGetD (⟨0, 0, 0⟩ : KeptVisitInput) (budget_id (.refl _))
+  budget_prod q (encKeptVisitInput_ordinal_budget q)
+
+/-- The descriptor a walk step selects, if any. -/
+def routeDescriptor : Option (ℕ ⊕ ℕ) → Option ℕ
+  | some (.inr i) => some i
+  | _ => none
+
+private theorem routeDescriptor_space :
+    ComputableInSpace routeDescriptor encKeptRoute (encOption encNat)
+      fun r => (encKeptRoute r).length :=
+  (optionElim none (sumElim (budget_const none)
+    (budget_optionSome (budget_id (enc := encNat) (.refl _))))).of_enc_eq fun r => by
+      rcases r with _ | (_ | _) <;> rfl
+
+/-- A walk step needs the start exposure when it selects a recursive descriptor at a root port,
+whose ready state has no records. -/
+def needsExposure (records : List (SourceRecord K)) (route : Option (ℕ ⊕ ℕ)) : Bool :=
+  records.isEmpty && ((routeDescriptor route).isSome &&
+    (DescriptorTerminal.kindAt m ((routeDescriptor route).getD 0)).isSome)
+
+private theorem needsExposure_space (m K : ℕ) :
+    let e := encPair (encWalkForward (K := K)) encKeptRoute
+    ComputableInSpace (fun x => needsExposure (m := m) x.1.ready.records x.2) e encBool
+      fun x => (e x).length := by
+  intro e
+  have records := budget_comp_linear (stateRecords_inSpace K)
+    (encWalkForward_ready_budget (fst (encWalkForward (K := K)) encKeptRoute))
+  have d := budget_comp_linear routeDescriptor_space (snd (encWalkForward (K := K)) encKeptRoute)
+  have kind := budget_optionIsSome (budget_comp_linear (DescriptorTerminal.kindAt_inSpace m)
+    (budget_optionGetD 0 d))
+  exact budget_boolAnd (budget_isEmpty records) (budget_boolAnd (budget_optionIsSome d) kind)
+
+/-- Test the exposure of a root port before entering the recursive descriptor it selects; any
+other walk step passes without a call. -/
+private noncomputable def walkExposeProc :
+    Proc (encPair (encWalkForward (K := K)) encKeptRoute) (encCall eq K) (encStackReply eb K)
+      encBool :=
+  let ea := encPair (encWalkForward (K := K)) encKeptRoute
+  let site : ComputableInSpace (fun x : WalkForward K × Option (ℕ ⊕ ℕ) => readyPort x.1.query)
+      ea encRetainedPortInput fun x => (ea x).length :=
+    budget_comp_linear readyPort_space (encWalkForward_query_budget (fst _ _))
+  ((exposeOnStack rowCall hcall rowReply hreply expose).comap _ site).guard true
+    (needsExposure_space m K)
+
+/-- Enter the selected descriptor only after a passed exposure test. -/
+private noncomputable def walkGatedEnterProc :
+    Proc (encPair (encPair (encWalkForward (K := K)) encKeptRoute) encBool) (encCall eq K)
+      (encStackReply eb K) (encWalkAnswer K) :=
+  let ea := encPair (encWalkForward (K := K)) encKeptRoute
+  ((walkEnterProc (m := m) (K := K) (eq := eq) (eb := eb)).comap Prod.fst (fst ea encBool)).guard
+    none (snd ea encBool)
+
 private noncomputable def walkForwardProc :
     Proc (encOption (encWalkForward (K := K))) (encCall eq K) (encStackReply eb K)
       (encWalkAnswer K) :=
   let scan := (walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity N).comap
     WalkForward.scan walkForwardScan_space
-  let step := scan.seq (walkEnterProc (m := m) (K := K) (eq := eq) (eb := eb)) (sourceCall .nop)
+  let enter := (walkExposeProc (m := m) rowCall hcall rowReply hreply expose).seq
+    (walkGatedEnterProc (m := m) (K := K) (eq := eq) (eb := eb)) (sourceCall .nop)
+  let step := scan.seq enter (sourceCall .nop)
   let start := pureProc (eq := eq) (eb := eb) _ (walkStart_space K)
   let h := budget_id (enc := encWalkForward (K := K)) (.refl _)
   let walk := Proc.cond (fun a => a.position.isSome)
@@ -1997,7 +2109,7 @@ guarded scoped entry. -/
 noncomputable def walkForwardOnStack :
     RawProc (encOption (encWalkForward (K := K))) (encCall eq K) (encStackReply eb K)
       (encWalkAnswer K) :=
-  (walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply).raw
+  (walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply expose).raw
 
 private theorem walkEnterProc_run {C : Type} (a : WalkForward K) (route : Option (ℕ ⊕ ℕ))
     (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
@@ -2029,13 +2141,14 @@ private theorem walkEnterProc_run {C : Type} (a : WalkForward K) (route : Option
 
 private theorem walkForwardProc_run {S : Type} (a : WalkForward K)
     (reply : Call Q K → S → StackReply B K × S) (s : S) :
-    ((walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply).script
+    ((walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply expose).script
         (some a)).run reply s =
       if a.position.isSome then
         ((Proc.seq ((walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity
           N).comap WalkForward.scan walkForwardScan_space)
-          (walkEnterProc (m := m) (K := K) (eq := eq) (eb := eb)) (sourceCall .nop)).script
-            a).run reply s
+          ((walkExposeProc (m := m) rowCall hcall rowReply hreply expose).seq
+            (walkGatedEnterProc (m := m) (K := K) (eq := eq) (eb := eb)) (sourceCall .nop))
+          (sourceCall .nop)).script a).run reply s
       else ((a.query.map KeptVisitInput.ordinal).map fun o => .inr (.walk a.ready 0 o), s) := by
   dsimp only [walkForwardProc]
   rw [Proc.run_guard]
@@ -2044,6 +2157,65 @@ private theorem walkForwardProc_run {S : Type} (a : WalkForward K)
   split
   · rfl
   · exact pureProc_run _ _ reply a s
+
+/-- The exposure stage runs the port check exactly when the step selects a recursive descriptor
+at a root port, and passes otherwise. -/
+private theorem walkExposeProc_run {S : Type} (a : WalkForward K) (route : Option (ℕ ⊕ ℕ))
+    (reply : Call Q K → S → StackReply B K × S) (s : S) :
+    ((walkExposeProc (m := m) rowCall hcall rowReply hreply expose).script (a, route)).run reply s =
+      if needsExposure (m := m) a.ready.records route then
+        (expose.script (readyPort a.query)).run (walkExposureOracle rowCall rowReply reply) s
+      else (true, s) := by
+  dsimp only [walkExposeProc]
+  rw [Proc.run_guard]
+  split
+  · rw [Proc.script_comap]
+    exact exposeOnStack_run rowCall hcall rowReply hreply expose reply _ s
+  · rfl
+
+/-- After the exposure stage, the gated entry enters only on a passed test. -/
+private theorem walkGatedEnterProc_run {S : Type} (a : WalkForward K) (route : Option (ℕ ⊕ ℕ))
+    (pass : Bool) (reply : Call Q K → S → StackReply B K × S) (s : S) :
+    ((walkGatedEnterProc (m := m) (K := K) (eq := eq) (eb := eb)).script ((a, route), pass)).run
+        reply s =
+      if pass then ((walkEnterProc (m := m) (K := K) (eq := eq) (eb := eb)).script (a, route)).run
+        reply s
+      else (none, s) := by
+  dsimp only [walkGatedEnterProc]
+  rw [Proc.run_guard]
+  rfl
+
+/-- At a root port, the port exposure check of the replayed row query, whose ordinal is the
+port, returns `exposed` at the live cursor and restores all shared registers. -/
+def WalkExposure {C : Type} (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
+    (k : State K) (word cursor : ℕ) (memory : C) : Prop :=
+  ∀ port, k = .start port → ∀ q, k.selectionQuery p rounds N root = some q →
+    expose.raw.RunsTo (q, q.ordinal) (walkExposureOracle rowCall rowReply reply)
+      (expose.start (q, q.ordinal), none) (word, cursor, memory)
+      (exposed cursor port, word, cursor, memory)
+
+/-- Under the exposure replies, a needed exposure stage returns `startExposed`. -/
+private theorem walkExpose_run {C : Type}
+    (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
+    (k : State K) (route : Option (ℕ ⊕ ℕ)) (position : Option (ℕ × ℕ)) (word x : ℕ) (memory : C)
+    (h : WalkExposure p rounds N root exposed rowCall rowReply expose reply k word x memory)
+    (hquery : needsExposure (m := m) k.records route = true →
+      ∃ q, k.selectionQuery p rounds N root = some q) :
+    ((walkExposeProc (m := m) rowCall hcall rowReply hreply expose).script
+        (⟨k, k.selectionQuery p rounds N root, position⟩, route)).run reply (word, x, memory) =
+      (!needsExposure (m := m) k.records route || startExposed exposed k x, word, x, memory) := by
+  rw [walkExposeProc_run]
+  by_cases hn : needsExposure (m := m) k.records route = true
+  · obtain ⟨q, hq⟩ := hquery hn
+    rcases k with port | ⟨r, older⟩
+    · have runs := expose.runsTo_raw (q, q.ordinal) (walkExposureOracle rowCall rowReply reply)
+        (word, x, memory)
+      have hpass := (h port rfl q hq).unique runs
+      simp only [hn, ↓reduceIte, readyPort, hq, Option.getD_some, Bool.not_true, Bool.false_or,
+        startExposed]
+      exact hpass.symm
+    · simp [needsExposure, State.records] at hn
+  · simp only [hn, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_or]
 
 /-- The motion replies of the guarded source graph preserve the registers on the empty query. -/
 private theorem walkNoop {C : Type} (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
@@ -2059,15 +2231,17 @@ private theorem walkNoop {C : Type} (reply : Call Q K → (ℕ × ℕ × C) → 
 theorem walkForwardOnStack_select_runsTo {C : Type} (k : State K)
     (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C) (word x : ℕ) (memory : C) :
     let proc := walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+      expose
     let par := walkForwardAt p rounds N root (.step (.node (.select k)))
     let out := walkResult x
-      ((walkGraph p rounds N root capacity keep accept motion F input).step (x, .node (.select k)))
+      ((walkGraph p rounds N root capacity keep exposed motion F input).step (x, .node (.select k)))
     proc.RunsTo par reply (proc.start par, none) (word, x, memory)
       (out.1, word, out.2, memory) := by
   intro proc par out
-  have runs := (walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply).runsTo_raw
+  have runs := (walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply
+    expose).runsTo_raw
     par reply (word, x, memory)
-  suffices hs : ((walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply).script
+  suffices hs : ((walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply expose).script
       par).run reply (word, x, memory) = (out.1, word, out.2, memory) by
     rw [hs] at runs
     exact runs
@@ -2079,72 +2253,115 @@ theorem walkForwardOnStack_select_runsTo {C : Type} (k : State K)
   simp only [out, walkResult, walkGraph, walkStep, hs]
   cases (k.selectionQuery p rounds N root).map KeptVisitInput.ordinal <;> rfl
 
+/-- A successful walk step has a replayed selection query. -/
+private theorem selectionQuery_of_walkRoute {k : State K} {lag o x : ℕ} {r : ℕ ⊕ ℕ}
+    (h : walkRoute p rounds N root capacity keep k lag o x = some r) :
+    ∃ q, k.selectionQuery p rounds N root = some q := by
+  obtain ⟨owner, hr, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨q, hq, -⟩ := Option.bind_eq_some_iff.mp h
+  refine ⟨q, ?_⟩
+  change (trailOwner p rounds N root k.records).bind _ = _
+  rw [hr, Option.bind_some, hq]
+
+/-- A needed exposure comes from a successful walk step. -/
+private theorem selectionQuery_of_needsExposure {k : State K} {lag o x : ℕ}
+    (h : needsExposure (m := m) k.records (walkRoute p rounds N root capacity keep k lag o x) =
+      true) :
+    ∃ q, k.selectionQuery p rounds N root = some q := by
+  rcases hr : walkRoute p rounds N root capacity keep k lag o x with _ | r
+  · simp [needsExposure, hr, routeDescriptor] at h
+  · exact selectionQuery_of_walkRoute p rounds N root capacity keep hr
+
 /-- A walk state runs one stack walk step at the live cursor: an old-list position continues
 the walk, an exact descriptor becomes a leaf, and a recursive descriptor is entered through the
-guarded scoped entry. A rejected step or entry preserves the cursor, word and memory. -/
+scoped entry after the exposure check of a root port. A rejected step, test or entry preserves
+the cursor, word and memory. -/
 theorem walkForwardOnStack_walk_runsTo {C : Type} (k : State K) (lag o : ℕ)
     (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C) (word x : ℕ) (memory : C)
     (hlookup : WalkLookup p rounds N root capacity keep rowCall rowReply reply k lag word x memory)
+    (hexpose : WalkExposure p rounds N root exposed rowCall rowReply expose reply k word x memory)
     (hmotion : ∀ q live, reply (.inr (.inl q)) live =
       sourceStackOracle (Q := Q) (B := B)
-        (transitionReply ((SourceTour.graph p rounds N root
-          motion.left motion.back F input).guardSteps accept)) (.inr (.inl q)) live) :
+        (transitionReply (SourceTour.graph p rounds N root motion.left motion.back F input))
+        (.inr (.inl q)) live) :
     let proc := walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+      expose
     let par := walkForwardAt p rounds N root (.step (.walk k lag o))
     let out := walkResult x
-      ((walkGraph p rounds N root capacity keep accept motion F input).step (x, .walk k lag o))
+      ((walkGraph p rounds N root capacity keep exposed motion F input).step (x, .walk k lag o))
     proc.RunsTo par reply (proc.start par, none) (word, x, memory)
       (out.1, word, out.2, memory) := by
   intro proc par out
-  let motionOracle := transitionReply ((SourceTour.graph p rounds N root
-    motion.left motion.back F input).guardSteps accept)
-  have runs := (walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply).runsTo_raw
-    par reply (word, x, memory)
-  suffices hs : ((walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply).script
-      par).run reply (word, x, memory) = (out.1, word, out.2, memory) by
+  let motionOracle := transitionReply
+    ((SourceTour.graph p rounds N root motion.left motion.back F input).guardSteps fun _ => true)
+  have hmotion' : ∀ q live, reply (.inr (.inl q)) live =
+      sourceStackOracle (Q := Q) (B := B) motionOracle (.inr (.inl q)) live := by
+    simpa only [motionOracle, Tour.guardSteps_true] using hmotion
+  have runs := (walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply
+    expose).runsTo_raw par reply (word, x, memory)
+  suffices hs : ((walkForwardProc (m := m) p N capacity rowCall hcall rowReply hreply
+      expose).script par).run reply (word, x, memory) = (out.1, word, out.2, memory) by
     rw [hs] at runs
     exact runs
   have noop := walkNoop reply motionOracle (fun x => by simp [motionOracle, transitionReply_def])
-    hmotion word x memory
+    hmotion' word x memory
   have scan := walkScan_run p rounds N root capacity keep rowCall hcall rowReply hreply reply k lag
     o word x memory hlookup
+  have stage := walkExpose_run p rounds N root exposed rowCall hcall rowReply hreply expose reply k
+    (walkRoute p rounds N root capacity keep k lag o x) (some (lag, o)) word x memory hexpose
+    (selectionQuery_of_needsExposure p rounds N root capacity keep)
   rw [show par = some ⟨k, k.selectionQuery p rounds N root, some (lag, o)⟩ from rfl,
     walkForwardProc_run]
   simp only [Option.isSome_some, ↓reduceIte]
   rw [Proc.script_seq, Proc.script_comap]
   change Script.run reply (Proc.seqScript _ ((walkScanProc (m := m) rowCall hcall rowReply hreply
     p.walk capacity N).script (k.selectionQuery p rounds N root, lag, o)) _) _ = _
-  rw [Proc.run_seqScript _ _ scan noop,
-    walkEnterProc_run (m := m) _ _ reply motionOracle word x memory hmotion,
-    prepareActiveSourceProc_run]
+  rw [Proc.run_seqScript _ _ scan noop, Proc.script_seq, Proc.run_seqScript _ _ stage noop,
+    walkGatedEnterProc_run]
   rcases hr : walkRoute p rounds N root capacity keep k lag o x with _ | (c | i)
-  · simp [out, walkResult, walkGraph, walkStep, hr, walkFinish, routeFrame, finishSelection]
-  · simp [out, walkResult, walkGraph, walkStep, hr, walkFinish, routeFrame, WalkForward.lag]
+  · simp [out, walkResult, walkGraph, walkStep, hr, needsExposure, routeDescriptor,
+      walkEnterProc_run (m := m) _ _ reply motionOracle word x memory hmotion',
+      prepareActiveSourceProc_run, walkFinish, routeFrame, finishSelection]
+  · simp [out, walkResult, walkGraph, walkStep, hr, needsExposure, routeDescriptor,
+      walkEnterProc_run (m := m) _ _ reply motionOracle word x memory hmotion',
+      prepareActiveSourceProc_run, walkFinish, routeFrame, WalkForward.lag]
   · have valid := walkRoute_validCompletion p rounds N root capacity keep hr
-    simp only [routeFrame, Option.elim_some]
     cases hk : DescriptorTerminal.kindAt m i with
     | none =>
-      simp [out, walkResult, walkGraph, walkStep, hr, walkFinish, WalkForward.lag, enterLeaf,
-        exactLeaf, hk, valid, finishSelection]
+      simp [out, walkResult, walkGraph, walkStep, hr, needsExposure, routeDescriptor, hk,
+        walkEnterProc_run (m := m) _ _ reply motionOracle word x memory hmotion',
+        prepareActiveSourceProc_run, walkFinish, routeFrame, WalkForward.lag, enterLeaf,
+        exactLeaf, valid, finishSelection]
     | some kind =>
       have entry := run_scopedSelectedEntry p rounds N root motion.left motion.back F input
-        accept ⟨lag, i⟩ (k.records.map SourceRecord.terminal) x
+        (fun _ => true) ⟨lag, i⟩ (k.records.map SourceRecord.terminal) x
+      rw [Tour.guardSteps_true] at entry
+      have pass : (!needsExposure (m := m) k.records (some (.inr i)) ||
+          startExposed exposed k x) = startExposed exposed k x := by
+        rcases k with port | ⟨r, older⟩ <;>
+          simp [needsExposure, routeDescriptor, hk, State.records, startExposed]
+      rw [pass]
+      by_cases hg : startExposed exposed k x = true
+      swap
+      · simp only [Bool.not_eq_true] at hg
+        simp only [hg, Bool.false_eq_true, ↓reduceIte]
+        simp [out, walkResult, walkGraph, walkStep, hr, enterLeaf, exactLeaf, hk, hg]
+      simp only [hg, ↓reduceIte]
+      rw [walkEnterProc_run (m := m) _ _ reply motionOracle word x memory hmotion',
+        prepareActiveSourceProc_run]
       rcases hrep : TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal)
         with _ | owner
       · simp only [hrep, Option.bind_none, Option.filter_none, Option.elim_none] at entry
         simp [out, walkResult, walkGraph, walkStep, hr, walkFinish, WalkForward.lag, enterLeaf,
-          exactLeaf, hk, trailOwner, hrep, motionOracle, entry, finishSelection]
+          exactLeaf, hk, trailOwner, hrep, motionOracle, entry, finishSelection, routeFrame]
       · simp only [hrep, Option.bind_some] at entry
         rcases hm : TerminalFrame.sourceEntry p rounds N ⟨lag, i⟩ owner motion.left x
           with _ | ⟨token, y⟩
         · simp [out, walkResult, walkGraph, walkStep, hr, walkFinish, WalkForward.lag, enterLeaf,
-            exactLeaf, hk, trailOwner, hrep, hm, motionOracle, entry, finishSelection]
-        · by_cases hg : accept (x, source ⟨⟨lag, i⟩, token⟩ k.records) = true
-          all_goals
-            simp only [source] at hg
-            simp [out, walkResult, walkGraph, walkStep, hr, walkFinish, WalkForward.lag,
-              enterLeaf, exactLeaf, hk, trailOwner, hrep, hm, motionOracle, entry,
-              finishSelection, source, hg, Option.filter_some]
+            exactLeaf, hk, trailOwner, hrep, hm, motionOracle, entry, finishSelection, routeFrame]
+        · simp [out, walkResult, walkGraph, walkStep, hr, walkFinish, WalkForward.lag,
+            enterLeaf, exactLeaf, hk, trailOwner, hrep, hm, motionOracle, entry,
+            finishSelection, hg, Option.filter_some, routeFrame]
 
 /-- An inverse walk probe: the proposed ready state with its replayed query, the scanned lag and
 guessed walk ordinal, the result the scan must reproduce (none for a guess of the selection
@@ -2440,6 +2657,29 @@ private theorem walkStartCheck_space (K : ℕ) :
   · rfl
   · by_cases h : q.ordinal = o <;> simp [h]
 
+/-- An inverse probe needs the start exposure after a passed check of an entered record at a root
+port, whose proposed ready state has no records. -/
+def inverseNeedsExposure (a : WalkInverse K) (ok : Bool) : Bool :=
+  ok && (a.record.isSome && a.ready.records.isEmpty)
+
+/-- Test the exposure of a root port after a passed check of the record entered from it; the
+result is the check and the test. Any other probe keeps its check without a call. -/
+private noncomputable def walkExposeInverseProc :
+    Proc (encPair (encWalkInverse (K := K)) encBool) (encCall eq K) (encStackReply eb K)
+      encBool :=
+  let ea := encPair (encWalkInverse (K := K)) encBool
+  let site : ComputableInSpace (fun x : WalkInverse K × Bool => readyPort x.1.query)
+      ea encRetainedPortInput fun x => (ea x).length :=
+    budget_comp_linear readyPort_space (encWalkInverse_query_budget (fst _ _))
+  let records := budget_comp_linear (stateRecords_inSpace K)
+    (encWalkInverse_ready_budget (fst (encWalkInverse (K := K)) encBool))
+  let needs : ComputableInSpace (fun x : WalkInverse K × Bool => inverseNeedsExposure x.1 x.2)
+      ea encBool fun x => (ea x).length :=
+    budget_boolAnd (snd _ _) (budget_boolAnd
+      (budget_optionIsSome (encWalkInverse_record_budget (fst _ _))) (budget_isEmpty records))
+  (((exposeOnStack rowCall hcall rowReply hreply expose).comap _ site).guard true needs).map
+    (fun x => x.1.2 && x.2) (budget_boolAnd (fst ea encBool).snd' (snd ea encBool))
+
 private noncomputable def walkVerifyProc :
     Proc (encWalkInverse (K := K)) (encCall eq K) (encStackReply eb K) (encWalkAnswer K) :=
   let h := budget_id (enc := encWalkInverse (K := K)) (.refl _)
@@ -2448,14 +2688,19 @@ private noncomputable def walkVerifyProc :
     budget_prod (encWalkInverse_query_budget h)
       (budget_prod (encWalkInverse_lag_budget h) (encWalkInverse_ordinal_budget h))
   let scan := (walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity N).comap _ site
+  let ei := encPair (encWalkInverse (K := K)) encBool
+  let finish := (walkFinishInverseProc (K := K) (eq := eq) (eb := eb)).comap
+    (fun x : (WalkInverse K × Bool) × Bool => (x.1.1, x.2))
+    (budget_prod (fst ei encBool).fst' (snd ei encBool))
   (scan.map (fun x => walkChecks (m := m) x.1 x.2) (walkChecks_space m K)).seq
-    (walkFinishInverseProc (K := K) (eq := eq) (eb := eb)) (sourceCall .nop)
+    ((walkExposeInverseProc rowCall hcall rowReply hreply expose).seq finish (sourceCall .nop))
+    (sourceCall .nop)
 
 private noncomputable def walkBackwardProc :
     Proc (encOption (encWalkInverse (K := K))) (encCall eq K) (encStackReply eb K)
       (encWalkAnswer K) :=
   let enI := encWalkInverse (K := K)
-  let branch := (walkVerifyProc (m := m) p N capacity rowCall hcall rowReply hreply).comap
+  let branch := (walkVerifyProc (m := m) p N capacity rowCall hcall rowReply hreply expose).comap
     Prod.fst (fst enI encBool)
   let checked := (walkRecoverProc (K := K) (eq := eq) (eb := eb)).seq
     (branch.guard none (snd enI encBool)) (sourceCall .nop)
@@ -2474,7 +2719,7 @@ not reproduce the observed state, replaying the guarded entry restores the queri
 noncomputable def walkBackwardOnStack :
     RawProc (encOption (encWalkInverse (K := K))) (encCall eq K) (encStackReply eb K)
       (encWalkAnswer K) :=
-  (walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).raw
+  (walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply expose).raw
 
 private theorem walkRecoverProc_run {S : Type} (a : WalkInverse K)
     (reply : Call Q K → S → StackReply B K × S) (s : S) :
@@ -2498,7 +2743,8 @@ private theorem walkFinishInverseProc_run {S : Type} (a : WalkInverse K) (ok : B
 
 private theorem walkBackwardProc_start_run {S : Type} (a : WalkInverse K)
     (reply : Call Q K → S → StackReply B K × S) (s : S) (h : a.expected = none) :
-    ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).script (some a)).run
+    ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply expose).script
+        (some a)).run
         reply s =
       (if a.query.map KeptVisitInput.ordinal = some a.ordinal then
         some (.inr (.node (.select a.ready))) else none, s) := by
@@ -2515,13 +2761,16 @@ private theorem walkBackwardProc_run {S : Type} (a : WalkInverse K)
     (hrecover : ((walkRecoverProc (K := K) (eq := eq) (eb := eb)).script a).run reply s =
       (recovered, atSource))
     (hnoop : (reply (sourceCall (.nop : Query K)) atSource).2 = atSource) :
-    ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).script (some a)).run
+    ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply expose).script
+        (some a)).run
         reply s =
       if recovered then
         let found := ((walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity
           N).script (a.query, a.lag, a.ordinal)).run reply atSource
-        ((walkFinishInverseProc (K := K) (eq := eq) (eb := eb)).script
+        let tested := ((walkExposeInverseProc rowCall hcall rowReply hreply expose).script
           (a, walkChecks (m := m) a found.1)).run reply (reply (sourceCall .nop) found.2).2
+        ((walkFinishInverseProc (K := K) (eq := eq) (eb := eb)).script
+          (a, tested.1)).run reply (reply (sourceCall .nop) tested.2).2
       else (none, atSource) := by
   dsimp only [walkBackwardProc]
   rw [Proc.run_guard]
@@ -2534,7 +2783,8 @@ private theorem walkBackwardProc_run {S : Type} (a : WalkInverse K)
   · simp only [↓reduceIte, Proc.script_comap]
     dsimp only [walkVerifyProc]
     rw [Proc.script_seq, Proc.seqScript, Script.run_bind, Proc.script_map, Script.run_bind,
-      Proc.script_comap, Script.run_ret, Script.run_ask]
+      Proc.script_comap, Script.run_ret, Script.run_ask, Proc.script_seq, Proc.seqScript,
+      Script.run_bind, Script.run_ask, Proc.script_comap]
 
 /-- The start ordinal is the ordinal of the replayed selection query. -/
 private theorem startOrdinal_eq (k : State K) :
@@ -2543,14 +2793,81 @@ private theorem startOrdinal_eq (k : State K) :
   simp only [startOrdinal, trailOwner, State.selectionQuery, Option.map_bind]
   rfl
 
+/-- The inverse exposure stage runs the port check exactly when it is needed, and keeps the
+check otherwise. -/
+private theorem walkExposeInverseProc_run {S : Type} (a : WalkInverse K) (ok : Bool)
+    (reply : Call Q K → S → StackReply B K × S) (s : S) :
+    ((walkExposeInverseProc rowCall hcall rowReply hreply expose).script (a, ok)).run reply s =
+      if inverseNeedsExposure a ok then
+        (expose.script (readyPort a.query)).run (walkExposureOracle rowCall rowReply reply) s
+      else (ok, s) := by
+  dsimp only [walkExposeInverseProc]
+  rw [Proc.script_map, Script.run_bind, Script.run_ret]
+  dsimp only [Proc.guard, Proc.comap]
+  split
+  · rename_i hn
+    obtain rfl : ok = true := by
+      simp only [inverseNeedsExposure, Bool.and_eq_true] at hn
+      exact hn.1
+    rw [exposeOnStack_run]
+    simp
+  · simp [Script.run_ret]
+
+/-- Under the exposure replies, the inverse exposure stage keeps the check and adds the start
+exposure of an entered record. -/
+private theorem walkExposeInverse_run {C : Type}
+    (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
+    (a : WalkInverse K) (ok : Bool) (word x : ℕ) (memory : C)
+    (hq : a.query = a.ready.selectionQuery p rounds N root)
+    (h : WalkExposure p rounds N root exposed rowCall rowReply expose reply a.ready word x memory)
+    (hquery : inverseNeedsExposure a ok = true →
+      ∃ q, a.ready.selectionQuery p rounds N root = some q) :
+    ((walkExposeInverseProc rowCall hcall rowReply hreply expose).script (a, ok)).run reply
+        (word, x, memory) =
+      (ok && (!a.record.isSome || startExposed exposed a.ready x), word, x, memory) := by
+  rw [walkExposeInverseProc_run]
+  by_cases hn : inverseNeedsExposure a ok = true
+  · obtain ⟨q, hq'⟩ := hquery hn
+    simp only [inverseNeedsExposure, Bool.and_eq_true, List.isEmpty_iff] at hn
+    obtain ⟨rfl, hr, hempty⟩ := hn
+    rcases hk : a.ready with port | ⟨r, older⟩
+    · have hq'' := hq'
+      rw [hk] at hq''
+      have runs := expose.runsTo_raw (q, q.ordinal) (walkExposureOracle rowCall rowReply reply)
+        (word, x, memory)
+      have hpass := (h port hk q hq').unique runs
+      simp only [inverseNeedsExposure, hr, hk, State.records, List.isEmpty_nil, Bool.and_self,
+        ↓reduceIte, readyPort, hq, hq'', Option.getD_some, Bool.not_true, Bool.false_or,
+        startExposed, Bool.true_and]
+      exact hpass.symm
+    · rw [hk] at hempty
+      simp [State.records] at hempty
+  · simp only [hn, Bool.false_eq_true, ↓reduceIte]
+    rcases ok with _ | _
+    · rfl
+    · rcases hr : a.record with _ | r
+      · simp
+      · rcases hk : a.ready with port | ⟨r', older⟩
+        · simp [inverseNeedsExposure, hr, hk, State.records] at hn
+        · simp [startExposed]
+
 section InverseWalkRun
 
 variable {C : Type} (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
   (word : ℕ) (memory : C)
   (hmotion : ∀ q live, reply (.inr (.inl q)) live =
     sourceStackOracle (Q := Q) (B := B)
-      (transitionReply ((SourceTour.graph p rounds N root
-        motion.left motion.back F input).guardSteps accept)) (.inr (.inl q)) live)
+      (transitionReply (SourceTour.graph p rounds N root motion.left motion.back F input))
+      (.inr (.inl q)) live)
+
+include hmotion in
+/-- The plain motion replies are the replies of the unrestricted guard. -/
+private theorem walkMotionTrue (q : Query K) (live : ℕ × ℕ × C) :
+    reply (.inr (.inl q)) live = sourceStackOracle (Q := Q) (B := B)
+      (transitionReply ((SourceTour.graph p rounds N root motion.left motion.back F
+        input).guardSteps fun _ => true)) (.inr (.inl q)) live := by
+  rw [Tour.guardSteps_true]
+  exact hmotion q live
 
 include hmotion in
 private theorem walkInverseNoop (x : ℕ) :
@@ -2561,53 +2878,50 @@ include hmotion in
 private theorem walkRecover_entered (a : WalkInverse K) (r : SourceRecord K)
     (hr : a.record = some r) (y : ℕ) :
     ((walkRecoverProc (K := K) (eq := eq) (eb := eb)).script a).run reply (word, y, memory) =
-      (recoverEntry p rounds N root accept motion a.ready r y).elim (false, word, y, memory)
-        (fun x => (true, word, x, memory)) := by
+      (recoverEntry p rounds N root (fun _ => true) motion a.ready r y).elim
+        (false, word, y, memory) (fun x => (true, word, x, memory)) := by
   rw [walkRecoverProc_run]
   simp only [hr, Option.isSome_some, ↓reduceIte, WalkInverse.returnQuery, WalkInverse.entered,
     Option.getD_some]
   change ((Tour.answerNode (some (decodeMotion (reply
     (.inr (.inl (returnStackQuery r a.ready.records))) (word, y, memory)).1))).isSome,
     (reply (.inr (.inl (returnStackQuery r a.ready.records))) (word, y, memory)).2) = _
-  rw [hmotion]
+  rw [walkMotionTrue p rounds N root motion F input reply hmotion]
   simp only [sourceStackOracle, cursorOracle]
-  rw [returnStack_reply p rounds N root motion.left motion.back F input accept]
-  change (let result := recoverEntry p rounds N root accept motion a.ready r y
+  rw [returnStack_reply p rounds N root motion.left motion.back F input (fun _ => true)]
+  change (let result := recoverEntry p rounds N root (fun _ => true) motion a.ready r y
           let motion := result.elim (none, y) (fun x =>
             (some (.inr (source r a.ready.records)), x))
           let tagged := motion.map motionReply (word, ·, memory)
           ((Tour.answerNode (some (decodeMotion tagged.1))).isSome, tagged.2)) = _
-  cases recoverEntry p rounds N root accept motion a.ready r y <;> rfl
+  cases recoverEntry p rounds N root (fun _ => true) motion a.ready r y <;> rfl
 
 include hmotion in
 private theorem walkReplayEntry (a : WalkInverse K) (r : SourceRecord K)
     (hr : a.record = some r) (x y : ℕ)
-    (h : recoverEntry p rounds N root accept motion a.ready r y = some x) :
+    (h : recoverEntry p rounds N root (fun _ => true) motion a.ready r y = some x) :
     (reply (sourceCall a.entryQuery) (word, x, memory)).2 = (word, y, memory) := by
-  obtain ⟨hmove, hguard⟩ := Option.filter_eq_some_iff.mp h
+  obtain ⟨hmove, -⟩ := Option.filter_eq_some_iff.mp h
   obtain ⟨owner, hrep, hback⟩ := Option.bind_eq_some_iff.mp hmove
   have hfwd := (TerminalFrame.sourceEntry_eq_some_iff p rounds N r.terminal owner
     motion.left motion.back motion.left_eq_some_iff).mpr hback
-  have entry := scopedEntry_reply p rounds N root motion.left motion.back F input accept
+  have entry := scopedEntry_reply p rounds N root motion.left motion.back F input (fun _ => true)
     r.terminal (a.ready.records.map SourceRecord.terminal) r.incoming x
-  change accept (x, atSource
-    ⟨r.terminal :: a.ready.records.map SourceRecord.terminal, ⟨0, 0⟩⟩ [r.incoming]) =
-      true at hguard
-  simp only [hrep, Option.bind_some, hfwd, Option.filter_some, hguard, ↓reduceIte,
+  simp only [hrep, Option.bind_some, hfwd, Option.filter_some, ↓reduceIte,
     Option.any_some, beq_self_eq_true, Option.getD_some] at entry
   simp only [WalkInverse.entryQuery, WalkInverse.entered, hr, Option.getD_some]
   change (reply (.inr (.inl (scopedEntryQuery r.terminal
     (a.ready.records.map SourceRecord.terminal) r.incoming))) (word, x, memory)).2 = _
-  rw [hmotion]
+  rw [walkMotionTrue p rounds N root motion F input reply hmotion]
   change (word, (transitionReply ((SourceTour.graph p rounds N root motion.left motion.back
-    F input).guardSteps accept)
+    F input).guardSteps fun _ => true)
     (scopedEntryQuery r.terminal (a.ready.records.map SourceRecord.terminal) r.incoming) x).2,
     memory) = _
   rw [congrArg Prod.snd entry]
 
 private theorem walkBackwardProc_none_run {S : Type} (reply : Call Q K → S → StackReply B K × S)
     (s : S) :
-    ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).script none).run
+    ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply expose).script none).run
       reply s = (none, s) := by
   dsimp only [walkBackwardProc]
   rw [Proc.run_guard]
@@ -2622,16 +2936,18 @@ theorem walkBackwardOnStack_walk_runsTo (k : State K) (lag o : ℕ) (i : WalkInd
       WalkLookup p rounds N root capacity keep rowCall rowReply reply a.ready a.lag word y
         memory) :
     let proc := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+      expose
     let par := walkInverseAt p rounds N root (.back (.walk k lag o) i)
     let out := walkResult y
-      ((walkGraph p rounds N root capacity keep accept motion F input).pre (y, .walk k lag o) i)
+      ((walkGraph p rounds N root capacity keep exposed motion F input).pre (y, .walk k lag o) i)
     proc.RunsTo par reply (proc.start par, none) (word, y, memory)
       (out.1, word, out.2, memory) := by
   intro proc par out
-  have runs := (walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).runsTo_raw
+  have runs := (walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply
+    expose).runsTo_raw
     par reply (word, y, memory)
-  suffices hs : ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).script
-      par).run reply (word, y, memory) = (out.1, word, out.2, memory) by
+  suffices hs : ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply
+      expose).script par).run reply (word, y, memory) = (out.1, word, out.2, memory) by
     rw [hs] at runs
     exact runs
   rcases lag with _ | lag
@@ -2642,7 +2958,7 @@ theorem walkBackwardOnStack_walk_runsTo (k : State K) (lag o : ℕ) (i : WalkInd
       · have hpar : par = some ⟨k, k.selectionQuery p rounds N root, 0, o, none, none⟩ := by
           simp [par, walkInverseAt, walkInverseSite, ht]
         rw [hpar, walkBackwardProc_start_run (m := m) p N capacity rowCall hcall rowReply hreply
-          _ reply _ rfl]
+          expose _ reply _ rfl]
         by_cases hq : (k.selectionQuery p rounds N root).map KeptVisitInput.ordinal = some o <;>
           simp [out, walkResult, walkGraph, walkPre, ht, startOrdinal_eq, hq]
       · have hpar : par = none := by simp [par, walkInverseAt, walkInverseSite, ht]
@@ -2661,13 +2977,18 @@ theorem walkBackwardOnStack_walk_runsTo (k : State K) (lag o : ℕ) (i : WalkInd
             (word, y, memory) = (true, word, y, memory) := by
           rw [walkRecoverProc_run]
           rfl
-        have noop := walkInverseNoop p rounds N root accept motion F input reply word memory
+        have noop := walkInverseNoop p rounds N root motion F input reply word memory
           hmotion y
-        rw [hpar, walkBackwardProc_run (m := m) p N capacity rowCall hcall rowReply hreply a reply
+        rw [hpar, walkBackwardProc_run (m := m) p N capacity rowCall hcall rowReply hreply expose a
+          reply
           _ rfl true _ hrec noop]
         simp only [↓reduceIte]
         rw [show (a.query, a.lag, a.ordinal) = (k.selectionQuery p rounds N root, lag, o') from rfl,
-          scan, noop, walkFinishInverseProc_run]
+          scan, noop, walkExposeInverseProc_run]
+        have hn : ∀ ok, inverseNeedsExposure a ok = false := fun ok => by
+          simp [inverseNeedsExposure, a]
+        simp only [hn, Bool.false_eq_true, ↓reduceIte]
+        rw [noop, walkFinishInverseProc_run]
         by_cases hr : walkRoute p rounds N root capacity keep k lag o' y = some (.inl o) <;>
           simp [a, out, walkResult, walkGraph, walkPre, ht, hr, walkChecks]
       · have hpar : par = none := by simp [par, walkInverseAt, walkInverseSite, ht]
@@ -2677,14 +2998,15 @@ theorem walkBackwardOnStack_walk_runsTo (k : State K) (lag o : ℕ) (i : WalkInd
       rfl
 
 /-- The inverse of an entered selection: return through the saved port, then rerun the walk step
-at the recovered cursor. -/
+and the start exposure test at the recovered cursor. -/
 private theorem walkGraph_pre_entered (k : State K) (r : SourceRecord K) (o y : ℕ) :
-    (walkGraph p rounds N root capacity keep accept motion F input).pre
+    (walkGraph p rounds N root capacity keep exposed motion F input).pre
       (y, .node (.select (.entered r k.records))) (.walk (index k) o) =
-      (recoverEntry p rounds N root accept motion k r y).bind fun x =>
+      (recoverEntry p rounds N root (fun _ => true) motion k r y).bind fun x =>
         if walkRoute p rounds N root capacity keep k r.terminal.groupLag o x =
               some (.inr r.terminal.descriptor) ∧
-            exactLeaf p rounds N root k.records r.terminal = false
+            exactLeaf p rounds N root k.records r.terminal = false ∧
+            startExposed exposed k x = true
           then some (x, .walk k r.terminal.groupLag o) else none := by
   have hp : predecessor k.records (index k) = some k :=
     predecessor_eq_some_iff.mpr ⟨rfl, rfl⟩
@@ -2694,29 +3016,34 @@ private theorem walkGraph_pre_entered (k : State K) (r : SourceRecord K) (o y : 
   | some owner =>
     cases hback : r.terminal.sourceReturn p rounds N owner motion.back r.incoming y with
     | none => simp [hback]
-    | some x =>
-      by_cases good : accept (x, source r k.records) = true <;>
-        simp only [source] at good <;> simp [hback, good, Option.filter_some, source]
+    | some x => simp [hback, Option.filter_some]
 
 include hmotion in
-/-- The inverse of a selected record: undo the guarded source move through the saved port, then
-rerun the walk step at the recovered cursor; it must select the record's descriptor, which must
-be recursive. A rejected check replays the guarded entry, restoring the queried cursor. -/
+/-- The inverse of a selected record: undo the source move through the saved port, then rerun the
+walk step at the recovered cursor; it must select the record's descriptor, which must be
+recursive, and a record entered from a root port must pass that port's exposure test. A rejected
+check replays the entry, restoring the queried cursor. -/
 theorem walkBackwardOnStack_select_runsTo (s : State K) (i : WalkIndex K) (y : ℕ)
     (hlookup : ∀ a, walkInverseAt p rounds N root (.back (.node (.select s)) i) = some a →
       ∀ cursor, WalkLookup p rounds N root capacity keep rowCall rowReply reply a.ready a.lag word
+        cursor memory)
+    (hexpose : ∀ a, walkInverseAt p rounds N root (.back (.node (.select s)) i) = some a →
+      ∀ cursor, WalkExposure p rounds N root exposed rowCall rowReply expose reply a.ready word
         cursor memory) :
     let proc := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+      expose
     let par := walkInverseAt p rounds N root (.back (.node (.select s)) i)
     let out := walkResult y
-      ((walkGraph p rounds N root capacity keep accept motion F input).pre (y, .node (.select s)) i)
+      ((walkGraph p rounds N root capacity keep exposed motion F input).pre
+        (y, .node (.select s)) i)
     proc.RunsTo par reply (proc.start par, none) (word, y, memory)
       (out.1, word, out.2, memory) := by
   intro proc par out
-  have runs := (walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).runsTo_raw
+  have runs := (walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply
+    expose).runsTo_raw
     par reply (word, y, memory)
-  suffices hs : ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).script
-      par).run reply (word, y, memory) = (out.1, word, out.2, memory) by
+  suffices hs : ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply
+      expose).script par).run reply (word, y, memory) = (out.1, word, out.2, memory) by
     rw [hs] at runs
     exact runs
   rcases s with port | ⟨r, older⟩
@@ -2737,57 +3064,81 @@ theorem walkBackwardOnStack_select_runsTo (s : State K) (i : WalkIndex K) (y : �
       some (.inr r.terminal.descriptor), some r⟩
     have hpar : par = some a := by
       simp [par, a, walkInverseAt, walkInverseSite, inverseTrialOf, hp]
-    have recover := walkRecover_entered (eq := eq) (eb := eb) p rounds N root accept motion F input
-      reply word memory
-      hmotion a r rfl y
-    have edge := walkGraph_pre_entered p rounds N root capacity keep accept motion F input k r o y
+    have recover := walkRecover_entered (eq := eq) (eb := eb) p rounds N root motion F input
+      reply word memory hmotion a r rfl y
+    have edge := walkGraph_pre_entered p rounds N root capacity keep exposed motion F input k r o y
     rw [hpar]
-    rcases hx : recoverEntry p rounds N root accept motion k r y with _ | x
+    rcases hx : recoverEntry p rounds N root (fun _ => true) motion k r y with _ | x
     · have hrec : ((walkRecoverProc (K := K) (eq := eq) (eb := eb)).script a).run reply
           (word, y, memory) = (false, word, y, memory) := by
         simpa only [a, hx, Option.elim_none] using recover
-      rw [walkBackwardProc_run (m := m) p N capacity rowCall hcall rowReply hreply a reply _ rfl
-        false _ hrec (walkInverseNoop p rounds N root accept motion F input reply word memory
+      rw [walkBackwardProc_run (m := m) p N capacity rowCall hcall rowReply hreply expose a
+        reply _ rfl
+        false _ hrec (walkInverseNoop p rounds N root motion F input reply word memory
           hmotion y)]
       simp [out, edge, hx, walkResult]
     · have hrec : ((walkRecoverProc (K := K) (eq := eq) (eb := eb)).script a).run reply
           (word, y, memory) = (true, word, x, memory) := by
         simpa only [a, hx, Option.elim_some] using recover
-      have noop := walkInverseNoop p rounds N root accept motion F input reply word memory
+      have noop := walkInverseNoop p rounds N root motion F input reply word memory
         hmotion x
       have scan := walkScan_run p rounds N root capacity keep rowCall hcall rowReply hreply
         reply k r.terminal.groupLag o word x memory (hlookup a hpar x)
-      have replay := walkReplayEntry p rounds N root accept motion F input reply word memory
+      have replay := walkReplayEntry p rounds N root motion F input reply word memory
         hmotion a r rfl x y hx
-      rw [walkBackwardProc_run (m := m) p N capacity rowCall hcall rowReply hreply a reply _ rfl
+      rw [walkBackwardProc_run (m := m) p N capacity rowCall hcall rowReply hreply expose a
+        reply _ rfl
         true _ hrec noop]
       simp only [↓reduceIte]
       rw [show (a.query, a.lag, a.ordinal) =
-          (k.selectionQuery p rounds N root, r.terminal.groupLag, o) from rfl,
-        scan, noop, walkFinishInverseProc_run]
-      by_cases hroute : walkRoute p rounds N root capacity keep k r.terminal.groupLag o x =
-          some (.inr r.terminal.descriptor)
+          (k.selectionQuery p rounds N root, r.terminal.groupLag, o) from rfl, scan, noop]
+      set route := walkRoute p rounds N root capacity keep k r.terminal.groupLag o x with hroute'
+      have hquery : inverseNeedsExposure a (walkChecks (m := m) a route) = true →
+          ∃ q, a.ready.selectionQuery p rounds N root = some q := fun hn => by
+        have hc : walkChecks (m := m) a route = true := by
+          simp only [inverseNeedsExposure, Bool.and_eq_true] at hn
+          exact hn.1
+        have hr : route = some (.inr r.terminal.descriptor) := by
+          simp only [walkChecks, a, Bool.and_eq_true, decide_eq_true_eq] at hc
+          exact hc.1
+        exact selectionQuery_of_walkRoute p rounds N root capacity keep hr
+      have stage := walkExposeInverse_run p rounds N root exposed rowCall hcall rowReply hreply
+        expose reply a (walkChecks (m := m) a route) word x memory rfl (hexpose a hpar x) hquery
+      rw [stage, noop, walkFinishInverseProc_run]
+      have hrec : a.record.isSome = true := rfl
+      simp only [hrec, Bool.not_true, Bool.false_or]
+      by_cases hroute : route = some (.inr r.terminal.descriptor)
       · have valid := walkRoute_validCompletion p rounds N root capacity keep hroute
         cases hk : DescriptorTerminal.kindAt m r.terminal.descriptor with
         | none =>
           have hc : walkChecks (m := m) a (some (.inr r.terminal.descriptor)) = false := by
             simp [walkChecks, a, hk]
           rw [hroute, hc]
-          simp only [a, Option.isSome_some, Bool.not_false, Bool.and_self, ↓reduceIte] at replay ⊢
+          simp only [a, Bool.false_and, Bool.not_false, Bool.and_self,
+            ↓reduceIte] at replay ⊢
           rw [replay]
           simp [out, edge, hx, walkResult, exactLeaf, hk, valid]
         | some kind =>
           have hc : walkChecks (m := m) a (some (.inr r.terminal.descriptor)) = true := by
             simp [walkChecks, a, hk]
           rw [hroute, hc]
-          simp [a, out, edge, hx, walkResult, hroute, exactLeaf, hk]
-      · have hc : walkChecks (m := m) a
-            (walkRoute p rounds N root capacity keep k r.terminal.groupLag o x) = false := by
+          by_cases hg : startExposed exposed k x = true
+          · have hg' : startExposed exposed a.ready x = true := hg
+            simp only [hg', Bool.and_self, ↓reduceIte]
+            simp [a, out, edge, hx, walkResult, hroute, exactLeaf, hk, hg, route]
+          · have hg' : startExposed exposed a.ready x = false := by simpa using hg
+            simp only [hg', Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+            simp only [a] at replay
+            simp only [a, Bool.not_false, Bool.and_self, ↓reduceIte]
+            rw [replay]
+            simp [out, edge, hx, walkResult, hroute, exactLeaf, hk, hg, route]
+      · have hc : walkChecks (m := m) a route = false := by
           simp [walkChecks, a, hroute]
         rw [hc]
-        simp only [a, Option.isSome_some, Bool.not_false, Bool.and_self, ↓reduceIte] at replay ⊢
+        simp only [a, Bool.false_and, Bool.not_false, Bool.and_self,
+          ↓reduceIte] at replay ⊢
         rw [replay]
-        simp [out, edge, hx, walkResult, hroute]
+        simp [out, edge, hx, walkResult, hroute, route]
 
 include hmotion in
 /-- The inverse of an exact leaf: rerun the walk step at the live cursor; it must select the
@@ -2799,17 +3150,19 @@ theorem walkBackwardOnStack_exact_runsTo (records : List (SourceRecord K)) (leaf
       WalkLookup p rounds N root capacity keep rowCall rowReply reply a.ready a.lag word y
         memory) :
     let proc := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+      expose
     let par := walkInverseAt p rounds N root (.back (.node (.exact records leaf)) i)
     let out := walkResult y
-      ((walkGraph p rounds N root capacity keep accept motion F input).pre
+      ((walkGraph p rounds N root capacity keep exposed motion F input).pre
         (y, .node (.exact records leaf)) i)
     proc.RunsTo par reply (proc.start par, none) (word, y, memory)
       (out.1, word, out.2, memory) := by
   intro proc par out
-  have runs := (walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).runsTo_raw
+  have runs := (walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply
+    expose).runsTo_raw
     par reply (word, y, memory)
-  suffices hs : ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply).script
-      par).run reply (word, y, memory) = (out.1, word, out.2, memory) by
+  suffices hs : ((walkBackwardProc (m := m) p N capacity rowCall hcall rowReply hreply
+      expose).script par).run reply (word, y, memory) = (out.1, word, out.2, memory) by
     rw [hs] at runs
     exact runs
   rcases i with ⟨t, o⟩ | i
@@ -2832,15 +3185,20 @@ theorem walkBackwardOnStack_exact_runsTo (records : List (SourceRecord K)) (leaf
         (word, y, memory) = (true, word, y, memory) := by
       rw [walkRecoverProc_run]
       rfl
-    have noop := walkInverseNoop p rounds N root accept motion F input reply word memory
+    have noop := walkInverseNoop p rounds N root motion F input reply word memory
       hmotion y
     have scan := walkScan_run p rounds N root capacity keep rowCall hcall rowReply hreply
       reply k leaf.groupLag o word y memory (hlookup a hpar)
-    rw [hpar, walkBackwardProc_run (m := m) p N capacity rowCall hcall rowReply hreply a reply _ rfl
+    rw [hpar, walkBackwardProc_run (m := m) p N capacity rowCall hcall rowReply hreply expose a
+        reply _ rfl
       true _ hrec noop]
     simp only [↓reduceIte]
     rw [show (a.query, a.lag, a.ordinal) = (k.selectionQuery p rounds N root, leaf.groupLag, o)
-        from rfl, scan, noop, walkFinishInverseProc_run]
+        from rfl, scan, noop, walkExposeInverseProc_run]
+    have hn : ∀ ok, inverseNeedsExposure a ok = false := fun ok => by
+      simp [inverseNeedsExposure, a]
+    simp only [hn, Bool.false_eq_true, ↓reduceIte]
+    rw [noop, walkFinishInverseProc_run]
     by_cases hroute : walkRoute p rounds N root capacity keep k leaf.groupLag o y =
         some (.inr leaf.descriptor)
     · have valid := walkRoute_validCompletion p rounds N root capacity keep hroute

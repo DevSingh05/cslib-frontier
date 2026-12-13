@@ -482,6 +482,8 @@ variable {Q B : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
   (rowReply : B → Option (OrdinalStack.Reply K))
   (hreply : ComputableInSpace rowReply eb (encOption (OrdinalStack.encReply K))
     fun r => (eb r).length)
+  (expose : Proc encRetainedPortInput (OrdinalStack.encRequest K) (OrdinalStack.encReply K)
+    encBool)
 
 private theorem walkScanProc_saves_query {a : Option KeptVisitInput × ℕ × ℕ}
     {z : (walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity N).Z}
@@ -493,19 +495,24 @@ private theorem walkScanProc_saves_query {a : Option KeptVisitInput × ℕ × �
     simp [walkScanEnabled] at h
   · exact ⟨q, rfl⟩
 
-/-- A forward walk selector suspended at a call other than source motion is in its scan: the
-saved frame is a scan frame behind two tags. -/
+/-- A forward walk selector suspended at a call other than source motion is in its scan, or in
+the start exposure of a root port before entering the selected descriptor: the saved frame is a
+scan frame behind two tags, or a frame of the exposure check behind the selected route. -/
 private theorem walkForward_ordinal_save {par : Option (WalkForward K)}
-    {z : (walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).Z}
+    {z : (walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply expose).Z}
     {next : Call Q K} (other : ∀ q, next ≠ sourceCall q)
     (saved : (walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply
-      hreply).Saves par z next) :
+      hreply expose).Saves par z next) :
     let scan := walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity N
-    ∃ a q lag o frame, par = some a ∧ a.query = some q ∧ a.position = some (lag, o) ∧
-      scan.Saves (some q, lag, o) frame next ∧
-      ((walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).enc
-        z).length = (scan.enc frame).length + 2 := by
-  intro scan
+    let size := ((walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+      expose).enc z).length
+    (∃ a q lag o frame, par = some a ∧ a.query = some q ∧ a.position = some (lag, o) ∧
+      scan.Saves (some q, lag, o) frame next ∧ size = (scan.enc frame).length + 2) ∨
+    ∃ a lag o route frame r, par = some a ∧ a.position = some (lag, o) ∧
+      scan.Res (a.query, lag, o) route ∧ needsExposure (m := m) a.ready.records route = true ∧
+      expose.Saves (readyPort a.query) frame r ∧ next = .inl (rowCall r) ∧
+      size = 2 * (encKeptRoute route).length + (expose.enc frame).length + 5 := by
+  intro scan size
   rcases par with _ | a
   · exact saved.elim
   dsimp only [walkForwardOnStack, walkForwardProc, Proc.raw, Proc.guard, Proc.comap,
@@ -513,39 +520,67 @@ private theorem walkForward_ordinal_save {par : Option (WalkForward K)}
   simp only [Option.isSome_some, ↓reduceIte, Option.getD_some] at saved
   rcases z with z | z
   · obtain ⟨hpos, step⟩ := saved
-    rcases Proc.saves_seq step with ⟨frame, hs, len⟩ | ⟨route, _, idle | ⟨e, entry, _⟩⟩
+    obtain ⟨⟨lag, o⟩, hp⟩ := Option.isSome_iff_exists.mp hpos
+    rcases Proc.saves_seq step with ⟨frame, hs, len⟩ | ⟨route, res, idle | ⟨e, entry, len⟩⟩
     · change scan.Saves a.scan frame next at hs
       obtain ⟨q, hq⟩ := walkScanProc_saves_query p N capacity rowCall hcall rowReply hreply hs
-      obtain ⟨⟨lag, o⟩, hp⟩ := Option.isSome_iff_exists.mp hpos
-      refine ⟨a, q, lag, o, frame, rfl, hq, hp, ?_, ?_⟩
+      refine .inl ⟨a, q, lag, o, frame, rfl, hq, hp, ?_, ?_⟩
       · simpa [WalkForward.scan, hp, ← hq] using hs
       · change (encSum _ _ (Sum.inl z)).length = _
         rw [encSum_inl, List.length_cons]
         exact congrArg (· + 1) len
     · exact (other .nop idle.1).elim
-    · obtain ⟨raw, _, tag⟩ := entry
-      exact (other raw tag).elim
+    · have hres : scan.Res (a.query, lag, o) route := by
+        change scan.Res a.scan route at res
+        simpa [WalkForward.scan, hp] using res
+      rcases Proc.saves_seq entry with ⟨e', hx, lenx⟩ | ⟨b, _, idle' | ⟨g, gated, _⟩⟩
+      · dsimp only [walkExposeProc, Proc.guard, Proc.comap, exposeOnStack, Proc.mapAns,
+          Proc.mapAsk] at hx
+        split at hx
+        · rename_i needs
+          obtain ⟨r, hr, tag⟩ := hx
+          refine .inr ⟨a, lag, o, route, e', r, rfl, hp, hres, needs, hr, tag, ?_⟩
+          change (encSum _ _ (Sum.inl z)).length = _
+          rw [encSum_inl, List.length_cons]
+          have total : _ = 2 * (encKeptRoute route).length + ((expose.enc e').length + 1) + 3 :=
+            len.trans (congrArg (fun t => 2 * (encKeptRoute route).length + t + 3) lenx)
+          refine (congrArg (· + 1) total).trans ?_
+          omega
+        · exact hx.elim
+      · exact (other .nop idle'.1).elim
+      · dsimp only [walkGatedEnterProc, Proc.guard, Proc.comap] at gated
+        split at gated
+        · dsimp only [walkEnterProc, Proc.map, Proc.mapAns, Proc.mapAsk, Proc.comap] at gated
+          obtain ⟨raw, _, tag⟩ := gated
+          exact (other raw tag).elim
+        · exact gated.elim
   · obtain ⟨_, pure⟩ := saved
     exact pure.elim
 
 /-- A backward walk selector suspended at a call other than source motion is in the scan of its
-check: the saved frame is a scan frame behind the recovery flag and four tags. -/
+check, or in the start exposure of a root port after a passed check: the saved frame is a scan
+frame or a frame of the exposure check, behind flags and tags. -/
 private theorem walkBackward_ordinal_save {par : Option (WalkInverse K)}
-    {z : (walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).Z}
+    {z : (walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+      expose).Z}
     {next : Call Q K} (other : ∀ q, next ≠ sourceCall q)
     (saved : (walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply
-      hreply).Saves par z next) :
+      hreply expose).Saves par z next) :
     let scan := walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity N
-    ∃ a q frame, par = some a ∧ a.query = some q ∧
-      scan.Saves (some q, a.lag, a.ordinal) frame next ∧
-      ((walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).enc
-        z).length ≤ (scan.enc frame).length + 8 := by
-  intro scan
+    let size := ((walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+      expose).enc z).length
+    (∃ a q frame, par = some a ∧ a.query = some q ∧
+      scan.Saves (some q, a.lag, a.ordinal) frame next ∧ size ≤ (scan.enc frame).length + 8) ∨
+    ∃ a ok frame r, par = some a ∧ inverseNeedsExposure a ok = true ∧
+      expose.Saves (readyPort a.query) frame r ∧ next = .inl (rowCall r) ∧
+      size ≤ (expose.enc frame).length + 12 := by
+  intro scan size
   rcases par with _ | a
   · exact saved.elim
   dsimp only [walkBackwardOnStack, walkBackwardProc, Proc.raw, Proc.guard, Proc.comap,
     Proc.cond] at saved
   simp only [Option.isSome_some, ↓reduceIte, Option.getD_some] at saved
+  have hb (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
   rcases z with z | z
   · obtain ⟨_, checked⟩ := saved
     rcases Proc.saves_seq checked with
@@ -559,25 +594,42 @@ private theorem walkBackward_ordinal_save {par : Option (WalkInverse K)}
       split at branch
       · dsimp only [walkVerifyProc] at branch
         rcases Proc.saves_seq branch with
-          ⟨frame, hs, len'⟩ | ⟨route, _, idle | ⟨f, fin, _⟩⟩
+          ⟨frame, hs, len'⟩ | ⟨chk, _, idle | ⟨f, fin, len'⟩⟩
         · change scan.Saves (a.query, a.lag, a.ordinal) frame next at hs
           obtain ⟨q, hq⟩ :=
             walkScanProc_saves_query p N capacity rowCall hcall rowReply hreply hs
-          refine ⟨a, q, frame, rfl, hq, by simpa [← hq] using hs, ?_⟩
+          refine .inl ⟨a, q, frame, rfl, hq, by simpa [← hq] using hs, ?_⟩
           change (encSum _ _ (Sum.inl z)).length ≤ _
           rw [encSum_inl, List.length_cons]
           refine (Nat.add_le_add_right (le_of_eq len) 1).trans ?_
-          have hb : (encBool ok).length = 1 := by cases ok <;> rfl
           rw [hb]
           replace len' : _ = (scan.enc frame).length + 1 := len'
           refine (Nat.add_le_add_right (Nat.add_le_add_right
             (Nat.add_le_add_left (le_of_eq len') _) 3) 1).trans ?_
           omega
         · exact (other .nop idle.1).elim
-        · dsimp only [walkFinishInverseProc, Proc.map, Proc.guard, Proc.ask] at fin
-          split at fin
-          · exact (other _ fin).elim
-          · exact fin.elim
+        · rcases Proc.saves_seq fin with
+            ⟨g, hx, lenx⟩ | ⟨tested, _, idle' | ⟨g, fin', _⟩⟩
+          · dsimp only [walkExposeInverseProc, Proc.map, Proc.guard, Proc.comap, exposeOnStack,
+              Proc.mapAns, Proc.mapAsk] at hx
+            split at hx
+            · rename_i needs
+              obtain ⟨r, hr, tag⟩ := hx
+              refine .inr ⟨a, chk, g, r, rfl, needs, hr, tag, ?_⟩
+              change (encSum _ _ (Sum.inl z)).length ≤ _
+              rw [encSum_inl, List.length_cons]
+              have inner : _ = 2 * (encBool chk).length + ((expose.enc g).length + 1) + 3 :=
+                len'.trans (congrArg (fun t => 2 * (encBool chk).length + t + 3) lenx)
+              have outer := len.trans (congrArg (fun t => 2 * (encBool ok).length + t + 3) inner)
+              rw [hb, hb] at outer
+              refine (Nat.add_le_add_right (le_of_eq outer) 1).trans ?_
+              omega
+            · exact hx.elim
+          · exact (other .nop idle'.1).elim
+          · dsimp only [walkFinishInverseProc, Proc.map, Proc.guard, Proc.ask, Proc.comap] at fin'
+            split at fin'
+            · exact (other _ fin').elim
+            · exact fin'.elim
       · exact branch.elim
   · obtain ⟨_, pure⟩ := saved
     exact pure.elim
@@ -599,30 +651,31 @@ private theorem walkScanProc_res {a : Option KeptVisitInput × ℕ × ℕ} {r : 
     · simp [en] at h
 
 /-- A forward walk selector suspended at a source motion is past its scan, at a walk state: the
-motion is the no-op between the phases, or the guarded scoped entry of the selected descriptor
-on the ready state's trail. -/
+motion is one of the no-ops between the phases, or the guarded scoped entry of the selected
+descriptor on the ready state's trail. -/
 private theorem walkForward_motion_save {par : Option (WalkForward K)}
-    {z : (walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).Z}
+    {z : (walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply expose).Z}
     {q : Query K}
     (saved : (walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply
-      hreply).Saves par z (sourceCall q)) :
+      hreply expose).Saves par z (sourceCall q)) :
     let scan := walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity N
     let size := ((walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply
-      hreply).enc z).length
+      hreply expose).enc z).length
     ∃ a lag o route, par = some a ∧ a.position = some (lag, o) ∧
       scan.Res (a.query, lag, o) route ∧
-      ((q = .nop ∧ size = 2 * (encKeptRoute route).length + 3) ∨
+      ((q = .nop ∧ size ≤ 2 * (encKeptRoute route).length + 8) ∨
         ∃ i frame, route = some (.inr i) ∧
           (scopedSelectedEntryProc K).Saves
             (⟨lag, i⟩, a.ready.records.map SourceRecord.terminal) frame q ∧
           size = 2 * (encKeptRoute route).length + ((scopedSelectedEntryProc K).enc frame).length +
-            4) := by
+            9) := by
   intro scan size
   rcases par with _ | a
   · exact saved.elim
   dsimp only [walkForwardOnStack, walkForwardProc, Proc.raw, Proc.guard, Proc.comap,
     Proc.cond] at saved
   simp only [Option.isSome_some, ↓reduceIte, Option.getD_some] at saved
+  have hb (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
   rcases z with z | z
   · obtain ⟨hpos, step⟩ := saved
     obtain ⟨⟨lag, o⟩, hp⟩ := Option.isSome_iff_exists.mp hpos
@@ -638,15 +691,35 @@ private theorem walkForward_motion_save {par : Option (WalkForward K)}
         change scan.Res a.scan route at res
         simpa [WalkForward.scan, hp] using res
       refine ⟨a, lag, o, route, rfl, hp, hres, .inl ⟨Sum.inl.inj (Sum.inr.inj idle.1), ?_⟩⟩
-      change (encSum _ _ (Sum.inl z)).length = _
+      change (encSum _ _ (Sum.inl z)).length ≤ _
       rw [encSum_inl, List.length_cons]
-      exact (congrArg (· + 1) idle.2).trans rfl
+      refine (Nat.add_le_add_right (le_of_eq idle.2) 1).trans ?_
+      omega
     · have hres : scan.Res (a.query, lag, o) route := by
         change scan.Res a.scan route at res
         simpa [WalkForward.scan, hp] using res
+      rcases Proc.saves_seq entry with ⟨e', hx, _⟩ | ⟨b, _, idle' | ⟨g, gated, leng⟩⟩
+      · dsimp only [walkExposeProc, Proc.guard, Proc.comap, exposeOnStack, Proc.mapAns,
+          Proc.mapAsk] at hx
+        split at hx
+        · obtain ⟨r, _, tag⟩ := hx
+          cases tag
+        · exact hx.elim
+      · refine ⟨a, lag, o, route, rfl, hp, hres, .inl ⟨Sum.inl.inj (Sum.inr.inj idle'.1), ?_⟩⟩
+        have inner : _ = 2 * (encKeptRoute route).length + (2 * (encBool b).length + 2) + 3 :=
+          len.trans (congrArg (fun t => 2 * (encKeptRoute route).length + t + 3) idle'.2)
+        change (encSum _ _ (Sum.inl z)).length ≤ _
+        rw [encSum_inl, List.length_cons]
+        refine (Nat.add_le_add_right (le_of_eq inner) 1).trans ?_
+        have := hb b
+        omega
       refine ⟨a, lag, o, route, rfl, hp, hres, .inr ?_⟩
-      dsimp only [walkEnterProc, Proc.map, Proc.mapAns, Proc.mapAsk, Proc.comap] at entry
-      obtain ⟨raw, kept, tag⟩ := entry
+      dsimp only [walkGatedEnterProc, Proc.guard, Proc.comap] at gated
+      split at gated
+      swap
+      · exact gated.elim
+      dsimp only [walkEnterProc, Proc.map, Proc.mapAns, Proc.mapAsk, Proc.comap] at gated
+      obtain ⟨raw, kept, tag⟩ := gated
       have hq : q = raw := Sum.inl.inj (Sum.inr.inj tag)
       subst raw
       have hlag : a.lag = lag := by simp [WalkForward.lag, hp]
@@ -663,24 +736,32 @@ private theorem walkForward_motion_save {par : Option (WalkForward K)}
         · simp [rec] at kept
         simp only [rec, ↓reduceIte] at kept
         have entered : (scopedSelectedEntryProc K).Saves
-            (⟨lag, i⟩, a.ready.records.map SourceRecord.terminal) e q := hlag ▸ kept
-        refine ⟨i, (show (scopedSelectedEntryProc K).Z from e), rfl, entered, ?_⟩
+            (⟨lag, i⟩, a.ready.records.map SourceRecord.terminal) g q := hlag ▸ kept
+        refine ⟨i, (g : (scopedSelectedEntryProc K).Z), rfl, entered, ?_⟩
+        have leng' : _ = 2 * (encBool b).length +
+            ((scopedSelectedEntryProc K).enc (g : (scopedSelectedEntryProc K).Z)).length + 3 :=
+          leng
+        have inner := len.trans
+          (congrArg (fun t => 2 * (encKeptRoute (some (.inr i))).length + t + 3) leng')
         change (encSum _ _ (Sum.inl z)).length = _
         rw [encSum_inl, List.length_cons]
-        exact (congrArg (· + 1) len).trans rfl
+        refine (congrArg (· + 1) inner).trans ?_
+        have := hb b
+        omega
   · obtain ⟨_, pure⟩ := saved
     exact pure.elim
 
 /-- A backward walk selector suspended at a source motion holds only flags: the motion is a no-op
 between phases, or the return through or the rollback replay of the undone entered record. -/
 private theorem walkBackward_motion_save {par : Option (WalkInverse K)}
-    {z : (walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).Z}
+    {z : (walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+      expose).Z}
     {q : Query K}
     (saved : (walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply
-      hreply).Saves par z (sourceCall q)) :
+      hreply expose).Saves par z (sourceCall q)) :
     ∃ a, par = some a ∧ (q = .nop ∨ ∃ r, a.record = some r ∧
         (q = a.returnQuery ∨ q = a.entryQuery)) ∧
-      ((walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).enc
+      ((walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply expose).enc
         z).length ≤ 20 := by
   rcases par with _ | a
   · exact saved.elim
@@ -732,24 +813,45 @@ private theorem walkBackward_motion_save {par : Option (WalkInverse K)}
           change 2 * (encBool ok).length + (2 * (encBool ok').length + 2) + 3 + 1 ≤ 20
           rw [hb, hb]
           omega
-        · dsimp only [walkFinishInverseProc, Proc.map, Proc.guard, Proc.ask] at fin
-          split at fin
-          · rename_i hr
-            simp only [Bool.and_eq_true, Option.isSome_iff_exists] at hr
-            obtain ⟨⟨r, hr⟩, _⟩ := hr
-            refine ⟨.inr ⟨r, hr, .inr (Sum.inl.inj (Sum.inr.inj fin))⟩, ?_⟩
+        · rcases Proc.saves_seq fin with
+            ⟨g, hx, _⟩ | ⟨tested, _, idle'' | ⟨g, fin', leng⟩⟩
+          · dsimp only [walkExposeInverseProc, Proc.map, Proc.guard, Proc.comap, exposeOnStack,
+              Proc.mapAns, Proc.mapAsk] at hx
+            split at hx
+            · obtain ⟨r, _, tag⟩ := hx
+              cases tag
+            · exact hx.elim
+          · refine ⟨.inl (Sum.inl.inj (Sum.inr.inj idle''.1)), ?_⟩
+            have inner : _ = 2 * (encBool ok').length + (2 * (encBool tested).length + 2) + 3 :=
+              len'.trans (congrArg (fun t => 2 * (encBool ok').length + t + 3) idle''.2)
+            have outer := len.trans (congrArg (fun t => 2 * (encBool ok).length + t + 3) inner)
             change (encSum _ _ (Sum.inl z)).length ≤ _
             rw [encSum_inl, List.length_cons]
-            refine (Nat.add_le_add_right (le_of_eq len) 1).trans ?_
-            replace len' : _ = 2 * (encBool ok').length + (encUnit f).length + 3 := len'
-            refine (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_left
-              (le_of_eq len') _) 3) 1).trans ?_
-            change 2 * (encBool ok).length + (2 * (encBool ok').length + (encUnit f).length + 3) +
-              3 + 1 ≤ 20
-            rw [hb, hb]
-            have : (encUnit f).length = 0 := rfl
+            refine (Nat.add_le_add_right (le_of_eq outer) 1).trans ?_
+            have := hb ok
+            have := hb ok'
+            have := hb tested
             omega
-          · exact fin.elim
+          · dsimp only [walkFinishInverseProc, Proc.map, Proc.guard, Proc.ask, Proc.comap] at fin'
+            split at fin'
+            · rename_i hr
+              simp only [Bool.and_eq_true, Option.isSome_iff_exists] at hr
+              obtain ⟨⟨r, hr⟩, _⟩ := hr
+              refine ⟨.inr ⟨r, hr, .inr (Sum.inl.inj (Sum.inr.inj fin'))⟩, ?_⟩
+              have leng' : _ = 2 * (encBool tested).length + (encUnit (g : Unit)).length + 3 :=
+                leng
+              have inner := len'.trans
+                (congrArg (fun t => 2 * (encBool ok').length + t + 3) leng')
+              have outer := len.trans (congrArg (fun t => 2 * (encBool ok).length + t + 3) inner)
+              change (encSum _ _ (Sum.inl z)).length ≤ _
+              rw [encSum_inl, List.length_cons]
+              refine (Nat.add_le_add_right (le_of_eq outer) 1).trans ?_
+              have : (encUnit (g : Unit)).length = 0 := rfl
+              have := hb ok
+              have := hb ok'
+              have := hb tested
+              omega
+            · exact fin'.elim
       · exact branch.elim
   · obtain ⟨_, pure⟩ := saved
     exact pure.elim
@@ -866,7 +968,7 @@ private theorem walkScanRoute_charge (m walk capacity N : ℕ) :
 trail and the scanned group's slack. A motion with a paired address enters the selected
 descriptor on that trail. -/
 private theorem walkForward_motion_charge :
-    let k := walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+    let k := walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply expose
     ∃ C : ℕ, ∀ {a : WalkForward K} {z : k.Z} {q : Query K},
       (∀ qk ∈ a.query, qk.producingGroup < groups qk.budget) →
       k.Saves (some a) z (sourceCall q) →
@@ -885,11 +987,11 @@ private theorem walkForward_motion_charge :
   intro k
   obtain ⟨E, entry⟩ := scopedSelectedEntryProc_saves K
   obtain ⟨R, route⟩ := walkScanRoute_charge m p.walk capacity N
-  let overhead := 8 + 2 * (encQuery K (Query.nop : Query K)).length
+  let overhead := 13 + 2 * (encQuery K (Query.nop : Query K)).length
   refine ⟨E + 2 * R + overhead, ?_⟩
   intro a z q valid saved
   obtain ⟨a', lag, o, r, ha, hp, res, idle | ⟨i, frame, rfl, entered, size⟩⟩ :=
-    walkForward_motion_save p N capacity rowCall hcall rowReply hreply saved
+    walkForward_motion_save p N capacity rowCall hcall rowReply hreply expose saved
   all_goals obtain rfl := Option.some.inj ha
   · -- The route fits the slack of the scanned group, if any.
     have routeBits : (encKeptRoute r).length ≤
@@ -906,8 +1008,9 @@ private theorem walkForward_motion_charge :
         exact (route (valid qk hq) hres).trans (Nat.le_succ _)
     obtain ⟨rfl, size⟩ := idle
     refine ⟨lag, o, hp, none, by simp, ?_, by simp [pairedAddress_nop], trivial, by simp⟩
-    change _ = 2 * (encKeptRoute r).length + 3 at size
-    rw [size]
+    change (k.enc z).length ≤ 2 * (encKeptRoute r).length + 8 at size
+    refine Nat.le_trans (by omega) (?_ : 2 * (encKeptRoute r).length + 8 +
+      2 * (encQuery K (Query.nop : Query K)).length + 1 ≤ _)
     simp only [Option.toList_none, List.nil_append]
     generalize (encList encTerminalFrame (a.ready.records.map SourceRecord.terminal)).length = b
       at *
@@ -938,7 +1041,7 @@ private theorem walkForward_motion_charge :
           encList_cons, List.length_append, length_frame]
       rw [framed] at charge
       change _ = 2 * (encKeptRoute (some (.inr i))).length +
-        ((scopedSelectedEntryProc K).enc frame).length + 4 at size
+        ((scopedSelectedEntryProc K).enc frame).length + 9 at size
       rw [size]
       have rb := route (valid qk hq) hres
       rw [hq, Option.elim_some]
@@ -969,7 +1072,7 @@ private theorem walkForward_motion_charge :
 /-- A backward walk selector suspended at a source motion fits the trail headed by its undone
 record. A motion with a paired address returns through or replays that record. -/
 private theorem walkBackward_motion_charge :
-    let k := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+    let k := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply expose
     ∃ C : ℕ, ∀ {a : WalkInverse K} {z : k.Z} {q : Query K},
       k.Saves (some a) z (sourceCall q) →
       (k.enc z).length + 2 * (encQuery K q).length + 1 ≤
@@ -984,7 +1087,7 @@ private theorem walkBackward_motion_charge :
   refine ⟨2 * A + overhead, ?_⟩
   intro a z q saved
   obtain ⟨a', ha, idle | ⟨r, hr, motion⟩, size⟩ :=
-    walkBackward_motion_save p N capacity rowCall hcall rowReply hreply saved
+    walkBackward_motion_save p N capacity rowCall hcall rowReply hreply expose saved
   all_goals obtain rfl := Option.some.inj ha
   all_goals replace size : (k.enc z).length ≤ 20 := size
   · subst q
@@ -1349,6 +1452,8 @@ variable {Q B : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
   (rowReply : B → Option (OrdinalStack.Reply K))
   (hreply : ComputableInSpace rowReply eb (encOption (OrdinalStack.encReply K))
     fun r => (eb r).length)
+  (expose : Proc encRetainedPortInput (OrdinalStack.encRequest K) (OrdinalStack.encReply K)
+    encBool)
 
 /-- The node of a walk-contour frame saved at a request is the request's state. -/
 private theorem walkSaved_node {root : Context m} {ports cap : ℕ}
@@ -1364,7 +1469,7 @@ private theorem walkSaved_node {root : Context m} {ports cap : ℕ}
 /-- A forward walk selector suspended at a source motion fits the root clock. It runs at a
 forward step of a walk state. -/
 private theorem walkForward_root_charge (ports : ℕ) :
-    let k := walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+    let k := walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply expose
     ∃ C : ℕ, ∀ {root : Context m} {req : WalkRequest K} {cap : ℕ}
       {f : Tour.Frame (WalkState K) (WalkIndex K)} {z : k.Z} {q : Query K},
       root.ValidGroup →
@@ -1377,7 +1482,7 @@ private theorem walkForward_root_charge (ports : ℕ) :
         ∃ ready lag o, req = .step (.walk ready lag o) := by
   intro k
   obtain ⟨F, hF⟩ := walkForward_motion_charge (m := m) (K := K) p N capacity rowCall hcall
-    rowReply hreply
+    rowReply hreply expose
   obtain ⟨T, hT⟩ := selectionQuery_charge (m := m) (K := K) p rounds N
   obtain ⟨D, hD⟩ := TerminalFrame.candidate_charge m p.walk N
   obtain ⟨R, hR⟩ := TerminalFrame.replay_charge (m := m) p rounds N
@@ -1472,7 +1577,7 @@ private theorem walkForward_root_charge (ports : ℕ) :
 /-- A backward walk selector suspended at a source motion fits the root clock. A motion other
 than the no-op undoes a selected entered record. -/
 private theorem walkBackward_root_charge (ports : ℕ) :
-    let k := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+    let k := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply expose
     ∃ C : ℕ, ∀ {root : Context m} {req : WalkRequest K} {cap : ℕ}
       {f : Tour.Frame (WalkState K) (WalkIndex K)} {z : k.Z} {q : Query K},
       root.ValidGroup →
@@ -1486,7 +1591,7 @@ private theorem walkBackward_root_charge (ports : ℕ) :
           req = .back (.node (.select (.entered r older))) (.walk t o)) := by
   intro k
   obtain ⟨B, hB⟩ := walkBackward_motion_charge (m := m) (K := K) p N capacity rowCall hcall
-    rowReply hreply
+    rowReply hreply expose
   obtain ⟨R, hR⟩ := TerminalFrame.replay_charge (m := m) p rounds N
   refine ⟨B * (R + 1), ?_⟩
   intro root req cap f z q hg hc hs
@@ -1499,7 +1604,7 @@ private theorem walkBackward_root_charge (ports : ℕ) :
     rw [hpar] at hs
     obtain ⟨size, _, shape⟩ := hB hs
     obtain ⟨a', ha, motion, _⟩ :=
-      walkBackward_motion_save p N capacity rowCall hcall rowReply hreply hs
+      walkBackward_motion_save p N capacity rowCall hcall rowReply hreply expose hs
     obtain rfl := Option.some.inj ha
     have unit : B ≤ B * (R + 1) * (clock + 1) := by
       rw [Nat.mul_assoc]
@@ -1557,6 +1662,8 @@ variable {α Par Q B C : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
   (ordinalReply : B → Option (OrdinalStack.Reply K))
   (hrowReply : ComputableInSpace ordinalReply eb (encOption (OrdinalStack.encReply K))
     fun r => (eb r).length)
+  (expose : Proc encRetainedPortInput (OrdinalStack.encRequest K) (OrdinalStack.encReply K)
+    encBool)
   (p : EstimatorParams) (rounds capacity N depth : ℕ) (F : PairedTimeLayerFamily ea)
   (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
 
@@ -1621,12 +1728,13 @@ private def ordinaryWalkController (k : ordinary.κ) : RawProc etp etq etb etb :
 /-- The walk-specific controllers, independent of the ordinary system. -/
 private def walkCallbackController : TerminalCallbackKind K → RawProc etp etq etb etb
   | .selector true => liftWalkSelector (ep := ep)
-    (walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply hrowReply)
+    (walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply hrowReply
+      expose)
     WalkParameters.forwardSelector
     (encWalkParameters_forwardSelector_budget ep (budget_id (.refl _)))
   | .selector false => liftWalkSelector (ep := ep)
     (walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
-      hrowReply)
+      hrowReply expose)
     WalkParameters.inverseSelector
     (encWalkParameters_inverseSelector_budget ep (budget_id (.refl _)))
   | .contour =>
@@ -1645,10 +1753,10 @@ private def walkCallbackController : TerminalCallbackKind K → RawProc etp etq 
 system with a replaced leaf definitionally equal to the original ones. -/
 private def walkController : ordinary.κ ⊕ TerminalCallbackKind K → RawProc etp etq etb etb :=
   Sum.elim (ordinaryWalkController ordinary) (walkCallbackController (m := m) ordinalCall
-    hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth)
+    hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth)
 
 local notation "tctrl" =>
-  walkController (m := m) ordinary ordinalCall hrowCall ordinalReply hrowReply
+  walkController (m := m) ordinary ordinalCall hrowCall ordinalReply hrowReply expose
     p rounds capacity N depth F hN hdepth
 
 private abbrev encWalkEvaluatorSaved :=
@@ -1656,13 +1764,13 @@ private abbrev encWalkEvaluatorSaved :=
   encOption (encSigma (encFinite (ordinary.κ ⊕ TerminalCallbackKind K)) fun k => (tctrl k).enc)
 
 local notation "etz" =>
-  encWalkEvaluatorSaved (m := m) ordinary ordinalCall hrowCall ordinalReply hrowReply
+  encWalkEvaluatorSaved (m := m) ordinary ordinalCall hrowCall ordinalReply hrowReply expose
     p rounds capacity N depth F hN hdepth
 private abbrev WalkEvaluatorTrace :=
   WalkCall Q K × List (WalkCall Q K × Option (Σ k, (tctrl k).Z))
 
 local notation "ttrace" =>
-  WalkEvaluatorTrace (m := m) ordinary ordinalCall hrowCall ordinalReply hrowReply
+  WalkEvaluatorTrace (m := m) ordinary ordinalCall hrowCall ordinalReply hrowReply expose
     p rounds capacity N depth F hN hdepth
 local notation "etr" => ProcSystem.encRequestStack etq etz
 
@@ -1729,7 +1837,7 @@ include hreplayContext hmotionSite hN hdepth in
 private theorem walkEvaluatorParameters_space :
     ComputableInSpace (walkEvaluatorParameters ordinary replayContext motionSite ordinalCall
       hrowCall
-      ordinalReply hrowReply p rounds capacity N depth F hN hdepth) (encPair etr ea) etp
+      ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth) (encPair etr ea) etp
       (fun x => (etr x.1).length + (ea x.2).length.log2) := by
   let cover : CoversContext etr ea _ := .refl _
   have input : (fun x : _ × α => (ea x.2).length.log2) ≼
@@ -1775,7 +1883,7 @@ include hreplayContext hN hdepth in
 private theorem walkEvaluatorLeaf_space : ordinary.Spaced →
     let input := encPair etr (encMotionState em)
     ComputableInSpace (walkEvaluatorLeaf ordinary replayContext ordinalCall hrowCall
-      ordinalReply hrowReply p rounds capacity N depth F hN hdepth) (encPair input ea)
+      ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth) (encPair input ea)
       (encPair etb (encMotionState em))
       (fun x => (input x.1).length + (ea x.2).length.log2) := by
   intro spaced input
@@ -1818,16 +1926,16 @@ def withWalkEvaluator : ProcSystem ea etp etq etb (encMotionState em) where
   kind := walkEvaluatorKind ordinary
   proc := tctrl
   par := walkEvaluatorParameters ordinary replayContext motionSite ordinalCall hrowCall ordinalReply
-    hrowReply p rounds capacity N depth F hN hdepth
+    hrowReply expose p rounds capacity N depth F hN hdepth
   leaf := walkEvaluatorLeaf ordinary replayContext ordinalCall hrowCall
-    ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
   kind_space := walkEvaluatorKind_space ordinary
   par_space := walkEvaluatorParameters_space ordinary replayContext hreplayContext motionSite
     hmotionSite ordinalCall
-    hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
   Spaced := ordinary.Spaced
   leaf_space := walkEvaluatorLeaf_space ordinary replayContext hreplayContext ordinalCall
-    hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
 
 /-- Replacing the leaves of the ordinary system replaces only the leaves of the walk
 evaluator. -/
@@ -1836,16 +1944,17 @@ theorem withWalkEvaluator_leafVariant
       ProcSystem ea ep (encCall eq K) (encStackReply eb K) (encMotionState em)}
     (hordinary : ordinary₁.LeafVariant ordinary₀) :
     (withWalkEvaluator ordinary₁ replayContext hreplayContext motionSite hmotionSite
-      ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN
+      ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN
       hdepth).LeafVariant
     (withWalkEvaluator ordinary₀ replayContext hreplayContext motionSite hmotionSite
-      ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth) := by
+      ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth) :=
+        by
   obtain ⟨_, _, _, rfl⟩ := hordinary
   exact ⟨_, _, _, rfl⟩
 
 local notation "terminalSystem" =>
   withWalkEvaluator ordinary replayContext hreplayContext motionSite hmotionSite
-    ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
 
 /-- The kind used when the walk evaluator delegates to an ordinary controller. -/
 def walkLiftedKind (k : ordinary.κ) : (terminalSystem).κ := by
@@ -1853,7 +1962,7 @@ def walkLiftedKind (k : ordinary.κ) : (terminalSystem).κ := by
 
 local notation "liftedKind" =>
   walkLiftedKind ordinary replayContext hreplayContext motionSite hmotionSite
-    ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
 
 /-- Lifting an ordinary controller to the walk stack adds the request's
 outer tag and the common kind code, with the controller state unchanged. -/
@@ -1881,12 +1990,13 @@ private theorem walkOrdinaryFrame_charge (f : ordinary.Frame) :
     let P := terminalSystem
     let _ := P.finite
     (P.encFrame (walkOrdinaryFrame ordinary replayContext hreplayContext motionSite hmotionSite
-      ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth f)).length
+      ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
+        f)).length
           + 1 ≤
       (2 * Nat.card P.κ + 3) * ((ordinary.encFrame f).length + 1) := by
   intro P inst
   let lift := walkOrdinaryFrame ordinary replayContext hreplayContext motionSite hmotionSite
-    ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
   let D := 2 * Nat.card P.κ + 2
   have overhead : (P.encFrame (lift f)).length ≤ (ordinary.encFrame f).length + D := by
     rcases f with ⟨q, _ | ⟨k, z⟩⟩
@@ -1897,7 +2007,7 @@ private theorem walkOrdinaryFrame_charge (f : ordinary.Frame) :
       dsimp only [D]
       omega
     · exact walkEvaluator_lifted_frame_charge ordinary replayContext hreplayContext
-        motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply
+        motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose
         p rounds capacity N depth F hN hdepth k q z
   change (P.encFrame (lift f)).length + 1 ≤ (D + 1) * _
   have paid : D ≤ D * ((ordinary.encFrame f).length + 1) :=
@@ -1914,7 +2024,7 @@ private theorem walkEvaluator_ordinary_body (a : α) (request : Call Q K)
     (s : ℕ × ℕ × C) :
     let P := terminalSystem
     let lift := walkOrdinaryFrame ordinary replayContext hreplayContext motionSite hmotionSite
-      ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+      ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
     P.body ((((lift (request, stored), answer.map Sum.inl), waiting), s), a) =
       (ordinary.body (((((request, stored), answer), l), s), a)).map
         (Sum.map (Prod.map lift lift) Sum.inl) id := by
@@ -1990,9 +2100,10 @@ theorem walkEvaluator_replay_cons (a : α) (q : WalkCall Q K)
   apply P.withRequestTrace_par_cons a
   intro request frames
   change walkEvaluatorParameters ordinary replayContext motionSite ordinalCall hrowCall
-      ordinalReply hrowReply p rounds capacity N depth F hN hdepth ((request, frames.map _), a) =
+      ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth ((request, frames.map _),
+        a) =
     walkEvaluatorParameters ordinary replayContext motionSite ordinalCall hrowCall
-      ordinalReply hrowReply p rounds capacity N depth F hN hdepth ((request, frames), a)
+      ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth ((request, frames), a)
   have projected := walkLiftedProjection_erase (m := m) ordinary ordinalCall request frames
   exact congrArg (fun pstack =>
     walkEvaluatorParametersAt ordinary replayContext motionSite p rounds N depth pstack request a)
@@ -2009,9 +2120,9 @@ theorem walkEvaluator_replay_leaf (a : α) (q : WalkCall Q K)
   intro P
   apply P.withRequestTrace_leaf a
   intro request frames live
-  change walkEvaluatorLeaf ordinary replayContext ordinalCall hrowCall ordinalReply hrowReply
+  change walkEvaluatorLeaf ordinary replayContext ordinalCall hrowCall ordinalReply hrowReply expose
       p rounds capacity N depth F hN hdepth (((request, frames.map _), live), a) =
-    walkEvaluatorLeaf ordinary replayContext ordinalCall hrowCall ordinalReply hrowReply
+    walkEvaluatorLeaf ordinary replayContext ordinalCall hrowCall ordinalReply hrowReply expose
       p rounds capacity N depth F hN hdepth (((request, frames), live), a)
   have projected := walkLiftedProjection_erase (m := m) ordinary ordinalCall request frames
   exact congrArg (fun pstack =>
@@ -2023,7 +2134,7 @@ def walkSelectorKind (forward : Bool) : (terminalSystem).κ := by
 
 local notation "selectorKind" =>
   walkSelectorKind ordinary replayContext hreplayContext motionSite hmotionSite
-    ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
 
 /-- A walk request that needs the ordinal evaluator dispatches to the forward walk selector
 exactly when it is a forward request at a selection or a walk state. -/
@@ -2042,16 +2153,16 @@ def walkEvaluatorRoot (waiting : List (terminalSystem).Frame) (a : α) : Context
 
 local notation "terminalRoot" =>
   walkEvaluatorRoot ordinary replayContext hreplayContext motionSite hmotionSite
-    ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
 
 /-- The actual evaluator leaf implements the local graph transition.
 It leaves the word and catalytic state unchanged, including on rejection. -/
 theorem walkEvaluator_local (keep : Context m → ℕ → ℕ → ℕ → Bool)
-    (accept : ℕ × Node K → Bool) (motion : PairedRowMotion m K)
+    (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K)
     (q : WalkRequest K) (waiting : List (terminalSystem).Frame) (a : α)
     (word x : ℕ) (memory : C) (h : walkNeedsSelection q = false) :
     let root := terminalRoot waiting a
-    let answer := walkGraphReply p rounds N root capacity keep accept motion F a q x
+    let answer := walkGraphReply p rounds N root capacity keep exposed motion F a q x
     (terminalSystem).kind (.inr (.inl q)) = none ∧
       (terminalSystem).leaf ((((.inr (.inl q), waiting), (word, x, memory)), a)) =
         (.inr answer.1, word, answer.2, memory) := by
@@ -2063,7 +2174,7 @@ theorem walkEvaluator_local (keep : Context m → ℕ → ℕ → ℕ → Bool)
     rfl
   · change (let result := walkLocalReply p rounds N root F a q x
             (Sum.inr result.1, word, result.2, memory)) = _
-    rw [walkLocalReply_eq p rounds N root capacity keep accept motion F a q x h]
+    rw [walkLocalReply_eq p rounds N root capacity keep exposed motion F a q x h]
     cases q <;> rfl
 
 private theorem walkEvaluator_lifted_runsTo (k : ordinary.κ)
@@ -2124,7 +2235,7 @@ theorem walkEvaluator_forward_runsTo (q : WalkRequest K)
     (hanswer : ∀ q live, oracle (.inl q) live = (reply q live).map Sum.inl id)
     (live : ℕ × ℕ × C) (out : Option (ℕ ⊕ WalkState K) × ℕ × ℕ × C) :
     let selector := walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall
-      ordinalReply hrowReply
+      ordinalReply hrowReply expose
     let par := walkForwardAt p rounds N (terminalRoot waiting a) q
     let proc := (terminalSystem).proc (selectorKind true)
     let actual := (terminalSystem).par ((.inr (.inl q), waiting), a)
@@ -2144,7 +2255,7 @@ theorem walkEvaluator_inverse_runsTo (q : WalkRequest K)
     (hanswer : ∀ q live, oracle (.inl q) live = (reply q live).map Sum.inl id)
     (live : ℕ × ℕ × C) (out : Option (ℕ ⊕ WalkState K) × ℕ × ℕ × C) :
     let selector := walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall
-      ordinalReply hrowReply
+      ordinalReply hrowReply expose
     let par := walkInverseAt p rounds N (terminalRoot waiting a) q
     let proc := (terminalSystem).proc (selectorKind false)
     let actual := (terminalSystem).par ((.inr (.inl q), waiting), a)
@@ -2159,7 +2270,7 @@ tests of the scanned group and source motion. Only the ready state of the reques
 restoring retention answers. -/
 theorem walkEvaluator_selector_graph_runsTo (req : WalkRequest K) (direction : Bool)
     (waiting : List (terminalSystem).Frame) (a : α)
-    (keep : Context m → ℕ → ℕ → ℕ → Bool) (accept : ℕ × Node K → Bool)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
     (motion : PairedRowMotion m K)
     (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
     (oracle : WalkCall Q K → (ℕ × ℕ × C) →
@@ -2169,19 +2280,22 @@ theorem walkEvaluator_selector_graph_runsTo (req : WalkRequest K) (direction : B
     let entry : WalkCall Q K := .inr (.inl req)
     let proc := (terminalSystem).proc (selectorKind direction)
     let params := (terminalSystem).par ((entry, waiting), a)
-    let out := walkGraphReply p rounds N root capacity keep accept motion F a req x
+    let out := walkGraphReply p rounds N root capacity keep exposed motion F a req x
     (terminalSystem).kind entry = some (selectorKind direction) →
     (∀ q live, oracle (.inl q) live = (reply q live).map Sum.inl id) →
     (∀ q live, reply (.inr (.inl q)) live =
       sourceStackOracle (Q := Q) (B := B)
-        (transitionReply ((SourceTour.graph p rounds N root
-          motion.left motion.back F a).guardSteps accept)) (.inr (.inl q)) live) →
+        (transitionReply (SourceTour.graph p rounds N root motion.left motion.back F a))
+        (.inr (.inl q)) live) →
     (∀ k, walkSelectionState req = some k → ∀ lag cursor,
       WalkLookup p rounds N root capacity keep ordinalCall ordinalReply reply k lag word cursor
         memory) →
+    (∀ k, walkSelectionState req = some k → ∀ cursor,
+      WalkExposure p rounds N root exposed ordinalCall ordinalReply expose reply k word cursor
+        memory) →
     proc.RunsTo params oracle (proc.start params, none) (word, x, memory)
       (.inr out.1, word, out.2, memory) := by
-  intro root entry proc params out dispatched hanswer hmotion hlookup
+  intro root entry proc params out dispatched hanswer hmotion hlookup hexpose
   have route : walkNeedsSelection req = true ∧ walkForwardRoute req = direction := by
     change (if walkNeedsSelection req then
       some (Sum.inr (TerminalCallbackKind.selector (walkForwardRoute req))) else none) =
@@ -2196,6 +2310,11 @@ theorem walkEvaluator_selector_graph_runsTo (req : WalkRequest K) (direction : B
       WalkLookup p rounds N root capacity keep ordinalCall ordinalReply reply a'.ready a'.lag word
         cursor memory :=
     hlookup a'.ready (walkSelectionState_of_inverse p rounds N root found) a'.lag cursor
+  have inverseExpose (a' : WalkInverse K)
+      (found : walkInverseAt p rounds N root req = some a') (cursor : ℕ) :
+      WalkExposure p rounds N root exposed ordinalCall ordinalReply expose reply a'.ready word
+        cursor memory :=
+    hexpose a'.ready (walkSelectionState_of_inverse p rounds N root found) cursor
   have reject : ∀ {q : WalkRequest K}, walkNeedsSelection q = false →
       walkNeedsSelection q = true → False := fun h h' => by simp [h] at h'
   cases req with
@@ -2206,48 +2325,54 @@ theorem walkEvaluator_selector_graph_runsTo (req : WalkRequest K) (direction : B
     cases s with
     | walk k lag o =>
       exact walkEvaluator_forward_runsTo ordinary replayContext hreplayContext motionSite
-        hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN
+        hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F
+          hN
         hdepth _ waiting a reply oracle hanswer (word, x, memory) _
-        (walkForwardOnStack_walk_runsTo p rounds N root capacity keep accept motion F a
-          ordinalCall hrowCall ordinalReply hrowReply k lag o reply word x memory
-          (hlookup k rfl lag x) hmotion)
+        (walkForwardOnStack_walk_runsTo p rounds N root capacity keep exposed motion F a
+          ordinalCall hrowCall ordinalReply hrowReply expose k lag o reply word x memory
+          (hlookup k rfl lag x) (hexpose k rfl x) hmotion)
     | node s =>
       cases s with
       | select k =>
         exact walkEvaluator_forward_runsTo ordinary replayContext hreplayContext motionSite
-          hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN
+          hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth
+            F hN
           hdepth _ waiting a reply oracle hanswer (word, x, memory) _
-          (walkForwardOnStack_select_runsTo p rounds N root capacity keep accept motion F a
-            ordinalCall hrowCall ordinalReply hrowReply k reply word x memory)
+          (walkForwardOnStack_select_runsTo p rounds N root capacity keep exposed motion F a
+            ordinalCall hrowCall ordinalReply hrowReply expose k reply word x memory)
       | exact | arrived | complete =>
         exact (reject (by simp [walkNeedsSelection, walkForwardRoute, walkBackwardRoute,
           forwardSite, walkInverseSite]) needed).elim
   | back s i =>
     apply walkEvaluator_inverse_runsTo ordinary replayContext hreplayContext motionSite
-      hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN
+      hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN
       hdepth _ waiting a reply oracle hanswer (word, x, memory) (out.1, word, out.2, memory)
     cases s with
     | walk k lag o =>
-      exact walkBackwardOnStack_walk_runsTo p rounds N root capacity keep accept motion F a
-        ordinalCall hrowCall ordinalReply hrowReply reply word memory hmotion k lag o i x
+      exact walkBackwardOnStack_walk_runsTo p rounds N root capacity keep exposed motion F a
+        ordinalCall hrowCall ordinalReply hrowReply expose reply word memory hmotion k lag o i x
         fun a' found => inverseLookup a' found x
     | node s =>
       cases s with
       | select s =>
-        exact walkBackwardOnStack_select_runsTo p rounds N root capacity keep accept motion F a
-          ordinalCall hrowCall ordinalReply hrowReply reply word memory hmotion s i x
-          inverseLookup
+        exact walkBackwardOnStack_select_runsTo p rounds N root capacity keep exposed motion F a
+          ordinalCall hrowCall ordinalReply hrowReply expose reply word memory hmotion s i x
+          inverseLookup inverseExpose
       | exact records leaf =>
-        exact walkBackwardOnStack_exact_runsTo p rounds N root capacity keep accept motion F a
-          ordinalCall hrowCall ordinalReply hrowReply reply word memory hmotion records leaf i x
+        exact walkBackwardOnStack_exact_runsTo p rounds N root capacity keep exposed motion F a
+          ordinalCall hrowCall ordinalReply hrowReply expose reply word memory hmotion records leaf
+            i x
           fun a' found => inverseLookup a' found x
       | arrived | complete =>
         cases i <;> exact (reject (by simp [walkNeedsSelection, walkForwardRoute,
           walkBackwardRoute, forwardSite, walkInverseSite, inverseTrialOf]) needed).elim
 
-/-- A walk selector suspended at an ordinal row call pays its saved frame and the call by the
-dyadic slack of the scanned group. Unlike the old selectors, the scanned walk ordinal travels
-in the incoming request, so no bound on it is assumed. -/
+/-- A walk selector suspended at a base row call pays its saved frame and the call. A call of
+the walk scan is an ordinal row call paid by the dyadic slack of the scanned group. A call of the
+start exposure check comes from a suspended exposure frame at the replayed row query and its
+ordinal; it is paid by that frame, its request, and the slack of the scanned group. Unlike the
+old selectors, the scanned walk ordinal travels in the incoming request, so no bound on it is
+assumed. -/
 theorem walkEvaluator_selector_ordinal_charge :
     let P := terminalSystem
     ∃ C : ℕ, ∀ (forward : Bool) {par : WalkParameters Par m K}
@@ -2257,7 +2382,7 @@ theorem walkEvaluator_selector_ordinal_charge :
       (P.proc (selectorKind forward)).Saves par z next →
       (∀ q : Query K, next ≠ .inl (.inr (.inl q))) →
       (∀ q ∈ query, q.producingGroup < groups q.budget) →
-      ∃ q r lag, query = some q ∧ next = .inl (.inl (ordinalCall (.inr (.inl r)))) ∧
+      (∃ q r lag, query = some q ∧ next = .inl (.inl (ordinalCall (.inr (.inl r)))) ∧
         lag ≤ q.producingGroup ∧
         (r = none ∨ ∃ i, r = some ⟨lag, i⟩ ∧
           ((⟨lag, i⟩ : TerminalFrame.OrdinalRequest).replay q).validCandidate
@@ -2265,38 +2390,134 @@ theorem walkEvaluator_selector_ordinal_charge :
         (P.encFrame (entry, some ⟨selectorKind forward, z⟩)).length + 1 +
           2 * (etq next).length ≤
           2 * (etq entry).length +
-            C * Cslib.RowCompression.dyadicSlack (groups q.budget) (q.producingGroup - lag) := by
+            C * Cslib.RowCompression.dyadicSlack (groups q.budget) (q.producingGroup - lag)) ∨
+      ∃ lag frame r, expose.Saves (readyPort query) frame r ∧
+        next = .inl (.inl (ordinalCall r)) ∧ (∀ q ∈ query, lag ≤ q.producingGroup) ∧
+        (∃ ready, (if forward then par.forwardSelector.map WalkForward.ready
+          else par.inverseSelector.map WalkInverse.ready) = some ready ∧ ready.records = []) ∧
+        (P.encFrame (entry, some ⟨selectorKind forward, z⟩)).length + 1 +
+          2 * (etq next).length ≤
+          2 * (etq entry).length + C * ((expose.enc frame).length +
+            2 * (OrdinalStack.encRequest K r).length + 1) +
+            C * query.elim 1 (fun q => Cslib.RowCompression.dyadicSlack (groups q.budget)
+              (q.producingGroup - lag)) := by
   intro P
   let _ := P.finite
   obtain ⟨A, scanBound⟩ := walkScanProc_saves (m := m) ordinalCall hrowCall ordinalReply
     hrowReply p.walk capacity N
   obtain ⟨B, wireBound⟩ := (childGuardRequest_space (K := K) ordinalCall hrowCall).length_le
+  obtain ⟨E, callBound⟩ := hrowCall.length_le
+  obtain ⟨R, routeBound⟩ := walkScanRoute_charge m p.walk capacity N
   let D := 2 * Nat.card P.κ + 15
-  refine ⟨(2 * B + 1) * A + D, ?_⟩
+  refine ⟨(2 * B + 1) * A + D + 2 * E + 2 * R + 8, ?_⟩
   intro forward par entry z next query hSave other valid
   let scan := walkScanProc (m := m) ordinalCall hrowCall ordinalReply hrowReply p.walk capacity N
-  have lookup : ∃ q lag o frame, query = some q ∧ ∃ next', next = .inl next' ∧
+  have kind : (encFinite P.κ (selectorKind forward)).length ≤ Nat.card P.κ :=
+    (length_encFinite_lt (α := P.κ) (selectorKind forward)).le
+  -- Either the scan or the exposure check of the selector is suspended.
+  have lookup : (∃ q lag o frame, query = some q ∧ ∃ next', next = .inl next' ∧
       scan.Saves (some q, lag, o) frame next' ∧ ((P.proc (selectorKind forward)).enc z).length ≤
-        (scan.enc frame).length + 8 := by
+        (scan.enc frame).length + 8) ∨
+      ∃ lag frame r, expose.Saves (readyPort query) frame r ∧
+        next = .inl (.inl (ordinalCall r)) ∧ (∀ q ∈ query, lag ≤ q.producingGroup) ∧
+        (∃ ready, (if forward then par.forwardSelector.map WalkForward.ready
+          else par.inverseSelector.map WalkInverse.ready) = some ready ∧ ready.records = []) ∧
+        ((P.proc (selectorKind forward)).enc z).length ≤ (expose.enc frame).length + 12 +
+          2 * (R * query.elim 1 (fun q => Cslib.RowCompression.dyadicSlack (groups q.budget)
+            (q.producingGroup - lag))) := by
     cases forward <;> rcases hSave with ⟨ordinaryRequest, step, tag⟩
     all_goals
       change next = .inl ordinaryRequest at tag
       subst next
       have noMotion (q : Query K) : ordinaryRequest ≠ sourceCall q :=
         fun h => other q (congrArg Sum.inl h)
-    · obtain ⟨a, q, frame, ha, hq, step, size⟩ :=
-        walkBackward_ordinal_save p N capacity ordinalCall hrowCall ordinalReply hrowReply
-          noMotion step
-      refine ⟨q, a.lag, a.ordinal, frame, ?_, _, rfl, step, size⟩
-      simp only [query, Bool.false_eq_true, ↓reduceIte, ha, Option.bind_some, hq]
-    · obtain ⟨a, q, lag, o, frame, ha, hq, _, step, size⟩ :=
-        walkForward_ordinal_save p N capacity ordinalCall hrowCall ordinalReply hrowReply
-          noMotion step
-      refine ⟨q, lag, o, frame, ?_, _, rfl, step,
-        (Nat.le_of_eq size).trans (Nat.add_le_add_left (by decide) _)⟩
-      simp only [query, ↓reduceIte, ha, Option.bind_some, hq]
-  obtain ⟨q, lag0, o, frame, hq, next', rfl, hs, size⟩ := lookup
+    · rcases walkBackward_ordinal_save p N capacity ordinalCall hrowCall ordinalReply hrowReply
+          expose noMotion step with ⟨a, q, frame, ha, hq, step, size⟩ |
+          ⟨a, ok, frame, r, ha, needs, hx, rfl, size⟩
+      · refine .inl ⟨q, a.lag, a.ordinal, frame, ?_, _, rfl, step, size⟩
+        simp only [query, Bool.false_eq_true, ↓reduceIte, ha, Option.bind_some, hq]
+      · have hquery : query = a.query := by
+          simp only [query, Bool.false_eq_true, ↓reduceIte, ha, Option.bind_some]
+        have empty : a.ready.records = [] := by
+          simp only [inverseNeedsExposure, Bool.and_eq_true, List.isEmpty_iff] at needs
+          exact needs.2.2
+        refine .inr ⟨0, frame, r, by rw [hquery]; exact hx, rfl, fun _ _ => Nat.zero_le _,
+          ⟨a.ready, by simp only [Bool.false_eq_true, ↓reduceIte, ha, Option.map_some], empty⟩,
+          ?_⟩
+        exact size.trans (Nat.le_add_right _ _)
+    · rcases walkForward_ordinal_save p N capacity ordinalCall hrowCall ordinalReply hrowReply
+          expose noMotion step with ⟨a, q, lag, o, frame, ha, hq, _, step, size⟩ |
+          ⟨a, lag, o, route, frame, r, ha, _, res, needs, hx, rfl, size⟩
+      · refine .inl ⟨q, lag, o, frame, ?_, _, rfl, step,
+          (Nat.le_of_eq size).trans (Nat.add_le_add_left (by decide) _)⟩
+        simp only [query, ↓reduceIte, ha, Option.bind_some, hq]
+      · have hquery : query = a.query := by
+          simp only [query, ↓reduceIte, ha, Option.bind_some]
+        have empty : a.ready.records = [] := by
+          simp only [needsExposure, Bool.and_eq_true, List.isEmpty_iff] at needs
+          exact needs.1
+        obtain ⟨i, rfl⟩ : ∃ i, route = some (.inr i) := by
+          simp only [needsExposure, Bool.and_eq_true, Option.isSome_iff_exists] at needs
+          obtain ⟨_, ⟨d, hd⟩, _⟩ := needs
+          rcases route with _ | (_ | i)
+          · cases hd
+          · cases hd
+          · exact ⟨i, rfl⟩
+        obtain ⟨qk, hqk, hl, hres⟩ :=
+          walkScanProc_res p N capacity ordinalCall hrowCall ordinalReply hrowReply res
+        change a.query = some qk at hqk
+        change lag ≤ qk.producingGroup at hl
+        have rb : _ ≤ R * Cslib.RowCompression.dyadicSlack (groups qk.budget)
+            (qk.producingGroup - lag) := routeBound (valid qk (by rw [hquery, hqk]; rfl)) hres
+        refine .inr ⟨lag, frame, r, by rw [hquery]; exact hx, rfl, ?_,
+          ⟨a.ready, by simp only [↓reduceIte, ha, Option.map_some], empty⟩, ?_⟩
+        · rw [hquery, hqk]
+          intro q' hq'
+          obtain rfl := Option.some.inj (Option.mem_def.mp hq')
+          exact hl
+        · change ((P.proc (selectorKind true)).enc z).length =
+            2 * (encKeptRoute (some (.inr i))).length + (expose.enc frame).length + 5 at size
+          rw [hquery, hqk, Option.elim_some]
+          omega
+  rcases lookup with
+    ⟨q, lag0, o, frame, hq, next', rfl, hs, size⟩ | ⟨lag, frame, r, hx, rfl, hlag, ready, size⟩
+  swap
+  · refine .inr ⟨lag, frame, r, hx, rfl, hlag, ready, ?_⟩
+    have call : (eq (ordinalCall r)).length ≤ E * ((OrdinalStack.encRequest K r).length + 1) :=
+      callBound r
+    have askLen : (etq (.inl (.inl (ordinalCall r)))).length = (eq (ordinalCall r)).length + 2 :=
+      rfl
+    generalize query.elim 1 (fun q => Cslib.RowCompression.dyadicSlack (groups q.budget)
+      (q.producingGroup - lag)) = S at size ⊢
+    generalize (OrdinalStack.encRequest K r).length = t at call ⊢
+    rw [P.length_encFrame_some]
+    erw [askLen]
+    have hD : 2 * (encFinite P.κ (selectorKind forward)).length + 15 ≤ D := by
+      dsimp only [D]
+      omega
+    generalize (expose.enc frame).length = f at size ⊢
+    generalize (eq (ordinalCall r)).length = w at call ⊢
+    generalize ((P.proc (selectorKind forward)).enc z).length = y at size ⊢
+    generalize (encFinite P.κ (selectorKind forward)).length = c at hD ⊢
+    generalize (2 * B + 1) * A = BA
+    have e2 : E * (t + 1) ≤ E * (f + 2 * t + 1) := Nat.mul_le_mul_left _ (by omega)
+    have e3 : (D + 8) * (f + 2 * t + 1) + 2 * (E * (f + 2 * t + 1)) ≤
+        (BA + D + 2 * E + 2 * R + 8) * (f + 2 * t + 1) := by
+      have : (D + 8) * (f + 2 * t + 1) + 2 * (E * (f + 2 * t + 1)) =
+          (D + 8 + 2 * E) * (f + 2 * t + 1) := by ring
+      rw [this]
+      exact Nat.mul_le_mul_right _ (by omega)
+    have e4 : 2 * (R * S) ≤ (BA + D + 2 * E + 2 * R + 8) * S := by
+      have : 2 * (R * S) = (2 * R) * S := by ring
+      rw [this]
+      exact Nat.mul_le_mul_right _ (by omega)
+    have e1 : D + 8 + f ≤ (D + 8) * (f + 2 * t + 1) := by
+      have : f + 2 * t ≤ (D + 8) * (f + 2 * t) := Nat.le_mul_of_pos_left _ (by omega)
+      have : (D + 8) * (f + 2 * t + 1) = (D + 8) * (f + 2 * t) + (D + 8) := by ring
+      omega
+    omega
   have group := valid q (Option.mem_def.mpr hq)
+  refine .inl ?_
   obtain ⟨hl, r, rfl, route, bound⟩ := scanBound group hs
   refine ⟨q, r, lag0, hq, rfl, hl, route, ?_⟩
   let bits := (encOption TerminalFrame.encOrdinalRequest r).length
@@ -2306,8 +2527,6 @@ theorem walkEvaluator_selector_ordinal_charge :
     wireBound r
   have askLen : (etq (.inl (childGuardRequest ordinalCall r))).length =
       ((encCall eq K) (childGuardRequest ordinalCall r)).length + 1 := rfl
-  have kind : (encFinite P.κ (selectorKind forward)).length ≤ Nat.card P.κ :=
-    (length_encFinite_lt (α := P.κ) (selectorKind forward)).le
   have overhead : 2 * (encFinite P.κ (selectorKind forward)).length + 15 ≤ D := by
     dsimp only [D]
     omega
@@ -2319,9 +2538,10 @@ theorem walkEvaluator_selector_ordinal_charge :
   erw [askLen]
   calc
     _ ≤ 2 * (etq entry).length + (2 * (B * (A * slack)) + A * slack + D * slack) := by omega
-    _ = _ := by
-      change _ = 2 * (etq entry).length + ((2 * B + 1) * A + D) * slack
-      ring
+    _ = 2 * (etq entry).length + ((2 * B + 1) * A + D) * slack := by ring
+    _ ≤ _ := by
+      change _ ≤ 2 * (etq entry).length + ((2 * B + 1) * A + D + 2 * E + 2 * R + 8) * slack
+      exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _
 
 /-- The traversal entry runs the indexed contour controller. -/
 def walkContourKind : (terminalSystem).κ := by
@@ -2329,7 +2549,7 @@ def walkContourKind : (terminalSystem).κ := by
 
 local notation "contourKind" =>
   walkContourKind ordinary replayContext hreplayContext motionSite hmotionSite
-    ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
 
 /-- Calls from a traversal use the same validated row as their caller.
 The suspended traversal contributes no ordinary row requests. -/
@@ -2383,29 +2603,29 @@ theorem walkEvaluator_contour_runsTo (cmd : ContourCommand K)
 restores the target and catalytic registers. Its elementary replies are the
 transitions of the walk contour for the reconstructed row. -/
 theorem walkEvaluator_tally_runsTo (waiting : List (terminalSystem).Frame) (a : α)
-    (keep : Context m → ℕ → ℕ → ℕ → Bool) (accept : ℕ × Node K → Bool)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
     (motion : PairedRowMotion m K)
     (oracle : WalkCall Q K → (ℕ × ℕ × C) →
       (StackReply B K ⊕ Option (ℕ ⊕ WalkState K)) × ℕ × ℕ × C)
     (word target : ℕ) (memory : C) :
     let root := terminalRoot waiting a
-    let graph := walkGraph p rounds N root capacity keep accept motion F a
+    let graph := walkGraph p rounds N root capacity keep exposed motion F a
     let count := (graph.marks true (walkSinkHeight p rounds N root)
       (target, .node (.complete []))).length
     let params := (terminalSystem).par ((.inr (.inr .tally), waiting), a)
     let proc := (terminalSystem).proc contourKind
     (∀ q w x mem, oracle (.inr (.inl q)) (w, x, mem) =
-      (walkGraphReply p rounds N root capacity keep accept motion F a q x).map Sum.inr
+      (walkGraphReply p rounds N root capacity keep exposed motion F a q x).map Sum.inr
         (fun y => (w, y, mem))) →
     proc.RunsTo params oracle (proc.start params, none)
       (word, target, memory) (.inr (some (.inl (min (K + 1) count))), word, target, memory) := by
   intro root graph count params proc reply
-  have raw := walkContour_tally_runsTo p rounds N depth F a capacity keep accept motion
+  have raw := walkContour_tally_runsTo p rounds N depth F a capacity keep exposed motion
     hN hdepth params.contour.1 target
   exact walkEvaluator_contour_runsTo ordinary replayContext hreplayContext motionSite
     hmotionSite ordinalCall hrowCall
-    ordinalReply hrowReply p rounds capacity N depth F hN hdepth .tally waiting a
-    (walkGraphReply p rounds N root capacity keep accept motion F a) oracle reply
+    ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth .tally waiting a
+    (walkGraphReply p rounds N root capacity keep exposed motion F a) oracle reply
     word target memory _ raw
 
 /-- Charge the suspended contour and its tagged move request together,
@@ -2453,7 +2673,7 @@ def walkProductKind (undo : Option (Fin K)) : (terminalSystem).κ := by
 
 local notation "productKindHere" =>
   walkProductKind ordinary replayContext hreplayContext motionSite hmotionSite ordinalCall
-    hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
 
 /-- Both moving phases enter the wrapper. The return token distinguishes undo
 from the first move and remains in the incoming request. -/
@@ -2479,7 +2699,8 @@ theorem walkEvaluator_product_dispatch (undo : Option (Fin K))
   unfold view
   rw [(terminalSystem).body_proc_of_kind
     (walkEvaluator_product_kind ordinary replayContext hreplayContext motionSite hmotionSite
-      ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth undo)]
+      ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
+        undo)]
   have replay : ((terminalSystem).par ((entry, waiting), a)).motionSite =
       motionSite ordinaryPar := by
     cases undo <;> rfl
@@ -2570,7 +2791,7 @@ theorem walkEvaluator_product_child_runsTo (undo : Option (Fin K))
     (waiting : List (terminalSystem).Frame) (a : α)
     (z : Option (Σ k, ((terminalSystem).proc k).Z))
     (keep : Context m → ℕ → ℕ → ℕ → Bool)
-    (accept : Context m → ℕ × Node K → Bool) (initial : RowCallData m → Context m)
+    (exposed : Context m → ℕ → Fin K → Bool) (initial : RowCallData m → Context m)
     (initialEq : initial child.row = child.context)
     (checked : productRowInput p rounds N depth (undo.elim .left .undo)
       (some (owner, q)) = some child)
@@ -2585,9 +2806,9 @@ theorem walkEvaluator_product_child_runsTo (undo : Option (Fin K))
     let replaySystem := (terminalSystem).withRequestTrace
     let par := replaySystem.par ((.inr (.inr cmd), trail), a)
     let proc := replaySystem.proc contourKind
-    let paired := walkRecursivePairedRowMotion p rounds N depth F a capacity keep accept
+    let paired := walkRecursivePairedRowMotion p rounds N depth F a capacity keep exposed
       hN hdepth initial
-    let reply := walkGraphReply p rounds N child.context capacity keep (accept child.context)
+    let reply := walkGraphReply p rounds N child.context capacity keep (exposed child.context)
       paired F a
     let result := walkMotionAnswer child.forward x
       (paired.move child.row child.forward child.port x)
@@ -2601,7 +2822,8 @@ theorem walkEvaluator_product_child_runsTo (undo : Option (Fin K))
   intro call projected trail cmd replaySystem par proc paired reply result replay answers
   obtain ⟨raw, root, positive, _⟩ :=
     walkEvaluator_product_child_root ordinary replayContext hreplayContext motionSite
-      hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+      hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN
+        hdepth
       undo owner q child waiting a z checked replay
   have normalized : replayRoot rounds depth (initial child.row) = child.context := by
     change replayRoot rounds depth par.1.contour.1 = child.context at root
@@ -2610,18 +2832,19 @@ theorem walkEvaluator_product_child_runsTo (undo : Option (Fin K))
   have bound : TerminalFrame.stackClock p rounds N (replayRoot rounds depth (initial child.row))
       [] ≤ child.row.clock := by
     rw [normalized, PairedChild.context_clock]
-  have run := walkRecursivePairedRowMotion_runsTo p rounds N depth F a capacity keep accept
+  have run := walkRecursivePairedRowMotion_runsTo p rounds N depth F a capacity keep exposed
     hN hdepth initial child.row positive bound child.forward child.port x
   let controller := walkContourProc p rounds N m K capacity F.dIn depth hN hdepth
   let args : Context m × ContourCommand K := (initial child.row, cmd)
   change controller.RunsTo args
     (walkGraphReply p rounds N (replayRoot rounds depth (initial child.row)) capacity keep
-      (accept (replayRoot rounds depth (initial child.row))) paired F a)
+      (exposed (replayRoot rounds depth (initial child.row))) paired F a)
       (controller.start args, none) x result at run
   rw [normalized, show args = par.1.contour from (congrArg (·, cmd) initialEq).trans raw.symm]
     at run
   have native := walkEvaluator_contour_runsTo ordinary replayContext hreplayContext motionSite
-    hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+    hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN
+      hdepth
     cmd trail a reply oracle answers word x memory result run
   exact (terminalSystem).withRequestTrace_runsTo native
 
@@ -2703,13 +2926,16 @@ theorem walkEvaluator_guarded_product_charge (guardKind pairedKind : ordinary.κ
             2 * (etq childReq).length ≤ 2 * (etq entry).length + B := by
   intro P
   obtain ⟨B, charge⟩ := walkEvaluator_product_charge ordinary replayContext hreplayContext
-    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F
+    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N
+      depth F
         hN hdepth
   let frame := walkEvaluator_lifted_frame_charge ordinary replayContext hreplayContext
-    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F
+    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N
+      depth F
         hN hdepth
   let saves := walkEvaluator_lifted_saves ordinary replayContext hreplayContext
-    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F
+    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N
+      depth F
         hN hdepth
   refine ⟨G + D + B + 4 * Nat.card P.κ + 4, ?_⟩
   intro q undo a waiting zg zm zp childReq rollback entry phase product fg fm fp productPar hg hm hp
@@ -2766,7 +2992,8 @@ theorem walkEvaluator_product_replay_charge :
           A * TerminalFrame.stackClock p rounds N owner [] + 2 * (etq entry).length := by
   intro P replay
   obtain ⟨A, charge⟩ := walkEvaluator_product_charge ordinary replayContext hreplayContext
-    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F
+    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N
+      depth F
         hN hdepth
   refine ⟨A, ?_⟩
   intro undo a owner q waiting z childReq call entry parent childPar projected site saves scope
@@ -2776,10 +3003,12 @@ theorem walkEvaluator_product_replay_charge :
   let frame : P.Frame := (entry, some ⟨productKindHere undo, z⟩)
   obtain ⟨raw, _, positive, drop⟩ :=
     walkEvaluator_product_child_root ordinary replayContext hreplayContext motionSite
-      hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+      hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN
+        hdepth
       undo owner q child waiting a frame.2 checked scope
   have parameters := walkEvaluator_replay_cons ordinary replayContext hreplayContext
-    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F
+    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N
+      depth F
         hN hdepth
     a childReq frame waiting
   have selected : childPar.1.contour = (child.context, childContourCommand child) := by
@@ -2821,12 +3050,13 @@ theorem walkEvaluator_selection_motion_charge :
   intro P contour
   let _ := P.finite
   obtain ⟨E, hE⟩ := walkEvaluator_contour_charge ordinary replayContext hreplayContext
-    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F
+    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N
+      depth F
     hN hdepth
   obtain ⟨Fw, hF⟩ := walkForward_root_charge (m := m) (K := K) p rounds N capacity ordinalCall
-    hrowCall ordinalReply hrowReply F.dIn
+    hrowCall ordinalReply hrowReply expose F.dIn
   obtain ⟨Bw, hB⟩ := walkBackward_root_charge (m := m) (K := K) p rounds N capacity ordinalCall
-    hrowCall ordinalReply hrowReply F.dIn
+    hrowCall ordinalReply hrowReply expose F.dIn
   let fixed := 4 * Nat.card P.κ + 80 + 8 * (encNat (K + 2)).length
   refine ⟨E + (Fw + Bw) + fixed, ?_⟩
   intro cmd waiting a req direction f z q entry ask motion frame fs root _ hc hs
@@ -2858,7 +3088,7 @@ theorem walkEvaluator_selection_motion_charge :
     · obtain ⟨call, step, tag⟩ := hs
       obtain rfl : call = sourceCall q := (Sum.inl.inj tag).symm
       change (walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall
-        ordinalReply hrowReply).Saves (walkInverseAt p rounds N root req) z (sourceCall q)
+        ordinalReply hrowReply expose).Saves (walkInverseAt p rounds N root req) z (sourceCall q)
         at step
       obtain ⟨bound, shape, route⟩ := hB group hr step
       refine ⟨bound.trans (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)), shape,
@@ -2866,7 +3096,7 @@ theorem walkEvaluator_selection_motion_charge :
     · obtain ⟨call, step, tag⟩ := hs
       obtain rfl : call = sourceCall q := (Sum.inl.inj tag).symm
       change (walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall
-        ordinalReply hrowReply).Saves (walkForwardAt p rounds N root req) z (sourceCall q)
+        ordinalReply hrowReply expose).Saves (walkForwardAt p rounds N root req) z (sourceCall q)
         at step
       obtain ⟨bound, shape, route⟩ := hF group hr step
       exact ⟨bound.trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)), shape,
@@ -2912,7 +3142,7 @@ theorem walkEvaluator_forward_motion_charge :
   let _ := P.finite
   obtain ⟨A, hA⟩ := walkForwardSaved_charge (m := m) (K := K) p rounds N capacity F.dIn hN
   obtain ⟨B, hB⟩ := walkForward_motion_charge (m := m) (K := K) p N capacity ordinalCall
-    hrowCall ordinalReply hrowReply
+    hrowCall ordinalReply hrowReply expose
   obtain ⟨D, hD⟩ := pairedSite_child_slack_charge (m := m) p rounds N depth K
   obtain ⟨T, hT⟩ := selectionQuery_charge (m := m) (K := K) p rounds N
   let G := 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length
@@ -2925,7 +3155,7 @@ theorem walkEvaluator_forward_motion_charge :
   obtain ⟨call, step, tagged⟩ := hs
   obtain rfl : call = sourceCall q := (Sum.inl.inj tagged).symm
   change (walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
-    hrowReply).Saves (some ⟨k, k.selectionQuery p rounds N root, some (lag, o)⟩) z
+    hrowReply expose).Saves (some ⟨k, k.selectionQuery p rounds N root, some (lag, o)⟩) z
     (sourceCall q) at step
   have valid : ∀ qk ∈ k.selectionQuery p rounds N root,
       qk.producingGroup < groups qk.budget := by
@@ -3000,7 +3230,7 @@ theorem walkEvaluator_forward_motion_charge :
         (2 * ((encWalkRequest K (.step (.walk k lag o))).length + 2) +
           2 * (encFinite P.κ (selectorKind true)).length +
           ((walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
-            hrowReply).enc z).length + 3 + 1 + 2 * ((encQuery K q).length + 3)) ≤ _
+            hrowReply expose).enc z).length + 3 + 1 + 2 * ((encQuery K q).length + 3)) ≤ _
     have hG : G = 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length := rfl
     rw [Nat.add_mul, Nat.add_mul]
     omega
@@ -3038,7 +3268,7 @@ theorem walkEvaluator_backward_motion_charge :
   let _ := P.finite
   obtain ⟨A, hA⟩ := walkBackwardSaved_charge (m := m) (K := K) p rounds N capacity F.dIn
   obtain ⟨B, hB⟩ := walkBackward_motion_charge (m := m) (K := K) p N capacity ordinalCall
-    hrowCall ordinalReply hrowReply
+    hrowCall ordinalReply hrowReply expose
   obtain ⟨D, hD⟩ := pairedSite_child_slack_charge (m := m) p rounds N depth K
   let G := 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length
   refine ⟨(A + B + G) * D, ?_⟩
@@ -3051,7 +3281,7 @@ theorem walkEvaluator_backward_motion_charge :
   obtain ⟨call, step, tagged⟩ := hs
   obtain rfl : call = sourceCall q := (Sum.inl.inj tagged).symm
   change (walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
-    hrowReply).Saves (walkInverseAt p rounds N root request) z (sourceCall q) at step
+    hrowReply expose).Saves (walkInverseAt p rounds N root request) z (sourceCall q) at step
   cases hpar : walkInverseAt p rounds N root request with
   | none =>
     rw [hpar] at step
@@ -3101,7 +3331,7 @@ theorem walkEvaluator_backward_motion_charge :
         (2 * ((encWalkRequest K request).length + 2) +
           2 * (encFinite P.κ (selectorKind false)).length +
           ((walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
-            hrowReply).enc z).length + 3 + 1 + 2 * ((encQuery K q).length + 3)) ≤ _
+            hrowReply expose).enc z).length + 3 + 1 + 2 * ((encQuery K q).length + 3)) ≤ _
     have hG : G = 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length := rfl
     rw [Nat.add_mul, Nat.add_mul]
     omega
@@ -3138,10 +3368,10 @@ private theorem walkEvaluator_selection_product_charge (B : ℕ) :
         2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget := by
   intro P contour
   obtain ⟨A, payForward⟩ := walkEvaluator_forward_motion_charge ordinary replayContext
-    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply
+    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose
     p rounds capacity N depth F hN hdepth
   obtain ⟨D, payBackward⟩ := walkEvaluator_backward_motion_charge ordinary replayContext
-    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply
+    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose
     p rounds capacity N depth F hN hdepth
   refine ⟨A + D + B, ?_⟩
   intro cmd waiting a req forward rollback f z q undo child tailCost entry ask motion frame
@@ -3224,10 +3454,10 @@ theorem walkEvaluator_contour_product_charge (guardKind pairedKind : ordinary.κ
           2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget := by
   intro P
   obtain ⟨B, payTail⟩ := walkEvaluator_guarded_product_charge ordinary replayContext
-    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply
+    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose
     p rounds capacity N depth F hN hdepth guardKind pairedKind G D guardCharge pairedCharge
   obtain ⟨C, payHead⟩ := walkEvaluator_selection_product_charge ordinary replayContext
-    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply
+    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose
     p rounds capacity N depth F hN hdepth B
   refine ⟨C, ?_⟩
   intro cmd waiting a req forward rollback q undo childReq f z zg zm zp entry ask motion phase
@@ -3266,6 +3496,46 @@ theorem walkEvaluator_selector_query (request : WalkRequest K)
     change (if walkForwardRoute request then
       (walkForwardAt p rounds N root request).bind WalkForward.query
       else (walkInverseAt p rounds N root request).bind WalkInverse.query) = _
+    have forward : walkForwardAt p rounds N root request = (forwardSite request).map
+        fun s => ⟨s.1, s.1.selectionQuery p rounds N root, s.2⟩ := by
+      cases request with
+      | idle => rfl
+      | step s =>
+        cases s with
+        | walk => rfl
+        | node n => cases n <;> rfl
+      | back => rfl
+    unfold walkForwardRoute walkSelectionState
+    cases hf : forwardSite request with
+    | some s =>
+      rw [forward, hf]
+      rfl
+    | none =>
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_none,
+        Option.none_or]
+      unfold walkInverseAt
+      cases walkInverseSite request <;> rfl
+  · simp [enabled] at kind
+
+/-- The ready state of a dispatched walk selector is the request's selection state. -/
+theorem walkEvaluator_selector_ready (request : WalkRequest K)
+    (waiting : List (terminalSystem).Frame) (a : α) (direction : Bool)
+    (kind : (terminalSystem).kind (.inr (.inl request)) = some (selectorKind direction)) :
+    let par := (terminalSystem).par ((.inr (.inl request), waiting), a)
+    (if direction then par.forwardSelector.map WalkForward.ready
+      else par.inverseSelector.map WalkInverse.ready) = walkSelectionState request := by
+  intro par
+  change (if walkNeedsSelection request then
+    some (Sum.inr (TerminalCallbackKind.selector (walkForwardRoute request))) else none) =
+      some (Sum.inr (TerminalCallbackKind.selector direction)) at kind
+  by_cases enabled : walkNeedsSelection request = true
+  · simp only [enabled, ↓reduceIte, Option.some.injEq, Sum.inr.injEq,
+      TerminalCallbackKind.selector.injEq] at kind
+    subst direction
+    let root := terminalRoot waiting a
+    change (if walkForwardRoute request then
+      (walkForwardAt p rounds N root request).map WalkForward.ready
+      else (walkInverseAt p rounds N root request).map WalkInverse.ready) = _
     have forward : walkForwardAt p rounds N root request = (forwardSite request).map
         fun s => ⟨s.1, s.1.selectionQuery p rounds N root, s.2⟩ := by
       cases request with

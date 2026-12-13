@@ -18,9 +18,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 A forward query checks its source before moving. A reverse query recovers the source,
 checks it at the live cursor, and replays the forward edge if the source is rejected.
 The tour query determines the reverse source and the controller saves only a finite phase.
-`GuardedMotion.runsTo_exposed` gives the restoring run with the motion and guard replies
-for the exposed retained graph. The outer guard replays the source query into the
-retained-ordinal and exposure controller.
+`GuardedMotion.runsTo_guardSteps` gives the restoring run with the motion and guard replies
+for the guarded retained graph.
 -/
 
 public section
@@ -230,6 +229,24 @@ theorem nop_saves {K : ℕ} {z : (rawProc K).Z} {r : Request}
       ((false, none), .guard, answer) = .inl (z, .guard) at asked
     split at asked <;> cases asked
 
+/-- The guarded controller asks the guard only at a query with a source. -/
+theorem guard_saves {K : ℕ} {q : Query K} {z : (rawProc K).Z}
+    (saved : (rawProc K).Saves q z .guard) : (guardedSource q).isSome = true := by
+  cases q with
+  | nop => exact absurd rfl (nop_saves saved)
+  | step k => rfl
+  | pre k i =>
+    cases h : predecessorSource k i with
+    | some _ => simp [guardedSource, h]
+    | none =>
+      have plan : guardedPlan (.pre k i) = guardedPlan (.nop : Query K) := by
+        simp [guardedPlan, h]
+      have nop : (rawProc K).Saves .nop z .guard := by
+        change (controller K).Saves (guardedPlan .nop) z .guard
+        rw [← plan]
+        exact saved
+      exact absurd rfl (nop_saves nop)
+
 /-- The guarded no-op uses the local no-op reply and preserves the state. -/
 theorem runsTo_nop {K : ℕ} {S : Type} (o : Request → S → (Bool ⊕ Answer K) × S)
     (s : S) (move : o .move s = (.inr none, s)) :
@@ -310,22 +327,22 @@ theorem oracle_motion {K : ℕ}
   | guard => exact (movement rfl).elim
   | move | undo => rfl
 
-/-- The motion dispatcher realizes both directions of the exposed retained graph.
-A reverse guard runs only for a recovered source, and rejection replays its forward
-edge without preserving a copy of the caller's cursor. -/
-theorem runsTo_exposed {α : Type} {enc : α ↪ List Bool} {m K : ℕ}
+/-- The motion dispatcher realizes both directions of the guarded retained graph, for a
+guard that accepts every node without a source. A reverse guard runs only for a recovered
+source, and rejection replays its forward edge without preserving a copy of the caller's
+cursor. -/
+theorem runsTo_guardSteps {α : Type} {enc : α ↪ List Bool} {m K : ℕ}
     (p : EstimatorParams) (rounds N : ℕ) (root : Context m) (M : PairedRowMotion m K)
-    (F : PairedTimeLayerFamily enc) (a : α)
-    (read : Context m → TerminalFrame → ℕ → Option ℕ) (exposed : ℕ × Node K → Bool)
+    (F : PairedTimeLayerFamily enc) (a : α) (accept : ℕ × Node K → Bool)
+    (free : ∀ x k, (sourcePart k).isNone = true → accept (x, k) = true)
     (q : Query K) (x : ℕ) :
     let g := graph p rounds N root M.left M.back F a
-    let accept := exposedSourceGuard p rounds N root read exposed
     q.Normalized →
     (∀ k i, q = .pre k (.motion i) → Legal p rounds N F.dIn root k ∧
       Candidate.motion i ∈ g.cands k) →
     (rawProc K).RunsTo q (oracle g accept q) ((rawProc K).start q, none) x
       (transitionReply (g.guardSteps accept) q x) := by
-  intro g accept normalized legalMotion
+  intro g normalized legalMotion
   apply RawProc.RunsTo.comap (k := controller K) (guardedPlan_inSpace K)
   change (controller K).RunsTo (guardedPlan q) (oracle g accept q)
     ((controller K).start (guardedPlan q), none) x _
@@ -389,82 +406,9 @@ theorem runsTo_exposed {α : Type} {enc : α ↪ List Bool} {m K : ℕ}
           cases h : accept (t, l) <;> simp [Option.filter_some, h]
         rw [hresult]
         exact runsTo_predecessor (oracle g accept (.pre k i)) l x t (accept (t, l)) hm hg hu
-      · have ha : accept (t, l) = true :=
-          exposedSourceGuard_of_no_source p rounds N root read exposed t hns
+      · have ha : accept (t, l) = true := free t l hns
         simp only [Option.filter_some_pos (p := accept) ha, Option.elim_some, guardedPlan, hs]
         exact runsTo_unguarded _ x (some (.inr l), t) hm
-
-private def exposureInput {m K : ℕ} (x : Context m × Query K) : KeptVisitInput × Node K :=
-  x.1.query.elim (⟨0, 0, 0⟩, .motion (.complete [])) fun q =>
-    (q, (guardedSource x.2).getD (.motion (.complete [])))
-
-private theorem exposureInput_inSpace (m K : ℕ) :
-    ComputableInSpace exposureInput (encMotionSite m K) (encRetainedSourceInput K)
-      fun x => (encMotionSite m K x).length := by
-  let ec := encContext (m := m)
-  let eq := encQuery K
-  let missing : Node K := .motion (.complete [])
-  have hq := budget_query (fst ec eq)
-  have hs := budget_comp_linear (guardedSource_inSpace K) (snd ec eq)
-  refine (budget_ite (budget_optionIsSome hq)
-    (budget_prod (budget_optionGetD ⟨0, 0, 0⟩ hq) (budget_optionGetD missing hs))
-    (budget_const (⟨0, 0, 0⟩, missing))).of_enc_eq ?_
-  intro x
-  unfold exposureInput
-  cases x.1.query <;> rfl
-
-private theorem exposureInput_eq {m K : ℕ} {root : Context m} {q : Query K}
-    {row : KeptVisitInput} {source : Node K} (hrow : root.query = some row)
-    (hsource : guardedSource q = some source) : exposureInput (root, q) = (row, source) := by
-  simp [exposureInput, hrow, hsource]
-
-/-- The guarded motion's outer test runs the shared exposure checker at the source
-selected by the waiting motion query. It passes only ordinal and row arithmetic requests. -/
-noncomputable def outerExposureProc (m walk capacity N K : ℕ) (c : RowAccessClass) (θ : ℝ)
-    (b precision : ℕ) :
-    Proc (encMotionSite m K) (ContributionStack.OrdinalStack.encRequest K)
-      (ContributionStack.OrdinalStack.encReply K) encBool :=
-  (routedRetainedExposureProc m walk capacity N K c θ b precision).comap
-    exposureInput (exposureInput_inSpace m K)
-
-/-- The outer guard uses the same restoring exposure run in both directions. Its
-selected row and source are reconstructed from the motion request. -/
-theorem outerExposureProc_runsTo {S : Type} {m K : ℕ} (walk capacity N : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
-    (root : Context m) (q : Query K) (row : KeptVisitInput) (source : Node K)
-    (hrow : root.query = some row) (hsource : guardedSource q = some source)
-    (read : ContributionStack.OrdinalStack.Request K → S →
-      ContributionStack.OrdinalStack.Reply K × S) (s : S) (pass : Bool) :
-    let p := routedRetainedExposureProc m walk capacity N K c θ b precision
-    let check := outerExposureProc m walk capacity N K c θ b precision
-    p.raw.RunsTo (row, source) read (p.start (row, source), none) s (pass, s) →
-    check.raw.RunsTo (root, q) read (check.start (root, q), none) s (pass, s) := by
-  intro p check h
-  have hr : p.raw.RunsTo (exposureInput (root, q)) read
-      (p.start (exposureInput (root, q)), none) s (pass, s) := by
-    rw [exposureInput_eq hrow hsource]
-    exact h
-  exact RawProc.RunsTo.comap (exposureInput_inSpace m K) hr
-
-/-- The replayed row and source remain parameters. Every suspended outer guard has
-exactly the frame and request charge of the shared exposure checker. -/
-theorem outerExposureProc_saves (m walk capacity N K : ℕ) (c : RowAccessClass) (θ : ℝ)
-    (b precision : ℕ) :
-    let check := outerExposureProc m walk capacity N K c θ b precision
-    let enc := ContributionStack.OrdinalStack.encRequest K
-    ∃ C : ℕ, ∀ {root : Context m} {q : Query K} {row : KeptVisitInput} {source : Node K}
-      {z : check.Z} {req}, root.query = some row → guardedSource q = some source →
-      check.Saves (root, q) z req →
-      ∃ r : RetainedScoreRequest, req = exposureRequest (retainedScoreRoute r) ∧
-        RetainedRequestBound m walk capacity N precision false row source C
-          ((check.enc z).length + 2 * (enc req).length + 1) r := by
-  intro check enc
-  let p := routedRetainedExposureProc m walk capacity N K c θ b precision
-  obtain ⟨C, hC⟩ := routedRetainedExposureProc_saves m walk capacity N K c θ b precision
-  refine ⟨C, fun {root q row source z req} hrow hsource hs => ?_⟩
-  change p.Saves (exposureInput (root, q)) z req at hs
-  rw [exposureInput_eq hrow hsource] at hs
-  exact hC hs
 
 end GuardedMotion
 

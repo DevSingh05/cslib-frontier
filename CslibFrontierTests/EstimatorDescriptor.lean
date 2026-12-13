@@ -2170,12 +2170,10 @@ example :
       | .inl r, s => rowOracle r s
       | .inr _, s => (.inr (.inr (.inr (toDig 2))), s)
     let proc := SourceTour.routedRetainedScoreProc 3 2 3 2 4 .auxiliary 1 0 0
-    let exposure := SourceTour.GuardedMotion.outerExposureProc 3 2 3 2 4 .auxiliary 1 0 0
-    let root : Context 3 := ⟨11, 0, some ⟨storedBin, env, q⟩⟩
-    let input := (root, SourceTour.Query.step k)
+    let exposure := SourceTour.routedRetainedExposureProc 3 2 3 2 4 .auxiliary 1 0 0
     proc.raw.RunsTo (q, k) oracle (proc.start (q, k), none) 11 (zeroDig, 11) ∧
-      exposure.raw.RunsTo input rowOracle (exposure.start input, none) 11 (false, 11) := by
-  intro origin k q x pos retention rowOracle oracle proc exposure root input
+      exposure.raw.RunsTo (q, k) rowOracle (exposure.start (q, k), none) 11 (false, 11) := by
+  intro origin k q x pos retention rowOracle oracle proc exposure
   have hord : SourceTour.retainedOrdinal 3 2 3 2 q k (fun _ i => i == 0) = some 0 := by
     decide
   have hcap : 0 < NormalizedMoments.compatibleCapacity 3 1 0 := by
@@ -2196,8 +2194,7 @@ example :
         RetentionInputDigits.firstRankOperand, pos, x, hi]) (fun _ _ => rfl)
   norm_num [SourceTour.retainedExposure, hord, hcap, RetentionInputDigits.firstRankOperand, pos, x,
     streamPrefix_zero, RowAccessClass.Admits, RowAccessClass.entryThreshold, hz] at hb
-  exact ⟨h, SourceTour.GuardedMotion.outerExposureProc_runsTo 2 3 2 .auxiliary 1 0 0
-    root (.step k) q k rfl rfl rowOracle 11 false hb⟩
+  exact ⟨h, hb⟩
 
 open ForwardTerminal Turing.MultiTapeTM in
 -- The reverse guard sees source 4, while a direct check at target 7 would fail.
@@ -2221,15 +2218,15 @@ example :
       false rfl rfl rfl⟩
 
 open ForwardTerminal SourceTour.GuardedMotion in
--- A reverse arrival query uses the outer exposure tag at its reconstructed source.
--- An incomplete history uses the child guard, and a forward query has no undo route.
+-- Every guard request, at a reverse arrival or at an incomplete history, uses the exposure
+-- callback, which accepts without a call. A forward query has no undo route.
 example :
     let origin : ExactOrigin := ⟨[], ⟨0, 0⟩⟩
     let source := SourceTour.atSource (K := 3) origin []
     let inner := SourceTour.atSource (K := 3) { origin with stack := [⟨0, 0⟩] } []
     let reverse : SourceTour.Query 3 := .pre (.motion (.arrived origin 0)) (.motion .source)
     Stack.routeCallback reverse .guard = .exposure ∧
-      Stack.routeCallback (.step inner) .guard = .guard ∧
+      Stack.routeCallback (.step inner) .guard = .exposure ∧
       Stack.callbackQuery reverse .localUndo = some (.step source) ∧
       Stack.callbackQuery (.step source) .localUndo = none :=
   ⟨rfl, rfl, rfl, rfl⟩
@@ -2472,8 +2469,7 @@ example (F : PairedTimeLayerFamily encUnit) :
   let backend := Stack.nativeBackend encBool (reject ep (SourceTour.encAnswer 3) none) lower F
     copyActionParams 3 2 44 (by decide) (by decide)
   let sys := Stack.system base idle (fun _ => root) (budget_const root)
-    id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _)))
-    backend (reject ep encBool false) 0 3 2 .auxiliary 0 0 0
+    id (budget_id (.refl _)) backend (reject ep encBool false)
   let copy : ExactOrigin := ⟨[⟨0, copyActionDescriptor.toNat 2 2⟩], ⟨0, 0⟩⟩
   let inner := SourceTour.atSource (K := 3) copy []
   let outer := SourceTour.atSource (K := 3) copy [none]
@@ -2544,7 +2540,7 @@ example {P : Type} {ep : P ↪ List Bool} (F : PairedTimeLayerFamily encUnit)
           (Stack.encCall (ScoreStack.encRequest e 3) 3)
           (encFinite (ProductVisit.Answer 3 Bool))) (.inr (.inl 1)) }
     let sys := Stack.withScoredEvaluator encBool e F base (fun _ => root) (budget_const root)
-      lower p 3 3 2 44 (by decide) (by decide) .auxiliary 0 0 0
+      lower p 3 3 2 44 (by decide) (by decide)
     let sink : SourceTour.Node 3 := .motion (.complete [])
     let i : SourceTour.Candidate 3 := .motion (.completion ⟨0, 0⟩)
     let scored := ScoreTerminalTour.Request.pre (.motion sink) (.motion i)
