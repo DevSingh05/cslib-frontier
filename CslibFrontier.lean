@@ -6342,6 +6342,7 @@ public import CslibFrontier.Foundations.Probability.Reasonable
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SelfReducible
 public import CslibFrontier.Probability.HypothesisSelection.Tournament
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.LinearJuntaDecider
+public import CslibFrontier.Foundations.Combinatorics.Additive.CarryCover
 public import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReferencePaths
 public import CslibFrontier.Computability.PCP.Approximation.Hastad
