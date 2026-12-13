@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
--- A terminal read unfolds through the private owner row of its record.
+-- Terminal and paired reads unfold through the private owner row and paired replay specification.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 -- The lower tasks are read off the unexposed bodies of `firstRowTask` and `firstRowCall`.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorSpace
@@ -16,7 +16,7 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Descrip
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RecursiveVisit
 
 /-!
-# Terminal replays keep rows canonical
+# Terminal and paired replays keep rows canonical
 
 A row context is *canonical* when its row is entered from the data of a mathematical row task
 `τ : RowTask P HP` and environment `σ : Environment P 3` over its field modulus `P`:
@@ -24,8 +24,9 @@ A row context is *canonical* when its row is entered from the data of a mathemat
 recursive lookups of the forward stack stay among such contexts: every lower row reconstructed
 from a canonical row's descriptors is the data of a mathematical task and environment, at a
 smaller clock. Hence every owner that a chain of terminal records replays from a canonical root is
-canonical, with a clock at most the root's. Separately, every row in a scope of the forward stack
-has its numeric exponent bounded by the initial row's exponent allowance.
+canonical, with a clock at most the root's, and so is the lower row of every paired replay from a
+canonical root. Separately, every row in a scope of the forward stack has its numeric exponent
+bounded by the initial row's exponent allowance.
 
 ## Main results
 
@@ -33,6 +34,8 @@ has its numeric exponent bounded by the initial row's exponent allowance.
   of a mathematical task are mathematical tasks, for any number of correction rounds.
 * `ForwardTerminal.TerminalFrame.replay_canonical`: replaying terminal records from a canonical
   root gives a canonical context, at a clock no larger than the root's.
+* `ForwardTerminal.SourceTour.replayPaired_canonical`: the lower row of a paired replay from a
+  canonical root is the data of a mathematical task and environment, at a smaller clock.
 * `ForwardTerminal.Invocation.context_exponent_le`: the exponent of a row in a reconstructed
   scope is at most the initial exponent allowance.
 -/
@@ -158,6 +161,57 @@ theorem TerminalFrame.replay_canonical (p : EstimatorParams) (rounds N roof : �
     refine ⟨τ'', call.row.clock, σ'', call.row.port, ?_, ?_⟩
     · rw [← row]
     · exact (Nat.le_of_lt lt).trans hM
+
+/-- A product record's first lower row, read at a row of a mathematical task and environment
+over the context's field, is the data of a mathematical task and environment. -/
+theorem TerminalFrame.sourceFirstRead_ofTask_eq_some (p : EstimatorParams) (rounds N : ℕ)
+    {f : TerminalFrame} {c : Context HP.m} (τ : RowTask P HP) (σ : Environment P 3)
+    (query : KeptVisitInput) (hrow : c.row = some ⟨.ofTask τ, ofEnv σ, query⟩)
+    (hmod : c.modulus = P) {call : RowCallData HP.m}
+    (h : f.sourceFirstRead p rounds N c = some call) :
+    ∃ (τ' : RowTask P HP) (σ' : Environment P 3),
+      call = ⟨.ofTask τ', call.clock, ofEnv σ', call.port⟩ := by
+  obtain ⟨⟨owner, row⟩, ho, hc⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨c', howner, hrow'⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨r', hr', he⟩ := Option.bind_eq_some_iff.mp hrow'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj he)
+  simp only [owner, hrow, bind, Option.bind_some] at howner
+  split at howner
+  · obtain rfl := Option.some.inj howner
+    have e : (Desc.ofNat HP.m N (f.ownerRow ⟨.ofTask τ, ofEnv σ, query⟩).slack
+        f.descriptor).productLeftCall {p with roof := c.roof} (.ofTask τ) rounds N query.budget
+        (f.ownerRow ⟨.ofTask τ, ofEnv σ, query⟩).slack P (ofEnv σ) = some call := by
+      simpa only [Context.firstRead, Option.bind_some, bind, ownerRow, hmod] using hc
+    have first := Desc.productLeftCall_eq_some _ _ _ rounds N _ _ _ _ e
+    obtain ⟨τ', task⟩ := Desc.firstRowCall_ofTask_eq_some _ _ τ rounds N _ _ _ first
+    obtain ⟨σ', env⟩ := Desc.firstRowCall_environment _ _ _ rounds N _ _ σ first
+    refine ⟨τ', σ', ?_⟩
+    rw [← task, ← env]
+  · cases howner
+
+/-- **Paired replays keep rows canonical.** The lower row that a paired replay `replayPaired`
+reconstructs from a canonical root, whose row enters a mathematical task and environment over the
+root's field, is the data of a mathematical task and environment, at a clock below the root's. -/
+theorem SourceTour.replayPaired_canonical (p : EstimatorParams) (rounds N roof : ℕ)
+    (τ : RowTask P HP) (M : ℕ) (σ : Environment P 3) (port : ℕ) (o : ExactOrigin) (d : ℕ)
+    {u : PairedReplay HP.m}
+    (h : replayPaired p rounds N ⟨P, roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩ o d =
+      some u) :
+    ∃ (τ' : RowTask P HP) (σ' : Environment P 3),
+      u.row = ⟨.ofTask τ', u.row.clock, ofEnv σ', u.row.port⟩ ∧ u.row.clock < M := by
+  obtain ⟨-, parent, first⟩ := replayPaired_spec p rounds N _ h
+  obtain ⟨τ', M', σ', port', hparent, -⟩ :=
+    TerminalFrame.replay_canonical p rounds N roof τ M σ port parent
+  rw [hparent] at first
+  obtain ⟨τ'', σ'', row⟩ :=
+    TerminalFrame.sourceFirstRead_ofTask_eq_some p rounds N τ' σ' _ rfl rfl first
+  refine ⟨τ'', σ'', row, ?_⟩
+  obtain ⟨r, hr, clock⟩ := replayPaired_clock p rounds N _ h
+  have slack : 0 < u.record.slack r.query := Cslib.RowCompression.dyadicSlack_pos _ _
+  rw [TerminalFrame.stackClock_nil] at clock
+  change _ ≤ M at clock
+  omega
 
 /-- A row in the scope of a reconstructed invocation has a numeric exponent at most the initial
 row's largest exponent plus its clock. Selecting a comparison side keeps the row's task. -/
