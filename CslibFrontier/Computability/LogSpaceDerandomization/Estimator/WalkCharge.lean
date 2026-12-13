@@ -82,6 +82,9 @@ private theorem walkHeight_drop {start next : ℕ × WalkState K}
     · change enterLeaf p rounds N root exposed motion k ⟨lag, i⟩ x = some next at edge
       unfold enterLeaf at edge
       split at edge
+      swap
+      · cases edge
+      split at edge
       · cases edge
         have split : (L + 2) * T = (L + 2) * (2 * k.records.length + 2) + (L + 2) *
             (4 * TerminalFrame.stackClock p rounds N root (k.records.map SourceRecord.terminal)
@@ -96,21 +99,19 @@ private theorem walkHeight_drop {start next : ℕ × WalkState K}
         omega
       · obtain ⟨owner, hown, edge⟩ := Option.bind_eq_some_iff.mp edge
         obtain ⟨⟨token, z⟩, hmove, edge⟩ := Option.bind_eq_some_iff.mp edge
-        split at edge
-        · cases edge
-          obtain ⟨_, call, _, _, read, _⟩ := TerminalFrame.sourceEntry_child p rounds N hmove
-          have drop := TerminalFrame.stackClock_cons_lt p rounds N root hown read
-          let T' := terminalHeight p rounds N root
-            (.select (.entered ⟨⟨lag, i⟩, token⟩ k.records))
-          have hT' : T' + 2 ≤ T := by
-            simp only [T', T, terminalHeight, State.records, List.map_cons, List.length_cons]
-              at drop ⊢
-            omega
-          have pay := Nat.mul_le_mul_left (L + 2) hT'
-          rw [Nat.mul_add] at pay
-          change (L + 2) * T' < _
+        cases edge
+        obtain ⟨_, call, _, _, read, _⟩ := TerminalFrame.sourceEntry_child p rounds N hmove
+        have drop := TerminalFrame.stackClock_cons_lt p rounds N root hown read
+        let T' := terminalHeight p rounds N root
+          (.select (.entered ⟨⟨lag, i⟩, token⟩ k.records))
+        have hT' : T' + 2 ≤ T := by
+          simp only [T', T, terminalHeight, State.records, List.map_cons, List.length_cons]
+            at drop ⊢
           omega
-        · cases edge
+        have pay := Nat.mul_le_mul_left (L + 2) hT'
+        rw [Nat.mul_add] at pay
+        change (L + 2) * T' < _
+        omega
   · by_cases hsel : ∃ k, s = .select k
     · obtain ⟨k, rfl⟩ := hsel
       change (startOrdinal p rounds N root k).map _ = some next at edge
@@ -445,6 +446,9 @@ theorem walkGraph_congr (B : PairedRowMotion m K)
         rcases r with c | i
         · rfl
         · simp only [Option.bind_some, Sum.elim_inr, enterLeaf]
+          split
+          swap
+          · rfl
           split
           · rfl
           · cases replayed : trailOwner p rounds N root k.records with

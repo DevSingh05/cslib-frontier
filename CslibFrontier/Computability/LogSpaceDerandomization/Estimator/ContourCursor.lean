@@ -452,14 +452,15 @@ theorem enterLeaf_cursor_lt (hM : motion.CursorBelow P) {k : State K} {f : Termi
     (h : enterLeaf p rounds N root exposed motion k f x = some (y, s)) (hx : x < P) : y < P := by
   unfold enterLeaf at h
   split at h
+  swap
+  · cases h
+  split at h
   · cases h
     exact hx
   · obtain ⟨owner, -, h⟩ := Option.bind_eq_some_iff.mp h
     obtain ⟨⟨token, z⟩, hz, h⟩ := Option.bind_eq_some_iff.mp h
-    split at h
-    · cases h
-      exact TerminalFrame.sourceEntry_cursor_lt p rounds N hM f owner hz hx
-    · cases h
+    cases h
+    exact TerminalFrame.sourceEntry_cursor_lt p rounds N hM f owner hz hx
 
 /-- The walk graph keeps the cursor below `P` under the conditions of
 `terminalGraph_step_cursor_lt`. -/

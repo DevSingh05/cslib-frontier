@@ -17,22 +17,20 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceM
 # Runs of the walk contour
 
 The walk contour replaces the one-edge kept lookup of a selection by a walk of single-group
-steps. Between terminal states its runs are those of the terminal contour whose selections
-resolve with `keptResolve`: a walk reproduces `TerminalFrame.resolveKept` one group at a time,
-and enters the resolved record as the terminal selection edge does, provided the kept contour's
-source guard agrees with the walk's port exposure on every resolved entry (`EntryAgrees`).
+steps. Between terminal states its runs are those of the unguarded terminal contour whose
+selections resolve with `keptResolve`: a walk reproduces `TerminalFrame.resolveKept` one group at
+a time, and makes an exact leaf or enters the resolved record as the terminal selection edge
+does. The only difference is the walk's exposure test, which sees the walk state: a record
+selected at a root port passes only if `exposed` admits that port at the cursor
+(`startExposed`). Nested entries are not tested, and the cursor does not move before the first
+entry, so a walk from a root port completes exactly when the port is exposed and the unguarded
+terminal contour completes from it.
 
 ## Main results
 
-* `walkGraph_reach_node_iff`: the walk contour reaches one terminal state from another exactly
-  when the kept terminal contour does.
-* `walkGraph_resolvesOrigin_of_reach`, `walkGraph_reach_of_resolvesOrigin`: a completed walk
-  contour from a root port is a kept descriptor descent, and conversely.
-* `walkGraph_marks_accept`: the counted starts of the walk contour passed the outer guard.
-* `retainedOrdinal_of_keptResolve_start`: the record a root port selects has that port as its
-  retained ordinal.
-* `entryAgrees_exposedSourceGuard`: the exposed-source guard agrees with a port exposure that
-  matches it at the retained ordinal, when retention does not depend on the row's ordinal.
+* `walkGraph_reach_iff_resolvesOrigin`: a walk from a root port completes exactly when the port
+  is exposed at the cursor and the kept descriptor descent selected at that port reaches the
+  endpoint.
 -/
 
 public section
@@ -48,9 +46,9 @@ open ContributionStack
 variable {m K : ℕ}
 
 variable (p : EstimatorParams) (rounds N : ℕ) (root : Context m) (capacity : ℕ)
-  (keep : Context m → ℕ → ℕ → ℕ → Bool) (accept : ℕ × Node K → Bool)
-  (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K) {α : Type} {e : α ↪ List Bool}
-  (F : PairedTimeLayerFamily e) (input : α)
+  (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+  (motion : PairedRowMotion m K) {α : Type} {e : α ↪ List Bool} (F : PairedTimeLayerFamily e)
+  (input : α)
 
 /-- The kept lookup of a selection scope at a cursor, read with the scope's retention tests. -/
 def keptResolve (scope : Context m) (x : ℕ) : Option TerminalFrame :=
@@ -58,19 +56,10 @@ def keptResolve (scope : Context m) (x : ℕ) : Option TerminalFrame :=
     TerminalFrame.resolveKept m p.walk capacity N q.budget (keep scope x) q.producingGroup
       q.ordinal
 
-/-- The terminal contour whose selections resolve with the kept lookup in a single edge. -/
-abbrev keptGraph :=
-  terminalGraph p rounds N root (keptResolve p N capacity keep) accept motion F input
-
-/-- The guard of the kept contour agrees with the walk's start exposure at every entry that the
-kept lookup selects: at a root port it is the exposure test of that port, and at a nested source
-it passes. -/
-def EntryAgrees : Prop :=
-  ∀ (k : State K) (owner : Context m) (x : ℕ) (f : TerminalFrame) (t : Option (Fin K)),
-    TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
-    keptResolve p N capacity keep (k.selectionContext owner) x = some f →
-    accept (x, atSource ⟨f :: k.records.map SourceRecord.terminal, ⟨0, 0⟩⟩ [t]) =
-      startExposed exposed k x
+/-- The terminal contour whose selections resolve with the kept lookup in a single edge, with no
+source guard. -/
+private abbrev keptGraph :=
+  terminalGraph p rounds N root (keptResolve p N capacity keep) (fun _ => true) motion F input
 
 section Simulation
 
@@ -242,7 +231,7 @@ private theorem walk_chain {k : State K} {owner : Context m} {q : KeptVisitInput
 
 /-- The terminal edges of the kept contour away from selections are those of the base contour. -/
 private theorem keptStep_node {x : ℕ} {s : TerminalState K} (hs : ∀ t, s ≠ .select t) :
-    (keptGraph p rounds N root capacity keep accept motion F input).step (x, s) =
+    (keptGraph p rounds N root capacity keep motion F input).step (x, s) =
       (baseGraph p rounds N root motion F input).step (x, s) := by
   rcases s with t | _ | _ | records
   · exact (hs t rfl).elim
@@ -250,13 +239,13 @@ private theorem keptStep_node {x : ℕ} {s : TerminalState K} (hs : ∀ t, s ≠
   · rfl
   · cases records <;> rfl
 
-/-- A kept selection that resolves to `f` takes the walk's entry edge at `f`. -/
-private theorem keptStep_select
-    (agree : EntryAgrees p rounds N root capacity keep accept exposed)
-    {x : ℕ} {k : State K} {f : TerminalFrame}
+/-- A kept selection that resolves to `f` takes the walk's entry edge at `f` when the walk's
+exposure test passes. -/
+private theorem keptStep_select {x : ℕ} {k : State K} {f : TerminalFrame}
+    (gate : startExposed exposed k x = true)
     (hf : (trailOwner p rounds N root k.records).bind
       (fun owner => keptResolve p N capacity keep (k.selectionContext owner) x) = some f) :
-    ((keptGraph p rounds N root capacity keep accept motion F input).step (x, .select k)).map
+    ((keptGraph p rounds N root capacity keep motion F input).step (x, .select k)).map
         (Prod.map id .node) =
       enterLeaf p rounds N root exposed motion k f x := by
   obtain ⟨owner, hown, hsel⟩ := Option.bind_eq_some_iff.mp hf
@@ -266,27 +255,24 @@ private theorem keptStep_select
       exactLeaf]
     rfl
   unfold enterLeaf
+  simp only [gate, ↓reduceIte]
   by_cases hleaf : exactLeaf p rounds N root k.records f = true
   · simp only [terminalGraph, terminalStep, hex, hleaf, ↓reduceIte, Option.elim_some,
       Option.map_some, Prod.map_apply, id_eq]
   · simp only [terminalGraph, terminalStep, hex, hleaf, Bool.false_eq_true, ↓reduceIte,
       Option.elim_none, Option.map_map, hown, Option.bind_some]
-    change (step p rounds N root (keptResolve p N capacity keep) accept motion.left
+    change (step p rounds N root (keptResolve p N capacity keep) (fun _ => true) motion.left
       (x, k)).map _ = _
     simp only [step, bind, hown, Option.bind_some, selected, hsel]
     cases f.sourceEntry p rounds N owner motion.left x with
     | none => rfl
-    | some moved =>
-      have hag := agree k owner x f moved.1 hown hsel
-      simp only [Option.bind_some, source, hag]
-      split <;> rfl
+    | some moved => rfl
 
 /-- A kept selection that does not resolve has no edge. -/
 private theorem keptStep_select_none {x : ℕ} {k : State K}
     (hf : (trailOwner p rounds N root k.records).bind
       (fun owner => keptResolve p N capacity keep (k.selectionContext owner) x) = none) :
-    (keptGraph p rounds N root capacity keep accept motion F input).step (x, .select k) =
-      none := by
+    (keptGraph p rounds N root capacity keep motion F input).step (x, .select k) = none := by
   have hex : exactSelection p rounds N root (keptResolve p N capacity keep) k x = none := by
     cases hown : trailOwner p rounds N root k.records with
     | none =>
@@ -301,7 +287,8 @@ private theorem keptStep_select_none {x : ℕ} {k : State K}
         some owner from hown]
       simp only [Option.bind_some, selected, hf, Option.bind_none]
   simp only [terminalGraph, terminalStep, hex, Option.elim_none, Option.map_eq_none_iff]
-  change step p rounds N root (keptResolve p N capacity keep) accept motion.left (x, k) = none
+  change step p rounds N root (keptResolve p N capacity keep) (fun _ => true) motion.left
+    (x, k) = none
   simp only [step, bind]
   cases hown : TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) with
   | none => rfl
@@ -321,11 +308,11 @@ private theorem startOrdinal_of_resolve {x : ℕ} {k : State K} {f : TerminalFra
   obtain ⟨q, hq, _⟩ := Option.bind_eq_some_iff.mp hsel
   exact ⟨q.ordinal, by simp only [startOrdinal, hown, Option.bind_some, hq, Option.map_some]⟩
 
-/-- Each edge of the kept contour is a run of the walk contour between the same states. -/
-private theorem walk_reach_of_keptStep
-    (agree : EntryAgrees p rounds N root capacity keep accept exposed)
-    {u v : ℕ × TerminalState K}
-    (edge : (keptGraph p rounds N root capacity keep accept motion F input).step u = some v) :
+/-- Each edge of the kept contour whose selection passes the walk's exposure test is a run of the
+walk contour between the same states. -/
+private theorem walk_reach_of_keptStep {u v : ℕ × TerminalState K}
+    (gate : ∀ k, u.2 = .select k → startExposed exposed k u.1 = true)
+    (edge : (keptGraph p rounds N root capacity keep motion F input).step u = some v) :
     (walkGraph p rounds N root capacity keep exposed motion F input).Reach
       (u.1, .node u.2) (v.1, .node v.2) := by
   rcases u with ⟨x, s⟩
@@ -334,7 +321,7 @@ private theorem walk_reach_of_keptStep
     cases hf : (trailOwner p rounds N root k.records).bind
         (fun owner => keptResolve p N capacity keep (k.selectionContext owner) x) with
     | none =>
-      rw [keptStep_select_none p rounds N root capacity keep accept motion F input hf] at edge
+      rw [keptStep_select_none p rounds N root capacity keep motion F input hf] at edge
       cases edge
     | some f =>
       obtain ⟨o, ho⟩ := startOrdinal_of_resolve p rounds N root capacity keep hf
@@ -347,8 +334,8 @@ private theorem walk_reach_of_keptStep
       subst ho'
       obtain ⟨o', walkTo, stop⟩ := walk_chain p rounds N root capacity keep exposed motion F input
         hown hq q.producingGroup 0 q.ordinal f (Nat.zero_add _) hres
-      have enter := keptStep_select p rounds N root capacity keep accept exposed motion F input
-        agree hf
+      have enter := keptStep_select p rounds N root capacity keep exposed motion F input
+        (gate k rfl) hf
       rw [edge] at enter
       have first : (walkGraph p rounds N root capacity keep exposed motion F input).step
           (x, .node (.select k)) = some (x, .walk k 0 q.ordinal) := by
@@ -364,41 +351,47 @@ private theorem walk_reach_of_keptStep
       rw [Nat.add_zero] at walkTo
       exact Relation.ReflTransGen.head first (walkTo.tail last)
   · have hs' : ∀ t, s ≠ .select t := fun t h => hs ⟨t, h⟩
-    rw [keptStep_node p rounds N root capacity keep accept motion F input hs'] at edge
+    rw [keptStep_node p rounds N root capacity keep motion F input hs'] at edge
     refine Relation.ReflTransGen.single ?_
     rw [show (walkGraph p rounds N root capacity keep exposed motion F input).step (x, .node s) =
       _ from walkStep_node p rounds N root capacity keep exposed motion F input hs', edge]
     rfl
 
-/-- The walk contour simulates the kept contour on terminal states. -/
-theorem walkGraph_reach_of_kept
-    (agree : EntryAgrees p rounds N root capacity keep accept exposed)
-    {u v : ℕ × TerminalState K}
-    (reaches : (keptGraph p rounds N root capacity keep accept motion F input).Reach u v) :
+/-- From an exposed root port, the walk contour simulates the kept contour on terminal states:
+a root selection is reached only at the start, so every selection passes the exposure test. -/
+private theorem walkGraph_reach_of_kept {x : ℕ} {port : Fin K}
+    (exposure : exposed x port = true) {v : ℕ × TerminalState K}
+    (reaches : (keptGraph p rounds N root capacity keep motion F input).Reach
+      (x, .select (.start port)) v) :
     (walkGraph p rounds N root capacity keep exposed motion F input).Reach
-      (u.1, .node u.2) (v.1, .node v.2) := by
+      (x, .node (.select (.start port))) (v.1, .node v.2) := by
   induction reaches with
   | refl => exact .refl
-  | tail _ edge ih =>
-    exact ih.trans (walk_reach_of_keptStep p rounds N root capacity keep accept exposed motion F
-      input agree edge)
+  | @tail w v toW edge ih =>
+    refine ih.trans (walk_reach_of_keptStep p rounds N root capacity keep exposed motion F input
+      ?_ edge)
+    rintro (port' | ⟨r, older⟩) hw
+    · obtain ⟨w1, w2⟩ := w
+      change w2 = _ at hw
+      subst hw
+      obtain ⟨rfl, rfl⟩ := terminalGraph_reach_start p rounds N root _ _ motion F input toW
+      exact exposure
+    · rfl
 
 /-- The projection of a walk-contour state reached from a terminal state: a walk state stands
 for its selection, whose kept lookup is still pending. -/
 private def Simulates (u : ℕ × TerminalState K) : ℕ × WalkState K → Prop
-  | (y, .node t) => (keptGraph p rounds N root capacity keep accept motion F input).Reach u (y, t)
+  | (y, .node t) => (keptGraph p rounds N root capacity keep motion F input).Reach u (y, t)
   | (y, .walk k lag o) =>
-    (keptGraph p rounds N root capacity keep accept motion F input).Reach u (y, .select k) ∧
+    (keptGraph p rounds N root capacity keep motion F input).Reach u (y, .select k) ∧
       ∃ o₀, startOrdinal p rounds N root k = some o₀ ∧
         walkResolve p rounds N root capacity keep k lag o y =
           walkResolve p rounds N root capacity keep k 0 o₀ y
 
-private theorem simulates_step
-    (agree : EntryAgrees p rounds N root capacity keep accept exposed)
-    {u : ℕ × TerminalState K} {v w : ℕ × WalkState K}
-    (hv : Simulates p rounds N root capacity keep accept motion F input u v)
+private theorem simulates_step {u : ℕ × TerminalState K} {v w : ℕ × WalkState K}
+    (hv : Simulates p rounds N root capacity keep motion F input u v)
     (edge : (walkGraph p rounds N root capacity keep exposed motion F input).step v = some w) :
-    Simulates p rounds N root capacity keep accept motion F input u w := by
+    Simulates p rounds N root capacity keep motion F input u w := by
   rcases v with ⟨y, ⟨k, lag, o⟩ | s⟩
   · obtain ⟨reach, o₀, ho₀, pending⟩ := hv
     change (walkRoute p rounds N root capacity keep k lag o y).bind _ = some w at edge
@@ -409,9 +402,12 @@ private theorem simulates_step
       rw [walkResolve_old p rounds N root capacity keep hr, pending]
     · have resolved := walkResolve_new p rounds N root capacity keep hr
       rw [pending, walkResolve_start p rounds N root capacity keep ho₀] at resolved
-      have enter := keptStep_select p rounds N root capacity keep accept exposed motion F input
-        agree (x := y) resolved
       change enterLeaf p rounds N root exposed motion k ⟨lag, i⟩ y = some w at edge
+      have gate : startExposed exposed k y = true := by
+        by_contra hg
+        simp [enterLeaf, hg] at edge
+      have enter := keptStep_select p rounds N root capacity keep exposed motion F input
+        gate resolved
       rw [edge] at enter
       obtain ⟨⟨z, t⟩, step, rfl⟩ := Option.map_eq_some_iff.mp enter
       exact reach.tail step
@@ -424,167 +420,145 @@ private theorem simulates_step
       rw [show (walkGraph p rounds N root capacity keep exposed motion F input).step (y, .node s) =
         _ from walkStep_node p rounds N root capacity keep exposed motion F input hs'] at edge
       obtain ⟨⟨z, t⟩, step, rfl⟩ := Option.map_eq_some_iff.mp edge
-      rw [← keptStep_node p rounds N root capacity keep accept motion F input hs'] at step
+      rw [← keptStep_node p rounds N root capacity keep motion F input hs'] at step
       exact Relation.ReflTransGen.tail hv step
 
 /-- The kept contour simulates the walk contour on terminal states. -/
-theorem kept_reach_of_walkGraph
-    (agree : EntryAgrees p rounds N root capacity keep accept exposed)
-    {x y : ℕ} {s t : TerminalState K}
+private theorem kept_reach_of_walkGraph {x y : ℕ} {s t : TerminalState K}
     (reaches : (walkGraph p rounds N root capacity keep exposed motion F input).Reach
       (x, .node s) (y, .node t)) :
-    (keptGraph p rounds N root capacity keep accept motion F input).Reach (x, s) (y, t) := by
+    (keptGraph p rounds N root capacity keep motion F input).Reach (x, s) (y, t) := by
   have sim : ∀ w, (walkGraph p rounds N root capacity keep exposed motion F input).Reach
-      (x, .node s) w → Simulates p rounds N root capacity keep accept motion F input (x, s) w := by
+      (x, .node s) w → Simulates p rounds N root capacity keep motion F input (x, s) w := by
     intro w hw
     induction hw with
     | refl => exact Relation.ReflTransGen.refl
     | tail _ edge ih =>
-      exact simulates_step p rounds N root capacity keep accept exposed motion F input agree ih edge
+      exact simulates_step p rounds N root capacity keep exposed motion F input ih edge
   exact sim _ reaches
-
-/-- **The walk contour runs as the kept contour.** Between terminal states the walk contour
-reaches exactly what the terminal contour with kept selection reaches. -/
-theorem walkGraph_reach_node_iff
-    (agree : EntryAgrees p rounds N root capacity keep accept exposed)
-    {x y : ℕ} {s t : TerminalState K} :
-    (walkGraph p rounds N root capacity keep exposed motion F input).Reach
-        (x, .node s) (y, .node t) ↔
-      (keptGraph p rounds N root capacity keep accept motion F input).Reach (x, s) (y, t) :=
-  ⟨kept_reach_of_walkGraph p rounds N root capacity keep accept exposed motion F input agree,
-    walkGraph_reach_of_kept p rounds N root capacity keep accept exposed motion F input agree⟩
 
 end Simulation
 
 section Ports
 
-/-- A completed walk contour from a root port reconstructs the kept descriptor descent selected at
-that port. Its exact move and terminal maps produce the contour's endpoint. -/
-theorem walkGraph_resolvesOrigin_of_reach
-    (agree : EntryAgrees p rounds N root capacity keep accept exposed)
-    (x y : ℕ) (port : Fin K)
+/-- The root port whose walk a state still belongs to: a root selection, and the walk states of
+its ready state. Every other state lies past the first resolved record. -/
+private def startPort : WalkState K → Option (Fin K)
+  | .node (.select (.start port)) => some port
+  | .walk (.start port) _ _ => some port
+  | _ => none
+
+/-- A walk edge stays at the cursor of a root port's walk, or leaves it only past the port's
+exposure test. -/
+private theorem startPort_step {w w' : ℕ × WalkState K}
+    (edge : (walkGraph p rounds N root capacity keep exposed motion F input).step w = some w') :
+    (∀ port, startPort w'.2 = some port → startPort w.2 = some port ∧ w'.1 = w.1) ∧
+      ∀ port, startPort w.2 = some port → startPort w'.2 = none → exposed w.1 port = true := by
+  rcases w with ⟨x, ⟨k, lag, o⟩ | s⟩
+  · change (walkRoute p rounds N root capacity keep k lag o x).bind _ = some w' at edge
+    obtain ⟨r, -, edge⟩ := Option.bind_eq_some_iff.mp edge
+    rcases r with c | i
+    · cases edge
+      constructor
+      · intro port h
+        exact ⟨by rcases k <;> exact h, rfl⟩
+      · intro port h h'
+        rcases k with port' | ⟨r, older⟩ <;> simp_all [startPort]
+    · change enterLeaf p rounds N root exposed motion k ⟨lag, i⟩ x = some w' at edge
+      unfold enterLeaf at edge
+      split at edge
+      swap
+      · cases edge
+      rename_i gate
+      have leaves : startPort w'.2 = none := by
+        split at edge
+        · cases edge
+          rfl
+        · obtain ⟨owner, -, edge⟩ := Option.bind_eq_some_iff.mp edge
+          obtain ⟨moved, -, edge⟩ := Option.bind_eq_some_iff.mp edge
+          cases edge
+          rfl
+      refine ⟨fun port h => by simp [leaves] at h, fun port h _ => ?_⟩
+      rcases k with port' | ⟨r, older⟩
+      · simp only [startPort, Option.some.injEq] at h
+        subst h
+        exact gate
+      · simp [startPort] at h
+  · by_cases hs : ∃ t, s = .select t
+    · obtain ⟨k, rfl⟩ := hs
+      change (startOrdinal p rounds N root k).map _ = some w' at edge
+      obtain ⟨o, -, rfl⟩ := Option.map_eq_some_iff.mp edge
+      constructor
+      · intro port h
+        refine ⟨?_, rfl⟩
+        rcases k with port' | ⟨r, older⟩ <;> simp_all [startPort]
+      · intro port h h'
+        rcases k with port' | ⟨r, older⟩ <;> simp_all [startPort]
+    · have hs' : ∀ t, s ≠ .select t := fun t h => hs ⟨t, h⟩
+      have hstep : walkStep p rounds N root capacity keep exposed motion F input (x, .node s) =
+          some w' := edge
+      rw [walkStep_node p rounds N root capacity keep exposed motion F input hs'] at hstep
+      obtain ⟨⟨z, t⟩, base, rfl⟩ := Option.map_eq_some_iff.mp hstep
+      have start : startPort (WalkState.node (K := K) s) = none := by
+        rcases s with k | _ | _ | _
+        · exact (hs' k rfl).elim
+        all_goals rfl
+      refine ⟨fun port h => ?_, fun port h => by simp [start] at h⟩
+      rcases baseStep_shape p rounds N root motion F input hs' base with
+        ⟨records, he⟩ | ⟨records, leaf, q, he⟩ <;>
+        · change t = _ at he
+          subst he
+          simp [startPort] at h
+
+/-- Every state reached from a root port either still walks that port at the start cursor, or
+lies past a passed exposure test of the port at that cursor. -/
+private theorem startPort_of_reach {x : ℕ} {port : Fin K} {w : ℕ × WalkState K}
     (reaches : (walkGraph p rounds N root capacity keep exposed motion F input).Reach
-      (x, .node (.select (.start port))) (y, .node (.complete []))) :
-    ∃ o u v incoming,
-      ResolvesOrigin F input p rounds N motion.left (keptResolve p N capacity keep)
-        (root.withOrdinal port.val) x o u v incoming ∧
-      TerminalFrame.completionEndpoint p rounds N (root.withOrdinal port.val) o.stack v =
-        some y :=
-  terminalGraph_resolvesOrigin_of_reach p rounds N root (keptResolve p N capacity keep) accept
-    motion F input x y port
-    ((walkGraph_reach_node_iff p rounds N root capacity keep accept exposed motion F input
-      agree).mp reaches)
+      (x, .node (.select (.start port))) w) :
+    (startPort w.2 = some port ∧ w.1 = x) ∨ (startPort w.2 = none ∧ exposed x port = true) := by
+  induction reaches with
+  | refl => exact .inl ⟨rfl, rfl⟩
+  | @tail w w' _ edge ih =>
+    obtain ⟨stays, leaves⟩ := startPort_step p rounds N root capacity keep exposed motion F input
+      edge
+    rcases hw' : startPort w'.2 with _ | port'
+    · rcases ih with ⟨hw, rfl⟩ | ⟨_, exposure⟩
+      · exact .inr ⟨rfl, leaves port hw hw'⟩
+      · exact .inr ⟨rfl, exposure⟩
+    · obtain ⟨hw, cursor⟩ := stays port' hw'
+      rcases ih with ⟨hw₀, rfl⟩ | ⟨hw₀, _⟩
+      · rw [hw] at hw₀
+        obtain rfl := Option.some.inj hw₀
+        exact .inl ⟨rfl, cursor⟩
+      · rw [hw] at hw₀
+        cases hw₀
 
-/-- A kept descriptor descent gives a completed walk contour when its recursive entries pass the
-guard. -/
-theorem walkGraph_reach_of_resolvesOrigin
-    (agree : EntryAgrees p rounds N root capacity keep accept exposed)
-    (x y : ℕ) (port : Fin K)
-    {o : ExactOrigin} {u v incoming : ℕ}
-    (descends : ResolvesOrigin F input p rounds N motion.left (keptResolve p N capacity keep)
-      (root.withOrdinal port.val) x o u v incoming)
-    (endpoint : TerminalFrame.completionEndpoint p rounds N (root.withOrdinal port.val)
-      o.stack v = some y)
-    (admitted : ContourEntriesAdmitted p rounds N root (keptResolve p N capacity keep) accept
-      motion F input x port) :
+/-- **A walk from a root port completes exactly when the port is exposed and its kept descent
+does.** The walk contour reaches the sink with endpoint `y` from the root selection of `port` at
+cursor `x` if and only if the exposure test admits `port` at `x` and the kept descriptor descent
+selected at that port reconstructs an exact move whose terminal maps produce `y`. -/
+theorem walkGraph_reach_iff_resolvesOrigin (x y : ℕ) (port : Fin K) :
     (walkGraph p rounds N root capacity keep exposed motion F input).Reach
-      (x, .node (.select (.start port))) (y, .node (.complete [])) :=
-  (walkGraph_reach_node_iff p rounds N root capacity keep accept exposed motion F input agree).mpr
-    (terminalGraph_reach_of_resolvesOrigin p rounds N root (keptResolve p N capacity keep) accept
-      motion F input x y port descends endpoint admitted)
-
-/-- With the exposed source guard, the recursive entries of the kept contour are admitted when
-the outermost resolved source is exposed. -/
-theorem keptEntriesAdmitted_of_exposed (exposed : ℕ × Node K → Bool) (x : ℕ) (port : Fin K)
-    (outer : ∀ (f : TerminalFrame) (incoming : Option (Fin K)) (z : ℕ),
-      keptResolve p N capacity keep (root.withOrdinal port.val) x = some f →
-      f.sourceEntry p rounds N root motion.left x = some (incoming, z) →
-      exposed (x, atSource ⟨[f], ⟨0, 0⟩⟩ [incoming]) = true) :
-    ContourEntriesAdmitted p rounds N root (keptResolve p N capacity keep)
-      (exposedSourceGuard p rounds N root (scopedKeptOrdinal p.walk capacity N keep) exposed)
-      motion F input x port :=
-  contourEntriesAdmitted_of_exposed p rounds N root motion F input p.walk capacity keep exposed
-    x port outer
-
-/-- **Counted walk-contour starts passed the outer guard.** Suppose no root port selects an exact
-descriptor at the cursor of a start that the walk contour counts at its sink. Then that start is
-a root port whose kept record passed `accept` on entry. -/
-theorem walkGraph_marks_accept
-    (agree : EntryAgrees p rounds N root capacity keep accept exposed)
-    {b : Bool} {h y : ℕ} {s : ℕ × WalkState K}
-    (recursive : ∀ (port : Fin K) f,
-      keptResolve p N capacity keep (root.withOrdinal port.val) s.1 = some f →
-      (DescriptorTerminal.kindAt m f.descriptor).isSome = true)
-    (counted : s ∈ (walkGraph p rounds N root capacity keep exposed motion F input).marks b h
-      (y, .node (.complete []))) :
-    ∃ (port : Fin K) (r : SourceRecord K) (z : ℕ), s.2 = .node (.select (.start port)) ∧
-      keptResolve p N capacity keep (root.withOrdinal port.val) s.1 = some r.terminal ∧
-      r.terminal.sourceEntry p rounds N root motion.left s.1 = some (r.incoming, z) ∧
-      accept (s.1, atSource ⟨[r.terminal], ⟨0, 0⟩⟩ [r.incoming]) = true := by
-  obtain ⟨marked, _, _, reaches⟩ := (walkGraph_sound p rounds N root capacity keep exposed motion
-    F input).mem_marks (walkLegal_complete_nil p rounds N root capacity F.dIn) trivial counted
-  rcases s with ⟨x, ⟨_, _, _⟩ | ⟨k | _ | _ | _⟩⟩
-  · cases marked
-  · cases k with
-    | start port =>
-      obtain ⟨r, z, chosen, entry, guard⟩ := terminalGraph_start_accept p rounds N root
-        (keptResolve p N capacity keep) accept motion F input (recursive port)
-        ((walkGraph_reach_node_iff p rounds N root capacity keep accept exposed motion F input
-          agree).mp reaches)
-      exact ⟨port, r, z, rfl, chosen, entry, guard⟩
-    | entered => cases marked
-  all_goals cases marked
-
-/-- **A root port is the retained ordinal of the record it selects.** If the kept lookup at a
-root port selects `f`, with the same retention tests as the root row at that cursor, then the
-outer source of `f` has that port as its retained ordinal. So an exposure test at an outer
-source of the walk contour is the test at the walk's start port. -/
-theorem retainedOrdinal_of_keptResolve_start {q : KeptVisitInput} (query : root.query = some q)
-    (group : q.producingGroup < groups q.budget) (port : Fin K) (x : ℕ)
-    (same : keep (root.withOrdinal port.val) x = keep root x) {f : TerminalFrame}
-    (selected : keptResolve p N capacity keep (root.withOrdinal port.val) x = some f)
-    (incoming : Option (Fin K)) :
-    retainedOrdinal m p.walk capacity N q (atSource ⟨[f], ⟨0, 0⟩⟩ [incoming]) (keep root x) =
-      some port.val := by
-  rw [retainedOrdinal_eq_some_iff m p.walk capacity N q _ _ _ group rfl, ← same]
-  simpa [keptResolve, Context.query_withOrdinal, query] using selected
-
-/-- **The exposed source guard agrees with the port exposure.** Suppose every root port has the
-root row's retention tests, and the record-based exposure test at a source with retained ordinal
-`port` is the port test `exposed _ port`. Then the exposed source guard of the kept contour
-agrees with the walk's start exposure: at a root port the selected record's retained ordinal is
-that port, and a nested record selected by the kept lookup passes the child check. -/
-theorem entryAgrees_exposedSourceGuard {q : KeptVisitInput} (query : root.query = some q)
-    (group : q.producingGroup < groups q.budget)
-    (same : ∀ (port : Fin K) x, keep (root.withOrdinal port.val) x = keep root x)
-    (exposedAt : ℕ × Node K → Bool)
-    (ported : ∀ x (k : Node K) (port : Fin K),
-      retainedOrdinal m p.walk capacity N q k (keep root x) = some port.val →
-        exposedAt (x, k) = exposed x port) :
-    EntryAgrees p rounds N root capacity keep
-      (exposedSourceGuard p rounds N root (scopedKeptOrdinal p.walk capacity N keep) exposedAt)
-      exposed := by
-  intro k owner x f t hown hsel
-  rcases k with port | ⟨r, older⟩
-  · have hroot : owner = root := (Option.some.inj hown).symm
-    subst owner
-    have hord := retainedOrdinal_of_keptResolve_start p N root capacity keep query group port x
-      (same port x) hsel t
-    simp only [State.records, List.map_nil, startExposed]
-    rw [show (atSource ⟨[f], ⟨0, 0⟩⟩ [t] : Node K) = .source ⟨[f], ⟨0, 0⟩⟩ [t] from rfl,
-      exposedSourceGuard_outer]
-    exact ported x _ port hord
-  · simp only [State.records, List.map_cons, startExposed]
-    rw [show (atSource ⟨f :: r.terminal :: older.map SourceRecord.terminal, ⟨0, 0⟩⟩ [t] :
-        Node K) = .source ⟨f :: r.terminal :: older.map SourceRecord.terminal, ⟨0, 0⟩⟩ [t]
-        from rfl, exposedSourceGuard_inner p rounds N root _ exposedAt x f r.terminal ⟨0, 0⟩
-        (older.map SourceRecord.terminal) t hown]
-    change (owner.query.bind fun q => TerminalFrame.resolveKept m p.walk capacity N q.budget
-      (keep owner x) q.producingGroup q.ordinal) = some f at hsel
-    obtain ⟨q', hq', hres⟩ := Option.bind_eq_some_iff.mp hsel
-    have hord := (TerminalFrame.resolveKept_eq_some_iff m p.walk capacity N q'.budget
-      (keep owner x)).mp hres
-    simp [hq', scopedKeptOrdinal, hord]
+        (x, .node (.select (.start port))) (y, .node (.complete [])) ↔
+      exposed x port = true ∧ ∃ o u v incoming,
+        ResolvesOrigin F input p rounds N motion.left (keptResolve p N capacity keep)
+          (root.withOrdinal port.val) x o u v incoming ∧
+        TerminalFrame.completionEndpoint p rounds N (root.withOrdinal port.val) o.stack v =
+          some y := by
+  constructor
+  · intro reaches
+    refine ⟨?_, terminalGraph_resolvesOrigin_of_reach p rounds N root
+      (keptResolve p N capacity keep) (fun _ => true) motion F input x y port
+      (kept_reach_of_walkGraph p rounds N root capacity keep exposed motion F input reaches)⟩
+    rcases startPort_of_reach p rounds N root capacity keep exposed motion F input reaches with
+      ⟨h, -⟩ | ⟨-, exposure⟩
+    · cases h
+    · exact exposure
+  · rintro ⟨exposure, o, u, v, incoming, descends, endpoint⟩
+    exact walkGraph_reach_of_kept p rounds N root capacity keep exposed motion F input exposure
+      (terminalGraph_reach_of_resolvesOrigin p rounds N root (keptResolve p N capacity keep)
+        (fun _ => true) motion F input x y port descends endpoint
+        (by unfold ContourEntriesAdmitted; intros; rfl))
 
 end Ports
 

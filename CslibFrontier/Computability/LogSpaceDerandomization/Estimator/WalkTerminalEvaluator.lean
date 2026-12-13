@@ -509,7 +509,7 @@ private theorem walkForward_ordinal_save {par : Option (WalkForward K)}
     (∃ a q lag o frame, par = some a ∧ a.query = some q ∧ a.position = some (lag, o) ∧
       scan.Saves (some q, lag, o) frame next ∧ size = (scan.enc frame).length + 2) ∨
     ∃ a lag o route frame r, par = some a ∧ a.position = some (lag, o) ∧
-      scan.Res (a.query, lag, o) route ∧ needsExposure (m := m) a.ready.records route = true ∧
+      scan.Res (a.query, lag, o) route ∧ needsExposure a.ready.records route = true ∧
       expose.Saves (readyPort a.query) frame r ∧ next = .inl (rowCall r) ∧
       size = 2 * (encKeptRoute route).length + (expose.enc frame).length + 5 := by
   intro scan size
@@ -2361,8 +2361,7 @@ theorem walkEvaluator_selector_graph_runsTo (req : WalkRequest K) (direction : B
       | exact records leaf =>
         exact walkBackwardOnStack_exact_runsTo p rounds N root capacity keep exposed motion F a
           ordinalCall hrowCall ordinalReply hrowReply expose reply word memory hmotion records leaf
-            i x
-          fun a' found => inverseLookup a' found x
+            i x (fun a' found => inverseLookup a' found x) fun a' found => inverseExpose a' found x
       | arrived | complete =>
         cases i <;> exact (reject (by simp [walkNeedsSelection, walkForwardRoute,
           walkBackwardRoute, forwardSite, walkInverseSite, inverseTrialOf]) needed).elim
@@ -2458,7 +2457,7 @@ theorem walkEvaluator_selector_ordinal_charge :
           exact needs.1
         obtain ⟨i, rfl⟩ : ∃ i, route = some (.inr i) := by
           simp only [needsExposure, Bool.and_eq_true, Option.isSome_iff_exists] at needs
-          obtain ⟨_, ⟨d, hd⟩, _⟩ := needs
+          obtain ⟨_, d, hd⟩ := needs
           rcases route with _ | (_ | i)
           · cases hd
           · cases hd

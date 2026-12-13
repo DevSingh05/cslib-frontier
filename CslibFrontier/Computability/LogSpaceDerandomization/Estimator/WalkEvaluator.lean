@@ -753,9 +753,7 @@ theorem walkRecursivePairedRowMotion_position_eq_some_iff (row : RowCallData m)
 requested port and returns the endpoint of its terminal maps. -/
 theorem walkRecursivePairedRowMotion_position_resolves (row : RowCallData m)
     (bound : TerminalFrame.stackClock p rounds N (replayRoot rounds depth (initial row)) [] ≤
-      row.clock) (x y : ℕ) (accept : ℕ × Node K → Bool)
-    (agree : EntryAgrees p rounds N (replayRoot rounds depth (initial row)) capacity keep accept
-      (exposed (replayRoot rounds depth (initial row)))) :
+      row.clock) (x y : ℕ) :
     let motion := walkRecursivePairedRowMotion p rounds N depth F a capacity keep exposed
       hN hdepth initial
     let owner := (replayRoot rounds depth (initial row)).withOrdinal row.port
@@ -773,35 +771,32 @@ theorem walkRecursivePairedRowMotion_position_resolves (row : RowCallData m)
     split at requested
     · exact congrArg Fin.val (Option.some.inj requested).symm
     · cases requested
-  have resolved := walkGraph_resolvesOrigin_of_reach p rounds N
-    (replayRoot rounds depth (initial row)) capacity keep accept
-    (exposed (replayRoot rounds depth (initial row))) motion F a agree x y port reaches
-  simpa only [owner, ordinal] using resolved
+  have resolved := (walkGraph_reach_iff_resolvesOrigin p rounds N
+    (replayRoot rounds depth (initial row)) capacity keep
+    (exposed (replayRoot rounds depth (initial row))) motion F a x y port).mp reaches
+  simpa only [owner, ordinal] using resolved.2
 
-/-- An admitted descriptor descent yields the requested endpoint when its
+/-- A descriptor descent from an exposed port yields the requested endpoint when its
 positive-clock row's incoming column fits the motion's capacity. -/
 theorem walkRecursivePairedRowMotion_position_of_resolves (row : RowCallData m)
     (bound : TerminalFrame.stackClock p rounds N (replayRoot rounds depth (initial row)) [] ≤
       row.clock) (positive : 0 < row.clock) (x y : ℕ)
     (port : Fin K) (requested : outgoingPort row = some port)
-    (o : ExactOrigin) (u v incoming : ℕ) (accept : ℕ × Node K → Bool)
-    (agree : EntryAgrees p rounds N (replayRoot rounds depth (initial row)) capacity keep accept
-      (exposed (replayRoot rounds depth (initial row)))) :
+    (o : ExactOrigin) (u v incoming : ℕ) :
     let motion := walkRecursivePairedRowMotion p rounds N depth F a capacity keep exposed
       hN hdepth initial
     let root := replayRoot rounds depth (initial row)
     let owner := root.withOrdinal port.val
     let g := walkGraph p rounds N root capacity keep (exposed root) motion F a
-    ContourEntriesAdmitted p rounds N root (keptResolve p N capacity keep) accept motion F a
-      x port →
+    exposed root x port = true →
     ResolvesOrigin F a p rounds N motion.left (keptResolve p N capacity keep) owner x o u v
       incoming →
     TerminalFrame.completionEndpoint p rounds N owner o.stack v = some y →
     (g.marks true (walkSinkHeight p rounds N root) (y, .node (.complete []))).length ≤ K →
     (motion.left row x).map Prod.snd = some y := by
-  intro motion root owner graph admitted descends endpoint fits
-  have reached := walkGraph_reach_of_resolvesOrigin p rounds N root capacity keep accept
-    (exposed root) motion F a agree x y port descends endpoint admitted
+  intro motion root owner graph exposure descends endpoint fits
+  have reached := (walkGraph_reach_iff_resolvesOrigin p rounds N root capacity keep
+    (exposed root) motion F a x y port).mpr ⟨exposure, o, u, v, incoming, descends, endpoint⟩
   exact (walkRecursivePairedRowMotion_position_eq_some_iff p rounds N depth F a capacity keep
     exposed hN hdepth initial row bound x y).mpr ⟨positive, port, requested, reached, fits⟩
 

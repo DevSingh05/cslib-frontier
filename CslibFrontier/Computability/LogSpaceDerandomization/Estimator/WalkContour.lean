@@ -34,10 +34,12 @@ observed result; `keptRouteAt_inj` makes the accepted guess unique. No edge inve
 and the cursor never moves during the walk. The exact moves, arrivals and completions are those
 of `terminalGraph` without source guards.
 
-Only a record entered from a root port is tested for exposure: `exposed x port` decides the
-entry at cursor `x` (`startExposed`), and nested entries pass. The selectors run this test inline
-on the replayed row query and its ordinal, the port, through a supplied port exposure procedure
-whose row requests go to the base evaluator (`exposeOnStack`); no record waits during the test.
+Only a record selected at a root port is tested for exposure, whether it becomes an exact leaf
+or is entered: `exposed x port` decides the selection at cursor `x` (`startExposed`), and nested
+entries pass. So every completed walk from a root port passed the exposure test of that port.
+The selectors run this test inline on the replayed row query and its ordinal, the port, through a
+supplied port exposure procedure whose row requests go to the base evaluator (`exposeOnStack`);
+no record waits during the test.
 
 ## Main results
 
@@ -197,21 +199,22 @@ def walkControl (ports : ℕ) :
 private abbrev baseGraph :=
   terminalGraph p rounds N root (fun _ _ => none) (fun _ => true) motion F input
 
-/-- The exposure test of a recursive entry: at a root port it is `exposed` at the cursor before
+/-- The exposure test of a resolved record: at a root port it is `exposed` at the cursor before
 the move; a nested entry needs no test, since its record is the forward-resolved one. -/
 def startExposed (exposed : ℕ → Fin K → Bool) : State K → ℕ → Bool
   | .start port, x => exposed x port
   | .entered _ _, _ => true
 
 /-- The record resolved by the walk becomes an exact leaf, or is entered through the source move
-from the replayed owner; an entry at a root port must pass the exposure test of that port. -/
+from the replayed owner. A record selected at a root port, exact or recursive, must first pass
+the exposure test of that port. -/
 def enterLeaf (k : State K) (f : TerminalFrame) (x : ℕ) : Option (ℕ × WalkState K) :=
-  if exactLeaf p rounds N root k.records f then some (x, .node (.exact k.records f)) else
-    (trailOwner p rounds N root k.records).bind fun owner =>
-      (f.sourceEntry p rounds N owner motion.left x).bind fun moved =>
-        if startExposed exposed k x then
+  if startExposed exposed k x then
+    if exactLeaf p rounds N root k.records f then some (x, .node (.exact k.records f)) else
+      (trailOwner p rounds N root k.records).bind fun owner =>
+        (f.sourceEntry p rounds N owner motion.left x).bind fun moved =>
           some (moved.2, .node (.select (.entered ⟨f, moved.1⟩ k.records)))
-        else none
+  else none
 
 /-- The forward edges. A selection starts the walk, a walk state takes one single-group step,
 and the remaining states move as in the terminal contour. -/
@@ -246,7 +249,8 @@ def walkPre : ℕ × WalkState K → WalkIndex K → Option (ℕ × WalkState K)
   | (y, .node (.exact records leaf)), .walk t o =>
     (predecessor records t).bind fun k =>
       if walkRoute p rounds N root capacity keep k leaf.groupLag o y =
-            some (.inr leaf.descriptor) ∧ exactLeaf p rounds N root records leaf = true
+            some (.inr leaf.descriptor) ∧ exactLeaf p rounds N root records leaf = true ∧
+            startExposed exposed k y = true
         then some (y, .walk k leaf.groupLag o)
       else none
   | (y, .node (.arrived records leaf q)), .node i =>
@@ -574,27 +578,26 @@ private theorem walk_pre_eq {x y : ℕ × WalkState K}
     · change enterLeaf p rounds N root exposed motion k ⟨lag, i⟩ x = some y at h
       unfold enterLeaf at h
       split at h
+      swap
+      · cases h
+      rename_i hguard
+      have hp := (predecessor_eq_some_iff (k := k) (older := k.records)
+        (i := index k)).mpr ⟨rfl, rfl⟩
+      split at h
       · rename_i hexact
         cases h
         refine ⟨(mem_walkTokens p rounds N root capacity).mpr ⟨index_mem_select k, hlt⟩, ?_⟩
-        have hp := (predecessor_eq_some_iff (k := k) (older := k.records)
-          (i := index k)).mpr ⟨rfl, rfl⟩
-        simp [t, walkGraph, walkControl, walkPre, walkIndex, hp, hr, hexact]
+        simp [t, walkGraph, walkControl, walkPre, walkIndex, hp, hr, hexact, hguard]
       · rename_i hexact
         obtain ⟨owner, hown, h⟩ := Option.bind_eq_some_iff.mp h
         obtain ⟨⟨token, z⟩, hmove, h⟩ := Option.bind_eq_some_iff.mp h
-        split at h
-        · rename_i hguard
-          cases h
-          refine ⟨(mem_walkTokens p rounds N root capacity).mpr
-            ⟨index_mem_select k, hlt⟩, ?_⟩
-          have hp := (predecessor_eq_some_iff (k := k) (older := k.records)
-            (i := index k)).mpr ⟨rfl, rfl⟩
-          have hback := (TerminalFrame.sourceEntry_eq_some_iff p rounds N ⟨lag, i⟩ owner
-            motion.left motion.back motion.left_eq_some_iff).mp hmove
-          simp only [Bool.not_eq_true] at hexact
-          simp [t, walkGraph, walkControl, walkPre, walkIndex, hp, hown, hback, hr, hexact, hguard]
-        · cases h
+        cases h
+        refine ⟨(mem_walkTokens p rounds N root capacity).mpr
+          ⟨index_mem_select k, hlt⟩, ?_⟩
+        have hback := (TerminalFrame.sourceEntry_eq_some_iff p rounds N ⟨lag, i⟩ owner
+          motion.left motion.back motion.left_eq_some_iff).mp hmove
+        simp only [Bool.not_eq_true] at hexact
+        simp [t, walkGraph, walkControl, walkPre, walkIndex, hp, hown, hback, hr, hexact, hguard]
   · have hs : walkStep p rounds N root capacity keep exposed motion F input (x, .node s) =
         some y := h
     cases s with
@@ -677,14 +680,14 @@ private theorem walk_step_eq {x y : ℕ × WalkState K} {i : WalkIndex K}
       obtain ⟨k, hp, h⟩ := Option.bind_eq_some_iff.mp h
       split at h
       · rename_i hc
-        obtain ⟨hroute, hexact⟩ := hc
+        obtain ⟨hroute, hexact, hguard⟩ := hc
         cases h
         obtain ⟨rfl, rfl⟩ := predecessor_eq_some_iff.mp hp
         refine ⟨?_, rfl⟩
         change (walkRoute p rounds N root capacity keep k lag o y).bind _ = _
         rw [hroute]
         change enterLeaf p rounds N root exposed motion k ⟨lag, d⟩ y = _
-        simp [enterLeaf, hexact]
+        simp [enterLeaf, hexact, hguard]
       · cases h
     all_goals
       obtain ⟨i', hmem, rfl⟩ := List.mem_map.mp hi
@@ -776,17 +779,18 @@ private theorem walk_step_legal {x y : ℕ × WalkState K}
     · change enterLeaf p rounds N root exposed motion k ⟨lag, i⟩ x = some y at h
       unfold enterLeaf at h
       split at h
+      swap
+      · cases h
+      split at h
       · rename_i hexact
         cases h
         exact (TerminalTour.legal_source_iff_validCompletion p rounds N root F.dIn _).mpr
           (Bool.and_eq_true_iff.mp hexact).2
       · obtain ⟨owner, hown, h⟩ := Option.bind_eq_some_iff.mp h
         obtain ⟨⟨token, z⟩, hmove, h⟩ := Option.bind_eq_some_iff.mp h
-        split at h
-        · cases h
-          obtain ⟨_, call, _, _, read, _⟩ := TerminalFrame.sourceEntry_child p rounds N hmove
-          exact ⟨_, TerminalFrame.replay_cons_of_read p rounds N root hown read⟩
-        · cases h
+        cases h
+        obtain ⟨_, call, _, _, read, _⟩ := TerminalFrame.sourceEntry_child p rounds N hmove
+        exact ⟨_, TerminalFrame.replay_cons_of_read p rounds N root hown read⟩
   · have hs : walkStep p rounds N root capacity keep exposed motion F input (x, .node s) =
         some y := h
     cases s with
@@ -2049,26 +2053,23 @@ private theorem routeDescriptor_space :
     (budget_optionSome (budget_id (enc := encNat) (.refl _))))).of_enc_eq fun r => by
       rcases r with _ | (_ | _) <;> rfl
 
-/-- A walk step needs the start exposure when it selects a recursive descriptor at a root port,
-whose ready state has no records. -/
+/-- A walk step needs the start exposure when it selects a descriptor at a root port, whose
+ready state has no records. -/
 def needsExposure (records : List (SourceRecord K)) (route : Option (ℕ ⊕ ℕ)) : Bool :=
-  records.isEmpty && ((routeDescriptor route).isSome &&
-    (DescriptorTerminal.kindAt m ((routeDescriptor route).getD 0)).isSome)
+  records.isEmpty && (routeDescriptor route).isSome
 
-private theorem needsExposure_space (m K : ℕ) :
+private theorem needsExposure_space (K : ℕ) :
     let e := encPair (encWalkForward (K := K)) encKeptRoute
-    ComputableInSpace (fun x => needsExposure (m := m) x.1.ready.records x.2) e encBool
+    ComputableInSpace (fun x => needsExposure x.1.ready.records x.2) e encBool
       fun x => (e x).length := by
   intro e
   have records := budget_comp_linear (stateRecords_inSpace K)
     (encWalkForward_ready_budget (fst (encWalkForward (K := K)) encKeptRoute))
   have d := budget_comp_linear routeDescriptor_space (snd (encWalkForward (K := K)) encKeptRoute)
-  have kind := budget_optionIsSome (budget_comp_linear (DescriptorTerminal.kindAt_inSpace m)
-    (budget_optionGetD 0 d))
-  exact budget_boolAnd (budget_isEmpty records) (budget_boolAnd (budget_optionIsSome d) kind)
+  exact budget_boolAnd (budget_isEmpty records) (budget_optionIsSome d)
 
-/-- Test the exposure of a root port before entering the recursive descriptor it selects; any
-other walk step passes without a call. -/
+/-- Test the exposure of a root port before resolving the descriptor it selects; any other walk
+step passes without a call. -/
 private noncomputable def walkExposeProc :
     Proc (encPair (encWalkForward (K := K)) encKeptRoute) (encCall eq K) (encStackReply eb K)
       encBool :=
@@ -2077,7 +2078,7 @@ private noncomputable def walkExposeProc :
       ea encRetainedPortInput fun x => (ea x).length :=
     budget_comp_linear readyPort_space (encWalkForward_query_budget (fst _ _))
   ((exposeOnStack rowCall hcall rowReply hreply expose).comap _ site).guard true
-    (needsExposure_space m K)
+    (needsExposure_space K)
 
 /-- Enter the selected descriptor only after a passed exposure test. -/
 private noncomputable def walkGatedEnterProc :
@@ -2092,7 +2093,7 @@ private noncomputable def walkForwardProc :
       (encWalkAnswer K) :=
   let scan := (walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity N).comap
     WalkForward.scan walkForwardScan_space
-  let enter := (walkExposeProc (m := m) rowCall hcall rowReply hreply expose).seq
+  let enter := (walkExposeProc rowCall hcall rowReply hreply expose).seq
     (walkGatedEnterProc (m := m) (K := K) (eq := eq) (eb := eb)) (sourceCall .nop)
   let step := scan.seq enter (sourceCall .nop)
   let start := pureProc (eq := eq) (eb := eb) _ (walkStart_space K)
@@ -2104,8 +2105,8 @@ private noncomputable def walkForwardProc :
   (walk.comap (·.getD empty) (budget_optionGetD empty site)).guard none (budget_optionIsSome site)
 
 /-- The forward walk selector on the common stack. A selection starts its walk without a call;
-a walk state runs one stack walk step, then enters a selected recursive descriptor through the
-guarded scoped entry. -/
+a walk state runs one stack walk step, tests the exposure of a root port that selects a
+descriptor, then makes an exact leaf or enters a recursive descriptor through the scoped entry. -/
 noncomputable def walkForwardOnStack :
     RawProc (encOption (encWalkForward (K := K))) (encCall eq K) (encStackReply eb K)
       (encWalkAnswer K) :=
@@ -2146,7 +2147,7 @@ private theorem walkForwardProc_run {S : Type} (a : WalkForward K)
       if a.position.isSome then
         ((Proc.seq ((walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity
           N).comap WalkForward.scan walkForwardScan_space)
-          ((walkExposeProc (m := m) rowCall hcall rowReply hreply expose).seq
+          ((walkExposeProc rowCall hcall rowReply hreply expose).seq
             (walkGatedEnterProc (m := m) (K := K) (eq := eq) (eb := eb)) (sourceCall .nop))
           (sourceCall .nop)).script a).run reply s
       else ((a.query.map KeptVisitInput.ordinal).map fun o => .inr (.walk a.ready 0 o), s) := by
@@ -2158,12 +2159,12 @@ private theorem walkForwardProc_run {S : Type} (a : WalkForward K)
   · rfl
   · exact pureProc_run _ _ reply a s
 
-/-- The exposure stage runs the port check exactly when the step selects a recursive descriptor
-at a root port, and passes otherwise. -/
+/-- The exposure stage runs the port check exactly when the step selects a descriptor at a root
+port, and passes otherwise. -/
 private theorem walkExposeProc_run {S : Type} (a : WalkForward K) (route : Option (ℕ ⊕ ℕ))
     (reply : Call Q K → S → StackReply B K × S) (s : S) :
-    ((walkExposeProc (m := m) rowCall hcall rowReply hreply expose).script (a, route)).run reply s =
-      if needsExposure (m := m) a.ready.records route then
+    ((walkExposeProc rowCall hcall rowReply hreply expose).script (a, route)).run reply s =
+      if needsExposure a.ready.records route then
         (expose.script (readyPort a.query)).run (walkExposureOracle rowCall rowReply reply) s
       else (true, s) := by
   dsimp only [walkExposeProc]
@@ -2199,13 +2200,13 @@ private theorem walkExpose_run {C : Type}
     (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
     (k : State K) (route : Option (ℕ ⊕ ℕ)) (position : Option (ℕ × ℕ)) (word x : ℕ) (memory : C)
     (h : WalkExposure p rounds N root exposed rowCall rowReply expose reply k word x memory)
-    (hquery : needsExposure (m := m) k.records route = true →
+    (hquery : needsExposure k.records route = true →
       ∃ q, k.selectionQuery p rounds N root = some q) :
-    ((walkExposeProc (m := m) rowCall hcall rowReply hreply expose).script
+    ((walkExposeProc rowCall hcall rowReply hreply expose).script
         (⟨k, k.selectionQuery p rounds N root, position⟩, route)).run reply (word, x, memory) =
-      (!needsExposure (m := m) k.records route || startExposed exposed k x, word, x, memory) := by
+      (!needsExposure k.records route || startExposed exposed k x, word, x, memory) := by
   rw [walkExposeProc_run]
-  by_cases hn : needsExposure (m := m) k.records route = true
+  by_cases hn : needsExposure k.records route = true
   · obtain ⟨q, hq⟩ := hquery hn
     rcases k with port | ⟨r, older⟩
     · have runs := expose.runsTo_raw (q, q.ordinal) (walkExposureOracle rowCall rowReply reply)
@@ -2265,7 +2266,7 @@ private theorem selectionQuery_of_walkRoute {k : State K} {lag o x : ℕ} {r : �
 
 /-- A needed exposure comes from a successful walk step. -/
 private theorem selectionQuery_of_needsExposure {k : State K} {lag o x : ℕ}
-    (h : needsExposure (m := m) k.records (walkRoute p rounds N root capacity keep k lag o x) =
+    (h : needsExposure k.records (walkRoute p rounds N root capacity keep k lag o x) =
       true) :
     ∃ q, k.selectionQuery p rounds N root = some q := by
   rcases hr : walkRoute p rounds N root capacity keep k lag o x with _ | r
@@ -2273,9 +2274,9 @@ private theorem selectionQuery_of_needsExposure {k : State K} {lag o x : ℕ}
   · exact selectionQuery_of_walkRoute p rounds N root capacity keep hr
 
 /-- A walk state runs one stack walk step at the live cursor: an old-list position continues
-the walk, an exact descriptor becomes a leaf, and a recursive descriptor is entered through the
-scoped entry after the exposure check of a root port. A rejected step, test or entry preserves
-the cursor, word and memory. -/
+the walk, and a selected descriptor, after the exposure check of a root port, becomes a leaf if
+exact or is entered through the scoped entry if recursive. A rejected step, test or entry
+preserves the cursor, word and memory. -/
 theorem walkForwardOnStack_walk_runsTo {C : Type} (k : State K) (lag o : ℕ)
     (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C) (word x : ℕ) (memory : C)
     (hlookup : WalkLookup p rounds N root capacity keep rowCall rowReply reply k lag word x memory)
@@ -2326,9 +2327,20 @@ theorem walkForwardOnStack_walk_runsTo {C : Type} (k : State K) (lag o : ℕ)
       walkEnterProc_run (m := m) _ _ reply motionOracle word x memory hmotion',
       prepareActiveSourceProc_run, walkFinish, routeFrame, WalkForward.lag]
   · have valid := walkRoute_validCompletion p rounds N root capacity keep hr
+    have pass : (!needsExposure k.records (some (.inr i)) ||
+        startExposed exposed k x) = startExposed exposed k x := by
+      rcases k with port | ⟨r, older⟩ <;>
+        simp [needsExposure, routeDescriptor, State.records, startExposed]
+    rw [pass]
+    by_cases hg : startExposed exposed k x = true
+    swap
+    · simp only [Bool.not_eq_true] at hg
+      simp only [hg, Bool.false_eq_true, ↓reduceIte]
+      simp [out, walkResult, walkGraph, walkStep, hr, enterLeaf, hg]
+    simp only [hg, ↓reduceIte]
     cases hk : DescriptorTerminal.kindAt m i with
     | none =>
-      simp [out, walkResult, walkGraph, walkStep, hr, needsExposure, routeDescriptor, hk,
+      simp [out, walkResult, walkGraph, walkStep, hr, hk, hg,
         walkEnterProc_run (m := m) _ _ reply motionOracle word x memory hmotion',
         prepareActiveSourceProc_run, walkFinish, routeFrame, WalkForward.lag, enterLeaf,
         exactLeaf, valid, finishSelection]
@@ -2336,17 +2348,6 @@ theorem walkForwardOnStack_walk_runsTo {C : Type} (k : State K) (lag o : ℕ)
       have entry := run_scopedSelectedEntry p rounds N root motion.left motion.back F input
         (fun _ => true) ⟨lag, i⟩ (k.records.map SourceRecord.terminal) x
       rw [Tour.guardSteps_true] at entry
-      have pass : (!needsExposure (m := m) k.records (some (.inr i)) ||
-          startExposed exposed k x) = startExposed exposed k x := by
-        rcases k with port | ⟨r, older⟩ <;>
-          simp [needsExposure, routeDescriptor, hk, State.records, startExposed]
-      rw [pass]
-      by_cases hg : startExposed exposed k x = true
-      swap
-      · simp only [Bool.not_eq_true] at hg
-        simp only [hg, Bool.false_eq_true, ↓reduceIte]
-        simp [out, walkResult, walkGraph, walkStep, hr, enterLeaf, exactLeaf, hk, hg]
-      simp only [hg, ↓reduceIte]
       rw [walkEnterProc_run (m := m) _ _ reply motionOracle word x memory hmotion',
         prepareActiveSourceProc_run]
       rcases hrep : TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal)
@@ -2657,12 +2658,12 @@ private theorem walkStartCheck_space (K : ℕ) :
   · rfl
   · by_cases h : q.ordinal = o <;> simp [h]
 
-/-- An inverse probe needs the start exposure after a passed check of an entered record at a root
-port, whose proposed ready state has no records. -/
+/-- An inverse probe needs the start exposure after a passed check of a descriptor selected at a
+root port, exact or entered, whose proposed ready state has no records. -/
 def inverseNeedsExposure (a : WalkInverse K) (ok : Bool) : Bool :=
-  ok && (a.record.isSome && a.ready.records.isEmpty)
+  ok && ((routeDescriptor a.expected).isSome && a.ready.records.isEmpty)
 
-/-- Test the exposure of a root port after a passed check of the record entered from it; the
+/-- Test the exposure of a root port after a passed check of the descriptor selected at it; the
 result is the check and the test. Any other probe keeps its check without a call. -/
 private noncomputable def walkExposeInverseProc :
     Proc (encPair (encWalkInverse (K := K)) encBool) (encCall eq K) (encStackReply eb K)
@@ -2675,8 +2676,8 @@ private noncomputable def walkExposeInverseProc :
     (encWalkInverse_ready_budget (fst (encWalkInverse (K := K)) encBool))
   let needs : ComputableInSpace (fun x : WalkInverse K × Bool => inverseNeedsExposure x.1 x.2)
       ea encBool fun x => (ea x).length :=
-    budget_boolAnd (snd _ _) (budget_boolAnd
-      (budget_optionIsSome (encWalkInverse_record_budget (fst _ _))) (budget_isEmpty records))
+    budget_boolAnd (snd _ _) (budget_boolAnd (budget_optionIsSome (budget_comp_linear
+      routeDescriptor_space (encWalkInverse_expected_budget (fst _ _)))) (budget_isEmpty records))
   (((exposeOnStack rowCall hcall rowReply hreply expose).comap _ site).guard true needs).map
     (fun x => x.1.2 && x.2) (budget_boolAnd (fst ea encBool).snd' (snd ea encBool))
 
@@ -2814,7 +2815,7 @@ private theorem walkExposeInverseProc_run {S : Type} (a : WalkInverse K) (ok : B
   · simp [Script.run_ret]
 
 /-- Under the exposure replies, the inverse exposure stage keeps the check and adds the start
-exposure of an entered record. -/
+exposure of a selected descriptor. -/
 private theorem walkExposeInverse_run {C : Type}
     (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
     (a : WalkInverse K) (ok : Bool) (word x : ℕ) (memory : C)
@@ -2824,7 +2825,8 @@ private theorem walkExposeInverse_run {C : Type}
       ∃ q, a.ready.selectionQuery p rounds N root = some q) :
     ((walkExposeInverseProc rowCall hcall rowReply hreply expose).script (a, ok)).run reply
         (word, x, memory) =
-      (ok && (!a.record.isSome || startExposed exposed a.ready x), word, x, memory) := by
+      (ok && (!(routeDescriptor a.expected).isSome || startExposed exposed a.ready x), word, x,
+        memory) := by
   rw [walkExposeInverseProc_run]
   by_cases hn : inverseNeedsExposure a ok = true
   · obtain ⟨q, hq'⟩ := hquery hn
@@ -2845,7 +2847,7 @@ private theorem walkExposeInverse_run {C : Type}
   · simp only [hn, Bool.false_eq_true, ↓reduceIte]
     rcases ok with _ | _
     · rfl
-    · rcases hr : a.record with _ | r
+    · cases hr : (routeDescriptor a.expected).isSome
       · simp
       · rcases hk : a.ready with port | ⟨r', older⟩
         · simp [inverseNeedsExposure, hr, hk, State.records] at hn
@@ -2986,7 +2988,7 @@ theorem walkBackwardOnStack_walk_runsTo (k : State K) (lag o : ℕ) (i : WalkInd
         rw [show (a.query, a.lag, a.ordinal) = (k.selectionQuery p rounds N root, lag, o') from rfl,
           scan, noop, walkExposeInverseProc_run]
         have hn : ∀ ok, inverseNeedsExposure a ok = false := fun ok => by
-          simp [inverseNeedsExposure, a]
+          simp [inverseNeedsExposure, a, routeDescriptor]
         simp only [hn, Bool.false_eq_true, ↓reduceIte]
         rw [noop, walkFinishInverseProc_run]
         by_cases hr : walkRoute p rounds N root capacity keep k lag o' y = some (.inl o) <;>
@@ -3106,7 +3108,8 @@ theorem walkBackwardOnStack_select_runsTo (s : State K) (i : WalkIndex K) (y : �
         expose reply a (walkChecks (m := m) a route) word x memory rfl (hexpose a hpar x) hquery
       rw [stage, noop, walkFinishInverseProc_run]
       have hrec : a.record.isSome = true := rfl
-      simp only [hrec, Bool.not_true, Bool.false_or]
+      have hd : (routeDescriptor a.expected).isSome = true := rfl
+      simp only [hrec, hd, Bool.not_true, Bool.false_or]
       by_cases hroute : route = some (.inr r.terminal.descriptor)
       · have valid := walkRoute_validCompletion p rounds N root capacity keep hroute
         cases hk : DescriptorTerminal.kindAt m r.terminal.descriptor with
@@ -3142,13 +3145,17 @@ theorem walkBackwardOnStack_select_runsTo (s : State K) (i : WalkIndex K) (y : �
 
 include hmotion in
 /-- The inverse of an exact leaf: rerun the walk step at the live cursor; it must select the
-leaf, which must be exact. No call moves the cursor. -/
+leaf, which must be exact, and a leaf selected at a root port must pass that port's exposure
+test. No call moves the cursor. -/
 theorem walkBackwardOnStack_exact_runsTo (records : List (SourceRecord K)) (leaf : TerminalFrame)
     (i : WalkIndex K) (y : ℕ)
     (hlookup : ∀ a, walkInverseAt p rounds N root (.back (.node (.exact records leaf)) i) =
         some a →
       WalkLookup p rounds N root capacity keep rowCall rowReply reply a.ready a.lag word y
-        memory) :
+        memory)
+    (hexpose : ∀ a, walkInverseAt p rounds N root (.back (.node (.exact records leaf)) i) =
+        some a →
+      WalkExposure p rounds N root exposed rowCall rowReply expose reply a.ready word y memory) :
     let proc := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
       expose
     let par := walkInverseAt p rounds N root (.back (.node (.exact records leaf)) i)
@@ -3194,18 +3201,47 @@ theorem walkBackwardOnStack_exact_runsTo (records : List (SourceRecord K)) (leaf
       true _ hrec noop]
     simp only [↓reduceIte]
     rw [show (a.query, a.lag, a.ordinal) = (k.selectionQuery p rounds N root, leaf.groupLag, o)
-        from rfl, scan, noop, walkExposeInverseProc_run]
-    have hn : ∀ ok, inverseNeedsExposure a ok = false := fun ok => by
-      simp [inverseNeedsExposure, a]
-    simp only [hn, Bool.false_eq_true, ↓reduceIte]
-    rw [noop, walkFinishInverseProc_run]
-    by_cases hroute : walkRoute p rounds N root capacity keep k leaf.groupLag o y =
-        some (.inr leaf.descriptor)
+        from rfl, scan, noop]
+    set route := walkRoute p rounds N root capacity keep k leaf.groupLag o y with hroute'
+    have hquery : inverseNeedsExposure a (walkChecks (m := m) a route) = true →
+        ∃ q, a.ready.selectionQuery p rounds N root = some q := fun hn => by
+      have hc : walkChecks (m := m) a route = true := by
+        simp only [inverseNeedsExposure, Bool.and_eq_true] at hn
+        exact hn.1
+      have hr : route = some (.inr leaf.descriptor) := by
+        simp only [walkChecks, a, Bool.and_eq_true, decide_eq_true_eq] at hc
+        exact hc.1
+      exact selectionQuery_of_walkRoute p rounds N root capacity keep hr
+    have stage := walkExposeInverse_run p rounds N root exposed rowCall hcall rowReply hreply
+      expose reply a (walkChecks (m := m) a route) word y memory rfl (hexpose a hpar) hquery
+    rw [stage, noop, walkFinishInverseProc_run]
+    have hd : (routeDescriptor a.expected).isSome = true := rfl
+    have hrec : a.record.isSome = false := rfl
+    simp only [hd, hrec, Bool.not_true, Bool.false_or, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte]
+    by_cases hroute : route = some (.inr leaf.descriptor)
     · have valid := walkRoute_validCompletion p rounds N root capacity keep hroute
-      cases hk : DescriptorTerminal.kindAt m leaf.descriptor <;>
-        simp [a, out, walkResult, walkGraph, walkPre, hpk, hroute, walkChecks, exactLeaf, hk,
-          valid]
-    · simp [a, out, walkResult, walkGraph, walkPre, hpk, hroute, walkChecks]
+      cases hk : DescriptorTerminal.kindAt m leaf.descriptor with
+      | none =>
+        have hc : walkChecks (m := m) a (some (.inr leaf.descriptor)) = true := by
+          simp [walkChecks, a, hk]
+        rw [hroute, hc]
+        by_cases hg : startExposed exposed k y = true
+        · have hg' : startExposed exposed a.ready y = true := hg
+          simp [hg', a, out, walkResult, walkGraph, walkPre, hpk, hroute, exactLeaf, hk, valid,
+            route]
+        · have hg' : startExposed exposed a.ready y = false := by simpa using hg
+          simp [hg', a, out, walkResult, walkGraph, walkPre, hpk, hroute, exactLeaf, hk, valid,
+            route]
+      | some kind =>
+        have hc : walkChecks (m := m) a (some (.inr leaf.descriptor)) = false := by
+          simp [walkChecks, a, hk]
+        rw [hroute, hc]
+        simp [a, out, walkResult, walkGraph, walkPre, hpk, exactLeaf, hk]
+    · have hc : walkChecks (m := m) a route = false := by
+        simp [walkChecks, a, hroute]
+      rw [hc]
+      simp [a, out, walkResult, walkGraph, walkPre, hpk, hroute, route]
 
 end InverseWalkRun
 

@@ -1214,6 +1214,37 @@ theorem retainedExposure_eq_retainedPortExposure {ι : Type} {K : ℕ} (m walk c
   simp only [h, Option.getD_some]
   by_cases hi : i < compatibleCapacity capacity 1 0 <;> simp [hi]
 
+open Classical in
+/-- The port exposure test accepts precisely an in-range ordinal with a present endpoint that
+passes the entry and padded rank tests. -/
+theorem retainedPortExposure_eq_true_iff {ι : Type} (capacity i : ℕ) (c : RowAccessClass)
+    {θ : ℝ} (hθ : 0 ≤ θ) (b precision : ℕ) (x : RetentionInputDigits ι)
+    (pos : ℕ → Option ι) :
+    let cap := compatibleCapacity capacity 1 0
+    let U : ℝ := 2 ^ (b + 3)
+    let entry (y : ι) := U * streamPrefix (fun j => (x.entry y 0 j).val) precision
+    let rank := U * streamPrefix (fun j => (x.finalRankDigits pos capacity cap j).val) precision
+    retainedPortExposure capacity i c θ b precision x pos = true ↔
+      i < cap ∧ ∃ y, pos i = some y ∧ c.Admits θ (entry y) rank := by
+  intro cap U entry rank
+  unfold retainedPortExposure
+  rw [decide_eq_true_iff]
+  refine and_congr_right fun _ => ?_
+  cases hp : pos i with
+  | none =>
+    have hz : (2 : ℝ) ^ (b + 3) * streamPrefix
+        (fun j => (x.firstRankOperand pos i j).val) precision = 0 := by
+      simp [RetentionInputDigits.firstRankOperand, hp, zeroDig, streamPrefix]
+    have ht : 0 ≤ c.entryThreshold θ := by
+      cases c <;> unfold RowAccessClass.entryThreshold <;> positivity
+    refine iff_of_false (fun h => (not_lt_of_ge ht) (hz ▸ h.1)) ?_
+    rintro ⟨y, hy, _⟩
+    cases hy
+  | some y =>
+    simp only [RetentionInputDigits.firstRankOperand, hp, Option.elim_some]
+    change c.Admits θ (entry y) rank ↔ _
+    exact ⟨fun h => ⟨y, rfl, h⟩, fun ⟨z, hz, h⟩ => Option.some.inj hz ▸ h⟩
+
 /-- The operand and score replies of a read at a port, as the routed model reads them. -/
 private def portModel {S ι : Type} (q : KeptVisitInput) (capacity : ℕ)
     (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (value : ℕ → Dig) :

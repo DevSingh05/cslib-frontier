@@ -23,7 +23,7 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredT
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorSpace
 -- Reads `TerminalFrame.sourceEntry` and the private `TerminalFrame.sourceOwner` it unfolds to.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
--- Identifies the unexposed `keptResolve` of the walk contour with `keptSelect`.
+-- Identifies the kept lookup `keptResolve` of the walk contour with `keptSelect`.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkReach
 
 /-!
@@ -35,10 +35,9 @@ exposed sources reach it. This file shows that at a correction row this realises
 port view `PortSystem.capPos` of `CappedPorts`.
 
 At the sink of a target, the contour marks exactly the exposed ports reaching the target, so
-their number is `PortSystem.inCount`. The selection at a marked port is recursive, because
-correction rows retain no exact descriptor, so the outer exposure guard is checked. A completed
-contour reconstructs the forward descent of its port, and the final candidate position of that
-port has a descent ending at the same target. Forward reconstruction is deterministic.
+their number is `PortSystem.inCount`. A completed contour passed the exposure test of its port
+and reconstructs the forward descent of that port, and the final candidate position of the port
+has a descent ending at the same target. Forward reconstruction is deterministic.
 
 A contour moves along a row port only at the left factor of a product, whose kind is a
 correction kind. So the lower motion needs to agree with the port system only at correction
@@ -579,29 +578,15 @@ theorem mem_walkGraph_marks_iff
     rw [keepAt] at found
     rw [owner i]
     exact found (fun f h => recursive i x.val f h) tests hw
-  -- The record exposure test of the kept contour, which agrees with the port test.
-  let exposedAt (y : ℕ × Node K) : Bool := SourceTour.retainedExposure concreteParams.m p.walk
-    concreteParams.K N (Row.ofCall call).query y.2 .correction concreteParams.θ bits precision
-    (keep root y.1) (streams (y.1 : ZMod P)) (pos (y.1 : ZMod P))
-  let accept := exposedSourceGuard p concreteParams.k N root
-    (scopedKeptOrdinal p.walk concreteParams.K N keep) exposedAt
-  have agree : EntryAgrees p concreteParams.k N root concreteParams.K keep accept exposed :=
-    entryAgrees_exposedSourceGuard p concreteParams.k N root concreteParams.K keep exposed
-      (q := (Row.ofCall call).query) rfl (Nat.sub_lt (Nat.succ_pos _) Nat.one_pos)
-      (fun port x => by rw [keepEq]) exposedAt fun x k port hord => by
-        change SourceTour.retainedExposure _ _ _ _ _ _ _ _ _ _ _ _ _ = _
-        rw [SourceTour.retainedExposure_eq_retainedPortExposure _ _ _ _ _ _ _ _ _ _ _ _ _ hord,
-          hexposed]
   have sound := walkGraph_sound p concreteParams.k N root concreteParams.K keep exposed motion F a
   have sinkLegal := walkLegal_complete_nil p concreteParams.k N root concreteParams.K F.dIn (K := K)
-  -- The exposure test reads the ordinal that selects the outer descriptor.
-  have ordinal (x : ZMod P) (i : ℕ) {f : TerminalFrame} (t : Option (Fin K)) :
-      SourceTour.retainedOrdinal concreteParams.m p.walk concreteParams.K N
-        (Row.ofCall call).query (atSource ⟨[f], ⟨0, 0⟩⟩ [t]) (keep root x.val) = some i ↔
-      TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M (keep root x.val)
-        (groups M - 1) i = some f :=
-    SourceTour.retainedOrdinal_eq_some_iff concreteParams.m p.walk concreteParams.K N _ _ _ i
-      (Nat.sub_lt (Nat.succ_pos _) Nat.one_pos) rfl
+  -- The exposure test at a port is the finite correction test at that port.
+  have exposure (x : ZMod P) (port : Fin K) :
+      exposed x.val port = true ↔ port.val < cap ∧ ∃ w, pos x port.val = some w ∧
+        RowAccessClass.correction.Admits concreteParams.θ (entry x w) (rank x) := by
+    rw [hexposed, ZMod.natCast_zmod_val]
+    exact retainedPortExposure_eq_true_iff concreteParams.K port.val .correction
+      concreteParams.θ_pos.le bits precision _ _
   have members (t : ℕ) (s : ℕ × WalkState K) :
       s ∈ g.marks true height (t, .node (.complete [])) ↔
       ∃ (x : ZMod P) (i : Fin cap) (y : ZMod P), t = y.val ∧
@@ -610,78 +595,38 @@ theorem mem_walkGraph_marks_iff
           PortSystem.Exposed τ σ entry rank x y := by
     constructor
     · intro marked
-      obtain ⟨port', r, z, hnode, hselected, hentry, haccept⟩ :=
-        walkGraph_marks_accept p concreteParams.k N root concreteParams.K keep accept exposed
-          motion F a agree
-          (fun port f h => recursive port.val s.1 f ((resolveEq port.val s.1).symm.trans h)) marked
-      have reaches := (sound.mem_marks sinkLegal trivial marked).2.2.2
+      obtain ⟨hmark, -, -, reaches⟩ := sound.mem_marks sinkLegal trivial marked
       obtain ⟨s1, s2⟩ := s
-      obtain rfl : s2 = .node (.select (.start port')) := hnode
-      obtain ⟨o, u, v, incoming, descent, endpoint⟩ :=
-        walkGraph_resolvesOrigin_of_reach p concreteParams.k N root concreteParams.K keep accept
-            exposed motion F a agree
-          s1 t port' reaches
+      obtain ⟨port', rfl⟩ : ∃ port', s2 = .node (.select (.start port')) := by
+        rcases s2 with ⟨_, _, _⟩ | ⟨port' | _⟩ | _ | _ | _
+        · cases hmark
+        · exact ⟨port', rfl⟩
+        all_goals cases hmark
+      obtain ⟨exposedAt, o, u, v, incoming, descent, endpoint⟩ :=
+        (walkGraph_reach_iff_resolvesOrigin p concreteParams.k N root concreteParams.K keep
+          exposed motion F a s1 t port').mp reaches
       have ⟨range, source⟩ := source_of_resolvesOrigin hP p concreteParams.k N motion.left
-        resolve        τ M port'.val σ p.roof (owner port'.val ▸ descent)
+        resolve τ M port'.val σ p.roof (owner port'.val ▸ descent)
       let x : ZMod P := s1
       have cursor : x.val = s1 := ZMod.val_natCast_of_lt range
-      have hf : TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
-          (keep root x.val) (groups M - 1) port'.val = some r.terminal := by
-        rw [cursor, ← resolveEq]
-        exact hselected
-      -- The outer exposure test passed, at the ordinal that selects the same descriptor.
-      have exposedAt : SourceTour.retainedExposure concreteParams.m p.walk concreteParams.K N
-          (Row.ofCall call).query (atSource ⟨[r.terminal], ⟨0, 0⟩⟩ [r.incoming]) .correction
-          concreteParams.θ bits precision (keep root x.val) (streams x) (pos x) = true := by
-        have passed : exposedAt (s1, atSource ⟨[r.terminal], ⟨0, 0⟩⟩ [r.incoming]) = true := by
-          simpa only [accept, atSource, exposedSourceGuard_outer] using haccept
-        rw [← cursor] at passed
-        change SourceTour.retainedExposure _ _ _ _ _ _ _ _ _ _ _ (streams ((x.val : ℕ) : ZMod P))
-          (pos ((x.val : ℕ) : ZMod P)) = true at passed
-        rwa [ZMod.natCast_zmod_val] at passed
-      obtain ⟨i, w, hi, hw, admits⟩ :=
-        (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk concreteParams.K N
-          _ _ .correction concreteParams.θ_pos.le bits precision _ _ _).mp exposedAt
-      have same : port'.val = i.val := by
-        have h1 := (TerminalFrame.resolveKept_eq_some_iff concreteParams.m p.walk
-          concreteParams.K N M _).mp hf
-        have h2 := (TerminalFrame.resolveKept_eq_some_iff concreteParams.m p.walk
-          concreteParams.K N M _).mp ((ordinal x i.val r.incoming).mp hi)
-        exact Option.some.inj (h1.symm.trans h2)
+      rw [← cursor] at exposedAt descent
+      obtain ⟨inRange, w, hw, admits⟩ := (exposure x port').mp exposedAt
       -- The candidate descent of the same port ends at the candidate position.
-      obtain ⟨o', u', v', incoming', descent', endpoint'⟩ :=
-        candidate x port'.val w (same ▸ hw)
-      rw [← cursor] at descent
+      obtain ⟨o', u', v', incoming', descent', endpoint'⟩ := candidate x port'.val w hw
       obtain ⟨rfl, -, rfl, -⟩ := ResolvesOrigin.unique F a p concreteParams.k N motion.left
-        resolve        descent descent'
+        resolve descent descent'
       have target : t = w.val := Option.some.inj (endpoint.symm.trans endpoint')
-      refine ⟨x, i, w, target, ?_, ?_, ⟨source, admits⟩⟩
-      · exact Prod.ext cursor.symm
-          (congrArg (fun j => WalkState.node (TerminalState.select (State.start j))) (Fin.ext same))
-      · rw [hports, ite_eq_left ⟨source, i.isLt⟩]
-        exact hw
+      refine ⟨x, ⟨port'.val, inRange⟩, w, target, Prod.ext cursor.symm rfl, ?_, ⟨source, admits⟩⟩
+      rw [hports, ite_eq_left ⟨source, inRange⟩]
+      exact hw
     · rintro ⟨x, i, y, rfl, rfl, hq, hexp⟩
       have hpos : pos x i.val = some y := by
         rw [hports, ite_eq_left ⟨hexp.1, i.isLt⟩] at hq
         exact hq
       obtain ⟨o, u, v, incoming, descent, endpoint⟩ := candidate x i.val y hpos
-      have outer (f : TerminalFrame) (t : Option (Fin K)) (z : ℕ)
-          (hf : resolve (root.withOrdinal i.val) x.val = some f)
-          (_ : f.sourceEntry p concreteParams.k N root motion.left x.val = some (t, z)) :
-          exposedAt (x.val, atSource ⟨[f], ⟨0, 0⟩⟩ [t]) = true := by
-        change SourceTour.retainedExposure _ _ _ _ _ _ _ _ _ _ _ (streams ((x.val : ℕ) : ZMod P))
-          (pos ((x.val : ℕ) : ZMod P)) = true
-        rw [ZMod.natCast_zmod_val]
-        exact (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk concreteParams.K N
-          _ _ .correction concreteParams.θ_pos.le bits precision _ _ _).mpr
-            ⟨i, y, (ordinal x i.val t).mpr ((resolveEq i.val x.val).symm.trans hf), hpos,
-              hexp.2⟩
-      have admitted := keptEntriesAdmitted_of_exposed p concreteParams.k N root concreteParams.K
-          keep motion F a
-        exposedAt x.val (Fin.castLE hcapK i) outer
-      have reaches := walkGraph_reach_of_resolvesOrigin p concreteParams.k N root
-        concreteParams.K keep accept exposed motion F a agree x.val y.val (Fin.castLE hcapK i)
-          descent endpoint admitted
+      have reaches := (walkGraph_reach_iff_resolvesOrigin p concreteParams.k N root
+        concreteParams.K keep exposed motion F a x.val y.val (Fin.castLE hcapK i)).mpr
+          ⟨(exposure x _).mpr ⟨i.isLt, y, hpos, hexp.2⟩, o, u, v, incoming, descent, endpoint⟩
       exact sound.mem_marks_of_reach (walkLegal_start p concreteParams.k N root concreteParams.K
           F.dIn _)
         trivial rfl reaches
