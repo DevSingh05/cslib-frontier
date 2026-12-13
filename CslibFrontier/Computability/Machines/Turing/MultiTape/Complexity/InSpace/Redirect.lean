@@ -1,0 +1,251 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcSystem
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FoldRight
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+
+/-!
+# Requests answered by a subcall
+
+A system of procedures `T` may answer some of its requests by a call into itself instead of a leaf
+or a procedure of its own. The redirected system answers a selected request `q` with parameters
+`p` by one subcall `target (q, p)` and returns `post ((q, p), v)` of its answer `v`; every other
+request keeps its kind in `T`. The parameters of the redirected system are those of `T` next to the
+request. The parameters and leaves of `T` read the waiting requests with their local states erased,
+as other wrappers of this library do, so that `T` forwards to the redirected system
+(`ProcSystem.redirectForwarding`) at every request that is not selected.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.ProcSystem.Redirect`: the selected requests, the subcall and the answer.
+* `Turing.MultiTapeTM.ProcSystem.redirect`: the redirected system.
+* `Turing.MultiTapeTM.ProcSystem.redirectForwarding`: `T` forwards to the redirected system at the
+  requests that are not selected.
+
+## Main results
+
+* `Turing.MultiTapeTM.ProcSystem.calls_redirect`: a selected request runs its subcall and answers
+  `post` of its answer.
+* `Turing.MultiTapeTM.ProcSystem.calls_redirect_leaf`: a leaf of `T` that is not selected answers
+  like the leaf. The procedures of `T` run through `Forwarding.calls_raw` and whole runs of `T`
+  through `Forwarding.calls_of_return`.
+* `Turing.MultiTapeTM.ProcSystem.length_encFrame_redirect`: the frame of a subcall costs the
+  request and a constant.
+
+The value of the redirected system in small space is
+`Turing.MultiTapeTM.ProcSystem.computableInSpace`, since it is a system of procedures.
+-/
+
+public section
+
+namespace Turing.MultiTapeTM
+
+open ComputableInSpace Cslib.Encoding
+
+namespace ProcSystem
+
+variable {α Par Req β σ : Type} {encA : α ↪ List Bool} {encPar : Par ↪ List Bool}
+  {encReq : Req ↪ List Bool} {encB : β ↪ List Bool} {encS : σ ↪ List Bool}
+
+/-- A redirection: the selected requests `sel` are answered by one subcall `target` and `post` of
+its answer. Both see the request and its parameters, and `post` also the answer. -/
+structure Redirect (encPar : Par ↪ List Bool) (encReq : Req ↪ List Bool) (encB : β ↪ List Bool)
+    where
+  /-- The requests that are answered by a subcall. -/
+  sel : Req → Bool
+  /-- The subcall of a request with its parameters. -/
+  target : Req × Par → Req
+  /-- The answer of a request with its parameters, from the answer of the subcall. -/
+  post : (Req × Par) × β → β
+  sel_space : ComputableInSpace sel encReq encBool fun q => (encReq q).length
+  target_space : ComputableInSpace target (encPair encReq encPar) encReq fun x =>
+    (encPair encReq encPar x).length
+  post_space : ComputableInSpace post (encPair (encPair encReq encPar) encB) encB fun x =>
+    (encPair (encPair encReq encPar) encB x).length
+
+/-- The procedure of a selected request: one subcall, and `post` of its answer. -/
+@[expose] def Redirect.proc (D : Redirect encPar encReq encB) :
+    Proc (encPair encReq encPar) encReq encB encB :=
+  Proc.ask D.target D.post D.target_space D.post_space
+
+variable (T : ProcSystem encA encPar encReq encB encS) (D : Redirect encPar encReq encB)
+
+/-- The procedures of the redirected system: those of `T`, with the request next to their
+parameters, and the procedure of the selected requests. -/
+@[expose] def redirectProc :
+    T.κ ⊕ Unit → RawProc (encPair encReq encPar) encReq encB encB :=
+  Sum.elim (fun k => (T.proc k).comap Prod.snd (snd encReq encPar)) fun _ => D.proc.raw
+
+/-- Waiting frames as frames of `T` that have not started: only their requests are kept. -/
+@[expose] def eraseFrames {Z : Type} (l : List (Req × Option Z)) : List T.Frame :=
+  l.map fun f => (f.1, none)
+
+/-- The request in control and the erased waiting frames, in linear space. -/
+private theorem eraseTrace_space {Z : Type} {encZ : Z ↪ List Bool} :
+    let _ := T.finite
+    ComputableInSpace (fun x : Req × List (Req × Option Z) => (x.1, T.eraseFrames x.2))
+      (encPair encReq (encList (encPair encReq (encOption encZ))))
+      (encPair encReq (encList (encPair encReq (encOption T.encZ)))) fun x =>
+        (encPair encReq (encList (encPair encReq (encOption encZ))) x).length := by
+  let _ := T.finite
+  exact budget_prod (fst _ _) (budget_listMap
+    (budget_prod (fst encReq _) (budget_const (encB := encOption T.encZ) none)) (snd _ _))
+
+/-- **The redirected system.** A selected request is answered by its subcall and `post`; every
+other request has its kind in `T`, and the parameters and leaves of `T` on the erased waiting
+frames. The parameters are the request and those of `T`. -/
+@[expose] noncomputable def redirect :
+    ProcSystem encA (encPair encReq encPar) encReq encB encS where
+  κ := T.κ ⊕ Unit
+  finite := let _ := T.finite; inferInstance
+  kind q := if D.sel q then some (.inr ()) else (T.kind q).map .inl
+  proc := T.redirectProc D
+  leaf := fun ((x, s), a) => T.leaf (((x.1, T.eraseFrames x.2), s), a)
+  par := fun (x, a) => (x.1, T.par ((x.1, T.eraseFrames x.2), a))
+  kind_space := by
+    let _ := T.finite
+    exact budget_ite D.sel_space (budget_const _)
+      (budget_finite (fun o : Option T.κ => o.map Sum.inl) T.kind_space)
+  leaf_space := by
+    let _ := T.finite
+    let regs := encPair (encPair encReq (encList (encPair encReq (encOption
+      (encSigma (encFinite (T.κ ⊕ Unit)) fun k => (T.redirectProc D k).enc))))) encS
+    have cover : CoversContext regs encA fun x => (regs x.1).length + Nat.log2 (encA x.2).length :=
+      .refl _
+    have live := budget_registers cover
+    exact budget_let (S := fun a => Nat.log2 (encA a).length)
+      (budget_prod (budget_comp_linear (T.eraseTrace_space) live.fst') live.snd') T.leaf_space
+      cover (.of_le fun _ => Nat.le_add_left _ _)
+  par_space := by
+    let _ := T.finite
+    let regs := encPair encReq (encList (encPair encReq (encOption
+      (encSigma (encFinite (T.κ ⊕ Unit)) fun k => (T.redirectProc D k).enc))))
+    have cover : CoversContext regs encA fun x => (regs x.1).length + Nat.log2 (encA x.2).length :=
+      .refl _
+    have trace := budget_comp_linear (T.eraseTrace_space) (budget_registers cover)
+    exact budget_prod (budget_registers cover).fst'
+      (budget_let (S := fun a => Nat.log2 (encA a).length) trace T.par_space cover
+        (.of_le fun _ => Nat.le_add_left _ _))
+
+variable {T D} {W n : ℕ} {a : α} {l : List (T.redirect D).Frame} {q : Req}
+
+theorem kind_redirect_of_sel (hq : D.sel q = true) : (T.redirect D).kind q = some (.inr ()) := by
+  simp [redirect, hq]
+
+theorem kind_redirect_of_not_sel (hq : D.sel q = false) :
+    (T.redirect D).kind q = (T.kind q).map .inl := by
+  simp [redirect, hq]
+
+theorem par_redirect :
+    (T.redirect D).par ((q, l), a) = (q, T.par ((q, T.eraseFrames l), a)) :=
+  rfl
+
+theorem leaf_redirect {s : σ} :
+    (T.redirect D).leaf (((q, l), s), a) = T.leaf (((q, T.eraseFrames l), s), a) :=
+  rfl
+
+variable (T D) in
+/-- **`T` forwards to the redirected system** at the requests that are not selected: a frame of
+`T` keeps its request and local state under the kind tag `Sum.inl`, and the waiting frames are
+read with their local states erased. -/
+@[expose] noncomputable def redirectForwarding : T.Forwarding (T.redirect D) := by
+  let tag : T.κ ↪ (T.redirect D).κ := ⟨Sum.inl, Sum.inl_injective⟩
+  let frame := T.forwardFrame (T.redirect D) id tag (fun _ z => z)
+  refine {
+    request := id
+    frame := frame
+    frame_request := fun _ => rfl
+    waiting := T.eraseFrames
+    waiting_erase := ?_
+    push := fun _ _ => rfl
+    admits := fun q => D.sel q = false
+    step := ?_
+    factor := 2 * Nat.card (T.redirect D).κ + 1
+    charge := T.forwardFrame_charge (T.redirect D) id tag (fun _ z => z) 0
+      (fun _ => le_rfl) (fun _ _ => le_rfl) }
+  · intro l
+    simp only [eraseFrames, List.map_map, Function.comp_def]
+  · rintro a waiting ⟨⟨q, saved⟩, reply⟩ s hq
+    have selected : (T.redirect D).kind q = (T.kind q).map tag := kind_redirect_of_not_sel hq
+    cases hk : T.kind q with
+    | none =>
+      rw [hk, Option.map_none] at selected
+      change (T.redirect D).body (((((q, (frame (q, saved)).2), reply), waiting), s), a) = _
+      rw [(T.redirect D).body_leaf_of_kind selected, T.body_leaf_of_kind hk]
+      rfl
+    | some k =>
+      rw [hk, Option.map_some] at selected
+      apply T.body_forward_proc (T.redirect D) id tag (fun _ z => z) a (T.eraseFrames waiting)
+        waiting q k hk selected
+      intro state answer
+      change (T.proc k).again (T.par ((q, T.eraseFrames waiting), a)) (state.map id) answer = _
+      rw [show state.map id = state by cases state <;> rfl]
+      cases (T.proc k).again (T.par ((q, T.eraseFrames waiting), a)) state answer <;> rfl
+
+/-- A frame of `T` that has not started is forwarded unchanged. -/
+@[simp]
+theorem redirectForwarding_frame_none (q : Req) :
+    (T.redirectForwarding D).frame (q, none) = (q, none) := by
+  unfold redirectForwarding
+  rfl
+
+/-- The frame of a subcall: the request and the frame of the procedure of selected requests. -/
+abbrev redirectFrame (q : Req) : (T.redirect D).Frame := (q, some ⟨.inr (), ()⟩)
+
+/-- **A selected request runs its subcall** `target (q, p)` above its frame, where `p` are the
+parameters of `T`, and answers `post` of the answer of the subcall, in the final state of the
+subcall. -/
+theorem calls_redirect (hq : D.sel q = true) {s : σ} {n₁ : ℕ} {t : β × σ}
+    {AnswerOk : β → Prop}
+    (hlen₀ : ((T.redirect D).encFrame (q, none)).length ≤ W)
+    (hlen : ((T.redirect D).encFrame (redirectFrame q)).length ≤ W)
+    (hs : (encS s).length ≤ W) (ht : (encS t.2).length ≤ W)
+    (hn : ((T.redirect D).encFrame (redirectFrame q)).length + 1 + n₁ ≤ n)
+    (hrun : Calls (T.redirect D).body (T.redirect D).encFrame encS a W (redirectFrame q :: l)
+      (((D.target (q, T.par ((q, T.eraseFrames l), a)), none), none), s) n₁ t AnswerOk)
+    (hok : AnswerOk (D.post ((q, T.par ((q, T.eraseFrames l), a)), t.1))) :
+    Calls (T.redirect D).body (T.redirect D).encFrame encS a W l (((q, none), none), s) n
+      (D.post ((q, T.par ((q, T.eraseFrames l), a)), t.1), t.2) AnswerOk := by
+  have hk := kind_redirect_of_sel (T := T) (D := D) hq
+  refine .call ?_ hlen₀ hs hrun (.ret ?_ hlen ht hok) hn le_rfl
+  · rw [(T.redirect D).body_proc_of_kind hk]
+    rfl
+  · have hu : untag (Z := fun k => ((T.redirect D).proc k).Z)
+        (show (T.redirect D).κ from .inr ()) ⟨.inr (), ()⟩ = some () := untag_mk _ _
+    rw [(T.redirect D).body_proc_of_kind hk, Option.bind_some, hu]
+    rfl
+
+/-- **A leaf of `T` that is not selected** answers like the leaf, on the erased waiting frames. -/
+theorem calls_redirect_leaf (hq : D.sel q = false) (hk : T.kind q = none) {s : σ}
+    (hf : ((T.redirect D).encFrame (q, none)).length ≤ W) (hs : (encS s).length ≤ W)
+    (AnswerOk : β → Prop := fun _ => True)
+    (hanswer : AnswerOk (T.leaf (((q, T.eraseFrames l), s), a)).1 := by trivial) :
+    Calls (T.redirect D).body (T.redirect D).encFrame encS a W l (((q, none), none), s) n
+      (T.leaf (((q, T.eraseFrames l), s), a)) AnswerOk :=
+  calls_leaf (by rw [kind_redirect_of_not_sel hq, hk]; rfl) hf hs AnswerOk hanswer
+
+/-- **The frame of a subcall** costs the request and a constant. -/
+theorem length_encFrame_redirect (q : Req) :
+    ((T.redirect D).encFrame (redirectFrame q)).length ≤
+      2 * (encReq q).length + 2 * Nat.card (T.κ ⊕ Unit) + 3 := by
+  let _ := (T.redirect D).finite
+  have h : ((T.redirect D).encFrame (redirectFrame q)).length = _ :=
+    (T.redirect D).length_encFrame_some q (Sum.inr ()) ()
+  rw [h]
+  have hk := length_encFinite_lt (α := (T.redirect D).κ) (Sum.inr ())
+  exact Nat.add_le_add_right (Nat.add_le_add (Nat.add_le_add_left
+    (Nat.mul_le_mul_left 2 hk.le) _) (Nat.le_of_eq rfl)) 3
+
+end ProcSystem
+
+end Turing.MultiTapeTM
