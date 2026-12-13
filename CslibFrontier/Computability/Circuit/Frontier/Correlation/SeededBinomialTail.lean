@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultip
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.BoundedWitnesses
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededCut
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.RealRank
+import Mathlib.Tactic.FieldSimp
 
 /-!
 # Binomial witness tails after fixing visible seed bits
@@ -22,6 +24,8 @@ specializing or rebuilding the circuit.
 
 ## Main results
 
+* `abs_correlation_seededQuadForms_le_of_weightedRank` transfers a global real approximation
+  through seed restriction, paying its mean absolute error and root mean square.
 * `Network.abs_correlation_seededQuadForms_le_of_stateMoments` allows a different cut and
   degree on each seed and charges the average factorial moments of feasible states.
 * `abs_correlation_seededQuadForms_le_of_witnessTail` averages the accepting-witness tail over
@@ -68,6 +72,89 @@ private theorem expect_fixedSuffixSum_div_le {n k : ℕ}
     rfl
   rw [hsum]
   simpa only [pow_add, mul_assoc, mul_comm, mul_left_comm] using h
+
+open Classical in
+private theorem rank_fixedSuffix_le {n k : ℕ} (X : Set (Fin (n + k)))
+    (F : (Fin (n + k) → Bool) → ℝ) (z : Fin k → Bool) :
+    let D := Fin.castAdd k ⁻¹' X
+    let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
+    let g := Equiv.piEquivPiSubtypeProd (· ∈ D) fun _ => Bool
+    (Matrix.of fun (i : D → Bool) (j : ↥Dᶜ → Bool) =>
+      F (Fin.append (g.symm (i, j)) z)).rank ≤
+    (Matrix.of fun (i : X → Bool) (j : ↥Xᶜ → Bool) => F (e.symm (i, j))).rank := by
+  intro D e g
+  let f := fun (i : D → Bool) (j : ↥Dᶜ → Bool) => Fin.append (g.symm (i, j)) z
+  let l := fun i => X.domRestrict (f i (fun _ => false))
+  let r := fun j => Xᶜ.domRestrict (f (fun _ => false) j)
+  have he (i j) : e.symm (l i, r j) = f i j := by
+    apply e.symm_apply_eq.mpr
+    apply Prod.ext
+    · change X.domRestrict (f i (fun _ => false)) = X.domRestrict (f i j)
+      unfold f
+      apply domRestrict_eq_domRestrict_iff.mpr
+      apply eqOn_append_right_of_eqOn_preimage
+      apply domRestrict_eq_domRestrict_iff.mp
+      exact (congrArg Prod.fst (g.apply_symm_apply (i, fun _ => false))).trans
+        (congrArg Prod.fst (g.apply_symm_apply (i, j))).symm
+    · change Xᶜ.domRestrict (f (fun _ => false) j) = Xᶜ.domRestrict (f i j)
+      unfold f
+      apply domRestrict_eq_domRestrict_iff.mpr
+      apply eqOn_append_right_of_eqOn_preimage
+      apply domRestrict_eq_domRestrict_iff.mp
+      exact (congrArg Prod.snd (g.apply_symm_apply (fun _ => false, j))).trans
+        (congrArg Prod.snd (g.apply_symm_apply (i, j))).symm
+  have h := (Matrix.of fun (i : X → Bool) (j : ↥Xᶜ → Bool) =>
+    F (e.symm (i, j))).rank_submatrix_le l r
+  refine le_trans (le_of_eq (congrArg Matrix.rank ?_)) h
+  ext i j
+  exact congrArg F (he i j).symm
+
+open Classical in
+/-- A single global real approximation suffices for the seeded target. Fixing the seed
+takes a submatrix. Its mean square cost is averaged before taking the square root. -/
+theorem abs_correlation_seededQuadForms_le_of_weightedRank {n k : ℕ}
+    (Q : (Fin k → Bool) → Matrix (Fin n) (Fin n) (ZMod 2))
+    (S T : Set (Fin (n + k) → Bool))
+    (hS : ∀ x z, Fin.append x z ∈ S ↔ BitString.quadForm (Q z) x)
+    (B : Set (Fin k → Bool)) (X : Set (Fin (n + k))) (F : (Fin (n + k) → Bool) → ℝ)
+    {ε μ r : ℝ} (hr : 0 ≤ r)
+    (herr : (∑ u, |(if u ∈ T then (1 : ℝ) else -1) - F u|) ≤ ε * 2 ^ (n + k))
+    (hmass : (∑ u, F u ^ 2) ≤ μ * 2 ^ (n + k)) :
+    let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
+    let M := Matrix.of fun (i : X → Bool) (j : ↥Xᶜ → Bool) => F (e.symm (i, j))
+    (∀ z ∉ B, (M.rank : ℝ) ≤ r ^ 2 * 2 ^ (Q z + (Q z)ᵀ).cutRank (Fin.castAdd k ⁻¹' X)) →
+    |correlation S T| ≤ ε + √μ * r + B.ncard / (2 : ℝ) ^ k := by
+  intro e M hgap
+  let E := fun u => |(if u ∈ T then (1 : ℝ) else -1) - F u|
+  let a := fun z : Fin k → Bool => (∑ x : Fin n → Bool, E (Fin.append x z)) / (2 : ℝ) ^ n
+  let b := fun z : Fin k → Bool => (∑ x : Fin n → Bool, F (Fin.append x z) ^ 2) / (2 : ℝ) ^ n
+  have hn : (0 : ℝ) < 2 ^ n := by positivity
+  have hb (z) : 0 ≤ b z := div_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _) hn.le
+  refine abs_correlation_le_of_append_of_averageSecondMoment S T B a b
+    (fun _ => div_nonneg (Finset.sum_nonneg fun _ _ => abs_nonneg _) hn.le) hb hr
+    (expect_fixedSuffixSum_div_le E herr) (expect_fixedSuffixSum_div_le (fun u => F u ^ 2) hmass) ?_
+  intro z hz
+  let D := Fin.castAdd k ⁻¹' X
+  let f := fun x : Fin n → Bool => F (Fin.append x z)
+  have H := abs_correlation_quadForm_mul_card_le_of_weightedRank (Q z)
+    {x | Fin.append x z ∈ T} D f
+  dsimp only at H
+  rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] at H
+  rw [show {x | Fin.append x z ∈ S} = {x | BitString.quadForm (Q z) x} from
+    Set.ext fun x => hS x z]
+  refine le_of_mul_le_mul_right (H.trans ?_) hn
+  rw [add_mul, show a z * 2 ^ n = ∑ x : Fin n → Bool, E (Fin.append x z) from
+    div_mul_cancel₀ _ hn.ne']
+  refine add_le_add (le_of_eq (Finset.sum_congr rfl fun x _ => ?_)) ?_
+  · by_cases h : Fin.append x z ∈ T <;> simp [E, f, h]
+  have hR := (Nat.cast_le (α := ℝ) |>.mpr (rank_fixedSuffix_le X F z)).trans (hgap z hz)
+  refine Real.sqrt_le_iff.mpr ⟨by positivity, (div_le_iff₀ (by positivity)).mpr ?_⟩
+  refine (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hR
+    (show 0 ≤ ∑ x, f x ^ 2 from Finset.sum_nonneg fun _ _ => sq_nonneg _)) hn.le).trans ?_
+  rw [mul_pow, mul_pow, Real.sq_sqrt (hb z)]
+  unfold b f
+  field_simp
+  exact le_of_eq (by ring)
 
 /-- Fixed-suffix form of the feasible-state second-moment endpoint. -/
 private theorem Network.abs_correlation_fixedSuffix_le_of_binomialTailSecondMoment {n k : ℕ}

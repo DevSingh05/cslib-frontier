@@ -22,6 +22,7 @@ hidden suffix. This saves a term in the cycle rank, even if other inputs have ma
 ## Main results
 
 * `Cslib.Circuits.Frontier.two_pow_unread_le_ncard_witnesses` varies unread hidden inputs.
+* `Cslib.Circuits.Frontier.cycleRank_add_visible_add_hiddenRead_le` credits actual hidden reads.
 * `Cslib.Circuits.Frontier.cycleRank_add_visible_add_hidden_le_of_few_witnesses`
   bounds the cycle rank from one nonempty fiber.
 * `Cslib.Circuits.Frontier.correlation_or_cycleRank_of_witnessDensity` charges the remaining
@@ -71,19 +72,14 @@ theorem two_pow_unread_le_ncard_witnesses (x : Fin n → Bool) (y : Fin k → Bo
   rw [show N.accepted = _ from accepted_network_eq_eval I Acc c] at h'
   exact h'
 
-/-- From a single accepting fiber of size at most `d`, all but at most `⌊log₂ d⌋` hidden bits
-are read. With fan-in two their reads decrease the cycle-rank budget one for one. -/
-theorem cycleRank_add_visible_add_hidden_le_of_few_witnesses (hfan : c.FanInAtMost 2)
-    (x : Fin n → Bool) (y : Fin k → Bool) (hy : c.eval I (Fin.append x y) 0 ∈ Acc)
-    {d : ℕ} (hd : {z : Fin k → Bool | c.eval I (Fin.append x z) 0 ∈ Acc}.ncard ≤ d) :
-    (Compiler.graph c).cycleRank +
-      (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + k ≤
-        c.multiarySize + 1 + Nat.log 2 d := by
+/-- Each read input, visible or hidden, saves one unit in the cycle-rank budget. -/
+theorem cycleRank_add_visible_add_hiddenRead_le (hfan : c.FanInAtMost 2) :
+    (Compiler.graph c).cycleRank + (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard +
+      (Fin.natAdd n ⁻¹' (Compiler.network c I fun _ => Acc).read).ncard ≤
+        c.multiarySize + 1 := by
   let R := (Compiler.network c I fun _ => Acc).read
   let V := Fin.castAdd k ⁻¹' R
   let H := Fin.natAdd n ⁻¹' R
-  have hlow : Hᶜ.ncard ≤ Nat.log 2 d := Nat.le_log_of_pow_le (by decide)
-    ((two_pow_unread_le_ncard_witnesses c I Acc x y hy).trans hd)
   have hdis : Disjoint (Fin.castAdd k '' V) (Fin.natAdd n '' H) := by
     rw [Set.disjoint_left]
     rintro _ ⟨i, _, rfl⟩ ⟨j, _, he⟩
@@ -100,8 +96,24 @@ theorem cycleRank_add_visible_add_hidden_le_of_few_witnesses (hfan : c.FanInAtMo
   have hc : (Compiler.graph c).cycleRank + R.ncard ≤ c.multiarySize + 1 := by
     simpa using Compiler.cycleRank_add_ncard_read_le_multiarySize I (fun _ => Acc)
       hfan (Compiler.connected c)
+  rw [hv, Nat.add_assoc]
+  exact (Nat.add_le_add_left hu _).trans hc
+
+/-- From a single accepting fiber of size at most `d`, all but at most `⌊log₂ d⌋` hidden bits
+are read. With fan-in two their reads decrease the cycle-rank budget one for one. -/
+theorem cycleRank_add_visible_add_hidden_le_of_few_witnesses (hfan : c.FanInAtMost 2)
+    (x : Fin n → Bool) (y : Fin k → Bool) (hy : c.eval I (Fin.append x y) 0 ∈ Acc)
+    {d : ℕ} (hd : {z : Fin k → Bool | c.eval I (Fin.append x z) 0 ∈ Acc}.ncard ≤ d) :
+    (Compiler.graph c).cycleRank +
+      (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + k ≤
+        c.multiarySize + 1 + Nat.log 2 d := by
+  let R := (Compiler.network c I fun _ => Acc).read
+  let H := Fin.natAdd n ⁻¹' R
+  have hlow : Hᶜ.ncard ≤ Nat.log 2 d := Nat.le_log_of_pow_le (by decide)
+    ((two_pow_unread_le_ncard_witnesses c I Acc x y hy).trans hd)
   have hh : H.ncard + Hᶜ.ncard = k := (ncard_add_ncard_compl H).trans (Nat.card_fin k)
-  rw [hv]
+  have h := cycleRank_add_visible_add_hiddenRead_le c I Acc hfan
+  change _ + H.ncard ≤ _ at h
   omega
 
 private theorem abs_correlation_le_bias_add_ncard (S T : Set (Fin n → Bool)) :
