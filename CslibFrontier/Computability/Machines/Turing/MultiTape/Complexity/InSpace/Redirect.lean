@@ -239,11 +239,11 @@ theorem calls_redirect (hq : D.sel q = true) {Inv : σ → Prop} {AnswerOk : β 
 
 /-- **A request selected by `Redirect.ask` runs its subcall** `target (q, p)` above its frame, where
 `p` are the parameters of `T`, and answers `post` of the answer of the subcall, in the final state
-of the subcall. -/
+of the subcall. A reply `o` in the frame that has not started is ignored. -/
 theorem calls_redirect_ask {sel : Req → Bool} {target : Req × Par → Req}
     {post : (Req × Par) × β → β} {sel_space target_space post_space}
     (hD : D = .ask sel target post sel_space target_space post_space)
-    (hq : sel q = true) {s : σ} {n₁ : ℕ} {t : β × σ} {AnswerOk : β → Prop}
+    (hq : sel q = true) {o : Option β} {s : σ} {n₁ : ℕ} {t : β × σ} {AnswerOk : β → Prop}
     (hlen₀ : ((T.redirect D).encFrame (q, none)).length ≤ W)
     (hlen : ((T.redirect D).encFrame (q, some ⟨.inr (), hD ▸ ()⟩)).length ≤ W)
     (hs : (encS s).length ≤ W) (ht : (encS t.2).length ≤ W)
@@ -252,7 +252,7 @@ theorem calls_redirect_ask {sel : Req → Bool} {target : Req × Par → Req}
       ((q, some ⟨.inr (), hD ▸ ()⟩) :: l)
       (((target (q, T.par ((q, T.eraseFrames l), a)), none), none), s) n₁ t AnswerOk)
     (hok : AnswerOk (post ((q, T.par ((q, T.eraseFrames l), a)), t.1))) :
-    Calls (T.redirect D).body (T.redirect D).encFrame encS a W l (((q, none), none), s) n
+    Calls (T.redirect D).body (T.redirect D).encFrame encS a W l (((q, none), o), s) n
       (post ((q, T.par ((q, T.eraseFrames l), a)), t.1), t.2) AnswerOk := by
   subst hD
   have hk := kind_redirect_of_sel (T := T) (q := q)

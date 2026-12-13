@@ -471,25 +471,33 @@ theorem length_oddByPred (n : ℕ) (z : Option (Σ k, ((parities.redirect oddByP
     have hz : (oddByPred.proc.enc ()).length = 0 := rfl
     exact h.trans_eq (by omega)
 
+/-- An odd number makes one subcall, above any waiting frames and with any reply. -/
+theorem calls_oddByPred_odd (n : ℕ) (hn : n % 2 = 1) (a : ℕ)
+    (l : List (parities.redirect oddByPred).Frame) (o : Option Bool) {W : ℕ}
+    (hW : 2 * (encNat n).length + 5 ≤ W) :
+    Calls (parities.redirect oddByPred).body (parities.redirect oddByPred).encFrame encUnit a W l
+      (((n, none), o), ()) (2 * (encNat n).length + 6) (decide (n % 2 = 0), ()) := by
+  have hpred := length_encNat_mono (Nat.sub_le n 1)
+  have h := ProcSystem.calls_redirect_ask (T := parities) (D := oddByPred) (l := l) (a := a)
+    (o := o) (W := W) (n := 2 * (encNat n).length + 6) (n₁ := 0)
+    (t := (decide ((n - 1) % 2 = 0), ())) (AnswerOk := fun _ => True) rfl
+    (by simpa [oddByPred, ProcSystem.Redirect.ask] using hn)
+    ((length_oddByPred n none).trans hW) ((length_oddByPred n _).trans hW) (Nat.zero_le _)
+    (Nat.zero_le _) (Nat.add_le_add_right (length_oddByPred n _) 1)
+    (ProcSystem.calls_redirect_leaf (by simp [oddByPred, ProcSystem.Redirect.ask]; omega) rfl
+      ((length_oddByPred (n - 1) none).trans (by omega)) (Nat.zero_le _)) trivial
+  have hpost : (!decide ((n - 1) % 2 = 0), ()) = (decide (n % 2 = 0), ()) := by
+    have h₁ : (n - 1) % 2 = 0 := by omega
+    simp [h₁, hn]
+  exact hpost ▸ h
+
 /-- **The redirection answers the parity**: an odd number makes one subcall. -/
 theorem calls_oddByPred (n : ℕ) :
     Calls (parities.redirect oddByPred).body (parities.redirect oddByPred).encFrame encUnit n
       (2 * (encNat n).length + 5) [] (((n, none), none), ()) (2 * (encNat n).length + 6)
       (decide (n % 2 = 0), ()) := by
   by_cases hn : n % 2 = 1
-  · have hpred := length_encNat_mono (Nat.sub_le n 1)
-    have h := ProcSystem.calls_redirect_ask (T := parities) (D := oddByPred) (l := []) (a := n) rfl
-      (W := 2 * (encNat n).length + 5) (n := 2 * (encNat n).length + 6) (n₁ := 0)
-      (t := (decide ((n - 1) % 2 = 0), ())) (AnswerOk := fun _ => True)
-      (by simpa [oddByPred, ProcSystem.Redirect.ask] using hn)
-      (length_oddByPred n none) (length_oddByPred n _) (Nat.zero_le _) (Nat.zero_le _)
-      (Nat.add_le_add_right (length_oddByPred n _) 1)
-      (ProcSystem.calls_redirect_leaf (by simp [oddByPred, ProcSystem.Redirect.ask]; omega) rfl
-        ((length_oddByPred (n - 1) none).trans (by omega)) (Nat.zero_le _)) trivial
-    have hpost : (!decide ((n - 1) % 2 = 0), ()) = (decide (n % 2 = 0), ()) := by
-      have h₁ : (n - 1) % 2 = 0 := by omega
-      simp [h₁, hn]
-    exact hpost ▸ h
+  · exact calls_oddByPred_odd n hn n [] none le_rfl
   · exact ProcSystem.calls_redirect_leaf
       (by simpa [oddByPred, ProcSystem.Redirect.ask] using hn) rfl
       (length_oddByPred n none) (Nat.zero_le _)
@@ -525,6 +533,61 @@ example (n : ℕ) (hn : n % 2 = 1) :
   · exact Nat.add_le_add_right (length_oddByPred n _) 1
   · simp [oddByPred, ProcSystem.Redirect.ask]
     omega
+
+/-- **A replaced return uses the remaining budget**: the leaf run of the parities lifts to their
+redirection, where the leaf of an odd number is replaced by its subcall. Only the frames of the
+parities that wait (none) are charged from `N`, so the replacement may use all of it, with no
+shared constant `H`. -/
+example (n : ℕ) :
+    let F := parities.redirectForwarding oddByPred
+    Calls (parities.redirect oddByPred).body (parities.redirect oddByPred).encFrame encUnit n
+      (F.factor * (2 * (encNat n).length + 6)) [] (((n, none), none), ())
+      (F.factor * (2 * (encNat n).length + 6 - CallStack.cost parities.encFrame []) + 0)
+      (decide (n % 2 = 0), ()) := by
+  intro F
+  have hF : F.factor = 3 := by
+    change 2 * Nat.card (Empty ⊕ Unit) + 1 = 3
+    simp
+  have hsource : Calls parities.body parities.encFrame encUnit n (2 * (encNat n).length + 5) []
+      (((n, none), none), ()) (2 * (encNat n).length + 6) (decide (n % 2 = 0), ()) :=
+    ProcSystem.calls_leaf rfl (by simp [ProcSystem.encFrame]) (Nat.zero_le _)
+  refine F.calls_of_return_remaining n ?_ ?_ (fun l => l = []) ?_ le_rfl ?_ rfl hsource rfl
+    (by simp)
+  · rintro l ⟨⟨q, _⟩, _⟩ s
+    rw [parities.body_leaf_of_kind rfl, parities.body_leaf_of_kind rfl]
+    rfl
+  · intro l c s saved child s'
+    obtain ⟨⟨q, _⟩, _⟩ := c
+    intro h
+    rw [parities.body_leaf_of_kind rfl] at h
+    exact absurd (congrArg (fun x => x.1.isLeft) h) (by simp)
+  · intro l c s saved child s' _ h
+    obtain ⟨⟨q, _⟩, _⟩ := c
+    rw [parities.body_leaf_of_kind rfl] at h
+    exact absurd (congrArg (fun x => x.1.isLeft) h) (by simp)
+  · intro l l' c s v s' _
+    obtain ⟨⟨q, z⟩, o⟩ := c
+    rcases z with _ | ⟨⟨⟩, _⟩
+    intro hq hbody hf _ _ hl _
+    subst hl
+    have hodd : q % 2 = 1 := by
+      simpa [F, ProcSystem.redirectForwarding, oddByPred, ProcSystem.Redirect.ask] using hq
+    rw [parities.body_leaf_of_kind rfl] at hbody
+    have hv : decide (q % 2 = 0) = v := by
+      simpa [parities] using congrArg (fun x => x.1.getRight?) hbody
+    subst hv
+    cases s
+    cases s'
+    rw [ProcSystem.redirectForwarding_frame_none]
+    have hq : 2 * (encNat q).length + 1 ≤ 2 * (encNat n).length + 5 := by
+      simp only [ProcSystem.encFrame, length_encPair, encOption_none, List.length_nil,
+        Nat.add_zero] at hf
+      omega
+    refine (calls_oddByPred_odd q hodd n l' o ?_).weaken_budget ?_
+    · rw [hF]
+      omega
+    · simp only [CallStack.cost_nil, Nat.sub_zero, Nat.add_zero, hF]
+      omega
 
 /-- The parities with a wrong answer at odd numbers and no space condition for their leaves. -/
 @[expose] noncomputable def wrongParities : ProcSystem encUnary encUnit encNat encBool encUnit :=

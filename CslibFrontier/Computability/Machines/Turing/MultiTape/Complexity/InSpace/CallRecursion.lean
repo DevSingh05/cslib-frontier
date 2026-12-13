@@ -25,6 +25,8 @@ constant that depends on neither the depth nor the number of calls.
 
 * `Turing.MultiTapeTM.ComputableInSpace.recWithCalls`: the value and the final state of a recursion
   with linear scratch space.
+* `Turing.MultiTapeTM.Calls.map_of_return_remaining`: a translated run, in which a return may be
+  replaced by a run that uses the whole budget remaining at its point.
 -/
 
 public section
@@ -77,6 +79,54 @@ theorem weaken_budget (h : Calls body encF encS a W l c n r AnswerOk) {n' : ℕ}
     exact .call hb hf hs hchild hnext (h₁.trans hn) (h₂.trans hn)
 
 /-- Translate a run while allowing the target to implement a source return by a
+subroutine that receives the remaining budget. Above the waiting frames `l`, the translated run
+has the budget `D * (N - cost encF l) + H`: the frames that wait above the start are charged from
+`N`, and a replacement at a return above the waiting frames `l` may use all of
+`D * (N - cost encF l) + H`, not only `H`. -/
+theorem map_of_return_remaining {φ' β' σ' : Type}
+    {body' : (((φ' × Option β') × List φ') × σ') × α → ((φ' × φ') ⊕ β') × σ'}
+    {encF' : φ' ↪ List Bool} {encS' : σ' ↪ List Bool} {W' D H N : ℕ}
+    (frame : φ → φ') (answer : β → β') (state : σ → σ')
+    (Related : List φ → List φ' → Prop)
+    (hpush : ∀ {l l' c s saved child s'}, Related l l' →
+      body (((c, l), s), a) = (.inl (saved, child), s') →
+      Related (saved :: l) (frame saved :: l'))
+    {AnswerOk' : β' → Prop}
+    (hret : ∀ {l l' c s v s'}, Related l l' → body (((c, l), s), a) = (.inr v, s') →
+      (encF c.1).length ≤ W → (encS s).length ≤ W → AnswerOk v → cost encF l ≤ N →
+      Calls body' encF' encS' a W' l' ((frame c.1, c.2.map answer), state s)
+        (D * (N - cost encF l) + H) (answer v, state s') AnswerOk')
+    (hcall : ∀ {l l' c s saved child s'}, Related l l' →
+      body (((c, l), s), a) = (.inl (saved, child), s') →
+      body' ((((frame c.1, c.2.map answer), l'), state s), a) =
+        (.inl (frame saved, frame child), state s'))
+    (hsize : ∀ f, (encF' (frame f)).length + 1 ≤ D * ((encF f).length + 1))
+    (hW : D * (W + 1) ≤ W')
+    (hstate : ∀ s, (encS s).length ≤ W → (encS' (state s)).length ≤ W')
+    (h : Calls body encF encS a W l c n r AnswerOk) (hn : cost encF l + n ≤ N)
+    {tail : List φ'} (htail : Related l tail) :
+    Calls body' encF' encS' a W' tail
+      (c.map (Prod.map frame (Option.map answer)) state) (D * (N - cost encF l) + H)
+      (r.map answer state) AnswerOk' := by
+  have fits (f : φ) (hf : (encF f).length ≤ W) : (encF' (frame f)).length ≤ W' :=
+    (Nat.le_succ _).trans ((hsize f).trans ((Nat.mul_le_mul_left _
+      (Nat.succ_le_succ hf)).trans hW))
+  induction h generalizing tail with
+  | ret hb hf hs hv => exact hret htail hb hf hs hv (by omega)
+  | @call l c s s' saved child n n₁ n₂ r₁ r₂ ok hb hf hs _ _ hn₁ hn₂ ih₁ ih₂ =>
+    have hpush' := hpush htail hb
+    have hcost : cost encF (saved :: l) = (encF saved).length + 1 + cost encF l :=
+      cost_cons encF saved l
+    refine .call (hcall htail hb) (fits _ hf) (hstate _ hs)
+      (ih₁ hret (by omega) hpush') (ih₂ hret (by omega) htail) ?_ le_rfl
+    have hsaved := hsize saved
+    have split : N - cost encF l = ((encF saved).length + 1) + (N - cost encF (saved :: l)) := by
+      omega
+    rw [split, Nat.mul_add]
+    have := Nat.mul_le_mul_left D (Nat.le_refl ((encF saved).length + 1))
+    omega
+
+/-- Translate a run while allowing the target to implement a source return by a
 subroutine. The return budget is shared by every branch, since those calls occur
 at the ends of the translated paths and their frames do not overlap one another. -/
 theorem map_of_return {φ' β' σ' : Type}
@@ -104,20 +154,10 @@ theorem map_of_return {φ' β' σ' : Type}
     Calls body' encF' encS' a W' tail
       (c.map (Prod.map frame (Option.map answer)) state) (D * n + H)
       (r.map answer state) AnswerOk' := by
-  have fits (f : φ) (hf : (encF f).length ≤ W) : (encF' (frame f)).length ≤ W' :=
-    (Nat.le_succ _).trans ((hsize f).trans ((Nat.mul_le_mul_left _
-      (Nat.succ_le_succ hf)).trans hW))
-  induction h generalizing tail with
-  | ret hb hf hs hv =>
-    exact (hret htail hb hf hs hv).weaken_budget (Nat.le_add_left _ _)
-  | @call l c s s' saved child n n₁ n₂ r₁ r₂ ok hb hf hs _ _ hn₁ hn₂ ih₁ ih₂ =>
-    have hpaid := Nat.mul_le_mul_left D hn₁
-    rw [Nat.mul_add] at hpaid
-    refine .call (hcall htail hb) (fits _ hf) (hstate _ hs)
-      (ih₁ hret (hpush htail hb)) (ih₂ hret htail) ?_ ?_
-    · have hcost := hsize saved
-      omega
-    · exact Nat.add_le_add_right (Nat.mul_le_mul_left D hn₂) H
+  have h := h.map_of_return_remaining (N := cost encF l + n) frame answer state Related hpush
+    (fun rel hb hf hs hv _ => (hret rel hb hf hs hv).weaken_budget (Nat.le_add_left _ _))
+    hcall hsize hW hstate le_rfl htail
+  rwa [Nat.add_sub_cancel_left] at h
 
 /-- Lift a call run through consistent translations of frames, answers, and state.
 The waiting stacks may use different representations if pushing translated frames

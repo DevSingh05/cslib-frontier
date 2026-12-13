@@ -36,6 +36,9 @@ calls.
 
 * `Turing.MultiTapeTM.ProcSystem.calls_leaf`, `Turing.MultiTapeTM.ProcSystem.calls_raw`,
   `Turing.MultiTapeTM.ProcSystem.calls_proc`: the runs of a request.
+* `Turing.MultiTapeTM.ProcSystem.Forwarding.calls_of_return_remaining`: a run lifted along a
+  forwarding, where a return that is not forwarded is replaced by a run that may use the whole
+  budget remaining at its point.
 * `Turing.MultiTapeTM.ProcSystem.computableInSpace_with_answers`: the value of a system in
   small space, with an input-dependent bound on its answers, if its leaves are (`Spaced`).
 * `Turing.MultiTapeTM.ProcSystem.computableInSpace`: the same with a fixed answer-size bound.
@@ -339,6 +342,72 @@ theorem calls_raw (lift : Forwarding P T) (a : α) (l : List T.Frame)
   · intro z child state saved ready
     exact (subcalls z child state saved ready).2
 
+/-- Realize a forwarded call tree. A non-forwarded return has a certified replacement on the
+final stack, with the same reply and live state, which may use the whole budget remaining at its
+point: above the waiting frames `l`, the budget `factor * (N - cost l) + H`. The replacement may
+assume an invariant `Good` of the waiting frames that the source run keeps when it saves a frame,
+for example a bound on `cost l` in terms of the frames, so that a lower bound on the remaining
+budget is known. This allows the replacement to be a run of the target that is itself obtained by
+this theorem. -/
+theorem calls_of_return_remaining (lift : Forwarding P T) (a : α)
+    (erased : ∀ l c s, P.body (((c, l.map fun f => (f.1, none)), s), a) =
+      P.body (((c, l), s), a))
+    (admitCall : ∀ {l : List P.Frame} {c : P.Frame × Option β} {s : σ}
+      {saved child : P.Frame} {s' : σ},
+      let (active, _) := c
+      P.body (((c, l), s), a) = (.inl (saved, child), s') → lift.admits active.1)
+    (Good : List P.Frame → Prop)
+    (good : ∀ {l : List P.Frame} {c : P.Frame × Option β} {s : σ} {saved child : P.Frame}
+      {s' : σ}, Good l → P.body (((c, l), s), a) = (.inl (saved, child), s') → Good (saved :: l))
+    {W W' n H N : ℕ} (width : lift.factor * (W + 1) ≤ W')
+    {AnswerOk : β → Prop}
+    (replace : ∀ {l : List P.Frame} {l' : List T.Frame} {c : P.Frame × Option β}
+      {s : σ} {v : β} {s' : σ}, lift.waiting l' = l.map (fun f => (f.1, none)) →
+      let (active, reply) := c
+      ¬lift.admits active.1 → P.body (((c, l), s), a) = (.inr v, s') →
+      (P.encFrame active).length ≤ W → (encS s).length ≤ W → AnswerOk v → Good l →
+      CallStack.cost P.encFrame l ≤ N →
+      Calls T.body T.encFrame encS a W' l' ((lift.frame active, reply), s)
+        (lift.factor * (N - CallStack.cost P.encFrame l) + H) (v, s') AnswerOk)
+    {l : List P.Frame} {l' : List T.Frame}
+    (projection : lift.waiting l' = l.map (fun f => (f.1, none)))
+    {c : (P.Frame × Option β) × σ} {out : β × σ}
+    (h : Calls P.body P.encFrame encS a W l c n out AnswerOk) (hl : Good l)
+    (hn : CallStack.cost P.encFrame l + n ≤ N) :
+    let ((active, reply), state) := c
+    Calls T.body T.encFrame encS a W' l' ((lift.frame active, reply), state)
+      (lift.factor * (N - CallStack.cost P.encFrame l) + H) out AnswerOk := by
+  have positive : 0 < lift.factor := by
+    have := lift.charge c.1.1
+    by_contra! h
+    simp [Nat.eq_zero_of_le_zero h] at this
+  have widthState : W ≤ W' :=
+    (Nat.le_succ W).trans ((Nat.le_mul_of_pos_left _ positive).trans width)
+  let Related (l : List P.Frame) (l' : List T.Frame) :=
+    lift.waiting l' = l.map (fun f => (f.1, none)) ∧ Good l
+  have push {l l' c s saved child s'} (rel : Related l l')
+      (ask : P.body (((c, l), s), a) = (.inl (saved, child), s')) :
+      Related (saved :: l) (lift.frame saved :: l') :=
+    ⟨(lift.push saved l').trans (congrArg ((saved.1, none) :: ·) rel.1), good rel.2 ask⟩
+  have step {l l' c s} (rel : Related l l') (allowed : lift.admits c.1.1) :
+      T.body ((((lift.frame c.1, c.2.map id), l'), s), a) =
+      (P.body (((c, l), s), a)).map (Sum.map (Prod.map lift.frame lift.frame) id) id := by
+    rw [show c.2.map id = c.2 by cases c.2 <;> rfl, lift.step a l' c s allowed, rel.1, erased]
+  have result := h.map_of_return_remaining (body' := T.body) (encF' := T.encFrame)
+    (encS' := encS) (N := N) lift.frame id id Related push (H := H)
+    (AnswerOk' := AnswerOk)
+    (fun {_ _ ctrl s _ _} rel done hf hs ok fits => by
+      by_cases admitted : lift.admits ctrl.1.1
+      · have frameWidth := (lift.charge ctrl.1).trans
+          ((Nat.mul_le_mul_left lift.factor (Nat.succ_le_succ hf)).trans width)
+        exact .ret (by simp only [id_eq]; rw [step rel admitted, done]; rfl)
+          ((Nat.le_succ _).trans frameWidth) (hs.trans widthState) ok
+      · rw [show ctrl.2.map id = ctrl.2 by cases ctrl.2 <;> rfl]
+        exact replace rel.1 admitted done hf hs ok rel.2 fits)
+    (fun rel ask => by simp only [id_eq]; rw [step rel (admitCall ask), ask]; rfl)
+    lift.charge width (fun _ fit => fit.trans widthState) hn ⟨projection, hl⟩
+  simpa only [Prod.map, id_eq, Option.map_id] using result
+
 /-- Realize a forwarded call tree. A non-forwarded return has a certified
 replacement on the final stack, with the same reply and live state. -/
 theorem calls_of_return (lift : Forwarding P T) (a : α)
@@ -364,34 +433,12 @@ theorem calls_of_return (lift : Forwarding P T) (a : α)
     let ((active, reply), state) := c
     Calls T.body T.encFrame encS a W' l' ((lift.frame active, reply), state)
       (lift.factor * n + H) out AnswerOk := by
-  have positive : 0 < lift.factor := by
-    have := lift.charge c.1.1
-    by_contra! h
-    simp [Nat.eq_zero_of_le_zero h] at this
-  have widthState : W ≤ W' :=
-    (Nat.le_succ W).trans ((Nat.le_mul_of_pos_left _ positive).trans width)
-  let Related (l : List P.Frame) (l' : List T.Frame) :=
-    lift.waiting l' = l.map fun f => (f.1, none)
-  have push {l l'} (rel : Related l l') (f : P.Frame) :
-      Related (f :: l) (lift.frame f :: l') :=
-    (lift.push f l').trans (congrArg ((f.1, none) :: ·) rel)
-  have step {l l' c s} (rel : Related l l') (allowed : lift.admits c.1.1) :
-      T.body ((((lift.frame c.1, c.2.map id), l'), s), a) =
-      (P.body (((c, l), s), a)).map (Sum.map (Prod.map lift.frame lift.frame) id) id := by
-    rw [show c.2.map id = c.2 by cases c.2 <;> rfl, lift.step a l' c s allowed, rel, erased]
-  have result := h.map_of_return (body' := T.body) (encF' := T.encFrame) (encS' := encS)
-    lift.frame id id Related (fun rel _ => push rel _) (H := H) (AnswerOk' := AnswerOk)
-    (fun {_ _ ctrl s _ _} rel done hf hs ok => by
-      by_cases admitted : lift.admits ctrl.1.1
-      · have frameWidth := (lift.charge ctrl.1).trans
-          ((Nat.mul_le_mul_left lift.factor (Nat.succ_le_succ hf)).trans width)
-        exact .ret (by simp only [id_eq]; rw [step rel admitted, done]; rfl)
-          ((Nat.le_succ _).trans frameWidth) (hs.trans widthState) ok
-      · rw [show ctrl.2.map id = ctrl.2 by cases ctrl.2 <;> rfl]
-        exact replace rel admitted done hf hs ok)
-    (fun rel ask => by simp only [id_eq]; rw [step rel (admitCall ask), ask]; rfl)
-    lift.charge width (fun _ fit => fit.trans widthState) projection
-  simpa only [Prod.map, id_eq, Option.map_id] using result
+  have result := lift.calls_of_return_remaining a erased admitCall (fun _ => True)
+    (fun _ _ => trivial) (H := H) (N := CallStack.cost P.encFrame l + n) width
+    (fun rel admitted done hf hs ok _ _ =>
+      (replace rel admitted done hf hs ok).weaken_budget (Nat.le_add_left _ _))
+    projection h trivial le_rfl
+  rwa [Nat.add_sub_cancel_left] at result
 
 end Forwarding
 
