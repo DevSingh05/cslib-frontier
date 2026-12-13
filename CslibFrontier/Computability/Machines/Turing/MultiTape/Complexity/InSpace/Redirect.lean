@@ -17,17 +17,20 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 /-!
 # Requests answered by a subcall
 
-A system of procedures `T` may answer some of its requests by a call into itself instead of a leaf
+A system of procedures `T` may answer some of its requests by calls into itself instead of a leaf
 or a procedure of its own. The redirected system answers a selected request `q` with parameters
-`p` by one subcall `target (q, p)` and returns `post ((q, p), v)` of its answer `v`; every other
-request keeps its kind in `T`. The parameters of the redirected system are those of `T` next to the
-request. The parameters and leaves of `T` read the waiting requests with their local states erased,
-as other wrappers of this library do, so that `T` forwards to the redirected system
-(`ProcSystem.redirectForwarding`) at every request that is not selected.
+`p` by a controller that sees `(q, p)` and whose requests are subcalls into the redirected
+system, for example one subcall `target (q, p)` returning `post ((q, p), v)` of its answer `v`
+(`Redirect.ask`); every other request keeps its kind in `T`. The parameters of the redirected
+system are those of `T` next to the request. The parameters and leaves of `T` read the waiting
+requests with their local states erased, as other wrappers of this library do, so that `T`
+forwards to the redirected system (`ProcSystem.redirectForwarding`) at every request that is not
+selected.
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.ProcSystem.Redirect`: the selected requests, the subcall and the answer.
+* `Turing.MultiTapeTM.ProcSystem.Redirect`: the selected requests and their controller.
+* `Turing.MultiTapeTM.ProcSystem.Redirect.ask`: the controller of one subcall.
 * `Turing.MultiTapeTM.ProcSystem.redirect`: the redirected system.
 * `Turing.MultiTapeTM.ProcSystem.redirectForwarding`: `T` forwards to the redirected system at the
   requests that are not selected.
@@ -35,13 +38,13 @@ as other wrappers of this library do, so that `T` forwards to the redirected sys
 
 ## Main results
 
-* `Turing.MultiTapeTM.ProcSystem.calls_redirect`: a selected request runs its subcall and answers
-  `post` of its answer.
+* `Turing.MultiTapeTM.ProcSystem.calls_redirect`: a selected request runs its controller, and
+  `Turing.MultiTapeTM.ProcSystem.calls_redirect_ask` its subcall, answering `post` of its answer.
 * `Turing.MultiTapeTM.ProcSystem.calls_redirect_leaf`: a leaf of `T` that is not selected answers
   like the leaf. The procedures of `T` run through `Forwarding.calls_raw` and whole runs of `T`
   through `Forwarding.calls_of_return`.
-* `Turing.MultiTapeTM.ProcSystem.length_encFrame_redirect`: the frame of a subcall costs the
-  request and a constant.
+* `Turing.MultiTapeTM.ProcSystem.length_encFrame_redirect`: the frame of a selected request costs
+  the request, the frame of its controller and a constant.
 * `Turing.MultiTapeTM.ProcSystem.redirect_body_withLeaf`: leaves that agree with those of `T` off
   the selected requests give the same redirected body. So runs proved for a system whose leaves
   call an ideal oracle at the selected requests (with `Spaced := False`) are runs of the system
@@ -62,26 +65,29 @@ namespace ProcSystem
 variable {α Par Req β σ : Type} {encA : α ↪ List Bool} {encPar : Par ↪ List Bool}
   {encReq : Req ↪ List Bool} {encB : β ↪ List Bool} {encS : σ ↪ List Bool}
 
-/-- A redirection: the selected requests `sel` are answered by one subcall `target` and `post` of
-its answer. Both see the request and its parameters, and `post` also the answer. -/
+/-- A redirection: the selected requests `sel` are answered by the controller `proc`, which sees
+the request and its parameters and whose requests are subcalls into the system. -/
 structure Redirect (encPar : Par ↪ List Bool) (encReq : Req ↪ List Bool) (encB : β ↪ List Bool)
     where
-  /-- The requests that are answered by a subcall. -/
+  /-- The requests that are answered by the controller. -/
   sel : Req → Bool
-  /-- The subcall of a request with its parameters. -/
-  target : Req × Par → Req
-  /-- The answer of a request with its parameters, from the answer of the subcall. -/
-  post : (Req × Par) × β → β
+  /-- The controller of the selected requests. -/
+  proc : RawProc (encPair encReq encPar) encReq encB encB
   sel_space : ComputableInSpace sel encReq encBool fun q => (encReq q).length
-  target_space : ComputableInSpace target (encPair encReq encPar) encReq fun x =>
-    (encPair encReq encPar x).length
-  post_space : ComputableInSpace post (encPair (encPair encReq encPar) encB) encB fun x =>
-    (encPair (encPair encReq encPar) encB x).length
 
-/-- The procedure of a selected request: one subcall, and `post` of its answer. -/
-@[expose] def Redirect.proc (D : Redirect encPar encReq encB) :
-    Proc (encPair encReq encPar) encReq encB encB :=
-  Proc.ask D.target D.post D.target_space D.post_space
+/-- The redirection whose controller makes one subcall `target` and returns `post` of its answer.
+Both see the request and its parameters, and `post` also the answer. -/
+@[expose] def Redirect.ask (sel : Req → Bool) (target : Req × Par → Req)
+    (post : (Req × Par) × β → β)
+    (sel_space : ComputableInSpace sel encReq encBool fun q => (encReq q).length)
+    (target_space : ComputableInSpace target (encPair encReq encPar) encReq fun x =>
+      (encPair encReq encPar x).length)
+    (post_space : ComputableInSpace post (encPair (encPair encReq encPar) encB) encB fun x =>
+      (encPair (encPair encReq encPar) encB x).length) :
+    Redirect encPar encReq encB where
+  sel := sel
+  proc := (Proc.ask target post target_space post_space).raw
+  sel_space := sel_space
 
 variable (T : ProcSystem encA encPar encReq encB encS) (D : Redirect encPar encReq encB)
 
@@ -89,7 +95,7 @@ variable (T : ProcSystem encA encPar encReq encB encS) (D : Redirect encPar encR
 parameters, and the procedure of the selected requests. -/
 @[expose] def redirectProc :
     T.κ ⊕ Unit → RawProc (encPair encReq encPar) encReq encB encB :=
-  Sum.elim (fun k => (T.proc k).comap Prod.snd (snd encReq encPar)) fun _ => D.proc.raw
+  Sum.elim (fun k => (T.proc k).comap Prod.snd (snd encReq encPar)) fun _ => D.proc
 
 /-- Waiting frames as frames of `T` that have not started: only their requests are kept. -/
 @[expose] def eraseFrames {Z : Type} (l : List (Req × Option Z)) : List T.Frame :=
@@ -206,28 +212,56 @@ theorem redirectForwarding_frame_none (q : Req) :
   unfold redirectForwarding
   rfl
 
-/-- The frame of a subcall: the request and the frame of the procedure of selected requests. -/
-abbrev redirectFrame (q : Req) : (T.redirect D).Frame := (q, some ⟨.inr (), ()⟩)
+variable (D) in
+/-- The frame of a selected request: the request and a frame `z` of the controller. -/
+abbrev redirectFrame (q : Req) (z : D.proc.Z) : (T.redirect D).Frame := (q, some ⟨.inr (), z⟩)
 
-/-- **A selected request runs its subcall** `target (q, p)` above its frame, where `p` are the
-parameters of `T`, and answers `post` of the answer of the subcall, in the final state of the
-subcall. -/
-theorem calls_redirect (hq : D.sel q = true) {s : σ} {n₁ : ℕ} {t : β × σ}
-    {AnswerOk : β → Prop}
+/-- **A selected request runs the controller** with the request and the parameters `p` of `T`, if
+its subcalls are answered by `oracle` (as in `ProcSystem.calls_raw`): only the frames that the
+controller saves have to be short. -/
+theorem calls_redirect (hq : D.sel q = true) {Inv : σ → Prop} {AnswerOk : β → Prop}
+    {oracle : Req → σ → β × σ} {s : σ} {t : β × σ}
+    (hrun : D.proc.RunsTo (q, T.par ((q, T.eraseFrames l), a)) oracle
+      (D.proc.start (q, T.par ((q, T.eraseFrames l), a)), none) s t)
     (hlen₀ : ((T.redirect D).encFrame (q, none)).length ≤ W)
-    (hlen : ((T.redirect D).encFrame (redirectFrame q)).length ≤ W)
+    (hlen : ∀ z q', D.proc.Saves (q, T.par ((q, T.eraseFrames l), a)) z q' →
+      ((T.redirect D).encFrame (redirectFrame D q z)).length ≤ W)
+    (hS : ∀ s, Inv s → (encS s).length ≤ W)
+    (hchild : ∀ z q' s, D.proc.Saves (q, T.par ((q, T.eraseFrames l), a)) z q' → Inv s →
+      Inv (oracle q' s).2 ∧
+        ∃ n₁, ((T.redirect D).encFrame (redirectFrame D q z)).length + 1 + n₁ ≤ n ∧
+        Calls (T.redirect D).body (T.redirect D).encFrame encS a W (redirectFrame D q z :: l)
+          (((q', none), none), s) n₁ (oracle q' s) AnswerOk)
+    (hs : Inv s) (hanswer : AnswerOk t.1) :
+    Calls (T.redirect D).body (T.redirect D).encFrame encS a W l (((q, none), none), s) n t
+      AnswerOk :=
+  (T.redirect D).calls_raw (kind_redirect_of_sel hq) rfl hrun hlen₀ hlen hS hchild hs hanswer
+
+/-- **A request selected by `Redirect.ask` runs its subcall** `target (q, p)` above its frame, where
+`p` are the parameters of `T`, and answers `post` of the answer of the subcall, in the final state
+of the subcall. -/
+theorem calls_redirect_ask {sel : Req → Bool} {target : Req × Par → Req}
+    {post : (Req × Par) × β → β} {sel_space target_space post_space}
+    (hD : D = .ask sel target post sel_space target_space post_space)
+    (hq : sel q = true) {s : σ} {n₁ : ℕ} {t : β × σ} {AnswerOk : β → Prop}
+    (hlen₀ : ((T.redirect D).encFrame (q, none)).length ≤ W)
+    (hlen : ((T.redirect D).encFrame (q, some ⟨.inr (), hD ▸ ()⟩)).length ≤ W)
     (hs : (encS s).length ≤ W) (ht : (encS t.2).length ≤ W)
-    (hn : ((T.redirect D).encFrame (redirectFrame q)).length + 1 + n₁ ≤ n)
-    (hrun : Calls (T.redirect D).body (T.redirect D).encFrame encS a W (redirectFrame q :: l)
-      (((D.target (q, T.par ((q, T.eraseFrames l), a)), none), none), s) n₁ t AnswerOk)
-    (hok : AnswerOk (D.post ((q, T.par ((q, T.eraseFrames l), a)), t.1))) :
+    (hn : ((T.redirect D).encFrame (q, some ⟨.inr (), hD ▸ ()⟩)).length + 1 + n₁ ≤ n)
+    (hrun : Calls (T.redirect D).body (T.redirect D).encFrame encS a W
+      ((q, some ⟨.inr (), hD ▸ ()⟩) :: l)
+      (((target (q, T.par ((q, T.eraseFrames l), a)), none), none), s) n₁ t AnswerOk)
+    (hok : AnswerOk (post ((q, T.par ((q, T.eraseFrames l), a)), t.1))) :
     Calls (T.redirect D).body (T.redirect D).encFrame encS a W l (((q, none), none), s) n
-      (D.post ((q, T.par ((q, T.eraseFrames l), a)), t.1), t.2) AnswerOk := by
-  have hk := kind_redirect_of_sel (T := T) (D := D) hq
+      (post ((q, T.par ((q, T.eraseFrames l), a)), t.1), t.2) AnswerOk := by
+  subst hD
+  have hk := kind_redirect_of_sel (T := T) (q := q)
+    (D := .ask sel target post sel_space target_space post_space) hq
   refine .call ?_ hlen₀ hs hrun (.ret ?_ hlen ht hok) hn le_rfl
-  · rw [(T.redirect D).body_proc_of_kind hk]
+  · rw [(T.redirect _).body_proc_of_kind hk]
     rfl
-  · have hu : untag (Z := fun k => ((T.redirect D).proc k).Z)
+  · let D : Redirect encPar encReq encB := .ask sel target post sel_space target_space post_space
+    have hu : untag (Z := fun k => ((T.redirect D).proc k).Z)
         (show (T.redirect D).κ from .inr ()) ⟨.inr (), ()⟩ = some () := untag_mk _ _
     rw [(T.redirect D).body_proc_of_kind hk, Option.bind_some, hu]
     rfl
@@ -241,13 +275,14 @@ theorem calls_redirect_leaf (hq : D.sel q = false) (hk : T.kind q = none) {s : �
       (T.leaf (((q, T.eraseFrames l), s), a)) AnswerOk :=
   calls_leaf (by rw [kind_redirect_of_not_sel hq, hk]; rfl) hf hs AnswerOk hanswer
 
-/-- **The frame of a subcall** costs the request and a constant. -/
-theorem length_encFrame_redirect (q : Req) :
-    ((T.redirect D).encFrame (redirectFrame q)).length ≤
-      2 * (encReq q).length + 2 * Nat.card (T.κ ⊕ Unit) + 3 := by
+/-- **The frame of a selected request** costs the request, the frame of the controller and a
+constant. -/
+theorem length_encFrame_redirect (q : Req) (z : D.proc.Z) :
+    ((T.redirect D).encFrame (redirectFrame D q z)).length ≤
+      2 * (encReq q).length + 2 * Nat.card (T.κ ⊕ Unit) + (D.proc.enc z).length + 3 := by
   let _ := (T.redirect D).finite
-  have h : ((T.redirect D).encFrame (redirectFrame q)).length = _ :=
-    (T.redirect D).length_encFrame_some q (Sum.inr ()) ()
+  have h : ((T.redirect D).encFrame (redirectFrame D q z)).length = _ :=
+    (T.redirect D).length_encFrame_some q (Sum.inr ()) z
   rw [h]
   have hk := length_encFinite_lt (α := (T.redirect D).κ) (Sum.inr ())
   exact Nat.add_le_add_right (Nat.add_le_add (Nat.add_le_add_left

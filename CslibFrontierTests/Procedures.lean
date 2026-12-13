@@ -451,13 +451,10 @@ end RawAdapters
   par_space := budget_const ()
 
 /-- Odd numbers are answered by the negated parity of their predecessors. -/
-@[expose] noncomputable def oddByPred : ProcSystem.Redirect encUnit encNat encBool where
-  sel q := decide (q % 2 = 1)
-  target x := x.1 - 1
-  post x := !x.2
-  sel_space := budget_natEq (budget_natMod (budget_id (.refl _)) (budget_const 2)) (budget_const 1)
-  target_space := budget_natSub (fst encNat encUnit) (budget_const 1)
-  post_space := budget_boolNot (snd _ _)
+@[expose] noncomputable def oddByPred : ProcSystem.Redirect encUnit encNat encBool :=
+  .ask (fun q => decide (q % 2 = 1)) (fun x => x.1 - 1) (fun x => !x.2)
+    (budget_natEq (budget_natMod (budget_id (.refl _)) (budget_const 2)) (budget_const 1))
+    (budget_natSub (fst encNat encUnit) (budget_const 1)) (budget_boolNot (snd _ _))
 
 /-- The frames of the parities with redirection. -/
 theorem length_oddByPred (n : ℕ) (z : Option (Σ k, ((parities.redirect oddByPred).proc k).Z)) :
@@ -465,11 +462,13 @@ theorem length_oddByPred (n : ℕ) (z : Option (Σ k, ((parities.redirect oddByP
   rcases z with _ | ⟨_ | ⟨⟩, u⟩
   · simp [ProcSystem.encFrame]
   · contradiction
-  · have h : ((parities.redirect oddByPred).encFrame (ProcSystem.redirectFrame n)).length ≤ _ :=
-      ProcSystem.length_encFrame_redirect n
+  · have h : ((parities.redirect oddByPred).encFrame
+        (ProcSystem.redirectFrame oddByPred n ())).length ≤ _ :=
+      ProcSystem.length_encFrame_redirect n ()
     have hc : Nat.card (parities.κ ⊕ Unit) = 1 := by
       change Nat.card (Empty ⊕ Unit) = 1
       simp
+    have hz : (oddByPred.proc.enc ()).length = 0 := rfl
     exact h.trans_eq (by omega)
 
 /-- **The redirection answers the parity**: an odd number makes one subcall. -/
@@ -479,23 +478,20 @@ theorem calls_oddByPred (n : ℕ) :
       (decide (n % 2 = 0), ()) := by
   by_cases hn : n % 2 = 1
   · have hpred := length_encNat_mono (Nat.sub_le n 1)
-    have h := ProcSystem.calls_redirect (T := parities) (D := oddByPred) (l := []) (a := n)
+    have h := ProcSystem.calls_redirect_ask (T := parities) (D := oddByPred) (l := []) (a := n) rfl
       (W := 2 * (encNat n).length + 5) (n := 2 * (encNat n).length + 6) (n₁ := 0)
       (t := (decide ((n - 1) % 2 = 0), ())) (AnswerOk := fun _ => True)
-      (by simpa [oddByPred] using hn)
+      (by simpa [oddByPred, ProcSystem.Redirect.ask] using hn)
       (length_oddByPred n none) (length_oddByPred n _) (Nat.zero_le _) (Nat.zero_le _)
-      (by
-        have : ((parities.redirect oddByPred).encFrame (ProcSystem.redirectFrame n)).length ≤
-          2 * (encNat n).length + 5 := length_oddByPred n _
-        omega)
-      (ProcSystem.calls_redirect_leaf (by simp [oddByPred]; omega) rfl
+      (Nat.add_le_add_right (length_oddByPred n _) 1)
+      (ProcSystem.calls_redirect_leaf (by simp [oddByPred, ProcSystem.Redirect.ask]; omega) rfl
         ((length_oddByPred (n - 1) none).trans (by omega)) (Nat.zero_le _)) trivial
-    have hpost : (oddByPred.post ((n, ()), decide ((n - 1) % 2 = 0)), ()) =
-        (decide (n % 2 = 0), ()) := by
+    have hpost : (!decide ((n - 1) % 2 = 0), ()) = (decide (n % 2 = 0), ()) := by
       have h₁ : (n - 1) % 2 = 0 := by omega
-      simp [oddByPred, h₁, hn]
+      simp [h₁, hn]
     exact hpost ▸ h
-  · exact ProcSystem.calls_redirect_leaf (by simpa [oddByPred] using hn) rfl
+  · exact ProcSystem.calls_redirect_leaf
+      (by simpa [oddByPred, ProcSystem.Redirect.ask] using hn) rfl
       (length_oddByPred n none) (Nat.zero_le _)
 
 /-- **The parity with redirection** in logarithmic space. -/
@@ -511,6 +507,25 @@ theorem oddByPred_space : ComputableInSpace (fun n => (decide (n % 2 = 0), ())) 
     (W := fun n => 2 * (encNat n).length + 5) (B := fun n => 2 * (encNat n).length + 6) (b := 1)
     hinit (fun v => by cases v <;> rfl) calls_oddByPred
 
+/-- The controller of a selected request runs with its subcalls answered by an oracle, here
+the parities: an odd number answers the negated parity of its predecessor. -/
+example (n : ℕ) (hn : n % 2 = 1) :
+    Calls (parities.redirect oddByPred).body (parities.redirect oddByPred).encFrame encUnit n
+      (2 * (encNat n).length + 5) [] (((n, none), none), ()) (2 * (encNat n).length + 6)
+      (!decide ((n - 1) % 2 = 0), ()) := by
+  have hpred := length_encNat_mono (Nat.sub_le n 1)
+  let oracle (q : ℕ) (s : Unit) : Bool × Unit := (decide (q % 2 = 0), s)
+  refine ProcSystem.calls_redirect (Inv := fun _ => True) (oracle := oracle)
+    (by simpa [oddByPred, ProcSystem.Redirect.ask] using hn)
+    ((Proc.ask _ _ _ _).runsTo_raw _ oracle ()) (length_oddByPred n none)
+    (fun _ _ _ => length_oddByPred n _) (fun _ _ => Nat.zero_le _) ?_ trivial trivial
+  rintro ⟨⟩ q s rfl -
+  refine ⟨trivial, 0, ?_, ProcSystem.calls_redirect_leaf ?_ rfl
+    ((length_oddByPred _ none).trans (by dsimp only; omega)) (Nat.zero_le _)⟩
+  · exact Nat.add_le_add_right (length_oddByPred n _) 1
+  · simp [oddByPred, ProcSystem.Redirect.ask]
+    omega
+
 /-- The parities with a wrong answer at odd numbers and no space condition for their leaves. -/
 @[expose] noncomputable def wrongParities : ProcSystem encUnary encUnit encNat encBool encUnit :=
   parities.withLeaf (fun x => (true, x.1.2)) False False.elim
@@ -519,7 +534,7 @@ theorem oddByPred_space : ComputableInSpace (fun n => (decide (n % 2 = 0), ())) 
 theorem wrongParities_body :
     (wrongParities.redirect oddByPred).body = (parities.redirect oddByPred).body :=
   ProcSystem.redirect_body_withLeaf fun q _ _ _ hq _ => by
-    have hq : q % 2 = 0 := by simp [oddByPred] at hq; omega
+    have hq : q % 2 = 0 := by simp [oddByPred, ProcSystem.Redirect.ask] at hq; omega
     simp [parities, hq]
 
 /-- The runs of the parities with redirection are runs of the wrong parities with redirection. -/
