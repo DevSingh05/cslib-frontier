@@ -782,6 +782,7 @@ public import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbitJoin
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.Table
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.CoordinateTransform
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkContour
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Index
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretExpansionLaw
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Structure
