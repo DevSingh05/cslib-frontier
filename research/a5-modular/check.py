@@ -1184,6 +1184,45 @@ def check_weighted_switch():
     print(f"Weighted switch checks passed for {pairs} ordered pairs and 256 parameter choices")
 
 
+def check_triple_covers():
+    # A shared bottom gate is an arbitrary truth table. Check every possible
+    # cover of each XOR, including the empty cover when there are no triples.
+    from random import Random
+    rng = Random(3406)
+    n = 6
+    inputs = list(product(range(2), repeat=n))
+    patterns = [(0,), (0, 3), (2, 4), (0, 2, 4), (1, 3, 5), (1, 2, 4, 5)]
+    values = [{x: rng.randrange(2) for x in product(range(2), repeat=len(a))}
+              for a in patterns]
+    cases = 0
+    for use in ((0, 1, 2), (1, 2, 3), (1, 3, 4), (1, 3, 4, 5)):
+        triples = {edge for i in use for edge in combinations(patterns[i], 3)}
+        out = {x: sum(values[i][tuple(x[j] for j in patterns[i])] for i in use) % 2
+               for x in inputs}
+        for cover in inputs:
+            if any(not any(cover[j] for j in edge) for edge in triples):
+                continue
+            fixed = tuple(i for i, b in enumerate(cover) if b)
+            free = tuple(i for i, b in enumerate(cover) if not b)
+            for bits in product(range(2), repeat=len(fixed)):
+                base = dict(zip(fixed, bits))
+                coeff = []
+                for mask in range(1 << len(free)):
+                    assignment = base | {v: mask >> j & 1 for j, v in enumerate(free)}
+                    coeff.append(out[tuple(assignment[i] for i in range(n))])
+                for j in range(len(free)):
+                    for mask in range(1 << len(free)):
+                        if mask >> j & 1:
+                            coeff[mask] ^= coeff[mask ^ (1 << j)]
+                assert all(not b or i.bit_count() <= 2 for i, b in enumerate(coeff))
+                cases += 1
+    # Restricting to bits loses information before a ternary summation.
+    root = power(2, 5)
+    phase = [power(root, t*t-t) for t in range(3)]
+    assert phase[:2] == [1, 1] and phase[0] ^ phase[1] ^ phase[2] == power(root, 2) != 1
+    print(f"Triple-cover checks passed for {cases} restrictions and the ternary obstruction")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1212,3 +1251,4 @@ if __name__ == "__main__":
     check_phase_bound()
     check_switch()
     check_weighted_switch()
+    check_triple_covers()

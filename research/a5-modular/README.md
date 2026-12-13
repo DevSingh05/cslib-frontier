@@ -46,6 +46,29 @@ accepting set. The predicate itself is in AC⁰. The loss from n to √n in
 the word problem comes from implementing a conjunction of checks by a
 quadratic-length word.
 
+## Alternating MOD-3 and XOR
+
+Theorem 34 applies the same price theorem to MOD-3 over XOR over MOD-3
+for the A₅ word problem. If each bottom gate reads at most `D ≥ 3`
+letter positions, the total gate count is at least
+
+```text
+Ω(n³ / (D³ log² n)).
+```
+
+This is nearly cubic for bounded D. For D ≤ 2 the number of XOR gates
+is exponential. Both statements allow unrestricted sharing. The proof
+even allows arbitrary Boolean functions in the bottom layer. It looks for
+triples of positions read by a single bottom gate. If all the triples
+feeding an XOR can be covered by a small number of positions, fixing
+those positions turns the XOR into a quadratic polynomial on a word
+restriction. Each XOR can use a different cover.
+
+For the original XOR over MOD-3 over XOR, Theorem 1 gives
+Ω(n² / (D² log n)) total gates for bottom width D ≥ 2 by counting pairs.
+Section 16 gives a one-variable example of why extending a phase from
+bits to trits can change the sum used in the exponential proof.
+
 ## Unbounded fan-in with arbitrary fixed moduli at depth three
 
 Theorem 26 changes the target to an address function. Use `n = 2^r` data

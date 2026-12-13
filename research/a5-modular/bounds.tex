@@ -32,8 +32,9 @@ an exponential \emph{gate} bound for a different order of moduli,
 including $\md_6\circ\md_4\circ\xor$, assuming the Euclidean price
 theorem. Corollary~\ref{wordbranches} treats arbitrary fixed output
 moduli and a disjunction of branches in different characteristics.
-The first unconditional
-wire bound counts only input wires into the bottom layer, even when bottom gates
+Theorem~\ref{triples} gives a nearly cubic gate bound at bounded
+bottom width for $\md_3\circ\xor\circ\md_3$.
+The first unconditional wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
 reduction for composite output moduli in Theorem~\ref{crt}.
@@ -3066,6 +3067,123 @@ enough to fit and pad with identities. The substitutions preserve
 (28), so (30) applies in both cases.
 \end{proof}
 
+\subsection*{Counting distinct bottom gates in an alternating circuit}
+
+The phase bound also raises the interaction requirement from pairs
+to triples when a parity layer sits immediately below the output.
+For this application we use one additional form of (29).
+
+\textbf{Adaptive scores.}
+Each signal in (29)--(31) may instead be computed by a decision tree
+of depth at most $r$ whose queries return scores from (28). Different
+nodes can use different scores. Indeed a table of the original kind
+is a special case. For the converse cost bound sum the indicators
+of the accepting paths. There are at most $L^r$ paths where $L=4$
+or $l$ as before. Each indicator is a product of at most $r$ tests
+and has degree $O_l(r)$ in characteristic $l$ and at most $L^r$
+phase terms in characteristic $p\ne l$. Thus the degree calculation
+is unchanged and one uses $L^{2r}$ in place of $L^r$ for the phase
+count. Substitution of literals and constants preserves this model.
+
+\begin{thm}\label{triples}
+Assume \cite[Theorem 1.1]{euclid}. Let $B$ arbitrary Boolean bottom
+gates feed $s$ XOR gates, followed by a weighted zero or nonzero
+test modulo $H=2^a p^b$ for a fixed odd prime $p$, $a\ge0$, $b\ge1$.
+Allow any accepting set if $a=0$. Count each shared bottom gate
+just once. Suppose the circuit computes $W_n$ exactly.
+Let $w_i$ be the number of letter positions read by bottom gate $i$.
+For each XOR gate $j$ form a hypergraph on the positions by putting
+in every triple read together by one of its bottom inputs.
+Let $E_j$ count distinct triples. For some constant $c_H>0$,
+whenever $\log_2(s+2)\le c_H n$ we have
+\[
+       \sum_{i=1}^B\binom{w_i}3\ \ge\ \max_j E_j\
+                =\Omega_H\left(\frac{n^3}{(\log_2(s+2))^2}\right).
+                                                                    \tag{32}
+\]
+In particular, for maximum width $D\ge3$ the total gate count satisfies
+\[
+                    B+s+1=\Omega_H\left(
+                    \frac{n^3}{D^3(\log_2 n)^2}\right).            \tag{33}
+\]
+For $D\le2$ exponentially many XOR gates are required.
+For uniform word error at most $2^{-(\log_2 n)^c}$ with fixed
+$c>1$, (32) still holds for polynomial $s$, and (33) holds for
+all $s$. For $D\le2$ this error forces
+$s=2^{\Omega_H((\log_2 n)^c)}$ or larger.
+\end{thm}
+
+For instance (33) is a gate bound for
+$\md_3\circ\xor\circ\md_3$ and $\md_6\circ\xor\circ\md_3$
+with bottom fan-in at most $D$. It is superlinear even for
+$D=n^{2/3-\delta}$ with fixed $0<\delta<2/3$.
+For bounded $D$ the gate lower bound is nearly cubic, regardless
+of how often an XOR uses a shared gate. It allows every pair of
+positions to interact in every XOR gate.
+
+\begin{proof}
+Put $m=\lceil A\log_2(s+2)\rceil$ for a large fixed $A$. If $m>n$
+the exponential alternative holds. Otherwise take any $m$ positions,
+put identities elsewhere and use the order-$q$ substitution of
+Corollary~\ref{wordphase} on those positions. For the error version
+choose masks as there, possible since $60\cdot 2^m\eps<1$ for large
+$n$ when $s$ is polynomial.
+
+If the induced triples for an XOR gate have a vertex cover of size
+at most $\eta m$, query those bits first. Every bottom input of
+this gate now depends on at most two free bits, so has degree at
+most two over $\F_2$. Their XOR is one quadratic bit. Query it as
+twice a binary quadratic modulo four, which is allowed in (28).
+This gives a decision tree of depth at most $\eta m+1$. If all
+gates admitted such covers, the adaptive version of (29) would
+fail for sufficiently small $\eta>0$ and sufficiently large $A$.
+The covers need not agree across gates.
+
+Thus for every $m$-set some induced hypergraph has a matching of
+size $t=\lfloor\eta m/3\rfloor+1$, since the union of a maximal
+matching covers all triples. On a uniform $m$-set a fixed hypergraph
+has probability at most
+\[
+      \binom{E_j}{t}(m/n)^{3t}
+        \le \left(\frac{\exp(1)E_j m^3}{t n^3}\right)^t
+\]
+of furnishing such a matching. If every $E_j$ were below a sufficiently
+small constant times $n^3/m^2$, even the sum over $s$ gates would be
+less than one. This proves (32). For (33) either $s>n^3$ already
+or $\log_2(s+2)=O(\log_2 n)$ and each bottom gate contributes at
+most $\binom D3$ triples. When $D\le2$ there are no triples.
+For the small-error bound in this last case take
+$m=\lfloor(\log_2 n)^c\rfloor-7$ instead. On the masked restriction
+each XOR is a quadratic bit, so (29) with $r=1$ gives the claim.
+\end{proof}
+
+\textbf{Other output moduli.}
+Under the hypotheses on upper branches in Corollary~\ref{wordbranches},
+including a single test of arbitrary fixed modulus, the exact bound
+(33) holds with $(\log_2 n)^4$ in the denominator. Here $s$ still
+counts just the XOR signals. Suppose $s\le n^3$ and take
+$m=\lceil A(\log_2 n)^2\rceil$. If $B$ is below a small enough
+constant times $n^3/(D^3m^2)$, a uniform $m$-set contains in expectation
+fewer than $m/2$ triples from the union of all bottom gates.
+Choose such a set and delete one position per surviving triple.
+Restrict to the remaining at least $m/2$ positions, pinning the rest
+to identity. Use the word construction for (31) with
+$h=\Theta_k(\sqrt m)$ on these remaining positions. Each position
+reads at most one bit, so each XOR becomes a single quadratic bit
+after the substitution. Apply (30) with $r=1$ directly to this
+switched table. This contradicts $s\le n^3$ for large $A$.
+
+\textbf{Reversing the layers.}
+For the original $\xor\circ\md_3\circ\xor$ the analogue from
+Theorem~\ref{main} is $B+s+1=\Omega(n^2/(D^2\log_2 n))$ for
+bottom width $D\ge2$, by counting pairs and separating $s>n^2$.
+The triple argument above cannot simply reverse the primes.
+The ternary quadratic table would only be specified on a Boolean
+subcube, whereas the translation and summation steps require the
+whole ternary domain. For instance the polynomials $0$ and
+$x^2-x$ agree on bits, but their phases summed over $\F_3$ in
+characteristic two give $1$ and $\zeta^2$ respectively.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -3170,8 +3288,10 @@ contractions, reconstruction from shared observations and changes of
 element order in $A_5$, as well as Fourier support on translated
 subspaces, the two output comparisons, shared address observations,
 phase projections, weight-class interpolation, controlled swaps and
-weighted diagonal recovery.
-These tests are separate from the general proofs. Parts of the draft received independent AI checks.
+weighted diagonal recovery, triple covers and the ternary obstruction.
+These tests are separate from the general proofs. Parts of earlier
+sections received independent AI checks. The gate bounds in
+Section~\ref{phasegates} have not received independent review.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight
