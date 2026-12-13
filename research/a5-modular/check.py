@@ -1280,6 +1280,108 @@ def check_ternary_charts():
     print("Ternary chart checks passed for 19683 blocks, 100 planes and 360 parity products")
 
 
+def check_robust_rows():
+    from random import Random
+    rng = Random(3710)
+    # The anchored unary and pair part of XOR agrees with a quadratic
+    # in the count modulo three, but the omitted higher terms do matter.
+    failures = 0
+    count = 0
+    inputs = list(product(range(3), repeat=3))
+    for slopes in product(range(4), repeat=3):
+        def terms(t):
+            return [int(bool((1 << value) & (2*mask))) for mask, value in zip(slopes, t)]
+        for bias in (0, 1):
+            values = {t: bias ^ (sum(terms(t)) % 2) for t in inputs}
+            for t in inputs:
+                singles = [values[tuple(v if j == i else 0 for j, v in enumerate(t))]
+                           for i in range(3)]
+                pairs = [values[tuple(v if j != i else 0 for j, v in enumerate(t))]
+                         for i in range(3)]
+                truncated = (sum(pairs)-sum(singles)+bias) % 3
+                z = sum(terms(t))
+                assert truncated == (bias+(1-2*bias)*(z*(z+1)//2)) % 3
+                if truncated != values[t]:
+                    assert all(slopes)
+                    failures += 1
+                count += 1
+    assert failures
+
+    # Check the lift of any two-residue predicate and the Fourier support
+    # bound on random linear subspaces with explicitly chosen free bits.
+    fifths = [power(2, 3*i) for i in range(5)]
+    for a, b in combinations(range(5), 2):
+        for t in range(5):
+            out = 0
+            for shift in range(5):
+                if (t-shift) % 5 in (a, b):
+                    out ^= fifths[shift]
+            assert out == mul(fifths[t], fifths[-a] ^ fifths[-b]) != 0
+    spaces = 0
+    for d, codim in ((4, 1), (5, 2), (6, 3), (7, 1)):
+        cube = range(1 << d)
+        for _ in range(6):
+            constraints = [rng.choice(cube) for _ in range(codim)]
+            weights = [(x.bit_count()+sum((x & a).bit_count() % 2 for a in constraints)) % 5
+                       for x in cube]
+            support = 0
+            for v in cube:
+                coeff = [0]*5
+                for x in cube:
+                    coeff[weights[x]] += (-1)**((v & x).bit_count() % 2)
+                # The fifth cyclotomic polynomial is irreducible over F3.
+                support += len({u % 3 for u in coeff}) != 1
+            assert support >= 2**(d-codim)
+            spaces += 1
+    print(f"Row checks passed for {count} truncations ({failures} corrections) and {spaces} spaces")
+
+
+def check_ternary_freezing():
+    from random import Random
+    rng = Random(3810)
+    # Search for blocks for the cubic and quartic matrices on small examples.
+    # Require each coefficient of the substituted formal polynomial to vanish,
+    # including coefficients which become linear after reduction on trits.
+    sizes = [8, 12, 17]
+    n = sum(sizes)
+    cases = 0
+    for _ in range(6):
+        a = [[0 if i == j else rng.randrange(3) for j in range(n)] for i in range(n)]
+        b = [[0]*n for _ in range(n)]
+        for i, j in combinations(range(n), 2):
+            b[i][j] = b[j][i] = rng.randrange(3)
+
+        def block_sum(matrix, left, right):
+            return sum(matrix[i][j] for i in left for j in right) % 3
+
+        blocks = []
+        start = 0
+        for size in sizes:
+            group = range(start, start+size)
+            valid = (v for k in range(2, size+1) if k % 5 for v in combinations(group, k)
+                     if all(not block_sum(matrix, v, v) for matrix in (a, b))
+                     and all(not (block_sum(a, u, v) or block_sum(a, v, u) or block_sum(b, u, v))
+                             for u in blocks))
+            blocks.append(next(valid))
+            start += size
+        for z in product(range(3), repeat=len(blocks)):
+            t = [0]*n
+            for value, block in zip(z, blocks):
+                for i in block:
+                    t[i] = value
+            assert sum(t[i]**2*(a[i][j]*t[j]+b[i][j]*t[j]**2)
+                       for i in range(n) for j in range(n)) % 3 == 0
+            assert sum(v != 0 for v in t) == sum(len(v) for x, v in zip(z, blocks) if x)
+            cases += 1
+    # The four cross coefficients in the obstruction are independently
+    # determined by the four non-axis evaluations.
+    pts = list(product((1, 2), repeat=2))
+    tables = {tuple(sum(c*x**i*y**j for (i, j), c in zip(pts, coeff)) % 3
+                    for x, y in pts) for coeff in product(range(3), repeat=4)}
+    assert len(tables) == 81
+    print(f"Ternary freezing checks passed for {cases} inputs and {len(tables)} cross tables")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1310,3 +1412,5 @@ if __name__ == "__main__":
     check_weighted_switch()
     check_triple_covers()
     check_ternary_charts()
+    check_robust_rows()
+    check_ternary_freezing()

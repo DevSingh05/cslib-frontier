@@ -23,6 +23,30 @@ The proof also allows low-rank deviations and a different sublinear-rank
 collection of arbitrary parities at each gate. General matrices can violate
 this condition.
 
+## What many gates must do together
+
+Theorems 37 and 38 apply to both the word problem and the MOD-5 weight
+test. Encode each trit by the bit pair `00, 10, 01`. A pair of trits can
+contribute cubic and quartic terms to a MOD-3 score even if the score
+was quadratic on bits. Section 17 puts those coefficients into two
+matrices. A pair edit changes all three such coefficients for one pair.
+
+For a polynomial-size circuit with bottom parities on at most two
+positions, the draft derives two consequences under the price theorem.
+
+* At least Ω(n / log n) middle gates have independent weight rows.
+  Each needs Ω(n² / log n) pair edits to reduce its combined coefficient
+  matrix to rank at most a sufficiently small multiple of log n.
+* The coefficient pairs themselves span dimension Ω(n / log⁴ n) modulo
+  diagonals. In a smaller subspace of dimension at least n^(1/4), every
+  nonzero combination needs Ω(n^(3/2) / log⁷ n) such edits.
+
+For unrestricted fan-in these conclusions have explicit alternatives
+involving how often bottom parities touch triples. The draft also gives a
+polynomial-size family that passes the pair tests for every pairing but
+fails the target at the origin. A proof for unrestricted circuits will
+need more information about the output than these pair tests supply.
+
 ## Exponential gate lower bound
 
 Under the [Euclidean price theorem, Theorem 1.1](https://github.com/openai/math/blob/2c4c41bc28c6b9ea621a8ca587988cfff55c269c/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf),

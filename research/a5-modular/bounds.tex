@@ -35,7 +35,9 @@ moduli and a disjunction of branches in different characteristics.
 Theorem~\ref{triples} gives a nearly cubic gate bound at bounded
 bottom width for $\md_3\circ\xor\circ\md_3$.
 Section~\ref{charts} returns to the original order of moduli through
-Boolean encodings of a ternary cube.
+Boolean encodings of a ternary cube. Theorems~\ref{robustrows}
+and~\ref{combos} give necessary conditions on multiple gates
+simultaneously, followed by a limitation of the pair tests.
 The first unconditional wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -3351,6 +3353,394 @@ when the discarded cubic interactions have rank as large as $d-m$
 before restriction. Only the linear parts of those cubic terms
 need a common kernel. Arbitrary quadratic terms survive.
 
+\subsection*{Many independent rows with large coefficient errors}
+
+We next remove the hypothesis on the score coefficients and derive
+a tradeoff. The first alternative charges the bottom gates, including
+those of large fan-in. The other forces many middle gates to violate
+the quadratic criterion robustly. This argument also applies directly
+to the Boolean weight test $[\wt(x)=0\bmod5]$.
+
+Write $N=\lfloor n/3\rfloor$. Use $2N$ left positions grouped in
+pairs and $N$ right positions. In $W_n$ let every bit select between
+the identity and a fixed 5-cycle, padding by identities. It suffices
+to work with the resulting weight test. Each left pair ranges over
+$00,10,01$ for $t_i=0,1,2$ respectively. Write $y$ for the right
+bits. A bottom parity has the form
+\[
+           b_\nu\ \xor\ L_\nu(y)\ \xor\
+                          \bigoplus_i u_{\nu i}(t_i)
+\]
+where $L_\nu$ is binary linear, $b_\nu$ is a bit and $u_{\nu i}$
+is a bit-valued unary function vanishing at zero.
+Let $w_\nu$ count the original positions read by this parity,
+counting the two members of a pair separately. Set
+$T_3=\sum_\nu\binom{w_\nu}3$, with each bottom gate counted once.
+
+For middle gate $j$ evaluate its pre-test score at $y=0$. Keep
+the constant, unary and two-variable parts of the unique reduced
+ternary polynomial, with individual exponents at most two. Equivalently
+its pair part at $i,i'$ is the table obtained by varying just
+$t_i,t_{i'}$ and subtracting the two axis values and adding back the
+origin. As in (35), write the result modulo quadratics as
+\[
+                  (t^{[2]})^\top A_j t+(t^{[2]})^\top B_j t^{[2]},
+                  \qquad B_j=B_j^\top .
+\]
+This defines the off-diagonal entries uniquely, dividing the
+coefficient of $t_i^2 t_{i'}^2$ by two in the symmetric matrix.
+No width restriction is used to define these matrices.
+
+For a pair of matrices $(A,B)$ of this form write $\Delta_r(A,B)$
+for the fewest unordered pairs $i,i'$ on which we need to edit
+$A_{ii'},A_{i'i},B_{ii'}=B_{i'i}$ so that $[A\mid B]$ has rank
+at most $r$ over $\F_3$. Diagonals are free. In particular
+$\Delta_0$ counts exactly the pair tables of degree above two.
+An edit only changes a function on that pair.
+
+\begin{thm}\label{robustrows}
+Assume \cite[Theorem 1.1]{euclid}. Consider exact
+$\xor\circ\md_3\circ\xor$ circuits with $s$ middle gates and $B$
+bottom gates, of arbitrary fan-in and with unrestricted sharing.
+For either target above put $K=\lceil C\log_2(s+2)\rceil$ for a
+sufficiently large absolute constant $C$, and suppose $K\le N$.
+For sufficiently small absolute constants $c,\eta>0$, either
+\[
+                       T_3\ge c N^3/K^2,                         \tag{37}
+\]
+or there are at least
+\[
+           \Omega\left(\frac{N}{K(1+\log_2(1+B/N))}\right)
+\]
+middle gates with linearly independent rows of weights on the $B$
+bottom bits over $\F_3$, each satisfying
+\[
+             \Delta_{\lfloor\eta K\rfloor}(A_j,B_j)
+                             \ge cN^2/K .                         \tag{38}
+\]
+For bottom width at most a fixed $D$ the row count improves to
+$\Omega_D(N/K)$.
+\end{thm}
+
+For polynomial size and two-position bottom gates, (37) is impossible.
+Hence $\Omega(n/\log n)$ independent rows each need
+$\Omega(n^2/\log n)$ pair edits even allowing rank $c'\log n$
+for a sufficiently small $c'>0$: the row count itself
+gives $s=\Omega(n/K)$, so $K=\Theta(\log n)$. More generally, if (38)
+fails at every gate and the bottom width is at most $D\ge3$,
+(37) forces $\Omega(n^3/(D^3\log^2 n))$ distinct bottom gates for
+polynomial size. The independence asserted here concerns weights,
+not the matrices obtained by retaining just the pair parts.
+
+\begin{proof}
+Assume (37) fails. Call a gate light if (38) fails and fix an
+optimal set of edits for each light gate. Choose a uniform set $X$
+of $K$ left pairs, setting all other left pairs to zero. We require
+three properties.
+\begin{enumerate}
+\item At most $\eta K$ bottom gates meet at least three members of
+$X$, where a member means a whole pair.
+\item At most $N/8$ bottom gates meet two or more members of $X$
+and at least one right bit.
+\item At every light gate the edited pairs induced on $X$ have a
+vertex cover of size at most $2\eta K$.
+\end{enumerate}
+The first two expected counts are at most $T_3(K/N)^3$ and
+$T_3(K/N)^2$ respectively by counting triples of distinct positions.
+For bounded width we may instead require at most $N/8$ distinct
+right bits involved in the second count: their expected number is
+at most $T_3(K/N)^2$ too, counting the right position in each triple.
+For the third property a matching of size $a=\lceil\eta K\rceil$
+has probability at most
+\[
+            \binom{\Delta}{a}(K/N)^{2a}
+                   \le(\exp(1)c/\eta)^a
+\]
+where $\Delta$ is the number of edits at this gate. Choose $\eta$
+small, then $c$ small and $C$ large. Markov's inequality and a
+union bound over gates give all three properties simultaneously,
+using the endpoints of maximal matchings for the covers.
+
+\textbf{Keep the pair coefficients fixed.}
+Restrict $y$ to the binary linear subspace on which $L_\nu(y)=0$
+at every gate in the second count. Its codimension $b$ is at most
+$N/8$. Thus all bottom gates meeting at least two selected pairs
+are unchanged from $y=0$. Others contribute at most unary terms on
+$X$ for any fixed $y$. In the bounded-width version simply pin all
+right bits involved in the second count to zero, again losing at
+most $N/8$ bits.
+
+\textbf{Evaluate each light gate on $X$.}
+For a bottom gate write $z=\sum_{i\in X}u_{\nu i}(t_i)$ over $\F_3$.
+With zero bias its constant, unary and pair parts together are
+\[
+            \sum_i u_{\nu i}+\sum_{i<i'}u_{\nu i}u_{\nu i'}
+                          =(z^2+z)/2 .
+\]
+Indeed on any two members the Boolean parity is $u+v-2uv$ and
+$-2=1$ in this field. Complement the expression for bias one.
+This replacement is exact if the gate meets at most two members.
+For each exception from the first count, one parity query gives the
+actual value and one ternary quadratic query gives $z$, since each
+$u_{\nu i}$ is univariate. These recover the correction. The parity
+query uses the $2K$ Boolean indicators for the active pairs.
+
+The remaining pair polynomial at a light gate is a quadratic plus
+a rank-$\lfloor\eta K\rfloor$ expression as in (36) and the edits.
+Query the trits of its cover. All edits now give at most unary
+corrections, absorbed in one remaining quadratic. Thus on each fixed
+allowed $y$ the gate uses $O(\eta K+1)$ queries of both kinds.
+In particular its phase expansion costs at most
+$2^{O(\eta\log_2(2/\eta)K+1)}$ terms by the proof of (34).
+All constants are uniform in the right input.
+
+\textbf{Recover the right weight.}
+Take a basis of the remaining gates' weight rows from among them,
+of size $h$. For each basis row record its partial sum on bottom
+gates missing $X$. Also, for each $i\in X$ record its three partial
+sums on gates meeting $X$ exactly in $i$, evaluated at the three
+values of $t_i$. The $H=(1+3K)h$ residues determine all remaining
+gates on the whole left cube by linear combination, since the
+contributions on two or more pairs are fixed. Biases are known.
+
+If two allowed right inputs with the same observations had different
+weights modulo five, XOR their two outputs. Only the light gates
+remain. The answer tests membership of $N_0(t)$ on $X$ in two
+distinct residue classes modulo five, because the left weight is
+$K-N_0(t)$. This requires $2^{\Omega(K)}$ quadratic phases by the
+same projection as in (29): after reserving four trits, combine
+the five shifts with powers of $\lambda$ of order five. The resulting
+weight phase is scaled by a sum of two different fifth roots, which
+is nonzero even in characteristic two. The upper bound from the two
+light tables is smaller, by taking $\eta$ sufficiently small and
+$C$ sufficiently large. This contradiction proves recovery.
+
+\textbf{Count independent rows.}
+Over an algebraic closure of $\F_3$ read out $\lambda^{\wt(y)}$
+with $\lambda$ of order five. In the coordinate-pinning version,
+it has degree $N-b$ on the free bits. An arbitrary lookup on the
+$H$ ternary residues has degree at most $2H$ in the bottom bits,
+each of degree at most $D$. Hence $2HD\ge N-b$.
+
+For the general linear subspace, choose $N-b$ free coordinates.
+Over the same field use the binary Fourier basis on them.
+The weight phase on the free coordinates has full support
+$2^{N-b}$, since both $1+\lambda$ and $1-\lambda$ are nonzero.
+The inverse phase from the other $b$ coordinates uses at most
+$2^b$ characters, as each coordinate is a parity. Consequently
+the recovered phase itself needs at least $2^{N-2b}$ characters.
+All observed residues are affine in the same list of $B$ parities:
+evaluating the left inputs only complements some of them.
+Multilinearizing the lookup therefore gives at most
+\[
+                       \sum_{j=0}^{\min(2H,B)}\binom Bj
+\]
+frequencies, since each parity bit is affine in a single character.
+Taking logarithms and using the binomial estimate and inversion
+from (19) gives $H=\Omega(N/(1+\log_2(1+B/N)))$.
+This proves the claimed row counts.
+\end{proof}
+
+\textbf{Counting wide inputs once.}
+In the general-width statement one may replace $T_3$ by
+\[
+              \sum_\nu\min\left\{\binom{w_\nu}3,(N/K)^3\right\}.
+\]
+Indeed each gate contributes at most one to each of the first two
+random counts, so the two expectation estimates remain valid.
+One may also set aside in advance any common list of parities whose
+right linear parts have rank at most $N/8$ and whose left parts
+used at each individual middle gate have rank at most $\eta K$.
+Omit them from the sum and compute the matrices without them.
+Impose their right equations as additional restrictions, so $b\le N/4$
+and $N-2b\ge N/2$. For each light gate query a basis of its omitted
+left parities. The other gates' omitted inputs are fixed functions
+of the left trits and need no observations. Thus (38) still applies
+with the same order of row count. The cap alone does not control
+a dictionary of $N$ unrelated dense parities.
+
+\subsection*{Independent pair coefficients even after taking combinations}
+
+The row bound need not by itself give independent coefficient
+matrices. We can force independence of the matrices at a different
+scale by fixing the common cubic and quartic terms on a smaller
+ternary cube. This uses a version of Section~\ref{poly} with
+\emph{ternary} surviving variables.
+
+\begin{thm}\label{combos}
+In the model and notation of Theorem~\ref{robustrows}, put
+$L=\lceil C\log_2(s+2)\rceil$ and take $h\ge1$ with
+$K=130hL^4\le N$. For sufficiently large $C$ and small absolute
+$c,\eta>0$, assume
+\[
+          \sum_\nu\min\left\{\binom{w_\nu}3,N^3/(LK^2)\right\}
+                                   < cN^3/K^2.                    \tag{39}
+\]
+Then there are $h+1$ actual matrix pairs $(A_j,B_j)$ such that
+every combination $(A,B)$ of them with coefficients not all zero
+satisfies
+\[
+                   \Delta_{\lfloor\eta L\rfloor}(A,B)
+                                      \ge c L N^2/K^2 .          \tag{40}
+\]
+This assumes the price theorem as in Theorem~\ref{robustrows}.
+\end{thm}
+
+For example, with two-position parities and polynomial size, take
+$h=\lfloor n^{1/4}\rfloor$. One obtains a space of dimension at
+least $n^{1/4}$ spanned by actual pairs in which every nonzero
+element requires $\Omega(n^{3/2}/(\log_2 n)^7)$ pair edits to
+reduce rank to $O(\log n)$ with a sufficiently small constant.
+Alternatively the pairs have span dimension
+$\Omega(n/(\log_2 n)^4)$ even modulo diagonals, by taking $h$
+as large as allowed. The additional information over the rank
+statement in Section~\ref{dense} concerns the part of the score
+that fails to be quadratic on the ternary cube.
+
+\begin{proof}
+Suppose at most $h$ pairs have been chosen. If we cannot add
+a pair at distance (40) from their span, each gate differs from
+a linear combination of the chosen pairs by a pair admitting
+fewer than $c L N^2/K^2$ edits to rank $\lfloor\eta L\rfloor$
+or less. Fix such representations. We derive a contradiction.
+
+Call a bottom parity exceptional if the cap in (39) is smaller
+than its triple count. There are fewer than $cL$ such parities.
+Pin $y=0$. Choose $K$ left pairs uniformly. The expected number
+of triples of selected pairs hit by the nonexceptional gates,
+counting with multiplicity, is below $cK$ by (39).
+At the same time the edit graph of each gate induces a matching
+of size $a=\lceil\eta L\rceil$ with probability at most
+\[
+           \binom{\Delta}{a}(K/N)^{2a}
+                  \le (\exp(1)c/\eta)^a ,
+   \qquad \Delta<c L N^2/K^2 .
+\]
+Thus we can select the pairs with at most $K/2$ triples and covers
+of size at most $2\eta L$ at every gate. Delete one member of each
+triple, leaving at least $K/2$ trits. Pin all other trits to zero.
+Every nonexceptional input is now exactly its pair truncation.
+Keep the truncated contributions of the exceptional parities as
+well, correcting the difference later as in Theorem~\ref{robustrows}.
+Since zero was used for the discarded trits, the resulting pair
+matrices are principal restrictions of the original ones.
+
+\textbf{Fixing the common terms.}
+The chosen pairs give at most $h$ polynomials (35) of degree at most
+four on the remaining trits. We make them all zero by setting
+disjoint nonempty blocks of coordinates equal to new trits
+$z_1,\ldots,z_L$, and the unused coordinates to zero. Each block
+size will be nonzero modulo five.
+
+At step $j$ write $X$ for the coordinates already assigned, with
+zeros elsewhere. Use a fresh group of
+$1+64h\binom{j+2}{3}$ coordinates with Boolean selector vector $v$,
+extended by zeros elsewhere. For each chosen polynomial $Q$ require
+all coefficients in the old and new trits of
+\[
+                     Q(X+v z_j)-Q(X)
+\]
+to vanish. Before reducing trit powers, the exponent of $z_j$ is
+between one and four and the old monomial has degree at most three.
+There are at most $4h\binom{j+2}{3}$ coefficients in all. Each
+is a polynomial over $\F_3$ of degree at most four in $v$, vanishing
+at zero. The simultaneous zero indicator on the Boolean selectors
+is a product of one minus each coefficient squared, of degree at
+most $32h\binom{j+2}{3}$. Lemma~\ref{support} with primes three
+and five gives a common zero of weight nonzero modulo five.
+Use its support for the block. The identically vanishing differences
+work for all three choices of $z_j$. This uses at most
+\[
+                  L+64h\binom{L+3}{4}\le 65hL^4=K/2
+\]
+coordinates, proving the construction.
+
+Keep a largest set of blocks with the same size modulo five, at
+least $L/4$ of them. Pin the rest to zero. The target is now a
+single residue of the number of zero trits modulo five, because
+each nonzero trit contributes the same nonzero weight. The surviving
+ordinary quadratic parts are unrestricted. For each gate the common
+terms are zero. Query the trits of blocks containing its cover,
+at most $2\eta L$ of them. All edits then contribute at most unary
+terms. The rank term costs at most $2\lfloor\eta L\rfloor$ quadratic
+queries by (36), since identifying variables preserves degree at
+most two in each queried polynomial. The exceptional corrections
+cost at most $cL$ parity queries and $cL$ quadratic queries, since
+a sum of unary functions remains quadratic after identification
+and the parity itself uses only the two indicators per new trit.
+One more quadratic suffices. This contradicts the expansion bound
+in (34) for small $\eta,c$ and large $C$, using the single-residue
+version of (29).
+
+Thus another pair can always be chosen. In any combination with
+coefficients not all zero normalize the last participating coefficient
+to one. Distance from the previous span gives (40), since scaling
+by a nonzero scalar preserves both rank and the number of edits.
+\end{proof}
+
+\textbf{A version with no width parameter.}
+In (39) one may instead work directly with the score polynomials
+on the ternary cube at $y=0$. At each gate, first optionally set
+aside a different list of parities of binary rank at most $cL$
+on the data bits. Use the matrices of the remaining score in (40).
+Find a common collection of fewer than $cN^3/K^2$ triples such that
+every remaining monomial involving at least three distinct trits
+contains one of the listed triples in its support. The monomials
+may have any degree, and only one triple per monomial is needed.
+Under this hypothesis the conclusion (40) still holds. Indeed,
+the random set contains fewer than $cK$ listed triples in expectation.
+Deleting a member of each surviving triple and pinning to zero
+annihilates every such monomial. The remaining polynomial is already
+its pair truncation, and the set-aside parities cost at most $cL$
+queries after identification. This argument uses cancellations in
+the actual scores. A lower bound on the number of triples alone
+is not a gate count, since one wide parity can involve many triples.
+
+\subsection*{Why the pair tests alone cannot settle size}
+
+Here is a simultaneous obstruction. On $3N$ bits there are
+$2\lfloor N^2/16\rfloor$ MOD-3 gates sharing $O(N^2)$ parities of
+width at most two such that the following holds for \emph{every}
+choice of $N$ disjoint ordered pairs for the ternary encoding.
+Every nontrivial ternary combination of their pair matrices has
+\[
+                   \Delta_{\lfloor N/8\rfloor}(A,B)>N^2/16      \tag{41}
+\]
+for sufficiently large $N$. Yet we can make their XOR fail the
+weight test already on the all-zero input.
+
+To see this, choose independently for each gate the homogeneous
+quadratic score $\sum_{u<v}a_{uv}x_u x_v$ with independent uniform
+ternary coefficients. Shared literals and pair parities suffice by
+$2x_u x_v=x_u+x_v-(x_u\xor x_v)$. For any fixed nontrivial
+combination the coefficients are again independent uniform.
+Fix any pairing and set unused bits to zero. On each pair of
+trits the four original cross coefficients specify the four
+values with both trits nonzero, with value zero on the two axes.
+These values correspond bijectively to the four coefficients
+of $tt',t^2t',t(t')^2,t^2(t')^2$, by uniqueness of interpolation.
+Thus the $N(N-1)$ off-diagonal entries of $A$ alone are independent
+and uniform, even though $B$ is symmetric.
+
+There are at most $3^{N^2/4}$ matrices of rank at most $N/8$
+on $N$ indices, by factoring them. Allow arbitrary
+diagonals by projecting onto off-diagonal entries. Editing at most
+$N^2/16$ unordered pairs gives at most $2^{N^2/2}$ choices of
+locations and $3^{N^2/8}$ choices of replacement entries of $A$.
+Consequently the probability that (41) fails anywhere is bounded by
+\[
+   (3N)^{2N}\,3^{N^2/8}\,
+   \frac{3^{N^2/4}2^{N^2/2}3^{N^2/8}}{3^{N(N-1)}}=o(1).
+\]
+Here the first two factors count pairings and combinations.
+Choose a successful family and test each score for zero. At the
+origin all gates accept, and their number is even. This gives
+the wrong answer for $[\wt(x)=0\bmod5]$. The same obstruction
+applies on the order-five word restriction using an encoding bit
+distinguishing the two letters and complementing it if necessary.
+It tests the limitations of (38) and (40), not of the full
+Boolean computation requirement.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -3456,7 +3846,8 @@ element order in $A_5$, as well as Fourier support on translated
 subspaces, the two output comparisons, shared address observations,
 phase projections, weight-class interpolation, controlled swaps and
 weighted diagonal recovery, triple covers, the ternary obstruction,
-ternary block interpolation and parity products.
+ternary block interpolation, parity products, pair truncations and
+ternary block substitutions for cubic and quartic terms.
 These tests are separate from the general proofs. Parts of earlier
 sections received independent AI checks. The gate bounds in
 Sections~\ref{phasegates} and~\ref{charts} have not received independent review.
@@ -3464,7 +3855,7 @@ There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight
 predicate and the coprime versions of Theorem~\ref{commtop}.
-Sections~\ref{geometry} and~\ref{phasegates} use the Euclidean price
+Sections~\ref{geometry}, \ref{phasegates} and \ref{charts} use the Euclidean price
 theorem as stated and Corollary~\ref{expander} uses the Gabber--Galil
 eigenvalue bound. Section~\ref{supporttop} also relies on the copying
 proposition and, for repeated factors of two, arithmetic tensor geometry.
