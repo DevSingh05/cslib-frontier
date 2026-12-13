@@ -24,6 +24,8 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredT
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorSpace
 -- Reads `TerminalFrame.sourceEntry` and the private `TerminalFrame.sourceOwner` it unfolds to.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
+-- Identifies the unexposed `keptResolve` of the walk contour with `keptSelect`.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkReach
 
 /-!
 # Capped motion of correction rows
@@ -58,6 +60,9 @@ descriptor, which needs only that the lower ports are retained candidate positio
 * `ActiveTrail.terminalRecursivePairedRowMotion_correctionReadAgrees`: below a bound, the
   recursive motion agrees at every correction row with a port system whose correction rows are
   capped and whose other rows hold retained candidate positions.
+* `ActiveTrail.mem_walkGraph_marks_iff`, `ActiveTrail.walkRecursivePairedRowMotion_left_eq_capPos`,
+  `ActiveTrail.walkRecursivePairedRowMotion_correctionReadAgrees`: the same statements for the
+  walk contour, whose selections walk the kept lists one group at a time.
 -/
 
 public section
@@ -930,6 +935,493 @@ theorem terminalRecursivePairedRowMotion_correctionReadAgrees
         rw [h.1] at hk
         cases hk
       have step := terminalRecursivePairedRowMotion_left_eq_capPos Q Q' hP hbase p read hc hline
+        hb hζ hη hE τ hτ clock (Nat.pos_of_ne_zero h0) σ (fun hk => hcover (hk.trans hb'))
+        (fun M' hM' j hj => hread M' (lt_of_le_of_lt hM' hb') j hj) depth hN hdepth hd'
+        exposed (streams τ clock σ) bits precision hcapK hcapN z port
+      simp only [hkeep τ clock σ port.val] at step
+      exact step (ih (Nat.le_of_succ_le hM))
+        (fun τ' σ' M' q z' w hM' hd'' hw => by
+          rw [hkeep τ' M' σ' q.val]
+          exact hsub τ' σ' M' (hM'.trans hb') q z' w hd'' hw)
+        (fun x k => hexposed τ σ clock hb' port.val x k hk hd')
+        hports
+
+open Classical in
+/-- **The marks of a correction walk contour are its exposed ports.** This is
+`mem_terminalGraph_marks_iff` for the walk contour. Take a canonical row call of
+a task other than the first-stage bin task, with retention bits `digitStreamKeep` and lower
+moves that agree with the port system at correction tasks below the row's budget. Below that
+budget, every port position must be a retained candidate position of its row, as it is for the
+capped view of a correction row. Let the outer exposure test be the finite correction test of
+`SourceTour.retainedExposure`. Then the starts marked at the sink of a target `y` are the
+ports of the row that reach `y` and pass `PortSystem.Exposed` with the same finite
+approximations, provided the row's ports in `Q'` are its final candidate positions, cut at the
+capacity and at the source mask. Only that row of `Q'` is read, so `Q'` may differ from `Q`,
+for example where `Q` holds the capped view of the row. -/
+theorem mem_walkGraph_marks_iff
+    (Q Q' : PortSystem (F.hierarchyBase concreteParams a) E N)
+    (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
+    (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
+    (p : EstimatorParams) (read : DescriptorRead concreteParams.m) {ζBits ηBits c margin : ℕ}
+    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
+    (hE : ∀ m, (E m).Shaped) (τ : RowTask P concreteParams)
+    (hτ : ¬ (τ.kind = .bin ∧ τ.stage = 0)) (M port : ℕ) (σ : Environment P 3)
+    (hcover : ∀ {k}, k < M → Q.CoversRowsAt k)
+    (hread : ∀ M' ≤ M, ∀ j < groups M', read.Agrees Q c M' (dyadicSlack (groups M') j))
+    (motion : PairedRowMotion concreteParams.m K) {depth : ℕ∞}
+    (hroom : ((20 + 8 * concreteParams.k : ℕ) : ℕ∞) ≤ depth)
+    (hkind : (τ.kind.depth concreteParams.k : ℕ∞) ≤ depth)
+    (hcorr : Q.CorrectionReadAgrees M depth fun row s => (motion.left row s).map Prod.snd)
+    (hsub : ∀ (τ' : RowTask P concreteParams) (σ' : Environment P 3) (M' : ℕ) (q : Fin N)
+      (z w : ZMod P) (hM' : M' < M), (τ'.kind.depth concreteParams.k : ℕ∞) ≤ depth →
+      Q.pos τ' M' σ' z q = some w →
+      (descriptorCandidateRow Q p τ' M' (fun hk => hcover (hk.trans hM')) σ' z
+        (digitStreamKeep Q p read ζBits ηBits c margin
+          ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ', M', ofEnv σ', q.val⟩)⟩ z.val)).pos
+        (compatibleCapacity concreteParams.K (groups M')) (groups M') q.val = some w)
+    (streams : ZMod P → RetentionInputDigits (ZMod P)) (bits precision : ℕ)
+    (exposed : ℕ × Node K → Bool)
+    (hcapK : compatibleCapacity concreteParams.K 1 0 ≤ K)
+    (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N) :
+    let keep := digitStreamKeep Q p read ζBits ηBits c margin
+    let call : RowCallData concreteParams.m := ⟨.ofTask τ, M, ofEnv σ, port⟩
+    let root : Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall call)⟩
+    let n := compatibleCapacity concreteParams.K (groups M)
+    let cap := compatibleCapacity concreteParams.K 1 0
+    let pos (x : ZMod P) :=
+      (descriptorCandidateRow Q p τ M hcover σ x (keep root x.val)).pos n (groups M)
+    let U : ℝ := 2 ^ (bits + 3)
+    let entry (x z : ZMod P) :=
+      U * streamPrefix (fun j => ((streams x).entry z 0 j).val) precision
+    let rank (x : ZMod P) := U * streamPrefix
+      (fun j => ((streams x).finalRankDigits (pos x) concreteParams.K cap j).val) precision
+    let accept := exposedSourceGuard p concreteParams.k N root
+      (scopedKeptOrdinal p.walk concreteParams.K N keep) exposed
+    let g := walkGraph p concreteParams.k N root concreteParams.K keep accept motion F a
+    let height := walkSinkHeight p concreteParams.k N root
+    (∀ (x : ZMod P) k, exposed (x.val, k) = SourceTour.retainedExposure concreteParams.m
+      p.walk concreteParams.K N (Row.ofCall call).query k .correction concreteParams.θ bits
+      precision (keep root x.val) (streams x) (pos x)) →
+    (∀ x i, Q'.pos τ M σ x i =
+      if τ.frame.X (copyBase P concreteParams) σ x ∧ i.val < cap then pos x i.val else none) →
+    (∀ t s, s ∈ g.marks true height (t, .node (.complete [])) ↔
+      ∃ (x : ZMod P) (i : Fin cap) (y : ZMod P), t = y.val ∧
+        s = (x.val, .node (.select (.start (Fin.castLE hcapK i)))) ∧
+        Q'.pos τ M σ x (Fin.castLE hcapN i) = some y ∧
+          PortSystem.Exposed τ σ entry rank x y) ∧
+      ∀ y, (g.marks true height (y.val, .node (.complete []))).length =
+        Q'.inCount τ M σ entry rank y := by
+  intro keep call root n cap pos U entry rank accept g height hexposed hports
+  let resolve := keptSelect p.walk concreteParams.K N keep
+  have hK : 0 < K := lt_of_lt_of_le (by unfold compatibleCapacity; positivity) hcapK
+  have owner (i : ℕ) : root.withOrdinal i =
+      ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, i⟩)⟩ :=
+    Context.withOrdinal_ofCall P p.roof call i
+  have keepEq (i : ℕ) : keep (root.withOrdinal i) = keep root :=
+    digitStreamKeep_withOrdinal Q p read ζBits ηBits c margin root i
+  have resolveEq (i x : ℕ) : resolve (root.withOrdinal i) x =
+      TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M (keep root x)
+        (groups M - 1) i := by
+    change keptSelect p.walk concreteParams.K N keep (root.withOrdinal i) x = _
+    unfold keptSelect
+    rw [keepEq]
+    rfl
+  have recursive (i x : ℕ) (f : TerminalFrame)
+      (h : TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M (keep root x)
+        (groups M - 1) i = some f) :
+      (DescriptorTerminal.kindAt concreteParams.m f.descriptor).isSome = true :=
+    digitStreamKeep_resolveKept_recursive Q p read ζBits ηBits c margin P p.roof τ M port σ
+      hcover hτ x (groups M - 1) i h
+  -- A present candidate position has a forward descent at its root ordinal.
+  have candidate (x : ZMod P) (i : ℕ) (w : ZMod P) (hw : pos x i = some w) :
+      ∃ o u v incoming, ResolvesOrigin F a p concreteParams.k N motion.left resolve
+        (root.withOrdinal i) x.val o u v incoming ∧
+        TerminalFrame.completionEndpoint p concreteParams.k N (root.withOrdinal i) o.stack v =
+          some w.val := by
+    have keepAt :
+        keep ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, i⟩)⟩ = keep root := by
+      rw [← owner i]
+      exact keepEq i
+    have tests := descriptorCandidateRow_digitStreamKeep_tests Q hP hbase p τ P p.roof i σ x
+      hcover hc hline hb hζ hη hE read (hread M le_rfl)
+    have found := exists_resolvesOrigin_of_candidatePos F a Q hP hbase p τ M (c + 4 + margin) σ
+      x w i hcover keep motion.left hK hcorr hroom hkind
+      fun τ' σ' M' q z w' hM' hd hw' =>
+        ⟨descriptorCandidateRow_digitStreamKeep_tests Q hP hbase p τ' P p.roof q.val σ' z
+          (fun hk => hcover (hk.trans hM')) hc hline hb hζ hη hE read (hread M' hM'.le),
+          hsub τ' σ' M' q z w' hM' hd hw'⟩
+    dsimp only at tests found
+    rw [show digitStreamKeep Q p read ζBits ηBits c margin
+      ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, i⟩)⟩ = keep root from keepAt]
+      at tests
+    rw [keepAt] at found
+    rw [owner i]
+    exact found (fun f h => recursive i x.val f h) tests hw
+  have sound := walkGraph_sound p concreteParams.k N root concreteParams.K keep accept motion F a
+  have sinkLegal := walkLegal_complete_nil p concreteParams.k N root concreteParams.K F.dIn (K := K)
+  -- The exposure test reads the ordinal that selects the outer descriptor.
+  have ordinal (x : ZMod P) (i : ℕ) {f : TerminalFrame} (t : Option (Fin K)) :
+      SourceTour.retainedOrdinal concreteParams.m p.walk concreteParams.K N
+        (Row.ofCall call).query (atSource ⟨[f], ⟨0, 0⟩⟩ [t]) (keep root x.val) = some i ↔
+      TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M (keep root x.val)
+        (groups M - 1) i = some f :=
+    SourceTour.retainedOrdinal_eq_some_iff concreteParams.m p.walk concreteParams.K N _ _ _ i
+      (Nat.sub_lt (Nat.succ_pos _) Nat.one_pos) rfl
+  have members (t : ℕ) (s : ℕ × WalkState K) :
+      s ∈ g.marks true height (t, .node (.complete [])) ↔
+      ∃ (x : ZMod P) (i : Fin cap) (y : ZMod P), t = y.val ∧
+        s = (x.val, .node (.select (.start (Fin.castLE hcapK i)))) ∧
+        Q'.pos τ M σ x (Fin.castLE hcapN i) = some y ∧
+          PortSystem.Exposed τ σ entry rank x y := by
+    constructor
+    · intro marked
+      obtain ⟨port', r, z, hnode, hselected, hentry, haccept⟩ :=
+        walkGraph_marks_accept p concreteParams.k N root concreteParams.K keep accept motion F a
+          (fun port f h => recursive port.val s.1 f ((resolveEq port.val s.1).symm.trans h)) marked
+      have reaches := (sound.mem_marks sinkLegal trivial marked).2.2.2
+      obtain ⟨s1, s2⟩ := s
+      obtain rfl : s2 = .node (.select (.start port')) := hnode
+      obtain ⟨o, u, v, incoming, descent, endpoint⟩ :=
+        walkGraph_resolvesOrigin_of_reach p concreteParams.k N root concreteParams.K keep accept
+            motion F a
+          s1 t port' reaches
+      have ⟨range, source⟩ := source_of_resolvesOrigin hP p concreteParams.k N motion.left
+        resolve        τ M port'.val σ p.roof (owner port'.val ▸ descent)
+      let x : ZMod P := s1
+      have cursor : x.val = s1 := ZMod.val_natCast_of_lt range
+      have hf : TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
+          (keep root x.val) (groups M - 1) port'.val = some r.terminal := by
+        rw [cursor, ← resolveEq]
+        exact hselected
+      -- The outer exposure test passed, at the ordinal that selects the same descriptor.
+      have exposedAt :
+          exposed (x.val, atSource ⟨[r.terminal], ⟨0, 0⟩⟩ [r.incoming]) = true := by
+        rw [cursor]
+        simpa only [accept, atSource, exposedSourceGuard_outer] using haccept
+      rw [hexposed] at exposedAt
+      obtain ⟨i, w, hi, hw, admits⟩ :=
+        (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk concreteParams.K N
+          _ _ .correction concreteParams.θ_pos.le bits precision _ _ _).mp exposedAt
+      have same : port'.val = i.val := by
+        have h1 := (TerminalFrame.resolveKept_eq_some_iff concreteParams.m p.walk
+          concreteParams.K N M _).mp hf
+        have h2 := (TerminalFrame.resolveKept_eq_some_iff concreteParams.m p.walk
+          concreteParams.K N M _).mp ((ordinal x i.val r.incoming).mp hi)
+        exact Option.some.inj (h1.symm.trans h2)
+      -- The candidate descent of the same port ends at the candidate position.
+      obtain ⟨o', u', v', incoming', descent', endpoint'⟩ :=
+        candidate x port'.val w (same ▸ hw)
+      rw [← cursor] at descent
+      obtain ⟨rfl, -, rfl, -⟩ := ResolvesOrigin.unique F a p concreteParams.k N motion.left
+        resolve        descent descent'
+      have target : t = w.val := Option.some.inj (endpoint.symm.trans endpoint')
+      refine ⟨x, i, w, target, ?_, ?_, ⟨source, admits⟩⟩
+      · exact Prod.ext cursor.symm
+          (congrArg (fun j => WalkState.node (TerminalState.select (State.start j))) (Fin.ext same))
+      · rw [hports, ite_eq_left ⟨source, i.isLt⟩]
+        exact hw
+    · rintro ⟨x, i, y, rfl, rfl, hq, hexp⟩
+      have hpos : pos x i.val = some y := by
+        rw [hports, ite_eq_left ⟨hexp.1, i.isLt⟩] at hq
+        exact hq
+      obtain ⟨o, u, v, incoming, descent, endpoint⟩ := candidate x i.val y hpos
+      have outer (f : TerminalFrame) (t : Option (Fin K)) (z : ℕ)
+          (hf : resolve (root.withOrdinal i.val) x.val = some f)
+          (_ : f.sourceEntry p concreteParams.k N root motion.left x.val = some (t, z)) :
+          exposed (x.val, atSource ⟨[f], ⟨0, 0⟩⟩ [t]) = true := by
+        rw [hexposed]
+        exact (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk concreteParams.K N
+          _ _ .correction concreteParams.θ_pos.le bits precision _ _ _).mpr
+            ⟨i, y, (ordinal x i.val t).mpr ((resolveEq i.val x.val).symm.trans hf), hpos,
+              hexp.2⟩
+      have admitted := keptEntriesAdmitted_of_exposed p concreteParams.k N root concreteParams.K
+          keep motion F a
+        exposed x.val (Fin.castLE hcapK i) outer
+      have reaches := walkGraph_reach_of_resolvesOrigin p concreteParams.k N root
+        concreteParams.K keep accept motion F a x.val y.val (Fin.castLE hcapK i) descent endpoint
+            admitted
+      exact sound.mem_marks_of_reach (walkLegal_start p concreteParams.k N root concreteParams.K
+          F.dIn _)
+        trivial rfl reaches
+        (walkGraph_sink_below p concreteParams.k N root concreteParams.K keep accept motion F a
+            y.val)
+  refine ⟨members, fun y => ?_⟩
+  have below : g.Below height (y.val, .node (.complete [])) :=
+    walkGraph_sink_below p concreteParams.k N root concreteParams.K keep accept motion F a y.val
+  -- Count the marks by their ports.
+  have inRange (x : ZMod P) (i : Fin N) (h : Q'.pos τ M σ x i = some y) : i.val < cap := by
+    by_contra outside
+    rw [hports, ite_eq_right fun h => outside h.2] at h
+    cases h
+  rw [← List.toFinset_card_of_nodup (sound.nodup_marks sinkLegal trivial below),
+    PortSystem.inCount]
+  symm
+  refine Finset.card_bij
+    (fun c hc => (c.1.val, .node (.select (.start ⟨c.2.val,
+      (inRange c.1 c.2 (Finset.mem_filter.mp hc).2.1).trans_le hcapK⟩)))) ?_ ?_ ?_
+  · intro c hc
+    obtain ⟨-, hq, hexp⟩ := Finset.mem_filter.mp hc
+    refine List.mem_toFinset.mpr ((members _ _).mpr
+      ⟨c.1, ⟨c.2.val, inRange c.1 c.2 hq⟩, y, rfl, rfl, ?_, hexp⟩)
+    simpa only [Fin.castLE] using hq
+  · rintro ⟨x, i⟩ _ ⟨x', i'⟩ _ same
+    simp only [Prod.mk.injEq, WalkState.node.injEq, TerminalState.select.injEq, State.start.injEq,
+      Fin.mk.injEq] at same
+    exact Prod.ext (ZMod.val_injective P same.1) (Fin.ext same.2)
+  · intro t ht
+    obtain ⟨x, i, y', same, rfl, hq, hexp⟩ := (members _ t).mp (List.mem_toFinset.mp ht)
+    obtain rfl : y = y' := ZMod.val_injective P same
+    exact ⟨(x, Fin.castLE hcapN i),
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hq, hexp⟩, rfl⟩
+
+open Classical in
+/-- **The recursive walk motion realises the capped ports of a correction row** at one budget,
+as `terminalRecursivePairedRowMotion_left_eq_capPos` does for the terminal motion.
+Take the recursive terminal motion with retention bits `digitStreamKeep` and the finite
+correction test of `SourceTour.retainedExposure` at the outer source. Suppose that below the
+budget `M > 0` its lookups agree with the port system at correction tasks and every port position
+is a retained candidate position of its row, and that the row's ports at `M` are its final
+candidate positions cut at the capacity and the source mask, in a port system `Q'` of which only
+that row is read. Then a lookup at a canonical call returns exactly the capped port of
+`PortSystem.capPos` of `Q'`, with the motion's capacity `K` as column cap.
+
+This is the inductive step of `walkRecursivePairedRowMotion_correctionReadAgrees`. -/
+theorem walkRecursivePairedRowMotion_left_eq_capPos
+    (Q Q' : PortSystem (F.hierarchyBase concreteParams a) E N)
+    (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
+    (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
+    (p : EstimatorParams) (read : DescriptorRead concreteParams.m) {ζBits ηBits c margin : ℕ}
+    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
+    (hE : ∀ m, (E m).Shaped) (τ : RowTask P concreteParams)
+    (hτ : ¬ (τ.kind = .bin ∧ τ.stage = 0)) (M : ℕ) (hM : 0 < M) (σ : Environment P 3)
+    (hcover : ∀ {k}, k < M → Q.CoversRowsAt k)
+    (hread : ∀ M' ≤ M, ∀ j < groups M', read.Agrees Q c M' (dyadicSlack (groups M') j))
+    (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * concreteParams.k ≤ depth)
+    (hkind : τ.kind.depth concreteParams.k ≤ depth)
+    (exposed : Context concreteParams.m → ℕ × Node K → Bool)
+    (streams : ZMod P → RetentionInputDigits (ZMod P)) (bits precision : ℕ)
+    (hcapK : compatibleCapacity concreteParams.K 1 0 ≤ K)
+    (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N) (x : ZMod P) (port : Fin N) :
+    let keep := digitStreamKeep Q p read ζBits ηBits c margin
+    let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k N root
+      (scopedKeptOrdinal p.walk concreteParams.K N keep) (exposed root)
+    let motion := walkRecursivePairedRowMotion p concreteParams.k N depth F a concreteParams.K
+        keep accept
+      hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+    let call : RowCallData concreteParams.m := ⟨.ofTask τ, M, ofEnv σ, port.val⟩
+    let root : Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall call)⟩
+    let n := compatibleCapacity concreteParams.K (groups M)
+    let cap := compatibleCapacity concreteParams.K 1 0
+    let pos (x : ZMod P) :=
+      (descriptorCandidateRow Q p τ M hcover σ x (keep root x.val)).pos n (groups M)
+    let U : ℝ := 2 ^ (bits + 3)
+    let entry (x z : ZMod P) :=
+      U * streamPrefix (fun j => ((streams x).entry z 0 j).val) precision
+    let rank (x : ZMod P) := U * streamPrefix
+      (fun j => ((streams x).finalRankDigits (pos x) concreteParams.K cap j).val) precision
+    Q.CorrectionReadAgrees M depth (fun row s => (motion.left row s).map Prod.snd) →
+    (∀ (τ' : RowTask P concreteParams) (σ' : Environment P 3) (M' : ℕ) (q : Fin N)
+      (z w : ZMod P) (hM' : M' < M), τ'.kind.depth concreteParams.k ≤ depth →
+      Q.pos τ' M' σ' z q = some w →
+      (descriptorCandidateRow Q p τ' M' (fun hk => hcover (hk.trans hM')) σ' z
+        (keep ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ', M', ofEnv σ', q.val⟩)⟩ z.val)).pos
+        (compatibleCapacity concreteParams.K (groups M')) (groups M') q.val = some w) →
+    (∀ (x : ZMod P) k, exposed root (x.val, k) = SourceTour.retainedExposure
+      concreteParams.m p.walk concreteParams.K N (Row.ofCall call).query k .correction
+      concreteParams.θ bits precision (keep root x.val) (streams x) (pos x)) →
+    (∀ x i, Q'.pos τ M σ x i =
+      if τ.frame.X (copyBase P concreteParams) σ x ∧ i.val < cap then pos x i.val else none) →
+    (motion.left call x.val).map Prod.snd =
+      (Q'.capPos τ M σ entry rank K x port).map ZMod.val := by
+  intro keep accept motion call root n cap pos U entry rank hcorr hsub hexposed hports
+  have hroom : ((20 + 8 * concreteParams.k : ℕ) : ℕ∞) ≤ (depth : ℕ∞) :=
+    Nat.cast_le.mpr hdepth
+  obtain ⟨members, count⟩ := mem_walkGraph_marks_iff Q Q' hP hbase p read hc hline hb hζ hη
+    hE τ hτ M port.val σ hcover hread motion hroom (Nat.cast_le.mpr hkind) hcorr
+    (fun τ' σ' M' q z w hM' hd hw => hsub τ' σ' M' q z w hM' (Nat.cast_le.mp hd) hw) streams bits
+    precision (exposed root) hcapK hcapN hexposed hports
+  have replay : replayRoot concreteParams.k depth root = root :=
+    replayRoot_of_call concreteParams.k depth (c := root) (call := call) rfl Fact.out ⟨σ, rfl⟩
+      hkind
+  have bound := stackClock_replayRoot_le p concreteParams.k N depth P p.roof call
+  have lookup := walkRecursivePairedRowMotion_position_eq_some_iff p concreteParams.k N
+    depth F a concreteParams.K keep accept hN hdepth (fun row => ⟨P, p.roof, some (Row.ofCall
+        row)⟩) call
+    bound x.val
+  let g := walkGraph p concreteParams.k N root concreteParams.K keep (accept root) motion F a
+  let height := walkSinkHeight p concreteParams.k N root
+  have found (t : ℕ) : (motion.left call x.val).map Prod.snd = some t ↔
+      ∃ j : Fin K, outgoingPort call = some j ∧
+        g.Reach (x.val, .node (.select (.start j))) (t, .node (.complete [])) ∧
+        (g.marks true height (t, .node (.complete []))).length ≤ K := by
+    have h := lookup t
+    dsimp only at h
+    rw [replay] at h
+    exact h.trans (and_iff_right hM)
+  have sound := walkGraph_sound p concreteParams.k N root concreteParams.K keep (accept root)
+      motion F a
+  have outgoing (j : Fin K) : outgoingPort call = some j ↔ j.val = port.val := by
+    unfold outgoingPort
+    split
+    · rename_i h
+      refine ⟨fun e => ?_, fun e => congrArg some (Fin.ext e.symm)⟩
+      rw [← Option.some.inj e]
+    · rename_i h
+      refine ⟨fun e => (by cases e), fun e => absurd ?_ h⟩
+      change port.val < K
+      rw [← e]
+      exact j.isLt
+  refine Option.ext fun t => (found t).trans ?_
+  rw [Option.map_eq_some_iff]
+  constructor
+  · rintro ⟨j, hj, reaches, fits⟩
+    have marked := sound.mem_marks_of_reach (b := true)
+      (walkLegal_start p concreteParams.k N root concreteParams.K F.dIn _) trivial rfl reaches
+      (walkGraph_sink_below p concreteParams.k N root concreteParams.K keep (accept root) motion F a
+        t)
+    obtain ⟨x', i, w, rfl, same, hq, hexp⟩ := (members _ _).mp marked
+    simp only [Prod.mk.injEq, WalkState.node.injEq, TerminalState.select.injEq,
+      State.start.injEq] at same
+    obtain rfl : x = x' := ZMod.val_injective P same.1
+    have hport : Fin.castLE hcapN i = port := by
+      rw [Fin.ext_iff, Fin.val_castLE, ← (outgoing j).mp hj, same.2, Fin.val_castLE]
+    rw [hport] at hq
+    exact ⟨w, PortSystem.capPos_eq_some_iff.mpr ⟨hq, hexp, count w ▸ fits⟩, rfl⟩
+  · rintro ⟨w, hcap, rfl⟩
+    obtain ⟨hq, hexp, hfew⟩ := PortSystem.capPos_eq_some_iff.mp hcap
+    have hi : port.val < cap := by
+      by_contra outside
+      rw [hports, ite_eq_right fun h => outside h.2] at hq
+      cases hq
+    have marked := (members w.val _).mpr ⟨x, ⟨port.val, hi⟩, w, rfl, rfl, hq, hexp⟩
+    exact ⟨Fin.castLE hcapK ⟨port.val, hi⟩, (outgoing _).mpr rfl,
+      (sound.mem_marks (walkLegal_complete_nil p concreteParams.k N root concreteParams.K F.dIn)
+          trivial
+        marked).2.2.2, (count w).symm ▸ hfew⟩
+
+open Classical in
+/-- **The recursive walk motion agrees with a capped port system at its correction rows**,
+as `terminalRecursivePairedRowMotion_correctionReadAgrees` does for the terminal motion, at every
+budget below `bound` and every task within the motion's depth bound. The motion has retention
+bits `digitStreamKeep` and the finite correction test of `SourceTour.retainedExposure` at the
+outer source of each correction row, read from the input streams `streams τ M σ` of that row.
+
+The port system must have the shape that the machine realises below `bound`: the ports of a
+row of other kind are among its final candidate positions, and the ports of a correction row are
+the capped view `PortSystem.capPos` of its final candidate positions, cut at the capacity and
+the source mask, with the approximations that the exposure test reads. The proof is a strong
+induction on the budget through `walkRecursivePairedRowMotion_left_eq_capPos`. At budget
+zero the motion rejects, and the row has no candidate positions. -/
+theorem walkRecursivePairedRowMotion_correctionReadAgrees
+    (Q : PortSystem (F.hierarchyBase concreteParams a) E N)
+    (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
+    (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
+    (p : EstimatorParams) (read : DescriptorRead concreteParams.m) {ζBits ηBits c margin : ℕ}
+    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
+    (hE : ∀ m, (E m).Shaped) (bound : ℕ) (hcover : ∀ {k}, k < bound → Q.CoversRowsAt k)
+    (hread : ∀ M < bound, ∀ j < groups M, read.Agrees Q c M (dyadicSlack (groups M) j))
+    (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * concreteParams.k ≤ depth)
+    (exposed : Context concreteParams.m → ℕ × Node K → Bool)
+    (streams : RowTask P concreteParams → ℕ → Environment P 3 → ZMod P →
+      RetentionInputDigits (ZMod P)) (bits precision : ℕ)
+    (hcapK : compatibleCapacity concreteParams.K 1 0 ≤ K)
+    (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N) :
+    let keep := digitStreamKeep Q p read ζBits ηBits c margin
+    let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k N root
+      (scopedKeptOrdinal p.walk concreteParams.K N keep) (exposed root)
+    let motion := walkRecursivePairedRowMotion p concreteParams.k N depth F a concreteParams.K
+        keep accept
+      hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+    let cap := compatibleCapacity concreteParams.K 1 0
+    let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
+        Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
+    let pos (τ : RowTask P concreteParams) (M : ℕ) (hM : M < bound) (σ : Environment P 3)
+        (x : ZMod P) :=
+      (descriptorCandidateRow Q p τ M (fun hk => hcover (hk.trans hM)) σ x
+        (keep (root τ M σ 0) x.val)).pos (compatibleCapacity concreteParams.K (groups M))
+        (groups M)
+    let U : ℝ := 2 ^ (bits + 3)
+    let entry (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (x z : ZMod P) :=
+      U * streamPrefix (fun j => ((streams τ M σ x).entry z 0 j).val) precision
+    let rank (τ : RowTask P concreteParams) (M : ℕ) (hM : M < bound) (σ : Environment P 3)
+        (x : ZMod P) := U * streamPrefix (fun j =>
+      ((streams τ M σ x).finalRankDigits (pos τ M hM σ x) concreteParams.K cap j).val) precision
+    (∀ τ σ M (hM : M < bound) (q : Fin N) (z w : ZMod P), τ.kind.isCorrection = false →
+      τ.kind.depth concreteParams.k ≤ depth → Q.pos τ M σ z q = some w →
+        pos τ M hM σ z q.val = some w) →
+    (∀ τ σ M (hM : M < bound), τ.kind.isCorrection = true →
+      τ.kind.depth concreteParams.k ≤ depth →
+      ∃ Q' : PortSystem (F.hierarchyBase concreteParams a) E N,
+        (∀ x i, Q'.pos τ M σ x i = if τ.frame.X (copyBase P concreteParams) σ x ∧ i.val < cap
+          then pos τ M hM σ x i.val else none) ∧
+        Q.pos τ M σ = Q'.capPos τ M σ (entry τ M σ) (rank τ M hM σ) K) →
+    (∀ τ σ M (hM : M < bound) (port : ℕ) (x : ZMod P) k, τ.kind.isCorrection = true →
+      τ.kind.depth concreteParams.k ≤ depth →
+      exposed (root τ M σ port) (x.val, k) = SourceTour.retainedExposure concreteParams.m
+        p.walk concreteParams.K N (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query k
+        .correction concreteParams.θ bits precision (keep (root τ M σ 0) x.val)
+        (streams τ M σ x) (pos τ M hM σ x)) →
+    Q.CorrectionReadAgrees bound depth fun row s => (motion.left row s).map Prod.snd := by
+  intro keep accept motion cap root pos U entry rank hother hcapped hexposed
+  have hkeep (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
+      digitStreamKeep Q p read ζBits ηBits c margin
+          ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩ =
+        digitStreamKeep Q p read ζBits ηBits c margin
+          ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, 0⟩)⟩ := by
+    have h := digitStreamKeep_withOrdinal Q p read ζBits ηBits c margin (root τ M σ 0) port
+    rwa [Context.withOrdinal_ofCall] at h
+  -- Every port position below the bound is a retained candidate position of its row.
+  have hsub (τ : RowTask P concreteParams) (σ : Environment P 3) (M : ℕ) (hM : M < bound)
+      (q : Fin N) (z w : ZMod P) (hd : τ.kind.depth concreteParams.k ≤ depth)
+      (hq : Q.pos τ M σ z q = some w) : pos τ M hM σ z q.val = some w := by
+    cases hk : τ.kind.isCorrection
+    · exact hother τ σ M hM q z w hk hd hq
+    · obtain ⟨Q', hports, hcap⟩ := hcapped τ σ M hM hk hd
+      rw [hcap] at hq
+      have hq' := (PortSystem.capPos_eq_some_iff.mp hq).1
+      rw [hports] at hq'
+      split_ifs at hq'
+      exact hq'
+  suffices h : ∀ M ≤ bound,
+      Q.CorrectionReadAgrees M depth fun row s => (motion.left row s).map Prod.snd from
+    h bound le_rfl
+  intro M
+  induction M with
+  | zero => exact fun _ _ _ _ _ _ _ _ h => absurd h (Nat.not_lt_zero _)
+  | succ M ih =>
+    intro hM τ clock σ port z hk hd hclock
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hclock with hlt | rfl
+    · exact ih (Nat.le_of_succ_le hM) τ clock σ port z hk hd hlt
+    have hb' : clock < bound := hM
+    have hd' : τ.kind.depth concreteParams.k ≤ depth := Nat.cast_le.mp hd
+    obtain ⟨Q', hports, hcap⟩ := hcapped τ σ clock hb' hk hd'
+    rw [hcap]
+    by_cases h0 : clock = 0
+    · -- A zero-clock row rejects, and has no candidate positions.
+      subst h0
+      have hzero := walkRecursivePairedRowMotion_zero p concreteParams.k N depth F a
+        concreteParams.K keep accept hN hdepth (fun row => ⟨P, p.roof, some (Row.ofCall row)⟩)
+        ⟨.ofTask τ, 0, ofEnv σ, port.val⟩ rfl
+      change ((outgoingPort _).bind fun i => motion.move _ true i z.val).map Prod.snd = _
+      rw [show motion.move _ = _ from hzero]
+      cases hcp : Q'.capPos τ 0 σ (entry τ 0 σ) (rank τ 0 hb' σ) K z port with
+      | none => cases outgoingPort (⟨.ofTask τ, 0, ofEnv σ, port.val⟩ :
+          RowCallData concreteParams.m) <;> rfl
+      | some w =>
+        have hq := (PortSystem.capPos_eq_some_iff.mp hcp).1
+        rw [hports] at hq
+        split_ifs at hq
+        simp [pos, descriptorCandidateRow_pos_budget_zero] at hq
+    · have hτ : ¬ (τ.kind = .bin ∧ τ.stage = 0) := fun h => by
+        rw [h.1] at hk
+        cases hk
+      have step := walkRecursivePairedRowMotion_left_eq_capPos Q Q' hP hbase p read hc hline
         hb hζ hη hE τ hτ clock (Nat.pos_of_ne_zero h0) σ (fun hk => hcover (hk.trans hb'))
         (fun M' hM' j hj => hread M' (lt_of_le_of_lt hM' hb') j hj) depth hN hdepth hd'
         exposed (streams τ clock σ) bits precision hcapK hcapN z port

@@ -19,6 +19,10 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Termina
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 -- The bounds unfold the direct source entry, which is not exposed.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RecursiveVisit
+-- The walk bounds unfold the private base graph of the walk contour.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkContour
+-- The walk bounds unfold the private recursion of the walk motion.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkEvaluator
 
 /-!
 # Contour moves keep the cursor in the field
@@ -35,6 +39,8 @@ and the replies of the paired children, whenever the fields of the rows involved
 * `ActiveTrail.terminalRecursivePairedRowMotion_cursorBelow`: the recursive paired row motion
   keeps the cursor below `P` when every replayed row's field is at most `P` (for rows that start
   in a field of size `P ≥ 2`, `SourceTour.replayRoot_modulus_le`).
+* `ActiveTrail.walkRecursivePairedRowMotion_cursorBelow`, `ActiveTrail.walkGraphReply_cursor_lt`:
+  the same bounds for the walk contour and its recursive row motion.
 * `ActiveTrail.terminalGraphReply_cursor_lt`, `SourceTour.transitionReply_cursor_lt`,
   `SourceTour.transitionReply_guardSteps_cursor_lt`, `pairedReply_cursor_lt`: the contour's
   replies keep the cursor below `P`.
@@ -493,6 +499,160 @@ theorem terminalRecursivePairedRowMotion_cursorBelow
       · cases h
   intro row
   exact below (row.clock + 1) row
+
+section WalkCursor
+
+variable (capacity : ℕ) (keep : Context m → ℕ → ℕ → ℕ → Bool)
+
+/-- Resolving a walk ordinal keeps the cursor or enters the record through a guarded source
+move, which keeps the cursor below `P` if the lower motion does. -/
+theorem enterLeaf_cursor_lt (hM : motion.CursorBelow P) {k : State K} {f : TerminalFrame}
+    {x y : ℕ} {s : WalkState K}
+    (h : enterLeaf p rounds N root accept motion k f x = some (y, s)) (hx : x < P) : y < P := by
+  unfold enterLeaf at h
+  split at h
+  · cases h
+    exact hx
+  · obtain ⟨owner, -, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨⟨token, z⟩, hz, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · cases h
+      exact TerminalFrame.sourceEntry_cursor_lt p rounds N hM f owner hz hx
+    · cases h
+
+/-- The walk graph keeps the cursor below `P` under the conditions of
+`terminalGraph_step_cursor_lt`. -/
+theorem walkGraph_step_cursor_lt (hM : motion.CursorBelow P) (hP : root.modulus ≤ P)
+    (hF : F.dim a ≤ P) {x y : ℕ} {s s' : WalkState K}
+    (h : (walkGraph p rounds N root capacity keep accept motion F a).step (x, s) = some (y, s'))
+    (hx : x < P) : y < P := by
+  change walkStep p rounds N root capacity keep accept motion F a (x, s) = _ at h
+  have base {t : TerminalState K}
+      (h : ((terminalGraph p rounds N root (fun _ _ => none) accept motion F a).step
+        (x, t)).map (Prod.map id WalkState.node) = some (y, s')) : y < P := by
+    obtain ⟨⟨y', t'⟩, hz, he⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨rfl, -⟩ := Prod.mk.inj he
+    exact terminalGraph_step_cursor_lt p rounds N root _ accept F a hM hP hF hz hx
+  rcases s with ⟨k, lag, o⟩ | (k | ⟨records, leaf⟩ | ⟨records, leaf, q⟩ | records)
+  · simp only [walkStep] at h
+    obtain ⟨r, -, h⟩ := Option.bind_eq_some_iff.mp h
+    cases r with
+    | inl c =>
+      obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj h)
+      exact hx
+    | inr i => exact enterLeaf_cursor_lt p rounds N root accept hM h hx
+  · simp only [walkStep] at h
+    obtain ⟨o, -, he⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨rfl, -⟩ := Prod.mk.inj he
+    exact hx
+  all_goals
+    simp only [walkStep] at h
+    exact base h
+
+/-- The inverse walk edges keep the cursor below `P` under the same conditions. -/
+theorem walkGraph_pre_cursor_lt (hM : motion.CursorBelow P) (hP : root.modulus ≤ P)
+    (hF : F.dim a ≤ P) {x y : ℕ} {s s' : WalkState K} {i : WalkIndex K}
+    (h : (walkGraph p rounds N root capacity keep accept motion F a).pre (y, s) i =
+      some (x, s')) (hy : y < P) : x < P := by
+  change walkPre p rounds N root capacity keep accept motion F a (y, s) i = _ at h
+  have base {t : TerminalState K} {j : TerminalIndex K}
+      (h : ((terminalGraph p rounds N root (fun _ _ => none) accept motion F a).pre
+        (y, t) j).map (Prod.map id WalkState.node) = some (x, s')) : x < P := by
+    obtain ⟨⟨x', t'⟩, hz, he⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨rfl, -⟩ := Prod.mk.inj he
+    exact terminalGraph_pre_cursor_lt p rounds N root _ accept F a hM hP hF hz hy
+  have same {t : WalkState K} {c : Prop} [Decidable c]
+      (h : (if c then some (y, t) else none) = some (x, s')) : x < P := by
+    split at h
+    · obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj h)
+      exact hy
+    · cases h
+  rcases s with ⟨k, _ | lag, o⟩ | (k | ⟨records, leaf⟩ | ⟨records, leaf, q⟩ | records) <;>
+    rcases i with ⟨t, o'⟩ | j
+  all_goals simp only [walkPre] at h
+  all_goals try first
+    | exact base h
+    | exact same h
+    | cases h
+  case walk.zero.node =>
+    cases j <;> simp only at h <;> first | exact same h | cases h
+  case node.select.walk =>
+    cases k with
+    | start => simp only at h; cases h
+    | entered r older =>
+      simp only at h
+      obtain ⟨k'', -, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨owner, ho, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨z, hz, h⟩ := Option.bind_eq_some_iff.mp h
+      split at h
+      · obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj h)
+        exact TerminalFrame.sourceReturn_cursor_lt p rounds N hM _ owner
+          ((TerminalFrame.replay_modulus p rounds N root ho).trans_le hP) hz hy
+      · cases h
+  case node.exact.walk =>
+    obtain ⟨k, -, h⟩ := Option.bind_eq_some_iff.mp h
+    exact same h
+
+/-- A walk callback keeps the cursor below `P` under the conditions of
+`walkGraph_step_cursor_lt`. -/
+theorem walkGraphReply_cursor_lt (hM : motion.CursorBelow P) (hP : root.modulus ≤ P)
+    (hF : F.dim a ≤ P) (q : WalkRequest K) {x : ℕ} (hx : x < P) :
+    (walkGraphReply p rounds N root capacity keep accept motion F a q x).2 < P := by
+  unfold walkGraphReply walkResult
+  cases q with
+  | idle => exact hx
+  | step k =>
+    dsimp only
+    cases h : (walkGraph p rounds N root capacity keep accept motion F a).step (x, k) with
+    | none => exact hx
+    | some r =>
+      obtain ⟨y, l⟩ := r
+      exact walkGraph_step_cursor_lt p rounds N root accept F a capacity keep hM hP hF h hx
+  | back k i =>
+    dsimp only
+    cases h : (walkGraph p rounds N root capacity keep accept motion F a).pre (x, k) i with
+    | none => exact hx
+    | some r =>
+      obtain ⟨y, l⟩ := r
+      exact walkGraph_pre_cursor_lt p rounds N root accept F a capacity keep hM hP hF h hx
+
+variable (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+  (initial : RowCallData m → Context m)
+
+/-- A row motion made of walk contours keeps the cursor below `P` if its lower motion does,
+the vertex set fits in `P` and every replayed row's field is at most `P`. -/
+theorem walkPairedRowMotion_cursorBelow (hM : motion.CursorBelow P) (hF : F.dim a ≤ P)
+    (hP : ∀ row, (replayRoot rounds depth (initial row)).modulus ≤ P) :
+    (walkPairedRowMotion p rounds N depth F a capacity keep accept motion hN hdepth
+      initial).CursorBelow P := by
+  intro row dir i x j y h hx
+  have run := (walkPairedRowMotion_eq_some p rounds N depth F a capacity keep accept motion hN
+    hdepth initial row dir i j x y).mp h
+  exact (run.congr (Inv := (· < P)) (fun _ q _ _ hs => ⟨rfl,
+    walkGraphReply_cursor_lt p rounds N _ accept F a capacity keep hM (hP row) hF q hs⟩) hx).2
+
+/-- **The recursive walk row motion keeps the cursor below `P`**, when the vertex set fits in
+`P` and every replayed row's field is at most `P`. -/
+theorem walkRecursivePairedRowMotion_cursorBelow
+    (accept : Context m → ℕ × Node K → Bool) (hF : F.dim a ≤ P)
+    (hP : ∀ row, (replayRoot rounds depth (initial row)).modulus ≤ P) :
+    (walkRecursivePairedRowMotion p rounds N depth F a capacity keep accept hN hdepth
+      initial).CursorBelow P := by
+  have below (limit : ℕ) : (walkMotionBelow p rounds N depth F a capacity keep accept hN hdepth
+      initial limit).CursorBelow P := by
+    induction limit using Nat.strong_induction_on with
+    | _ limit ih =>
+      intro row dir i x j y h hx
+      rw [walkMotionBelow_move] at h
+      split at h
+      · rename_i hc
+        exact walkPairedRowMotion_cursorBelow p rounds N _ F a capacity keep depth hN hdepth
+          initial (ih row.clock hc.2) hF hP row dir i x j y h hx
+      · cases h
+  intro row
+  exact below (row.clock + 1) row
+
+end WalkCursor
 
 end ActiveTrail
 

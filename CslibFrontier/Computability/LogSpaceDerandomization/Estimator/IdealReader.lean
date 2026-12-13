@@ -336,11 +336,10 @@ theorem recursiveMotion_left_eq_cappedPositionRead (hq : q.Valid) (hs : s.Valid 
     let p := s.toParams (F.logSize a)
     let read := F.idealReads q s a
     let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
-    let resolve := keptSelect p.walk concreteParams.K q.N keep
     let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
       (scopedKeptOrdinal p.walk concreteParams.K q.N keep) (exposed root)
-    let motion := terminalRecursivePairedRowMotion p concreteParams.k q.N depth F a resolve accept
-      hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+    let motion := walkRecursivePairedRowMotion p concreteParams.k q.N depth F a concreteParams.K
+      keep accept hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
     let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
         Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
     (∀ τ σ M (port : ℕ) (x : ZMod P) k, τ.kind.isCorrection = true →
@@ -355,7 +354,7 @@ theorem recursiveMotion_left_eq_cappedPositionRead (hq : q.Valid) (hs : s.Valid 
       (motion.left ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val).map Prod.snd =
         cappedPositionRead (P := P) F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K read
           ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val := by
-  intro P p read keep resolve accept motion root hexposed τ M σ port x hk hd
+  intro P p read keep accept motion root hexposed τ M σ port x hk hd
   have : NeZero q.N := ⟨hN.ne'⟩
   obtain ⟨h0, hE, hb, hθc, htable, Q, hQb, hQpos, hQ⟩ := idealSetup hq hs a
   have hread (M : ℕ) (j : ℕ) (_ : j < groups M) :
@@ -373,7 +372,7 @@ theorem recursiveMotion_left_eq_cappedPositionRead (hq : q.Valid) (hs : s.Valid 
     rw [descriptorCandidateRow_pos_eq_encoded Q h0 hQb p τ hcover σ x read.position _
       fun j hj => (hread M j hj).position]
     rfl
-  have main := terminalRecursivePairedRowMotion_correctionReadAgrees Q h0 hQb p read
+  have main := walkRecursivePairedRowMotion_correctionReadAgrees Q h0 hQb p read
     hq.three_le hq.line hb rfl rfl hE (M + 1) (fun _ => (hQ _).1) (fun M _ => hread M) depth hN
     hdepth exposed (encodedStreams F a q.N p read s.ζBits s.ηBits q.c q.margin)
     (q.c + 4 + q.margin) q.precision hq.motion hq.capacity
@@ -464,11 +463,10 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_exposureReplies (hq : q.Va
     let p := s.toParams (F.logSize a)
     let read := F.idealReads q s a
     let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
-    let resolve := keptSelect p.walk concreteParams.K q.N keep
     let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
       (scopedKeptOrdinal p.walk concreteParams.K q.N keep) (exposed root)
-    let motion := terminalRecursivePairedRowMotion p concreteParams.k q.N depth F a resolve accept
-      hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+    let motion := walkRecursivePairedRowMotion p concreteParams.k q.N depth F a concreteParams.K
+      keep accept hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
     let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
         Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
     let cap := compatibleCapacity concreteParams.K 1 0
@@ -490,7 +488,7 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_exposureReplies (hq : q.Va
       (motion.left ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val).map Prod.snd =
         cappedPositionRead (P := P) F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K read
           ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val := by
-  intro P p read keep resolve accept motion root cap streams pos hreplies
+  intro P p read keep accept motion root cap streams pos hreplies
   refine recursiveMotion_left_eq_cappedPositionRead hq hs a depth hN hdepth exposed ?_
   intro τ σ M port x k hk hd
   obtain ⟨ι, xs, ps, hexposed, hfirst, hrank⟩ := hreplies τ σ M port x k hk hd
@@ -928,11 +926,10 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_machine (hq : q.Valid)
     let capacity := concreteParams.K
     let cap := compatibleCapacity capacity 1 0
     let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
-    let resolve := keptSelect p.walk capacity q.N keep
     let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
       (scopedKeptOrdinal p.walk capacity q.N keep) (exposed root)
-    let motion := terminalRecursivePairedRowMotion p concreteParams.k q.N depth F a resolve accept
-      hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+    let motion := walkRecursivePairedRowMotion p concreteParams.k q.N depth F a capacity keep
+      accept hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
     let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
         Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
     let sys := systemWithNativeOperands
@@ -994,7 +991,7 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_machine (hq : q.Valid)
       (motion.left ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val).map Prod.snd =
         cappedPositionRead (P := P) F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K read
           ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val := by
-  intro P p read capacity cap keep resolve accept motion root sys A hmachine
+  intro P p read capacity cap keep accept motion root sys A hmachine
   refine recursiveMotion_left_eq_cappedPositionRead_of_exposureReplies hq hs a depth hN hdepth
     exposed ?_
   intro τ σ M port x k hk hd

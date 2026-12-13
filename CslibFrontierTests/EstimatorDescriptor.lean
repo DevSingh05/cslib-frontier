@@ -2611,9 +2611,9 @@ example {P : Type} {ep : P ↪ List Bool} (F : PairedTimeLayerFamily encUnit)
       requested .left reverse true = .inl (.inr (.inr (.forward 0))) ∧
       productBody .left (pairStack paired false).reverse =
         (.inr (.inl (Stack.productReply (.inr (.inl false)))), live) ∧
-    let scoreEntry : Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3) 3 :=
+    let scoreEntry : Stack.ActiveTrail.WalkCall (ScoreStack.StackRequest e 3) 3 :=
       .inl (.inl baseRequest)
-    let guardEntry : Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3) 3 :=
+    let guardEntry : Stack.ActiveTrail.WalkCall (ScoreStack.StackRequest e 3) 3 :=
       .inl (.inr (.inl (.pre sink i)))
     (∃ saved : shared.Frame,
       shared.withRequestTrace.body (((((scoreEntry, none), none), []), live), ()) =
@@ -2653,7 +2653,7 @@ example {P : Type} {ep : P ↪ List Bool} (F : PairedTimeLayerFamily encUnit)
       .auxiliary 0 0 0 undo (pairStack q rollback) () live
     change requested (undo.elim .left .undo) q rollback = _ at d
     rw [d]
-    let entry : Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3) 3 :=
+    let entry : Stack.ActiveTrail.WalkCall (ScoreStack.StackRequest e 3) 3 :=
       .inl (Stack.productCall (undo.elim .left .undo))
     have atSite : (shared.par ((entry, pairStack q rollback), ())).motionSite =
         site q rollback := by
@@ -3549,7 +3549,7 @@ example (F : PairedTimeLayerFamily encUnit) (e : NumExpr RowOutputInput)
     (forward : Stack.ProductRowProc (ScoreStack.encRequest e 3) (ScoreStack.encReply 3) 3 3) :
     let scope : DetectorScope := ⟨⟨true, 1⟩, 2, []⟩
     let rank (t : ℕ) : ScoreStack.BucketRank.RankEntry
-        (Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3) 3) :=
+        (Stack.ActiveTrail.WalkCall (ScoreStack.StackRequest e 3) 3) :=
       ⟨t, some (Stack.ActiveTrail.detectorScopeCall e 3 scope)⟩
     let mode : Option e.ScheduledNode := some ⟨.main e, e.main_mem_nodes⟩
     let read (t : ℕ) (previous : Bool) :=
@@ -4058,8 +4058,8 @@ example :
     let e : NumExpr RowOutputInput := .leaf .first
     let row : RowCallData 3 := ⟨storedBin, 9, env, 2⟩
     let owner : Context 3 := ⟨11, 27, some (Row.ofCall row)⟩
-    let eq := encRoutedRequest (encTerminalCall (ScoreStack.encRequest e 1) 1)
-    let eb := encRoutedReply (encTerminalReply (ScoreStack.encReply 1) 1) 2
+    let eq := encRoutedRequest (encWalkCall (ScoreStack.encRequest e 1) 1)
+    let eb := encRoutedReply (encWalkReply (ScoreStack.encReply 1) 1) 2
     let host : ProcSystem encUnit (encContext (m := 3)) eq eb
         (SourceTour.GuardedMotion.Stack.encMotionState encUnit) :=
       { κ := Empty
@@ -4072,7 +4072,7 @@ example :
         par_space := budget_const owner
         leaf_space _ := budget_prod (budget_const (encB := eb) (.inl (toDig 1)))
           (budget_registers (show CoversContext _ encUnit _ from .refl _)).snd' }
-    let idle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e 1) 1) :=
+    let idle : RoutedRequest (WalkCall (ScoreStack.StackRequest e 1) 1) :=
       .inl (.inr (.inr .tally))
     let sys := DetectorPrefix.system (A := copyActionParams.A) (walk := 1) (scale := 2)
       (rounds := 3) encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)

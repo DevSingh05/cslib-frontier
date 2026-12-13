@@ -147,7 +147,7 @@ open Classical SourceTour SourceTour.GuardedMotion.Stack.ActiveTrail Contributio
 /-- **The machine's lower descriptor visits return the reads' endpoints.** For valid constants
 and `concreteParams.k` correction rounds, let the forward stack's lookup answer paired midpoint
 requests by motions that are, at the input, the recursive paired row motion
-`terminalRecursivePairedRowMotion` with the reads' retention bits and the correction test
+`walkRecursivePairedRowMotion` with the reads' retention bits and the correction test
 `encodedExposed` of the reads (at the correction class, the threshold `concreteParams.θ` and the
 precision `q.precision`). Let the invariant keep the cursor in the field and the vertex memory
 typed, and let the operand reader return the reads' port digits at every canonical row. Then at
@@ -210,10 +210,9 @@ theorem descriptorVisits_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a :
     let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
     let exposed := encodedExposed (K := q.K) F a q.N P p read s.ζBits s.ηBits q.c q.margin
       .correction concreteParams.θ b q.precision
-    let resolve := keptSelect p.walk capacity q.N keep
     let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
       (scopedKeptOrdinal p.walk capacity q.N keep) (exposed root)
-    let motion := terminalRecursivePairedRowMotion p concreteParams.k q.N depth F a resolve accept
+    let motion := walkRecursivePairedRowMotion p concreteParams.k q.N depth F a capacity keep accept
       hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
     let sys := systemWithNativeOperands
       (ForwardTerminal.system concreteParams.m p.walk capacity q.K q.N b s.ηBits
@@ -259,7 +258,7 @@ theorem descriptorVisits_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a :
             (fun z => action.runNative (widths a) z live.2)
           A.value child live = (comparisonReply out.1, live.1, out.2) := by
   subst hp
-  intro P read capacity b keep exposed resolve accept motion sys hmotion A hInv digits
+  intro P read capacity b keep exposed accept motion sys hmotion A hInv digits
   set p := s.toParams (F.logSize a)
   have : NeZero q.N := ⟨hN.ne'⟩
   obtain ⟨h0, hE, hb, -, -, Q, hQb, hQpos, hQ⟩ := idealSetup hq hs a
@@ -283,7 +282,7 @@ theorem descriptorVisits_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a :
     exact ZMod.val_lt y
   -- The motion keeps cursors in the field.
   have bounded : motion.CursorBelow P :=
-    terminalRecursivePairedRowMotion_cursorBelow p concreteParams.k q.N resolve F a depth hN
+    walkRecursivePairedRowMotion_cursorBelow p concreteParams.k q.N F a capacity keep depth hN
       hdepth _ accept hdim fun _ => replayRoot_modulus_le concreteParams.k depth two le_rfl
   -- At correction rows, the motion reads the reads' positions.
   have hexposed (τ : RowTask P concreteParams) (σ : Environment P 3) (M port : ℕ) (x : ZMod P)
@@ -758,19 +757,16 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
       c * ((init a).rowBudget + 1) ≤ space →
       ∃ X : (idealOps).Meaning a, X.Inv = Inv ∧ X.W = max (space + 1) live ∧
       ∀ word W : ℕ,
-      let resolve (scope : Context concreteParams.m) (x : ℕ) := scope.query.bind fun row =>
-        TerminalFrame.resolveKept concreteParams.m p.walk capacity q.N row.budget (keep scope x)
-          row.producingGroup row.ordinal
       let keptRead := scopedKeptOrdinal p.walk capacity q.N keep
       let accept (root : Context concreteParams.m) :=
         exposedSourceGuard p rounds q.N root keptRead (exposed root)
       let initialRow (row : RowCallData concreteParams.m) : Context concreteParams.m :=
         ⟨P, p.roof, some (Row.ofCall row)⟩
-      let moves := terminalRecursivePairedRowMotion p rounds q.N depth F a resolve accept
+      let moves := walkRecursivePairedRowMotion p rounds q.N depth F a capacity keep accept
         hN hdepth initialRow
-      let raw := terminalContourProc p rounds q.N concreteParams.m q.K F.dIn depth hN hdepth
+      let raw := walkContourProc p rounds q.N concreteParams.m q.K capacity F.dIn depth hN hdepth
       let input (cmd : ContourCommand q.K) (waiting : List (idealTrace).Frame) :=
-        ((idealTrace).par (((.inr (.inr cmd) : TerminalCall (ScoreStack.StackRequest e q.K) q.K),
+        ((idealTrace).par (((.inr (.inr cmd) : WalkCall (ScoreStack.StackRequest e q.K) q.K),
           waiting), a)).1.contour
       let rootOf (waiting : List (idealTrace).Frame) := idealRoot waiting a
       let Admitted (root : Context concreteParams.m) :=
@@ -810,18 +806,18 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
               readValue ((operand, live), a) = ((DAt g j).portDigits F a q.c p (.ofTask τ) q.N M
                 (slack g) P (ofEnv σ) x.val read u, live))) →
       ∀ (n : ℕ) (cmd : ContourCommand q.K) (waiting : List (idealTrace).Frame)
-        (cursor : ℕ) (memory : VertexMemory) (out : Option (ℕ ⊕ TerminalState q.K) × ℕ)
+        (cursor : ℕ) (memory : VertexMemory) (out : Option (ℕ ⊕ WalkState q.K) × ℕ)
         (budget : ℕ),
       let root := rootOf waiting
-      let entry : TerminalCall (ScoreStack.StackRequest e q.K) q.K := .inr (.inr cmd)
+      let entry : WalkCall (ScoreStack.StackRequest e q.K) q.K := .inr (.inr cmd)
       Inv (cursor, memory) → (∃ τ M σ port, root = canonical τ M σ port) →
       raw.RunsTo (input cmd waiting)
-        (terminalGraphReply p rounds q.N F a resolve (accept root) moves root)
+        (walkGraphReply p rounds q.N root capacity keep (accept root) moves F a)
         (raw.start (input cmd waiting), none) cursor out →
       ((idealTrace).encFrame (entry, none)).length ≤ W → budget ≤ W →
       0 < n → (root.query.getD ⟨0, 0, 0⟩).budget = n → root.modulus = P →
       root.roof = p.roof →
-      2 * (encTerminalCall (ScoreStack.encRequest e q.K) q.K entry).length + coeff * n ≤ budget →
+      2 * (encWalkCall (ScoreStack.encRequest e q.K) q.K entry).length + coeff * n ≤ budget →
       Calls (idealTrace).body (idealTrace).encFrame (encMotionState encVertexMemory) a W
         waiting (((entry, none), none), word, cursor, memory) budget
         (.inr out.1, word, out.2, memory) (fun _ => True) := by
@@ -838,7 +834,7 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
     (fun mem => ∃ memory : VertexCatState B digitBits, mem = VertexMemory.ofState memory) P
     space live hlive hforward hvalueInv hcapacity
   refine ⟨X, invEq, widthEq, ?_⟩
-  intro word W resolve keptRead accept initialRow moves raw input rootOf Admitted canonical hW
+  intro word W keptRead accept initialRow moves raw input rootOf Admitted canonical hW
     machine
   -- The machine rates: the read rate `R`, the group rate `2 * R` and no offset.
   let R := idealReadRate q p.walk s.ηBits
@@ -1057,19 +1053,16 @@ theorem idealScored_contour_graph_calls_of_motion (hq : q.Valid) (hs : s.Valid c
       c * ((init a).rowBudget + 1) ≤ space →
       ∃ X : (idealOps).Meaning a, X.Inv = Inv ∧ X.W = max (space + 1) live ∧
       ∀ word W : ℕ,
-      let resolve (scope : Context concreteParams.m) (x : ℕ) := scope.query.bind fun row =>
-        TerminalFrame.resolveKept concreteParams.m p.walk capacity q.N row.budget (keep scope x)
-          row.producingGroup row.ordinal
       let keptRead := scopedKeptOrdinal p.walk capacity q.N keep
       let accept (root : Context concreteParams.m) :=
         exposedSourceGuard p rounds q.N root keptRead (exposed root)
       let initialRow (row : RowCallData concreteParams.m) : Context concreteParams.m :=
         ⟨P, p.roof, some (Row.ofCall row)⟩
-      let moves := terminalRecursivePairedRowMotion p rounds q.N depth F a resolve accept
+      let moves := walkRecursivePairedRowMotion p rounds q.N depth F a capacity keep accept
         hN hdepth initialRow
-      let raw := terminalContourProc p rounds q.N concreteParams.m q.K F.dIn depth hN hdepth
+      let raw := walkContourProc p rounds q.N concreteParams.m q.K capacity F.dIn depth hN hdepth
       let input (cmd : ContourCommand q.K) (waiting : List (idealTrace).Frame) :=
-        ((idealTrace).par (((.inr (.inr cmd) : TerminalCall (ScoreStack.StackRequest e q.K) q.K),
+        ((idealTrace).par (((.inr (.inr cmd) : WalkCall (ScoreStack.StackRequest e q.K) q.K),
           waiting), a)).1.contour
       let rootOf (waiting : List (idealTrace).Frame) := idealRoot waiting a
       let canonical (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
@@ -1094,18 +1087,18 @@ theorem idealScored_contour_graph_calls_of_motion (hq : q.Valid) (hs : s.Valid c
             readValue ((operand, live), a) = ((DAt g j).portDigits F a q.c p (.ofTask τ) q.N M
               (slack g) P (ofEnv σ) x.val read u, live)) →
       ∀ (n : ℕ) (cmd : ContourCommand q.K) (waiting : List (idealTrace).Frame)
-        (cursor : ℕ) (memory : VertexMemory) (out : Option (ℕ ⊕ TerminalState q.K) × ℕ)
+        (cursor : ℕ) (memory : VertexMemory) (out : Option (ℕ ⊕ WalkState q.K) × ℕ)
         (budget : ℕ),
       let root := rootOf waiting
-      let entry : TerminalCall (ScoreStack.StackRequest e q.K) q.K := .inr (.inr cmd)
+      let entry : WalkCall (ScoreStack.StackRequest e q.K) q.K := .inr (.inr cmd)
       Inv (cursor, memory) → (∃ τ M σ port, root = canonical τ M σ port) →
       raw.RunsTo (input cmd waiting)
-        (terminalGraphReply p rounds q.N F a resolve (accept root) moves root)
+        (walkGraphReply p rounds q.N root capacity keep (accept root) moves F a)
         (raw.start (input cmd waiting), none) cursor out →
       ((idealTrace).encFrame (entry, none)).length ≤ W → budget ≤ W →
       0 < n → (root.query.getD ⟨0, 0, 0⟩).budget = n → root.modulus = P →
       root.roof = p.roof →
-      2 * (encTerminalCall (ScoreStack.encRequest e q.K) q.K entry).length + coeff * n ≤ budget →
+      2 * (encWalkCall (ScoreStack.encRequest e q.K) q.K entry).length + coeff * n ≤ budget →
       Calls (idealTrace).body (idealTrace).encFrame (encMotionState encVertexMemory) a W
         waiting (((entry, none), none), word, cursor, memory) budget
         (.inr out.1, word, out.2, memory) (fun _ => True) := by
@@ -1125,7 +1118,7 @@ theorem idealScored_contour_graph_calls_of_motion (hq : q.Valid) (hs : s.Valid c
   obtain ⟨X, invEq, widthEq, contour⟩ :=
     run a hp hmodulus hroof hexponent hwidths hbits space live hlive hforward hvalueInv hcapacity
   refine ⟨X, invEq, widthEq, ?_⟩
-  intro word W resolve keptRead accept initialRow moves raw input rootOf canonical hW
+  intro word W keptRead accept initialRow moves raw input rootOf canonical hW
     hmotion digits
   -- The machine rates of `idealScored_contour_graph_calls`: the read rate `R` and twice it.
   let R := idealReadRate q p.walk s.ηBits

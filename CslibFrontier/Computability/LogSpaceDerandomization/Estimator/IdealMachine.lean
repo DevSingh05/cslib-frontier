@@ -234,11 +234,10 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
     let capacity := concreteParams.K
     let cap := compatibleCapacity capacity 1 0
     let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
-    let resolve := keptSelect p.walk capacity q.N keep
     let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
       (scopedKeptOrdinal p.walk capacity q.N keep) (exposed root)
-    let motion := terminalRecursivePairedRowMotion p concreteParams.k q.N depth F a resolve accept
-      hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+    let motion := walkRecursivePairedRowMotion p concreteParams.k q.N depth F a capacity keep
+      accept hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
     let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
         Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
     let sys := systemWithNativeOperands
@@ -317,7 +316,7 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
       (motion.left ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val).map Prod.snd =
         cappedPositionRead (P := P) F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K read
           ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val := by
-  intro P p read capacity cap keep resolve accept motion root sys shared sharedSpace scored
+  intro P p read capacity cap keep accept motion root sys shared sharedSpace scored
       entryWaiting A
     hmachine
   refine recursiveMotion_left_eq_cappedPositionRead_of_machine hq hs a depth hN hdepth exposed
