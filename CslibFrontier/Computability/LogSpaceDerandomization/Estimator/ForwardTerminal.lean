@@ -69,6 +69,10 @@ in its producing group. The comparison requests validity and individual catalyti
   source using restoring single-group retention tests.
 * `TerminalFrame.run_resolveKeptProc` implements the forward lookup using the same group
   ordinal requests. Its suspended frames are bounded by `TerminalFrame.resolveKeptProc_saves`.
+* `TerminalFrame.resolveKept_eq_foldl` presents that lookup as a group walk of single-group
+  steps `keptRouteAt`, which are injective in the walk ordinal (`keptRouteAt_inj`).
+  `TerminalFrame.run_walkStepProc` runs one step at the current cursor, and
+  `TerminalFrame.walkStepProc_saves` bounds its suspended frame by the scanned group's slack.
 * `SourceTour.run_selectedEntry` finds the incoming port of a selected source entry
   using the same guarded motion queries as the traversal.
 * `Context.frameAllowance_reconstruct_le` bounds exponent and suffix growth by the initial
@@ -1996,11 +2000,16 @@ open NormalizedMoments
 
 variable (m walk capacity N M : ℕ) (keep : ℕ → ℕ → Bool)
 
-private def keptRouteAt (j o : ℕ) : Option (ℕ ⊕ ℕ) :=
+/-- One step of the group walk: the `o`-th kept candidate of the list produced at group `j`
+is either the `c`-th entry of the preceding list (`.inl c`) or the `i`-th descriptor of group
+`j` (`.inr i`). A missing ordinal has no step. Only group `j`'s retention tests are read. -/
+def keptRouteAt (j o : ℕ) : Option (ℕ ⊕ ℕ) :=
   (Proc.nthTrue (descriptorCandidateCount m walk capacity N (groups M) j) (keep j) o).map
     (descriptorCandidateRoute capacity (groups M) j)
 
-private theorem keptRouteAt_eq_old {j o c : ℕ} :
+/-- A walk step continues in the preceding list exactly at a kept old position, from that
+position's ordinal. -/
+theorem keptRouteAt_eq_old {j o c : ℕ} :
     keptRouteAt m walk capacity N M keep j o = some (.inl c) ↔
       c < CandidateRow.oldLen (compatibleCapacity capacity (groups M)) j ∧
         Proc.trueOrdinal (keep j) c = some o := by
@@ -2017,7 +2026,8 @@ private theorem keptRouteAt_eq_old {j o c : ℕ} :
   · rintro ⟨hc, ho⟩
     exact ⟨c, ⟨by omega, ho⟩, by rw [ite_eq_left hc]⟩
 
-private theorem keptRouteAt_eq_new {j o i : ℕ} :
+/-- A walk step stops at descriptor `i` exactly when that descriptor is kept at ordinal `o`. -/
+theorem keptRouteAt_eq_new {j o i : ℕ} :
     keptRouteAt m walk capacity N M keep j o = some (.inr i) ↔
       i < descCount m walk N (dyadicSlack (groups M) j) ∧
         Proc.trueOrdinal (keep j) (CandidateRow.oldLen (compatibleCapacity capacity
@@ -2038,6 +2048,29 @@ private theorem keptRouteAt_eq_new {j o i : ℕ} :
   · rintro ⟨hi, ho⟩
     refine ⟨old + i, ⟨by omega, ho⟩, ?_⟩
     rw [ite_eq_right (by omega), show old + i - old = i by omega]
+
+/-- Distinct walk ordinals take distinct steps: a step's result determines its ordinal. The
+inverse of a step is therefore checked by running the step forward on a guessed ordinal. -/
+theorem keptRouteAt_inj {j o o' : ℕ} {r : ℕ ⊕ ℕ}
+    (h : keptRouteAt m walk capacity N M keep j o = some r)
+    (h' : keptRouteAt m walk capacity N M keep j o' = some r) : o = o' := by
+  let old := CandidateRow.oldLen (compatibleCapacity capacity (groups M)) j
+  obtain ⟨c, hc, hr⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨c', hc', hr'⟩ := Option.map_eq_some_iff.mp h'
+  have hcc : c = c' := by
+    rw [← hr'] at hr
+    change (if c < old then Sum.inl c else Sum.inr (c - old)) =
+      (if c' < old then Sum.inl c' else Sum.inr (c' - old)) at hr
+    split at hr <;> split at hr
+    · exact Sum.inl.inj hr
+    · cases hr
+    · cases hr
+    · have := Sum.inr.inj hr
+      omega
+  subst hcc
+  have ho := (Proc.nthTrue_eq_some_iff.mp hc).2
+  have ho' := (Proc.nthTrue_eq_some_iff.mp hc').2
+  exact Option.some.inj (ho.symm.trans ho')
 
 /-- Resolve an ordinal in the list produced at group `j` to the current or earlier descriptor
 that supplied its position. A missing ordinal resolves to no address. -/
@@ -2895,7 +2928,9 @@ theorem ordinalResumeInput_view (m walk capacity N : ℕ) (q : KeptVisitInput) (
     | some state => cases state; cases answer <;> rfl
   next => contradiction
 
-private abbrev ResolveState := Option ℕ ⊕ TerminalFrame
+/-- The state of the group walk: the pending ordinal in the current list (absent once a step
+failed), or the descriptor address where the walk stopped. -/
+abbrev ResolveState := Option ℕ ⊕ TerminalFrame
 
 private abbrev encResolveState := encSum (encOption encNat) encTerminalFrame
 
@@ -2909,30 +2944,55 @@ private theorem pendingOrdinal_space :
       fun s => (encResolveState s).length :=
   sumElim (budget_id (.refl _)) (budget_const none)
 
-private def resolveGroup (a : KeptVisitInput × ResolveState × ℕ) : KeptVisitInput :=
-  ⟨a.1.budget, a.1.producingGroup - a.2.2, (pendingOrdinal a.2.1).getD 0⟩
+/-- The input of one walk step: the row query, the relative group of the scanned list, and the
+walk ordinal in that list. -/
+abbrev encWalkInput := encPair encKeptVisitInput (encPair encNat encNat)
 
-private theorem resolveGroup_space :
-    ComputableInSpace resolveGroup encResolveRound encKeptVisitInput
-      fun a => (encResolveRound a).length := by
-  let h := snd encKeptVisitInput (encPair encResolveState encNat)
-  have ordinal := budget_optionGetD 0 (budget_comp_linear pendingOrdinal_space h.fst')
-  let q := fst encKeptVisitInput (encPair encResolveState encNat)
-  have group := budget_natSub (encKeptVisitInput_producingGroup_budget q) h.snd'
-  exact encKeptVisitInput_mk_budget (encKeptVisitInput_budget_budget q) group ordinal
+/-- The list scanned by a walk step at relative group `lag` with walk ordinal `o`. -/
+def walkGroup (a : KeptVisitInput × ℕ × ℕ) : KeptVisitInput :=
+  ⟨a.1.budget, a.1.producingGroup - a.2.1, a.2.2⟩
+
+private theorem walkGroup_space :
+    ComputableInSpace walkGroup encWalkInput encKeptVisitInput
+      fun a => (encWalkInput a).length := by
+  let h := snd encKeptVisitInput (encPair encNat encNat)
+  let q := fst encKeptVisitInput (encPair encNat encNat)
+  have group := budget_natSub (encKeptVisitInput_producingGroup_budget q) h.fst'
+  exact encKeptVisitInput_mk_budget (encKeptVisitInput_budget_budget q) group h.snd'
 
 private def resolveAsk (lag : ℕ) (r : Option ℕ) : Option OrdinalRequest :=
   r.map fun i => ⟨lag, i⟩
 
-private theorem resolveAsk_space :
-    let e := encPair encResolveRound (encOption encNat)
-    ComputableInSpace (fun x => resolveAsk x.1.2.2 x.2) e (encOption encOrdinalRequest)
+private theorem walkAsk_space :
+    let e := encPair encWalkInput (encOption encNat)
+    ComputableInSpace (fun x => resolveAsk x.1.2.1 x.2) e (encOption encOrdinalRequest)
       fun x => (e x).length := by
   intro e
-  have lag := (fst encResolveRound encNat).snd'.snd'
+  have lag := (fst encWalkInput encNat).snd'.fst'
   exact (optionElimSnd (budget_const none)
-    (budget_optionSome (encOrdinalRequest_mk_budget lag (snd encResolveRound encNat)))).of_enc_eq
+    (budget_optionSome (encOrdinalRequest_mk_budget lag (snd encWalkInput encNat)))).of_enc_eq
     fun ⟨_, r⟩ => by cases r <;> rfl
+
+/-- One step of the group walk at the current cursor. It scans only the list produced at
+group `q.producingGroup - lag` for walk ordinal `o`, asking that group's retention tests as
+raw-candidate requests `⟨lag, i⟩`, and returns `keptRouteAt` of that group
+(`run_walkStepProc`). Its suspended frame fits the scanned group's slack
+(`walkStepProc_saves`). -/
+noncomputable def walkStepProc (m walk capacity N : ℕ) :
+    Proc encWalkInput (encOption encOrdinalRequest) encBool encKeptRoute :=
+  let step := (descriptorKeptRouteProc m walk capacity N).comap walkGroup walkGroup_space
+  step.mapAsk (fun (a, r) => resolveAsk a.2.1 r) walkAsk_space
+
+private def walkInput (a : KeptVisitInput × ResolveState × ℕ) : KeptVisitInput × ℕ × ℕ :=
+  (a.1, a.2.2, (pendingOrdinal a.2.1).getD 0)
+
+private theorem walkInput_space :
+    ComputableInSpace walkInput encResolveRound encWalkInput
+      fun a => (encResolveRound a).length := by
+  let h := snd encKeptVisitInput (encPair encResolveState encNat)
+  have ordinal := budget_optionGetD 0 (budget_comp_linear pendingOrdinal_space h.fst')
+  exact budget_prod (fst encKeptVisitInput (encPair encResolveState encNat))
+    (budget_prod h.snd' ordinal)
 
 private def resolveReply (lag : ℕ) (state : ResolveState)
     (r : Option (ℕ ⊕ ℕ)) : ResolveState :=
@@ -2963,8 +3023,7 @@ private theorem resolveReply_space :
 
 private noncomputable def resolveRoute (m walk capacity N : ℕ) :
     Proc encResolveRound (encOption encOrdinalRequest) encBool encKeptRoute :=
-  let step := (descriptorKeptRouteProc m walk capacity N).comap resolveGroup resolveGroup_space
-  step.mapAsk (fun (a, r) => resolveAsk a.2.2 r) resolveAsk_space
+  (walkStepProc m walk capacity N).comap walkInput walkInput_space
 
 -- The inverse ordinal reader already reports precisely whether a raw candidate is kept.
 -- Using only the presence bit lets the forward scan reuse that group-scoped route.
@@ -2995,7 +3054,7 @@ private theorem resolveRound_inv (m walk capacity N : ℕ) (q : KeptVisitInput)
     cases selected with
     | none => intro j h; cases h
     | some route =>
-      have hroute : (descriptorKeptRouteProc m walk capacity N).Res (resolveGroup (q, .inl o, i))
+      have hroute : (descriptorKeptRouteProc m walk capacity N).Res (walkGroup (q, i, o.getD 0))
           (some route) := by
         change (if o.isSome then _ else some route = none) at hs
         split at hs
@@ -3023,7 +3082,8 @@ private noncomputable def resolveLoop (m walk capacity N : ℕ) :
     (fun _ _ h => .inl (Option.some.inj (Option.mem_def.mp h)).symm)
     (fun q _ i _ _ hi => resolveRound_inv m walk capacity N q (by omega))
 
-private def resolvedRecord (state : ResolveState) : Option TerminalFrame :=
+/-- The descriptor address where a walk stopped, if any. -/
+def resolvedRecord (state : ResolveState) : Option TerminalFrame :=
   state.elim (fun _ => none) some
 
 /-- Resolve an outgoing retained ordinal to its producing descriptor. The scan
@@ -3063,10 +3123,70 @@ theorem resolveKeptProc_run_mem_candidates {S : Type} (m walk capacity N : ℕ) 
   have occurs := runAll (k.script q) (k.all q) s
   exact resolveKeptProc_res (h ▸ occurs)
 
-private def resolveStep (m walk capacity N : ℕ) (q : KeptVisitInput) (keep : ℕ → ℕ → Bool)
+/-- One walk step at relative group `lag`: apply `keptRouteAt` of group
+`q.producingGroup - lag` to the pending ordinal, recording the lag of a found descriptor. -/
+def resolveStep (m walk capacity N : ℕ) (q : KeptVisitInput) (keep : ℕ → ℕ → Bool)
     (state : ResolveState) (lag : ℕ) : ResolveState :=
   resolveReply lag state ((pendingOrdinal state).bind
     (keptRouteAt m walk capacity N q.budget keep (q.producingGroup - lag)))
+
+/-- With restoring retention replies for the scanned group, a walk step returns that group's
+`keptRouteAt` and leaves the cursor in place. -/
+theorem run_walkStepProc {S : Type} (m walk capacity N : ℕ) (q : KeptVisitInput) (lag o : ℕ)
+    (keep : ℕ → ℕ → Bool) (oracle : Option OrdinalRequest → S → Bool × S) (s : S)
+    (hn : (oracle none s).2 = s)
+    (hkeep : ∀ i < descriptorCandidateCount m walk capacity N (groups q.budget)
+        (q.producingGroup - lag),
+      oracle (some ⟨lag, i⟩) s = (keep (q.producingGroup - lag) i, s)) :
+    ((walkStepProc m walk capacity N).script (q, lag, o)).run oracle s =
+      (keptRouteAt m walk capacity N q.budget keep (q.producingGroup - lag) o, s) := by
+  let j := q.producingGroup - lag
+  let k := descriptorKeptRouteProc m walk capacity N
+  let singleGroup := fun r live => oracle (resolveAsk lag r) live
+  change ((k.script (walkGroup (q, lag, o))).mapAsk (resolveAsk lag)).run oracle s = _
+  rw [Proc.run_mapAsk (resolveAsk lag) _ (oracle := singleGroup) (fun _ _ => rfl)]
+  have h := run_descriptorKeptRouteProc m walk capacity N (walkGroup (q, lag, o)) singleGroup s
+    (keep j) hn hkeep
+  have he : (fun i => decide (keep j i = true)) = keep j := by
+    funext i
+    cases keep j i <;> rfl
+  simpa [walkGroup, keptRouteAt, nthCand, Proc.nthTrue, he] using h
+
+/-- A suspended walk step stores only the scan of its own group: the frame and its request fit
+that group's slack. Every nonempty request is an in-range raw candidate of that group. -/
+theorem walkStepProc_saves (m walk capacity N : ℕ) :
+    ∃ C : ℕ, ∀ {q : KeptVisitInput} {lag o : ℕ} {z : (walkStepProc m walk capacity N).Z}
+      {r : Option OrdinalRequest}, lag ≤ q.producingGroup → q.producingGroup < groups q.budget →
+      (walkStepProc m walk capacity N).Saves (q, lag, o) z r →
+      (r = none ∨ ∃ i, r = some ⟨lag, i⟩ ∧
+        ((⟨lag, i⟩ : OrdinalRequest).replay q).validCandidate m walk capacity N = true) ∧
+      ((walkStepProc m walk capacity N).enc z).length + (encOption encOrdinalRequest r).length +
+        1 ≤ C * dyadicSlack (groups q.budget) (q.producingGroup - lag) := by
+  obtain ⟨C, hC⟩ := descriptorKeptRouteProc_saves m walk capacity N
+  refine ⟨C + 3, fun {q lag o z r} hl hg hs => ?_⟩
+  set d := dyadicSlack (groups q.budget) (q.producingGroup - lag)
+  have group : q.producingGroup - lag < groups q.budget := (Nat.sub_le ..).trans_lt hg
+  have hlag : (encNat lag).length ≤ d := (length_encNat_le_self _).trans (lag_le_groupSlack hl hg)
+  have h3 : 3 ≤ 3 * d := Nat.le_mul_of_pos_right _ (dyadicSlack_pos _ _)
+  obtain ⟨a, saved, rfl⟩ : ∃ a : Option ℕ,
+      (descriptorKeptRouteProc m walk capacity N).Saves (walkGroup (q, lag, o)) z a ∧
+        r = resolveAsk lag a := hs
+  obtain ⟨requests, frame⟩ := hC group saved
+  change ((descriptorKeptRouteProc m walk capacity N).enc z).length +
+      (encOption encNat a).length + 1 ≤ C * d at frame
+  have size : ((walkStepProc m walk capacity N).enc z).length =
+      ((descriptorKeptRouteProc m walk capacity N).enc z).length := rfl
+  change _ ∧ _ ≤ (C + 3) * d
+  rw [size, Nat.add_mul]
+  rcases requests with rfl | ⟨i, hi, rfl⟩
+  · exact ⟨.inl rfl, by
+      simp only [resolveAsk, Option.map_none, encOption_none, List.length_nil] at frame ⊢; omega⟩
+  · have hvalid := (KeptVisitInput.validCandidate_iff m walk capacity N
+      ((⟨lag, i⟩ : OrdinalRequest).replay q)).mpr ⟨group, hi⟩
+    refine ⟨.inr ⟨i, rfl, hvalid⟩, ?_⟩
+    simp only [resolveAsk, Option.map_some, encOption_some, List.length_cons,
+      encOrdinalRequest_apply, encOrdinalRequestFields, length_encPair] at frame ⊢
+    omega
 
 private theorem run_resolveRound {S : Type} (m walk capacity N : ℕ) (q : KeptVisitInput)
     (keep : ℕ → ℕ → Bool) (oracle : Option OrdinalRequest → S → Option ℕ × S) (s : S)
@@ -3088,25 +3208,12 @@ private theorem run_resolveRound {S : Type} (m walk capacity N : ℕ) (q : KeptV
     | some ordinal =>
       simp only [pendingOrdinal, Sum.elim_inl]
       let read := fun r live => (oracle r live).map Option.isSome id
-      let singleGroup := fun r live => read (resolveAsk lag r) live
       rw [Proc.run_mapAns (resolveRoute m walk capacity N) _ (oracle := read) (fun _ _ => rfl)]
       have hroute : ((resolveRoute m walk capacity N).script (q, .inl (some ordinal),
           lag)).run read s =
-          (keptRouteAt m walk capacity N q.budget keep j ordinal, s) := by
-        let group : KeptVisitInput := ⟨q.budget, j, ordinal⟩
-        let k := descriptorKeptRouteProc m walk capacity N
-        change ((k.script group).mapAsk (resolveAsk lag)).run read s = _
-        rw [Proc.run_mapAsk (resolveAsk lag) _ (oracle := singleGroup) (fun _ _ => rfl)]
-        have hbits : ∀ i < descriptorCandidateCount m walk capacity N (groups q.budget) j,
-            singleGroup (some i) s = (keep j i, s) := by
-          intro i hi
-          exact Prod.ext (hkeep i hi).1 (hkeep i hi).2
-        have h := run_descriptorKeptRouteProc m walk capacity N group singleGroup s
-            (keep j) hn hbits
-        have he : (fun i => decide (keep j i = true)) = keep j := by
-          funext i
-          cases keep j i <;> rfl
-        simpa [group, keptRouteAt, nthCand, Proc.nthTrue, he] using h
+          (keptRouteAt m walk capacity N q.budget keep j ordinal, s) :=
+        run_walkStepProc m walk capacity N q lag ordinal keep read s hn fun i hi =>
+          Prod.ext (hkeep i hi).1 (hkeep i hi).2
       rw [hroute]
       rfl
 
@@ -3162,6 +3269,18 @@ private theorem resolveFold (m walk capacity N : ℕ) (q : KeptVisitInput) (keep
             simp [resolveStep, resolveReply, resolveRemainder, resolveKept, pendingOrdinal,
               hgroup, h]
 
+/-- Resolving a kept ordinal is the group walk: one `resolveStep` (a single-group
+`keptRouteAt`) per group, from the producing group down to group zero. -/
+theorem resolveKept_eq_foldl (m walk capacity N : ℕ) (q : KeptVisitInput)
+    (keep : ℕ → ℕ → Bool) :
+    resolveKept m walk capacity N q.budget keep q.producingGroup q.ordinal =
+      resolvedRecord ((List.range (q.producingGroup + 1)).foldl
+        (resolveStep m walk capacity N q keep) (.inl (some q.ordinal))) := by
+  have hh := resolveFold m walk capacity N q keep (.inl (some q.ordinal)) le_rfl
+  simp only [resolveRemainder, Option.bind_some, Nat.sub_self, Nat.zero_add] at hh
+  rw [List.range_eq_range', hh]
+  cases resolveKept m walk capacity N q.budget keep q.producingGroup q.ordinal <;> rfl
+
 /-- With restoring group replies, the forward lookup returns the same
 descriptor as the inverse relation `resolveKept_eq_some_iff`. -/
 theorem run_resolveKeptProc {S : Type} (m walk capacity N : ℕ) (q : KeptVisitInput)
@@ -3180,16 +3299,9 @@ theorem run_resolveKeptProc {S : Type} (m walk capacity N : ℕ) (q : KeptVisitI
     apply Proc.run_forRange hn
     intro state lag _ hlag
     exact run_resolveRound m walk capacity N q keep oracle s lag state hn (hkeep lag (by omega))
-  rw [resolveKeptProc, Proc.script_map, Script.run_bind, loop]
-  have hh := resolveFold m walk capacity N q keep (.inl (some q.ordinal)) le_rfl
-  simp only [resolveRemainder, Option.bind_some, Nat.sub_self, Nat.zero_add] at hh
-  change (resolvedRecord _, s) = _
-  rw [hh]
-  cases resolveKept m walk capacity N q.budget keep q.producingGroup q.ordinal
-  · rfl
-  · rename_i f
-    cases f
-    rfl
+  rw [resolveKeptProc, Proc.script_map, Script.run_bind, loop, ← List.range_eq_range',
+    resolveKept_eq_foldl m walk capacity N q keep]
+  rfl
 
 /-- The forward selector can use the native restoring group scan for each ordinal reply. -/
 theorem run_resolveKeptProc_with_retention {S : Type} (m walk capacity N : ℕ) (q : KeptVisitInput)
@@ -3252,7 +3364,8 @@ private theorem TerminalFrame.resolveRound_saves (m walk capacity N : ℕ) :
   obtain ⟨C, hC⟩ := descriptorKeptRouteProc_saves m walk capacity N
   refine ⟨C, fun {q state lag z r} hg hs => ?_⟩
   change (if (pendingOrdinal state).isSome then ∃ a : Option ℕ,
-    (descriptorKeptRouteProc m walk capacity N).Saves (resolveGroup (q, state, lag)) z a ∧
+    (descriptorKeptRouteProc m walk capacity N).Saves
+      (walkGroup (q, lag, (pendingOrdinal state).getD 0)) z a ∧
       r = resolveAsk lag a else False) at hs
   split at hs
   · obtain ⟨a, saved, rfl⟩ := hs
