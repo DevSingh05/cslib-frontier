@@ -10,8 +10,13 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ContourCursor
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.NativeContour
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 -- The contour's root unfolds `scoredTerminalRoot` to the scope of the waiting frames.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
+-- The contour and scored routes unfold the private terminal evaluator steps.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TerminalEvaluator
+-- The scored routes unfold the private scored evaluator steps.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 
 /-!
 # Contour runs of the scored stack over the native arithmetic stack

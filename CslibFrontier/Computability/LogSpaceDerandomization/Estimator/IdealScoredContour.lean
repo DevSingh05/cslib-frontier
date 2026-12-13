@@ -10,8 +10,13 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CanonicalReplay
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.IdealReader
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.NativeScoredContour
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 -- The exposure's source is read off the callback tag, whose chooser `routeCallback` hides.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
+-- The contour and scored routes unfold the private terminal evaluator steps.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TerminalEvaluator
+-- The scored routes unfold the private scored evaluator steps.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 -- The field contains the vertex set by the private `idealSetup` of the reads.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.IdealReader
 -- The visits name the private reconstruction constants and operand-reader space proofs.

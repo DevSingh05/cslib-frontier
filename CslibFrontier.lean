@@ -1739,6 +1739,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalLocalDelivery
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Selection
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.StateWords
 public import CslibFrontier.Computability.Complexity.Classes.PCP.NP
 public import CslibFrontier.Computability.WordRAM.CountingLoop
@@ -10555,6 +10556,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathBou
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionCutEnds
 public import CslibFrontier.Crypto.Computational.OneWay.Iterate
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Polynomial
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TerminalEvaluator
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.BucketRebuild
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Security
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation

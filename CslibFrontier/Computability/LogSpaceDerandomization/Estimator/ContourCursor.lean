@@ -8,10 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 -- The bounds read the private replay, owner, origin and completion steps of the forward stack.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 -- The bounds unfold the private selection steps and the recursion of the terminal motion.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
+-- The contour and scored routes unfold the private terminal evaluator steps.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TerminalEvaluator
+-- The scored routes unfold the private scored evaluator steps.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 -- The bounds unfold the direct source entry, which is not exposed.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RecursiveVisit
 

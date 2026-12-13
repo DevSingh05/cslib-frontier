@@ -10,11 +10,16 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedPorts
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedHistory
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 -- Reads `descriptorFinalAddress` and `resolvesOrigin_sourceFits` without rebuilding the importers.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedHistory
 -- Reads the private contour lemmas `terminalGraph_resolvesOrigin_of_reach` and
 -- `terminalGraph_reach_of_resolvesOrigin` without rebuilding the 24k-line module's importers.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
+-- The contour and scored routes unfold the private terminal evaluator steps.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TerminalEvaluator
+-- The scored routes unfold the private scored evaluator steps.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTerminalEvaluator
 -- Reads the bodies of `Desc.firstRowCall` and `DescKind.firstRowTask` to type product left calls.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorSpace
 -- Reads `TerminalFrame.sourceEntry` and the private `TerminalFrame.sourceOwner` it unfolds to.
