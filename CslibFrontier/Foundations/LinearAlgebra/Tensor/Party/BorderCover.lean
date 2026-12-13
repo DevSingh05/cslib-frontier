@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
 public import Mathlib.Algebra.Polynomial.Basic
+public import Mathlib.Algebra.Polynomial.Laurent
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 import Mathlib.Algebra.Polynomial.BigOperators
@@ -37,7 +38,8 @@ of `ε ^ (N D)` at the cost of a factor polynomial in `N`, and takes `N`-th root
 
 ## Main results
 
-* `Cslib.PartyTensor.borderCoveredBy_zero_iff`, `Cslib.PartyTensor.CoveredBy.borderCoveredBy`.
+* `Cslib.PartyTensor.borderCoveredBy_zero_iff`, `Cslib.PartyTensor.CoveredBy.borderCoveredBy`,
+  `Cslib.PartyTensor.exists_borderCoveredBy_of_coveredBy_laurentPolynomial`.
 * `Cslib.PartyTensor.SpectralPoint.apply_le_of_borderCoveredBy`: Lemma N.3.
 
 ## References
@@ -52,6 +54,7 @@ public section
 namespace Cslib.PartyTensor
 
 open Finset Polynomial
+open scoped LaurentPolynomial
 
 section CommSemiring
 
@@ -83,6 +86,57 @@ theorem borderCoveredBy_zero_iff {t : PartyTensor K I} {b : κ → PartyTensor K
   rw [ite_eq_left rfl, Polynomial.coeff_zero_eq_eval_zero] at h
   rw [← h]
   simp [localApply, Polynomial.eval_finsetSum, Polynomial.eval_prod]
+
+/-- Multiplying a Laurent polynomial by `T ^ N` shifts coefficients by `N`. -/
+private theorem coeff_mul_T {R : Type*} [CommRing R] (f : R[T;T⁻¹]) (N i : ℤ) :
+    (f * LaurentPolynomial.T N).coeff i = f.coeff (i - N) := by
+  classical
+  induction f using LaurentPolynomial.induction_on' with
+  | add p q hp hq => simp only [add_mul, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hp, hq]
+  | C_mul_T n a =>
+    rw [LaurentPolynomial.mul_T_assoc, ← LaurentPolynomial.single_eq_C_mul_T,
+      ← LaurentPolynomial.single_eq_C_mul_T, AddMonoidAlgebra.coeff_single,
+      AddMonoidAlgebra.coeff_single, Finsupp.single_apply, Finsupp.single_apply]
+    exact if_congr (by omega) rfl rfl
+
+/-- **Clearing denominators in a Laurent-polynomial cover** (Appendix N of [AnthropicVPVNP2026],
+proof of Lemma N.3 for Laurent polynomials). If a tensor over `K[ε, ε⁻¹]` with the same indices as
+`t` approximates `t` (no negative powers of `ε` and constant term `t.entry`), and is covered over
+`K[ε, ε⁻¹]` by the base-changed tensors `b k`, then `t` is border-covered by `b` for some
+denominator degree `D`. -/
+theorem exists_borderCoveredBy_of_coveredBy_laurentPolynomial {K : Type*} [CommRing K]
+    {I : Type} [Fintype I] [DecidableEq I] {κ : Type} [Fintype κ]
+    {t : PartyTensor K I} {b : κ → PartyTensor K I} {v : (∀ p, t.Index p) → K[T;T⁻¹]}
+    (hv : ∀ x (i : ℤ), i ≤ 0 → (v x).coeff i = if i = 0 then t.entry x else 0)
+    (hcov : ((t.mapEntries LaurentPolynomial.C).withEntry v).CoveredBy
+      fun k => (b k).mapEntries LaurentPolynomial.C) :
+    ∃ D : ℕ, t.BorderCoveredBy D b := by
+  classical
+  obtain ⟨L, hL⟩ := hcov
+  choose e g hg using fun z : Σ (k : κ) (p : I), t.Index p × (b k).Index p =>
+    LaurentPolynomial.exists_T_pow (L z.1 z.2.1 z.2.2.1 z.2.2.2)
+  let Δ : ℕ := univ.sup e
+  let P : ∀ k p, t.Index p → (b k).Index p → K[X] := fun k p a c =>
+    g ⟨k, p, a, c⟩ * X ^ (Δ - e ⟨k, p, a, c⟩)
+  have hP (k p a c) : Polynomial.toLaurent (P k p a c) =
+      L k p a c * LaurentPolynomial.T (Δ : ℤ) := by
+    have hle : e ⟨k, p, a, c⟩ ≤ Δ := Finset.le_sup (mem_univ _)
+    simp only [P, map_mul, Polynomial.toLaurent_X_pow, hg, LaurentPolynomial.mul_T_assoc]
+    congr 2
+    omega
+  refine ⟨Fintype.card I * Δ, P, fun x i hi => ?_⟩
+  have hsum : Polynomial.toLaurent (∑ k, localApply (P k) (fun y => C ((b k).entry y)) x) =
+      v x * LaurentPolynomial.T ((Fintype.card I * Δ : ℕ) : ℤ) := by
+    rw [show v x = ∑ k, localApply (L k) (fun y => LaurentPolynomial.C ((b k).entry y)) x from hL x]
+    simp only [localApply, map_sum, map_mul, map_prod, Polynomial.toLaurent_C, hP,
+      Finset.prod_mul_distrib, Finset.prod_const, card_univ, LaurentPolynomial.T_pow,
+      Finset.sum_mul, Nat.cast_mul]
+    exact Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun y _ => by ring
+  have hcoeff (p : K[X]) : (Polynomial.toLaurent p).coeff (i : ℤ) = p.coeff i := by
+    rw [LaurentPolynomial.coeff_toLaurent]
+    exact Finsupp.mapDomain_apply_of_injective Nat.castEmbedding.injective _ i
+  rw [← hcoeff, hsum, coeff_mul_T, hv x _ (by omega)]
+  exact if_congr (by omega) rfl rfl
 
 end CommSemiring
 
