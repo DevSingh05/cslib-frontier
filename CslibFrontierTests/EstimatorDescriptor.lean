@@ -385,7 +385,7 @@ example :
     let input (D : Desc 3) (isValue : Bool) : Parameters 3 3 :=
       ⟨⟨root, .row .enter, none, .test, [], 3⟩, operandRoute 42 isValue 40,
         some ⟨0, D.toNat 2 2, 42⟩, none⟩
-    let read (D : Desc 3) (isValue : Bool) := (input D isValue).singlePortOperand p 3 0 2 32
+    let read (D : Desc 3) (isValue : Bool) := (input D isValue).singlePortOperand p 3 0 3 2 32
     let picked : SinglePortOperand := ⟨D.toNat 2 2, 1, 40⟩
     let expr : NumExpr RowOutputInput := .leaf .first
     let k := RowOutputStack.singlePortOutputProc expr 3
@@ -405,14 +405,14 @@ example :
   have good : read D true = some picked := by decide
   have bad : read D false = none := by decide
   refine ⟨good, by decide, bad, ?_, ?_, ?_⟩
-  · have resolved : (input D true).singlePortOperand p 3 0 2 32 = some picked := good
+  · have resolved : (input D true).singlePortOperand p 3 0 3 2 32 = some picked := good
     have valid : (input D true).forward.base.ValidGroup := by
       intro r hr
       have eq : r = ⟨τ, env, ⟨3, 0, 0⟩⟩ := Option.some.inj hr.symm
       subst r
       decide
     obtain ⟨r, child, origin, row, owner, call, ordinal, _, scope, _, precision⟩ :=
-      Parameters.singlePortOperand_spec p 3 0 2 32 resolved valid
+      Parameters.singlePortOperand_spec p 3 0 3 2 32 resolved valid
     have targetEq : target = ⟨5, p.roof, some (Row.ofCall child)⟩ := scope
     rw [targetEq]
     refine ⟨?_, ?_⟩
@@ -476,7 +476,7 @@ example :
     let arithmetic : ComputableInSpace id (encParameters 3 3) (encParameters 3 3)
         (fun i => (encParameters 3 3 i).length) := budget_id (.refl _)
     let sys (D : Desc 3) := RowOutputStack.ValueOperand.dispatchSystem
-      (base D) row p 3 0 2 32 id arithmetic
+      (base D) row p 3 0 3 2 32 id arithmetic
     let caller (D : Desc 3) : (sys D).Frame :=
       let call : Route 3 := .inr (.inl ⟨0, D.toNat 2 2, 9⟩)
       (.inl (.inl (.inr (.inr call))), none)
@@ -498,10 +498,10 @@ example :
       .inr (.inr ⟨D.toNat 2 2, 1, none, none⟩)
     let unowned := (sys D).body (((((child, none), none), [(q, none)]), 5), ())
     let replay (waiting : List (sys D).Frame) :=
-      RowOutputStack.ValueOperand.waitingPlace (base D) row p 3 0 2 32 id arithmetic
+      RowOutputStack.ValueOperand.waitingPlace (base D) row p 3 0 3 2 32 id arithmetic
         false none waiting
     let projected :=
-      RowOutputStack.ValueOperand.ordinaryWaiting (base D) row p 3 0 2 32 id arithmetic
+      RowOutputStack.ValueOperand.ordinaryWaiting (base D) row p 3 0 3 2 32 id arithmetic
         [(child, none), (q, none), caller D]
     outgoing D = some (.inr (D.toNat 2 2, 1)) ∧ outgoing { D with right := 1 } = none ∧
       (runs { D with right := 1 }).2 = 5 ∧
@@ -517,8 +517,7 @@ open ForwardTerminal ForwardTerminal.ContributionStack in
 example :
     let expr : NumExpr RowOutputInput := .leaf .first
     let row := RowOutputStack.ValueOperand.rowLayout expr 3
-    let layout := SourceTour.GuardedMotion.Stack.ActiveTrail.scoredOperandLayout expr
-      (K := 2) (capacity := 3)
+    let layout := SourceTour.GuardedMotion.Stack.ActiveTrail.scoredOperandLayout expr (K := 3)
     let operand : SinglePortOperand := ⟨5, 1, 7⟩
     layout.intercept (.inl (.inl (.inr (.inr (.inl
       (.inr (.inr (operandRoute 9 true 7)))))))) = true ∧
@@ -652,7 +651,7 @@ example :
     let i := copyActionDescriptor.toNat 2 2
     let route : ForwardTerminal.Request 1 := .visit (.inr i)
     let c := routedCopyContext
-    let k := ForwardTerminal.controller 3 0 1 2 0 0 (.visitDescriptor .copy)
+    let k := ForwardTerminal.controller 3 0 1 1 2 0 0 (.visitDescriptor .copy)
     ForwardTerminal.kind 3 route = some (.visitDescriptor .copy) ∧
       ForwardTerminal.kind 3 (.kept (.inr (.inr i)) : ForwardTerminal.Request 1) =
         some (.descriptor .copy) ∧
@@ -660,8 +659,8 @@ example :
         (ForwardTerminal.comparisonReply (true, 1), (5, 17)) := by
   dsimp only
   refine ⟨rfl, rfl, ?_⟩
-  have hr := ForwardTerminal.descriptorVisit_runs (l := 0) (N := 2) (b := 0) (ηBits := 0)
-    (rounds := 3) copyActionParams (c := routedCopyContext) rfl (κ := .copy) rfl
+  have hr := ForwardTerminal.descriptorVisit_runs (l := 0) (capacity := 1) (N := 2) (b := 0)
+    (ηBits := 0) (rounds := 3) copyActionParams (c := routedCopyContext) rfl (κ := .copy) rfl
     routedCopyOracle routedCopyRead (fun q s => by
       rcases q with q | q | q <;> cases q <;> rfl) (5, 10)
   exact hr
@@ -678,12 +677,12 @@ example :
     let route : ForwardTerminal.Request 1 := .visit (.inr i)
     let visit : ForwardTerminal.Request 1 := .candidate (some (.inl 0))
     let exactRoute : ForwardTerminal.Request 1 := .visit (.inr 0)
-    let stack : ForwardTerminal.Stack 3 0 1 2 0 0 :=
+    let stack : ForwardTerminal.Stack 3 0 1 1 2 0 0 :=
       (exactRoute, [(visit, none), (q, none), (route, none)])
     let compare : ForwardTerminal.Request 1 := .compare (.visit (0, 0))
-    let comparisonStack : ForwardTerminal.Stack 3 0 1 2 0 0 :=
+    let comparisonStack : ForwardTerminal.Stack 3 0 1 1 2 0 0 :=
       (exactRoute, [(compare, none), (q, none), (route, none)])
-    let invoke (s : ForwardTerminal.Stack 3 0 1 2 0 0) :=
+    let invoke (s : ForwardTerminal.Stack 3 0 1 1 2 0 0) :=
       ForwardTerminal.Invocation.reconstruct copyActionParams 3 (fun (_ : Unit) => c) (s, ())
     let i := invoke stack
     let j := invoke comparisonStack
@@ -705,11 +704,11 @@ example :
     let root : Context 3 := ⟨11, copyActionParams.roof,
       some ⟨copyActionTask, env, ⟨3, 0, 0⟩⟩⟩
     let scope := copyValueScope (K := 1) descriptor 0
-    let ordinary : ForwardTerminal.Stack 3 0 1 2 0 0 :=
+    let ordinary : ForwardTerminal.Stack 3 0 1 1 2 0 0 :=
       (.row .select, scope.map fun r => (r, none))
-    let terminal : ForwardTerminal.Stack 3 0 1 2 0 0 :=
+    let terminal : ForwardTerminal.Stack 3 0 1 1 2 0 0 :=
       (.row .select, scope.tail.map fun r => (r, none))
-    let run (s : ForwardTerminal.Stack 3 0 1 2 0 0) :=
+    let run (s : ForwardTerminal.Stack 3 0 1 1 2 0 0) :=
       Invocation.reconstruct copyActionParams 3 (fun (_ : Unit) => root) (s, ())
     (run ordinary).context.query.map KeptVisitInput.budget = some 1 ∧
       (run ordinary).resolveEndpoint root copyActionParams 3 2 1 = some 1 ∧
@@ -864,7 +863,7 @@ example :
       some ⟨copyActionTask, env, ⟨3, 0, D.toNat 2 2⟩⟩⟩
     let q : ForwardTerminal.Request 1 := ForwardTerminal.descriptorVisitAsk (.copy .read)
     let child := c.step copyActionParams 3 2 q
-    let k := ForwardTerminal.controller 3 0 1 2 0 0 .enterVisit
+    let k := ForwardTerminal.controller 3 0 1 1 2 0 0 .enterVisit
     let read (_ : ForwardTerminal.Request 1) (s : Bool) :=
       (ForwardTerminal.comparisonReply (true, 1), !s)
     child.query.map KeptVisitInput.budget = some 0 ∧
@@ -880,7 +879,7 @@ example :
       some ⟨copyActionTask, env, ⟨3, 0, 0⟩⟩⟩
     let q : ForwardTerminal.Request 1 := .kept (.inl (some 2))
     let callee := c.step copyActionParams 3 2 q
-    let k := ForwardTerminal.controller 3 0 1 2 0 0 .retain
+    let k := ForwardTerminal.controller 3 0 1 1 2 0 0 .retain
     let read : ForwardTerminal.Request 1 → Bool → ForwardTerminal.Reply 1 × Bool
       | .retention (.inr (some _)), flag => (.inr (Cslib.StreamArithmetic.toDig 1), !flag)
       | _, flag => (.inl (.inr (.inr false)), flag)
@@ -890,8 +889,8 @@ example :
   refine ⟨rfl, ?_⟩
   have hp : callee.query = some ⟨3, 0, 2⟩ := rfl
   simpa only [retentionDecision, Bool.false_and] using
-    (ForwardTerminal.retention_runs (l := 0) (N := 2) (b := 0) (ηBits := 0) hp (by decide)
-      read true false (fun _ => Cslib.StreamArithmetic.zeroDig)
+    (ForwardTerminal.retention_runs (l := 0) (capacity := 1) (N := 2) (b := 0) (ηBits := 0) hp
+      (by decide) read true false (fun _ => Cslib.StreamArithmetic.zeroDig)
       (fun _ => Cslib.StreamArithmetic.zeroDig) rfl (by simp) (by simp) rfl)
 
 -- A candidate equal to the count is out of range. Even the representative
@@ -900,7 +899,7 @@ example :
     let count := descriptorCandidateCount 3 0 1 2 (groups 3) 0
     let c : ForwardTerminal.Context 3 := ⟨11, copyActionParams.roof,
       some ⟨copyActionTask, env, ⟨3, 0, count⟩⟩⟩
-    let k := ForwardTerminal.controller 3 0 1 2 0 0 .retain
+    let k := ForwardTerminal.controller 3 0 1 1 2 0 0 .retain
     let read : ForwardTerminal.Request 1 → Bool → ForwardTerminal.Reply 1 × Bool :=
       fun _ flag => (.inl (.inr (.inr true)), !flag)
     k.RunsTo c read (k.start c, none) true (.inl (.inr (.inr false)), true) := by
@@ -913,7 +912,7 @@ open Cslib.RowCompression in
 example :
     let ctx (i : ℕ) : ForwardTerminal.Context 3 := ⟨11, copyActionParams.roof,
       some ⟨copyActionTask, env, ⟨3, 0, i⟩⟩⟩
-    let k := ForwardTerminal.controller 3 0 1 2 0 0 .representative
+    let k := ForwardTerminal.controller 3 0 1 1 2 0 0 .representative
     let read : ForwardTerminal.Request 1 → Bool → ForwardTerminal.Reply 1 × Bool
       | .candidate none, s => (.inl (.inr (.inr false)), s)
       | .candidate (some (.inl _)), s => (ForwardTerminal.comparisonReply (true, 0), s)
@@ -931,11 +930,11 @@ example :
   refine ⟨rfl, ?_, ?_⟩
   · have h : IsRep positions 0 := by simp [IsRep, positions]
     simpa only [h, decide_true] using
-      (ForwardTerminal.representative_runs (l := 0) (N := 2) (b := 0) (ηBits := 0)
+      (ForwardTerminal.representative_runs (l := 0) (capacity := 1) (N := 2) (b := 0) (ηBits := 0)
         hp0 (by decide) read true positions rfl rfl (by simp))
   · have h : ¬ IsRep positions 1 := fun h => h.2 0 (by decide) rfl
     simpa only [h, decide_false] using
-      (ForwardTerminal.representative_runs (l := 0) (N := 2) (b := 0) (ηBits := 0)
+      (ForwardTerminal.representative_runs (l := 0) (capacity := 1) (N := 2) (b := 0) (ηBits := 0)
         hp1 (by decide) read true positions rfl rfl (by simp [read, positions]))
 
 open Cslib.Catalytic in
@@ -954,7 +953,7 @@ example (same : Bool) (cat : VertexCatState 1 1) :
       | .compare .noop, s => (.inl (.inr (.inr false)), s)
       | .compare q, s => (ForwardTerminal.comparisonReply (oracle q s).1, (oracle q s).2)
       | _, s => (.inl (.inr (.inr false)), s)
-    let k := ForwardTerminal.controller 3 0 1 2 0 0 .compare
+    let k := ForwardTerminal.controller 3 0 1 1 2 0 0 .compare
     ForwardTerminal.kind 3 (.candidate (some (.inr (1, 0))) : ForwardTerminal.Request 1) =
       some .compare ∧
       k.RunsTo c read (k.start c, none) (4, cat) (.inl (.inr (.inr same)), 4, cat) := by
@@ -985,9 +984,9 @@ example :
     let right : ForwardTerminal.Request 1 := .compare (.visit (1, 0))
     let exactRoute : ForwardTerminal.Request 1 := .visit (.inr 8)
     let mid : ForwardTerminal.Request 1 := .row (.visit (.product .left))
-    let stack (q : ForwardTerminal.Request 1) : ForwardTerminal.Stack 3 0 1 2 0 0 :=
+    let stack (q : ForwardTerminal.Request 1) : ForwardTerminal.Stack 3 0 1 1 2 0 0 :=
       (q, [(main, none)])
-    let invoke (stack : ForwardTerminal.Stack 3 0 1 2 0 0) :=
+    let invoke (stack : ForwardTerminal.Stack 3 0 1 1 2 0 0) :=
       ForwardTerminal.Invocation.reconstruct copyActionParams 3 (fun _ : Unit => c) (stack, ())
     ForwardTerminal.kind 3 left = some .visitCandidate ∧
       (invoke (stack left)).context.query = some ⟨3, 0, 1⟩ ∧
@@ -1006,7 +1005,7 @@ example :
       some ⟨copyActionTask, env, ⟨3, 0, 1⟩⟩⟩
     let q : ForwardTerminal.Request 1 := .candidate (some (.inl 2))
     let child := c.step copyActionParams 3 2 q
-    let k := ForwardTerminal.controller 3 0 1 2 0 0 .visitCandidate
+    let k := ForwardTerminal.controller 3 0 1 1 2 0 0 .visitCandidate
     let oracle : (ℕ ⊕ ℕ) → Bool → (Bool × ZMod 2) × Bool
       | .inr 2, flag => ((true, 1), flag)
       | _, flag => ((false, 0), !flag)
@@ -1031,7 +1030,7 @@ example :
       some ⟨copyActionTask, env, ⟨3, 1, 2⟩⟩⟩
     let q : ForwardTerminal.Request 1 := .visit (.inl 0)
     let child := c.step copyActionParams 3 2 q
-    let k := ForwardTerminal.controller 3 0 1 2 0 0 .visitList
+    let k := ForwardTerminal.controller 3 0 1 1 2 0 0 .visitList
     let oracle : ℕ → ℕ × Bool → (Bool × ZMod 2) × ℕ × Bool
       | 0, (x, flag) => ((true, 1), x, !flag)
       | _, s => ((false, 0), s)
@@ -1045,7 +1044,7 @@ example :
         (ForwardTerminal.comparisonReply (true, 1), 5, false) := by
   intro c q child k oracle read
   have hp : child.query = some ⟨3, 0, 0⟩ := rfl
-  have hr := ForwardTerminal.listVisit_runs (l := 0) (N := 2) (b := 0) (ηBits := 0)
+  have hr := ForwardTerminal.listVisit_runs (l := 0) (capacity := 1) (N := 2) (b := 0) (ηBits := 0)
     hp read (5, true) (fun _ => true) rfl (fun _ _ => rfl) oracle (fun _ _ => rfl)
   have hbound : 0 < descriptorCandidateCount 3 0 1 2 (groups 3) 0 := by decide
   have hselect : nthCand (descriptorCandidateCount 3 0 1 2 (groups 3) 0)
@@ -1239,10 +1238,10 @@ example :
         (.inl (.inr (.inr false)),
           if left = old - 1 ∧ right = old then s else (s.1 + 1, !s.2))
       | _, s => (.inr (toDig 1), s.1 + 1, !s.2)
-    ((ForwardTerminal.contributionProc 1).script input).run read (5, true) =
+    ((ForwardTerminal.contributionProc 1 1).script input).run read (5, true) =
       (zeroDig, 5, true) := by
   dsimp only
-  refine (Proc.runsTo_raw (ForwardTerminal.contributionProc 1) _ _ _).unique ?_
+  refine (Proc.runsTo_raw (ForwardTerminal.contributionProc 1 1) _ _ _).unique ?_
   refine ForwardTerminal.contribution_runs _ false (fun _ => zeroDig) (fun _ => zeroDig)
     _ _ ?_ (by simp) (by simp) (by simp)
   intro _
@@ -1256,7 +1255,7 @@ example :
     let row (_ : Unit) : ForwardTerminal.Row 3 := ⟨storedBin, env, ⟨2, 1, 0⟩⟩
     let position (_ : Unit) : RowInputContext := ⟨2, 0, 4, .descriptor, 0⟩
     let signal (_ : Unit) : Fin 2 := 0
-    let k := ForwardTerminal.scheduledContributionProc (encPar := encUnit) 0 1 2
+    let k := ForwardTerminal.scheduledContributionProc (encPar := encUnit) 0 1 1 2
       (fun _ => 8) (budget_const _) row position signal
       (budget_const _) (budget_const _) (budget_const _)
     (k.script ()).run (fun _ (s : ℕ × Bool) => (.inr (toDig 1), s.1 + 1, !s.2)) (5, true) =
@@ -1389,9 +1388,9 @@ example :
     let count (k : ℕ) (previous : Bool) (state : ℕ × Bool) :=
       (bucket k (if previous then 0 else 1) state.1, state)
     let expr : NumExpr RowOutputInput := .leaf .first
-    let scored := ScoreStack.BucketRank.controller expr 2 3 2
-    let tally (previous : Bool) (_ : ScoreStack.StackRequest expr 2 3) (live : ℕ × Bool) :
-        ScoreStack.BucketRank.ScoredReply 2 3 × ℕ × Bool :=
+    let scored := ScoreStack.BucketRank.controller expr 3 2
+    let tally (previous : Bool) (_ : ScoreStack.StackRequest expr 3) (live : ℕ × Bool) :
+        ScoreStack.BucketRank.ScoredReply 3 × ℕ × Bool :=
       (count 2 previous live).map (fun n => .inl (.inl (some (.inl n.val)))) id
     scored.RunsTo false (ScoreStack.BucketRank.oracle 1 tally)
       (scored.start false, none) (99, true) (.inl (toDig 1), 0, true) ∧
@@ -1404,7 +1403,7 @@ example :
     decide +revert
   constructor
   · rw [← two]
-    exact ScoreStack.BucketRank.controller_runsTo expr 2 3 2 1 (bucket 2) (count 2) 99 true
+    exact ScoreStack.BucketRank.controller_runsTo expr 3 2 1 (bucket 2) (count 2) 99 true
       (fun _ _ _ _ => rfl)
   · rw [← three]
     exact ScoreBucketProc.rankProc_runsTo (bucket 3) 1 (count 3) 99 true (fun _ _ _ _ => rfl)
@@ -1658,7 +1657,7 @@ example :
     let parent : Context 3 := ⟨11, 27, some row⟩
     let ctx : VectorPrefixContext := ⟨8, 3, 35, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
     let expr : NumExpr RowOutputInput := .leaf .first
-    let invoke (stack : ForwardTerminal.Stack 3 0 1 2 0 0) :=
+    let invoke (stack : ForwardTerminal.Stack 3 0 1 1 2 0 0) :=
       ForwardTerminal.Invocation.reconstruct params 3 (fun (_ : Unit) => parent) (stack, ())
     ∀ terminal : Bool,
       let site : DetectorSite := ⟨terminal, 2⟩
@@ -1666,7 +1665,7 @@ example :
         ctx.detectorRankAddress 1 2 (site.vector row.portCall) parent.modulus = some address ∧
         ∃ plan, ctx.operandPlan 1 = some plan ∧
           let saved := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
-          detectorRankEntry expr 1 1 params.A 1 2 3 3 parent site ctx = none ∧
+          detectorRankEntry expr 1 params.A 1 2 3 3 parent site ctx = none ∧
           (invoke (.row .enter, [(.detectorScope saved, none)])).context =
             {parent with row := some (Row.ofCall address.score)} ∧
           (Row.ofCall address.score).task.kind = .score 2 ∧
@@ -1698,7 +1697,7 @@ example :
   rw [found, Option.any_some] at closed
   change RankTallyParams.detectorOpen 3 params.A
     ⟨3, address.place, {parent with row := some (Row.ofCall address.score)}⟩ = false at closed
-  have entry : detectorRankEntry expr 1 1 params.A 1 2 3 3 parent site ctx = none := by
+  have entry : detectorRankEntry expr 1 params.A 1 2 3 3 parent site ctx = none := by
     simp [detectorRankEntry, rank, closed]
   obtain ⟨score, scoreAt, scoreKind⟩ :=
     RankTallyParams.replayDetector_score_row 1 2 3 3 rank
@@ -2156,8 +2155,8 @@ example :
     let retention (_ : TerminalFrame.OrdinalRequest) (i : Option ℕ) (s : ℕ) :=
       (i.elim false (· == 0), s)
     let rowOracle :
-        ContributionStack.OrdinalStack.Request 3 → ℕ →
-          ContributionStack.OrdinalStack.Reply 3 × ℕ
+        ContributionStack.OrdinalStack.Request 4 → ℕ →
+          ContributionStack.OrdinalStack.Reply 4 × ℕ
       | .inr (.inl r), s =>
         (TerminalFrame.ordinalRetentionReply 3 2 3 2 q retention r s).map
           (fun answer => .inr (.inl answer)) id
@@ -2166,7 +2165,7 @@ example :
         (.inr (.inr (.inr digit)), s)
       | _, s => (.inr (.inr (.inr zeroDig)), s)
     let oracle :
-        SourceTour.RoutedScoreRequest 3 → ℕ → ContributionStack.OrdinalStack.Reply 3 × ℕ
+        SourceTour.RoutedScoreRequest 4 → ℕ → ContributionStack.OrdinalStack.Reply 4 × ℕ
       | .inl r, s => rowOracle r s
       | .inr _, s => (.inr (.inr (.inr (toDig 2))), s)
     let proc := SourceTour.routedRetainedScoreProc 3 2 3 2 4 .auxiliary 1 0 0
@@ -2297,13 +2296,13 @@ example :
     let read : ContributionStack.Route 3 → ℕ × Bool → Reply 3 × ℕ × Bool
       | .inl (.inl (.kept (.inl r))), s => (.inl (.inr (.inr (r.elim false keep))), s)
       | _, (x, b) => (.inl (.inr (.inr false)), x + 1, !b)
-    let proc := ContributionStack.ordinalRetentionProc 3 0 3 1
+    let proc := ContributionStack.ordinalRetentionProc 3 0 3 3 1
     (request.groupContext owner).query = some ⟨7, 0, 2⟩ ∧
       ((⟨2, 2⟩ : TerminalFrame.OrdinalRequest).groupContext owner).query = none ∧
       (proc.script (request.replay q)).run read (17, true) = (some 1, 17, true) := by
   intro q owner request keep read proc
   refine ⟨rfl, rfl, ?_⟩
-  rw [ContributionStack.run_ordinalRetentionProc 3 0 3 1 (request.replay q) read (17, true)
+  rw [ContributionStack.run_ordinalRetentionProc 3 0 3 3 1 (request.replay q) read (17, true)
     keep rfl (fun _ _ => rfl)]
   decide
 
@@ -2353,13 +2352,13 @@ example (memory : VertexMemory) :
     have state := regs.snd'.snd'
     exact budget_prod (budget_const (encB := encReply 3) (.inl (.inr (.inr true))))
       (budget_prod (budget_natAdd state.fst' (budget_const 1)) state.snd')
-  let sys := ContributionStack.OrdinalStack.system 3 0 3 1 init (budget_const site) read readSpace
+  let sys := ContributionStack.OrdinalStack.system 3 0 3 3 1 init (budget_const site) read readSpace
   refine ⟨sys, ?_, ?_, ?_⟩
-  · exact ContributionStack.OrdinalStack.system_group_query 3 0 3 1 init (budget_const site)
+  · exact ContributionStack.OrdinalStack.system_group_query 3 0 3 3 1 init (budget_const site)
       read readSpace () [] request rfl rfl (by decide)
-  · exact ContributionStack.OrdinalStack.system_retention_leaf 3 0 3 1 init (budget_const site)
+  · exact ContributionStack.OrdinalStack.system_retention_leaf 3 0 3 3 1 init (budget_const site)
       read readSpace () _ (5, memory) _ [] request rfl rfl rfl (by decide)
-  · exact ContributionStack.OrdinalStack.system_idle_leaf 3 0 3 1 init (budget_const site)
+  · exact ContributionStack.OrdinalStack.system_idle_leaf 3 0 3 3 1 init (budget_const site)
       read readSpace () _ (5, memory)
 
 open ForwardTerminal Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
@@ -2389,7 +2388,7 @@ example :
         (budget_const (encB := ForwardTerminal.encReply 3) (.inl (.inr (.inr false))))
         (budget_registers (show CoversContext _ encUnit _ from .refl _)).snd' }
   let init : Unit → Bool ⊕ TerminalFrame × Context 3 := fun _ => .inr (⟨1, 2⟩, root)
-  let sys := OrdinalStack.sharedSystem (m := 3) (walk := 0) (K := 3) (N := 1)
+  let sys := OrdinalStack.sharedSystem (m := 3) (walk := 0) (capacity := 3) (K := 3) (N := 1)
     init (budget_const _) p id (budget_id (.refl _))
   exact ⟨sys, rfl, rfl⟩
 
@@ -2473,7 +2472,7 @@ example (F : PairedTimeLayerFamily encUnit) :
     copyActionParams 3 2 44 (by decide) (by decide)
   let sys := Stack.system base idle (fun _ => root) (budget_const root)
     id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _)))
-    backend (reject ep encBool false) 0 2 .auxiliary 0 0 0
+    backend (reject ep encBool false) 0 3 2 .auxiliary 0 0 0
   let copy : ExactOrigin := ⟨[⟨0, copyActionDescriptor.toNat 2 2⟩], ⟨0, 0⟩⟩
   let inner := SourceTour.atSource (K := 3) copy []
   let outer := SourceTour.atSource (K := 3) copy [none]
@@ -2510,7 +2509,7 @@ example :
     let eb := OrdinalStack.encReply 3
     let proc := Stack.nativeChildGuard (eq := eq) (eb := eb) (m := 3) (K := 3)
       id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _)))
-      p 3 2 44 (by decide) (by decide)
+      p 3 3 2 44 (by decide) (by decide)
     let oracle (ordinal : ℕ) : Stack.Call (OrdinalStack.Request 3) 3 → ℕ × Bool →
         Stack.StackReply (OrdinalStack.Reply 3) 3 × ℕ × Bool
       | .inl (.inr (.inl r)), s => (.inl (.inr (.inl (r.map (fun _ => ordinal)))), s)
@@ -2530,33 +2529,33 @@ open ForwardTerminal Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 -- A recursive source address installs the same row scope on entry and while suspended.
 example {P : Type} {ep : P ↪ List Bool} (F : PairedTimeLayerFamily encUnit)
     (e : NumExpr RowOutputInput)
-    (base : ProcSystem encUnit ep (ScoreStack.encRequest e 3 3)
-      (ScoreStack.encReply 3 3) (Stack.encMotionState encBool)) :
+    (base : ProcSystem encUnit ep (ScoreStack.encRequest e 3)
+      (ScoreStack.encReply 3) (Stack.encMotionState encBool)) :
     let p : EstimatorParams := { params with walk := 0 }
     let τ : RowTaskData 3 := { storedBin with kind := .score 2 }
     let canonical : EnvData 3 := fun _ => (fun _ => 0, fun i => if i = 0 then 1 else 0)
     let root : Context 3 := ⟨11, p.roof, some ⟨τ, canonical, ⟨3, 0, 0⟩⟩⟩
-    let lower : Stack.ProductRowProc (ScoreStack.encRequest e 3 3) (ScoreStack.encReply 3 3) 3 3 :=
+    let lower : Stack.ProductRowProc (ScoreStack.encRequest e 3) (ScoreStack.encReply 3) 3 3 :=
       { Z := Unit, enc := encUnit, start := fun _ => (), view := fun _ => .inr (.inl 1)
         Saves := fun _ _ _ => False
         start_space := budget_const ()
         view_space := budget_const (encB := encProcViewOutput encUnit
-          (Stack.encCall (ScoreStack.encRequest e 3 3) 3)
+          (Stack.encCall (ScoreStack.encRequest e 3) 3)
           (encFinite (ProductVisit.Answer 3 Bool))) (.inr (.inl 1)) }
     let sys := Stack.withScoredEvaluator encBool e F base (fun _ => root) (budget_const root)
-      lower p 3 2 44 (by decide) (by decide) .auxiliary 0 0 0
+      lower p 3 3 2 44 (by decide) (by decide) .auxiliary 0 0 0
     let sink : SourceTour.Node 3 := .motion (.complete [])
     let i : SourceTour.Candidate 3 := .motion (.completion ⟨0, 0⟩)
     let scored := ScoreTerminalTour.Request.pre (.motion sink) (.motion i)
-    let baseRequest : ScoreStack.StackRequest e 3 3 := .inl (.inr (.inl scored))
-    let entry : Stack.Call (ScoreStack.StackRequest e 3 3) 3 := .inl baseRequest
+    let baseRequest : ScoreStack.StackRequest e 3 := .inl (.inr (.inl scored))
+    let entry : Stack.Call (ScoreStack.StackRequest e 3) 3 := .inl baseRequest
     let target : SourceTour.Node 3 := SourceTour.atSource ⟨[], ⟨0, 0⟩⟩ []
     let desc : Desc 3 := { descriptor 3 0 0 with kind := .product, right := 1 }
     let origin : ExactOrigin := ⟨[⟨0, desc.toNat 2 2⟩], ⟨0, 0⟩⟩
     let paired : SourceTour.Query 3 := .step (SourceTour.atSource origin [some 2])
     let outer : sys.Frame := (.inr (.inl paired), none)
     let inner : sys.Frame := (.inr (.inr .move), none)
-    let child : Stack.Call (ScoreStack.StackRequest e 3 3) 3 := Stack.productCall .left
+    let child : Stack.Call (ScoreStack.StackRequest e 3) 3 := Stack.productCall .left
     let live := (99, 5, true)
     let scope : List base.Frame := (SourceTour.productScopeRequests 3 3 paired).map fun r =>
       (.inr (.inr (.inl (.inr (.inr (.inl (.inl r)))))), none)
@@ -2569,13 +2568,13 @@ example {P : Type} {ep : P ↪ List Bool} (F : PairedTimeLayerFamily encUnit)
       sys.kind child = some (.inr (Stack.Kind.productMove none)) ∧
       sys.body (((((child, none), none), [outer, inner]), live), ()) =
         (.inr (Stack.productReply (.inr (.inl false))), live) ∧
-    let rowCall : OrdinalStack.Request 3 → ScoreStack.StackRequest e 3 3 :=
+    let rowCall : OrdinalStack.Request 3 → ScoreStack.StackRequest e 3 :=
       fun q => .inr (.inr (.inl q))
     let descended := Stack.withSourceRowDescent (fun _ => root) (budget_const root)
       rowCall (budget_sumInr (budget_sumInr (budget_sumInl (budget_id (.refl _)))))
       (Sum.elim (fun _ => none) some)
       (sumElim (budget_const none) (budget_optionSome (budget_id (.refl _))))
-      p.walk 2 sys (by decide)
+      p.walk 3 2 sys (by decide)
     let f : TerminalFrame := ⟨0, desc.toNat 2 2⟩
     let childFrames : List sys.Frame := (TerminalFrame.scopeRequests 3 3 [f]).map fun r =>
       (.inl (rowCall (.inr (.inr (.inl (.inl r))))), none)
@@ -2597,7 +2596,7 @@ example {P : Type} {ep : P ↪ List Bool} (F : PairedTimeLayerFamily encUnit)
       rootPorts .left [phase, parent reverse] = none ∧
       rootPorts (.undo 1) [parent reverse, phase] = none ∧
     let shared := Stack.ActiveTrail.withScoredTerminalEvaluator encBool e F base
-      (fun _ => root) (budget_const root) lower p 3 2 44 (by decide) (by decide) .auxiliary 0 0 0
+      (fun _ => root) (budget_const root) lower p 3 3 2 44 (by decide) (by decide) .auxiliary 0 0 0
     let pairStack (q : SourceTour.Query 3) (rollback : Bool) : List shared.Frame :=
       [(.inl (.inr (.inr (if rollback then .undo else .move))), none), (.inl (.inr (.inl q)), none)]
     let productBody (tag : ProductVisit.Request 3) (waiting : List shared.Frame) :=
@@ -2611,9 +2610,9 @@ example {P : Type} {ep : P ↪ List Bool} (F : PairedTimeLayerFamily encUnit)
       requested .left reverse true = .inl (.inr (.inr (.forward 0))) ∧
       productBody .left (pairStack paired false).reverse =
         (.inr (.inl (Stack.productReply (.inr (.inl false)))), live) ∧
-    let scoreEntry : Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3 3) 3 :=
+    let scoreEntry : Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3) 3 :=
       .inl (.inl baseRequest)
-    let guardEntry : Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3 3) 3 :=
+    let guardEntry : Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3) 3 :=
       .inl (.inr (.inl (.pre sink i)))
     (∃ saved : shared.Frame,
       shared.withRequestTrace.body (((((scoreEntry, none), none), []), live), ()) =
@@ -2649,11 +2648,11 @@ example {P : Type} {ep : P ↪ List Bool} (F : PairedTimeLayerFamily encUnit)
         Stack.ActiveTrail.childContourCommand = some cmd) :
       requested (undo.elim .left .undo) q rollback = .inl (.inr (.inr cmd)) := by
     have d := Stack.ActiveTrail.scoredTerminal_product_dispatch encBool e F base
-      (fun _ => root) (budget_const root) lower p 3 2 44 (by decide) (by decide)
+      (fun _ => root) (budget_const root) lower p 3 3 2 44 (by decide) (by decide)
       .auxiliary 0 0 0 undo (pairStack q rollback) () live
     change requested (undo.elim .left .undo) q rollback = _ at d
     rw [d]
-    let entry : Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3 3) 3 :=
+    let entry : Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3) 3 :=
       .inl (Stack.productCall (undo.elim .left .undo))
     have atSite : (shared.par ((entry, pairStack q rollback), ())).motionSite =
         site q rollback := by
@@ -2677,7 +2676,7 @@ example {P : Type} {ep : P ↪ List Bool} (F : PairedTimeLayerFamily encUnit)
   intro scoreEntry guardEntry
   constructor
   · let bridge := Stack.ActiveTrail.scoredTerminalMotionFrame encBool e F base
-      (fun _ => root) (budget_const root) lower p 3 2 44 (by decide) (by decide)
+      (fun _ => root) (budget_const root) lower p 3 3 2 44 (by decide) (by decide)
       .auxiliary 0 0 0 baseRequest [] ()
     exact ⟨bridge, (congrFun shared.withRequestTrace_body _).trans rfl⟩
   · intro marked
@@ -2838,12 +2837,12 @@ example :
         else (.inl (.inr (.inl none)), s)
       | _, s => (.inl (.inr (.inl none)), s)
     let k := Stack.backwardPortProc id (budget_id (.refl _)) some
-      (budget_optionSome (budget_id (.refl _))) 0 2 tour
+      (budget_optionSome (budget_id (.refl _))) 0 3 2 tour
     k.RunsTo child reply (k.start child, none) 0 (.inl 2, 11) := by
   intro source eq eb tour child reply k
   have begins : tour.RunsTo child reply (tour.start child, none) 0 (some source, 0) := .ret rfl
   refine Stack.backwardPortProc_runsTo id (budget_id (.refl _)) some
-    (budget_optionSome (budget_id (.refl _))) 0 2 tour child reply 0 0 11 (some source) (some 2)
+    (budget_optionSome (budget_id (.refl _))) 0 3 2 tour child reply 0 0 11 (some source) (some 2)
     begins ?_
   let scan := TerminalFrame.ordinalProc 3 0 3 2
   let query := child.context.query.getD ⟨0, 0, 0⟩
@@ -2894,11 +2893,11 @@ example :
         (.inl (.inr (.inl (if keep (2 - r.lag) r.candidate then some 0 else none))), s)
       | _, s => (.inl (.inr (.inl none)), s)
     let k := Stack.forwardAddressOnStack id (budget_id (.refl _)) some
-      (budget_optionSome (budget_id (.refl _))) 0 2
+      (budget_optionSome (budget_id (.refl _))) 0 3 2
     k.RunsTo child reply (k.start child, none) (7, 11, true) (some ⟨2, 4⟩, 7, 11, true) := by
   intro child keep reply k
   apply Stack.forwardAddressOnStack_runsTo id (budget_id (.refl _)) some
-    (budget_optionSome (budget_id (.refl _))) 0 2 child reply
+    (budget_optionSome (budget_id (.refl _))) 0 3 2 child reply
   let query : KeptVisitInput := ⟨7, 2, 0⟩
   have finalGroup : groups 7 - 1 = 2 := by decide +kernel
   have shape : (⟨child.row.clock, groups child.row.clock - 1, child.port.val⟩ : KeptVisitInput) =
@@ -3135,7 +3134,7 @@ example {α : Type} {e : α ↪ List Bool} (F : PairedTimeLayerFamily e) (input 
       | .inl _, s => (.inl (.inr (.inl none)), s)
       | .inr q, s => Stack.sourceStackOracle (Q := OrdinalStack.Request 3) oracle (.inr q) s
     let body := forwardSelectionOnStack (m := 3) (K := 3) copyActionParams 1
-      id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _)))
+      id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _))) 3
     let query := k.selectionQuery copyActionParams 3 1 root
     let par := (k, query)
     query = some ⟨1, 0, 0⟩ ∧ body.RunsTo par reply (body.start par, none)
@@ -3168,7 +3167,7 @@ example {α : Type} {e : α ↪ List Bool} (F : PairedTimeLayerFamily e) (input 
     decide +kernel
   have run := forwardSelectionOnStack_runsTo copyActionParams 3 1 root resolve accept motion
     F input id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _)))
-    k reply 7 4 true lookup (by intros; rfl)
+    3 k reply 7 4 true lookup (by intros; rfl)
   have he := (terminalGraph_select_exact copyActionParams 3 1 root resolve accept motion
     F input (x := 4) replay rfl (by decide +kernel) (by decide +kernel)).1
   dsimp only at run
@@ -3193,7 +3192,7 @@ example {α : Type} {e : α ↪ List Bool} (F : PairedTimeLayerFamily e) (input 
       | .inl _, s => (.inl (.inr (.inl none)), s)
       | .inr q, s => Stack.sourceStackOracle (Q := OrdinalStack.Request 3) oracle (.inr q) s
     let body := backwardSelectionOnStack (m := 3) (K := 3) copyActionParams 2
-      id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _)))
+      id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _))) 3
     let par := inverseSelectionAt copyActionParams 3 2 root
       (.back (.select (.entered r [])) (.select (some 1)))
     r.terminal.sourceReturn copyActionParams 3 2 root motion.back r.incoming 1 = some 5 ∧
@@ -3233,7 +3232,7 @@ example {α : Type} {e : α ↪ List Bool} (F : PairedTimeLayerFamily e) (input 
     simp [recoverEntry, replay, returned, accept, miss]
   have run := backwardSelectionOnStack_entry_runsTo copyActionParams 3 2 root resolve accept
     motion F input id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _)))
-    reply 7 true (by intros; rfl) r [] (some 1) 1 (fun k _ x owner h => lookup k owner x h)
+    3 reply 7 true (by intros; rfl) r [] (some 1) 1 (fun k _ x owner h => lookup k owner x h)
   dsimp only at run
   rw [rejected] at run
   exact run
@@ -3342,21 +3341,21 @@ example {P : Type} {ep : P ↪ List Bool}
         else (.inr ⟨[], none⟩, x)
       | .inr none, x => (.inr ⟨[], none⟩, x)
     let body := Stack.sourceDescentOnStack id (budget_id (.refl _)) some
-      (budget_optionSome (budget_id (.refl _))) 0 1
+      (budget_optionSome (budget_id (.refl _))) 0 3 1
     let undo := Stack.unwindSourceOnStack
       (eq := OrdinalStack.encRequest 3) (eb := OrdinalStack.encReply 3) (K := 3)
     let k := Stack.prepareSourceOnStack id (budget_id (.refl _)) some
-      (budget_optionSome (budget_id (.refl _))) 0 1
+      (budget_optionSome (budget_id (.refl _))) 0 3 1
     k.RunsTo child (reply (some 4)) (k.start child, none) 4 (some (.inr ⟨⟨0, 4⟩, some 2⟩), 11) ∧
       k.RunsTo child (reply (some 8)) (k.start child, none) 4 (some (.inl ⟨0, 8⟩), 4) ∧
       k.RunsTo child (reply none) (k.start child, none) 4 (none, 4) ∧
       body.RunsTo child descend (body.start child, none) 4 (⟨[inner, outer], none⟩, 16) ∧
       undo.RunsTo [outer] (reply (some 4)) (undo.start [outer], none) 11 (true, 4) ∧
     let sys := Stack.withSourceDescent (fun _ => child.context) (budget_const child.context)
-      id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _))) 0 1
+      id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _))) 0 3 1
       ordinary (fun _ => []) (budget_const []) (by decide)
     let kind := Stack.sourceDescentKind (fun _ => child.context) (budget_const child.context)
-      id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _))) 0 1
+      id (budget_id (.refl _)) some (budget_optionSome (budget_id (.refl _))) 0 3 1
       ordinary (fun _ => []) (budget_const []) (by decide) true
     let params := sys.par ((.inr none, []), ())
     let root := sys.proc kind
@@ -3366,7 +3365,7 @@ example {P : Type} {ep : P ↪ List Bool}
   have productRun : k.RunsTo child (reply (some 4)) (k.start child, none) 4
       (some (.inr outer), 11) := by
     have run := Stack.prepareSourceOnStack_runsTo id (budget_id (.refl _)) some
-      (budget_optionSome (budget_id (.refl _))) 0 1 child (reply (some 4)) 4 (some ⟨0, 4⟩)
+      (budget_optionSome (budget_id (.refl _))) 0 3 1 child (reply (some 4)) 4 (some ⟨0, 4⟩)
       rfl (by decide +kernel)
     have kind : (DescriptorTerminal.kindAt 3 4).isSome = true := by decide +kernel
     have entry : ((SourceTour.selectedEntryProc 3).script ⟨0, 4⟩).run
@@ -3383,7 +3382,7 @@ example {P : Type} {ep : P ↪ List Bool}
   have down : body.RunsTo child descend (body.start child, none) 4
       (⟨[inner, outer], none⟩, 16) := by
     have run := Stack.sourceDescentOnStack_runsTo id (budget_id (.refl _)) some
-      (budget_optionSome (budget_id (.refl _))) 0 1 child descend 4 11 (some (.inr outer))
+      (budget_optionSome (budget_id (.refl _))) 0 3 1 child descend 4 11 (some (.inr outer))
     have entered := run (by rw [ordinaryReply]; exact productRun) rfl
     have hchild : descend (.inr (some outer.terminal)) 11 = (.inr ⟨[inner], none⟩, 16) := by
       change (if outer.terminal = outer.terminal then (Sum.inr ⟨[inner], none⟩, 11 + 5)
@@ -3396,13 +3395,13 @@ example {P : Type} {ep : P ↪ List Bool}
     rwa [result] at entered
   refine ⟨productRun, ?_, ?_, down, ?_, ?_⟩
   · have run := Stack.prepareSourceOnStack_runsTo id (budget_id (.refl _)) some
-      (budget_optionSome (budget_id (.refl _))) 0 1 child (reply (some 8)) 4 (some ⟨0, 8⟩)
+      (budget_optionSome (budget_id (.refl _))) 0 3 1 child (reply (some 8)) 4 (some ⟨0, 8⟩)
       rfl (by decide +kernel)
     have kind : (DescriptorTerminal.kindAt 3 8).isSome = false := by decide +kernel
     simp only [Stack.selectedEntryResult, kind, Bool.false_eq_true, ↓reduceIte] at run
     exact run
   · exact Stack.prepareSourceOnStack_runsTo id (budget_id (.refl _)) some
-      (budget_optionSome (budget_id (.refl _))) 0 1 child (reply none) 4 none
+      (budget_optionSome (budget_id (.refl _))) 0 3 1 child (reply none) 4 none
       rfl (by decide +kernel)
   · have run := Stack.unwindSourceOnStack_runsTo (eq := OrdinalStack.encRequest 3)
       (eb := OrdinalStack.encReply 3) [outer] (reply (some 4)) 11
@@ -3546,20 +3545,20 @@ open ForwardTerminal ForwardTerminal.ContributionStack Turing.MultiTapeTM
 example (F : PairedTimeLayerFamily encUnit) (e : NumExpr RowOutputInput)
     (row : ProcSystem encUnit encUnit (RowOutputStack.encRequest e 3) (OrdinalStack.encReply 3)
       (encPair encNat encBool))
-    (forward : Stack.ProductRowProc (ScoreStack.encRequest e 3 3) (ScoreStack.encReply 3 3) 3 3) :
+    (forward : Stack.ProductRowProc (ScoreStack.encRequest e 3) (ScoreStack.encReply 3) 3 3) :
     let scope : DetectorScope := ⟨⟨true, 1⟩, 2, []⟩
     let rank (t : ℕ) : ScoreStack.BucketRank.RankEntry
-        (Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3 3) 3) :=
-      ⟨t, some (Stack.ActiveTrail.detectorScopeCall e 3 3 scope)⟩
+        (Stack.ActiveTrail.TerminalCall (ScoreStack.StackRequest e 3) 3) :=
+      ⟨t, some (Stack.ActiveTrail.detectorScopeCall e 3 scope)⟩
     let mode : Option e.ScheduledNode := some ⟨.main e, e.main_mem_nodes⟩
     let read (t : ℕ) (previous : Bool) :=
       (Stack.ActiveTrail.nativeScoredRankPassParams encBool e F row
         (fun _ => (default : Context 3)) (budget_const default) forward params
-        0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
+        0 3 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
         (fun _ : Unit => 3) (budget_const 3) mode (rank t) previous () []).place
     let callers := Stack.ActiveTrail.nativeScoredRankRowWaiting encBool e F row
       (fun _ => (default : Context 3)) (budget_const default) forward params
-      0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
+      0 3 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
       (fun _ : Unit => 3) (budget_const 3) mode [(.inr (.inl (rank 9)), none)]
     read 9 false = 3 ∧ read 9 true = 2 ∧ read 0 true = 0 ∧
       callers.map Prod.fst = [.inl (.inr (.inr (.inl (.inl (.detectorScope scope)))))] := by
@@ -3568,11 +3567,11 @@ example (F : PairedTimeLayerFamily encUnit) (e : NumExpr RowOutputInput)
       read t previous = (if previous then min t 3 - 1 else min t 3) :=
     (Stack.ActiveTrail.nativeScoredRankPassParams_replay encBool e F row
       (fun _ => (default : Context 3)) (budget_const default) forward params
-      0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
+      0 3 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
       (fun _ : Unit => 3) (budget_const 3) mode (rank t) previous () []).1
   have scopedRows := Stack.ActiveTrail.nativeScoredRankRowWaiting_detector encBool e F row
     (fun _ => (default : Context 3)) (budget_const default) forward params
-    0 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
+    0 3 1 20 (by decide) (by decide) .auxiliary 1 0 0 2
     (fun _ : Unit => 3) (budget_const 3) mode 9 scope []
   exact ⟨selected 9 false, selected 9 true, selected 0 true,
       congrArg (List.map Prod.fst) scopedRows⟩
@@ -3692,9 +3691,9 @@ example :
     let pos : Invocation 3 3 := ⟨context, .row .enter, none, .test, [], 3⟩
     let request (value : Bool) (owner : Option Call) : Parameters 3 3 :=
       ⟨pos, operandRoute 9 value 7, owner, none⟩
-    let pick (i : Parameters 3 3) := i.copyValueRead copyActionParams 3 0 2 32
+    let pick (i : Parameters 3 3) := i.copyValueRead copyActionParams 3 0 3 2 32
     let owner : Option Call := some ⟨0, number, 9⟩
-    let move (i : Parameters 3 3) := i.copyValueMove copyActionParams 3 0 2 32
+    let move (i : Parameters 3 3) := i.copyValueMove copyActionParams 3 0 3 2 32
     (pick (request true owner)).map (fun q => (q.symbol.val, q.place)) = some (1, 7) ∧
       (pick (request false owner)).isNone ∧ (pick (request true none)).isNone ∧
       move (request true owner) false 5 = (true, 1) ∧
@@ -3716,7 +3715,7 @@ example :
     let invocation : Invocation 3 3 := ⟨ctx, .row .enter, none, .test, [], 3⟩
     let request : Parameters 3 3 :=
       ⟨invocation, operandRoute 9 true 7, some ⟨0, number, 9⟩, none⟩
-    ((request.copyValueRead copyActionParams 3 0 2 32).map fun read =>
+    ((request.copyValueRead copyActionParams 3 0 3 2 32).map fun read =>
       let address := ScopedPort.copy number read.child.port read.place 9
       let replayed := (copyValueScope (K := 3) address.descriptor address.ordinal).foldr
         (fun q c => c.step copyActionParams 3 2 q) ctx
@@ -3725,13 +3724,13 @@ example :
         replayed.row.map (·.task.frame.ss),
         call.elim (fun _ => []) (·.task.ss))) =
       some (some 9, some 1, some [1], [1]) ∧
-    ∃ read, request.copyValueRead copyActionParams 3 0 2 32 = some read ∧
+    ∃ read, request.copyValueRead copyActionParams 3 0 3 2 32 = some read ∧
       let target : Context 3 := ⟨11, copyActionParams.roof, some (Row.ofCall read.child)⟩
       ∀ tier : Fin 2048,
         21 + (66 * read.place + 800 * target.rankAt tier) ≤ 66 * 9 + 800 * request.rank := by
   intro number ctx invocation request
   refine ⟨by decide +kernel, ?_⟩
-  have picked : (request.copyValueRead copyActionParams 3 0 2 32).isSome := by decide +kernel
+  have picked : (request.copyValueRead copyActionParams 3 0 3 2 32).isSome := by decide +kernel
   obtain ⟨read, selected⟩ := Option.isSome_iff_exists.mp picked
   have valid : request.forward.base.ValidGroup := by
     intro r hr
@@ -3740,7 +3739,7 @@ example :
     decide
   refine ⟨read, selected, fun tier => ?_⟩
   obtain ⟨r, origin, _, row, own, _, _, _, _, charge⟩ :=
-    Parameters.copyValueRead_rank copyActionParams 3 0 2 32 selected valid
+    Parameters.copyValueRead_rank copyActionParams 3 0 3 2 32 selected valid
   have rowEq : r = ⟨copyActionTask, env, ⟨3, 0, number⟩⟩ := Option.some.inj row.symm
   have originEq : origin = ⟨0, number, 9⟩ := Option.some.inj own.symm
   subst r origin
@@ -3766,7 +3765,7 @@ example :
         reply_space :=
           let moved := snd encNat encCopyMove
           budget_prod (budget_sumInl moved.fst') moved.snd' }
-    let host := RowOutputStack.ValueOperand.dispatchSystem base layout copyActionParams 3 0 2 32
+    let host := RowOutputStack.ValueOperand.dispatchSystem base layout copyActionParams 3 0 3 2 32
       id (budget_id (.refl _)) true (some motion)
     let entry : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
       .inr (.inl (.inl true))
@@ -3784,7 +3783,7 @@ example :
       (budget_finite result (budget_id (.refl _)))
     let picked := sys.body (((((ordinary, none), none), []), 5), ())
     let opened := sys.body (((((entry, none), none), [(ordinary, none)]), 5), ())
-    let owner := RowOutputStack.ValueOperand.copyOwner base layout copyActionParams 3 0 2 32
+    let owner := RowOutputStack.ValueOperand.copyOwner base layout copyActionParams 3 0 3 2 32
       id (budget_id (.refl _))
     let forward := sys.body (((((action .enter, none), none),
       [(entry, none), (ordinary, none)]), 5), ())
@@ -3795,9 +3794,9 @@ example :
     let rejected := sys.body (((((action .read, none), none), [(ordinary, none)]), 1), ())
     let malformed := sys.body (((((action .enter, none), none), [(ordinary, none)]), 5), ())
     let readOwner := RowOutputStack.ValueOperand.copyReadOwner base layout copyActionParams
-      3 0 2 32 id (budget_id (.refl _))
+      3 0 3 2 32 id (budget_id (.refl _))
     let numericOwner := RowOutputStack.ValueOperand.copyNumericOwner base layout copyActionParams
-      3 0 2 32 id (budget_id (.refl _)) (copyEnabled := true) (motion := some motion)
+      3 0 3 2 32 id (budget_id (.refl _)) (copyEnabled := true) (motion := some motion)
     picked.1.elim (fun next => some next.2.1) (fun _ => none) = some entry ∧
       opened.1.elim (fun next => some next.2.1) (fun _ => none) = some (action .enter) ∧
       owner [(entry, none), (ordinary, none)] = some (.inl (.inr (.inr
@@ -3831,7 +3830,7 @@ example :
       detectorEntry_space := budget_comp_linear (g := rowLayout.entry) rowLayout.entry_space
         (encSinglePortOperand_mk_budget (budget_const 0) (fst encNat encNat) (snd encNat encNat)) }
     let base := operandTestBase expr i
-    let sys := RowOutputStack.ValueOperand.dispatchSystem base layout copyActionParams 3 0 2 32
+    let sys := RowOutputStack.ValueOperand.dispatchSystem base layout copyActionParams 3 0 3 2 32
       id (budget_id (.refl _)) true none
     let origin : ContributionStack.Call := ⟨0, descriptor, 9⟩
     let waiting : List sys.Frame :=
@@ -3848,7 +3847,7 @@ example :
     let underflow : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
       .inr (.inr ⟨descriptor, 0, none, some ⟨1, false, 8⟩⟩)
     let older := RowOutputStack.ValueOperand.ordinaryWaiting base layout copyActionParams
-      3 0 2 32 id (budget_id (.refl _))
+      3 0 3 2 32 id (budget_id (.refl _))
     let frames := (copyValueScope (K := 3) descriptor 0).map fun r =>
       (layout.scope r, none)
     copyPort.placeAt 7 = some 11 ∧
@@ -3896,7 +3895,7 @@ example :
     let weightedExpr := copyWeightedExpr false 3
     let cap := 7 + weightedExpr.height * NumExpr.gapBound weightedExpr
     let installed := RowOutputStack.ValueOperand.withCopySchedules
-      base layout copyActionParams 3 0 2 32 id (budget_id (.refl _)) (fun _ => cap)
+      base layout copyActionParams 3 0 3 2 32 id (budget_id (.refl _)) (fun _ => cap)
       (budget_const cap) (fun _ => none) (budget_const none) encode encodeSpace decode decodeSpace
       (fun _ => .inr (.inl (.inl false))) (budget_const _) motion
     let sys := installed.1
@@ -4058,8 +4057,8 @@ example :
     let e : NumExpr RowOutputInput := .leaf .first
     let row : RowCallData 3 := ⟨storedBin, 9, env, 2⟩
     let owner : Context 3 := ⟨11, 27, some (Row.ofCall row)⟩
-    let eq := encRoutedRequest (encTerminalCall (ScoreStack.encRequest e 1 1) 1)
-    let eb := encRoutedReply (encTerminalReply (ScoreStack.encReply 1 1) 1) 2
+    let eq := encRoutedRequest (encTerminalCall (ScoreStack.encRequest e 1) 1)
+    let eb := encRoutedReply (encTerminalReply (ScoreStack.encReply 1) 1) 2
     let host : ProcSystem encUnit (encContext (m := 3)) eq eb
         (SourceTour.GuardedMotion.Stack.encMotionState encUnit) :=
       { κ := Empty
@@ -4072,7 +4071,7 @@ example :
         par_space := budget_const owner
         leaf_space := budget_prod (budget_const (encB := eb) (.inl (toDig 1)))
           (budget_registers (show CoversContext _ encUnit _ from .refl _)).snd' }
-    let idle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e 1 1) 1) :=
+    let idle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e 1) 1) :=
       .inl (.inr (.inr .tally))
     let sys := DetectorPrefix.system (A := copyActionParams.A) (walk := 1) (scale := 2)
       (rounds := 3) encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
@@ -4081,7 +4080,7 @@ example :
     let installed := DetectorPrefix.withCopiedDetectors (A := copyActionParams.A) (walk := 1)
       (scale := 2) (rounds := 3) encUnit e host idle id (budget_id (.refl _))
       (fun _ => 40) (budget_const 40)
-      copyActionParams 0 2 32 (fun _ => arithmetic) (budget_const arithmetic)
+      copyActionParams 0 1 2 32 (fun _ => arithmetic) (budget_const arithmetic)
     let copies := installed.1
     let seed : DetectorPrefix.Entry := ⟨⟨true, 2⟩, 35⟩
     let stack : List sys.Frame := [(.inr (.inl seed), none)]

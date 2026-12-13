@@ -44,7 +44,7 @@ namespace Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.ContributionS
 open Cslib.Complexity Turing.MultiTapeTM Cslib.Catalytic Cslib.StreamArithmetic Cslib.Encoding
 
 variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
-  (m l K N b ηBits rounds : ℕ) (p : EstimatorParams) (widths : α → VertexWidths)
+  (m l capacity K N b ηBits rounds : ℕ) (p : EstimatorParams) (widths : α → VertexWidths)
   (hw : ComputableInSpace widths encA encVertexWidths fun a => Nat.log2 (encA a).length)
   (hwidth : (fun a => (widths a).size) ≼ fun a => Nat.log2 (encA a).length)
   (init : α → Context m)
@@ -62,7 +62,7 @@ variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
 
 local notation "P" =>
-  ForwardTerminal.system m l K N b ηBits rounds p encA F widths hw hwidth init hinit depth
+  ForwardTerminal.system m l capacity K N b ηBits rounds p encA F widths hw hwidth init hinit depth
     hN hdepth henv hgroup hkind read hread
 
 /-- **Every controller of the native arithmetic stack has a run** under the replies that any
@@ -79,15 +79,18 @@ theorem systemWithNativeOperands_controller_runsTo
       (encPair encDig encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
     (a : α) :
-    let sys := systemWithNativeOperands (P) F l N rate walk ζBits margin scale b' ηBits' limit
+    let sys := systemWithNativeOperands
+        (P) F l capacity N rate walk ζBits margin scale b' ηBits' limit
       hlimit hlimitSize readValue hvalue
     ∀ X : sys.Meaning a, ∀ i, X.Occurs i → ∀ k, X.kind i = some k → ∀ s, X.Inv s → ∃ t,
       (sys.proc k).RunsTo i (fun q => X.value (X.step i q)) ((sys.proc k).start i, none) s t := by
-  obtain ⟨reader, hreader, native, -⟩ := systemWithNativeOperands_eq_system (P) F l N rate walk
+  obtain ⟨reader, hreader, native, -⟩ := systemWithNativeOperands_eq_system
+      (P) F l capacity N rate walk
     ζBits margin scale b' ηBits' limit hlimit hlimitSize readValue hvalue
   intro sys
   rw [show sys = _ from native]
-  exact system_controller_runsTo F m l K N b ηBits rounds p widths hw hwidth init hinit depth hN
+  exact system_controller_runsTo F m l capacity K N b ηBits rounds p widths hw hwidth init hinit
+      depth hN
     hdepth henv hgroup hkind read hread rate a
 
 /-- **A retention probe of an ordinal scan is admitted by the call semantics.** Below the group
@@ -96,10 +99,11 @@ retention probe of every scanned candidate (or of the default) is legal for `sys
 needs at most `B * (r.query.budget + 1)`, once the meaning's capacity covers that bound. The
 factor `B` depends only on the stack, not on the input, the invariant or the row. -/
 theorem systemMeaning_keepProbe (rate : ℕ) :
-    let sys := system (P) l N rate readOperand hoperand
-    let meaning := systemMeaning F m l K N b ηBits rounds p widths hw hwidth init hinit depth hN
+    let sys := system (P) l capacity N rate readOperand hoperand
+    let meaning := systemMeaning F m l capacity K N b ηBits rounds p widths hw hwidth init hinit
+        depth hN
       hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
-    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ)
+    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (space live : ℕ)
       (hlive : ∀ s, Inv s → (encState s).length ≤ live)
       (hforward : ∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none →
         Inv s → Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2)
@@ -107,7 +111,7 @@ theorem systemMeaning_keepProbe (rate : ℕ) :
         Inv (readOperand ((i, s), a)).2)
       (waiting : List sys.Frame) (r : Row m) (addr : TerminalFrame.OrdinalRequest)
       (index : Option ℕ),
-      let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
+      let X := (meaning.2 a Inv space live hlive hforward hoperandInv).val
       let owner := (sys.par ((.inl (.inl (.row .enter)), waiting), a)).context
       let group := addr.replay r.query
       let child := sys.par ((keepProbe index, (.inl (.inl (.ordinalGroup addr)), none) :: waiting),
@@ -115,17 +119,18 @@ theorem systemMeaning_keepProbe (rate : ℕ) :
       owner.row = some r → r.query.producingGroup < groups r.query.budget →
       addr.lag ≤ r.query.producingGroup →
       (index.elim True fun i =>
-        i < descriptorCandidateCount m l K N (groups group.budget) group.producingGroup) →
-      B * (r.query.budget + 1) ≤ capacity →
+        i < descriptorCandidateCount m l capacity N (groups group.budget) group.producingGroup) →
+      B * (r.query.budget + 1) ≤ space →
       X.Legal child ∧ X.need child ≤ B * (r.query.budget + 1) := by
   intro sys meaning
-  obtain ⟨B, entry⟩ := system_ordinalKeepProbe_entry F m l K N b ηBits rounds p widths hw hwidth
+  obtain ⟨B,
+      entry⟩ := system_ordinalKeepProbe_entry F m l capacity K N b ηBits rounds p widths hw hwidth
     init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate meaning.1
   refine ⟨B, ?_⟩
-  intro a Inv capacity live hlive hforward hoperandInv waiting r addr index X owner group child
+  intro a Inv space live hlive hforward hoperandInv waiting r addr index X owner group child
     hrow hgroupRow hlag hindex hcapacity
   obtain ⟨_, needEq, -, -, legal⟩ :=
-    (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
+    (meaning.2 a Inv space live hlive hforward hoperandInv).property
   obtain ⟨valid, agrees, cost⟩ := entry a waiting r addr index hrow hgroupRow hlag hindex
   refine ⟨(legal child).2 ⟨valid, cost.trans hcapacity, agrees⟩, ?_⟩
   rw [needEq]
@@ -138,10 +143,11 @@ place `j ≤ limit` is legal for `systemMeaning` and needs at most
 `B * (limit + 1) * (r.query.budget + 1)`, once the meaning's capacity covers that bound. The
 factor `B` depends only on the stack. -/
 theorem systemMeaning_rowOutputLeaf (rate : ℕ) :
-    let sys := system (P) l N rate readOperand hoperand
-    let meaning := systemMeaning F m l K N b ηBits rounds p widths hw hwidth init hinit depth hN
+    let sys := system (P) l capacity N rate readOperand hoperand
+    let meaning := systemMeaning F m l capacity K N b ηBits rounds p widths hw hwidth init hinit
+        depth hN
       hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
-    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ)
+    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (space live : ℕ)
       (hlive : ∀ s, Inv s → (encState s).length ≤ live)
       (hforward : ∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none →
         Inv s → Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2)
@@ -149,27 +155,29 @@ theorem systemMeaning_rowOutputLeaf (rate : ℕ) :
         Inv (readOperand ((i, s), a)).2)
       (waiting : List sys.Frame) (r : Row m) (ordinal : ℕ) (input : RowOutputInput)
       (j limit : ℕ),
-      let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
+      let X := (meaning.2 a Inv space live hlive hforward hoperandInv).val
       let owner := (sys.par ((.inl (.inl (.row .enter)), waiting), a)).context
       let child := sys.par ((rowOutputLeafRoute ordinal input j, waiting), a)
       owner.row = some r → r.query.producingGroup < groups r.query.budget →
-      ordinal < NormalizedMoments.compatibleCapacity K 1 0 → j ≤ limit →
-      B * (limit + 1) * (r.query.budget + 1) ≤ capacity →
+      ordinal < NormalizedMoments.compatibleCapacity capacity 1 0 → j ≤ limit →
+      B * (limit + 1) * (r.query.budget + 1) ≤ space →
       X.Legal child ∧ X.need child ≤ B * (limit + 1) * (r.query.budget + 1) := by
   intro sys meaning
-  refine ⟨4 * NormalizedMoments.compatibleCapacity K 1 0 + 8 * Nat.card RawRowReadKind +
+  refine ⟨4 * NormalizedMoments.compatibleCapacity capacity 1 0 + 8 * Nat.card RawRowReadKind +
     4 * Nat.card RowReadKind + 4098 * meaning.1 + 100, ?_⟩
-  intro a Inv capacity live hlive hforward hoperandInv waiting r ordinal input j limit X owner
+  intro a Inv space live hlive hforward hoperandInv waiting r ordinal input j limit X owner
     child hrow hgroupRow hordinal hj hcapacity
   obtain ⟨_, needEq, -, -, legal⟩ :=
-    (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
+    (meaning.2 a Inv space live hlive hforward hoperandInv).property
   let root := sys.par ((finalRankRoute false 0, waiting), a)
   have rootRow : root.forward.context.row = some r := by
     rw [← hrow]
-    exact congrArg Context.row (system_finalRank_owner F m l K N b ηBits rounds p widths hw hwidth
+    exact congrArg Context.row
+        (system_finalRank_owner F m l capacity K N b ηBits rounds p widths hw hwidth
       init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate a false 0
       waiting)
-  obtain ⟨valid, agrees, cost⟩ := system_rowOutputLeaf_entry F m l K N b ηBits rounds p widths hw
+  obtain ⟨valid, agrees,
+      cost⟩ := system_rowOutputLeaf_entry F m l capacity K N b ηBits rounds p widths hw
     hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate a
     ordinal limit meaning.1 r input j hj waiting rootRow hgroupRow
   have rankBound : root.rank ≤ 4098 * (r.query.budget + 1) := by
@@ -190,13 +198,14 @@ theorem systemMeaning_rowOutputLeaf (rate : ℕ) :
     have rank := Nat.mul_le_mul_left C (hrk.trans (Nat.mul_le_mul_left 4098 bud))
     nlinarith
   have fit : rowOutputLeafBudget ordinal limit root.rank meaning.1 ≤
-      (4 * NormalizedMoments.compatibleCapacity K 1 0 + 8 * Nat.card RawRowReadKind +
+      (4 * NormalizedMoments.compatibleCapacity capacity 1 0 + 8 * Nat.card RawRowReadKind +
         4 * Nat.card RowReadKind + 4098 * meaning.1 + 100) * (limit + 1) *
           (r.query.budget + 1) := by
     unfold rowOutputLeafBudget
     rw [Nat.mul_assoc]
     exact arith (encNat ordinal).length (encNat limit).length root.rank meaning.1
-      (Nat.card RawRowReadKind) (Nat.card RowReadKind) (NormalizedMoments.compatibleCapacity K 1 0)
+      (Nat.card RawRowReadKind) (Nat.card RowReadKind)
+          (NormalizedMoments.compatibleCapacity capacity 1 0)
       _ ((length_encNat_le_self ordinal).trans hordinal.le) (length_encNat_le_self limit)
       rankBound rfl
   have bound := cost.trans fit
@@ -209,28 +218,29 @@ reconstructs the row `r`, the idle route `.inl (.inr none)` (the signed zero lea
 exposure test) is legal for `systemMeaning` and needs at most `B * (r.query.budget + 1)`, once
 the meaning's capacity covers that bound. The factor `B` depends only on the stack. -/
 theorem systemMeaning_idle (rate : ℕ) :
-    let sys := system (P) l N rate readOperand hoperand
-    let meaning := systemMeaning F m l K N b ηBits rounds p widths hw hwidth init hinit depth hN
+    let sys := system (P) l capacity N rate readOperand hoperand
+    let meaning := systemMeaning F m l capacity K N b ηBits rounds p widths hw hwidth init hinit
+        depth hN
       hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
-    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ)
+    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (space live : ℕ)
       (hlive : ∀ s, Inv s → (encState s).length ≤ live)
       (hforward : ∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none →
         Inv s → Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2)
       (hoperandInv : ∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
         Inv (readOperand ((i, s), a)).2)
       (waiting : List sys.Frame) (r : Row m),
-      let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
+      let X := (meaning.2 a Inv space live hlive hforward hoperandInv).val
       let owner := (sys.par ((.inl (.inl (.row .enter)), waiting), a)).context
       let child := sys.par ((.inl (.inr none), waiting), a)
       owner.row = some r → r.query.producingGroup < groups r.query.budget →
-      B * (r.query.budget + 1) ≤ capacity →
+      B * (r.query.budget + 1) ≤ space →
       X.Legal child ∧ X.need child ≤ B * (r.query.budget + 1) := by
   intro sys meaning
   refine ⟨2 * (encRoute K (.inl (.inr none))).length + 4098 * meaning.1, ?_⟩
-  intro a Inv capacity live hlive hforward hoperandInv waiting r X owner child hrow hgroupRow
+  intro a Inv space live hlive hforward hoperandInv waiting r X owner child hrow hgroupRow
     hcapacity
   obtain ⟨_, needEq, -, -, legal⟩ :=
-    (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
+    (meaning.2 a Inv space live hlive hforward hoperandInv).property
   -- The no-op replays no request, so its forward invocation is the row entry's.
   have hbase : child.forward.base.row = some r := hrow
   have valid : child.forward.base.ValidGroup := (Context.validGroup_iff_of_row hbase).2 hgroupRow

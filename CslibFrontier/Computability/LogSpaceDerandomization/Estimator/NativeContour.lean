@@ -46,7 +46,8 @@ open Cslib.Complexity Turing.MultiTapeTM
 /-- **A reconstructed invocation's row scope keeps its group in range** when the initial row does:
 every replay step preserves the group invariant, and so does resolving a comparison side. -/
 theorem Invocation.context_validGroup_reconstruct {α : Type} (p : EstimatorParams) (rounds : ℕ)
-    {m l K N b ηBits : ℕ} (init : α → Context m) (stack : Stack m l K N b ηBits) (a : α)
+    {m l capacity K N b ηBits : ℕ} (init : α → Context m) (stack : Stack m l capacity K N b ηBits)
+        (a : α)
     (hgroup : (init a).ValidGroup) :
     (Invocation.reconstruct p rounds init (stack, a)).context.ValidGroup := by
   obtain ⟨q, waiting⟩ := stack
@@ -85,7 +86,7 @@ namespace Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.ContributionS
 open Cslib.Complexity Turing.MultiTapeTM Cslib.Catalytic Cslib.StreamArithmetic Cslib.Encoding
 
 variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
-  (m l K N b ηBits rounds : ℕ) (p : EstimatorParams) (widths : α → VertexWidths)
+  (m l capacity K N b ηBits rounds : ℕ) (p : EstimatorParams) (widths : α → VertexWidths)
   (hw : ComputableInSpace widths encA encVertexWidths fun a => Nat.log2 (encA a).length)
   (hwidth : (fun a => (widths a).size) ≼ fun a => Nat.log2 (encA a).length)
   (init : α → Context m)
@@ -103,14 +104,14 @@ variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
 
 local notation "P" =>
-  ForwardTerminal.system m l K N b ηBits rounds p encA F widths hw hwidth init hinit depth
+  ForwardTerminal.system m l capacity K N b ηBits rounds p encA F widths hw hwidth init hinit depth
     hN hdepth henv hgroup hkind read hread
 
 /-- **Every row scope of the arithmetic stack over the forward stack keeps its group in range.**
 The scope is that of the forward invocation reconstructed from the initial row, whose group is in
 range. -/
 theorem system_context_validGroup (rate : ℕ) (a : α) :
-    let sys := system (P) l N rate readOperand hoperand
+    let sys := system (P) l capacity N rate readOperand hoperand
     ∀ (route : Route K) (waiting : List sys.Frame),
       (sys.par ((route, waiting), a)).context.ValidGroup := by
   intro sys route waiting
@@ -119,7 +120,7 @@ theorem system_context_validGroup (rate : ℕ) (a : α) :
 /-- **Every row scope of the arithmetic stack over the forward stack has at most the initial
 clock.** Replay steps do not increase the clock. -/
 theorem system_context_budget_le (rate : ℕ) (a : α) :
-    let sys := system (P) l N rate readOperand hoperand
+    let sys := system (P) l capacity N rate readOperand hoperand
     ∀ (route : Route K) (waiting : List sys.Frame),
       (sys.par ((route, waiting), a)).context.rowBudget ≤ (init a).rowBudget := by
   intro sys route waiting
@@ -128,15 +129,17 @@ theorem system_context_budget_le (rate : ℕ) (a : α) :
 /-- A row present in a scope of the arithmetic stack over the forward stack has its group in
 range and at most the initial clock. -/
 theorem system_context_row (rate : ℕ) (a : α) :
-    let sys := system (P) l N rate readOperand hoperand
+    let sys := system (P) l capacity N rate readOperand hoperand
     ∀ (route : Route K) (waiting : List sys.Frame) {r : Row m},
       (sys.par ((route, waiting), a)).context.row = some r →
       r.query.producingGroup < groups r.query.budget ∧ r.query.budget ≤ (init a).rowBudget := by
   intro sys route waiting r hrow
-  exact ⟨(Context.validGroup_iff_of_row hrow).1 (system_context_validGroup F m l K N b ηBits rounds
+  exact ⟨(Context.validGroup_iff_of_row hrow).1
+      (system_context_validGroup F m l capacity K N b ηBits rounds
       p widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
       (hoperand := hoperand) rate a route waiting),
-    Context.rowBudget_eq hrow ▸ system_context_budget_le F m l K N b ηBits rounds p widths hw
+    Context.rowBudget_eq hrow ▸ system_context_budget_le F m l capacity K N b ηBits rounds p widths
+        hw
       hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate a
       route waiting⟩
 
@@ -152,7 +155,8 @@ theorem systemWithNativeOperands_ordinalGroup_context
       (encPair encDig encState)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
     (a : α) :
-    let sys := systemWithNativeOperands (P) F l N rate walk ζBits margin scale b' ηBits' limit
+    let sys := systemWithNativeOperands
+        (P) F l capacity N rate walk ζBits margin scale b' ηBits' limit
       hlimit hlimitSize readValue hvalue
     ∀ (address : TerminalFrame.OrdinalRequest) (waiting : List sys.Frame),
       Parameters.context (sys.par ((.inl (.inl (.ordinalGroup address)), waiting), a)) =
@@ -166,96 +170,105 @@ theorem systemWithNativeOperands_ordinalGroup_context
 in range and have at most the initial clock: one capacity `B * ((init a).rowBudget + 1)` covers
 the probes below every row the stack reaches. -/
 theorem systemMeaning_keepProbe_of_clock (rate : ℕ) :
-    let sys := system (P) l N rate readOperand hoperand
-    let meaning := systemMeaning F m l K N b ηBits rounds p widths hw hwidth init hinit depth hN
+    let sys := system (P) l capacity N rate readOperand hoperand
+    let meaning := systemMeaning F m l capacity K N b ηBits rounds p widths hw hwidth init hinit
+        depth hN
       hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
-    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ)
+    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (space live : ℕ)
       (hlive : ∀ s, Inv s → (encState s).length ≤ live)
       (hforward : ∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none →
         Inv s → Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2)
       (hoperandInv : ∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
         Inv (readOperand ((i, s), a)).2),
-      B * ((init a).rowBudget + 1) ≤ capacity →
+      B * ((init a).rowBudget + 1) ≤ space →
       ∀ (waiting : List sys.Frame) (r : Row m) (addr : TerminalFrame.OrdinalRequest)
         (index : Option ℕ),
-      let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
+      let X := (meaning.2 a Inv space live hlive hforward hoperandInv).val
       let owner := (sys.par ((.inl (.inl (.row .enter)), waiting), a)).context
       let group := addr.replay r.query
       let child := sys.par ((keepProbe index, (.inl (.inl (.ordinalGroup addr)), none) :: waiting),
         a)
       owner.row = some r → addr.lag ≤ r.query.producingGroup →
       (index.elim True fun i =>
-        i < descriptorCandidateCount m l K N (groups group.budget) group.producingGroup) →
+        i < descriptorCandidateCount m l capacity N (groups group.budget) group.producingGroup) →
       X.Legal child ∧ X.need child ≤ B * (r.query.budget + 1) := by
   intro sys meaning
-  obtain ⟨B, probe⟩ := systemMeaning_keepProbe F m l K N b ηBits rounds p widths hw hwidth init
+  obtain ⟨B,
+      probe⟩ := systemMeaning_keepProbe F m l capacity K N b ηBits rounds p widths hw hwidth init
     hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   refine ⟨B, ?_⟩
-  intro a Inv capacity live hlive hforward hoperandInv hcapacity waiting r addr index X owner
+  intro a Inv space live hlive hforward hoperandInv hcapacity waiting r addr index X owner
     group child hrow hlag hindex
-  obtain ⟨valid, clock⟩ := system_context_row F m l K N b ηBits rounds p widths hw hwidth init
+  obtain ⟨valid,
+      clock⟩ := system_context_row F m l capacity K N b ηBits rounds p widths hw hwidth init
     hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate a _ waiting hrow
-  exact probe a Inv capacity live hlive hforward hoperandInv waiting r addr index hrow valid hlag
+  exact probe a Inv space live hlive hforward hoperandInv waiting r addr index hrow valid hlag
     hindex ((Nat.mul_le_mul_left B (Nat.succ_le_succ clock)).trans hcapacity)
 
 /-- **The exposure test's numeric leaves are admitted at a capacity proportional to the initial
 clock.** This is `systemMeaning_rowOutputLeaf` with the group premise discharged and one capacity
 `B * (limit + 1) * ((init a).rowBudget + 1)` for every row the stack reaches. -/
 theorem systemMeaning_rowOutputLeaf_of_clock (rate : ℕ) :
-    let sys := system (P) l N rate readOperand hoperand
-    let meaning := systemMeaning F m l K N b ηBits rounds p widths hw hwidth init hinit depth hN
+    let sys := system (P) l capacity N rate readOperand hoperand
+    let meaning := systemMeaning F m l capacity K N b ηBits rounds p widths hw hwidth init hinit
+        depth hN
       hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
-    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ)
+    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (space live : ℕ)
       (hlive : ∀ s, Inv s → (encState s).length ≤ live)
       (hforward : ∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none →
         Inv s → Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2)
       (hoperandInv : ∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
         Inv (readOperand ((i, s), a)).2) (limit : ℕ),
-      B * (limit + 1) * ((init a).rowBudget + 1) ≤ capacity →
+      B * (limit + 1) * ((init a).rowBudget + 1) ≤ space →
       ∀ (waiting : List sys.Frame) (r : Row m) (ordinal : ℕ) (input : RowOutputInput) (j : ℕ),
-      let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
+      let X := (meaning.2 a Inv space live hlive hforward hoperandInv).val
       let owner := (sys.par ((.inl (.inl (.row .enter)), waiting), a)).context
       let child := sys.par ((rowOutputLeafRoute ordinal input j, waiting), a)
-      owner.row = some r → ordinal < NormalizedMoments.compatibleCapacity K 1 0 → j ≤ limit →
+      owner.row = some r → ordinal < NormalizedMoments.compatibleCapacity capacity 1 0 → j ≤ limit →
       X.Legal child ∧ X.need child ≤ B * (limit + 1) * (r.query.budget + 1) := by
   intro sys meaning
-  obtain ⟨B, leaf⟩ := systemMeaning_rowOutputLeaf F m l K N b ηBits rounds p widths hw hwidth
+  obtain ⟨B,
+      leaf⟩ := systemMeaning_rowOutputLeaf F m l capacity K N b ηBits rounds p widths hw hwidth
     init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   refine ⟨B, ?_⟩
-  intro a Inv capacity live hlive hforward hoperandInv limit hcapacity waiting r ordinal input j X
+  intro a Inv space live hlive hforward hoperandInv limit hcapacity waiting r ordinal input j X
     owner child hrow hordinal hj
-  obtain ⟨valid, clock⟩ := system_context_row F m l K N b ηBits rounds p widths hw hwidth init
+  obtain ⟨valid,
+      clock⟩ := system_context_row F m l capacity K N b ηBits rounds p widths hw hwidth init
     hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate a _ waiting hrow
-  exact leaf a Inv capacity live hlive hforward hoperandInv waiting r ordinal input j limit hrow
+  exact leaf a Inv space live hlive hforward hoperandInv waiting r ordinal input j limit hrow
     valid hordinal hj ((Nat.mul_le_mul_left _ (Nat.succ_le_succ clock)).trans hcapacity)
 
 /-- **The arithmetic no-op is admitted at a capacity proportional to the initial clock.** This is
 `systemMeaning_idle` with the group premise discharged and one capacity
 `B * ((init a).rowBudget + 1)` for every row the stack reaches. -/
 theorem systemMeaning_idle_of_clock (rate : ℕ) :
-    let sys := system (P) l N rate readOperand hoperand
-    let meaning := systemMeaning F m l K N b ηBits rounds p widths hw hwidth init hinit depth hN
+    let sys := system (P) l capacity N rate readOperand hoperand
+    let meaning := systemMeaning F m l capacity K N b ηBits rounds p widths hw hwidth init hinit
+        depth hN
       hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
-    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ)
+    ∃ B, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (space live : ℕ)
       (hlive : ∀ s, Inv s → (encState s).length ≤ live)
       (hforward : ∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none →
         Inv s → Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2)
       (hoperandInv : ∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
         Inv (readOperand ((i, s), a)).2),
-      B * ((init a).rowBudget + 1) ≤ capacity →
+      B * ((init a).rowBudget + 1) ≤ space →
       ∀ (waiting : List sys.Frame) (r : Row m),
-      let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
+      let X := (meaning.2 a Inv space live hlive hforward hoperandInv).val
       let owner := (sys.par ((.inl (.inl (.row .enter)), waiting), a)).context
       let child := sys.par ((.inl (.inr none), waiting), a)
       owner.row = some r → X.Legal child ∧ X.need child ≤ B * (r.query.budget + 1) := by
   intro sys meaning
-  obtain ⟨B, idle⟩ := systemMeaning_idle F m l K N b ηBits rounds p widths hw hwidth init hinit
+  obtain ⟨B,
+      idle⟩ := systemMeaning_idle F m l capacity K N b ηBits rounds p widths hw hwidth init hinit
     depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   refine ⟨B, ?_⟩
-  intro a Inv capacity live hlive hforward hoperandInv hcapacity waiting r X owner child hrow
-  obtain ⟨valid, clock⟩ := system_context_row F m l K N b ηBits rounds p widths hw hwidth init
+  intro a Inv space live hlive hforward hoperandInv hcapacity waiting r X owner child hrow
+  obtain ⟨valid,
+      clock⟩ := system_context_row F m l capacity K N b ηBits rounds p widths hw hwidth init
     hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate a _ waiting hrow
-  exact idle a Inv capacity live hlive hforward hoperandInv waiting r hrow valid
+  exact idle a Inv space live hlive hforward hoperandInv waiting r hrow valid
     ((Nat.mul_le_mul_left B (Nat.succ_le_succ clock)).trans hcapacity)
 
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.ContributionStack

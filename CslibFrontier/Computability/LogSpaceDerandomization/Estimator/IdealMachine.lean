@@ -42,7 +42,7 @@ variable {α : Type} {encA : α ↪ List Bool} {m K : ℕ}
 /-- The native arithmetic stack replays ordinary scope frames from its idle row entry, given that
 its forward stack does. -/
 theorem systemWithNativeOperands_scopeReplay (F : PairedTimeLayerFamily encA)
-    (l N rate walk ζBits margin scale b ηBits rounds : ℕ) (p : EstimatorParams)
+    (l capacity N rate walk ζBits margin scale b ηBits rounds : ℕ) (p : EstimatorParams)
     (limit : α → ℕ)
     (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length)
@@ -52,16 +52,18 @@ theorem systemWithNativeOperands_scopeReplay (F : PairedTimeLayerFamily encA)
       fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
     (replay : Context.ScopeReplay p rounds N
       (fun waiting a => (P.par ((.row .enter, waiting), a)).context) (fun r => (r, none))) :
-    let sys := systemWithNativeOperands P F l N rate walk ζBits margin scale b ηBits limit hlimit
+    let sys := systemWithNativeOperands P F l capacity N rate walk ζBits margin scale b ηBits limit
+        hlimit
       hlimitSize readValue hvalue
     Context.ScopeReplay p rounds N
       (fun waiting a => Parameters.context (sys.par ((.inl (.inl (.row .enter)), waiting), a)))
       (fun r => (.inl (.inl r), none)) := by
-  obtain ⟨reader, hreader, native, -⟩ := systemWithNativeOperands_eq_system P F l N rate walk
+  obtain ⟨reader, hreader, native,
+      -⟩ := systemWithNativeOperands_eq_system P F l capacity N rate walk
     ζBits margin scale b ηBits limit hlimit hlimitSize readValue hvalue
   intro sys
   rw [show sys = _ from native]
-  exact system_scopeReplay P l N rate rounds p reader hreader replay
+  exact system_scopeReplay P l capacity N rate rounds p reader hreader replay
 
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.ContributionStack
 
@@ -85,8 +87,9 @@ variable {α TPar : Type} {ea : α ↪ List Bool} {encTallyParams : TPar ↪ Lis
   (numericCapSpace : ComputableInSpace numericCap ea encUnary fun a => (ea a).length.log2)
   (place : TPar → ℕ) (placeSpace : ComputableInSpace place encTallyParams encNat
     fun t => (encTallyParams t).length)
-  (forward : ProductRowProc (ScoreStack.encRequest e K K) (ScoreStack.encReply K K) m K)
-  (p : EstimatorParams) (rounds N depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+  (forward : ProductRowProc (ScoreStack.encRequest e K) (ScoreStack.encReply K) m K)
+  (p : EstimatorParams) (rounds capacity N depth : ℕ) (hN : 0 < N)
+      (hdepth : 20 + 8 * rounds ≤ depth)
   (classify : RowAccessClass) (θ : ℝ) (b precision : ℕ)
   (l rate walk ζBits margin scale b' ηBits : ℕ) (limit : α → ℕ)
   (hlimit : ComputableInSpace limit ea encNat fun a => Nat.log2 (ea a).length)
@@ -96,18 +99,20 @@ variable {α TPar : Type} {ea : α ↪ List Bool} {encTallyParams : TPar ↪ Lis
     (encPair encDig ContributionStack.encState)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (ea x.2).length)
 
-local notation "native" => systemWithNativeOperands base F l N rate walk ζBits margin scale b' ηBits
+local notation "native" =>
+  systemWithNativeOperands base F l capacity N rate walk ζBits margin scale b' ηBits
   limit hlimit hlimitSize readValue hvalue
 
 local notation "nativeShared" =>
-  OrdinalStack.sharedSystem m p.walk K N init initSpace native Parameters.context
+  OrdinalStack.sharedSystem m p.walk capacity K N init initSpace native Parameters.context
     (Parameters.context_inSpace m K)
 
 local notation "nativeTerminal" =>
   withScoredOrdinalEvaluator encVertexMemory e F tally nativeShared
     (Parameters.context ∘ Prod.snd)
     (sharedOrdinalContext_space Parameters.context (Parameters.context_inSpace m K))
-    numericCap numericCapSpace place placeSpace forward p rounds N depth hN hdepth classify θ b
+    numericCap numericCapSpace place placeSpace forward p rounds capacity N depth hN hdepth
+        classify θ b
     precision
 
 /-- **The scored stack's history replays the checked owner on the native arithmetic stack.** This
@@ -129,15 +134,18 @@ theorem nativeShared_guard_owner
     let lower := scoredTerminalOrdinalWaiting encVertexMemory e F tally nativeShared
       (Parameters.context ∘ Prod.snd)
       (sharedOrdinalContext_space Parameters.context (Parameters.context_inSpace m K))
-      numericCap numericCapSpace place placeSpace forward p rounds N depth hN hdepth classify θ b
+      numericCap numericCapSpace place placeSpace forward p rounds capacity N depth hN hdepth
+          classify θ b
       precision (caller :: source :: waiting)
     ((native).par ((.inl (.inl (.row .enter)),
-      OrdinalStack.sharedWaiting m p.walk K N init initSpace native Parameters.context
+      OrdinalStack.sharedWaiting m p.walk capacity K N init initSpace native Parameters.context
         (Parameters.context_inSpace m K) lower), a)).context = owner :=
   scoredTerminalShared_guard_owner e F tally native Parameters.context
     (Parameters.context_inSpace m K) init initSpace numericCap numericCapSpace place placeSpace
-    forward p rounds N depth hN hdepth classify θ b precision query outer caller source waiting a
-    (systemWithNativeOperands_scopeReplay base F l N rate walk ζBits margin scale b' ηBits rounds p
+    forward p rounds capacity N depth hN hdepth classify θ b precision query outer caller source
+        waiting a
+    (systemWithNativeOperands_scopeReplay base F l capacity N rate walk ζBits margin scale b' ηBits
+        rounds p
       limit hlimit hlimitSize readValue hvalue replay) guardTag sourceTag checked
 
 end ActiveTrail
@@ -180,22 +188,22 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
     (machineDepth : ℕ) (hmachineDepth : 20 + 8 * rounds ≤ machineDepth)
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ machineDepth)
-    (lookup : (Invocation concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
-      Reply concreteParams.K × ℕ × VertexMemory)
+    (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+      Reply q.K × ℕ × VertexMemory)
     (hlookup : ComputableInSpace lookup
-      (encPair (encReadRegisters concreteParams.m concreteParams.K) enc)
-      (encPair (encReply concreteParams.K) encState)
-      fun x => (encReadRegisters concreteParams.m concreteParams.K x.1).length +
+      (encPair (encReadRegisters concreteParams.m q.K) enc)
+      (encPair (encReply q.K) encState)
+      fun x => (encReadRegisters concreteParams.m q.K x.1).length +
         Nat.log2 (enc x.2).length)
     (rate offset readRate groupRate : ℕ) {limit : α → ℕ}
     (hlimit : ComputableInSpace limit enc encNat fun a => Nat.log2 (enc a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
-    {readValue : (Parameters concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
+    {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
       Dig × ℕ × VertexMemory}
     (hvalue : ComputableInSpace readValue
-      (encPair (encOperandRegisters concreteParams.m concreteParams.K) enc)
+      (encPair (encOperandRegisters concreteParams.m q.K) enc)
       (encPair encDig encState)
-      fun x => (encOperandRegisters concreteParams.m concreteParams.K x.1).length +
+      fun x => (encOperandRegisters concreteParams.m q.K x.1).length +
         Nat.log2 (enc x.2).length)
     (hmodulus : (init a).modulus = F.modulus s a)
     (hroof : (init a).roof = (s.toParams (F.logSize a)).roof)
@@ -208,8 +216,8 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
       (q.c + 4 + q.margin) s.ηBits ≤ groupRate)
     (hplace : q.precision + 24 ≤ offset + readRate)
     {TPar : Type} {encTallyParams : TPar ↪ List Bool} (e : NumExpr RowOutputInput)
-    (tally : ProcSystem enc encTallyParams (ScoreStack.encTourCall concreteParams.K)
-      (ScoreStack.encTourReply concreteParams.K) (encMotionState encVertexMemory))
+    (tally : ProcSystem enc encTallyParams (ScoreStack.encTourCall q.K)
+      (ScoreStack.encTourReply q.K) (encMotionState encVertexMemory))
     (start : α → Bool ⊕ TerminalFrame × Context concreteParams.m)
     (startSpace : ComputableInSpace start enc (encChildOrdinalCheck concreteParams.m)
       fun a => Nat.log2 (enc a).length)
@@ -218,41 +226,44 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
     (place : TPar → ℕ)
     (placeSpace : ComputableInSpace place encTallyParams encNat
       fun t => (encTallyParams t).length)
-    (forward : ProductRowProc (ScoreStack.encRequest e concreteParams.K concreteParams.K)
-      (ScoreStack.encReply concreteParams.K concreteParams.K) concreteParams.m concreteParams.K) :
+    (forward : ProductRowProc (ScoreStack.encRequest e q.K)
+      (ScoreStack.encReply q.K) concreteParams.m q.K) :
     let P := F.modulus s a
     let p := s.toParams (F.logSize a)
     let read := F.idealReads q s a
-    let K := concreteParams.K
-    let cap := compatibleCapacity K 1 0
+    let capacity := concreteParams.K
+    let cap := compatibleCapacity capacity 1 0
     let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
-    let resolve := keptSelect p.walk K q.N keep
+    let resolve := keptSelect p.walk capacity q.N keep
     let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
-      (scopedKeptOrdinal p.walk K q.N keep) (exposed root)
+      (scopedKeptOrdinal p.walk capacity q.N keep) (exposed root)
     let motion := terminalRecursivePairedRowMotion p concreteParams.k q.N depth F a resolve accept
       hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
     let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
         Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
     let sys := systemWithNativeOperands
-      (ForwardTerminal.system concreteParams.m p.walk K q.N (q.c + 4 + q.margin) s.ηBits rounds p
+      (ForwardTerminal.system concreteParams.m p.walk capacity q.K q.N
+          (q.c + 4 + q.margin) s.ηBits rounds p
         enc F widths hw hwidth init hinit machineDepth hN hmachineDepth henv hgroup hkind lookup
         hlookup)
-      F p.walk q.N rate p.walk s.ζBits q.margin q.c (q.c + 4 + q.margin) s.ηBits limit hlimit
+      F p.walk capacity q.N rate p.walk s.ζBits q.margin q.c
+          (q.c + 4 + q.margin) s.ηBits limit hlimit
       hlimitSize readValue hvalue
-    let shared := OrdinalStack.sharedSystem concreteParams.m p.walk K q.N start startSpace sys
+    let shared := OrdinalStack.sharedSystem concreteParams.m p.walk capacity q.K q.N start
+        startSpace sys
       Parameters.context (Parameters.context_inSpace _ _)
     let sharedSpace :=
       sharedOrdinalContext_space Parameters.context (Parameters.context_inSpace _ _)
     let scored := withScoredOrdinalEvaluator encVertexMemory e F tally shared
       (Parameters.context ∘ Prod.snd) sharedSpace numericCap numericCapSpace place placeSpace
-      forward p rounds q.N machineDepth hN hmachineDepth .correction concreteParams.θ
+      forward p rounds capacity q.N machineDepth hN hmachineDepth .correction concreteParams.θ
       (q.c + 4 + q.margin) q.precision
     let entryWaiting (history : List scored.Frame) : List sys.Frame :=
-      OrdinalStack.sharedWaiting concreteParams.m p.walk K q.N start startSpace sys
+      OrdinalStack.sharedWaiting concreteParams.m p.walk capacity q.K q.N start startSpace sys
         Parameters.context (Parameters.context_inSpace _ _)
         (scoredTerminalOrdinalWaiting encVertexMemory e F tally shared
           (Parameters.context ∘ Prod.snd) sharedSpace numericCap numericCapSpace place placeSpace
-          forward p rounds q.N machineDepth hN hmachineDepth .correction concreteParams.θ
+          forward p rounds capacity q.N machineDepth hN hmachineDepth .correction concreteParams.θ
           (q.c + 4 + q.margin) q.precision history)
     ∀ (A : sys.Meaning a),
     (∀ τ σ M (port : ℕ) (x : ZMod P) k, τ.kind.isCorrection = true →
@@ -286,10 +297,10 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
           operand.call = some ⟨signal, j, t⟩ →
           readValue ((operand, live), a) = ((DAt g j).portDigits F a q.c p (.ofTask τ) q.N M
             (slack g) P (ofEnv σ) x.val read u, live)) ∧
-      ∃ (ι : Type) (xs : RetentionInputDigits ι) (ps : ℕ → Option ι) (query : Query K)
+      ∃ (ι : Type) (xs : RetentionInputDigits ι) (ps : ℕ → Option ι) (query : Query q.K)
         (caller source : scored.Frame) (history : List scored.Frame) (live : ℕ × VertexMemory),
         let waiting := entryWaiting (caller :: source :: history)
-        exposed (root τ M σ port) (x.val, k) = retainedExposure concreteParams.m p.walk K q.N
+        exposed (root τ M σ port) (x.val, k) = retainedExposure concreteParams.m p.walk capacity q.N
           (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query k .correction concreteParams.θ
           (q.c + 4 + q.margin) q.precision (keep (root τ M σ 0) x.val) xs ps ∧
         A.Inv live ∧ live.1 = x.val ∧
@@ -300,13 +311,14 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
           A.Occurs entry ∧ (A.value entry live).1 = .inr (xs.firstRankOperand ps i j)) ∧
         ∀ j ≤ q.precision,
           let rank := sys.par ((finalRankRoute false j, waiting), a)
-          A.Occurs rank ∧ (A.value rank live).1 = .inr (xs.finalRankDigits ps K cap j)) →
+          A.Occurs rank ∧ (A.value rank live).1 = .inr (xs.finalRankDigits ps capacity cap j)) →
     ∀ (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : Fin q.N)
       (x : ZMod P), τ.kind.isCorrection = true → τ.kind.depth concreteParams.k ≤ depth →
       (motion.left ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val).map Prod.snd =
         cappedPositionRead (P := P) F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K read
           ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val := by
-  intro P p read K cap keep resolve accept motion root sys shared sharedSpace scored entryWaiting A
+  intro P p read capacity cap keep resolve accept motion root sys shared sharedSpace scored
+      entryWaiting A
     hmachine
   refine recursiveMotion_left_eq_cappedPositionRead_of_machine hq hs a depth hN hdepth exposed
     rounds widths hw hwidth init hinit machineDepth hmachineDepth henv hgroup hkind lookup hlookup
@@ -320,10 +332,12 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine (hq : q.Vali
     hcursor, ?_, hfirst, hrank⟩
   -- The arithmetic replay of the exposure's waiting frames is the scored stack's root.
   rw [nativeShared_guard_owner e _ F tally start startSpace numericCap numericCapSpace place
-    placeSpace forward p rounds q.N machineDepth hN hmachineDepth .correction concreteParams.θ
+    placeSpace forward p rounds capacity q.N machineDepth hN hmachineDepth .correction
+        concreteParams.θ
     (q.c + 4 + q.margin) q.precision p.walk rate p.walk s.ζBits q.margin q.c (q.c + 4 + q.margin)
     s.ηBits limit hlimit hlimitSize readValue hvalue
-    (ForwardTerminal.system_scopeReplay F concreteParams.m p.walk K q.N (q.c + 4 + q.margin)
+    (ForwardTerminal.system_scopeReplay F concreteParams.m p.walk capacity q.K q.N
+        (q.c + 4 + q.margin)
       s.ηBits rounds p widths hw hwidth init hinit machineDepth hN hmachineDepth henv hgroup hkind
       lookup hlookup) query true caller source history a callerTag sourceTag hroot]
 

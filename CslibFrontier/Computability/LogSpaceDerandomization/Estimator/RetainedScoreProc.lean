@@ -483,30 +483,30 @@ private theorem retainedExposureProc_saves (m walk capacity N K : ℕ)
 
 /-- Use the ordinal evaluator's shared routes for retention and exposure. The outer
 right tag carries the retained ordinal for the subsequent score digit read. -/
-abbrev RoutedScoreRequest (capacity : ℕ) :=
-  ContributionStack.OrdinalStack.Request capacity ⊕ ℕ
+abbrev RoutedScoreRequest (K : ℕ) :=
+  ContributionStack.OrdinalStack.Request K ⊕ ℕ
 
 /-- Tag a shared evaluator request separately from a binary score ordinal. -/
-noncomputable abbrev encRoutedScoreRequest (capacity : ℕ) :
-    RoutedScoreRequest capacity ↪ List Bool :=
-  encSum (ContributionStack.OrdinalStack.encRequest capacity) encNat
+noncomputable abbrev encRoutedScoreRequest (K : ℕ) :
+    RoutedScoreRequest K ↪ List Bool :=
+  encSum (ContributionStack.OrdinalStack.encRequest K) encNat
 
 /-- Evaluate exposure in the recovered source's selected row. Rank requests read the
 padded maximum of that row, which is independent of the retained entry ordinal. -/
-@[expose] def exposureRoute {capacity : ℕ} (ordinal : ℕ) (operand : Option (Bool × ℕ)) :
-    ContributionStack.Route capacity :=
+@[expose] def exposureRoute {K : ℕ} (ordinal : ℕ) (operand : Option (Bool × ℕ)) :
+    ContributionStack.Route K :=
   operand.elim (.inl (.inr none)) fun (rank, place) =>
     if rank then ContributionStack.finalRankRoute false place
     else ContributionStack.clampedReadRoute (some ordinal) ⟨0, place⟩ true
 
-private theorem exposureRoute_space (capacity : ℕ) :
+private theorem exposureRoute_space (K : ℕ) :
     ComputableInSpace (fun x : ℕ × Option (Bool × ℕ) => exposureRoute x.1 x.2)
-      (encPair encNat encNumReq) (ContributionStack.encRoute capacity)
+      (encPair encNat encNumReq) (ContributionStack.encRoute K)
       fun x => (encPair encNat encNumReq x).length := by
   let e := encPair encBool encNat
   have j := (snd encNat e).snd'
-  have rank := ContributionStack.budget_finalRankRoute (K := capacity) false j
-  have entry := ContributionStack.budget_clampedReadRoute (K := capacity)
+  have rank := ContributionStack.budget_finalRankRoute (K := K) false j
+  have entry := ContributionStack.budget_clampedReadRoute (K := K)
     (budget_optionSome (fst encNat e))
     (ContributionStack.encRowSignalRead_mk_budget (budget_const 0) j)
     (currentGroup := true)
@@ -516,22 +516,22 @@ private theorem exposureRoute_space (capacity : ℕ) :
 /-- Install score-reader subcalls on the shared ordinal evaluator. The score digit
 itself is requested only after both finite exposure tests have passed. -/
 @[expose]
-def retainedScoreRoute {capacity : ℕ} : RetainedScoreRequest → RoutedScoreRequest capacity
+def retainedScoreRoute {K : ℕ} : RetainedScoreRequest → RoutedScoreRequest K
   | .idle => .inl (.inr (.inr (.inl (.inr none))))
   | .retention r => .inl (.inr (.inl r))
   | .exposure i r => .inl (.inr (.inr (exposureRoute i r)))
   | .digit i => .inr i
 
-private theorem retainedScoreRoute_space (capacity : ℕ) :
-    ComputableInSpace (retainedScoreRoute (capacity := capacity)) encRetainedScoreRequest
-      (encRoutedScoreRequest capacity) fun q => (encRetainedScoreRequest q).length := by
-  let e := encRoutedScoreRequest capacity
-  let route := ContributionStack.encRoute capacity
+private theorem retainedScoreRoute_space (K : ℕ) :
+    ComputableInSpace (retainedScoreRoute (K := K)) encRetainedScoreRequest
+      (encRoutedScoreRequest K) fun q => (encRetainedScoreRequest q).length := by
+  let e := encRoutedScoreRequest K
+  let route := ContributionStack.encRoute K
   let retention := budget_sumInl (encC := encNat) (budget_sumInr (encB := encUnit)
     (budget_sumInl (encC := route) (budget_id (enc := encOption encOrdinalRequest) (.refl _))))
   let exposure := budget_sumInl (encC := encNat) (budget_sumInr (encB := encUnit)
-    (budget_sumInr (encB := encOption encOrdinalRequest) (exposureRoute_space capacity)))
-  let digit := budget_sumInr (encB := ContributionStack.OrdinalStack.encRequest capacity)
+    (budget_sumInr (encB := encOption encOrdinalRequest) (exposureRoute_space K)))
+  let digit := budget_sumInr (encB := ContributionStack.OrdinalStack.encRequest K)
     (budget_id (enc := encNat) (.refl _))
   let idle := budget_const (encIn := encUnit) (encB := e) (Bs := fun u => (encUnit u).length)
     (.inl (.inr (.inr (.inl (.inr none)))))
@@ -541,71 +541,71 @@ private theorem retainedScoreRoute_space (capacity : ℕ) :
   intro q
   cases q <;> rfl
 
-private def routedScoreAnswer {capacity : ℕ} :
-    ContributionStack.OrdinalStack.Reply capacity → Option ℕ ⊕ Dig
+private def routedScoreAnswer {K : ℕ} :
+    ContributionStack.OrdinalStack.Reply K → Option ℕ ⊕ Dig
   | .inr (.inl ordinal) => .inl ordinal
   | .inr (.inr (.inr digit)) => .inr digit
   | _ => .inr zeroDig
 
-private theorem routedScoreAnswer_space (capacity : ℕ) :
-    ComputableInSpace (routedScoreAnswer (capacity := capacity))
-      (ContributionStack.OrdinalStack.encReply capacity) encRetainedScoreReply
-      fun x => (ContributionStack.OrdinalStack.encReply capacity x).length :=
+private theorem routedScoreAnswer_space (K : ℕ) :
+    ComputableInSpace (routedScoreAnswer (K := K))
+      (ContributionStack.OrdinalStack.encReply K) encRetainedScoreReply
+      fun x => (ContributionStack.OrdinalStack.encReply K x).length :=
   (sumElim (budget_const (encIn := encBool) (.inr zeroDig))
     (sumElim (budget_sumInl (budget_id (enc := encOption encNat) (.refl _)))
       (sumElim
-        (budget_const (encIn := encFinite (DescriptorTerminal.Reply capacity)) (.inr zeroDig))
+        (budget_const (encIn := encFinite (DescriptorTerminal.Reply K)) (.inr zeroDig))
         (budget_sumInr (budget_id (enc := encDig) (.refl _)))))).of_enc_eq
     fun x => by rcases x with b | i | r | d <;> rfl
 
-private def routedProc {R : Type} {encR : R ↪ List Bool} {K : ℕ} (capacity : ℕ)
+private def routedProc {R : Type} {encR : R ↪ List Bool} {K : ℕ}
     (p : Proc (encRetainedSourceInput K) encRetainedScoreRequest encRetainedScoreReply encR) :
-    Proc (encRetainedSourceInput K) (encRoutedScoreRequest capacity)
-      (ContributionStack.OrdinalStack.encReply capacity) encR :=
-  let ask := budget_comp_linear (retainedScoreRoute_space capacity)
+    Proc (encRetainedSourceInput K) (encRoutedScoreRequest K)
+      (ContributionStack.OrdinalStack.encReply K) encR :=
+  let ask := budget_comp_linear (retainedScoreRoute_space K)
     (snd (encRetainedSourceInput K) encRetainedScoreRequest)
   (p.mapAsk (retainedScoreRoute ∘ Prod.snd) ask).mapAns routedScoreAnswer
-    (routedScoreAnswer_space capacity)
+    (routedScoreAnswer_space K)
 
 /-- Resolve and expose a retained source with the existing arithmetic procedures on
 its selected row. The path's port alphabet and the row's capacity can differ. -/
 noncomputable def routedRetainedScoreProc (m walk capacity N K : ℕ) (c : RowAccessClass)
     (θ : ℝ) (b precision : ℕ) :
-    Proc (encRetainedSourceInput K) (encRoutedScoreRequest capacity)
-      (ContributionStack.OrdinalStack.encReply capacity) encDig :=
-  routedProc capacity (retainedScoreProc m walk capacity N K c θ b precision)
+    Proc (encRetainedSourceInput K) (encRoutedScoreRequest K)
+      (ContributionStack.OrdinalStack.encReply K) encDig :=
+  routedProc (retainedScoreProc m walk capacity N K c θ b precision)
 
 /-- The exposure check only uses the shared ordinal evaluator. The fallback handles
 fabricated score requests, which the exposure procedure never suspends to issue. -/
-@[expose] def exposureRequest {capacity : ℕ} :
-    RoutedScoreRequest capacity → ContributionStack.OrdinalStack.Request capacity
+@[expose] def exposureRequest {K : ℕ} :
+    RoutedScoreRequest K → ContributionStack.OrdinalStack.Request K
   | .inl r => r
   | .inr _ => .inr (.inr (.inl (.inr none)))
 
-private theorem exposureRequest_space (capacity : ℕ) :
-    ComputableInSpace (exposureRequest (capacity := capacity)) (encRoutedScoreRequest capacity)
-      (ContributionStack.OrdinalStack.encRequest capacity)
-      fun r => (encRoutedScoreRequest capacity r).length := by
-  let enc := ContributionStack.OrdinalStack.encRequest capacity
-  let idle : ContributionStack.OrdinalStack.Request capacity := .inr (.inr (.inl (.inr none)))
+private theorem exposureRequest_space (K : ℕ) :
+    ComputableInSpace (exposureRequest (K := K)) (encRoutedScoreRequest K)
+      (ContributionStack.OrdinalStack.encRequest K)
+      fun r => (encRoutedScoreRequest K r).length := by
+  let enc := ContributionStack.OrdinalStack.encRequest K
+  let idle : ContributionStack.OrdinalStack.Request K := .inr (.inr (.inl (.inr none)))
   exact (sumElim (budget_id (enc := enc) (.refl _))
     (budget_const (encIn := encNat) (encB := enc) idle)).of_enc_eq fun q => by cases q <;> rfl
 
-private theorem exposureAsk_space (K capacity : ℕ) :
-    let input := encPair (encRetainedSourceInput K) (encRoutedScoreRequest capacity)
+private theorem exposureAsk_space (K : ℕ) :
+    let input := encPair (encRetainedSourceInput K) (encRoutedScoreRequest K)
     ComputableInSpace (fun x => exposureRequest x.2) input
-      (ContributionStack.OrdinalStack.encRequest capacity) fun r => (input r).length := by
-  exact budget_comp_linear (exposureRequest_space capacity)
-    (snd (encRetainedSourceInput K) (encRoutedScoreRequest capacity))
+      (ContributionStack.OrdinalStack.encRequest K) fun r => (input r).length := by
+  exact budget_comp_linear (exposureRequest_space K)
+    (snd (encRetainedSourceInput K) (encRoutedScoreRequest K))
 
 /-- The Boolean exposure check uses the same retention and arithmetic routes as the
 score reader. It returns after the access tests on the selected row. -/
 noncomputable def routedRetainedExposureProc (m walk capacity N K : ℕ) (c : RowAccessClass)
     (θ : ℝ) (b precision : ℕ) :
-    Proc (encRetainedSourceInput K) (ContributionStack.OrdinalStack.encRequest capacity)
-      (ContributionStack.OrdinalStack.encReply capacity) encBool :=
-  (routedProc capacity (retainedExposureProc m walk capacity N K c θ b precision)).mapAsk
-    (fun x => exposureRequest x.2) (exposureAsk_space K capacity)
+    Proc (encRetainedSourceInput K) (ContributionStack.OrdinalStack.encRequest K)
+      (ContributionStack.OrdinalStack.encReply K) encBool :=
+  (routedProc (retainedExposureProc m walk capacity N K c θ b precision)).mapAsk
+    (fun x => exposureRequest x.2) (exposureAsk_space K)
 
 private def routedDigits {ι : Type} (capacity : ℕ) (x : RetentionInputDigits ι)
     (pos : ℕ → Option ι) (i : ℕ) (rank : Bool) (j : ℕ) : Dig :=
@@ -626,7 +626,7 @@ private theorem routedProc_runsTo {R S ι : Type} {encR : R ↪ List Bool} {K : 
     (q : KeptVisitInput) (k : Node K) (s : S) (keep : ℕ → ℕ → Bool)
     (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (value : ℕ → Dig)
     (oracle :
-      RoutedScoreRequest capacity → S → ContributionStack.OrdinalStack.Reply capacity × S)
+      RoutedScoreRequest K → S → ContributionStack.OrdinalStack.Reply K × S)
     (hgroup : ∀ r, oracle (.inl (.inr (.inl r))) s =
       (ordinalRetentionReply m walk capacity N q
         (fun req i live => (i.elim false (keep (q.producingGroup - req.lag)), live)) r s).map
@@ -646,10 +646,10 @@ private theorem routedProc_runsTo {R S ι : Type} {encR : R ↪ List Bool} {K : 
     (hvalue : ∀ {i z}, base.Saves (q, k) z (.digit i) →
       oracle (.inr i) s = (.inr (.inr (.inr (value i))), s)) (target : R × S)
     (he : (base.script (q, k)).run (routedModel m walk capacity N q keep x pos value) s = target) :
-    let p := routedProc capacity base
+    let p := routedProc base
     p.raw.RunsTo (q, k) oracle (p.start (q, k), none) s target := by
   intro p
-  let read (r : RoutedScoreRequest capacity) (live : S) := (oracle r live).map routedScoreAnswer id
+  let read (r : RoutedScoreRequest K) (live : S) := (oracle r live).map routedScoreAnswer id
   let original (r : RetainedScoreRequest) := read (retainedScoreRoute r)
   let model := routedModel (S := S) m walk capacity N q keep x pos value
   have run := base.runsTo_raw (q, k) model s
@@ -712,7 +712,7 @@ theorem routedRetainedScoreProc_runsTo {S ι : Type} {K : ℕ} (m walk capacity 
     (b precision : ℕ) (s : S) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι)
     (pos : ℕ → Option ι) (value : ℕ → Dig)
     (oracle :
-      RoutedScoreRequest capacity → S → ContributionStack.OrdinalStack.Reply capacity × S)
+      RoutedScoreRequest K → S → ContributionStack.OrdinalStack.Reply K × S)
     (hgroup : ∀ r, oracle (.inl (.inr (.inl r))) s =
       (ordinalRetentionReply m walk capacity N q
         (fun req i live => (i.elim false (keep (q.producingGroup - req.lag)), live)) r s).map
@@ -836,8 +836,8 @@ theorem routedRetainedExposureProc_runsTo {S ι : Type} {K : ℕ} (m walk capaci
     (b precision : ℕ) (s : S) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι)
     (pos : ℕ → Option ι)
     (oracle :
-      ContributionStack.OrdinalStack.Request capacity → S →
-        ContributionStack.OrdinalStack.Reply capacity × S)
+      ContributionStack.OrdinalStack.Request K → S →
+        ContributionStack.OrdinalStack.Reply K × S)
     (hgroup : ∀ r, oracle (.inr (.inl r)) s =
       (ordinalRetentionReply m walk capacity N q
         (fun req i live => (i.elim false (keep (q.producingGroup - req.lag)), live)) r s).map
@@ -856,7 +856,7 @@ theorem routedRetainedExposureProc_runsTo {S ι : Type} {K : ℕ} (m walk capaci
   intro p
   let base := retainedExposureProc m walk capacity N K c θ b precision
   obtain ⟨_, hsave⟩ := retainedExposureProc_saves m walk capacity N K c θ b precision
-  apply RawProc.RunsTo.mapAsk (k := (routedProc capacity base).raw) (exposureAsk_space K capacity)
+  apply RawProc.RunsTo.mapAsk (k := (routedProc base).raw) (exposureAsk_space K)
   apply routedProc_runsTo m walk capacity N precision q k s keep x pos (fun _ => zeroDig)
     (oracle ∘ exposureRequest) hgroup hidle hentry hrank base
   · intro i r z h
@@ -910,15 +910,15 @@ theorem routedRetainedScoreProc_saves (m walk capacity N K : ℕ) (c : RowAccess
     (b precision : ℕ) :
     let p := routedRetainedScoreProc m walk capacity N K c θ b precision
     ∃ C : ℕ, ∀ {q : KeptVisitInput} {k : Node K} {z : p.Z}
-      {req : RoutedScoreRequest capacity},
+      {req : RoutedScoreRequest K},
       p.Saves (q, k) z req →
       ∃ source : RetainedScoreRequest, req = retainedScoreRoute source ∧
-        let charge := (p.enc z).length + 2 * (encRoutedScoreRequest capacity req).length + 1
+        let charge := (p.enc z).length + 2 * (encRoutedScoreRequest K req).length + 1
         RetainedRequestBound m walk capacity N precision true q k C charge source := by
   intro p
   let base := retainedScoreProc m walk capacity N K c θ b precision
   obtain ⟨B, hB⟩ := retainedScoreProc_saves m walk capacity N K c θ b precision
-  obtain ⟨D, hD⟩ := (retainedScoreRoute_space capacity).length_le
+  obtain ⟨D, hD⟩ := (retainedScoreRoute_space K).length_le
   let C := (2 * D + 1) * B
   refine ⟨C, fun {q k z req} hs => ?_⟩
   change ∃ r, base.Saves (q, k) z r ∧ req = retainedScoreRoute r at hs
@@ -927,7 +927,7 @@ theorem routedRetainedScoreProc_saves (m walk capacity N K : ℕ) (c : RowAccess
   have hbase := hB hr
   have htrans (d : ℕ)
       (h : (base.enc z).length + (encRetainedScoreRequest r).length + 1 ≤ B * d) :
-      (p.enc z).length + 2 * (encRoutedScoreRequest capacity (retainedScoreRoute r)).length + 1 ≤
+      (p.enc z).length + 2 * (encRoutedScoreRequest K (retainedScoreRoute r)).length + 1 ≤
         C * d := by
     change (base.enc z).length + _ + 1 ≤ C * d
     simpa only [C, Nat.mul_assoc] using translated_charge hD r h
@@ -939,7 +939,7 @@ allowance. The score-read branch is absent. -/
 theorem routedRetainedExposureProc_saves (m walk capacity N K : ℕ) (c : RowAccessClass) (θ : ℝ)
     (b precision : ℕ) :
     let p := routedRetainedExposureProc m walk capacity N K c θ b precision
-    let enc := ContributionStack.OrdinalStack.encRequest capacity
+    let enc := ContributionStack.OrdinalStack.encRequest K
     ∃ C : ℕ, ∀ {q : KeptVisitInput} {k : Node K} {z : p.Z} {req}, p.Saves (q, k) z req →
       ∃ source : RetainedScoreRequest, req = exposureRequest (retainedScoreRoute source) ∧
         let charge := (p.enc z).length + 2 * (enc req).length + 1
@@ -947,8 +947,8 @@ theorem routedRetainedExposureProc_saves (m walk capacity N K : ℕ) (c : RowAcc
   intro p enc
   let base := retainedExposureProc m walk capacity N K c θ b precision
   obtain ⟨B, hB⟩ := retainedExposureProc_saves m walk capacity N K c θ b precision
-  obtain ⟨D, hD⟩ := (budget_comp_linear (exposureRequest_space capacity)
-    (retainedScoreRoute_space capacity)).length_le
+  obtain ⟨D, hD⟩ := (budget_comp_linear (exposureRequest_space K)
+    (retainedScoreRoute_space K)).length_le
   let C := (2 * D + 1) * B
   refine ⟨C, fun {q k z req} hs => ?_⟩
   change ∃ r', (∃ r, base.Saves (q, k) z r ∧ r' = retainedScoreRoute r) ∧

@@ -72,7 +72,7 @@ invalid stored frame exposes nothing. -/
 @[expose] noncomputable def encodedExposed (F : PairedTimeLayerFamily enc) (a : α) (N P : ℕ)
     [Fact P.Prime] (p : EstimatorParams) (read : DescriptorRead concreteParams.m)
     (ζBits ηBits c margin : ℕ) (classify : RowAccessClass) (θ : ℝ) (bound precision : ℕ)
-    (scope : Context concreteParams.m) (input : ℕ × Node concreteParams.K) : Bool :=
+    {K : ℕ} (scope : Context concreteParams.m) (input : ℕ × Node K) : Bool :=
   match scope.row with
   | none => false
   | some r =>
@@ -92,7 +92,7 @@ theorem encodedExposed_ofTask (F : PairedTimeLayerFamily enc) (a : α) (N P : �
     [Fact P.Prime] (p : EstimatorParams) (read : DescriptorRead concreteParams.m)
     (ζBits ηBits c margin : ℕ) (classify : RowAccessClass) (θ : ℝ) (bound precision : ℕ)
     (modulus roof : ℕ) (τ : RowTask P concreteParams) (σ : Environment P 3)
-    (query : KeptVisitInput) (x : ℕ) (node : Node concreteParams.K) :
+    (query : KeptVisitInput) (x : ℕ) {K : ℕ} (node : Node K) :
     let scope : Context concreteParams.m := ⟨modulus, roof, some ⟨.ofTask τ, ofEnv σ, query⟩⟩
     encodedExposed F a N P p read ζBits ηBits c margin classify θ bound precision scope
         (x, node) =
@@ -129,16 +129,16 @@ variable {α TPar : Type} {enc : α ↪ List Bool} {encTallyParams : TPar ↪ Li
   (depth : ℕ) (hN : 0 < q.N) (hdepth : 20 + 8 * rounds ≤ depth)
   (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
   (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-  (lookup : (Invocation concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
-    Reply concreteParams.K × ℕ × VertexMemory)
+  (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+    Reply q.K × ℕ × VertexMemory)
   (hlookup : ComputableInSpace lookup
-    (encPair (encReadRegisters concreteParams.m concreteParams.K) enc)
-    (encPair (encReply concreteParams.K) ContributionStack.encState)
-    fun x => (encReadRegisters concreteParams.m concreteParams.K x.1).length +
+    (encPair (encReadRegisters concreteParams.m q.K) enc)
+    (encPair (encReply q.K) ContributionStack.encState)
+    fun x => (encReadRegisters concreteParams.m q.K x.1).length +
       Nat.log2 (enc x.2).length)
   (rate : ℕ)
-  (tally : ProcSystem enc encTallyParams (ScoreStack.encTourCall concreteParams.K)
-    (ScoreStack.encTourReply concreteParams.K) (encMotionState encVertexMemory))
+  (tally : ProcSystem enc encTallyParams (ScoreStack.encTourCall q.K)
+    (ScoreStack.encTourReply q.K) (encMotionState encVertexMemory))
   (start : α → Bool ⊕ TerminalFrame × Context concreteParams.m)
   (startSpace : ComputableInSpace start enc (encChildOrdinalCheck concreteParams.m)
     fun a => (enc a).length.log2)
@@ -146,39 +146,41 @@ variable {α TPar : Type} {enc : α ↪ List Bool} {encTallyParams : TPar ↪ Li
   (numericCapSpace : ComputableInSpace numericCap enc encUnary fun a => (enc a).length.log2)
   (place : TPar → ℕ) (placeSpace : ComputableInSpace place encTallyParams encNat
     fun t => (encTallyParams t).length)
-  (forward : ProductRowProc (ScoreStack.encRequest e concreteParams.K concreteParams.K)
-    (ScoreStack.encReply concreteParams.K concreteParams.K) concreteParams.m concreteParams.K)
+  (forward : ProductRowProc (ScoreStack.encRequest e q.K)
+    (ScoreStack.encReply q.K) concreteParams.m q.K)
   (classify : RowAccessClass) (θ : ℝ) (bound : ℕ) {limit : α → ℕ}
   (hlimit : ComputableInSpace limit enc encNat fun a => Nat.log2 (enc a).length)
   (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
-  {readValue : (Parameters concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
+  {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
     Dig × ℕ × VertexMemory}
   (hvalue : ComputableInSpace readValue
-    (encPair (encOperandRegisters concreteParams.m concreteParams.K) enc)
+    (encPair (encOperandRegisters concreteParams.m q.K) enc)
     (encPair encDig ContributionStack.encState)
-    fun x => (encOperandRegisters concreteParams.m concreteParams.K x.1).length +
+    fun x => (encOperandRegisters concreteParams.m q.K x.1).length +
       Nat.log2 (enc x.2).length)
 
 local notation "idealBase" =>
-  ForwardTerminal.system concreteParams.m p.walk concreteParams.K q.N (q.c + 4 + q.margin)
+  ForwardTerminal.system concreteParams.m p.walk concreteParams.K q.K q.N (q.c + 4 + q.margin)
     s.ηBits rounds p enc F widths hw hwidth init hinit depth hN hdepth henv hgroup hkind lookup
     hlookup
 
 local notation "idealOps" =>
-  ContributionStack.systemWithNativeOperands (idealBase) F p.walk q.N rate p.walk s.ζBits
+  ContributionStack.systemWithNativeOperands
+      (idealBase) F p.walk concreteParams.K q.N rate p.walk s.ζBits
     q.margin q.c (q.c + 4 + q.margin) s.ηBits limit hlimit hlimitSize readValue hvalue
 
 local notation "idealShared" =>
   OrdinalStack.sharedSystem concreteParams.m p.walk
-    concreteParams.K q.N start startSpace idealOps ContributionStack.Parameters.context
-    (ContributionStack.Parameters.context_inSpace concreteParams.m concreteParams.K)
+    concreteParams.K q.K q.N start startSpace idealOps ContributionStack.Parameters.context
+    (ContributionStack.Parameters.context_inSpace concreteParams.m q.K)
 
 local notation "idealScored" =>
   withScoredOrdinalEvaluator encVertexMemory e F tally idealShared
     (ContributionStack.Parameters.context ∘ Prod.snd)
     (sharedOrdinalContext_space ContributionStack.Parameters.context
-      (ContributionStack.Parameters.context_inSpace concreteParams.m concreteParams.K))
-    numericCap numericCapSpace place placeSpace forward p rounds q.N depth hN hdepth classify θ
+      (ContributionStack.Parameters.context_inSpace concreteParams.m q.K))
+    numericCap numericCapSpace place placeSpace forward p rounds concreteParams.K q.N depth hN
+        hdepth classify θ
     bound q.precision
 
 local notation "idealTrace" => ProcSystem.withRequestTrace idealScored
@@ -186,20 +188,20 @@ local notation "idealTrace" => ProcSystem.withRequestTrace idealScored
 local notation "idealRowSpace" =>
   rowOrdinalContext_space e (ContributionStack.Parameters.context ∘ Prod.snd)
     (sharedOrdinalContext_space ContributionStack.Parameters.context
-      (ContributionStack.Parameters.context_inSpace concreteParams.m concreteParams.K))
+      (ContributionStack.Parameters.context_inSpace concreteParams.m q.K))
 
 local notation "idealScore" =>
   ScoreStack.system tally
     (RowOutputStack.system (e := e) idealShared numericCap numericCapSpace)
-    p.walk q.N classify θ bound q.precision
+    p.walk concreteParams.K q.N classify θ bound q.precision
     ((ContributionStack.Parameters.context ∘ Prod.snd) ∘ Prod.snd) place idealRowSpace placeSpace
 
 local notation "idealRoot" =>
   scoredTerminalRoot encVertexMemory e F idealScore
     (((ContributionStack.Parameters.context ∘ Prod.snd) ∘ Prod.snd) ∘ Prod.fst ∘ Prod.snd)
-    (scoredRowRoot_space (encTallyParams := encTallyParams) (K := concreteParams.K)
+    (scoredRowRoot_space (encTallyParams := encTallyParams) (K := q.K)
       ((ContributionStack.Parameters.context ∘ Prod.snd) ∘ Prod.snd) idealRowSpace)
-    forward p rounds q.N depth hN hdepth classify θ bound q.precision
+    forward p rounds concreteParams.K q.N depth hN hdepth classify θ bound q.precision
 
 /-- **Positive-clock contours run on the scored stack over the ideal row machine.** This is
 `nativeOperands_contour_graph_calls` with the constants `q` of the reads (`N := q.N`, the clamping
@@ -234,7 +236,7 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
       ∀ {B digitBits : ℕ}, widths a = vertexWidths B digitBits →
       F.modulus s a ≤ 2 ^ digitBits →
       let P := F.modulus s a
-      let K := concreteParams.K
+      let capacity := concreteParams.K
       let read := F.idealReads q s a
       let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
       let exposed := encodedExposed F a q.N P p read s.ζBits s.ηBits q.c q.margin classify θ bound
@@ -242,29 +244,29 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
       let groupRate := 2 * idealReadRate q p.walk s.ηBits
       let Inv (live : ℕ × VertexMemory) := live.1 < P ∧
         ∃ memory : VertexCatState B digitBits, live.2 = VertexMemory.ofState memory
-      ∀ capacity live : ℕ,
+      ∀ space live : ℕ,
       (∀ l, Inv l → (ContributionStack.encState l).length ≤ live) →
-      (∀ (i : Invocation concreteParams.m K) l, i.base.ValidGroup →
+      (∀ (i : Invocation concreteParams.m q.K) l, i.base.ValidGroup →
         (idealBase).kind i.request = none → Inv l →
         Inv ((idealBase).leaf (((i.request, i.waiting.map fun r => (r, none)), l), a)).2) →
-      (∀ (i : ContributionStack.Parameters concreteParams.m K) l,
+      (∀ (i : ContributionStack.Parameters concreteParams.m q.K) l,
         i.forward.base.ValidGroup → Inv l → Inv (readValue ((i, l), a)).2) →
-      c * ((init a).rowBudget + 1) ≤ capacity →
-      ∃ X : (idealOps).Meaning a, X.Inv = Inv ∧ X.W = max (capacity + 1) live ∧
+      c * ((init a).rowBudget + 1) ≤ space →
+      ∃ X : (idealOps).Meaning a, X.Inv = Inv ∧ X.W = max (space + 1) live ∧
       ∀ word W : ℕ,
       let resolve (scope : Context concreteParams.m) (x : ℕ) := scope.query.bind fun row =>
-        TerminalFrame.resolveKept concreteParams.m p.walk K q.N row.budget (keep scope x)
+        TerminalFrame.resolveKept concreteParams.m p.walk capacity q.N row.budget (keep scope x)
           row.producingGroup row.ordinal
-      let keptRead := scopedKeptOrdinal p.walk K q.N keep
+      let keptRead := scopedKeptOrdinal p.walk capacity q.N keep
       let accept (root : Context concreteParams.m) :=
         exposedSourceGuard p rounds q.N root keptRead (exposed root)
       let initialRow (row : RowCallData concreteParams.m) : Context concreteParams.m :=
         ⟨P, p.roof, some (Row.ofCall row)⟩
       let moves := terminalRecursivePairedRowMotion p rounds q.N depth F a resolve accept
         hN hdepth initialRow
-      let raw := terminalContourProc p rounds q.N concreteParams.m K F.dIn depth hN hdepth
-      let input (cmd : ContourCommand K) (waiting : List (idealTrace).Frame) :=
-        ((idealTrace).par (((.inr (.inr cmd) : TerminalCall (ScoreStack.StackRequest e K K) K),
+      let raw := terminalContourProc p rounds q.N concreteParams.m q.K F.dIn depth hN hdepth
+      let input (cmd : ContourCommand q.K) (waiting : List (idealTrace).Frame) :=
+        ((idealTrace).par (((.inr (.inr cmd) : TerminalCall (ScoreStack.StackRequest e q.K) q.K),
           waiting), a)).1.contour
       let rootOf (waiting : List (idealTrace).Frame) := idealRoot waiting a
       let Admitted (root : Context concreteParams.m) :=
@@ -303,11 +305,11 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
               operand.call = some ⟨signal, j, t⟩ →
               readValue ((operand, live), a) = ((DAt g j).portDigits F a q.c p (.ofTask τ) q.N M
                 (slack g) P (ofEnv σ) x.val read u, live))) →
-      ∀ (n : ℕ) (cmd : ContourCommand K) (waiting : List (idealTrace).Frame)
-        (cursor : ℕ) (memory : VertexMemory) (out : Option (ℕ ⊕ TerminalState K) × ℕ)
+      ∀ (n : ℕ) (cmd : ContourCommand q.K) (waiting : List (idealTrace).Frame)
+        (cursor : ℕ) (memory : VertexMemory) (out : Option (ℕ ⊕ TerminalState q.K) × ℕ)
         (budget : ℕ),
       let root := rootOf waiting
-      let entry : TerminalCall (ScoreStack.StackRequest e K K) K := .inr (.inr cmd)
+      let entry : TerminalCall (ScoreStack.StackRequest e q.K) q.K := .inr (.inr cmd)
       Inv (cursor, memory) → (∃ τ M σ port, root = canonical τ M σ port) →
       raw.RunsTo (input cmd waiting)
         (terminalGraphReply p rounds q.N F a resolve (accept root) moves root)
@@ -315,21 +317,22 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
       ((idealTrace).encFrame (entry, none)).length ≤ W → budget ≤ W →
       0 < n → (root.query.getD ⟨0, 0, 0⟩).budget = n → root.modulus = P →
       root.roof = p.roof →
-      2 * (encTerminalCall (ScoreStack.encRequest e K K) K entry).length + coeff * n ≤ budget →
+      2 * (encTerminalCall (ScoreStack.encRequest e q.K) q.K entry).length + coeff * n ≤ budget →
       Calls (idealTrace).body (idealTrace).encFrame (encMotionState encVertexMemory) a W
         waiting (((entry, none), none), word, cursor, memory) budget
         (.inr out.1, word, out.2, memory) (fun _ => True) := by
   obtain ⟨c, coeff, run⟩ := nativeOperands_contour_graph_calls e F concreteParams.m
-    concreteParams.K q.N (q.c + 4 + q.margin) s.ηBits rounds p widths hw hwidth init hinit depth
+    concreteParams.K q.K q.N (q.c + 4 + q.margin) s.ηBits rounds p widths hw hwidth init hinit depth
     hN hdepth henv hgroup hkind lookup hlookup rate tally start startSpace numericCap
     numericCapSpace place placeSpace forward classify θ bound q.precision p.walk s.ζBits q.margin
     q.c limit hlimit hlimitSize readValue hvalue hθ
   refine ⟨c, coeff, ?_⟩
-  intro a hp hmodulus hroof hexponent B digitBits hwidths hbits P K read keep exposed groupRate
-    Inv capacity live hlive hforward hvalueInv hcapacity
+  intro a hp hmodulus hroof hexponent B digitBits hwidths hbits P capacity read keep exposed
+      groupRate
+    Inv space live hlive hforward hvalueInv hcapacity
   obtain ⟨X, invEq, widthEq, contour⟩ := run (ι := ZMod P) a
     (fun mem => ∃ memory : VertexCatState B digitBits, mem = VertexMemory.ofState memory) P
-    capacity live hlive hforward hvalueInv hcapacity
+    space live hlive hforward hvalueInv hcapacity
   refine ⟨X, invEq, widthEq, ?_⟩
   intro word W resolve keptRead accept initialRow moves raw input rootOf Admitted canonical hW
     machine
@@ -367,7 +370,7 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
   have keepPort (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port port' : ℕ)
       (x : ZMod P) : keep (canonical τ M σ port') x.val = keep (canonical τ M σ port) x.val := by
     simp only [keep, canonical, Row.ofCall, encodedKeep_ofTask]
-  have keepScope (k : State K) (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3)
+  have keepScope (k : State q.K) (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3)
       (port : ℕ) (x : ZMod P) :
       keep (k.selectionContext (canonical τ M σ port)) x.val =
         keep (canonical τ M σ port) x.val := by
@@ -462,7 +465,7 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
       | none => simp [routeCallback, chooseCallback, h] at route
       | some node => exact ⟨node, rfl⟩
     have xval : (x : ZMod P).val = x := ZMod.val_cast_of_lt inv.1
-    let cap := compatibleCapacity K 1 0
+    let cap := compatibleCapacity capacity 1 0
     let streams := encodedStreams F a q.N p read s.ζBits s.ηBits q.c q.margin τ M σ (x : ZMod P)
     let pos := encodedPos F a q.N p s.ζBits s.ηBits q.c q.margin read τ M σ (x : ZMod P)
     let row := (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query
@@ -478,13 +481,14 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
     have keepRoot : keep root x = keep (canonical τ M σ port) (x : ZMod P).val := by
       rw [rootEq, xval]
     refine ⟨row, node, streams, pos, fun req s => match req with
-      | .inr (.inl r) => (TerminalFrame.ordinalRetentionReply concreteParams.m p.walk K q.N row
+      | .inr (.inl r) =>
+          (TerminalFrame.ordinalRetentionReply concreteParams.m p.walk capacity q.N row
           (fun req i live => (i.elim false (keep root x (row.producingGroup - req.lag)), live))
           r s).map (fun answer => .inr (.inl answer)) id
       | .inr (.inr (.inr (.inr (.inr (.inr ⟨.currentClamp, i⟩), call)))) =>
           (.inr (.inr (.inr (streams.firstRankOperand pos i call.place))), s)
       | .inr (.inr (.inr (.inr (.inl (.finalRank false), call)))) =>
-          (.inr (.inr (.inr (streams.finalRankDigits pos K cap call.place))), s)
+          (.inr (.inr (.inr (streams.finalRankDigits pos capacity cap call.place))), s)
       | _ => (.inr (.inr (.inr zeroDig)), s), ?_, hnode, ?_, fun _ => rfl, rfl,
       fun _ _ _ _ => rfl, fun _ _ => rfl, ?_, ?_⟩
     · rw [rootEq]

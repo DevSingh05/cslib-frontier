@@ -422,8 +422,8 @@ private theorem exposureInput_eq {m K : ℕ} {root : Context m} {q : Query K}
 selected by the waiting motion query. It passes only ordinal and row arithmetic requests. -/
 noncomputable def outerExposureProc (m walk capacity N K : ℕ) (c : RowAccessClass) (θ : ℝ)
     (b precision : ℕ) :
-    Proc (encMotionSite m K) (ContributionStack.OrdinalStack.encRequest capacity)
-      (ContributionStack.OrdinalStack.encReply capacity) encBool :=
+    Proc (encMotionSite m K) (ContributionStack.OrdinalStack.encRequest K)
+      (ContributionStack.OrdinalStack.encReply K) encBool :=
   (routedRetainedExposureProc m walk capacity N K c θ b precision).comap
     exposureInput (exposureInput_inSpace m K)
 
@@ -433,8 +433,8 @@ theorem outerExposureProc_runsTo {S : Type} {m K : ℕ} (walk capacity N : ℕ)
     (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
     (root : Context m) (q : Query K) (row : KeptVisitInput) (source : Node K)
     (hrow : root.query = some row) (hsource : guardedSource q = some source)
-    (read : ContributionStack.OrdinalStack.Request capacity → S →
-      ContributionStack.OrdinalStack.Reply capacity × S) (s : S) (pass : Bool) :
+    (read : ContributionStack.OrdinalStack.Request K → S →
+      ContributionStack.OrdinalStack.Reply K × S) (s : S) (pass : Bool) :
     let p := routedRetainedExposureProc m walk capacity N K c θ b precision
     let check := outerExposureProc m walk capacity N K c θ b precision
     p.raw.RunsTo (row, source) read (p.start (row, source), none) s (pass, s) →
@@ -451,7 +451,7 @@ exactly the frame and request charge of the shared exposure checker. -/
 theorem outerExposureProc_saves (m walk capacity N K : ℕ) (c : RowAccessClass) (θ : ℝ)
     (b precision : ℕ) :
     let check := outerExposureProc m walk capacity N K c θ b precision
-    let enc := ContributionStack.OrdinalStack.encRequest capacity
+    let enc := ContributionStack.OrdinalStack.encRequest K
     ∃ C : ℕ, ∀ {root : Context m} {q : Query K} {row : KeptVisitInput} {source : Node K}
       {z : check.Z} {req}, root.query = some row → guardedSource q = some source →
       check.Saves (root, q) z req →

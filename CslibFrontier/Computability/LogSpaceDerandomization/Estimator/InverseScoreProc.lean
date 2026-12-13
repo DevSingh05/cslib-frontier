@@ -91,26 +91,26 @@ theorem replayedScoreInput_of_offset {c : Context m} {q : KeptVisitInput} {t wor
   simp [replayedScoreInput, hq, hoff]
 
 /-- The guard tag has no payload. Recursive requests carry their existing row routes. -/
-abbrev encInverseScoreRequest (e : NumExpr RowOutputInput) (capacity : ℕ) :=
-  encSum encUnit (encRequest e capacity)
+abbrev encInverseScoreRequest (e : NumExpr RowOutputInput) (K : ℕ) :=
+  encSum encUnit (encRequest e K)
 
 /-- Tag the guard reply separately from ordinary ordinal and row replies. -/
-abbrev encInverseScoreAnswer (capacity : ℕ) := encSum encBool (OrdinalStack.encReply capacity)
+abbrev encInverseScoreAnswer (K : ℕ) := encSum encBool (OrdinalStack.encReply K)
 
-private abbrev scoreAnswer : Bool ⊕ OrdinalStack.Reply capacity → OrdinalStack.Reply capacity :=
+private abbrev scoreAnswer : Bool ⊕ OrdinalStack.Reply K → OrdinalStack.Reply K :=
   Sum.elim (fun _ => .inl false) id
 
-private def admitsRead (answer : Bool ⊕ OrdinalStack.Reply capacity) : Bool :=
+private def admitsRead (answer : Bool ⊕ OrdinalStack.Reply K) : Bool :=
   answer.elim id (fun _ => false)
 
 private def inverseBody (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
     (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode) :
-    Proc (encScoreInput K) (encInverseScoreRequest e capacity) (encInverseScoreAnswer capacity)
+    Proc (encScoreInput K) (encInverseScoreRequest e K) (encInverseScoreAnswer K)
       ScoreTerminalTour.encProbeReply :=
   let k := scoreProc e m walk capacity N K c θ b precision node
   let call := k.mapAsk (Sum.inr ∘ Prod.snd) (budget_sumInr (snd _ _))
   let reply := call.mapAns scoreAnswer
-    (sumElim (budget_const (Sum.inl false : OrdinalStack.Reply capacity)) (budget_id (.refl _)))
+    (sumElim (budget_const (Sum.inl false : OrdinalStack.Reply K)) (budget_id (.refl _)))
   reply.map (Sum.inr ∘ Prod.snd) (budget_sumInr (snd _ _))
 
 private def emptyScoreInput (K : ℕ) : (KeptVisitInput × SourceTour.Node K) × ℕ :=
@@ -121,14 +121,14 @@ or rejected guard gives a negative reply. The score reader carries its own local
 and uses the shared evaluator for row and arithmetic calls. -/
 def inverseScoreProc (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ) (c : RowAccessClass)
     (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
-    Proc (encOption (encScoreInput K)) (encInverseScoreRequest e capacity)
-      (encInverseScoreAnswer capacity) ScoreTerminalTour.encProbeReply :=
+    Proc (encOption (encScoreInput K)) (encInverseScoreRequest e K)
+      (encInverseScoreAnswer K) ScoreTerminalTour.encProbeReply :=
   let k := inverseBody e m walk capacity N K c θ b precision node
   let guarded := k.askGuard (.inl ()) (.inl false) admitsRead
     (sumElim (budget_id (.refl _)) (budget_const false))
   let hp := budget_id (enc := encOption (encScoreInput K)) (.refl _)
-  let lifted : Proc (encOption (encScoreInput K)) (encInverseScoreRequest e capacity)
-      (encInverseScoreAnswer capacity) ScoreTerminalTour.encProbeReply :=
+  let lifted : Proc (encOption (encScoreInput K)) (encInverseScoreRequest e K)
+      (encInverseScoreAnswer K) ScoreTerminalTour.encProbeReply :=
     guarded.comap (fun q => q.getD (emptyScoreInput K))
       (budget_optionGetD (emptyScoreInput K) hp)
   lifted.guard (.inl false) (budget_optionIsSome hp)
@@ -138,8 +138,8 @@ at the replayed source and place. A missing replay makes no calls at all. -/
 theorem inverseScoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
     (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
     (input : Option ((KeptVisitInput × SourceTour.Node K) × ℕ)) (s : ℕ × S)
-    (oracle : Unit ⊕ Request e capacity → ℕ × S →
-      (Bool ⊕ OrdinalStack.Reply capacity) × (ℕ × S))
+    (oracle : Unit ⊕ Request e K → ℕ × S →
+      (Bool ⊕ OrdinalStack.Reply K) × (ℕ × S))
     (hguard : input.isSome → oracle (.inl ()) s = (.inl (decide (s.1 = 0)), s))
     (read : ((KeptVisitInput × SourceTour.Node K) × ℕ) → Dig)
     (node : Option e.ScheduledNode := none)
@@ -191,8 +191,8 @@ theorem inverseProbe_runsTo_with_score {S φ β : Type}
     (root : Context m) (q : KeptVisitInput) (hq : root.query = some q)
     (t : ℕ) (origin : SourceTour.Node K) (i w : ℕ) (digit : Dig) (s : ℕ × S)
     (read : SourceTour.Node K → S → ℕ → Dig)
-    (oracle : Unit ⊕ Request e capacity → ℕ × S →
-      (Bool ⊕ OrdinalStack.Reply capacity) × (ℕ × S))
+    (oracle : Unit ⊕ Request e K → ℕ × S →
+      (Bool ⊕ OrdinalStack.Reply K) × (ℕ × S))
     (hguard : oracle (.inl ()) s = (.inl (decide (s.1 = 0)), s))
     (hread : ∀ origin j, s.1 = 0 →
       let body := scoreProc e m walk capacity N K kind θ b precision
@@ -237,12 +237,12 @@ theorem inverseScoreProc_saves (e : NumExpr RowOutputInput) (m walk capacity N K
     let k := inverseScoreProc e m walk capacity N K c θ b precision node
     let body := scoreProc e m walk capacity N K c θ b precision node
     ∀ {input : Option ((KeptVisitInput × SourceTour.Node K) × ℕ)} {z : k.Z}
-      {req : Unit ⊕ Request e capacity}, k.Saves input z req →
+      {req : Unit ⊕ Request e K}, k.Saves input z req →
       ∃ params, input = some params ∧
         ((req = .inl () ∧ (k.enc z).length = 0) ∨
           ∃ source frame, req = .inr source ∧ body.Saves params frame source ∧
-            (k.enc z).length + 2 * (encInverseScoreRequest e capacity req).length + 1 =
-              (body.enc frame).length + 2 * (encRequest e capacity source).length + 4) := by
+            (k.enc z).length + 2 * (encInverseScoreRequest e K req).length + 1 =
+              (body.enc frame).length + 2 * (encRequest e K source).length + 4) := by
   intro k body input z req hs
   cases input with
   | none => exact False.elim hs

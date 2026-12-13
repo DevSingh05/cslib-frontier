@@ -518,22 +518,22 @@ theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a
     (depth : ℕ) (hN : 0 < q.N) (hdepth : 20 + 8 * rounds ≤ depth)
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-    (lookup : (Invocation concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
-      Reply concreteParams.K × ℕ × VertexMemory)
+    (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+      Reply q.K × ℕ × VertexMemory)
     (hlookup : ComputableInSpace lookup
-      (encPair (encReadRegisters concreteParams.m concreteParams.K) enc)
-      (encPair (encReply concreteParams.K) encState)
-      fun x => (encReadRegisters concreteParams.m concreteParams.K x.1).length +
+      (encPair (encReadRegisters concreteParams.m q.K) enc)
+      (encPair (encReply q.K) encState)
+      fun x => (encReadRegisters concreteParams.m q.K x.1).length +
         Nat.log2 (enc x.2).length)
     (rate offset readRate groupRate : ℕ) {limit : α → ℕ}
     (hlimit : ComputableInSpace limit enc encNat fun a => Nat.log2 (enc a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
-    {readValue : (Parameters concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
+    {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
       Dig × ℕ × VertexMemory}
     (hvalue : ComputableInSpace readValue
-      (encPair (encOperandRegisters concreteParams.m concreteParams.K) enc)
+      (encPair (encOperandRegisters concreteParams.m q.K) enc)
       (encPair encDig encState)
-      fun x => (encOperandRegisters concreteParams.m concreteParams.K x.1).length +
+      fun x => (encOperandRegisters concreteParams.m q.K x.1).length +
         Nat.log2 (enc x.2).length)
     {p : EstimatorParams} (hp : s.toParams (F.logSize a) = p)
     (hmodulus : (init a).modulus = F.modulus s a) (hroof : (init a).roof = p.roof)
@@ -549,14 +549,16 @@ theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a
     (hexponent : τ.frame.a ≤ limit a) :
     let P := F.modulus s a
     let read := F.idealReads q s a
-    let K := concreteParams.K
+    let capacity := concreteParams.K
     let b := q.c + 4 + q.margin
     let sys := systemWithNativeOperands
-      (ForwardTerminal.system concreteParams.m p.walk K q.N b s.ηBits rounds p enc F widths hw
+      (ForwardTerminal.system concreteParams.m p.walk capacity q.K q.N b s.ηBits rounds p enc F
+          widths hw
         hwidth init hinit depth hN hdepth henv hgroup hkind lookup hlookup)
-      F p.walk q.N rate p.walk s.ζBits q.margin q.c b s.ηBits limit hlimit hlimitSize readValue
+      F p.walk capacity q.N rate p.walk s.ζBits q.margin q.c b s.ηBits limit hlimit hlimitSize
+          readValue
       hvalue
-    let countAt := descriptorCandidateCount concreteParams.m p.walk K q.N (groups M)
+    let countAt := descriptorCandidateCount concreteParams.m p.walk capacity q.N (groups M)
     let row (g i : ℕ) : Row concreteParams.m := ⟨.ofTask τ, ofEnv σ, ⟨M, g, i⟩⟩
     let slack g := dyadicSlack (groups M) g
     let DAt g j := Desc.ofNat concreteParams.m q.N (slack g) j
@@ -593,12 +595,12 @@ theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a
           readValue ((operand, live), a) = ((DAt g j).portDigits F a q.c p (.ofTask τ) q.N M
             (slack g) P (ofEnv σ) x.val read u, live)) →
       ∀ g < groups M, ∀ live : ℕ × VertexMemory, A.Inv live → live.1 = x.val →
-        let OnRow (c : ℕ) (route : Route K) (reply : Reply K) := ∀ stack : List sys.Frame,
+        let OnRow (c : ℕ) (route : Route q.K) (reply : Reply q.K) := ∀ stack : List sys.Frame,
           let i := sys.par ((route, stack), a)
           A.Occurs i → i.forward.context.row = some (row g c) → A.value i live = (reply, live)
         (∀ c < countAt g, OnRow c (.inl (.inl (.kept (.inl (some c)))))
           (.inl (.inr (.inr (keep g c))))) ∧
-        (∀ c ordinal (call : RowSignalRead) (currentGroup : Bool) (route : Route K),
+        (∀ c ordinal (call : RowSignalRead) (currentGroup : Bool) (route : Route q.K),
           route.replay = (if currentGroup then ordinal.map rawInputStep
             else (clampedReadRoute ordinal call false).replay) →
           sys.kind route = sys.kind (clampedReadRoute none ⟨0, 0⟩ true) →
@@ -608,21 +610,21 @@ theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a
             A.Occurs i → i.forward.context.row = some (row g c) → i.signalRead = call →
             i.clampedEntry = some ⟨ordinal, call⟩ → i.placeReady = true →
             A.value i live = (.inr
-              ((ClampedRowDigits.iterate X K b s.ηBits M increment (g + 1)).read
+              ((ClampedRowDigits.iterate X capacity b s.ηBits M increment (g + 1)).read
                 ordinal call.signal call.place), live)) ∧
         ∀ c ordinal (precision : ℕ), g + 1 = groups M →
-          ordinal < compatibleCapacity K 1 0 →
+          ordinal < compatibleCapacity capacity 1 0 →
           precision + 24 ≤ offset + readRate * slack g →
           ∀ waiting : List sys.Frame,
             (sys.par ((finalRankRoute false 0, waiting), a)).forward.context.row =
               some (row g c) →
             ∀ input t, t ≤ precision →
               A.Occurs (sys.par ((rowOutputLeafRoute ordinal input t, waiting), a)) →
-              let digit := streams.rowOutputOperand pos K (compatibleCapacity K 1 0)
+              let digit := streams.rowOutputOperand pos capacity (compatibleCapacity capacity 1 0)
                 (pos ordinal) input t
               A.value (sys.par ((rowOutputLeafRoute ordinal input t, waiting), a)) live =
                 (.inr digit, live) := by
-  intro P read K b sys countAt row slack DAt count endpoint X increment keep streams pos A
+  intro P read capacity b sys countAt row slack DAt count endpoint X increment keep streams pos A
     typedMemory visits digits
   subst hp
   set p := s.toParams (F.logSize a)
@@ -633,8 +635,8 @@ theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a
   have hread (j : ℕ) : read.Agrees Q q.c M (dyadicSlack (groups M) j) :=
     (hQ M).2.mono (dyadicSlack_pos _ j)
   let vertex : ZMod P ↪ ℕ := ⟨ZMod.val, ZMod.val_injective P⟩
-  let n := compatibleCapacity K (groups M)
-  let Y := ClampedRowDigits.candidateRow X K b s.ηBits M increment
+  let n := compatibleCapacity capacity (groups M)
+  let Y := ClampedRowDigits.candidateRow X capacity b s.ηBits M increment
   have hY : Y = { X with keep := Y.keep } := ClampedRowDigits.candidateRow_eq ..
   -- The reads' endpoints are those of the port system.
   have hendpoint (g j : ℕ) :
@@ -654,7 +656,8 @@ theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a
   -- The retention bits of the generated candidate row are those of the reads.
   have hkeep : keep = Y.keep :=
     encodedKeep_ofTask F a q.N P p read s.ζBits s.ηBits q.c q.margin P p.roof τ σ _ x
-  have general := ContributionStack.systemWithNativeOperands_clampedRows_values F p.walk K q.N b
+  have general := ContributionStack.systemWithNativeOperands_clampedRows_values F p.walk capacity
+      q.K q.N b
     s.ηBits rounds p widths hw hwidth init hinit depth hN hdepth henv hgroup hkind lookup hlookup
     rate offset readRate groupRate s.ζBits q.margin q.c hlimit hlimitSize hvalue X increment
     vertex ⟨.ofTask τ, ofEnv σ, ⟨M, 0, 0⟩⟩ x.val hwidths
@@ -680,7 +683,8 @@ theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a
         (by rw [← hendpoint, Option.isSome_map]; exact Option.isSome_iff_exists.mpr ⟨y, hy⟩)
         t ht u hu stack live hInv hcursor occurs hrow hcall)
     g hg live hInv hcursor
-  have hpos : (ClampedRowDigits.iterate X K b s.ηBits M increment (groups M)).position = pos := by
+  have hpos : (ClampedRowDigits.iterate X capacity b s.ηBits M increment
+      (groups M)).position = pos := by
     rw [ClampedRowDigits.iterate_position]
     change Y.pos n (groups M) =
       (encodedCandidateRow F a q.N p τ M σ x read.position keep).pos n (groups M)
@@ -718,22 +722,22 @@ theorem exposureReplies_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a : 
     (depth : ℕ) (hN : 0 < q.N) (hdepth : 20 + 8 * rounds ≤ depth)
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
-    (lookup : (Invocation concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
-      Reply concreteParams.K × ℕ × VertexMemory)
+    (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+      Reply q.K × ℕ × VertexMemory)
     (hlookup : ComputableInSpace lookup
-      (encPair (encReadRegisters concreteParams.m concreteParams.K) enc)
-      (encPair (encReply concreteParams.K) encState)
-      fun x => (encReadRegisters concreteParams.m concreteParams.K x.1).length +
+      (encPair (encReadRegisters concreteParams.m q.K) enc)
+      (encPair (encReply q.K) encState)
+      fun x => (encReadRegisters concreteParams.m q.K x.1).length +
         Nat.log2 (enc x.2).length)
     (rate offset readRate groupRate : ℕ) {limit : α → ℕ}
     (hlimit : ComputableInSpace limit enc encNat fun a => Nat.log2 (enc a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
-    {readValue : (Parameters concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
+    {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
       Dig × ℕ × VertexMemory}
     (hvalue : ComputableInSpace readValue
-      (encPair (encOperandRegisters concreteParams.m concreteParams.K) enc)
+      (encPair (encOperandRegisters concreteParams.m q.K) enc)
       (encPair encDig encState)
-      fun x => (encOperandRegisters concreteParams.m concreteParams.K x.1).length +
+      fun x => (encOperandRegisters concreteParams.m q.K x.1).length +
         Nat.log2 (enc x.2).length)
     {p : EstimatorParams} (hp : s.toParams (F.logSize a) = p)
     (hmodulus : (init a).modulus = F.modulus s a) (hroof : (init a).roof = p.roof)
@@ -750,21 +754,23 @@ theorem exposureReplies_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a : 
     (hplace : q.precision + 24 ≤ offset + readRate) :
     let P := F.modulus s a
     let read := F.idealReads q s a
-    let K := concreteParams.K
+    let capacity := concreteParams.K
     let b := q.c + 4 + q.margin
     let sys := systemWithNativeOperands
-      (ForwardTerminal.system concreteParams.m p.walk K q.N b s.ηBits rounds p enc F widths hw
+      (ForwardTerminal.system concreteParams.m p.walk capacity q.K q.N b s.ηBits rounds p enc F
+          widths hw
         hwidth init hinit depth hN hdepth henv hgroup hkind lookup hlookup)
-      F p.walk q.N rate p.walk s.ζBits q.margin q.c b s.ηBits limit hlimit hlimitSize readValue
+      F p.walk capacity q.N rate p.walk s.ζBits q.margin q.c b s.ηBits limit hlimit hlimitSize
+          readValue
       hvalue
-    let countAt := descriptorCandidateCount concreteParams.m p.walk K q.N (groups M)
+    let countAt := descriptorCandidateCount concreteParams.m p.walk capacity q.N (groups M)
     let row (g i : ℕ) : Row concreteParams.m := ⟨.ofTask τ, ofEnv σ, ⟨M, g, i⟩⟩
     let slack g := dyadicSlack (groups M) g
     let DAt g j := Desc.ofNat concreteParams.m q.N (slack g) j
     let count g := descCount concreteParams.m p.walk q.N (slack g)
     let endpoint g j := (DAt g j).encodedEndpoint F a p (.ofTask τ) q.N M (slack g) P (ofEnv σ)
       x.val read.position
-    let cap := compatibleCapacity K 1 0
+    let cap := compatibleCapacity capacity 1 0
     let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
       ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩ x.val
     let streams := encodedStreams F a q.N p read s.ζBits s.ηBits q.c q.margin τ M σ x
@@ -813,8 +819,8 @@ theorem exposureReplies_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a : 
             (.inr (streams.firstRankOperand pos i j), live)) ∧
         ∀ j ≤ q.precision, A.Occurs (sys.par ((finalRankRoute false j, waiting), a)) →
           A.value (sys.par ((finalRankRoute false j, waiting), a)) live =
-            (.inr (streams.finalRankDigits pos K cap j), live) := by
-  intro P read K b sys countAt row slack DAt count endpoint cap keep streams pos A
+            (.inr (streams.finalRankDigits pos capacity cap j), live) := by
+  intro P read capacity b sys countAt row slack DAt count endpoint cap keep streams pos A
     typedMemory visits digits waiting live hInv hcursor hrow
   have values := clampedRows_values_ideal hq hs a rounds widths hw hwidth init hinit depth hN
     hdepth henv hgroup hkind lookup hlookup rate offset readRate groupRate hlimit hlimitSize hvalue
@@ -839,7 +845,8 @@ theorem exposureReplies_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a : 
       (encodedKeep_ofTask F a q.N P _ read s.ζBits s.ηBits q.c q.margin P _ τ σ ⟨M, _, 0⟩ x).symm
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro address index group child hlag hindex occurs
-    exact system_ordinalKeepProbe_value F concreteParams.m p.walk K q.N b s.ηBits rounds p widths
+    exact system_ordinalKeepProbe_value F concreteParams.m p.walk capacity q.K q.N b s.ηBits rounds
+        p widths
       hw hwidth init hinit depth hN hdepth henv hgroup hkind lookup hlookup (hoperand := hoperand)
       rate
       (row (groups M - 1) port) keep live hlast A hInv
@@ -848,7 +855,7 @@ theorem exposureReplies_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a : 
         exact (values g hg live hInv hcursor).1 i hi stack occurs hrow)
       waiting address index hrow hlag hindex occurs
   · intro occurs
-    have idle := system_arithmeticIdle _ (hread := hoperand) p.walk q.N rate a waiting live
+    have idle := system_arithmeticIdle _ (hread := hoperand) p.walk capacity q.N rate a waiting live
     rw [A.value_leaf ((A.kind_eq _ waiting occurs.1).symm.trans idle.1),
       ← A.leaf_eq _ waiting live occurs.1 idle.1 hInv]
     exact idle.2
@@ -886,22 +893,22 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_machine (hq : q.Valid)
     (machineDepth : ℕ) (hmachineDepth : 20 + 8 * rounds ≤ machineDepth)
     (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
     (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ machineDepth)
-    (lookup : (Invocation concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
-      Reply concreteParams.K × ℕ × VertexMemory)
+    (lookup : (Invocation concreteParams.m q.K × ℕ × VertexMemory) × α →
+      Reply q.K × ℕ × VertexMemory)
     (hlookup : ComputableInSpace lookup
-      (encPair (encReadRegisters concreteParams.m concreteParams.K) enc)
-      (encPair (encReply concreteParams.K) encState)
-      fun x => (encReadRegisters concreteParams.m concreteParams.K x.1).length +
+      (encPair (encReadRegisters concreteParams.m q.K) enc)
+      (encPair (encReply q.K) encState)
+      fun x => (encReadRegisters concreteParams.m q.K x.1).length +
         Nat.log2 (enc x.2).length)
     (rate offset readRate groupRate : ℕ) {limit : α → ℕ}
     (hlimit : ComputableInSpace limit enc encNat fun a => Nat.log2 (enc a).length)
     (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
-    {readValue : (Parameters concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
+    {readValue : (Parameters concreteParams.m q.K × ℕ × VertexMemory) × α →
       Dig × ℕ × VertexMemory}
     (hvalue : ComputableInSpace readValue
-      (encPair (encOperandRegisters concreteParams.m concreteParams.K) enc)
+      (encPair (encOperandRegisters concreteParams.m q.K) enc)
       (encPair encDig encState)
-      fun x => (encOperandRegisters concreteParams.m concreteParams.K x.1).length +
+      fun x => (encOperandRegisters concreteParams.m q.K x.1).length +
         Nat.log2 (enc x.2).length)
     (hmodulus : (init a).modulus = F.modulus s a)
     (hroof : (init a).roof = (s.toParams (F.logSize a)).roof)
@@ -916,21 +923,23 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_machine (hq : q.Valid)
     let P := F.modulus s a
     let p := s.toParams (F.logSize a)
     let read := F.idealReads q s a
-    let K := concreteParams.K
-    let cap := compatibleCapacity K 1 0
+    let capacity := concreteParams.K
+    let cap := compatibleCapacity capacity 1 0
     let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
-    let resolve := keptSelect p.walk K q.N keep
+    let resolve := keptSelect p.walk capacity q.N keep
     let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
-      (scopedKeptOrdinal p.walk K q.N keep) (exposed root)
+      (scopedKeptOrdinal p.walk capacity q.N keep) (exposed root)
     let motion := terminalRecursivePairedRowMotion p concreteParams.k q.N depth F a resolve accept
       hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
     let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
         Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
     let sys := systemWithNativeOperands
-      (ForwardTerminal.system concreteParams.m p.walk K q.N (q.c + 4 + q.margin) s.ηBits rounds p
+      (ForwardTerminal.system concreteParams.m p.walk capacity q.K q.N
+          (q.c + 4 + q.margin) s.ηBits rounds p
         enc F widths hw hwidth init hinit machineDepth hN hmachineDepth henv hgroup hkind lookup
         hlookup)
-      F p.walk q.N rate p.walk s.ζBits q.margin q.c (q.c + 4 + q.margin) s.ηBits limit hlimit
+      F p.walk capacity q.N rate p.walk s.ζBits q.margin q.c
+          (q.c + 4 + q.margin) s.ηBits limit hlimit
       hlimitSize readValue hvalue
     ∀ (A : sys.Meaning a),
     (∀ τ σ M (port : ℕ) (x : ZMod P) k, τ.kind.isCorrection = true →
@@ -966,7 +975,7 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_machine (hq : q.Valid)
             (slack g) P (ofEnv σ) x.val read u, live)) ∧
       ∃ (ι : Type) (xs : RetentionInputDigits ι) (ps : ℕ → Option ι)
         (waiting : List sys.Frame) (live : ℕ × VertexMemory),
-        exposed (root τ M σ port) (x.val, k) = retainedExposure concreteParams.m p.walk K q.N
+        exposed (root τ M σ port) (x.val, k) = retainedExposure concreteParams.m p.walk capacity q.N
           (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query k .correction concreteParams.θ
           (q.c + 4 + q.margin) q.precision (keep (root τ M σ 0) x.val) xs ps ∧
         A.Inv live ∧ live.1 = x.val ∧
@@ -977,13 +986,13 @@ theorem recursiveMotion_left_eq_cappedPositionRead_of_machine (hq : q.Valid)
           A.Occurs entry ∧ (A.value entry live).1 = .inr (xs.firstRankOperand ps i j)) ∧
         ∀ j ≤ q.precision,
           let rank := sys.par ((finalRankRoute false j, waiting), a)
-          A.Occurs rank ∧ (A.value rank live).1 = .inr (xs.finalRankDigits ps K cap j)) →
+          A.Occurs rank ∧ (A.value rank live).1 = .inr (xs.finalRankDigits ps capacity cap j)) →
     ∀ (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : Fin q.N)
       (x : ZMod P), τ.kind.isCorrection = true → τ.kind.depth concreteParams.k ≤ depth →
       (motion.left ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val).map Prod.snd =
         cappedPositionRead (P := P) F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K read
           ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val := by
-  intro P p read K cap keep resolve accept motion root sys A hmachine
+  intro P p read capacity cap keep resolve accept motion root sys A hmachine
   refine recursiveMotion_left_eq_cappedPositionRead_of_exposureReplies hq hs a depth hN hdepth
     exposed ?_
   intro τ σ M port x k hk hd

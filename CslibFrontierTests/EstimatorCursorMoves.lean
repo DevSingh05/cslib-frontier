@@ -31,7 +31,7 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
     (p : EstimatorParams) (cursor : ℕ) :
     let init (_ : α) : ForwardTerminal.Context 3 := ⟨2, 0, none⟩
     let q : ForwardTerminal.Request 1 := .kept (.inr (.inr 0))
-    ForwardTerminal.exactLeaf F 3 0 1 1 0 0 0 20 p init (by omega)
+    ForwardTerminal.exactLeaf F 3 0 1 1 1 0 0 0 20 p init (by omega)
       (fun _ => ⟨Nat.prime_two, by simp⟩)
       (fun _ => by simp [ForwardTerminal.Context.ValidGroup])
       (fun _ => by simp) (((q, []), cursor), a) = (.inr (.inr false), cursor) := by
@@ -45,7 +45,7 @@ the immediately waiting contribution. -/
 example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a : α)
     (p : EstimatorParams) (cursor : ℕ) (memory : VertexMemory) :
     let init (_ : α) : ForwardTerminal.Context 3 := ⟨2, 0, none⟩
-    let leaf := ForwardTerminal.system 3 0 1 1 0 0 0 p enc F (fun _ => vertexWidths 1 1)
+    let leaf := ForwardTerminal.system 3 0 1 1 1 0 0 0 p enc F (fun _ => vertexWidths 1 1)
       (budget_const _) (.const _ _) init (budget_const _)
       20 (by decide) (by decide)
       (fun _ => ⟨Nat.prime_two, by simp⟩)
@@ -55,7 +55,7 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
       (budget_prod (budget_const _) (budget_registers (.refl _)).snd')
     let q : ForwardTerminal.Request 1 := .visit (.inr 8)
     let digit : ForwardTerminal.Request 1 := .retention (.inr (some (0, 0)))
-    let combined := ForwardTerminal.ContributionStack.system leaf 0 1 4
+    let combined := ForwardTerminal.ContributionStack.system leaf 0 1 1 4
       (fun s => (.inr (Cslib.StreamArithmetic.toDig 1), s.1.2.1 + 1, s.1.2.2))
       (let state := (budget_registers (.refl _)).snd'
        budget_prod (budget_const _) (budget_prod (budget_natSucc state.fst') state.snd'))
@@ -69,7 +69,7 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
     combined.leaf (((operandRoute 0 true 0, []), cursor, memory), a) =
       (.inr (Cslib.StreamArithmetic.toDig 0), cursor, memory) ∧
     replay 9 = some (true, 7) ∧ replay 10 = some (true, 8) := by
-  exact ⟨rfl, rfl, system_rejects_unowned_operand _ _ _ _ _ _ _, rfl, rfl⟩
+  exact ⟨rfl, rfl, system_rejects_unowned_operand _ _ _ _ _ _ _ _, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.Catalytic Cslib.StreamArithmetic in
@@ -92,8 +92,8 @@ example (memory : VertexMemory) :
       (.inr (toDig 1), 2, memory) ∧
     readOperands 1 0 0 0 7 (fun _ => 0) value ((input, 2, memory), ()) =
       (.inr zeroDig, 2, memory) ∧
-    legalOperand 0 1 3 input = true ∧ legalOperand 0 1 3 tooLate = false ∧
-    legalOperand 0 1 32 malformed = false := by
+    legalOperand 0 1 1 3 input = true ∧ legalOperand 0 1 1 3 tooLate = false ∧
+    legalOperand 0 1 1 32 malformed = false := by
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack
@@ -342,10 +342,10 @@ example :
         .inr (.inr (.inl (.clampOperand true true), ⟨0, 3⟩)) ∧
       replayRowPlace badExplicit ((arg (some 7) 0).current, none) = some 1 ∧
       replayRowPlace badDefault ((arg none 0).current, none) = some 7 ∧
-      ((resolveUpdateController 3 0 1 1).script readExplicit).run oracle 5 = (.inr zeroDig, 5) ∧
-      readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 = false ∧
+      ((resolveUpdateController 3 0 1 1 1).script readExplicit).run oracle 5 = (.inr zeroDig, 5) ∧
+      readDefault.expressionEnabled 0 1 1 4 quarter quarter.root.2 = false ∧
       ({ readDefault with replayedPlace := some ⟨0, false⟩ } : Parameters 3 1).expressionEnabled
-        0 1 1024 quarter quarter.root.2 = false ∧
+        0 1 1 1024 quarter quarter.root.2 = false ∧
       (readDefault.nativeExpressionContext 4 quarter quarter.root.2).cap = 12 ∧
       (arg (some 7) 0).clampShift = (arg none 0).clampShift + 4 ∧
       ((clampController 3 1).script (arg none 1)).run oracle 5 = (.inr zeroDig, 5) := by
@@ -367,8 +367,8 @@ example :
     let arg : Parameters 3 1 :=
       ⟨inv, route, none, packRowPlace route (replayRowPlace route (owner, none)) 0⟩
     let later := { arg with replayedPlace := some ⟨102 + cost, true⟩ }
-    arg.signalRead.place = 100 ∧ arg.expressionEnabled 0 1 1 program node = true ∧
-      later.expressionEnabled 0 1 1 program node = false := by
+    arg.signalRead.place = 100 ∧ arg.expressionEnabled 0 1 1 1 program node = true ∧
+      later.expressionEnabled 0 1 1 1 program node = false := by
   intro program node cost task row inv owner route arg later
   have hneed : program.needsCandidate = false := rfl
   have harg : arg.signalRead.place = 100 := rfl
@@ -425,11 +425,11 @@ example {enc : Unit ↪ List Bool}
     let resolver := clampOperandRoute (K := 1) false 0 42 40
     let selected := inheritedUpdateRoute (K := 1) (some 9) 0
     let ordinary : Route 1 := .inr (.inr (.inl .resolveUpdate, ⟨0, 41⟩))
-    (replayWaiting P 0 1 4 [(selected, none), (resolver, none), (parent, none)]).2 = some 40 ∧
-      (replayWaiting P 0 1 4 [(selected, none), (ordinary, none)]).2 = some 41 ∧
+    (replayWaiting P 0 1 1 4 [(selected, none), (resolver, none), (parent, none)]).2 = some 40 ∧
+      (replayWaiting P 0 1 1 4 [(selected, none), (ordinary, none)]).2 = some 41 ∧
       selected.replay = some (.kept (.inl (some 9))) ∧
-      (replayWaiting P 0 1 4 [(selected, none), (resolver, none)]).2 = none ∧
-      (replayWaiting P 0 1 4 [(selected, none), (parent, none)]).2 = none := by
+      (replayWaiting P 0 1 1 4 [(selected, none), (resolver, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 4 [(selected, none), (parent, none)]).2 = none := by
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
@@ -443,13 +443,13 @@ example {enc : Unit ↪ List Bool}
     let threshold := relativeExpressionRoute (RowExprProgram.root (.threshold false)) 0 38 41
     let input := operandExpressionRoute (K := 1) .input 1 38 45
     let underflow := relativeExpressionRoute (RowExprProgram.root .quarterDefault) 0 80 38
-    (replayWaiting P 0 1 4 [(threshold, none), (quarter, none), (selected, none),
+    (replayWaiting P 0 1 1 4 [(threshold, none), (quarter, none), (selected, none),
         (owner, none)]).2 = some 41 ∧
-      (replayWaiting P 0 1 4 [(threshold, none), (quarter, none)]).2 = none ∧
-      (replayWaiting P 0 1 4 [(underflow, none), (selected, none), (owner, none)]).2 = none ∧
-      (replayWaiting P 0 1 4 [(input, none), (quarter, none), (selected, none),
+      (replayWaiting P 0 1 1 4 [(threshold, none), (quarter, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 4 [(underflow, none), (selected, none), (owner, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 4 [(input, none), (quarter, none), (selected, none),
         (owner, none)]).2 = some 45 ∧
-      (replayWaiting P 0 1 4 [(input, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 4 [(input, none)]).2 = none ∧
       ContributionStack.kind P input = some (.inr (.row false)) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -465,11 +465,11 @@ example {enc : Unit ↪ List Bool}
     let direct := rowReadRoute (K := 1) false (some 7) ⟨1, 45⟩
     let previous := rowInputChildRoute (K := 1) true 1 45 47
     let increment := rowInputChildRoute (K := 1) false 1 45 39
-    (replayWaiting P 0 1 4 [(previous, none), (input, none), (owner, none)]).2 = some 47 ∧
-      (replayWaiting P 0 1 4 [(increment, none), (input, none), (owner, none)]).2 = some 39 ∧
-      (replayWaiting P 0 1 4 [(previous, none), (owner, none)]).2 = none ∧
-      (replayWaiting P 0 1 4 [(increment, none), (owner, none)]).2 = none ∧
-      (replayWaiting P 0 1 4 [(previous, none), (direct, none)]).2 = some 47 ∧
+    (replayWaiting P 0 1 1 4 [(previous, none), (input, none), (owner, none)]).2 = some 47 ∧
+      (replayWaiting P 0 1 1 4 [(increment, none), (input, none), (owner, none)]).2 = some 39 ∧
+      (replayWaiting P 0 1 1 4 [(previous, none), (owner, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 4 [(increment, none), (owner, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 4 [(previous, none), (direct, none)]).2 = some 47 ∧
       previous.replay = none ∧ increment.replay = none ∧
       ContributionStack.kind P previous = some (.inr .previous) ∧
       ContributionStack.kind P increment = some (.inr (.row true)) :=
@@ -486,14 +486,14 @@ example {enc : Unit ↪ List Bool}
     let explicit := inheritedClampRoute (K := 1) (some 6) 1
     let defaultRead := inheritedClampRoute (K := 1) none 0
     let operand := clampOperandRoute (K := 1) false 1 45 42
-    (replayWaiting P 0 1 4 [(explicit, none), (previous, none), (input, none)]).2 = some 45 ∧
-      (replayWaiting P 0 1 4 [(operand, none), (explicit, none), (previous, none),
+    (replayWaiting P 0 1 1 4 [(explicit, none), (previous, none), (input, none)]).2 = some 45 ∧
+      (replayWaiting P 0 1 1 4 [(operand, none), (explicit, none), (previous, none),
         (input, none)]).2 = some 42 ∧
-      (replayWaiting P 0 1 4 [(defaultRead, none), (previous, none), (input, none)]).2 = some 45 ∧
-      (replayWaiting P 0 1 4 [(explicit, none), (input, none)]).2 = none ∧
-      (parameters P 0 1 4 ((explicit, [(previous, none), (input, none)]), ())).placeReady =
+      (replayWaiting P 0 1 1 4 [(defaultRead, none), (previous, none), (input, none)]).2 = some 45 ∧
+      (replayWaiting P 0 1 1 4 [(explicit, none), (input, none)]).2 = none ∧
+      (parameters P 0 1 1 4 ((explicit, [(previous, none), (input, none)]), ())).placeReady =
         true ∧
-      (parameters P 0 1 4 ((explicit, [(input, none)]), ())).placeReady = false ∧
+      (parameters P 0 1 1 4 ((explicit, [(input, none)]), ())).placeReady = false ∧
       explicit.replay = some (previousStep (some 6)) ∧
       defaultRead.replay = some (previousStep none) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -513,17 +513,17 @@ example {enc : Unit ↪ List Bool}
     let digit := operandRoute (K := 1) 102 true 108
     let coefficient := operandRoute (K := 1) 102 false 98
     let compare : Route 1 := .inl (.inl (.candidate (some (.inr (7, 0)))))
-    let stack : List (Frame P 0 1 32) := [(increment, none), (input, none)]
-    (parameters P 0 1 32 ((early, stack), ())).call = some ⟨1, 7, 102⟩ ∧
-      (parameters P 0 1 32 ((late, stack), ())).call = some ⟨1, 7, 109⟩ ∧
-      (parameters P 0 1 32 ((digit, (early, none) :: stack), ())).call = some ⟨1, 7, 102⟩ ∧
-      operand (parameters P 0 1 32 ((digit, (early, none) :: stack), ())) = some (true, 108) ∧
-      (parameters P 0 1 32 ((early, stack), ())).precision = 102 ∧
-      (parameters P 0 1 32 ((digit, (early, none) :: stack), ())).precision = 108 ∧
-      (parameters P 0 1 32 ((coefficient, (early, none) :: stack), ())).precision = 98 ∧
-      (parameters P 0 1 32 ((compare, (early, none) :: stack), ())).precision = 0 ∧
-      (parameters P 0 1 32 ((early, [(input, none)]), ())).call = none ∧
-      (parameters P 0 1 32 ((invalid, stack), ())).call = none :=
+    let stack : List (Frame P 0 1 1 32) := [(increment, none), (input, none)]
+    (parameters P 0 1 1 32 ((early, stack), ())).call = some ⟨1, 7, 102⟩ ∧
+      (parameters P 0 1 1 32 ((late, stack), ())).call = some ⟨1, 7, 109⟩ ∧
+      (parameters P 0 1 1 32 ((digit, (early, none) :: stack), ())).call = some ⟨1, 7, 102⟩ ∧
+      operand (parameters P 0 1 1 32 ((digit, (early, none) :: stack), ())) = some (true, 108) ∧
+      (parameters P 0 1 1 32 ((early, stack), ())).precision = 102 ∧
+      (parameters P 0 1 1 32 ((digit, (early, none) :: stack), ())).precision = 108 ∧
+      (parameters P 0 1 1 32 ((coefficient, (early, none) :: stack), ())).precision = 98 ∧
+      (parameters P 0 1 1 32 ((compare, (early, none) :: stack), ())).precision = 0 ∧
+      (parameters P 0 1 1 32 ((early, [(input, none)]), ())).call = none ∧
+      (parameters P 0 1 1 32 ((invalid, stack), ())).call = none :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
@@ -537,13 +537,13 @@ example {enc : Unit ↪ List Bool}
     let relative := operandExpressionRoute (K := 1) (.thresholdInput false) 0 42 40
     let read := inheritedClampRoute (K := 1) none 0 1
     let operand := clampOperandRoute (K := 1) true 0 39 42
-    (replayWaiting P 0 1 4 [(read, none), (parent 40, none)]).2 = some 39 ∧
-      (replayWaiting P 0 1 4 [(operand, none), (read, none), (parent 40, none)]).2 = some 42 ∧
-      (replayWaiting P 0 1 4 [(read, none), (parent 0, none)]).2 = none ∧
-      (replayWaiting P 0 1 4 [(read, none)]).2 = none ∧
-      (replayWaiting P 0 1 4 [(read, none), (relative, none), (expression, none)]).2 =
+    (replayWaiting P 0 1 1 4 [(read, none), (parent 40, none)]).2 = some 39 ∧
+      (replayWaiting P 0 1 1 4 [(operand, none), (read, none), (parent 40, none)]).2 = some 42 ∧
+      (replayWaiting P 0 1 1 4 [(read, none), (parent 0, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 4 [(read, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 4 [(read, none), (relative, none), (expression, none)]).2 =
         some 39 ∧
-      (replayWaiting P 0 1 4 [(read, none), (relative, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 4 [(read, none), (relative, none)]).2 = none ∧
       read.replay = some (previousStep none) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -561,8 +561,8 @@ example :
     let route := operandExpressionRoute (K := 1) .input 1 100 104
     let arg (q : Route 1) : Parameters 3 1 :=
       ⟨inv, route, none, packRowPlace route (replayRowPlace route (q, none)) 104⟩
-    (arg owner).signalRead.place = 104 ∧ (arg owner).validRowRead 0 1 = true ∧
-      (arg (.inl (.inr none))).validRowRead 0 1 = false := by
+    (arg owner).signalRead.place = 104 ∧ (arg owner).validRowRead 0 1 1 = true ∧
+      (arg (.inl (.inr none))).validRowRead 0 1 1 = false := by
   intro task row inv owner route arg
   refine ⟨rfl, ?_, ?_⟩
   · have hrow : (arg owner).forward.context.row.isSome = true := rfl
@@ -605,10 +605,10 @@ example {enc : Unit ↪ List Bool}
     let digit := rankDigitRoute (K := 1) true
     let invalid := groupRankAsk (K := 1) true (some ⟨7, false, 11⟩)
     request.replay = some (.kept (.inl (some 7))) ∧
-      (replayWaiting P 0 1 32 [(request, none), (scan, none)]).2 = some 7 ∧
-      (replayWaiting P 0 1 32 [(digit, none), (request, none), (scan, none)]).2 = some 7 ∧
-      (replayWaiting P 0 1 32 [(invalid, none), (scan, none)]).2 = none ∧
-      (replayWaiting P 0 1 32 [(request, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 32 [(request, none), (scan, none)]).2 = some 7 ∧
+      (replayWaiting P 0 1 1 32 [(digit, none), (request, none), (scan, none)]).2 = some 7 ∧
+      (replayWaiting P 0 1 1 32 [(invalid, none), (scan, none)]).2 = none ∧
+      (replayWaiting P 0 1 1 32 [(request, none)]).2 = none ∧
       groupRankAsk (K := 1) true none = .inl (.inr none) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -621,9 +621,9 @@ example {enc : Unit ↪ List Bool}
     let backward := finalRankAsk (K := 1) false 100 (some ⟨1, false, 3⟩)
     let forward := finalRankAsk (K := 1) false 100 (some ⟨1, true, 4⟩)
     backward = .inr (.inr (.inl (.relativeStatistic false), ⟨0, 3⟩)) ∧
-      (replayWaiting P 0 1 32 [(backward, none), (maximum, none)]).2 = some 97 ∧
-      (replayWaiting P 0 1 32 [(forward, none), (maximum, none)]).2 = some 104 ∧
-      (replayWaiting P 0 1 32 [(backward, none)]).2 = none :=
+      (replayWaiting P 0 1 1 32 [(backward, none), (maximum, none)]).2 = some 97 ∧
+      (replayWaiting P 0 1 1 32 [(forward, none), (maximum, none)]).2 = some 104 ∧
+      (replayWaiting P 0 1 1 32 [(backward, none)]).2 = none :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
@@ -636,10 +636,10 @@ example {enc : Unit ↪ List Bool}
     let entry := finalRankAsk (K := 1) true 97 (some ⟨7, true, 4⟩)
     let defaultRead := finalRankAsk (K := 1) false 100 (some ⟨0, false, 2⟩)
     entry.replay = some (.kept (.inl (some 7))) ∧
-      (replayWaiting P 0 1 32 [(entry, none), (statistic, none), (maximum, none)]).2 =
+      (replayWaiting P 0 1 1 32 [(entry, none), (statistic, none), (maximum, none)]).2 =
         some 101 ∧
-      (replayWaiting P 0 1 32 [(defaultRead, none), (maximum, none)]).2 = some 98 ∧
-      (replayWaiting P 0 1 32 [(defaultRead, none)]).2 = none :=
+      (replayWaiting P 0 1 1 32 [(defaultRead, none), (maximum, none)]).2 = some 98 ∧
+      (replayWaiting P 0 1 1 32 [(defaultRead, none)]).2 = none :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack in

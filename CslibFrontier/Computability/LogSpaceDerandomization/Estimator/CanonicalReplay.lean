@@ -216,7 +216,8 @@ theorem SourceTour.replayPaired_canonical (p : EstimatorParams) (rounds N roof :
 /-- A row in the scope of a reconstructed invocation has a numeric exponent at most the initial
 row's largest exponent plus its clock. Selecting a comparison side keeps the row's task. -/
 theorem Invocation.context_exponent_le {α : Type} (p : EstimatorParams) (rounds : ℕ)
-    {m l K N b ηBits : ℕ} (init : α → Context m) (stack : Stack m l K N b ηBits) (a : α)
+    {m l capacity K N b ηBits : ℕ} (init : α → Context m) (stack : Stack m l capacity K N b ηBits)
+        (a : α)
     {r : Row m} (hr : (Invocation.reconstruct p rounds init (stack, a)).context.row = some r) :
     r.task.frame.a ≤ (init a).exponentAllowance := by
   obtain ⟨q, waiting⟩ := stack

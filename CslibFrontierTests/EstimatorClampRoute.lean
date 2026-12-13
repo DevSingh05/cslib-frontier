@@ -239,12 +239,12 @@ example :
       (encPair encNat encBool) 95 (.inl none) id (budget_id (.refl _))
     let rowFixture := fixture (encContext (m := 3)) (RowOutputStack.encRequest scoreExpr 3)
       (OrdinalStack.encReply 3) encBool scoreScope (.inl false) not (of_finite not)
-    let scoreFixture := ScoreStack.system tallyFixture rowFixture 0 1 .auxiliary 1 8 10 id id
+    let scoreFixture := ScoreStack.system tallyFixture rowFixture 0 3 1 .auxiliary 1 8 10 id id
       (budget_id (.refl _)) (budget_id (.refl _))
     let retarget : ScoreStack.TourScope encNat 3 :=
       ⟨fun x => x.2.modulus, encContext_modulus_budget (snd encNat encContext)⟩
     let scopedFixture := ScoreStack.system (scope := retarget) tallyFixture rowFixture
-      0 1 .auxiliary 1 8 10 id id (budget_id (.refl _)) (budget_id (.refl _))
+      0 3 1 .auxiliary 1 8 10 id id (budget_id (.refl _)) (budget_id (.refl _))
     let testProc := Proc.ask (fun _ : ℕ => ScoreTerminalTour.Request.nop) Prod.snd
       (budget_const (encIn := encNat) (encB := SourceTour.encScoredQuery 3) .nop)
       (snd encNat (SourceTour.encScoredAnswer 3))
@@ -257,7 +257,7 @@ example :
       exact SourceTour.scoredLocalReply_inSpace (budget_const 95) (budget_const zeroDig)
         fields.fst' fields.snd' ⟨95, fun _ => Nat.le_mul_of_pos_right _ (Nat.succ_pos _)⟩
     let native := ScoreStack.scoredSystem id (budget_id (.refl _)) other otherSpace
-      (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 1 .auxiliary 1 8 10 id
+      (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 3 1 .auxiliary 1 8 10 id
       (budget_id (.refl _))
     let source : SourceTour.Node 3 := .motion (.complete [])
     let q : ScoreTerminalTour.Request (SourceTour.Node 3) (SourceTour.Candidate 3) :=
@@ -267,7 +267,7 @@ example :
       (scoreFixture.par ((.inl ScoreStack.digitCall, [parent]), ()))
     let row : RowOutputStack.Request scoreExpr 3 := .inl (.inr (.inl none))
     let nativeParent : native.Frame := (.inl (.inr (.inl q)), none)
-    let guard : ScoreStack.StackRequest scoreExpr 3 3 := .inl (.inr (.inr .guard))
+    let guard : ScoreStack.StackRequest scoreExpr 3 := .inl (.inr (.inr .guard))
     let rowPar := (fun (_, r, _) => r) (native.par ((.inl ScoreStack.digitCall, []), ()))
     let selected := (fun (_, _, i) => i)
       (native.par ((.inl ScoreStack.digitCall, [nativeParent]), ()))
@@ -277,9 +277,9 @@ example :
     let forwardInput := (fun (_, _, i) => i)
       (scoreFixture.par ((.inl ScoreStack.digitCall, [stepParent]), ()))
     let reader : scoreFixture.κ → Bool := fun | .inr (.inl _) => true | _ => false
-    let request : ScoreStack.StackRequest scoreExpr 3 3 :=
+    let request : ScoreStack.StackRequest scoreExpr 3 :=
       .inr (.inr (.inr (.inl ⟨none, ⟨2, 95⟩⟩)))
-    let expected : ScoreStack.StackRequest scoreExpr 3 3 :=
+    let expected : ScoreStack.StackRequest scoreExpr 3 :=
       .inr (.inr (.inr (.inl ⟨some scoreNode, ⟨2, 95⟩⟩)))
     let digitParams (frame : scoreFixture.Frame) :=
       scoreFixture.par ((.inl ScoreStack.digitCall, [frame]), ())
@@ -290,7 +290,7 @@ example :
       (tally, {owner with row := owner.row.map fun row =>
         {row with task := {row.task with kind := .bin}}}, input)
     let selectedReader := ScoreStack.isDigitKind (tourScope := ScoreStack.TourScope.keep _ _)
-      tallyFixture rowFixture 0 1 .auxiliary 1 8 10 id id
+      tallyFixture rowFixture 0 3 1 .auxiliary 1 8 10 id id
       (budget_id (.refl _)) (budget_id (.refl _))
     let selectedFixture := ScoreStack.withUnitScore scoreFixture selectedReader scoreNode id
       (budget_id (.refl _))
@@ -339,7 +339,7 @@ example :
       (.pre (.score source (.pending 4 0 zeroDig)) (.score .read)) 0 = _
     rw [ScoreTerminalTour.inverseProbeOffset_pending, ite_eq_left (by decide)]
   have hguard (word : ℕ) := (ScoreStack.scoredSystem_guard_leaf id (budget_id (.refl _))
-    other otherSpace (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 1 .auxiliary
+    other otherSpace (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 3 1 .auxiliary
     1 8 10 id (budget_id (.refl _)) Prod.fst (fst encNat (encOption encNat))
     q [] none () (word, false) rfl).2
   have hrejected := ScoreTerminalTour.inverseProbeOffset_ne_zero 95 q Nat.one_ne_zero
@@ -349,7 +349,7 @@ example :
         RowOutputStack.replayedScoreInput rowPar 95 request := by
     simpa only [ScoreStack.replayedParams_fixed, id_eq] using
       ScoreStack.scoredSystem_digit_input id (budget_id (.refl _)) other otherSpace
-        (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 1 .auxiliary 1 8 10 id
+        (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 3 1 .auxiliary 1 8 10 id
         (budget_id (.refl _)) Prod.fst (fst encNat (encOption encNat)) [] () request none
   have forwardOffset : ScoreTerminalTour.digitOffset 95 step 0 = some (source, 4) := by
     change ScoreTerminalTour.digitOffset (ι := SourceTour.Candidate 3) 95
@@ -371,7 +371,7 @@ example :
       exact rowFixture.calls_leaf rfl (Nat.le_add_right ..) (Nat.le_add_left ..)
     let translate (node : Option scoreExpr.ScheduledNode) :=
       ScoreStack.system_row_calls (tourScope := ScoreStack.TourScope.keep _ _)
-        tallyFixture rowFixture 0 1 .auxiliary 1 8 10 id id
+        tallyFixture rowFixture 0 3 1 .auxiliary 1 8 10 id id
         (budget_id (.refl _)) (budget_id (.refl _)) () (fun _ _ => rfl) (fun _ _ _ => rfl)
         row [parent] rfl 1 (W' := W) le_rfl hr node
     exact ⟨W, translate none, translate (some scoreNode)⟩
@@ -400,7 +400,7 @@ example :
   have hreject : ∃ n W, Calls native.body native.encFrame (encPair encNat encBool) () W []
       (((.inl (.inr (.inl q)), none), none), (1, false)) n (.inl (.inl none), (1, false)) := by
     let n := ScoreStack.probeAllowance id (budget_id (.refl _)) other otherSpace
-      (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 1 .auxiliary 1 8 10 id
+      (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 3 1 .auxiliary 1 8 10 id
       (budget_id (.refl _)) q
     let entry := (native.encFrame (nativeParent.1, none)).length
     let guardEntry := (native.encFrame (guard, none)).length
@@ -408,7 +408,7 @@ example :
     let W := n + entry + guardEntry + state
     refine ⟨n, W, ?_⟩
     exact ScoreStack.scoredSystem_probe_calls id (budget_id (.refl _)) other otherSpace
-      (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 1 .auxiliary 1 8 10 id
+      (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 3 1 .auxiliary 1 8 10 id
       (budget_id (.refl _)) Prod.fst (fst encNat (encOption encNat)) motion motionReply read
       source 4 0 zeroDig () (1, false) [] 0 W
       (show state ≤ W by dsimp only [W]; omega)
@@ -421,7 +421,7 @@ example :
         cases h)
   refine ⟨hreject, ?_⟩
   let suspended := ScoreStack.replayedTallyFrame id (budget_id (.refl _)) other otherSpace
-    (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 1 .auxiliary 1 8 10 id
+    (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 3 1 .auxiliary 1 8 10 id
     (budget_id (.refl _)) Prod.fst (fst encNat (encOption encNat)) ()
   let live : ℕ × Bool := (0, false)
   let n := (native.encFrame suspended).length + 1
@@ -432,7 +432,7 @@ example :
   let W := n + entry + guardEntry + childEntry + state
   refine ⟨n, W, ?_⟩
   apply ScoreStack.scoredSystem_tally_calls id (budget_id (.refl _)) other otherSpace
-    (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 1 .auxiliary 1 8 10 id
+    (fun _ : Unit => 95) (budget_const 95) raw rowFixture 0 3 1 .auxiliary 1 8 10 id
     (budget_id (.refl _)) Prod.fst (fst encNat (encOption encNat))
     motion motionReply read () live (none, live) []
     n W (· = live) (fun _ _ => 0) rfl (by dsimp only [W]; omega)
@@ -518,21 +518,21 @@ example :
       (optionElimSnd (budget_id (enc := encNat) (.refl _)) (snd encNat encNat)).of_enc_eq
         (by rintro ⟨_, _ | _⟩ <;> rfl)
     let base := ScoreStack.scoredSystemWithReplay id (budget_id (.refl _)) other otherSpace
-      (fun _ : Unit => 95) (budget_const 95) raw row 0 1 .auxiliary 1 8 10 id
+      (fun _ : Unit => 95) (budget_const 95) raw row 0 3 1 .auxiliary 1 8 10 id
       (budget_id (.refl _)) select selectSpace
     let rank := ScoreStack.BucketRank.system base 2 (fun _ => 7) (budget_const 7)
     let owner : rank.Frame := (.inr (.inl ⟨5, none⟩), none)
-    let pushed : ScoreStack.StackRequest expr 3 3 := .inl (.inr (.inl .nop))
+    let pushed : ScoreStack.StackRequest expr 3 := .inl (.inr (.inl .nop))
     let scopedOwner : rank.Frame := (.inr (.inl ⟨5, some pushed⟩), none)
     let callers : List rank.Frame :=
       [(.inl (.inl (.inl (some 17))), none), (.inl (.inl (.inr (.inl .nop))), none)]
     ∀ previous : Bool,
-      let seed : ScoreStack.BucketRank.StackCall expr 3 3 := .inr (.inr (previous, .inl .seed))
-      let tally : ScoreStack.BucketRank.StackCall expr 3 3 := .inl (.inl (.inl none))
+      let seed : ScoreStack.BucketRank.StackCall expr 3 := .inr (.inr (previous, .inl .seed))
+      let tally : ScoreStack.BucketRank.StackCall expr 3 := .inl (.inl (.inl none))
       let pass := ScoreStack.BucketRank.passFrame base 2 (fun _ => 7) (budget_const 7) previous
       let q : ScoreTerminalTour.Request (SourceTour.Node 3) (SourceTour.Candidate 3) :=
         .pre (.score (.motion (.complete [])) (.pending 9 0 zeroDig)) (.score .read)
-      let scope : base.Frame := (ScoreStack.BucketRank.passScope expr 3 3 5 previous, none)
+      let scope : base.Frame := (ScoreStack.BucketRank.passScope expr 3 5 previous, none)
       let parent : base.Frame := (.inl (.inr (.inl q)), none)
       let suspended : base.Frame := (.inl (.inl none), none)
       rank.body (((((pass.1, none), none), owner :: callers), 99, true), ()) =
@@ -543,7 +543,7 @@ example :
         (if previous then 4 else 5) ∧
       base.leaf ((((.inl (.inr (.inr .guard)), [parent, suspended, scope]), 0, true), ())) =
         (.inl (.inr (.inl (!previous))), 0, true) ∧
-      let protocol := ScoreStack.BucketRank.scoredProtocol expr 3 3
+      let protocol := ScoreStack.BucketRank.scoredProtocol expr 3
       let extra : List base.Frame := if protocol.keep pushed then [(pushed, none)] else []
       let newMarker : base.Frame := (protocol.marker (5, previous), none)
       (rank.par ((.inl protocol.tally, pass :: scopedOwner :: callers), ())).1 =
@@ -560,7 +560,7 @@ example :
     rw [read]
     cases previous <;> rfl
   · have params := ScoreStack.BucketRank.replay_pass_tally_parameters id (budget_id (.refl _))
-      other otherSpace (fun _ : Unit => 95) (budget_const 95) raw row 0 1 .auxiliary
+      other otherSpace (fun _ : Unit => 95) (budget_const 95) raw row 0 3 1 .auxiliary
       1 8 10 id (budget_id (.refl _)) select selectSpace 2 5 (fun _ => 7) (budget_const 7)
       previous () callers none
     have selected : select (95, some (if previous then 5 - 1 else 5)) =
@@ -568,7 +568,7 @@ example :
       cases previous <;> rfl
     exact (congrArg Prod.fst params).trans selected
   · have guard := ScoreStack.BucketRank.passScope_guard_leaf id (budget_id (.refl _))
-      other otherSpace (fun _ : Unit => 95) (budget_const 95) raw row 0 1 .auxiliary
+      other otherSpace (fun _ : Unit => 95) (budget_const 95) raw row 0 3 1 .auxiliary
       1 8 10 id (budget_id (.refl _)) select selectSpace 5 previous () q [] (0, true)
       none none (by intro _ _; rfl) rfl
     rw [guard]
