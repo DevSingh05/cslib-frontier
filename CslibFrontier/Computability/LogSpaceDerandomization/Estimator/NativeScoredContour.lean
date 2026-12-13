@@ -618,9 +618,9 @@ invariant `Inv (x, mem) := x < modulus ∧ Typed mem` for any predicate `Typed` 
 memory, once the field has at least two elements and contains the vertex set (`F.dim a ≤
 modulus`). The closure of `Inv` under the cursor moves of the terminal graph, the source graph
 with and without its step guard, and the paired children is proved
-(`terminalGraphReply_cursor_lt`, `SourceTour.transitionReply_cursor_lt`,
+(`walkGraphReply_cursor_lt`, `SourceTour.transitionReply_cursor_lt`,
 `SourceTour.transitionReply_guardSteps_cursor_lt`, `SourceTour.pairedReply_cursor_lt`, with the
-recursive motion bounded by `terminalRecursivePairedRowMotion_cursorBelow`).
+recursive motion bounded by `walkRecursivePairedRowMotion_cursorBelow`).
 
 The premises left are those of `nativeScored_contour_graph_calls` other than the closure: the
 invariant's contracts for the forward and operand readers (`hlive`, `hforward`, `hoperandInv`),

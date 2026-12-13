@@ -406,7 +406,7 @@ theorem PortSystem.exists_cappedPos_readAgrees_of_rows
 open Classical in
 /-- With coverage of every budget and reads agreeing at every budget, the retention bits of the
 port system are those computed from the reads, at every context. This is the retention premise
-of `terminalRecursivePairedRowMotion_correctionReadAgrees` in the form the machine computes. -/
+of `walkRecursivePairedRowMotion_correctionReadAgrees` in the form the machine computes. -/
 theorem digitStreamKeep_eq_encodedKeep_of_agrees {E : ℕ → Estimates P concreteParams}
     (Q : PortSystem (F.hierarchyBase concreteParams a) E N)
     (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)

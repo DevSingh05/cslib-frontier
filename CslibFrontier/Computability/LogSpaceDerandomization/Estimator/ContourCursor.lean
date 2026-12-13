@@ -31,17 +31,16 @@ A terminal contour moves a shared cursor through source entries, exact descripto
 completions and paired moves of lower rows. Each of these moves either keeps the cursor or
 returns a point of the field of the replayed row, provided the field contains the vertex set of
 the time layers. This file proves that the cursor stays below the field size `P` along the
-terminal graph, the recursive paired row motion, the source graph with or without a step guard,
-and the replies of the paired children, whenever the fields of the rows involved are at most `P`.
+terminal and walk graphs, the recursive paired row motion, the source graph with or without a
+step guard, and the replies of the paired children, whenever the fields of the rows involved
+are at most `P`.
 
 ## Main results
 
-* `ActiveTrail.terminalRecursivePairedRowMotion_cursorBelow`: the recursive paired row motion
-  keeps the cursor below `P` when every replayed row's field is at most `P` (for rows that start
-  in a field of size `P ≥ 2`, `SourceTour.replayRoot_modulus_le`).
-* `ActiveTrail.walkRecursivePairedRowMotion_cursorBelow`, `ActiveTrail.walkGraphReply_cursor_lt`:
-  the same bounds for the walk contour and its recursive row motion.
-* `ActiveTrail.terminalGraphReply_cursor_lt`, `SourceTour.transitionReply_cursor_lt`,
+* `ActiveTrail.walkRecursivePairedRowMotion_cursorBelow`: the recursive paired row motion of the
+  walk contour keeps the cursor below `P` when every replayed row's field is at most `P` (for
+  rows that start in a field of size `P ≥ 2`, `SourceTour.replayRoot_modulus_le`).
+* `ActiveTrail.walkGraphReply_cursor_lt`, `SourceTour.transitionReply_cursor_lt`,
   `SourceTour.transitionReply_guardSteps_cursor_lt`, `pairedReply_cursor_lt`: the contour's
   replies keep the cursor below `P`.
 -/
@@ -440,65 +439,6 @@ theorem terminalGraph_pre_cursor_lt (hM : motion.CursorBelow P) (hP : root.modul
     | (obtain ⟨⟨z, b⟩, hz, he⟩ := Option.map_eq_some_iff.mp h
        cases he
        exact (TerminalFrame.unpopStack_cursor_lt p rounds N root hz).trans_le hP)
-
-/-- A terminal callback keeps the cursor below `P` under the conditions of
-`terminalGraph_step_cursor_lt`. -/
-theorem terminalGraphReply_cursor_lt (hM : motion.CursorBelow P) (hP : root.modulus ≤ P)
-    (hF : F.dim a ≤ P) (q : TerminalRequest K) {x : ℕ} (hx : x < P) :
-    (terminalGraphReply p rounds N F a resolve accept motion root q x).2 < P := by
-  unfold terminalGraphReply terminalResult
-  cases q with
-  | idle => exact hx
-  | step k =>
-    dsimp only
-    cases h : (terminalGraph p rounds N root resolve accept motion F a).step (x, k) with
-    | none => exact hx
-    | some r =>
-      obtain ⟨y, l⟩ := r
-      exact terminalGraph_step_cursor_lt p rounds N root resolve accept F a hM hP hF h hx
-  | back k i =>
-    dsimp only
-    cases h : (terminalGraph p rounds N root resolve accept motion F a).pre (x, k) i with
-    | none => exact hx
-    | some r =>
-      obtain ⟨y, l⟩ := r
-      exact terminalGraph_pre_cursor_lt p rounds N root resolve accept F a hM hP hF h hx
-
-variable (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
-  (initial : RowCallData m → Context m)
-
-/-- A row motion made of terminal contours keeps the cursor below `P` if its lower motion does,
-the vertex set fits in `P` and every replayed row's field is at most `P`. -/
-theorem terminalPairedRowMotion_cursorBelow (hM : motion.CursorBelow P) (hF : F.dim a ≤ P)
-    (hP : ∀ row, (replayRoot rounds depth (initial row)).modulus ≤ P) :
-    (terminalPairedRowMotion p rounds N depth F a resolve accept motion hN hdepth
-      initial).CursorBelow P := by
-  intro row dir i x j y h hx
-  have run := (terminalPairedRowMotion_eq_some p rounds N depth F a resolve accept motion hN
-    hdepth initial row dir i j x y).mp h
-  exact (run.congr (Inv := (· < P)) (fun _ q _ _ hs => ⟨rfl,
-    terminalGraphReply_cursor_lt p rounds N _ resolve accept F a hM (hP row) hF q hs⟩) hx).2
-
-/-- **The recursive paired row motion keeps the cursor below `P`**, when the vertex set fits in
-`P` and every replayed row's field is at most `P`. -/
-theorem terminalRecursivePairedRowMotion_cursorBelow
-    (accept : Context m → ℕ × Node K → Bool) (hF : F.dim a ≤ P)
-    (hP : ∀ row, (replayRoot rounds depth (initial row)).modulus ≤ P) :
-    (terminalRecursivePairedRowMotion p rounds N depth F a resolve accept hN hdepth
-      initial).CursorBelow P := by
-  have below (limit : ℕ) : (terminalMotionBelow p rounds N depth F a resolve accept hN hdepth
-      initial limit).CursorBelow P := by
-    induction limit using Nat.strong_induction_on with
-    | _ limit ih =>
-      intro row dir i x j y h hx
-      rw [terminalMotionBelow_move] at h
-      split at h
-      · rename_i hc
-        exact terminalPairedRowMotion_cursorBelow p rounds N resolve _ F a depth hN hdepth
-          initial (ih row.clock hc.2) hF hP row dir i x j y h hx
-      · cases h
-  intro row
-  exact below (row.clock + 1) row
 
 section WalkCursor
 
