@@ -22,6 +22,7 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorW
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorCallSpace
 public import CslibFrontier.Computability.StreamArithmetic.NumSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Redirect
 import CslibFrontier.Computability.Catalytic.VertexEqualitySpace
 import CslibFrontier.Computability.StreamArithmetic.ShiftClipProc
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorTerminalProc
@@ -18929,6 +18930,31 @@ noncomputable def system {α : Type} (m l capacity K N b ηBits rounds : ℕ) (p
           simp [hq, hn, ho, replay, inv, cappedLeaf]
       | some restore => cases restore <;> simp [hq] }
 
+/-- Changing the reader of the forward system changes only its leaves. -/
+theorem system_leafVariant {α : Type} (m l capacity K N b ηBits rounds : ℕ)
+    (p : EstimatorParams) (encA : α ↪ List Bool) (F : PairedTimeLayerFamily encA)
+    (widths : α → VertexWidths)
+    (hw : ComputableInSpace widths encA encVertexWidths fun a => Nat.log2 (encA a).length)
+    (hwidth : (fun a => (widths a).size) ≼ fun a => Nat.log2 (encA a).length)
+    (init : α → Context m)
+    (hinit : ComputableInSpace init encA encContext fun a => Nat.log2 (encA a).length)
+    (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+    (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
+    (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
+    (read₁ read₀ : (Invocation m K × ℕ × VertexMemory) × α → Reply K × ℕ × VertexMemory)
+    {Spaced₁ Spaced₀ : Prop}
+    (hread₁ : Spaced₁ → ComputableInSpace read₁
+      (encPair (encReadRegisters m K) encA) (encReaderReply K)
+      fun s => (encReadRegisters m K s.1).length + Nat.log2 (encA s.2).length)
+    (hread₀ : Spaced₀ → ComputableInSpace read₀
+      (encPair (encReadRegisters m K) encA) (encReaderReply K)
+      fun s => (encReadRegisters m K s.1).length + Nat.log2 (encA s.2).length) :
+    (system m l capacity K N b ηBits rounds p encA F widths hw hwidth init hinit depth hN hdepth
+      henv hgroup hkind read₁ hread₁).LeafVariant
+    (system m l capacity K N b ηBits rounds p encA F widths hw hwidth init hinit depth hN hdepth
+      henv hgroup hkind read₀ hread₀) :=
+  ⟨_, _, _, rfl⟩
+
 section FrameCharge
 
 variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
@@ -21427,21 +21453,29 @@ private theorem forwardAsk_space (m K : ℕ) :
         (encPair (encParameters m K) (encRequest K) x).length :=
   budget_comp_linear (forwardRoute_space K) (snd (encParameters m K) (encRequest K))
 
+/-- The arithmetic controllers, which do not depend on the forward stack. -/
+private noncomputable def arithmeticCtrl (l capacity N rate : ℕ) :
+    ArithmeticKind → RawProc (encParameters m K) (encRoute K) (encReply K) (encReply K)
+  | .contribution => (contributionController m l capacity K N rate).raw
+  | .row increment => (groupController m l capacity K N increment).raw
+  | .previous => (previousController m l capacity K N).raw
+  | .oldDefault => (oldDefaultController m K).raw
+  | .clamp => (clampController m K).raw
+  | .resolveUpdate => (resolveUpdateController m l capacity K N).raw
+  | .groupRank threshold => (groupRankController m l capacity K N rate threshold).raw
+  | .rankOperand threshold => (rankOperandController m l capacity K N rate threshold).raw
+  | .finalRank statistic => (finalRankController m capacity K rate statistic).raw
+  | .expression ⟨p, node⟩ => (expressionController m l capacity K N rate p node).raw
+
+/-- The forward controllers and the arithmetic controllers. A `Sum.elim` rather than a match on
+`P.κ ⊕ ArithmeticKind`, so that the controllers of `P` with other leaves
+(`ProcSystem.withLeaf`) are definitionally those of `P`. -/
 private noncomputable def ctrl (l capacity N rate : ℕ) :
-    P.κ ⊕ ArithmeticKind → RawProc (encParameters m K) (encRoute K) (encReply K) (encReply K)
-  | .inl k => ((P.proc k).comap Parameters.forward
+    P.κ ⊕ ArithmeticKind → RawProc (encParameters m K) (encRoute K) (encReply K) (encReply K) :=
+  Sum.elim (fun k => ((P.proc k).comap Parameters.forward
       (encParameters_forward_budget m K (budget_id (.refl _)))).mapAsk
-        (fun (_, req) => forwardRoute req) (forwardAsk_space m K)
-  | .inr .contribution => (contributionController m l capacity K N rate).raw
-  | .inr (.row increment) => (groupController m l capacity K N increment).raw
-  | .inr .previous => (previousController m l capacity K N).raw
-  | .inr .oldDefault => (oldDefaultController m K).raw
-  | .inr .clamp => (clampController m K).raw
-  | .inr .resolveUpdate => (resolveUpdateController m l capacity K N).raw
-  | .inr (.groupRank threshold) => (groupRankController m l capacity K N rate threshold).raw
-  | .inr (.rankOperand threshold) => (rankOperandController m l capacity K N rate threshold).raw
-  | .inr (.finalRank statistic) => (finalRankController m capacity K rate statistic).raw
-  | .inr (.expression ⟨p, node⟩) => (expressionController m l capacity K N rate p node).raw
+        (fun (_, req) => forwardRoute req) (forwardAsk_space m K))
+    (arithmeticCtrl (m := m) (K := K) l capacity N rate)
 
 private abbrev Frame (l capacity N rate : ℕ) :=
   Route K × Option (Σ k, (ctrl P l capacity N rate k).Z)
@@ -25911,6 +25945,28 @@ private theorem parameters_of_owned_operand (l capacity N rate : ℕ) {call : Ca
   have hr : i.row = r := by simp [Parameters.row, hrow]
   refine ⟨hop, hselected, hr, ?_⟩
   simpa [legalOperand, hop, hrow, hcall, Parameters.position, hr, hselected, hplace] using hvalid
+
+/-- Replacing the leaves of the forward system and the recursive value reader replaces only
+the leaves of the shared arithmetic stack. -/
+theorem systemWithNativeOperands_leafVariant
+    {P₁ P₀ : ProcSystem encA (encInvocation m K) (encRequest K) (encReply K) encState}
+    (hP : P₁.LeafVariant P₀) (F : PairedTimeLayerFamily encA)
+    (l capacity N rate walk ζBits margin scale b ηBits : ℕ) (limit : α → ℕ)
+    (hlimit : ComputableInSpace limit encA encNat fun a => Nat.log2 (encA a).length)
+    (hlimitSize : limit ≼ fun a => Nat.log2 (encA a).length) {Spaced₁ Spaced₀ : Prop}
+    (readValue₁ readValue₀ : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
+    (hvalue₁ : Spaced₁ → ComputableInSpace readValue₁ (encPair (encOperandRegisters m K) encA)
+      (encPair encDig encState)
+      fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
+    (hvalue₀ : Spaced₀ → ComputableInSpace readValue₀ (encPair (encOperandRegisters m K) encA)
+      (encPair encDig encState)
+      fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length) :
+    (systemWithNativeOperands P₁ F l capacity N rate walk ζBits margin scale b ηBits limit hlimit
+      hlimitSize readValue₁ hvalue₁).LeafVariant
+    (systemWithNativeOperands P₀ F l capacity N rate walk ζBits margin scale b ηBits limit hlimit
+      hlimitSize readValue₀ hvalue₀) := by
+  obtain ⟨_, _, _, rfl⟩ := hP
+  exact ⟨_, _, _, rfl⟩
 
 /-- On a live coefficient request, the shared stack reads the descriptor named by its
 immediate caller and restores both registers. -/
@@ -33967,16 +34023,25 @@ private theorem sharedAnswer_inSpace (K : ℕ) :
 noncomputable abbrev encSharedParameters :=
   encPair (encParameters m) encPar
 
+/-- A controller of `P` on the shared stack: it reads the parameters of `P`, and its requests
+and answers are tagged as ordinary ones. -/
+private noncomputable def sharedBaseController (k : P.κ) :
+    RawProc (encSharedParameters m (encPar := encPar)) (encRequest K) (encReply K)
+      (encReply K) :=
+  let p := (P.proc k).comap Prod.snd (snd (encParameters m) encPar)
+  let p := p.mapAnswers (sharedAnswer K) (fun r => .inr (.inr r)) (sharedAnswer_inSpace K)
+    (budget_sumInr (budget_sumInr (budget_id (.refl _))))
+  p.mapAsk (fun x => .inr (.inr x.2)) (budget_sumInr (budget_sumInr (snd _ _)))
+
+/-- The ordinal phases and the controllers of `P`. A `Sum.elim` rather than a match on
+`Bool ⊕ P.κ`, so that the controllers of `P` with other leaves are definitionally those of `P`. -/
 private noncomputable def sharedController :
     Bool ⊕ P.κ → RawProc (encSharedParameters m (encPar := encPar)) (encRequest K)
-      (encReply K) (encReply K)
-  | .inl phase => (controller m walk capacity K N phase).comap Prod.fst (fst
-      (encParameters m) encPar)
-  | .inr k =>
-    let p := (P.proc k).comap Prod.snd (snd (encParameters m) encPar)
-    let p := p.mapAnswers (sharedAnswer K) (fun r => .inr (.inr r)) (sharedAnswer_inSpace K)
-      (budget_sumInr (budget_sumInr (budget_id (.refl _))))
-    p.mapAsk (fun x => .inr (.inr x.2)) (budget_sumInr (budget_sumInr (snd _ _)))
+      (encReply K) (encReply K) :=
+  Sum.elim
+    (fun phase => (controller m walk capacity K N phase).comap Prod.fst (fst
+      (encParameters m) encPar))
+    (sharedBaseController (m := m) (K := K) P)
 
 private abbrev SharedFrame :=
   Request K × Option (Σ k, (sharedController (m := m) (walk := walk) (capacity := capacity)
@@ -34083,6 +34148,18 @@ noncomputable def sharedSystem :
     refine (budget_ite (budget_optionIsSome hroute) hdone hidle).of_enc_eq ?_
     rintro ⟨⟨⟨q, waiting⟩, s⟩, a⟩
     cases h : retentionRequest q <;> simp [sharedLeaf, h]
+
+/-- Replacing the leaves of the ordinary system replaces only the leaves of the shared one: its
+controllers are the ordinary controllers and the ordinal controllers. -/
+theorem sharedSystem_leafVariant
+    {P₁ P₀ : ProcSystem encA encPar (encRoute K) (ForwardTerminal.encReply K) encState}
+    (hP : P₁.LeafVariant P₀) :
+    (sharedSystem (m := m) (walk := walk) (capacity := capacity) (K := K) (N := N) init hinit P₁
+      rowContext hcontext).LeafVariant
+    (sharedSystem (m := m) (walk := walk) (capacity := capacity) (K := K) (N := N) init hinit P₀
+      rowContext hcontext) := by
+  obtain ⟨_, _, _, rfl⟩ := hP
+  exact ⟨_, _, _, rfl⟩
 
 local notation "shared" =>
   sharedSystem (m := m) (walk := walk) (capacity := capacity) (K := K)
@@ -34233,9 +34310,8 @@ theorem sharedSystem_retention_runsTo (a : α) (r : Route K) (k : P.κ)
         (fun answer => .inr (.inr answer)) id)
       (proc.start i, none) state (.inr (.inr out.1), out.2) := by
   intro i proc h
-  change (sharedController (m := m) (walk := walk) (capacity := capacity) (K := K) (N := N) P
-      (.inr k)).RunsTo _ _ _ _ _
-  unfold sharedController
+  change (sharedBaseController (m := m) (K := K) P k).RunsTo _ _ _ _ _
+  unfold sharedBaseController
   refine RawProc.RunsTo.mapAsk _ ?_
   apply RawProc.RunsTo.mapAnswers
   · exact h.comap (snd (encParameters m) encPar)

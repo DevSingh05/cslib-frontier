@@ -202,27 +202,42 @@ private theorem scoreReply_space :
 
 variable (walk capacity N : ℕ) (classify : RowAccessClass) (θ : ℝ) (b precision : ℕ)
 
+/-- A tally controller on the score stack. -/
+private def tallyController (k : tally.κ) :
+    RawProc (encParameters K encT encR) (encRequest e K) (encReply K) (encReply K) :=
+  let p := (tally.proc k).comap Prod.fst (fst encT _)
+  let p := p.mapAnswers (Sum.elim some (fun _ => none)) Sum.inl
+    (sumElim (budget_optionSome (budget_id (.refl _))) (budget_const none))
+    (budget_sumInl (budget_id (.refl _)))
+  p.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
+
+/-- The score-digit reader on the score stack. -/
+private def digitController :
+    RawProc (encParameters K encT encR) (encRequest e K) (encReply K) (encReply K) :=
+  let p := RowOutputStack.inverseScoreProc e m walk capacity N K classify θ b precision
+  let p := p.raw.comap (fun x => x.2.2) (snd encT _).snd'
+  let p := p.mapAnswers scoreReply (Sum.inl ∘ Sum.inr) scoreReply_space
+    (budget_sumInl (budget_sumInr (budget_id (.refl _))))
+  p.mapAsk (Sum.inr ∘ Prod.snd) (budget_sumInr (snd _ _))
+
+/-- A row controller on the score stack. -/
+private def rowController (k : row.κ) :
+    RawProc (encParameters K encT encR) (encRequest e K) (encReply K) (encReply K) :=
+  let p := (row.proc k).comap (fun x => x.2.1) (snd encT _).fst'
+  let p := p.mapAnswers (Sum.elim (fun _ => none) some) Sum.inr
+    (sumElim (budget_const none) (budget_optionSome (budget_id (.refl _))))
+    (budget_sumInr (budget_id (.refl _)))
+  p.mapAsk (Sum.inr ∘ Sum.inr ∘ Prod.snd) (budget_sumInr (budget_sumInr (snd _ _)))
+
+/-- The tally, score-digit and row controllers. `Sum.elim`s rather than a match on
+`tally.κ ⊕ (Unit ⊕ row.κ)`, so that the controllers of `tally` and `row` with other leaves are
+definitionally those of `tally` and `row`. -/
 private def controller : tally.κ ⊕ (Unit ⊕ row.κ) →
-    RawProc (encParameters K encT encR) (encRequest e K)
-      (encReply K) (encReply K)
-  | .inl k =>
-    let p := (tally.proc k).comap Prod.fst (fst encT _)
-    let p := p.mapAnswers (Sum.elim some (fun _ => none)) Sum.inl
-      (sumElim (budget_optionSome (budget_id (.refl _))) (budget_const none))
-      (budget_sumInl (budget_id (.refl _)))
-    p.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
-  | .inr (.inl _) =>
-    let p := RowOutputStack.inverseScoreProc e m walk capacity N K classify θ b precision
-    let p := p.raw.comap (fun x => x.2.2) (snd encT _).snd'
-    let p := p.mapAnswers scoreReply (Sum.inl ∘ Sum.inr) scoreReply_space
-      (budget_sumInl (budget_sumInr (budget_id (.refl _))))
-    p.mapAsk (Sum.inr ∘ Prod.snd) (budget_sumInr (snd _ _))
-  | .inr (.inr k) =>
-    let p := (row.proc k).comap (fun x => x.2.1) (snd encT _).fst'
-    let p := p.mapAnswers (Sum.elim (fun _ => none) some) Sum.inr
-      (sumElim (budget_const none) (budget_optionSome (budget_id (.refl _))))
-      (budget_sumInr (budget_id (.refl _)))
-    p.mapAsk (Sum.inr ∘ Sum.inr ∘ Prod.snd) (budget_sumInr (budget_sumInr (snd _ _)))
+    RawProc (encParameters K encT encR) (encRequest e K) (encReply K) (encReply K) :=
+  Sum.elim (tallyController tally) (Sum.elim
+    (fun _ => digitController (e := e) (encT := encT) (encR := encR) (m := m) walk capacity N
+      classify θ b precision)
+    (rowController (e := e) (encT := encT) row))
 
 local notation "ctrl" => controller (m := m) tally row walk capacity N classify θ b precision
 
@@ -393,6 +408,22 @@ def system (scope : TourScope encT m := .keep encT m) :
     hcontext hplace scope
   Spaced := tally.Spaced ∧ row.Spaced
   leaf_space := stackLeaf_space (m := m) tally row walk capacity N classify θ b precision
+
+/-- Replacing the leaves of the tally and row systems replaces only the leaves of the score
+stack. -/
+theorem system_leafVariant
+    {tally₁ tally₀ : ProcSystem encA encT (encTourCall K) (encTourReply K) (encPair encNat encS)}
+    {row₁ row₀ : ProcSystem encA encR (RowOutputStack.encRequest e K)
+      (OrdinalStack.encReply K) encS}
+    (htally : tally₁.LeafVariant tally₀) (hrow : row₁.LeafVariant row₀)
+    (scope : TourScope encT m) :
+    (system tally₁ row₁ walk capacity N classify θ b precision rowContext place hcontext hplace
+      scope).LeafVariant
+    (system tally₀ row₀ walk capacity N classify θ b precision rowContext place hcontext hplace
+      scope) := by
+  obtain ⟨_, _, _, rfl⟩ := htally
+  obtain ⟨_, _, _, rfl⟩ := hrow
+  exact ⟨_, _, _, rfl⟩
 
 private def scoreOwner (c : Context m) : Bool :=
   c.row.any fun r => match r.task.kind with
@@ -815,8 +846,9 @@ theorem system_digit_runsTo (waiting : List (sys).Frame) (a : α) (s : ℕ × S)
     localProc.raw.RunsTo input model (localProc.start input, none) s out →
     p.RunsTo params oracle (p.start params, none) s (out.map (Sum.inl ∘ Sum.inr) id) := by
   intro params input localProc p h
-  change (ctrl (.inr (.inl ()))).RunsTo params oracle _ s _
-  unfold controller
+  change (digitController (e := e) (encT := encT) (encR := encR) (m := m) walk capacity N
+    classify θ b precision).RunsTo params oracle _ s _
+  unfold digitController
   refine RawProc.RunsTo.mapAsk _ ?_
   apply RawProc.RunsTo.mapAnswers
   · exact h.comap (snd encT _).snd'
@@ -990,8 +1022,8 @@ theorem system_tour_runsTo (waiting : List (sys).Frame) (a : α) (q : TourCall K
     (tally.proc k).RunsTo params.1 model ((tally.proc k).start params.1, none) s out →
     proc.RunsTo params oracle (proc.start params, none) s (out.map Sum.inl id) := by
   intro params proc h
-  change (ctrl (.inl k)).RunsTo params oracle _ s _
-  unfold controller
+  change (tallyController (e := e) (encR := encR) tally k).RunsTo params oracle _ s _
+  unfold tallyController
   refine RawProc.RunsTo.mapAsk _ ?_
   apply RawProc.RunsTo.mapAnswers
   · exact h.comap (fst encT _)

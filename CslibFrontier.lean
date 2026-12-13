@@ -1981,6 +1981,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signatur
 public import CslibFrontier.Logics.Propositional.CSP.Quadratic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.FastInsert
 public import CslibFrontier.Crypto.Computational.WordAggregateSignature
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTraceLeaf
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Step
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeights
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Sum

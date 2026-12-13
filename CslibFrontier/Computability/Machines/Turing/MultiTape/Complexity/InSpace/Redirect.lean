@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcSystem
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcSystemEval
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
@@ -300,6 +301,26 @@ variable (T) in
           Nat.log2 (encA x.2).length) :
     ProcSystem encA encPar encReq encB encS :=
   { T with leaf, Spaced, leaf_space }
+
+/-- `T₁` is `T₀` with its leaves replaced: the two systems have the same kinds, controllers and
+parameters. A system built from `T₁` by a construction that takes its controllers from `T₀`
+unchanged is again a leaf variant of the system built from `T₀`. -/
+@[expose] def LeafVariant (T₁ T₀ : ProcSystem encA encPar encReq encB encS) : Prop :=
+  ∃ leaf Spaced leaf_space, T₁ = T₀.withLeaf leaf Spaced leaf_space
+
+theorem LeafVariant.refl (T : ProcSystem encA encPar encReq encB encS) : T.LeafVariant T :=
+  ⟨T.leaf, T.Spaced, T.leaf_space, rfl⟩
+
+theorem LeafVariant.trans {T₂ T₁ T₀ : ProcSystem encA encPar encReq encB encS}
+    (h₂ : T₂.LeafVariant T₁) (h₁ : T₁.LeafVariant T₀) : T₂.LeafVariant T₀ := by
+  obtain ⟨leaf, Spaced, leaf_space, rfl⟩ := h₂
+  obtain ⟨_, _, _, rfl⟩ := h₁
+  exact ⟨leaf, Spaced, leaf_space, rfl⟩
+
+theorem LeafVariant.withRequestTrace {T₁ T₀ : ProcSystem encA encPar encReq encB encS}
+    (h : T₁.LeafVariant T₀) : T₁.withRequestTrace.LeafVariant T₀.withRequestTrace := by
+  obtain ⟨_, _, _, rfl⟩ := h
+  exact ⟨_, _, _, rfl⟩
 
 /-- **Selected requests never reach a leaf**: if `leaf` agrees with the leaves of `T` at the
 requests that are leaves of `T` and not selected, then the redirected systems of `T` and of `T`

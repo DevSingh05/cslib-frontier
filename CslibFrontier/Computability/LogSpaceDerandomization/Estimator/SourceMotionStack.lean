@@ -7493,14 +7493,17 @@ private def baseMotionProc : Proc param er ei ei := by
     (budget_sumInr (budget_sumInl (snd ep _).fst'))
     (budget_comp_linear translate (snd param ei))
 
-private def controller : base.κ ⊕ Kind K → RawProc param er ei ei
-  | .inl k =>
-    let p := (base.proc k).comap Prod.fst (fst ep _)
-    let p := p.mapAnswers (Sum.elim some (fun _ => none)) Sum.inl
-      (sumElim (budget_optionSome (budget_id (.refl _))) (budget_const none))
-      (budget_sumInl (budget_id (.refl _)))
-    p.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
-  | .inr .guarded =>
+/-- Lift a base controller to the guarded stack. -/
+private def baseController (k : base.κ) : RawProc param er ei ei :=
+  let p := (base.proc k).comap Prod.fst (fst ep _)
+  let p := p.mapAnswers (Sum.elim some (fun _ => none)) Sum.inl
+    (sumElim (budget_optionSome (budget_id (.refl _))) (budget_const none))
+    (budget_sumInl (budget_id (.refl _)))
+  p.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
+
+/-- The guarded stack's own controllers, independent of the base system. -/
+private def kindController : Kind K → RawProc param er ei ei
+  | .guarded =>
     let p := (rawProc K).comap (fun x => x.2.1) (snd ep _).fst'
     let p := p.mapAnswers decodeGuardReply motionReply
       taggedReply_space (motionReply_space eb K)
@@ -7509,26 +7512,33 @@ private def controller : base.κ ⊕ Kind K → RawProc param er ei ei
     let route := budget_comp_linear (routeCallback_space K) (budget_prod address tag)
     p.mapAsk (fun x => .inr (.inr (routeCallback x.1.2.1 x.2)))
       (budget_sumInr (budget_sumInr route))
-  | .inr .exposure =>
+  | .exposure =>
     let p := (optionalExposure m walk capacity N K classify θ b precision).raw.comap
       (fun x => x.2.2) (snd ep _).snd'
     let p := p.mapAnswers (Sum.elim rowReply (fun _ => none)) (Sum.inr ∘ Sum.inl)
       (sumElim hreply (budget_const none)) (budget_sumInr (budget_sumInl (budget_id (.refl _))))
     let send := budget_comp_linear hcall (snd param (OrdinalStack.encRequest K))
     p.mapAsk (fun x => .inl (rowCall x.2)) (budget_sumInl send)
-  | .inr .childGuard =>
+  | .childGuard =>
     let p := childGuard.comap (fun x => x.2.2) (snd ep _).snd'
     p.mapAnswers some (Sum.inr ∘ Sum.inl) (budget_optionSome (budget_id (.refl _)))
       (budget_sumInr (budget_sumInl (budget_id (.refl _))))
-  | .inr .motion =>
+  | .motion =>
     let p := motion.paired.comap (fun x => x.2.2) (snd ep _).snd'
     p.mapAnswers some motionReply (budget_optionSome (budget_id (.refl _)))
       (motionReply_space eb K)
-  | .inr .baseMotion => (baseMotionProc (ep := ep) motion).raw
-  | .inr (.productMove undo) =>
+  | .baseMotion => (baseMotionProc (ep := ep) motion).raw
+  | .productMove undo =>
     let p := (motion.lowerStep undo).comap (fun x => x.2.2) (snd ep _).snd'
     p.mapAnswers some productReply (budget_optionSome (budget_id (.refl _)))
       (productReply_space eb K)
+
+/-- The guarded stack's controllers. `Sum.elim` (rather than a match on the sum) keeps
+the controllers of a base system with a replaced leaf definitionally equal to the original
+ones. -/
+private def controller : base.κ ⊕ Kind K → RawProc param er ei ei :=
+  Sum.elim (baseController base) (kindController rowCall hcall rowReply hreply motion childGuard
+    walk capacity N classify θ b precision)
 
 local notation "ctrl" => controller base rowCall hcall rowReply hreply motion childGuard
   walk capacity N classify θ b precision
@@ -9343,6 +9353,26 @@ def withScoredEvaluator {C : Type} (ec : C ↪ List Bool) (e : NumExpr RowOutput
   let motion := scoredBackend ec lower F p rounds N depth hN hdepth
   system base (rowCall (.inr (.inl none))) rowContext hcontext rowCall hcall rowReply hreply motion
     childGuard.raw p.walk capacity N classify θ b precision
+
+/-- Replacing the leaves of the score and row evaluator replaces only the leaves of the guarded
+evaluator above it. -/
+theorem withScoredEvaluator_leafVariant {C : Type} (ec : C ↪ List Bool)
+    (e : NumExpr RowOutputInput) (F : PairedTimeLayerFamily ea)
+    {base₁ base₀ : ProcSystem ea ep (ScoreStack.encRequest e K)
+      (ScoreStack.encReply K) (encMotionState ec)}
+    (hbase : base₁.LeafVariant base₀) (rowContext : Par → Context m)
+    (hcontext : ComputableInSpace rowContext ep encContext fun p => (ep p).length)
+    (forward : ProductRowProc (ScoreStack.encRequest e K) (ScoreStack.encReply K)
+      m K)
+    (p : EstimatorParams) (rounds capacity N depth : ℕ)
+    (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+    (classify : RowAccessClass) (θ : ℝ) (b precision : ℕ) :
+    (withScoredEvaluator ec e F base₁ rowContext hcontext forward p rounds capacity N depth hN
+      hdepth classify θ b precision).LeafVariant
+    (withScoredEvaluator ec e F base₀ rowContext hcontext forward p rounds capacity N depth hN
+      hdepth classify θ b precision) := by
+  obtain ⟨_, _, _, rfl⟩ := hbase
+  exact ⟨_, _, _, rfl⟩
 
 section DescentEvaluator
 
@@ -11778,35 +11808,44 @@ private def liftTerminalSelector {X : Type} {eX : X ↪ List Bool}
     (budget_sumInr (budget_id (.refl _)))
   k.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
 
-private def terminalController : ordinary.κ ⊕ TerminalCallbackKind K → RawProc etp etq etb etb
-  | .inl k =>
-    let k := ((ordinary.proc k).comap TerminalParameters.ordinary
-      (encTerminalParameters_ordinary_budget ep (budget_id (.refl _)))).mapAnswers
-      (Sum.elim some (fun _ => none)) Sum.inl
-      (sumElim (budget_optionSome (budget_id (.refl _))) (budget_const none))
-      (budget_sumInl (budget_id (.refl _)))
-    k.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
-  | .inr (.selector true) => liftTerminalSelector (ep := ep)
+/-- Lift an ordinary controller to the terminal stack. -/
+private def ordinaryTerminalController (k : ordinary.κ) : RawProc etp etq etb etb :=
+  let k := ((ordinary.proc k).comap TerminalParameters.ordinary
+    (encTerminalParameters_ordinary_budget ep (budget_id (.refl _)))).mapAnswers
+    (Sum.elim some (fun _ => none)) Sum.inl
+    (sumElim (budget_optionSome (budget_id (.refl _))) (budget_const none))
+    (budget_sumInl (budget_id (.refl _)))
+  k.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
+
+/-- The terminal-specific controllers, independent of the ordinary system. -/
+private def callbackController : TerminalCallbackKind K → RawProc etp etq etb etb
+  | .selector true => liftTerminalSelector (ep := ep)
     (forwardSelectionOnStack (m := m)
         (K := K) p N ordinalCall hrowCall ordinalReply hrowReply capacity)
     TerminalParameters.forwardSelector
     (encTerminalParameters_forwardSelector_budget ep (budget_id (.refl _)))
-  | .inr (.selector false) => liftTerminalSelector (ep := ep)
+  | .selector false => liftTerminalSelector (ep := ep)
     (backwardSelectionOnStack (m := m)
         (K := K) p N ordinalCall hrowCall ordinalReply hrowReply capacity)
     TerminalParameters.inverseSelector
     (encTerminalParameters_inverseSelector_budget ep (budget_id (.refl _)))
-  | .inr .contour =>
+  | .contour =>
     let k := (terminalContourProc p rounds N m K F.dIn depth hN hdepth).comap
       TerminalParameters.contour (encTerminalParameters_contour_budget ep (budget_id (.refl _)))
     let tagged := k.mapAnswers (Sum.elim (fun _ => none) some) Sum.inr
       (sumElim (budget_const none) (budget_optionSome (budget_id (.refl _))))
       (budget_sumInr (budget_id (.refl _)))
     tagged.mapAsk (fun x => .inr (.inl x.2)) (budget_sumInr (budget_sumInl (snd _ _)))
-  | .inr (.product undo) =>
+  | .product undo =>
     (productContourProc (m := m) p rounds N depth undo hN hdepth).raw.comap
       TerminalParameters.motionSite
       (encTerminalParameters_motionSite_budget ep (budget_id (.refl _)))
+
+/-- The terminal stack's controllers. `Sum.elim` keeps the controllers of an ordinary
+system with a replaced leaf definitionally equal to the original ones. -/
+private def terminalController : ordinary.κ ⊕ TerminalCallbackKind K → RawProc etp etq etb etb :=
+  Sum.elim (ordinaryTerminalController ordinary) (callbackController (m := m) ordinalCall
+    hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth)
 
 local notation "tctrl" =>
   terminalController (m := m) ordinary ordinalCall hrowCall ordinalReply hrowReply
@@ -11990,6 +12029,20 @@ def withTerminalEvaluator : ProcSystem ea etp etq etb (encMotionState em) where
   Spaced := ordinary.Spaced
   leaf_space := evaluatorLeaf_space ordinary replayContext hreplayContext ordinalCall
     hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth
+
+/-- Replacing the leaves of the ordinary system replaces only the leaves of the terminal
+evaluator. -/
+theorem withTerminalEvaluator_leafVariant
+    {ordinary₁ ordinary₀ :
+      ProcSystem ea ep (encCall eq K) (encStackReply eb K) (encMotionState em)}
+    (hordinary : ordinary₁.LeafVariant ordinary₀) :
+    (withTerminalEvaluator ordinary₁ replayContext hreplayContext motionSite hmotionSite
+      ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN
+      hdepth).LeafVariant
+    (withTerminalEvaluator ordinary₀ replayContext hreplayContext motionSite hmotionSite
+      ordinalCall hrowCall ordinalReply hrowReply p rounds capacity N depth F hN hdepth) := by
+  obtain ⟨_, _, _, rfl⟩ := hordinary
+  exact ⟨_, _, _, rfl⟩
 
 local notation "terminalSystem" =>
   withTerminalEvaluator ordinary replayContext hreplayContext motionSite hmotionSite
@@ -13611,6 +13664,21 @@ def withScoredTerminalEvaluator :
     (fun (_, _, site) => site) (snd ep extra).snd'
     scoreCall (scoredOrdinalCall_space e K)
     scoredOrdinalReply (scoredOrdinalReply_space K) p rounds capacity N depth F hN hdepth
+
+/-- Replacing the leaves of the score and row evaluator replaces only the leaves of the scored
+terminal evaluator. -/
+theorem withScoredTerminalEvaluator_leafVariant
+    {base₁ base₀ : ProcSystem ea ep (ScoreStack.encRequest e K)
+      (ScoreStack.encReply K) (encMotionState ec)}
+    (hbase : base₁.LeafVariant base₀) :
+    (withScoredTerminalEvaluator ec e F base₁ rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision).LeafVariant
+    (withScoredTerminalEvaluator ec e F base₀ rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision) := by
+  unfold withScoredTerminalEvaluator
+  apply withTerminalEvaluator_leafVariant
+  exact withScoredEvaluator_leafVariant ec e F hbase rowContext hcontext forward p rounds capacity N
+    depth hN hdepth classify θ b precision
 
 local notation "scoreTerminal" =>
   withScoredTerminalEvaluator ec e F base rowContext hcontext forward

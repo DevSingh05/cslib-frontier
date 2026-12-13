@@ -845,19 +845,31 @@ private theorem kind_space :
   · cases h : P.kind q <;> simp [kind, h, out]
   · cases h : arithmeticKind q <;> simp [kind, h, out]
 
+/-- A controller of `P` on the combined stack, reading the parameters of `P`. -/
+private def baseController (k : P.κ) :
+    RawProc (encParameters e encPar) (encRequest e K) (OrdinalStack.encReply K)
+      (OrdinalStack.encReply K) :=
+  let p := (P.proc k).comap Prod.snd (snd (encRowOutputRegisters e) encPar)
+  p.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
+
+/-- The numeric controller of a scheduled node, which does not depend on `P`. -/
+private def numericController (n : e.ScheduledNode) :
+    RawProc (encParameters e encPar) (encRequest e K) (OrdinalStack.encReply K)
+      (OrdinalStack.encReply K) :=
+  let p := (rowOutputProc K n).raw.comap Prod.fst (fst (encRowOutputRegisters e) encPar)
+  let p := p.mapAnswers decodeAnswer (fun r => .inr (.inr r)) (decodeAnswer_space K)
+    (budget_sumInr (budget_sumInr (budget_id (.refl _))))
+  let asks := budget_comp_linear (outputRequest_space e K)
+    (snd (encParameters e encPar) (encRowOutputRequest e K))
+  p.mapAsk (fun x => outputRequest x.2) asks
+
+/-- The controllers of `P` and the numeric controllers. A `Sum.elim` rather than a match on
+`P.κ ⊕ e.ScheduledNode`, so that the controllers of `P` with other leaves are definitionally
+those of `P`. -/
 private def controller :
     P.κ ⊕ e.ScheduledNode → RawProc (encParameters e encPar) (encRequest e K)
-      (OrdinalStack.encReply K) (OrdinalStack.encReply K)
-  | .inl k =>
-    let p := (P.proc k).comap Prod.snd (snd (encRowOutputRegisters e) encPar)
-    p.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
-  | .inr n =>
-    let p := (rowOutputProc K n).raw.comap Prod.fst (fst (encRowOutputRegisters e) encPar)
-    let p := p.mapAnswers decodeAnswer (fun r => .inr (.inr r)) (decodeAnswer_space K)
-      (budget_sumInr (budget_sumInr (budget_id (.refl _))))
-    let asks := budget_comp_linear (outputRequest_space e K)
-      (snd (encParameters e encPar) (encRowOutputRequest e K))
-    p.mapAsk (fun x => outputRequest x.2) asks
+      (OrdinalStack.encReply K) (OrdinalStack.encReply K) :=
+  Sum.elim (baseController (e := e) P) (numericController (e := e) (K := K) (encPar := encPar))
 
 private abbrev Saved := Option (Σ k, (controller (e := e) P k).Z)
 
@@ -934,6 +946,16 @@ def system (cap : α → ℕ)
     refine (budget_ite (budget_optionIsSome hq) hleaf hidle).of_enc_eq ?_
     rintro ⟨⟨⟨q, waiting⟩, s⟩, a⟩
     cases h : baseRequest q <;> simp [h]
+
+/-- Replacing the leaves of the ordinal system replaces only the leaves of the row-output
+stack. -/
+theorem system_leafVariant
+    {P₁ P₀ : ProcSystem encA encPar (OrdinalStack.encRequest K) (OrdinalStack.encReply K) encS}
+    (hP : P₁.LeafVariant P₀) (cap : α → ℕ)
+    (hcap : ComputableInSpace cap encA encUnary fun a => (encA a).length.log2) :
+    (system (e := e) P₁ cap hcap).LeafVariant (system (e := e) P₀ cap hcap) := by
+  obtain ⟨_, _, _, rfl⟩ := hP
+  exact ⟨_, _, _, rfl⟩
 
 variable (cap : α → ℕ)
   (hcap : ComputableInSpace cap encA encUnary fun a => (encA a).length.log2)
@@ -1163,8 +1185,8 @@ private theorem baseBody_map (a : α)
             (((sys).proc (tag k)).start ((sys).par ((.inl q, waiting), a)), none)
             fun z => (z, answer)) =
         ((P.proc k).view (p, input)).map (Prod.map id Sum.inl) id := by
-      change (controller (e := e) P (.inl k)).view _ = _
-      simp only [controller, RawProc.mapAsk, RawProc.comap]
+      change (baseController (e := e) P k).view _ = _
+      simp only [baseController, RawProc.mapAsk, RawProc.comap]
       rw [hp]
       erw [hstart]
       rfl
@@ -1249,8 +1271,8 @@ theorem system_output_runsTo (q : Request e K) (n : e.ScheduledNode)
     p.RunsTo i oracle (p.start i, none) s (out.map (fun v => .inr (.inr v)) id) := by
   intro i p numeric h
   have h' := h.comap (fst (encRowOutputRegisters e) encPar)
-  change (controller (e := e) P (.inr n)).RunsTo i oracle _ s _
-  unfold controller
+  change (numericController (e := e) (K := K) (encPar := encPar) n).RunsTo i oracle _ s _
+  unfold numericController
   refine RawProc.RunsTo.mapAsk _ ?_
   apply RawProc.RunsTo.mapAnswers h'
   intro r live
