@@ -3245,6 +3245,48 @@ theorem walkEvaluator_contour_product_charge (guardKind pairedKind : ordinary.κ
     2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget at paid
   omega
 
+/-- The row query a dispatched walk selector scans is the selection query of the request's ready
+state at the evaluator root. -/
+theorem walkEvaluator_selector_query (request : WalkRequest K)
+    (waiting : List (terminalSystem).Frame) (a : α) (direction : Bool)
+    (kind : (terminalSystem).kind (.inr (.inl request)) = some (selectorKind direction)) :
+    let root := terminalRoot waiting a
+    let par := (terminalSystem).par ((.inr (.inl request), waiting), a)
+    (if direction then par.forwardSelector.bind WalkForward.query
+      else par.inverseSelector.bind WalkInverse.query) =
+      (walkSelectionState request).bind (State.selectionQuery p rounds N root) := by
+  intro root par
+  change (if walkNeedsSelection request then
+    some (Sum.inr (TerminalCallbackKind.selector (walkForwardRoute request))) else none) =
+      some (Sum.inr (TerminalCallbackKind.selector direction)) at kind
+  by_cases enabled : walkNeedsSelection request = true
+  · simp only [enabled, ↓reduceIte, Option.some.injEq, Sum.inr.injEq,
+      TerminalCallbackKind.selector.injEq] at kind
+    subst direction
+    change (if walkForwardRoute request then
+      (walkForwardAt p rounds N root request).bind WalkForward.query
+      else (walkInverseAt p rounds N root request).bind WalkInverse.query) = _
+    have forward : walkForwardAt p rounds N root request = (forwardSite request).map
+        fun s => ⟨s.1, s.1.selectionQuery p rounds N root, s.2⟩ := by
+      cases request with
+      | idle => rfl
+      | step s =>
+        cases s with
+        | walk => rfl
+        | node n => cases n <;> rfl
+      | back => rfl
+    unfold walkForwardRoute walkSelectionState
+    cases hf : forwardSite request with
+    | some s =>
+      rw [forward, hf]
+      rfl
+    | none =>
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_none,
+        Option.none_or]
+      unfold walkInverseAt
+      cases walkInverseSite request <;> rfl
+  · simp [enabled] at kind
+
 end WalkEvaluator
 
 end ActiveTrail
