@@ -28,6 +28,8 @@ and enters the resolved record exactly as the terminal selection edge does.
 * `walkGraph_resolvesOrigin_of_reach`, `walkGraph_reach_of_resolvesOrigin`: a completed walk
   contour from a root port is a kept descriptor descent, and conversely.
 * `walkGraph_marks_accept`: the counted starts of the walk contour passed the outer guard.
+* `retainedOrdinal_of_keptResolve_start`: the record a root port selects has that port as its
+  retained ordinal.
 -/
 
 public section
@@ -498,6 +500,20 @@ theorem walkGraph_marks_accept {b : Bool} {h y : ℕ} {s : ℕ × WalkState K}
       exact ⟨port, r, z, rfl, chosen, entry, guard⟩
     | entered => cases marked
   all_goals cases marked
+
+/-- **A root port is the retained ordinal of the record it selects.** If the kept lookup at a
+root port selects `f`, with the same retention tests as the root row at that cursor, then the
+outer source of `f` has that port as its retained ordinal. So an exposure test at an outer
+source of the walk contour is the test at the walk's start port. -/
+theorem retainedOrdinal_of_keptResolve_start {q : KeptVisitInput} (query : root.query = some q)
+    (group : q.producingGroup < groups q.budget) (port : Fin K) (x : ℕ)
+    (same : keep (root.withOrdinal port.val) x = keep root x) {f : TerminalFrame}
+    (selected : keptResolve p N capacity keep (root.withOrdinal port.val) x = some f)
+    (incoming : Option (Fin K)) :
+    retainedOrdinal m p.walk capacity N q (atSource ⟨[f], ⟨0, 0⟩⟩ [incoming]) (keep root x) =
+      some port.val := by
+  rw [retainedOrdinal_eq_some_iff m p.walk capacity N q _ _ _ group rfl, ← same]
+  simpa [keptResolve, Context.query_withOrdinal, query] using selected
 
 end Ports
 
