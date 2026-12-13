@@ -28,6 +28,24 @@ fields. A quadratic phase has bounded price on a triangle. A projection
 of the target gives many copies of a table with strictly higher price
 per coordinate. The price difference forces exponentially many terms.
 
+## Gate counts with several output primes
+
+Under the same price theorem and its common-label copying bound,
+Corollary 33 gives **2^Ω(√n) MOD-4 gates** for the A₅ word problem with
+unrestricted parity inputs and any fixed zero or nonzero output modulus,
+including 15 and 30. The same lower bound applies if the output is an OR
+of arbitrarily many branches. Each branch can use a fixed number of layers
+of modular gates with bounded powers of one prime. Different branches
+can use different primes from a fixed finite set.
+
+Theorem 32 gives an exponential bound in the input length for a separate
+predicate. A control selects which pairs of registers to swap and the
+predicate checks the resulting data against a supplied string. The lower
+bound still works when different branches cover different parts of its
+accepting set. The predicate itself is in AC⁰. The loss from n to √n in
+the word problem comes from implementing a conjunction of checks by a
+quadratic-length word.
+
 ## Unbounded fan-in with arbitrary fixed moduli at depth three
 
 Theorem 26 changes the target to an address function. Use `n = 2^r` data

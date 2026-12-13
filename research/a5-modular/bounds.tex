@@ -22,7 +22,7 @@
 \begin{center}
 {\Large\bfseries Mixed modular circuits for the $A_5$ word problem}\\[4pt]
 {\large Gate and wire bounds via Euclidean tensor geometry and cancellation}\\[6pt]
-Research draft $\cdot$ 12 December 2026 $\cdot$ AI-assisted
+Research draft $\cdot$ 13 December 2026 $\cdot$ AI-assisted
 \end{center}
 
 \textbf{Scope.}
@@ -30,7 +30,9 @@ The goal is a superpolynomial size lower bound for unrestricted
 $\xor\circ\md_3\circ\xor$. Section~\ref{phasegates} gives
 an exponential \emph{gate} bound for a different order of moduli,
 including $\md_6\circ\md_4\circ\xor$, assuming the Euclidean price
-theorem. The first unconditional
+theorem. Corollary~\ref{wordbranches} treats arbitrary fixed output
+moduli and a disjunction of branches in different characteristics.
+The first unconditional
 wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -2901,6 +2903,169 @@ summation leaves stabilized tables or zero. Thus $qR\ge l^{h/6}$ by
 Lemma~\ref{stabgap}. Taking logarithms proves (29).
 \end{proof}
 
+\subsection*{Many output primes and arbitrarily many branches}
+
+With a different target we can admit a disjunction of modular circuits
+in different characteristics. We will count only the distinct signals
+entering these circuits. The target will also give a stretched
+exponential bound on the same resource for $W_n$.
+
+\begin{lem}\label{weightedgap}
+Take the table $U$ of Lemma~\ref{stabgap}, now with a sufficiently
+large fixed $k$ divisible by $l$. Over $K$ let $F$ vanish outside
+the support of $U^{\otimes h}$ and be nonzero on at least an
+$l^{-h/20}$ fraction of that support. Its nonzero coefficients can
+be arbitrary. For all sufficiently large $h$, expressing $F$ as a
+linear combination of stabilized tables needs at least $l^{h/6}$
+terms.
+\end{lem}
+\begin{proof}
+We modify the reflected-triangle construction in two ways. A code
+separates distinct controls, and a shared label at the center lets
+us price arbitrary weights on the resulting wires.
+
+Write $t\in\F_l^h$ for all controls, and $x,y$ for the two strings
+of $kh$ data symbols. Put $\delta=1/256$. Choose a code in
+$\F_l^h$ of minimum distance at least $\delta h$ and cardinality
+at least $l^{19h/20}$. Indeed a ball of radius less than $\delta h$
+has volume at most
+\[
+   \sum_{j<\delta h}\binom hj(l-1)^j
+        \le (\exp(1)l/\delta)^{\delta h}\le l^{h/20}.
+\]
+For the first bound weight the sum by $(\delta/l)^j$ and use the
+binomial theorem. A maximal code covers by such balls.
+Average over translates of the code and retain one translate on
+which $F$ still has at least $l^{-h/10}$ of the \emph{original}
+support size. This is a linear restriction at $A$ alone.
+
+As before, take two copies of the restricted table on the reflected
+triangles and contract at $C$ by equality of the routed strings.
+Write $V$ for the result, $V_{=}$ for its equal-control part and
+$V_{\ne}$ for the rest. The equal part is a weighted diagonal on
+the $(2k+1)h$ labels $(t,x,y)$ shared between opposite sites.
+Indeed for fixed $t$ the routing is bijective, and every surviving
+diagonal entry is the square of a nonzero entry, with exactly one
+summand. Put $D=(4k+2)h\log_2 l$, the price of the full diagonal.
+
+The price of $V_{=}$ is at least $D-W\log_2 L$ with $W=1+\sqrt3$ and
+$L=O_{k,l}(h l^{h/10})$. To see this, cover the full label set by
+$L$ translates of the nonzero diagonal set, using simultaneous shifts
+at opposite sites. Independent uniform shifts leave at most
+$l^{(2k+1)h}\exp(-Ll^{-h/10})$ entries uncovered in expectation, less
+than one for a suitable $L$. In each shifted tensor copy every label
+to $C$ at no cost by \cite[Proposition 5.2 and Theorem 1.1]{euclid},
+since $C$ lies between its two occurrences. At $C$ multiply by the
+reciprocal of the entry on labels first covered here, and zero elsewhere.
+Summing gives the full diagonal, proving the bound.
+
+For each fixed pair of unequal retained controls, at least
+$2k\delta h/l$ coordinate pairs are swapped between the copies.
+The terms now carry arbitrary weights depending jointly on the data.
+Supply each matched label at both its endpoints and at $C$, and
+apply the entire weight table at $C$. An antipodal match costs
+$2\log_2 l$. A crossed match costs $(1+\sqrt3/2)\log_2 l$, the
+half-perimeter price for a shared label on a triangle of side lengths
+$1,1,\sqrt3$. This is where a strict saving survives arbitrary
+weights. Each swapped pair has two crossed matches. There are at most
+$l^{2h}$ pairs of controls. Consequently
+\[
+ H(V_{\ne})\le
+ \big(4k-(4k\delta/l)(1-\sqrt3/2)+2W\big)h\log_2 l .
+\]
+Take $k=4096l$ to make this at most $4kh\log_2 l$.
+Meanwhile $W\log_2 L\le (W/10+o(1))h\log_2 l$. Applying spectral
+subadditivity to $V_{=}=V-V_{\ne}$ gives
+$H(V)\ge D-(h/2)\log_2 l$ for large $h$: the unequal term costs
+exponentially less in spectral value, and subtracting it loses at
+most $W$ in price once its spectral value is at most half.
+One of the two original copies of $F$ therefore costs at least
+$(d_0/2+1/4)h\log_2 l$. As in Lemma~\ref{stabgap}, comparison on that
+triangle with Lemma~\ref{stabupper} proves the assertion.
+\end{proof}
+
+\begin{thm}\label{branchbound}
+Assume \cite[Theorem 1.1 and Proposition 5.2]{euclid}. Take $s$
+Boolean signals, each an arbitrary function of at most $r$ scores
+(28). Above these signals allow an OR of any number of branches.
+For each branch choose a prime from a fixed finite set. The branch
+may compute any polynomial of degree at most a fixed $D\ge1$ in
+the signal bits over its own prime field, accepting when the value
+is nonzero. Then exact computation of the Boolean indicator
+$U^{\otimes h}$ for the fixed $k$ of Lemma~\ref{weightedgap} requires
+\[
+                         r+\log_2(s+1)=\Omega(h).                 \tag{30}
+\]
+The dual statement for an AND of zero tests holds for the complement.
+\end{thm}
+\begin{proof}
+For each prime, choose a basis from the list of branch polynomials
+as functions on the signal bits. There are at most $(s+1)^D$
+basis members per prime by multilinearization. They cover exactly
+the same accepting inputs, since simultaneous vanishing on the
+basis implies vanishing on the full span. Each vanishes off the
+desired support.
+
+A branch in characteristic $l$ has degree $O_l(rD)$ in the original
+coordinates by the digit calculation for (29). If it is nonzero
+anywhere, fix the controls and the two input registers at such a
+point. On the $2kh$ routed coordinates only one assignment can
+survive. Restricting each coordinate to its prescribed value and
+one alternative gives a nonzero point mass of degree $2kh$.
+This forces (30).
+
+Otherwise some branch in a different characteristic $p$ covers
+at least a $1/(c(s+1)^D)$ fraction of the support, where $c$ is
+the number of allowed primes. If this lower estimate is smaller
+than $l^{-h/20}$, (30) already follows. If not, expand this
+polynomial over an algebraic closure of $\F_p$ as in (29).
+The result uses at most $(s+1)^D L^{rD}$ phases with $L=4$ or $l$
+as before. Lemma~\ref{weightedgap} gives (30).
+\end{proof}
+
+Each branch can in particular be a fixed-depth circuit of unrestricted
+fan-in modular gates with arbitrary accepting sets, provided all its
+moduli are bounded powers of its own prime. Indeed each such gate
+costs bounded degree by binomial interpolation and degrees multiply
+along a path. A single nonzero test modulo \emph{any} fixed $H$ is
+also allowed: its nonzero prime-power components give the branches
+by the Chinese remainder theorem. The bound counts only $s$, even
+when this entire upper computation is free. The indicator
+$U^{\otimes h}$ itself is an AND of constant-size predicates, so
+the polarity of the final operation matters.
+
+\begin{cor}\label{wordbranches}
+Under the same price hypothesis, in the binary model of
+Theorem~\ref{branchbound}, exact computation of $W_n$ requires
+\[
+                   r+\log_2(s+1)=\Omega(\sqrt n).                  \tag{31}
+\]
+The same holds for an AND of zero tests in place of the OR of
+nonzero tests. In particular with any fixed output modulus $H\ge2$,
+a zero or nonzero test above MOD-4 gates on unbounded parities
+requires $2^{\Omega_H(\sqrt n)}$ MOD-4 gates. For the moduli covered
+by Corollary~\ref{wordphase} the single-test bound there is stronger.
+\end{cor}
+\begin{proof}
+Each of the $2kh$ equality tests defining $U^{\otimes h}$ depends
+on at most four bits. Implement their conjunction by a word on
+$O_k(h^2)$ letters, each constant or selected by one bit.
+Indeed a word returning a prescribed 3-cycle on success and the
+identity otherwise can be built for any conjunction by the balanced
+commutator construction of Theorem~\ref{commtop}, padding to a
+power of two with true inputs. To complement a test invert its
+word and multiply by the prescribed cycle. These operations realize
+each fixed local truth table at constant cost from a formula with
+AND and NOT, and then the conjunction at quadratic cost. Inverse
+words still use only single-bit choices.
+
+For the OR append the inverse cycle, so the word is the identity
+exactly on the desired support. For the AND omit this suffix, so
+the word tests its complement. Take $h=\Theta_k(\sqrt n)$ small
+enough to fit and pad with identities. The substitutions preserve
+(28), so (30) applies in both cases.
+\end{proof}
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -3004,7 +3169,8 @@ the word maps, comparison cuts, the single-gate rank formula, joint
 contractions, reconstruction from shared observations and changes of
 element order in $A_5$, as well as Fourier support on translated
 subspaces, the two output comparisons, shared address observations,
-phase projections, weight-class interpolation and the controlled swaps.
+phase projections, weight-class interpolation, controlled swaps and
+weighted diagonal recovery.
 These tests are separate from the general proofs. Parts of the draft received independent AI checks.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7

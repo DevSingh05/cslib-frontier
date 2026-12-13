@@ -1131,6 +1131,59 @@ def check_switch():
     print(f"Switch contraction checks passed for {cases} cases and 10 weight classes")
 
 
+def check_weighted_switch():
+    from random import Random
+    from math import sqrt, log2
+    rng = Random(325)
+    pairs = 0
+    for radix, p in ((2, 3), (3, 2)):
+        # Two controls, one active data pair per control, all other pairs
+        # pinned to zero. The active pair is the one marked by control 0.
+        # Restrict to a translated repetition code, then contract by equality.
+        strings = list(product(range(radix), repeat=2))
+        labels = list(product(strings, repeat=3))
+        route = {}
+        for t, x, y in labels:
+            route[t, x, y] = tuple((a, b) if c else (b, a) for c, a, b in zip(t, x, y))
+        for _ in range(3):
+            weights = {u: rng.randrange(p) for u in labels}
+            code = max(({t for t in strings if (t[0]-t[1]) % radix == d}
+                        for d in range(radix)),
+                       key=lambda c: sum(bool(w) for (t, x, y), w in weights.items() if t in c))
+            keep = [u for u in labels if u[0] in code and weights[u]]
+            assert len(keep)*radix >= sum(bool(w) for w in weights.values())
+            for u, v in product(keep, repeat=2):
+                t, x, y = u
+                other, a, b = v
+                entry = int(route[u] == route[v])*weights[u]*weights[v] % p
+                if t == other:
+                    assert entry == (weights[u]**2 % p if u == v else 0)
+                else:
+                    crossed = [(i != 0) != (j != 0) for i, j in zip(t, other)]
+                    agrees = all((y[i], x[i]) == (a[i], b[i]) if c else
+                                 (x[i], y[i]) == (a[i], b[i]) for i, c in enumerate(crossed))
+                    assert bool(entry) == agrees
+                pairs += 1
+            # Normalize each diagonal label at its first covering shift.
+            restored = {}
+            for shift in labels:
+                for u in keep:
+                    label = tuple(tuple((a+b) % radix for a, b in zip(i, j))
+                                  for i, j in zip(u, shift))
+                    if label not in restored:
+                        value = weights[u]**2 % p
+                        restored[label] = value*pow(value, -1, p) % p
+                if len(restored) == len(labels):
+                    break
+            assert len(restored) == len(labels) and set(restored.values()) == {1}
+    delta = 1/256
+    for radix in range(2, 258):
+        k = 4096*radix
+        assert delta*log2(3*radix/delta) < log2(radix)/20
+        assert 4*k*delta/radix*(1-sqrt(3)/2) > 2*(1+sqrt(3))
+    print(f"Weighted switch checks passed for {pairs} ordered pairs and 256 parameter choices")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1158,3 +1211,4 @@ if __name__ == "__main__":
     check_addresses()
     check_phase_bound()
     check_switch()
+    check_weighted_switch()
