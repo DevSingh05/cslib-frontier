@@ -21,6 +21,8 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkCha
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
 -- The product routes read the private paired-site checks of the forward terminal.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
+-- Route bounds of a walk scan use the private candidate-route length bound.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CandidateScan
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
@@ -470,6 +472,8 @@ enc_structure encWalkParameters (ep : Par ↪ List Bool) : WalkParameters Par m 
 
 section SelectorSaves
 
+open Cslib.RowCompression
+
 variable {Q B : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
   (p : EstimatorParams) (N capacity : ℕ)
   (rowCall : OrdinalStack.Request K → Q)
@@ -578,7 +582,760 @@ private theorem walkBackward_ordinal_save {par : Option (WalkInverse K)}
   · obtain ⟨_, pure⟩ := saved
     exact pure.elim
 
+/-- A scan that returns a route ran enabled, and its route is in range of the scanned group. -/
+private theorem walkScanProc_res {a : Option KeptVisitInput × ℕ × ℕ} {r : ℕ ⊕ ℕ}
+    (h : (walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity N).Res a
+      (some r)) :
+    ∃ q, a.1 = some q ∧ a.2.1 ≤ q.producingGroup ∧
+      (descriptorKeptRouteProc m p.walk capacity N).Res
+        (TerminalFrame.walkGroup (q, a.2.1, a.2.2)) (some r) := by
+  rcases a with ⟨_ | q, lag, o⟩
+  · dsimp only [walkScanProc, Proc.guard] at h
+    simp [walkScanEnabled] at h
+  · dsimp only [walkScanProc, Proc.guard] at h
+    by_cases en : walkScanEnabled (some q, lag, o) = true
+    · simp only [en, ↓reduceIte] at h
+      exact ⟨q, rfl, by simpa [walkScanEnabled] using en, h⟩
+    · simp [en] at h
+
+/-- A forward walk selector suspended at a source motion is past its scan, at a walk state: the
+motion is the no-op between the phases, or the guarded scoped entry of the selected descriptor
+on the ready state's trail. -/
+private theorem walkForward_motion_save {par : Option (WalkForward K)}
+    {z : (walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).Z}
+    {q : Query K}
+    (saved : (walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply
+      hreply).Saves par z (sourceCall q)) :
+    let scan := walkScanProc (m := m) rowCall hcall rowReply hreply p.walk capacity N
+    let size := ((walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply
+      hreply).enc z).length
+    ∃ a lag o route, par = some a ∧ a.position = some (lag, o) ∧
+      scan.Res (a.query, lag, o) route ∧
+      ((q = .nop ∧ size = 2 * (encKeptRoute route).length + 3) ∨
+        ∃ i frame, route = some (.inr i) ∧
+          (scopedSelectedEntryProc K).Saves
+            (⟨lag, i⟩, a.ready.records.map SourceRecord.terminal) frame q ∧
+          size = 2 * (encKeptRoute route).length + ((scopedSelectedEntryProc K).enc frame).length +
+            4) := by
+  intro scan size
+  rcases par with _ | a
+  · exact saved.elim
+  dsimp only [walkForwardOnStack, walkForwardProc, Proc.raw, Proc.guard, Proc.comap,
+    Proc.cond] at saved
+  simp only [Option.isSome_some, ↓reduceIte, Option.getD_some] at saved
+  rcases z with z | z
+  · obtain ⟨hpos, step⟩ := saved
+    obtain ⟨⟨lag, o⟩, hp⟩ := Option.isSome_iff_exists.mp hpos
+    rcases Proc.saves_seq step with
+      ⟨frame, hs, len⟩ | ⟨route, res, idle | ⟨e, entry, len⟩⟩
+    · change scan.Saves a.scan frame (sourceCall q) at hs
+      dsimp only [scan, walkScanProc, Proc.guard] at hs
+      split at hs
+      · obtain ⟨r, _, h⟩ := hs
+        cases h
+      · exact hs.elim
+    · have hres : scan.Res (a.query, lag, o) route := by
+        change scan.Res a.scan route at res
+        simpa [WalkForward.scan, hp] using res
+      refine ⟨a, lag, o, route, rfl, hp, hres, .inl ⟨Sum.inl.inj (Sum.inr.inj idle.1), ?_⟩⟩
+      change (encSum _ _ (Sum.inl z)).length = _
+      rw [encSum_inl, List.length_cons]
+      exact (congrArg (· + 1) idle.2).trans rfl
+    · have hres : scan.Res (a.query, lag, o) route := by
+        change scan.Res a.scan route at res
+        simpa [WalkForward.scan, hp] using res
+      refine ⟨a, lag, o, route, rfl, hp, hres, .inr ?_⟩
+      dsimp only [walkEnterProc, Proc.map, Proc.mapAns, Proc.mapAsk, Proc.comap] at entry
+      obtain ⟨raw, kept, tag⟩ := entry
+      have hq : q = raw := Sum.inl.inj (Sum.inr.inj tag)
+      subst raw
+      have hlag : a.lag = lag := by simp [WalkForward.lag, hp]
+      rcases route with _ | (c | i)
+      iterate 2
+        · dsimp only [prepareActiveSourceProc, prepareSelectedUsing, Proc.map, Proc.guard,
+            Proc.comap] at kept
+          simp [preparesChild, routeFrame] at kept
+      · dsimp only [prepareActiveSourceProc, prepareSelectedUsing, Proc.map, Proc.guard,
+          Proc.comap] at kept
+        simp only [preparesChild, routeFrame, Option.any_some] at kept
+        by_cases rec : (DescriptorTerminal.kindAt m i).isSome = true
+        swap
+        · simp [rec] at kept
+        simp only [rec, ↓reduceIte] at kept
+        have entered : (scopedSelectedEntryProc K).Saves
+            (⟨lag, i⟩, a.ready.records.map SourceRecord.terminal) e q := hlag ▸ kept
+        refine ⟨i, (show (scopedSelectedEntryProc K).Z from e), rfl, entered, ?_⟩
+        change (encSum _ _ (Sum.inl z)).length = _
+        rw [encSum_inl, List.length_cons]
+        exact (congrArg (· + 1) len).trans rfl
+  · obtain ⟨_, pure⟩ := saved
+    exact pure.elim
+
+/-- A backward walk selector suspended at a source motion holds only flags: the motion is a no-op
+between phases, or the return through or the rollback replay of the undone entered record. -/
+private theorem walkBackward_motion_save {par : Option (WalkInverse K)}
+    {z : (walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).Z}
+    {q : Query K}
+    (saved : (walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply
+      hreply).Saves par z (sourceCall q)) :
+    ∃ a, par = some a ∧ (q = .nop ∨ ∃ r, a.record = some r ∧
+        (q = a.returnQuery ∨ q = a.entryQuery)) ∧
+      ((walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply).enc
+        z).length ≤ 20 := by
+  rcases par with _ | a
+  · exact saved.elim
+  dsimp only [walkBackwardOnStack, walkBackwardProc, Proc.raw, Proc.guard, Proc.comap,
+    Proc.cond] at saved
+  simp only [Option.isSome_some, ↓reduceIte, Option.getD_some] at saved
+  refine ⟨a, rfl, ?_⟩
+  rcases z with z | z
+  · obtain ⟨_, checked⟩ := saved
+    have hb (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
+    rcases Proc.saves_seq checked with
+      ⟨frame, recover, len⟩ | ⟨ok, _, idle | ⟨e, branch, len⟩⟩
+    · dsimp only [walkRecoverProc, Proc.guard, Proc.ask] at recover
+      split at recover
+      · rename_i hr
+        obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp hr
+        refine ⟨.inr ⟨r, hr, .inl (Sum.inl.inj (Sum.inr.inj recover))⟩, ?_⟩
+        change (encSum _ _ (Sum.inl z)).length ≤ _
+        rw [encSum_inl, List.length_cons]
+        refine (Nat.add_le_add_right (le_of_eq len) 1).trans ?_
+        change (encUnit frame).length + 1 + 1 ≤ 20
+        have : (encUnit frame).length = 0 := rfl
+        omega
+      · exact recover.elim
+    · refine ⟨.inl (Sum.inl.inj (Sum.inr.inj idle.1)), ?_⟩
+      change (encSum _ _ (Sum.inl z)).length ≤ _
+      rw [encSum_inl, List.length_cons]
+      refine (Nat.add_le_add_right (le_of_eq idle.2) 1).trans ?_
+      change 2 * (encBool ok).length + 2 + 1 ≤ 20
+      rw [hb]
+      omega
+    · dsimp only [Proc.guard, Proc.comap] at branch
+      split at branch
+      · dsimp only [walkVerifyProc] at branch
+        rcases Proc.saves_seq branch with
+          ⟨frame, hs, _⟩ | ⟨ok', _, idle' | ⟨f, fin, len'⟩⟩
+        · dsimp only [Proc.map, Proc.comap, walkScanProc, Proc.guard] at hs
+          split at hs
+          · obtain ⟨r, _, h⟩ := hs
+            cases h
+          · exact hs.elim
+        · refine ⟨.inl (Sum.inl.inj (Sum.inr.inj idle'.1)), ?_⟩
+          change (encSum _ _ (Sum.inl z)).length ≤ _
+          rw [encSum_inl, List.length_cons]
+          refine (Nat.add_le_add_right (le_of_eq len) 1).trans ?_
+          replace idle' : _ ∧ _ = 2 * (encBool ok').length + 2 := idle'
+          refine (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_left
+            (le_of_eq idle'.2) _) 3) 1).trans ?_
+          change 2 * (encBool ok).length + (2 * (encBool ok').length + 2) + 3 + 1 ≤ 20
+          rw [hb, hb]
+          omega
+        · dsimp only [walkFinishInverseProc, Proc.map, Proc.guard, Proc.ask] at fin
+          split at fin
+          · rename_i hr
+            simp only [Bool.and_eq_true, Option.isSome_iff_exists] at hr
+            obtain ⟨⟨r, hr⟩, _⟩ := hr
+            refine ⟨.inr ⟨r, hr, .inr (Sum.inl.inj (Sum.inr.inj fin))⟩, ?_⟩
+            change (encSum _ _ (Sum.inl z)).length ≤ _
+            rw [encSum_inl, List.length_cons]
+            refine (Nat.add_le_add_right (le_of_eq len) 1).trans ?_
+            replace len' : _ = 2 * (encBool ok').length + (encUnit f).length + 3 := len'
+            refine (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_left
+              (le_of_eq len') _) 3) 1).trans ?_
+            change 2 * (encBool ok).length + (2 * (encBool ok').length + (encUnit f).length + 3) +
+              3 + 1 ≤ 20
+            rw [hb, hb]
+            have : (encUnit f).length = 0 := rfl
+            omega
+          · exact fin.elim
+      · exact branch.elim
+  · obtain ⟨_, pure⟩ := saved
+    exact pure.elim
+
+/-- The motion queries of an undone entered record fit the trail it heads. -/
+private theorem walkInverseQuery_size (K : ℕ) :
+    ∃ C : ℕ, ∀ (a : WalkInverse K) (r : SourceRecord K) (forward : Bool),
+      a.record = some r →
+      (encQuery K (if forward then a.entryQuery else a.returnQuery)).length ≤
+        C * ((encList encTerminalFrame ((r :: a.ready.records).map
+          SourceRecord.terminal)).length + 1) := by
+  obtain ⟨A, hA⟩ := (returnStackQuery_inSpace K).length_le
+  let e := encPair encScopedEntryInput (encOption (encFinite (Fin K)))
+  have entrySpace : ComputableInSpace (fun ((f, fs), token) => scopedEntryQuery f fs token)
+      e (encQuery K) fun x => (e x).length := scopedEntryQuery_inSpace K
+  obtain ⟨B, hB⟩ := entrySpace.length_le
+  let scale := K + 5
+  refine ⟨A * (2 * K + 8) + B * scale, ?_⟩
+  intro a r forward hr
+  have entered : a.entered = r := by simp [WalkInverse.entered, hr]
+  let older := a.ready.records
+  let trail := (encList encTerminalFrame (r.terminal :: older.map SourceRecord.terminal)).length
+  have framed (f : TerminalFrame) (fs : List TerminalFrame) :
+      (encScopedEntryInput (f, fs)).length = (encList encTerminalFrame (f :: fs)).length := by
+    simp only [encScopedEntryInput, length_encPair, encList_cons, List.length_append, length_frame]
+  simp only [WalkInverse.returnQuery, WalkInverse.entryQuery, entered, List.map_cons]
+  cases forward
+  · have size := hA (r, older)
+    change (encQuery K (returnStackQuery r older)).length ≤ A *
+      ((encPair (encSourceRecord (K := K)) (encList encSourceRecord) (r, older)).length + 1) at size
+    have pair : (encPair (encSourceRecord (K := K)) (encList encSourceRecord) (r, older)).length =
+        (encList encSourceRecord (r :: older)).length := by
+      simp only [length_encPair, encList_cons, List.length_append, length_frame]
+    rw [pair] at size
+    have fit := SourceRecord.list_length_le (r :: older)
+    change _ ≤ (2 * K + 7) * trail at fit
+    have pay : (encList encSourceRecord (r :: older)).length + 1 ≤ (2 * K + 8) * (trail + 1) := by
+      simp only [Nat.mul_succ, Nat.add_mul] at fit ⊢
+      omega
+    refine size.trans ((Nat.mul_le_mul_left A pay).trans ?_)
+    change A * ((2 * K + 8) * (trail + 1)) ≤ (A * (2 * K + 8) + B * scale) * (trail + 1)
+    rw [← Nat.mul_assoc, Nat.add_mul]
+    exact Nat.le_add_right _ _
+  · let args := ((r.terminal, older.map SourceRecord.terminal), r.incoming)
+    have size := hB args
+    change (encQuery K (scopedEntryQuery r.terminal (older.map SourceRecord.terminal)
+      r.incoming)).length ≤ B * ((e args).length + 1) at size
+    have length : (e args).length =
+        2 * trail + 1 + ((encOption (encFinite (Fin K))) r.incoming).length := by
+      change (encPair encScopedEntryInput (encOption (encFinite (Fin K))) args).length = _
+      rw [length_encPair, framed]
+    rw [length] at size
+    have bits : ((encOption (encFinite (Fin K))) r.incoming).length ≤ K + 1 :=
+      length_terminalToken_le r.incoming
+    have pay : 2 * trail + 1 + ((encOption (encFinite (Fin K))) r.incoming).length + 1 ≤
+        scale * (trail + 1) := by
+      dsimp only [scale]
+      simp only [Nat.mul_succ, Nat.add_mul]
+      omega
+    refine size.trans ((Nat.mul_le_mul_left B pay).trans ?_)
+    change B * (scale * (trail + 1)) ≤ (A * (2 * K + 8) + B * scale) * (trail + 1)
+    rw [← Nat.mul_assoc, Nat.add_mul]
+    exact Nat.le_add_left _ _
+
+/-- The motion queries of an undone entered record address exactly the trail it heads, and are
+normalized queries that are not callback motions. -/
+private theorem walkInverseQuery_shape (a : WalkInverse K) (r : SourceRecord K) (forward : Bool)
+    (hr : a.record = some r) :
+    let q := if forward then a.entryQuery else a.returnQuery
+    (∀ {addr : PairedAddress K}, pairedAddress q = some addr →
+      addr.origin.stack.drop addr.offset = (r :: a.ready.records).map SourceRecord.terminal) ∧
+      q.Normalized ∧ (∀ k i, q ≠ .pre k (.motion i)) := by
+  intro q
+  have entered : a.entered = r := by simp [WalkInverse.entered, hr]
+  refine ⟨fun {addr} address => ?_, ?_⟩
+  · have chosen : r.incoming.map (fun i =>
+        (⟨⟨(r :: a.ready.records).map SourceRecord.terminal, ⟨0, 0⟩⟩, 0, forward, i⟩ :
+          PairedAddress K)) = some addr := by
+      cases forward
+      · simpa only [q, WalkInverse.returnQuery, entered, Bool.false_eq_true, ↓reduceIte,
+          returnStackQuery_pairedAddress] using address
+      · simpa only [q, WalkInverse.entryQuery, entered, ↓reduceIte,
+          scopedEntryQuery_pairedAddress, List.map_cons] using address
+    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp chosen
+    rfl
+  · cases forward <;> simp [q, WalkInverse.returnQuery, WalkInverse.entryQuery, entered,
+      Query.Normalized, scopedEntryQuery_eq, returnStackQuery_eq]
+
+/-- A route returned by a scan of a group fits that group's slack. -/
+private theorem walkScanRoute_charge (m walk capacity N : ℕ) :
+    ∃ R : ℕ, ∀ {qk : KeptVisitInput} {lag o : ℕ} {r : ℕ ⊕ ℕ},
+      qk.producingGroup < groups qk.budget →
+      (descriptorKeptRouteProc m walk capacity N).Res (TerminalFrame.walkGroup (qk, lag, o))
+        (some r) →
+      (encKeptRoute (some r)).length ≤
+        R * dyadicSlack (groups qk.budget) (qk.producingGroup - lag) := by
+  obtain ⟨C, hC⟩ := length_encNat_le_of_le_descriptorCandidateCount m walk capacity N
+  refine ⟨C + 2, fun {qk lag o r} hg hr => ?_⟩
+  have res := descriptorKeptRouteProc_res hr
+  have route := candidateRoute_length_le (m := m) (l := walk) (K := capacity) (N := N)
+    (M := qk.budget) (j := qk.producingGroup - lag) res
+  have count := hC (g := groups qk.budget) (j := qk.producingGroup - lag)
+    ((Nat.sub_le _ _).trans_lt hg) le_rfl
+  have pos := dyadicSlack_pos (groups qk.budget) (qk.producingGroup - lag)
+  change (encSum encNat encNat r).length ≤ _ at route
+  change (encSum encNat encNat r).length + 1 ≤ _
+  rw [Nat.add_mul]
+  have : 2 ≤ 2 * dyadicSlack (groups qk.budget) (qk.producingGroup - lag) := by omega
+  exact (Nat.add_le_add_right route 1).trans (by
+    change _ ≤ C * dyadicSlack (groups qk.budget) (qk.producingGroup - lag) + _
+    omega)
+
+/-- A forward walk selector suspended at a source motion fits its selected descriptor, the ready
+trail and the scanned group's slack. A motion with a paired address enters the selected
+descriptor on that trail. -/
+private theorem walkForward_motion_charge :
+    let k := walkForwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+    ∃ C : ℕ, ∀ {a : WalkForward K} {z : k.Z} {q : Query K},
+      (∀ qk ∈ a.query, qk.producingGroup < groups qk.budget) →
+      k.Saves (some a) z (sourceCall q) →
+      ∃ lag o, a.position = some (lag, o) ∧ ∃ selected : Option TerminalFrame,
+        (∀ f ∈ selected, ∃ qk, a.query = some qk ∧ f.groupLag = lag ∧
+          f ∈ TerminalFrame.candidates m p.walk N qk) ∧
+        (k.enc z).length + 2 * (encQuery K q).length + 1 ≤
+          C * ((encList encTerminalFrame
+            (selected.toList ++ a.ready.records.map SourceRecord.terminal)).length +
+            a.query.elim 0 (fun qk => dyadicSlack (groups qk.budget) (qk.producingGroup - lag)) +
+            1) ∧
+        (∀ {addr : PairedAddress K}, pairedAddress q = some addr →
+          ∃ f, selected = some f ∧
+            addr.origin.stack.drop addr.offset = f :: a.ready.records.map SourceRecord.terminal) ∧
+        q.Normalized ∧ (∀ k i, q ≠ .pre k (.motion i)) := by
+  intro k
+  obtain ⟨E, entry⟩ := scopedSelectedEntryProc_saves K
+  obtain ⟨R, route⟩ := walkScanRoute_charge m p.walk capacity N
+  let overhead := 8 + 2 * (encQuery K (Query.nop : Query K)).length
+  refine ⟨E + 2 * R + overhead, ?_⟩
+  intro a z q valid saved
+  obtain ⟨a', lag, o, r, ha, hp, res, idle | ⟨i, frame, rfl, entered, size⟩⟩ :=
+    walkForward_motion_save p N capacity rowCall hcall rowReply hreply saved
+  all_goals obtain rfl := Option.some.inj ha
+  · -- The route fits the slack of the scanned group, if any.
+    have routeBits : (encKeptRoute r).length ≤
+        R * a.query.elim 0 (fun qk => dyadicSlack (groups qk.budget) (qk.producingGroup - lag)) +
+          1 := by
+      rcases r with _ | r
+      · have : (encKeptRoute (none : Option (ℕ ⊕ ℕ))).length ≤ 1 := by
+          simp [encKeptRoute]
+        omega
+      · obtain ⟨qk, hq, _, hres⟩ :=
+          walkScanProc_res p N capacity rowCall hcall rowReply hreply res
+        change a.query = some qk at hq
+        rw [hq]
+        exact (route (valid qk hq) hres).trans (Nat.le_succ _)
+    obtain ⟨rfl, size⟩ := idle
+    refine ⟨lag, o, hp, none, by simp, ?_, by simp [pairedAddress_nop], trivial, by simp⟩
+    change _ = 2 * (encKeptRoute r).length + 3 at size
+    rw [size]
+    simp only [Option.toList_none, List.nil_append]
+    generalize (encList encTerminalFrame (a.ready.records.map SourceRecord.terminal)).length = b
+      at *
+    generalize a.query.elim 0 (fun qk => dyadicSlack (groups qk.budget) (qk.producingGroup - lag))
+      = S at *
+    have : overhead ≤ overhead * (b + S + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    have : 2 * R * S ≤ 2 * R * (b + S + 1) := Nat.mul_le_mul_left _ (by omega)
+    simp only [Nat.add_mul]
+    dsimp only [overhead] at *
+    nlinarith
+  · obtain ⟨qk, hq, hl, hres⟩ :=
+      walkScanProc_res p N capacity rowCall hcall rowReply hreply res
+    change a.query = some qk at hq
+    change lag ≤ qk.producingGroup at hl
+    have bound := descriptorKeptRouteProc_res hres
+    have member : (⟨lag, i⟩ : TerminalFrame) ∈ TerminalFrame.candidates m p.walk N qk :=
+      TerminalFrame.mem_candidates.mpr ⟨hl, bound⟩
+    obtain ⟨shape, charge⟩ := entry entered
+    refine ⟨lag, o, hp, some ⟨lag, i⟩, ?_, ?_, ?_, ?_⟩
+    · intro f hf
+      obtain rfl := Option.some.inj (Option.mem_def.mp hf)
+      exact ⟨qk, hq, rfl, member⟩
+    · have framed : (encScopedEntryInput ((⟨lag, i⟩ : TerminalFrame),
+          a.ready.records.map SourceRecord.terminal)).length =
+          (encList encTerminalFrame ((some (⟨lag, i⟩ : TerminalFrame)).toList ++
+            a.ready.records.map SourceRecord.terminal)).length := by
+        simp only [encScopedEntryInput, length_encPair, Option.toList_some, List.singleton_append,
+          encList_cons, List.length_append, length_frame]
+      rw [framed] at charge
+      change _ = 2 * (encKeptRoute (some (.inr i))).length +
+        ((scopedSelectedEntryProc K).enc frame).length + 4 at size
+      rw [size]
+      have rb := route (valid qk hq) hres
+      rw [hq, Option.elim_some]
+      generalize (encList encTerminalFrame ((some (⟨lag, i⟩ : TerminalFrame)).toList ++
+        a.ready.records.map SourceRecord.terminal)).length = b at *
+      generalize dyadicSlack (groups qk.budget) (qk.producingGroup - lag) = S at *
+      have : overhead ≤ overhead * (b + S + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+      have : 2 * R * S ≤ 2 * R * (b + S + 1) := Nat.mul_le_mul_left _ (by omega)
+      have : E * (b + 1) ≤ E * (b + S + 1) := Nat.mul_le_mul_left _ (by omega)
+      simp only [Nat.add_mul]
+      dsimp only [overhead] at *
+      nlinarith
+    · intro addr address
+      refine ⟨_, rfl, ?_⟩
+      rcases shape with rfl | ⟨token, rfl⟩
+      · rw [pairedAddress_nop] at address
+        cases address
+      · rw [scopedEntryQuery_pairedAddress] at address
+        cases token with
+        | none => cases address
+        | some token =>
+          cases address
+          rfl
+    · rcases shape with rfl | ⟨token, rfl⟩
+      · exact ⟨trivial, by simp⟩
+      · simp [scopedEntryQuery_eq, Query.Normalized]
+
+/-- A backward walk selector suspended at a source motion fits the trail headed by its undone
+record. A motion with a paired address returns through or replays that record. -/
+private theorem walkBackward_motion_charge :
+    let k := walkBackwardOnStack (m := m) (K := K) p N capacity rowCall hcall rowReply hreply
+    ∃ C : ℕ, ∀ {a : WalkInverse K} {z : k.Z} {q : Query K},
+      k.Saves (some a) z (sourceCall q) →
+      (k.enc z).length + 2 * (encQuery K q).length + 1 ≤
+          C * (a.record.elim 0 (fun r => (encList encTerminalFrame
+            ((r :: a.ready.records).map SourceRecord.terminal)).length) + 1) ∧
+        (∀ {addr : PairedAddress K}, pairedAddress q = some addr → ∃ r, a.record = some r ∧
+          addr.origin.stack.drop addr.offset = (r :: a.ready.records).map SourceRecord.terminal) ∧
+        q.Normalized ∧ (∀ k i, q ≠ .pre k (.motion i)) := by
+  intro k
+  obtain ⟨A, hA⟩ := walkInverseQuery_size K
+  let overhead := 21 + 2 * (encQuery K (Query.nop : Query K)).length
+  refine ⟨2 * A + overhead, ?_⟩
+  intro a z q saved
+  obtain ⟨a', ha, idle | ⟨r, hr, motion⟩, size⟩ :=
+    walkBackward_motion_save p N capacity rowCall hcall rowReply hreply saved
+  all_goals obtain rfl := Option.some.inj ha
+  all_goals replace size : (k.enc z).length ≤ 20 := size
+  · subst q
+    refine ⟨?_, by simp [pairedAddress_nop], trivial, by simp⟩
+    generalize a.record.elim 0 _ = b
+    have : overhead ≤ overhead * (b + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    simp only [Nat.add_mul]
+    dsimp only [overhead] at *
+    omega
+  · obtain ⟨forward, hq⟩ :
+        ∃ forward : Bool, q = if forward then a.entryQuery else a.returnQuery := by
+      rcases motion with h | h
+      · exact ⟨false, h⟩
+      · exact ⟨true, h⟩
+    subst q
+    obtain ⟨address, shape⟩ := walkInverseQuery_shape a r forward hr
+    refine ⟨?_, fun {addr} h => ⟨r, hr, address h⟩, shape⟩
+    have bits := hA a r forward hr
+    rw [hr, Option.elim_some]
+    generalize (encList encTerminalFrame
+      ((r :: a.ready.records).map SourceRecord.terminal)).length = b at *
+    have : overhead ≤ overhead * (b + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    simp only [Nat.add_mul]
+    dsimp only [overhead] at *
+    nlinarith
+
 end SelectorSaves
+
+/-- A paired call pays for its focused descriptor, all enclosing replay records and the slack of
+the focused descriptor's group in the row enclosing it. The slack is paid by the drop from that
+row's budget to the paired call's clock. -/
+theorem pairedSite_child_slack_charge (p : EstimatorParams) (rounds N depth K : ℕ) :
+    ∃ C : ℕ, ∀ {root : Context m} {q : Query K} {tag : ProductVisit.Request K}
+      {child : PairedChild m K}, root.ValidGroup →
+      pairedChild (pairedSite p rounds N depth (some (root, q))) tag = some child →
+      ∃ addr f older owner row, pairedAddress q = some addr ∧
+        addr.origin.stack.drop addr.offset = f :: older ∧
+        TerminalFrame.replay p rounds N root older = some owner ∧ owner.row = some row ∧
+        (encList encTerminalFrame (f :: older)).length + f.slack row.query + 1 +
+          C * child.row.clock ≤ C * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  obtain ⟨C, hC⟩ := SourceRecord.firstReturn_charge (m := m) p rounds N 0
+  obtain ⟨T, hT⟩ := TerminalFrame.replay_charge (m := m) p rounds N
+  let wrap (f : TerminalFrame) : SourceRecord 0 := ⟨f, none⟩
+  have length_le (fs : List TerminalFrame) :
+      (encList encTerminalFrame fs).length ≤ (encList encSourceRecord (fs.map wrap)).length := by
+    induction fs with
+    | nil => rfl
+    | cons f fs ih =>
+      have h := length_le_encPair_left encTerminalFrame (encOption (encFinite (Fin 0)))
+        (f, none)
+      change (encTerminalFrame f).length ≤ (encSourceRecord (wrap f)).length at h
+      simp only [List.map_cons, encList_cons, List.length_append, length_frame]
+      omega
+  refine ⟨C + 1, ?_⟩
+  intro root q tag child valid h
+  by_cases ready : replayReady rounds depth root = true
+  · have hc : pairedChild (pairedParameters (pairedRequest p rounds N root q)) tag = some child :=
+      by simpa only [pairedSite, ready, ↓reduceIte] using h
+    obtain ⟨addr, replay, hrequest, hrow, _, _⟩ := pairedChild_spec hc
+    obtain ⟨ha, hp, _⟩ := pairedRequest_spec p rounds N root hrequest
+    obtain ⟨hf, hparent, hfirst⟩ := replayPaired_spec p rounds N root hp
+    cases hpar : replay.parent.row with
+    | none =>
+      simp [TerminalFrame.sourceFirstRead, TerminalFrame.sourceOwner, TerminalFrame.read,
+        TerminalFrame.owner, hpar] at hfirst
+    | some row =>
+      let older := addr.origin.stack.drop (addr.offset + 1)
+      have projection : (older.map wrap).map SourceRecord.terminal = older := by
+        rw [List.map_map]
+        exact List.map_id older
+      have parent : TerminalFrame.replay p rounds N root ((older.map wrap).map
+          SourceRecord.terminal) = some replay.parent := by
+        rwa [projection]
+      have pay := hC (r := wrap replay.record) (older := older.map wrap) valid parent
+        hpar hfirst
+      have drop : addr.origin.stack.drop addr.offset = replay.record :: older := by
+        obtain ⟨hlt, he⟩ := List.getElem?_eq_some_iff.mp hf
+        rw [List.drop_eq_getElem_cons hlt, he]
+      have parent' : TerminalFrame.replay p rounds N root older = some replay.parent := by
+        rwa [projection] at parent
+      have slack := TerminalFrame.sourceFirstRead_drop p rounds N hpar hfirst
+      have below := (hT valid parent').2.1
+      rw [Context.query_of_row hpar, Option.getD_some] at below
+      refine ⟨addr, replay.record, older, replay.parent, row, ha, drop, parent', hpar, ?_⟩
+      rw [hrow]
+      have hlen := length_le (replay.record :: older)
+      rw [List.map_cons] at hlen
+      change (encList encSourceRecord (wrap replay.record :: older.map wrap)).length + 1 +
+        C * _ ≤ C * _ at pay
+      rw [Nat.add_mul, Nat.add_mul, one_mul, one_mul]
+      omega
+  · have none : pairedChild (none : Option (PairedParameters m K)) tag = none := rfl
+    simp [pairedSite, ready, none] at h
+
+
+section WalkMotionCharge
+
+open Cslib.RowCompression
+
+variable (p : EstimatorParams) (rounds N capacity : ℕ)
+
+/-- The dyadic slack shrinks as the group index grows. -/
+private theorem dyadicSlack_antitone {g i j : ℕ} (h : i ≤ j) :
+    dyadicSlack g j ≤ dyadicSlack g i :=
+  Nat.pow_le_pow_right (by decide) (by omega)
+
+/-- An ordinal within the walk bound of a group at least as old as `lag` fits the slack of group
+`lag` of the trail's owner row. -/
+private theorem walkBound_slack_bits : ∃ C : ℕ, ∀ {root : Context m}
+    {records : List (SourceRecord K)} {owner : Context m} {row : Row m} {j lag o : ℕ},
+    root.ValidGroup →
+    TerminalFrame.replay p rounds N root (records.map SourceRecord.terminal) = some owner →
+    owner.row = some row → j ≤ lag → o ≤ walkBound p rounds N root capacity records j →
+    (encNat o).length ≤
+      C * dyadicSlack (groups row.query.budget) (row.query.producingGroup - lag) := by
+  obtain ⟨C, hC⟩ := length_encNat_le_of_le_descriptorCandidateCount m p.walk capacity N
+  obtain ⟨R, hR⟩ := TerminalFrame.replay_charge (m := m) p rounds N
+  refine ⟨C, fun {root records owner row j lag o} hg howner hrow hj ho => ?_⟩
+  unfold walkBound trailOwner at ho
+  rw [howner, Option.bind_some, Context.query_of_row hrow, Option.elim_some] at ho
+  have hgroup := (Context.validGroup_iff_of_row hrow).mp (hR hg howner).1
+  have bits := hC ((Nat.sub_le _ _).trans_lt hgroup) ho
+  exact bits.trans (Nat.mul_le_mul_left C (dyadicSlack_antitone (by omega)))
+
+/-- A saved walk-contour frame and its request fit linearly in a common bound on its node and
+its candidates. -/
+private theorem walkSaved_length {root : Context m} {ports cap W : ℕ}
+    {f : Tour.Frame (WalkState K) (WalkIndex K)} {q : WalkRequest K}
+    (h : (walkControl p rounds N root capacity ports).Saves
+      (WalkLegal p rounds N root capacity ports) cap f q)
+    (hn : (encWalkState K f.node).length ≤ W)
+    (hi : ∀ i ∈ (walkControl p rounds N root capacity ports).cands f.node,
+      (encWalkIndex K i).length ≤ W) :
+    (encWalkContour K f).length + 2 * (encWalkRequest K q).length ≤
+      36 + 4 * (encNat (cap + 1)).length + 15 * W := by
+  have hf := h.1.length_encFrame_le (encWalkState K) (encWalkIndex K) W W hn hi
+  change (encWalkContour K f).length ≤ _ at hf
+  have hq := walkRequest_saved_length p rounds N root capacity h hn hi
+  omega
+
+/-- A walk-contour frame saved at a forward step of a walk state fits the ready trail and the
+slack of the walked group: the lag and the walk ordinal are bounded by that slack. -/
+private theorem walkForwardSaved_charge (ports : ℕ) (hN : 0 < N) :
+    ∃ C : ℕ, ∀ {root : Context m} {cap : ℕ} {f : Tour.Frame (WalkState K) (WalkIndex K)}
+      {k : State K} {lag o : ℕ} {owner : Context m} {row : Row m},
+      root.ValidGroup →
+      (walkControl p rounds N root capacity ports).Saves
+        (WalkLegal p rounds N root capacity ports) cap f (.step (.walk k lag o)) →
+      TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
+      owner.row = some row → lag ≤ row.query.producingGroup →
+      (encWalkContour K f).length + 2 * (encWalkRequest K (.step (.walk k lag o))).length ≤
+        36 + 4 * (encNat (cap + 1)).length +
+          C * ((encList encTerminalFrame (k.records.map SourceRecord.terminal)).length +
+            dyadicSlack (groups row.query.budget) (row.query.producingGroup - lag) + 1) := by
+  obtain ⟨B, hB⟩ := walkBound_slack_bits (K := K) p rounds N capacity
+  obtain ⟨R, hR⟩ := TerminalFrame.replay_charge (m := m) p rounds N
+  let a := 4 * (2 * K + 5)
+  let c := 4 * (encNat (max K N)).length + 16 * K + 60
+  refine ⟨15 * (4 * a + 4 * B + 4 + c), ?_⟩
+  intro root cap f k lag o owner row hg h howner hrow hl
+  set trail := (encList encTerminalFrame (k.records.map SourceRecord.terminal)).length
+  set S := dyadicSlack (groups row.query.budget) (row.query.producingGroup - lag)
+  have node : f.node = .walk k lag o := by
+    rcases h.2 with idle | ⟨i, _, back⟩ | ⟨_, up⟩
+    · cases idle
+    · cases back
+    · exact (WalkRequest.step.inj up).symm
+  have hgroup := (Context.validGroup_iff_of_row hrow).mp (hR hg howner).1
+  have lagBits : (encNat lag).length ≤ S :=
+    (length_encNat_le_self lag).trans (TerminalFrame.lag_le_groupSlack (q := row.query) hl hgroup)
+  have legal := h.1.node
+  rw [node] at legal
+  obtain ⟨_, _, hord⟩ := legal
+  have ordBits : (encNat o).length ≤ B * S + (encNat (max K N)).length := by
+    rcases hord with hs | hlt | ⟨l, rfl, hlt⟩
+    · have := Turing.MultiTapeTM.length_encNat_mono (startOrdinal_le p rounds N root hN hs)
+      omega
+    · have : (encNat o).length ≤ B * S := hB hg howner hrow le_rfl hlt.le
+      omega
+    · have : (encNat o).length ≤ B * S := hB hg howner hrow (Nat.le_succ l) hlt.le
+      omega
+  let W := 4 * (a * trail) + 4 * (B * S) + 4 * S + c
+  have hstate : (encState K k).length ≤ (encTerminalState K (.select k)).length := by
+    simp only [encTerminalState_length, encTerminalState_tokens,
+      encTerminalStateTokenEncoding, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      Nat.add_zero, length_encSum, Sum.elim_inl]
+    omega
+  have hsel : (encTerminalState K (.select k)).length ≤ a * trail + 4 * K + 12 :=
+    length_selectTerminalState k
+  have hn : (encWalkState K f.node).length ≤ W := by
+    rw [node]
+    simp only [encWalkState_length, encWalkState_tokens, encWalkStateTokenEncoding,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, length_encSum,
+      Sum.elim_inl, length_encPair]
+    dsimp only [W, c]
+    omega
+  have hi : ∀ i ∈ (walkControl p rounds N root capacity ports).cands f.node,
+      (encWalkIndex K i).length ≤ W := by
+    intro i hm
+    rw [node] at hm
+    rcases lag with _ | l
+    · obtain rfl := List.mem_singleton.mp hm
+      have hb := length_terminalIndex_select (index k)
+      simp only [encWalkIndex_length, encWalkIndex_tokens, encWalkIndexTokenEncoding,
+        List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, length_encSum,
+        Sum.elim_inr]
+      dsimp only [W, c]
+      omega
+    · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hm
+      have bits : (encNat d).length ≤ B * S :=
+        hB hg howner hrow (Nat.le_succ l) (List.mem_range.mp hd).le
+      have ht := length_terminalToken_le (index k)
+      simp only [encWalkIndex_length, encWalkIndex_tokens, encWalkIndexTokenEncoding,
+        List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, length_encSum,
+        Sum.elim_inl, length_encPair]
+      dsimp only [W, c]
+      omega
+  have total := walkSaved_length p rounds N capacity h hn hi
+  refine total.trans (Nat.add_le_add_left ?_ _)
+  have hc : c ≤ c * (trail + S + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  have h1 : a * trail ≤ a * (trail + S + 1) := Nat.mul_le_mul_left _ (by omega)
+  have h4 : 0 ≤ a := Nat.zero_le _
+  have h2 : B * S ≤ B * (trail + S + 1) := Nat.mul_le_mul_left _ (by omega)
+  have h3 : S ≤ trail + S + 1 := by omega
+  dsimp only [W]
+  nlinarith
+
+/-- A walk-contour frame saved at a backward request from a selected entered record fits the
+trail the record heads and the record's group slack in the row enclosing it: the walk guesses
+are positions of that group's list. -/
+private theorem walkBackwardSaved_charge (ports : ℕ) :
+    ∃ C : ℕ, ∀ {root : Context m} {cap : ℕ} {f : Tour.Frame (WalkState K) (WalkIndex K)}
+      {r : SourceRecord K} {older : List (SourceRecord K)} {i : WalkIndex K}
+      {owner : Context m} {row : Row m},
+      root.ValidGroup →
+      (walkControl p rounds N root capacity ports).Saves
+        (WalkLegal p rounds N root capacity ports) cap f
+        (.back (.node (.select (.entered r older))) i) →
+      TerminalFrame.replay p rounds N root (older.map SourceRecord.terminal) = some owner →
+      owner.row = some row →
+      (encWalkContour K f).length +
+          2 * (encWalkRequest K (.back (.node (.select (.entered r older))) i)).length ≤
+        36 + 4 * (encNat (cap + 1)).length +
+          C * ((encList encTerminalFrame ((r :: older).map SourceRecord.terminal)).length +
+            r.terminal.slack row.query + 1) := by
+  obtain ⟨B, hB⟩ := walkBound_slack_bits (K := K) p rounds N capacity
+  let a := 4 * (2 * K + 5)
+  let c := 16 * K + 60
+  refine ⟨15 * (2 * a + 2 * B + c), ?_⟩
+  intro root cap f r older i owner row hg h howner hrow
+  set trail := (encList encTerminalFrame ((r :: older).map SourceRecord.terminal)).length
+  set S := r.terminal.slack row.query
+  have node : f.node = .node (.select (.entered r older)) := by
+    rcases h.2 with idle | ⟨j, _, back⟩ | ⟨_, up⟩
+    · cases idle
+    · exact ((WalkRequest.back.inj back).1).symm
+    · cases up
+  let W := 2 * (a * trail) + 2 * (B * S) + c
+  have hsel : (encTerminalState K (.select (.entered r older))).length ≤ a * trail + 4 * K + 12 :=
+    length_selectTerminalState (.entered r older)
+  have hn : (encWalkState K f.node).length ≤ W := by
+    rw [node]
+    simp only [encWalkState_length, encWalkState_tokens, encWalkStateTokenEncoding,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, length_encSum,
+      Sum.elim_inr]
+    dsimp only [W, c]
+    omega
+  have hi : ∀ j ∈ (walkControl p rounds N root capacity ports).cands f.node,
+      (encWalkIndex K j).length ≤ W := by
+    intro j hm
+    rw [node] at hm
+    change j ∈ walkTokens p rounds N root capacity older r.terminal.groupLag at hm
+    obtain ⟨tok, o, rfl⟩ := walk_of_mem_walkTokens p rounds N root capacity hm
+    have bound := ((mem_walkTokens p rounds N root capacity).mp hm).2.le
+    have bits : (encNat o).length ≤ B * S := hB hg howner hrow le_rfl bound
+    have ht := length_terminalToken_le tok
+    simp only [encWalkIndex_length, encWalkIndex_tokens, encWalkIndexTokenEncoding,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, length_encSum,
+      Sum.elim_inl, length_encPair]
+    dsimp only [W, c]
+    omega
+  have total := walkSaved_length p rounds N capacity h hn hi
+  refine total.trans (Nat.add_le_add_left ?_ _)
+  have hc : c ≤ c * (trail + S + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  have h1 : a * trail ≤ a * (trail + S + 1) := Nat.mul_le_mul_left _ (by omega)
+  have h2 : B * S ≤ B * (trail + S + 1) := Nat.mul_le_mul_left _ (by omega)
+  dsimp only [W]
+  nlinarith
+
+/-- A forward walk selection at a walk position comes from a forward step of that walk state. -/
+private theorem walkForwardAt_walk {root : Context m} {q : WalkRequest K} {a : WalkForward K}
+    {lag o : ℕ} (h : walkForwardAt p rounds N root q = some a)
+    (hp : a.position = some (lag, o)) :
+    q = .step (.walk a.ready lag o) ∧ a.query = a.ready.selectionQuery p rounds N root := by
+  unfold walkForwardAt at h
+  split at h
+  · obtain rfl := Option.some.inj h
+    cases hp
+  · obtain rfl := Option.some.inj h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hp)
+    exact ⟨rfl, rfl⟩
+  · cases h
+
+/-- An inverse walk probe that undoes a record comes from a backward request at that selected
+entered record, and proposes a ready state on the record's older trail. -/
+private theorem walkInverseAt_record {root : Context m} {q : WalkRequest K} {a : WalkInverse K}
+    {r : SourceRecord K} (h : walkInverseAt p rounds N root q = some a)
+    (hr : a.record = some r) :
+    ∃ older t o, q = .back (.node (.select (.entered r older))) (.walk t o) ∧
+      a.ready.records = older := by
+  obtain ⟨⟨k, lag, o, e, r'⟩, hs, rfl⟩ := Option.map_eq_some_iff.mp h
+  change r' = some r at hr
+  subst r'
+  unfold walkInverseSite at hs
+  split at hs
+  · split at hs <;> cases hs
+  · split at hs <;> cases hs
+  · obtain ⟨⟨older, f, r0⟩, trial, hk⟩ := Option.bind_eq_some_iff.mp hs
+    obtain ⟨k', hk', he⟩ := Option.map_eq_some_iff.mp hk
+    simp only [Prod.mk.injEq] at he
+    obtain ⟨rfl, -, -, -, rfl⟩ := he
+    unfold inverseTrialOf at trial
+    split at trial
+    · simp only [Option.some.injEq, Prod.mk.injEq] at trial
+      obtain ⟨rfl, -, rfl⟩ := trial
+      exact ⟨_, _, _, rfl, (predecessor_eq_some_iff.mp hk').1.symm⟩
+    · cases trial
+    · cases trial
+  · cases hs
+
+/-- A selection query of a replayed ready state is the query of the trail's owner row; its group
+is valid, its budget is below the root clock, and the trail fits the clock drop. -/
+private theorem selectionQuery_charge : ∃ T : ℕ, ∀ {root : Context m} {k : State K}
+    {qk : KeptVisitInput}, root.ValidGroup → k.selectionQuery p rounds N root = some qk →
+    ∃ owner row, TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) =
+        some owner ∧ owner.row = some row ∧ qk.budget = row.query.budget ∧
+      qk.producingGroup = row.query.producingGroup ∧
+      row.query.producingGroup < groups row.query.budget ∧
+      row.query.budget ≤ (root.query.getD ⟨0, 0, 0⟩).budget ∧
+      (encList encTerminalFrame (k.records.map SourceRecord.terminal)).length +
+        T * row.query.budget ≤ T * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  obtain ⟨T, hT⟩ := TerminalFrame.replay_charge (m := m) p rounds N
+  refine ⟨T, fun {root k qk} hg h => ?_⟩
+  obtain ⟨owner, howner, hq⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨row, hrow, hb, hp⟩ := k.selectionContext_query hq
+  obtain ⟨hgroup, hle, hbits⟩ := hT hg howner
+  rw [Context.query_of_row hrow, Option.getD_some] at hle hbits
+  exact ⟨owner, row, howner, hrow, hb, hp, (Context.validGroup_iff_of_row hrow).mp hgroup, hle,
+    hbits⟩
+
+end WalkMotionCharge
 
 section WalkEvaluator
 
