@@ -12,6 +12,9 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Sour
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
 -- The height bound unfolds the private replayed query behind the trail clock.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FoldRight
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 
 /-!
 # The terminal contour with a group walk
@@ -36,6 +39,9 @@ of `terminalGraph`.
 * `walkGraph_sound`: the walk contour is a sound predecessor tour on legal states.
 * `walkGraph_complete_below`: an explicit predecessor height of every completion state.
 * `walkGraph_hasBelow`: every state has a finite predecessor height.
+* `walkAct_inSpace`, `walkAct_eq`: the native view of the walk contour enumerates its numbered
+  candidates in linear workspace and agrees with the tour controller; `walkRawProc` is the
+  resulting contour procedure.
 -/
 
 public section
@@ -45,7 +51,7 @@ noncomputable section
 namespace Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.SourceTour.GuardedMotion.Stack
 namespace ActiveTrail
 
-open Cslib.Complexity Cslib.RowCompression Turing.MultiTapeTM
+open Cslib.Complexity Cslib.RowCompression Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 
 variable {m K : ℕ}
 
@@ -111,10 +117,30 @@ def walkBound (records : List (SourceRecord K)) (lag : ℕ) : ℕ :=
   ((trailOwner p rounds N root records).bind Context.query).elim 0 fun q =>
     descriptorCandidateCount m p.walk capacity N (groups q.budget) (q.producingGroup - lag)
 
-/-- All walk guesses at relative group `lag` for a ready state with these records. -/
-private def walkTokens (records : List (SourceRecord K)) (lag : ℕ) : List (WalkIndex K) :=
-  (selectCandidates records).flatMap fun t =>
-    (List.range (walkBound p rounds N root capacity records lag)).map (.walk t)
+/-- The number of walk guesses below `bound`: one block of `bound` ordinals per root port when
+the trail is empty (`wide`), and a single block for the token of an entered record. -/
+def guessCount (wide : Bool) (bound : ℕ) : ℕ := (if wide then K else 1) * bound
+
+/-- The token of the walk guess numbered `j`: the root port `j / bound` when the trail is empty,
+and the entered record's empty token otherwise. -/
+def guessToken (wide : Bool) (bound j : ℕ) : Option (Fin K) :=
+  if wide then (if h : j / bound < K then some ⟨j / bound, h⟩ else none) else none
+
+/-- The walk guess numbered `j`: the token of block `j / bound` with walk ordinal `j % bound`. -/
+def walkGuessAt (wide : Bool) (bound j : ℕ) : WalkIndex K :=
+  .walk (guessToken wide bound j) (j % bound)
+
+/-- The number of a walk guess, when it is one of the guesses below `bound`. -/
+def guessCursor (wide : Bool) (bound : ℕ) : WalkIndex K → Option ℕ
+  | .walk t o => if o < bound ∧ t.isSome = wide then some (t.elim 0 Fin.val * bound + o) else none
+  | .node _ => none
+
+/-- All walk guesses at relative group `lag` for a ready state with these records, numbered
+port-major. -/
+def walkTokens (records : List (SourceRecord K)) (lag : ℕ) : List (WalkIndex K) :=
+  let bound := walkBound p rounds N root capacity records lag
+  (List.range (guessCount (K := K) records.isEmpty bound)).map
+    (walkGuessAt records.isEmpty bound)
 
 /-- The candidate predecessors. A walk state's predecessor is the previous walk state or the
 selection; a selected record's predecessors are the guesses of the last walk step. -/
@@ -254,28 +280,92 @@ private theorem walkRoute_lt {k : State K} {lag o x : ℕ} {r : ℕ ⊕ ℕ}
 private theorem index_mem_select (k : State K) : index k ∈ selectCandidates k.records := by
   cases k <;> simp [index, selectCandidates, State.records]
 
+/-- The cursor of a numbered guess is its number. -/
+theorem guessCursor_walkGuessAt {wide : Bool} {bound j : ℕ}
+    (hj : j < guessCount (K := K) wide bound) :
+    guessCursor wide bound (walkGuessAt (K := K) wide bound j) = some j := by
+  cases wide with
+  | false =>
+    have hb : j < bound := by simpa [guessCount] using hj
+    simp [walkGuessAt, guessCursor, guessToken, Nat.mod_eq_of_lt hb, hb]
+  | true =>
+    have hpos : 0 < bound := Nat.pos_of_ne_zero fun h => by simp [guessCount, h] at hj
+    have hk : j / bound < K := by
+      rw [Nat.div_lt_iff_lt_mul hpos]
+      simpa [guessCount] using hj
+    simp [walkGuessAt, guessCursor, guessToken, hk, Nat.mod_lt _ hpos, Nat.div_add_mod']
+
+/-- A guess with a cursor is the numbered guess at that cursor. -/
+theorem walkGuessAt_of_guessCursor {wide : Bool} {bound j : ℕ} {i : WalkIndex K}
+    (h : guessCursor wide bound i = some j) :
+    j < guessCount (K := K) wide bound ∧ walkGuessAt wide bound j = i := by
+  rcases i with ⟨t, o⟩ | i
+  · simp only [guessCursor] at h
+    split at h
+    · rename_i hv
+      obtain rfl := Option.some.inj h
+      obtain ⟨ho, ht⟩ := hv
+      rcases t with _ | ⟨i, hi⟩
+      · obtain rfl : wide = false := by simpa using ht.symm
+        simp [guessCount, walkGuessAt, guessToken, ho, Nat.mod_eq_of_lt ho]
+      · obtain rfl : wide = true := by simpa using ht.symm
+        have hdiv : (i * bound + o) / bound = i := by
+          rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt ho,
+            Nat.zero_add]
+        have hmod : (i * bound + o) % bound = o := by
+          rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt ho]
+        refine ⟨?_, by simp [walkGuessAt, guessToken, hdiv, hmod, hi]⟩
+        simp only [guessCount, ↓reduceIte, Option.elim]
+        calc i * bound + o < (i + 1) * bound := by rw [Nat.succ_mul]; omega
+          _ ≤ K * bound := Nat.mul_le_mul_right _ hi
+    · cases h
+  · cases h
+
 private theorem mem_walkTokens {records : List (SourceRecord K)} {lag : ℕ}
     {t : Option (Fin K)} {o : ℕ} :
     WalkIndex.walk t o ∈ walkTokens p rounds N root capacity records lag ↔
       t ∈ selectCandidates records ∧ o < walkBound p rounds N root capacity records lag := by
-  simp [walkTokens, List.mem_flatMap]
+  set bound := walkBound p rounds N root capacity records lag
+  constructor
+  · intro h
+    obtain ⟨j, hj, he⟩ := List.mem_map.mp h
+    have hc := guessCursor_walkGuessAt (List.mem_range.mp hj)
+    rw [he] at hc
+    simp only [guessCursor] at hc
+    split at hc
+    · rename_i hv
+      refine ⟨?_, hv.1⟩
+      rcases records with _ | ⟨r, older⟩ <;> rcases t with _ | t
+      · simp at hv
+      · simp [selectCandidates]
+      · simp [selectCandidates]
+      · simp at hv
+    · cases hc
+  · rintro ⟨ht, ho⟩
+    have hwide : t.isSome = records.isEmpty := by
+      rcases records with _ | ⟨r, older⟩
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp ht
+        rfl
+      · obtain rfl := List.mem_singleton.mp ht
+        rfl
+    have hc : guessCursor records.isEmpty bound (WalkIndex.walk t o) =
+        some (t.elim 0 Fin.val * bound + o) := by
+      simp [guessCursor, ho, hwide]
+    obtain ⟨hj, he⟩ := walkGuessAt_of_guessCursor hc
+    exact List.mem_map.mpr ⟨_, List.mem_range.mpr hj, he⟩
 
 private theorem walk_of_mem_walkTokens {records : List (SourceRecord K)} {lag : ℕ}
     {i : WalkIndex K} (h : i ∈ walkTokens p rounds N root capacity records lag) :
     ∃ t o, i = .walk t o := by
-  obtain ⟨t, _, hi⟩ := List.mem_flatMap.mp h
-  obtain ⟨o, _, rfl⟩ := List.mem_map.mp hi
-  exact ⟨t, o, rfl⟩
+  obtain ⟨j, _, rfl⟩ := List.mem_map.mp h
+  exact ⟨_, _, rfl⟩
 
 private theorem walkTokens_nodup (records : List (SourceRecord K)) (lag : ℕ) :
     (walkTokens p rounds N root capacity records lag).Nodup := by
-  refine List.nodup_flatMap.mpr ⟨fun t _ =>
-    List.nodup_range.map (fun _ _ h => (WalkIndex.walk.inj h).2), ?_⟩
-  apply (selectCandidates_nodup records).imp
-  intro a b hab i ha hb
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp ha
-  obtain ⟨_, _, he⟩ := List.mem_map.mp hb
-  exact hab (WalkIndex.walk.inj he).1.symm
+  refine List.nodup_range.map_on fun a ha b hb he => ?_
+  have hca := guessCursor_walkGuessAt (K := K) (List.mem_range.mp ha)
+  rw [he, guessCursor_walkGuessAt (List.mem_range.mp hb)] at hca
+  exact (Option.some.inj hca).symm
 
 /-- The terminal edges below a selection are those of the base contour. -/
 private theorem walkStep_node {x : ℕ} {k : TerminalState K} (hk : ∀ s, k ≠ .select s) :
@@ -841,6 +931,624 @@ theorem walkGraph_hasBelow (node : ℕ × WalkState K) :
       records⟩
 
 end Below
+
+section View
+
+/-- The walk state tag precedes its payload: the ready state with the binary group lag and walk
+ordinal, or a terminal state. -/
+enc_inductive encWalkState (K : ℕ) : WalkState K where
+  | walk : (encState K), encNat, encNat
+  | node : (encTerminalState K)
+
+/-- A walk guess with its bounded token and binary walk ordinal, or a terminal index. -/
+enc_inductive encWalkIndex (K : ℕ) : WalkIndex K where
+  | walk : (encTerminalToken K), encNat
+  | node : (encTerminalIndex K)
+
+/-- A request tag, followed by the walk state and a candidate for a probe. -/
+enc_inductive encWalkRequest (K : ℕ) : WalkRequest K where
+  | idle
+  | step : (encWalkState K)
+  | back : (encWalkState K), (encWalkIndex K)
+
+/-- A rejection, or a tagged binary count or new walk-contour state. -/
+abbrev encWalkAnswer (K : ℕ) :=
+  encOption (encSum encNat (encWalkState K))
+
+/-- The contour frame with a tagged walk-contour state and candidate. -/
+abbrev encWalkContour (K : ℕ) :=
+  Tour.encFrame (encWalkState K) (encWalkIndex K)
+
+/-- Resume a numbered candidate list: start at the end given by the direction, or move from the
+candidate at a cursor to its neighbour. A candidate without a cursor ends the search. -/
+def numberedSearch (count : ℕ) (f : ℕ → WalkIndex K) (b : Bool) :
+    Option (Option ℕ) → Tour.Sub (WalkIndex K)
+  | none => Tour.atOrExit count f (if b then 0 else count - 1)
+  | some none => .exit
+  | some (some j) =>
+    if b then Tour.atOrExit count f (j + 1) else if 0 < j then .ask (f (j - 1)) else .exit
+
+private theorem numberedSearch_eq {count : ℕ} {f : ℕ → WalkIndex K}
+    {cursor : WalkIndex K → Option ℕ}
+    (hat : ∀ j < count, cursor (f j) = some j)
+    (hof : ∀ {i j}, cursor i = some j → j < count ∧ f j = i) (b : Bool)
+    (after : Option (WalkIndex K)) :
+    let l := ordered b ((List.range count).map f)
+    numberedSearch count f b (after.map cursor) =
+      Tour.go (after.elim l (fun i => Tour.after i l)) := by
+  intro l
+  have inj : ∀ a < count, ∀ c < count, f a = f c → a = c := fun a ha c hc he => by
+    have := hat a ha
+    rw [he, hat c hc] at this
+    exact (Option.some.inj this).symm
+  cases after with
+  | none =>
+    cases b
+    · exact (Tour.go_reverse_map_range f count).symm
+    · exact (Tour.go_map_range f count).symm
+  | some i =>
+    change numberedSearch count f b (some (cursor i)) = Tour.go (Tour.after i l)
+    cases hc : cursor i with
+    | none =>
+      have absent : i ∉ l := fun hi => by
+        obtain ⟨j, hj, rfl⟩ := List.mem_map.mp ((mem_ordered b).mp hi)
+        rw [hat j (List.mem_range.mp hj)] at hc
+        cases hc
+      rw [Tour.after_of_not_mem absent]
+      rfl
+    | some j =>
+      obtain ⟨hj, rfl⟩ := hof hc
+      have step := Tour.go_after_map_range f inj hj b
+      change _ = Tour.go (Tour.after (f j) (if b then _ else _))
+      rw [step]
+      cases b <;> rfl
+
+/-- The number of the guess `.walk tok o` in the list of a walk state with token `tok`. -/
+def walkCursor (tok : Option (Fin K)) (bound : ℕ) : WalkIndex K → Option ℕ
+  | .walk t o => if t = tok ∧ o < bound then some o else none
+  | .node _ => none
+
+/-- Enumerate the guesses of the last walk step below a record selected at relative group
+`lag` over these records. -/
+def guessSearch (records : List (SourceRecord K)) (lag : ℕ) (b : Bool)
+    (after : Option (WalkIndex K)) : Tour.Sub (WalkIndex K) :=
+  let bound := walkBound p rounds N root capacity records lag
+  numberedSearch (guessCount (K := K) records.isEmpty bound) (walkGuessAt records.isEmpty bound)
+    b (after.map (guessCursor records.isEmpty bound))
+
+/-- Enumerate one predecessor index of the walk contour. The walk lists are numbered, and a
+completion uses the indexed row scan of the terminal contour. -/
+def walkSearch (ports : ℕ) (b : Bool) (node : WalkState K) (after : Option (WalkIndex K)) :
+    Tour.Sub (WalkIndex K) :=
+  match node with
+  | .walk k 0 _ => if after.isNone then .ask (.node (.select (index k))) else .exit
+  | .walk k (lag + 1) _ =>
+    let bound := walkBound p rounds N root capacity k.records lag
+    numberedSearch bound (.walk (index k)) b (after.map (walkCursor (index k) bound))
+  | .node (.select (.start _)) => .exit
+  | .node (.select (.entered r older)) =>
+    guessSearch p rounds N root capacity older r.terminal.groupLag b after
+  | .node (.exact records leaf) =>
+    guessSearch p rounds N root capacity records leaf.groupLag b after
+  | .node (.arrived _ _ _) =>
+    if after.isNone then .ask (.node (.terminal .source none)) else .exit
+  | .node (.complete records) =>
+    match after with
+    | none => Tour.mapSub .node
+        (completeSearch p rounds N root ports b (records.map SourceRecord.terminal) none)
+    | some (.node i) => Tour.mapSub .node
+        (completeSearch p rounds N root ports b (records.map SourceRecord.terminal) (some i))
+    | some (.walk _ _) => .exit
+
+private theorem single_search (b : Bool) (c : WalkIndex K) (after : Option (WalkIndex K)) :
+    (if after.isNone then Tour.Sub.ask c else .exit) =
+      Tour.go (after.elim (ordered b [c]) (fun i => Tour.after i (ordered b [c]))) := by
+  cases after with
+  | none => cases b <;> rfl
+  | some i =>
+    cases b <;> simp only [ordered, List.reverse_singleton] <;>
+      by_cases h : c = i <;> simp [Tour.after, h, Tour.go]
+
+private theorem guessSearch_eq (records : List (SourceRecord K)) (lag : ℕ) (b : Bool)
+    (after : Option (WalkIndex K)) :
+    let l := ordered b (walkTokens p rounds N root capacity records lag)
+    guessSearch p rounds N root capacity records lag b after =
+      Tour.go (after.elim l (fun i => Tour.after i l)) :=
+  numberedSearch_eq (fun _ hj => guessCursor_walkGuessAt hj) walkGuessAt_of_guessCursor b after
+
+/-- The numbered search implements the walk contour's candidate order, including at a
+previous index that the graph would never produce. -/
+private theorem walkSearch_eq (ports : ℕ) (hN : 0 < N) (b : Bool) (node : WalkState K)
+    (after : Option (WalkIndex K)) :
+    let l := (walkControl p rounds N root capacity ports).order b node
+    walkSearch p rounds N root capacity ports b node after =
+      Tour.go (after.elim l (fun i => Tour.after i l)) := by
+  rcases node with ⟨k, _ | lag, o⟩ | (k | ⟨records, leaf⟩ | ⟨records, leaf, q⟩ | records)
+  · exact single_search b _ after
+  · refine numberedSearch_eq (fun j hj => ?_) (fun {i j} h => ?_) b after
+    · simp [walkCursor, hj]
+    · rcases i with ⟨t, o⟩ | i
+      · simp only [walkCursor] at h
+        split at h
+        · rename_i hv
+          obtain rfl := Option.some.inj h
+          exact ⟨hv.2, by rw [hv.1]⟩
+        · cases h
+      · cases h
+  · rcases k with port | ⟨r, older⟩
+    · cases after <;> cases b <;> rfl
+    · exact guessSearch_eq p rounds N root capacity older _ b after
+  · exact guessSearch_eq p rounds N root capacity records _ b after
+  · exact single_search b _ after
+  · let T := terminalCandidates p rounds N root ports (.complete records)
+    have base := terminalSearch_eq p rounds N root ports hN b (.complete records)
+    have hl : (walkControl p rounds N root capacity ports).order b (.node (.complete records)) =
+        (ordered b T).map WalkIndex.node :=
+      ordered_map b WalkIndex.node T
+    intro l
+    rw [show l = (ordered b T).map WalkIndex.node from hl]
+    rcases after with _ | (⟨t, o⟩ | i)
+    · change Tour.mapSub WalkIndex.node
+        (terminalSearch p rounds N root ports b (.complete records) none) = _
+      rw [base]
+      exact (Tour.go_map _ _).symm
+    · have absent : WalkIndex.walk t o ∉ (ordered b T).map WalkIndex.node := fun h => by
+        obtain ⟨_, _, he⟩ := List.mem_map.mp h
+        cases he
+      rw [Option.elim_some, Tour.after_of_not_mem absent]
+      rfl
+    · change Tour.mapSub WalkIndex.node
+        (terminalSearch p rounds N root ports b (.complete records) (some i)) = _
+      rw [base, Option.elim_some, Option.elim_some,
+        Tour.after_map (fun _ _ h => WalkIndex.node.inj h)]
+      exact (Tour.go_map _ _).symm
+
+section SearchSpace
+
+variable {X : Type} {eX : X ↪ List Bool} {B : X → ℕ}
+
+/-- The walk bound of a trail replays the trail and counts the candidates of one group, within
+the workspace of the root and the trail. -/
+theorem budget_walkBound (depth : ℕ) {c : X → Context m}
+    {records : X → List (SourceRecord K)} {lag : X → ℕ}
+    (hc : ComputableInSpace c eX encContext B)
+    (hr : ComputableInSpace records eX (encPendingSource K) B)
+    (hl : ComputableInSpace lag eX encNat B)
+    (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+    (henv : ∀ x, (c x).ValidEnvironment) (hgroup : ∀ x, (c x).ValidGroup)
+    (hkind : ∀ x, ∀ r ∈ (c x).row, r.task.kind.depth rounds ≤ depth) :
+    ComputableInSpace (fun x => walkBound p rounds N (c x) capacity (records x) (lag x)) eX
+      encNat B := by
+  have frames := budget_listMap (encSourceRecord_terminal_budget (budget_id (.refl _))) hr
+  have replay := TerminalFrame.replay_inSpace p rounds N depth hc frames hN hdepth henv hgroup
+    hkind
+  have query := budget_query (budget_optionGetD (⟨0, 0, none⟩ : Context m) replay)
+  have q := budget_optionGetD (⟨0, 0, 0⟩ : KeptVisitInput) query
+  have hclock := encKeptVisitInput_budget_budget q
+  have hj := budget_natSub (encKeptVisitInput_producingGroup_budget q) hl
+  have hg := budget_groupCount (budget_unaryToNat hclock)
+  have hlen := hclock.length_le
+  simp only [encUnary_apply, List.length_replicate] at hlen
+  have hS := (BigOLe.of_le fun x => dyadicSlack_groups_le _
+    ((((TerminalFrame.replay p rounds N (c x) ((records x).map SourceRecord.terminal)).getD
+      ⟨0, 0, none⟩).query.getD ⟨0, 0, 0⟩).producingGroup - lag x)).trans
+    (hlen.add (.const 1 B))
+  have count := budget_descriptorCandidateCount m p.walk capacity N hg hj hS
+  refine (budget_ite (budget_optionIsSome replay)
+    (budget_ite (budget_optionIsSome query) count (budget_const 0)) (budget_const 0)).of_enc_eq ?_
+  intro x
+  unfold walkBound
+  cases hx : TerminalFrame.replay p rounds N (c x) ((records x).map SourceRecord.terminal) with
+  | none => simp [hx]
+  | some owner =>
+    cases hq : owner.query <;> simp [hx, hq]
+
+private theorem budget_atOrExit {count j : X → ℕ} {f : X → ℕ → WalkIndex K}
+    (hcount : ComputableInSpace count eX encNat B)
+    (hf : ∀ {j : X → ℕ}, ComputableInSpace j eX encNat B →
+      ComputableInSpace (fun x => f x (j x)) eX (encWalkIndex K) B)
+    (hj : ComputableInSpace j eX encNat B) :
+    ComputableInSpace (fun x => Tour.atOrExit (count x) (f x) (j x)) eX
+      (Tour.encSub (encWalkIndex K)) B :=
+  budget_iteProp (budget_natLt hj hcount)
+    (Tour.budget_subCandidate (budget_const false) (hf hj))
+    (budget_const (Tour.Sub.exit : Tour.Sub (WalkIndex K)))
+
+private theorem budget_numberedSearch {count : X → ℕ} {f : X → ℕ → WalkIndex K}
+    {b : X → Bool} {cur : X → Option (Option ℕ)}
+    (hcount : ComputableInSpace count eX encNat B)
+    (hf : ∀ {j : X → ℕ}, ComputableInSpace j eX encNat B →
+      ComputableInSpace (fun x => f x (j x)) eX (encWalkIndex K) B)
+    (hb : ComputableInSpace b eX encBool B)
+    (hcur : ComputableInSpace cur eX (encOption (encOption encNat)) B) :
+    ComputableInSpace (fun x => numberedSearch (count x) (f x) (b x) (cur x)) eX
+      (Tour.encSub (encWalkIndex K)) B := by
+  have start := budget_atOrExit hcount hf
+    (budget_ite hb (budget_const 0) (budget_natSub hcount (budget_const 1)))
+  have inner := budget_optionGetD none hcur
+  have j := budget_optionGetD 0 inner
+  have fwd := budget_atOrExit hcount hf (budget_natAdd j (budget_const 1))
+  have back := budget_iteProp (budget_natLt (budget_const 0) j)
+    (Tour.budget_subCandidate (budget_const false) (hf (budget_natSub j (budget_const 1))))
+    (budget_const (Tour.Sub.exit : Tour.Sub (WalkIndex K)))
+  refine (budget_ite (budget_optionIsSome hcur)
+    (budget_ite (budget_optionIsSome inner) (budget_ite hb fwd back)
+      (budget_const (Tour.Sub.exit : Tour.Sub (WalkIndex K))))
+    start).of_enc_eq ?_
+  intro x
+  rcases cur x with _ | _ | j <;> cases b x <;> rfl
+
+private theorem walkIndex_walk_space (K : ℕ) :
+    ComputableInSpace (fun x : Option (Fin K) × ℕ => WalkIndex.walk x.1 x.2)
+      (encPair (encTerminalToken K) encNat) (encWalkIndex K)
+      fun x => (encPair (encTerminalToken K) encNat x).length :=
+  (encWalkIndex_walk_inSpace K (fst (encTerminalToken K) encNat)
+    (snd (encTerminalToken K) encNat)).weaken ⟨4, fun _ => by dsimp only; omega⟩
+
+private theorem walkIndex_node_space (K : ℕ) :
+    ComputableInSpace (WalkIndex.node (K := K)) (encTerminalIndex K) (encWalkIndex K)
+      fun x => (encTerminalIndex K x).length :=
+  (encWalkIndex_node_inSpace K (budget_id (enc := encTerminalIndex K) (.refl _))).weaken
+    ⟨4, fun _ => by dsimp only; omega⟩
+
+private theorem budget_guessToken {wide : X → Bool} {bound j : X → ℕ}
+    (hw : ComputableInSpace wide eX encBool B) (hb : ComputableInSpace bound eX encNat B)
+    (hj : ComputableInSpace j eX encNat B) :
+    ComputableInSpace (fun x => guessToken (K := K) (wide x) (bound x) (j x)) eX
+      (encTerminalToken K) B := by
+  have block := budget_natDiv hj hb
+  by_cases hK : 0 < K
+  · have port := budget_finite (encC := encFinite (Fin K)) id (budget_finMod hK block)
+    refine (budget_ite hw (budget_iteProp (budget_natLt block (budget_const K))
+      (budget_optionSome port) (budget_const none)) (budget_const none)).of_enc_eq ?_
+    intro x
+    unfold guessToken
+    cases wide x
+    · rfl
+    · by_cases h : j x / bound x < K
+      · simp only [↓reduceIte, h, dite_true, id]
+        congr 2
+        exact Fin.ext (Nat.mod_eq_of_lt h).symm
+      · simp only [↓reduceIte, h, dite_false]
+  · obtain rfl : K = 0 := by omega
+    refine (budget_const (encIn := eX) (encB := encTerminalToken 0) (Bs := B)
+      (none : Option (Fin 0))).of_enc_eq ?_
+    intro x
+    unfold guessToken
+    cases wide x
+    · rfl
+    · simp
+
+/-- The numbered walk guess, built from its number within the walk bound. -/
+private theorem budget_walkGuessAt {wide : X → Bool} {bound j : X → ℕ}
+    (hw : ComputableInSpace wide eX encBool B) (hb : ComputableInSpace bound eX encNat B)
+    (hj : ComputableInSpace j eX encNat B) :
+    ComputableInSpace (fun x => walkGuessAt (K := K) (wide x) (bound x) (j x)) eX
+      (encWalkIndex K) B :=
+  (budget_comp_linear (walkIndex_walk_space K)
+    (budget_prod (budget_guessToken hw hb hj) (budget_natMod hj hb))).of_enc_eq fun _ => rfl
+
+private theorem budget_walkListSearch {tok : X → Option (Fin K)} {bound : X → ℕ}
+    {b : X → Bool} {cur : X → Option (Option ℕ)}
+    (htok : ComputableInSpace tok eX (encTerminalToken K) B)
+    (hbound : ComputableInSpace bound eX encNat B) (hb : ComputableInSpace b eX encBool B)
+    (hcur : ComputableInSpace cur eX (encOption (encOption encNat)) B) :
+    ComputableInSpace (fun x => numberedSearch (bound x) (.walk (tok x)) (b x) (cur x)) eX
+      (Tour.encSub (encWalkIndex K)) B :=
+  budget_numberedSearch (f := fun x => WalkIndex.walk (tok x)) hbound
+    (fun hj => (budget_comp_linear (walkIndex_walk_space K) (budget_prod htok hj)).of_enc_eq
+      fun _ => rfl) hb hcur
+
+private theorem budget_guessListSearch {wide : X → Bool} {bound : X → ℕ}
+    {b : X → Bool} {cur : X → Option (Option ℕ)}
+    (hw : ComputableInSpace wide eX encBool B)
+    (hbound : ComputableInSpace bound eX encNat B) (hb : ComputableInSpace b eX encBool B)
+    (hcur : ComputableInSpace cur eX (encOption (encOption encNat)) B) :
+    ComputableInSpace (fun x => numberedSearch (guessCount (K := K) (wide x) (bound x))
+      (walkGuessAt (wide x) (bound x)) (b x) (cur x)) eX (Tour.encSub (encWalkIndex K)) B :=
+  budget_numberedSearch (f := fun x => walkGuessAt (wide x) (bound x))
+    (count := fun x => guessCount (K := K) (wide x) (bound x))
+    ((budget_natMul (budget_ite hw (budget_const K) (budget_const 1)) hbound).of_enc_eq
+      fun x => by cases wide x <;> rfl)
+    (fun hj => budget_walkGuessAt hw hbound hj) hb hcur
+
+/-- The walk-contour search uses linear workspace in the root, the trail and the previous
+index; the walk bounds are recomputed by replaying the trail. -/
+theorem budget_walkSearch (ports depth : ℕ)
+    {c : X → Context m} {b : X → Bool} {node : X → WalkState K}
+    {prev : X → Option (WalkIndex K)}
+    (hc : ComputableInSpace c eX encContext B) (hb : ComputableInSpace b eX encBool B)
+    (hn : ComputableInSpace node eX (encWalkState K) B)
+    (ha : ComputableInSpace prev eX (encOption (encWalkIndex K)) B)
+    (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+    (henv : ∀ x, (c x).ValidEnvironment) (hgroup : ∀ x, (c x).ValidGroup)
+    (hkind : ∀ x, ∀ r ∈ (c x).row, r.task.kind.depth rounds ≤ depth) :
+    ComputableInSpace
+      (fun x => walkSearch p rounds N (c x) capacity ports (b x) (node x) (prev x))
+      eX (Tour.encSub (encWalkIndex K)) B := by
+  let es := Tour.encSub (encWalkIndex K)
+  have exit := budget_const (encIn := eX) (encB := es) (Bs := B) Tour.Sub.exit
+  have fresh := budget_boolNot (budget_optionIsSome ha)
+  have prevTok := budget_comp_linear (optionElim none (encWalkIndex_walk_field0?_inSpace K)) ha
+  have prevOrd := budget_optionGetD 0
+    (budget_comp_linear (optionElim none (encWalkIndex_walk_field1?_inSpace K)) ha)
+  have prevNode := budget_comp_linear (optionElim none (encWalkIndex_node_field0?_inSpace K)) ha
+  -- Walk states.
+  have ready := budget_comp_linear (encWalkState_walk_field0?_inSpace K) hn
+  have k := budget_optionGetD (State.entered ⟨⟨0, 0⟩, none⟩ [] : State K) ready
+  have lag := budget_optionGetD 0 (budget_comp_linear (encWalkState_walk_field1?_inSpace K) hn)
+  have tok := budget_comp_linear (encState_start_field0?_inSpace K) k
+  have trail := budget_comp_linear (stateRecords_inSpace K) k
+  have boundW := budget_walkBound p rounds N capacity depth hc trail
+    (budget_natSub lag (budget_const 1)) hN hdepth henv hgroup hkind
+  have selectBuild := (encTerminalIndex_select_inSpace K
+    (budget_id (enc := encTerminalToken K) (.refl _))).weaken
+    (show _ ≼ fun x => (encTerminalToken K x).length from ⟨4, fun _ => by dsimp only; omega⟩)
+  have selectIdx := budget_comp_linear (walkIndex_node_space K) (budget_comp_linear selectBuild tok)
+  have walk0 := budget_ite fresh (Tour.budget_subCandidate (budget_const false) selectIdx) exit
+  let ep := encPair (encOption (encTerminalToken K)) (encTerminalToken K)
+  have sameTok := budget_comp_linear
+    (of_finite (encIn := ep) (encB := encBool) fun a : Option (Option (Fin K)) × Option (Fin K) =>
+      decide (a.1 = some a.2)) (budget_prod prevTok tok)
+  have curW := budget_ite (budget_optionIsSome ha)
+    (budget_optionSome (budget_ite (budget_boolAnd sameTok (budget_natLt prevOrd boundW))
+      (budget_optionSome prevOrd) (budget_const none))) (budget_const none)
+  have walkS := budget_walkListSearch tok boundW hb curW
+  have walkPart := budget_ite (budget_natIsZero lag) walk0 walkS
+  -- Terminal states.
+  have nd := budget_comp_linear (encWalkState_node_field0?_inSpace K) hn
+  have sel := budget_comp_linear (optionElim none (encTerminalState_select_field0?_inSpace K)) nd
+  have enteredRec := budget_comp_linear (optionElim none (encState_entered_field0?_inSpace K)) sel
+  have older := budget_comp_linear (optionElim none (encState_entered_field1?_inSpace K)) sel
+  have exRecs := budget_comp_linear (optionElim none (encTerminalState_exact_field0?_inSpace K)) nd
+  have exLeaf := budget_comp_linear (optionElim none (encTerminalState_exact_field1?_inSpace K)) nd
+  have pending := budget_optionGetD [] (budget_ite (budget_optionIsSome exRecs) exRecs older)
+  have leafLag := encTerminalFrame_groupLag_budget (budget_optionGetD ⟨0, 0⟩ exLeaf)
+  have recordLag := encTerminalFrame_groupLag_budget
+    (encSourceRecord_terminal_budget (budget_optionGetD ⟨⟨0, 0⟩, none⟩ enteredRec))
+  have lagG := budget_ite (budget_optionIsSome exLeaf) leafLag recordLag
+  have wide := budget_isEmpty pending
+  have boundG := budget_walkBound p rounds N capacity depth hc pending lagG hN hdepth henv
+    hgroup hkind
+  have tokSome := budget_finite (encC := encBool)
+    (fun a : Option (Option (Fin K)) => (a.getD none).isSome) prevTok
+  have tokVal := budget_finite (encC := encNat)
+    (fun a : Option (Option (Fin K)) => (a.getD none).elim 0 Fin.val) prevTok
+  have sameWide := budget_finite (encC := encBool) (fun a : Bool × Bool => decide (a.1 = a.2))
+    (budget_prod tokSome wide)
+  have isWalk := budget_optionIsSome prevTok
+  have curG := budget_ite (budget_optionIsSome ha)
+    (budget_optionSome (budget_ite
+      (budget_boolAnd isWalk (budget_boolAnd (budget_natLt prevOrd boundG) sameWide))
+      (budget_optionSome (budget_natAdd (budget_natMul tokVal boundG) prevOrd))
+      (budget_const none))) (budget_const none)
+  have guess := budget_guessListSearch (K := K) wide boundG hb curG
+  have arrived := budget_comp_linear
+    (optionElim false (encTerminalState_arrived_matches_inSpace K)) nd
+  have arrivedS := budget_ite fresh
+    (Tour.budget_subCandidate (budget_const false)
+      (budget_const (WalkIndex.node (.terminal .source none) : WalkIndex K))) exit
+  have compRecs := budget_comp_linear
+    (optionElim none (encTerminalState_complete_field0?_inSpace K)) nd
+  have frames := budget_listMap (encSourceRecord_terminal_budget (budget_id (.refl _)))
+    (budget_optionGetD [] compRecs)
+  have cs := budget_completeSearch p rounds N ports depth hc hb frames prevNode hN hdepth henv
+    hgroup hkind
+  have complete := budget_ite isWalk exit
+    (budget_comp_linear (Tour.mapSub_inSpace (walkIndex_node_space K)) cs)
+  have nodePart := budget_ite (budget_optionIsSome compRecs) complete
+    (budget_ite arrived arrivedS
+      (budget_ite (budget_boolOr (budget_optionIsSome exRecs) (budget_optionIsSome enteredRec))
+        guess exit))
+  refine (budget_ite (budget_optionIsSome ready) walkPart nodePart).of_enc_eq ?_
+  intro x
+  refine congrArg es ?_
+  generalize node x = n
+  generalize prev x = a
+  generalize b x = d
+  have f1 : ∀ s : TerminalState K, encWalkState_node_field0? K (.node s) = some s := fun _ => rfl
+  have f2 : ∀ s : TerminalState K, encWalkState_walk_field0? K (.node s) = none := fun _ => rfl
+  have f3 : ∀ k : State K, encTerminalState_select_field0? K (.select k) = some k := fun _ => rfl
+  have f4 : ∀ k : State K, encTerminalState_exact_field0? K (.select k) = none := fun _ => rfl
+  have f5 : ∀ k : State K, encTerminalState_exact_field1? K (.select k) = none := fun _ => rfl
+  have f6 : ∀ k : State K, encTerminalState_complete_field0? K (.select k) = none := fun _ => rfl
+  have f7 : ∀ k : State K, encTerminalState_arrived_matches K (.select k) = false := fun _ => rfl
+  have f8 : ∀ (r : SourceRecord K) older, encState_entered_field0? K (.entered r older) = some r :=
+    fun _ _ => rfl
+  have f9 : ∀ (r : SourceRecord K) older,
+      encState_entered_field1? K (.entered r older) = some older := fun _ _ => rfl
+  have g1 : ∀ records (leaf : TerminalFrame),
+      encTerminalState_exact_field0? K (.exact records leaf) = some records := fun _ _ => rfl
+  have g2 : ∀ (records : List (SourceRecord K)) leaf,
+      encTerminalState_exact_field1? K (.exact records leaf) = some leaf := fun _ _ => rfl
+  have g3 : ∀ (records : List (SourceRecord K)) leaf,
+      encTerminalState_select_field0? K (.exact records leaf) = none := fun _ _ => rfl
+  have g4 : ∀ (records : List (SourceRecord K)) leaf,
+      encTerminalState_complete_field0? K (.exact records leaf) = none := fun _ _ => rfl
+  have g5 : ∀ (records : List (SourceRecord K)) leaf,
+      encTerminalState_arrived_matches K (.exact records leaf) = false := fun _ _ => rfl
+  have w1 : ∀ (t : Option (Fin K)) o, encWalkIndex_walk_field0? K (.walk t o) = some t :=
+    fun _ _ => rfl
+  have w2 : ∀ (t : Option (Fin K)) o, encWalkIndex_walk_field1? K (.walk t o) = some o :=
+    fun _ _ => rfl
+  rcases n with ⟨k, _ | lag, o⟩ | (k | ⟨records, leaf⟩ | ⟨records, leaf, q⟩ | records)
+  · cases a <;> cases k <;> rfl
+  · cases a with
+    | none => rfl
+    | some i =>
+      rcases i with ⟨t, o'⟩ | i
+      · have e3 : encState_start_field0? K k = index k := by cases k <;> rfl
+        have e1 : encWalkState_walk_field0? K (WalkState.walk k (lag + 1) o) = some k := rfl
+        have e2 : encWalkState_walk_field1? K (WalkState.walk k (lag + 1) o) = some (lag + 1) :=
+          rfl
+        have e4 : encWalkIndex_walk_field0? K (WalkIndex.walk t o') = some t := rfl
+        have e5 : encWalkIndex_walk_field1? K (WalkIndex.walk t o') = some o' := rfl
+        simp only [e1, e2, e3, e4, e5, Option.getD_some, Option.elim_some, Nat.add_sub_cancel]
+        by_cases h1 : t = index k <;>
+          by_cases h2 : o' < walkBound p rounds N (c x) capacity k.records lag <;>
+          simp [walkSearch, walkCursor, h1, h2]
+      · rfl
+  · cases k with
+    | start => cases a <;> rfl
+    | entered r older =>
+      cases a with
+      | none => rfl
+      | some i =>
+        rcases i with ⟨t, o'⟩ | i
+        · simp only [f1, f2, f3, f4, f5, f6, f7, f8, f9, w1, w2, Option.elim_some,
+            Option.getD_some, Option.isSome_some, Option.isSome_none,
+            Bool.false_eq_true, ↓reduceIte]
+          by_cases h : o' < walkBound p rounds N (c x) capacity older r.terminal.groupLag <;>
+            rcases t with _ | t <;> rcases older with _ | ⟨r', older⟩ <;>
+            simp [h, walkSearch, guessSearch, guessCursor]
+        · rfl
+  · cases a with
+    | none => rfl
+    | some i =>
+      rcases i with ⟨t, o'⟩ | i
+      · simp only [f1, f2, g1, g2, g3, g4, g5, w1, w2, Option.elim_some,
+          Option.getD_some, Option.isSome_some, Option.isSome_none,
+          Bool.false_eq_true, ↓reduceIte]
+        by_cases h : o' < walkBound p rounds N (c x) capacity records leaf.groupLag <;>
+          rcases t with _ | t <;> rcases records with _ | ⟨r', older⟩ <;>
+          simp [h, walkSearch, guessSearch, guessCursor]
+      · rfl
+  · cases a <;> rfl
+  · rcases a with _ | (⟨t, o'⟩ | i)
+    · rfl
+    · rfl
+    · rfl
+
+end SearchSpace
+
+/-- Advance the walk contour using the numbered candidates and the existing tour controller's
+phases, counters and answer processing. -/
+def walkAct (ports cap : ℕ) (frame : Tour.Frame (WalkState K) (WalkIndex K))
+    (answer : Option (Option (ℕ ⊕ WalkState K))) :
+    (Tour.Frame (WalkState K) (WalkIndex K) × WalkRequest K) ⊕ Option (ℕ ⊕ WalkState K) :=
+  (walkControl p rounds N root capacity ports).actWithCandidates
+    (fun b k => walkSearch p rounds N root capacity ports b k none)
+    (fun b k i => walkSearch p rounds N root capacity ports b k (some i)) cap frame answer
+
+private theorem walkIndex_space (K : ℕ) :
+    ComputableInSpace walkIndex (encWalkState K) (encWalkIndex K)
+      fun x => (encWalkState K x).length := by
+  let e := encWalkState K
+  have ready := encWalkState_walk_field0?_inSpace K
+  have k := budget_optionGetD (State.entered ⟨⟨0, 0⟩, none⟩ [] : State K) ready
+  have tok := budget_comp_linear (encState_start_field0?_inSpace K) k
+  have o := budget_optionGetD 0 (encWalkState_walk_field2?_inSpace K)
+  have walk := budget_comp_linear (walkIndex_walk_space K) (budget_prod tok o)
+  have nd := budget_optionGetD (TerminalState.complete []) (encWalkState_node_field0?_inSpace K)
+  have node := budget_comp_linear (walkIndex_node_space K)
+    (budget_comp_linear (terminalIndex_space K) nd)
+  refine (budget_ite (budget_optionIsSome ready) walk node).of_enc_eq ?_
+  rintro (⟨k, lag, o⟩ | s)
+  · cases k <;> rfl
+  · rfl
+
+/-- The active walk view uses linear workspace in its encoded frame, replayed row and answer. -/
+theorem walkAct_inSpace {P : Type} {eP : P ↪ List Bool} (K ports depth : ℕ)
+    (initial : P → Context m) (cap : P → ℕ)
+    (hinit : ComputableInSpace initial eP encContext fun x => (eP x).length)
+    (hcap : ComputableInSpace cap eP encNat fun x => (eP x).length)
+    (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+    (henv : ∀ x, (initial x).ValidEnvironment) (hgroup : ∀ x, (initial x).ValidGroup)
+    (hkind : ∀ x, ∀ r ∈ (initial x).row, r.task.kind.depth rounds ≤ depth) :
+    let viewInput := Tour.encViewInput eP (encWalkContour K) (encWalkAnswer K)
+    ComputableInSpace
+      (fun (t, f, a) => walkAct p rounds N (initial t) capacity ports (cap t) f a) viewInput
+      (Tour.encViewOutput (encWalkContour K) (encWalkRequest K) (encWalkAnswer K))
+      fun x => (viewInput x).length := by
+  intro viewInput
+  let g := walkControl p rounds N (default : Context m) capacity ports (K := K)
+  let en := encWalkState K
+  let ec := encWalkIndex K
+  let eb := encWalkAnswer K
+  let ef := encPair encBool en
+  let et := encPair encBool (encPair en ec)
+  have first := budget_walkSearch p rounds N capacity ports depth
+    (budget_comp_linear hinit (fst eP ef)) (snd eP ef).fst' (snd eP ef).snd'
+    (budget_const none) hN hdepth (fun x => henv x.1) (fun x => hgroup x.1) (fun x => hkind x.1)
+  have next := budget_walkSearch p rounds N capacity ports depth
+    (budget_comp_linear hinit (fst eP et)) (snd eP et).fst' (snd eP et).snd'.fst'
+    (budget_optionSome (snd eP et).snd'.snd') hN hdepth
+    (fun x => henv x.1) (fun x => hgroup x.1) (fun x => hkind x.1)
+  have marked : ComputableInSpace g.mark en encBool fun x => (en x).length := by
+    refine (budget_comp_linear (optionElim false (budget_comp_linear
+      (optionElim false (encState_start_matches_inSpace K))
+      (encTerminalState_select_field0?_inSpace K))) (encWalkState_node_field0?_inSpace K)
+      ).of_enc_eq ?_
+    rintro (_ | (k | _ | _ | _))
+    · rfl
+    · cases k <;> rfl
+    all_goals rfl
+  have final : ComputableInSpace g.final en encBool fun x => (en x).length := by
+    have empty := budget_isEmpty (budget_id (enc := encPendingSource K) (.refl _))
+    refine (budget_comp_linear (optionElim false (budget_comp_linear (optionElim false empty)
+      (encTerminalState_complete_field0?_inSpace K))) (encWalkState_node_field0?_inSpace K)
+      ).of_enc_eq ?_
+    rintro (_ | (_ | _ | _ | records))
+    · rfl
+    all_goals try rfl
+    cases records <;> rfl
+  have idx := budget_comp_linear (walkIndex_space K) (snd eP en)
+  have ask := (encWalkRequest_back_inSpace K (fst en ec) (snd en ec)).weaken
+    (show _ ≼ (fun x => (encPair en ec x).length) from ⟨4, fun _ => by dsimp; omega⟩)
+  have askUp := (encWalkRequest_step_inSpace K (budget_id (enc := en) (.refl _))).weaken
+    (show _ ≼ (fun x => (en x).length) from ⟨4, fun _ => by dsimp; omega⟩)
+  have answer := Tour.answerNode_inSpace en
+  have got := budget_comp_linear answer (snd en (encPair ec (encOption eb))).snd'
+  have gotUp := budget_comp_linear answer (snd en (encOption eb))
+  have view := Tour.actWithCandidates_inSpace g cap
+    (fun t b k => walkSearch p rounds N (initial t) capacity ports b k none)
+    (fun t b k i => walkSearch p rounds N (initial t) capacity ports b k (some i))
+    (fun _ => g.idx) hcap first next marked final (budget_id (enc := eb) (.refl _)) idx ask got
+    askUp gotUp
+  refine view.of_enc_eq ?_
+  rintro ⟨t, ⟨phase, ctr, tok, node, sub⟩, answer⟩
+  cases sub <;> rfl
+
+private theorem walkAct_control_eq (ports : ℕ) (hN : 0 < N) (cap : ℕ)
+    (frame : Tour.Frame (WalkState K) (WalkIndex K))
+    (answer : Option (Option (ℕ ⊕ WalkState K))) :
+    walkAct p rounds N root capacity ports cap frame answer =
+      (walkControl p rounds N root capacity ports).act cap frame answer := by
+  have first := funext fun b => funext fun k =>
+    walkSearch_eq (K := K) p rounds N root capacity ports hN b k none
+  have next := funext fun b => funext fun k => funext fun i =>
+    walkSearch_eq (K := K) p rounds N root capacity ports hN b k (some i)
+  unfold walkAct
+  rw [first, next]
+  rfl
+
+/-- The native view and the walk contour agree on every frame. -/
+theorem walkAct_eq (hN : 0 < N) (cap : ℕ) (frame : Tour.Frame (WalkState K) (WalkIndex K))
+    (answer : Option (Option (ℕ ⊕ WalkState K))) :
+    walkAct p rounds N root capacity F.dIn cap frame answer =
+      (walkGraph p rounds N root capacity keep accept motion F input).toControl.act cap
+        frame answer :=
+  walkAct_control_eq p rounds N root capacity F.dIn hN cap frame answer
+
+/-- The common contour procedure for the walk contour. Its view enumerates candidates in linear
+workspace. The motion, walk and probe replies are supplied by the surrounding evaluator. -/
+def walkRawProc {P : Type} {eP : P ↪ List Bool} (K ports depth : ℕ)
+    (initial : P → Context m) (cap : P → ℕ) (legal : P → WalkState K → Prop)
+    (start : P → Tour.Frame (WalkState K) (WalkIndex K))
+    (hinit : ComputableInSpace initial eP encContext fun x => (eP x).length)
+    (hcap : ComputableInSpace cap eP encNat fun x => (eP x).length)
+    (hstart : ComputableInSpace start eP (encWalkContour K) fun x => (eP x).length)
+    (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+    (henv : ∀ x, (initial x).ValidEnvironment) (hgroup : ∀ x, (initial x).ValidGroup)
+    (hkind : ∀ x, ∀ r ∈ (initial x).row, r.task.kind.depth rounds ≤ depth) :
+    RawProc eP (encWalkRequest K) (encWalkAnswer K) (encWalkAnswer K) :=
+  Tour.Control.rawProc (fun t => walkControl p rounds N (initial t) capacity ports)
+    legal cap start hstart
+    ((walkAct_inSpace p rounds N capacity K ports depth initial cap hinit hcap hN hdepth henv
+      hgroup hkind).of_enc_eq fun ⟨t, f, reply⟩ => congrArg _
+        (walkAct_control_eq p rounds N (initial t) capacity ports hN (cap t) f reply).symm)
+
+end View
 
 end ActiveTrail
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.SourceTour.GuardedMotion.Stack
