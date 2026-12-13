@@ -7891,6 +7891,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CutComponent
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.CountPlaceMemory
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredQuery
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkEvaluator
 public import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 public import CslibFrontier.Computability.Complexity.Classes.Inclusions
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Concentration
