@@ -5,6 +5,53 @@ product of permutations in the alternating group on five letters is the identity
 The [draft](bounds.tex) gives gate and wire lower bounds. The original
 XOR of MOD-3 tests on arbitrary parities remains open here.
 
+## Trading middle gates for bottom gates
+
+Section 22 studies the XOR of t independent bilinear tests from
+Section 20. Each block has b bits, so the input length is N = tb.
+Fan-in and sharing are unrestricted. Counts refer to distinct gates.
+
+**XOR over MOD-3 over XOR.** Theorem 51 shows that 2t middle tests
+need Θ(tb²) bottom parities. Reducing the middle count by any fixed
+positive fraction forces **Ω(tb³) bottom parities** for sufficiently
+large b. For fixed t and s middle tests the lower bound is
+`Ω(b^⌈4t/s⌉)`. For example, on two copies the optimal bottom count
+is quadratic with four middle tests, quartic with two and eighth
+power with one. Three tests require at least cubic size. The matching
+upper bound for three remains open here. The lower bounds hold even
+if the output can use an arbitrary lookup of all the ternary residues.
+
+The rounding in the exponent comes from representing each binary
+frequency by a product of linear factors in a ring where every
+variable squares to zero. This turns cancellation of overlapping
+parities into a dimension bound. For fixed b and growing t,
+the minimum middle count compatible with polynomial size is Θ(t/log t).
+
+**More ternary layers.** Theorem 52 gives matching total gate counts
+for each fixed t and h when h layers of MOD-3 tests follow the parities,
+including the output. The answer is `Θ(b^⌈8t/2^h⌉)`. For three copies
+the exponents at h = 1, 2, 3, 4, 5 are 12, 6, 3, 2, 1.
+
+**Mixed bottom moduli.** Lemma 53 uses random linear maps on input
+coordinates to count surviving highest-degree terms. Corollary 54
+allows bottom gates with moduli dividing any fixed M. With t = ⌈log₂ N⌉
+even uniform error `2^(-(log₂ N)²)` needs `2^Ω((log₂ N)²)` bottom gates
+at any fixed upper depth of bounded powers of three.
+
+**Depth and output fan-in together.** Suppose M has a prime factor
+other than three. Put h layers of MOD-3 tests above the bottom and
+take the XOR of at most s outputs. Theorem 56 shows that polynomial
+size is possible precisely when `t log b = O(s 2^h log N)`, for b at
+least the minimum block length. With b = t and s = 1 the threshold
+is within a constant of log₂ t layers. The theorem also covers
+bounded powers of three and gives a small-error version.
+
+**Other odd primes.** Theorem 55 gives a tight formula for the AND of
+nonzero block-weight tests modulo an odd prime. For eight blocks
+modulo three, two MOD-3 layers need quartic size over parities and
+quadratic size over MOD-6 gates. A MOD-9 middle layer under a MOD-3
+output needs only linear size over parities.
+
 ## Hardness amplification by XOR
 
 Section 21 takes the XOR of `t` copies of the bilinear test below on
@@ -343,7 +390,7 @@ for zero or nonzero tests of **any fixed output modulus**, including MOD-9.
 It counts how many easy partitions a gate can have. The earlier theorem for a
 short list of partitions uses stronger arithmetic hypotheses on the modulus.
 
-Section 22 shows the obstruction to turning these statements into a general
+Section 23 shows the obstruction to turning these statements into a general
 size bound. A single MOD-3 gate on linearly many literals and pair parities can
 already have exponential rank across every balanced partition.
 

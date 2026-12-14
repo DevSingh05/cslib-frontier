@@ -1725,6 +1725,136 @@ def check_amplified_restrictions():
     print(f"Amplified restriction checks passed for {boxes} boxes and {ranks} shifted rank tests")
 
 
+def check_frequency_sums():
+    from random import Random
+    rng = Random(5100)
+    # P_a in the ring with z_i^2 = 0, indexed by squarefree monomials.
+    def expansion(a):
+        return [prod(x for i, x in enumerate(a) if mask >> i & 1) % p
+                for mask in range(1 << len(a))]
+
+    products = bounds = 0
+    for p in (2, 3, 5):
+        vectors = list(product(range(p), repeat=3))
+        polynomials = {a: expansion(a) for a in vectors}
+        for a, b in product(vectors, repeat=2):
+            c = tuple((x+y) % p for x, y in zip(a, b))
+            result = [0]*8
+            for i, u in enumerate(polynomials[a]):
+                for j, v in enumerate(polynomials[b]):
+                    if not i & j:
+                        result[i | j] += u*v
+            assert [v % p for v in result] == polynomials[c]
+            products += 1
+
+        # Distinct supports after allowing one additional coordinate.
+        n = 12
+        for size in range(1, 8):
+            rows = [tuple(rng.randrange(p) for _ in range(n)) for _ in range(size)]
+            for delta in (1, 2, 3):
+                supports = set()
+                for j in range(delta+1):
+                    for subset in combinations(rows, j):
+                        mask = sum(1 << i for i in range(n) if sum(a[i] for a in subset) % p)
+                        supports.add(mask)
+                for e in (0, 1):
+                    expanded = supports.copy()
+                    if e:
+                        expanded.update(mask ^ (1 << i) for mask in supports for i in range(n))
+                    for d in range(n+1):
+                        count = sum(mask.bit_count() == d for mask in expanded)
+                        for r in range(1, d+2):
+                            bound = sum(comb(size, j)*sum(comb(n, i) for i in range(
+                                1+min(d-r*j, e+(r-1)*(delta-j))))
+                                for j in range(min(size, delta, d//r)+1))
+                            assert count <= bound
+                            bounds += 1
+    print(f"Frequency checks passed for {products} products and {bounds} support bounds")
+
+
+def check_mixed_contractions():
+    # Keep one bit free or use (f(1) - z f(0))/(1-z). A matched
+    # coordinate can survive only through the polynomial mask.
+    cases = 0
+    for p, roots in [(3, (1, 2)), (7, (1, 2, 4)), (5, (1, 2, 3, 4))]:
+        for slopes in product(roots, repeat=3):
+            for mask in (0, 1, 3):
+                values = [prod(v for j, v in enumerate(slopes) if i >> j & 1) % p
+                          if i & mask == mask else 0
+                          for i in range(8)]
+                for maps in product((0,)+roots[1:], repeat=3):
+                    table = values
+                    for z in reversed(maps):
+                        if z:
+                            half = len(table)//2
+                            table = [(table[i+half]-z*table[i])*pow(1-z, -1, p) % p
+                                     for i in range(half)]
+                        else:
+                            # Pin free coordinates to one for this check.
+                            table = table[len(table)//2:]
+                    killed = any(v == z and not (mask >> j & 1)
+                                 for j, (v, z) in enumerate(zip(slopes, maps)))
+                    assert (table[0] == 0) == killed
+                    cases += 1
+    print(f"Mixed contraction checks passed for {cases} phase and mask choices")
+
+
+def check_depth_construction():
+    from random import Random
+    rng = Random(5200)
+    def multiply(x, y):
+        return (int((x+y) % 3 != 0)-int((x-y) % 3 != 0)) % 3
+
+    cases = 0
+    for h in range(3, 8):
+        for t in range(1, 10):
+            r = (8*t+(1 << h)-1) >> h
+            for _ in range(20):
+                pairs = [rng.choices(range(3), k=2) for _ in range(t)]
+                def compute(sign):
+                    vals = [(a+sign*b) % 3 for a, b in pairs]
+                    groups = []
+                    for i in range(0, t, r):
+                        part = vals[i:i+r]
+                        groups.append(sum(prod(s) % 3 != 0 for j in range(len(part)+1)
+                                          for s in combinations(part, j)) % 3)
+                    assert len(groups) <= 1 << (h-3)
+                    for _ in range(h-3):
+                        if len(groups) % 2:
+                            groups.append(1)
+                        groups = [multiply(x, y) for x, y in zip(groups[::2], groups[1::2])]
+                    assert len(groups) == 1
+                    return groups[0]
+                assert (compute(1) != compute(-1)) == sum(bool(a*b) for a, b in pairs) % 2
+                cases += 1
+
+    powers = 0
+    for p, modulus in ((3, 3), (3, 9), (5, 5), (5, 25)):
+        for j in range(1, min(9, modulus)):
+            for _ in range(30):
+                lifts = [rng.randrange(4*modulus) for _ in range(j)]
+                total = sum((-1)**(j-k)*comb(sum(subset) % modulus, j)
+                            for k in range(j+1) for subset in combinations(lifts, k))
+                assert (total-prod(lifts)) % p == 0
+                powers += 1
+    # Round up once for the batch length, then once for the group
+    # length. Skipping layers is allowed once only one product remains.
+    batches = 0
+    for layers in range(4):
+        for capacities in product((2, 8, 26), repeat=layers):
+            for t, s in product(range(1, 49), range(1, 13)):
+                step = s*prod(capacities)
+                k = (t+step-1)//step
+                largest = (t+s-1)//s
+                groups = (largest+k-1)//k
+                assert groups <= prod(capacities)
+                for fanin in capacities:
+                    groups = (groups+fanin-1)//fanin
+                assert groups == 1
+                batches += 1
+    print(f"Depth checks passed for {cases} trees, {powers} prime-power products and {batches} batches")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1767,3 +1897,6 @@ if __name__ == "__main__":
     check_recombination()
     check_xor_amplification()
     check_amplified_restrictions()
+    check_frequency_sums()
+    check_mixed_contractions()
+    check_depth_construction()

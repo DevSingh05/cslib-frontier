@@ -49,6 +49,11 @@ layers of $\md_3$ gates.
 Section~\ref{amplify} determines the exact size up to constant factors
 for XORs of any fixed number of these tests below a ternary output
 and bounds prediction advantage at limited bottom width.
+Section~\ref{trade} gives a gate tradeoff in the original order
+of moduli and determines size at higher ternary depth. It also
+treats mixed bottom moduli, gives sharp bounds for a product of
+tests at odd prime powers and characterizes polynomial size for
+the amplified target when both depth and output fan-in vary.
 The first unconditional wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -4919,6 +4924,506 @@ $2^{-(\log_2 N)^2}$. The single prime for the upper polynomial is
 essential to this proof. It does not cover an XOR of arbitrary
 $\md_3$ tests above the bottom layer.
 
+\section{Trading middle gates for bottom gates}\label{trade}
+
+For $X_t$ on $N=tb$ bits the $2t$ middle tests of
+Section~\ref{amplify} suffice in the original order of moduli.
+What if we use fewer? We obtain a jump from quadratic to at least
+cubic in the block length, even when all bottom parities have
+unrestricted fan-in and sharing. We also obtain a hierarchy for
+arbitrarily many ternary layers. We count distinct gates, with
+access to raw input bits through the bottom layer.
+
+\begin{thm}\label{tradegates}
+Let $B$ be the number of affine parity gates below an XOR of $s$
+weighted $\md_3$ tests computing $X_t$ exactly. The following
+bounds hold for sufficiently large block length $b$.
+\begin{enumerate}
+\item For any fixed $0<\eta<1$, if $s\le(1-\eta)2t$, then
+$B=\Omega_\eta(tb^3)$. At $s=2t$ the optimal count is
+$\Theta(tb^2)$. These statements are uniform in $t$.
+\item For fixed $s,t\ge1$ we have
+$B=\Omega_{s,t}(b^{\lceil4t/s\rceil})$.
+When $s$ divides $t$ the exponent is tight. More quantitatively,
+for $s\mid t$ the minimum $B$ lies between
+$s(c b)^{4t/s}$ and $s(C b)^{4t/s}$ for absolute $c,C>0$.
+\end{enumerate}
+\end{thm}
+
+In particular with $t=2$, four middle tests cost $\Theta(b^2)$
+bottom gates, three require $\Omega(b^3)$, two cost $\Theta(b^4)$
+and one costs $\Theta(b^8)$. We do not assert tightness at three.
+Even a free lookup of the $s$ full ternary residues obeys the
+same lower bounds. This is a tradeoff on a function that has small
+circuits if the middle count is unrestricted.
+
+\subsection*{A bound for sums of binary frequencies}
+
+Let $A$ be a list of $B$ binary vectors of length $N$. Let $T_d$
+count weight-$d$ vectors that are sums over $\F_2$ of at most
+$\Delta$ members of $A$ and one vector of weight at most $E$.
+For integers $r\ge1$ we claim
+\[
+ T_d\le\sum_{j=0}^{\min(B,\Delta,\lfloor d/r\rfloor)}
+       \binom Bj\sum_{i=0}^{\min(d-rj,\ E+(r-1)(\Delta-j))}
+                       \binom Ni .                               \tag{57}
+\]
+Counting sums alone can lose a fractional power of $N$. The point of
+(57) is to control the extent to which wide parities can cancel.
+
+Work in $\F_2[z_1,\ldots,z_N]/(z_1^2,\ldots,z_N^2)$, independently
+of the field of the circuit calculation. The map
+$P_a=\prod_{i:a_i=1}(1+z_i)$ satisfies $P_{a+a'}=P_aP_{a'}$.
+For each vector counted by $T_d$ the degree-$d$ part of $P_a$
+is its own squarefree monomial. These monomials are independent.
+
+Write each factor from the list as the sum of its parts below
+degree $r$ and at least degree $r$. In expanding a representation
+choose the high parts from a set of $j$ list positions, with repetitions
+removed before expanding. Their product is now fixed and starts at
+degree at least $rj$. The remaining product has degree at most
+$E+(r-1)(\Delta-j)$. Only its terms of degree at most $d-rj$ can
+contribute. For this fixed set, multiplying by the fixed high product
+and projecting to degree $d$ is a linear map from a space of dimension
+at most the inner sum of (57). Sum the dimensions over the sets.
+This proves (57), including $j=0$.
+
+Here is the form needed below. Suppose $N=tb$, $d=O(t)$,
+$\Delta=O(t)$, $T_d\ge(c_0 b)^d$ for fixed $c_0>0$, and
+\[
+                 d-E-(r-1)\Delta\ge\alpha t                     \tag{58}
+\]
+for fixed $\alpha>0$. Then $B=\Omega(tb^r)$ with constants
+depending only on the indicated fixed bounds. Indeed, suppose
+$B\le\rho tb^r$ for a small constant $0<\rho<1$. Each summand
+$\binom Bj\binom Ni$ is at most
+$\exp(2t)\rho^j b^{rj+i}$, using $t^j/j!\le\exp(t)$ and likewise
+for $i$. We have $rj+i\le d$, and also
+$rj+i\le d-\alpha t+j$. Thus for $j\ge\alpha t/2$ we save
+$\rho^{\alpha t/2}$, and for smaller $j$ we save $b^{-\alpha t/2}$.
+There are only $O((t+1)^2)$ summands. Taking $\rho$ small enough
+and then $b$ large enough contradicts the assumed lower bound.
+
+\begin{proof}[Proof of Theorem~\ref{tradegates}]
+Over $\F_3$ the sign of each middle test has degree at most two
+in its score. Multiplying these signs shows that the output sign
+has degree at most $\Delta=2s$ in the bottom parities. For a lookup
+of the full residues interpolate separately to degree two in each
+residue, giving the same degree bound. Its binary
+Fourier support thus lies in sums of at most $\Delta$ bottom
+frequencies. By the degree-eight coefficient count in
+Theorem~\ref{tightgates} and disjointness of blocks, at least
+$(c_0 b)^{8t}$ of its frequencies have weight $d=8t$.
+Take $E=0$. For $s\le(1-\eta)2t$, (58) holds with $r=3$ and
+$\alpha=8\eta$. At $s=2t$ take $r=2$ and $\alpha=4$ and use the
+construction of Section~\ref{amplify}. For fixed $s,t$ take
+$r=\lceil4t/s\rceil$ and use the strictly positive gap in (58).
+
+For $s\mid t$ the simpler count
+$(c_0 b)^{8t}\le\sum_{j\le2s}\binom Bj\le(\exp(1) B/(2s))^{2s}$
+suffices. Here $B\ge2s$ follows first from the bound $2^B$ on the
+sum for large $b$. For the converse group the copies into $s$ batches
+of $t/s$ each. In each batch use the single score $U_+-U_-$ from
+Theorem~\ref{xorcost}, without the middle squaring gates in that
+construction. This score has degree at most $4t/s$ on the batch bits,
+so its Fourier expansion uses at most
+$\sum_{j\le4t/s}\binom{bt/s}j\le(Cb)^{4t/s}$ parities. Take its
+nonzero test and XOR the batch answers.
+\end{proof}
+
+All the parity lower bounds here also hold at uniform error at most
+$N^{-C t}$ for a sufficiently large absolute $C$ when $s\le2t$.
+It suffices to consider $B\le 2t b^{\lceil4t/s\rceil}$, since
+larger counts already give the corresponding bounds.
+The circuit sign then has support at most $(B+1)^{2s}=N^{O(t)}$,
+as does the target sign. The translate argument of
+Section~\ref{tight} forces exactness at the stated error.
+
+\subsection*{Exact size for more ternary layers}
+
+\begin{thm}\label{depthtrade}
+Above the shared affine parities allow $h\ge1$ layers of weighted
+$\md_3$ tests including the output. For fixed $t,h$ the optimal
+total gate count for $X_t$ is
+\[
+             \Theta_{t,h}(b^R),\qquad R=\lceil 8t/2^h\rceil .     \tag{59}
+\]
+The lower bound counts bottom gates alone. Uniformly for $t,h\ge1$
+there is an upper bound $O(2^h)(C b)^R$ for an absolute $C$.
+\end{thm}
+\begin{proof}
+The output sign has degree at most $\Delta=2^h$ in the bottom
+signals by repeated substitution. Use (58) with $d=8t$, $E=0$
+and $r=R$. For fixed parameters the gap is positive.
+
+For $h=1$ use the one-batch construction above, and for $h=2$
+use Theorem~\ref{xorcost}. For $h\ge3$ compute the two products
+$U_\pm$ in that theorem. For each sign partition the $t$ factors
+into at most $2^{h-3}$ groups of at most $R$ factors each. In one
+group expand the product as a sum of at most $2^R$ squares of
+polynomials of degree at most $2R$ on at most $Rb$ input bits.
+Supply all parity characters of weight at most $R$ on those bits,
+at cost at most $(C_1 b)^R$ gates. Every polynomial of degree
+at most $R$ is an affine combination of these signals.
+
+Every polynomial of degree at most $2R$ here is a sum of at most
+$(C_1 b)^R$ products of two polynomials of degree at most $R$.
+Split each multilinear monomial into two parts of size at most
+$R$ and group by the first part. Compute each product as an
+affine combination of two first-layer tests by
+$4uv=(u+v)^2-(u-v)^2$ over $\F_3$, where squaring is the nonzero
+test. Thus each required square is one second-layer gate.
+The group product is an affine combination of these second-layer
+outputs. Use the same multiplication identity to combine the groups
+by a balanced tree in $h-3$ more layers, padding with constants.
+A final nonzero test of the difference gives $X_t$. All affine
+combinations are incorporated into the next gate weights. Counting
+the at most $2^R$ squares per group and both signs gives the claimed
+uniform bound.
+\end{proof}
+
+\subsection*{Arbitrary fixed moduli in the bottom layer}
+
+We now allow each bottom gate to test any set of residues of a weighted
+sum modulo a divisor of $M$. A single parity character no longer
+describes each gate. The next estimate counts the highest degree
+monomials that survive randomly chosen linear maps on individual
+inputs. It also gives an error bound without requiring a correct
+subcube of linear dimension.
+
+\begin{lem}\label{mixeddegree}
+Let $p$ be prime, $M=p^a u$ with $p\nmid u$, $e=p^a-1$ and
+$E=e\Delta$. Suppose a function on $N$ bits of multilinear degree
+$d\ge1$ over $\F_p$, with $T$ nonzero monomials of degree $d$,
+equals a polynomial of degree at most $\Delta$ in $B$ such bottom
+bits. Put $K=\sum_{j=0}^{\min(B,\Delta)}\binom Bj u^j$. Then
+\[
+              T\le (8u)^d\,2^E K\sum_{i=0}^{\min(E,d)}\binom Ni .
+                                                                    \tag{60}
+\]
+If equality of the functions fails anywhere, their uniform distance
+is at least
+\[
+            (2^d+2^E K)^{-\kappa_u},\qquad
+            \kappa_u=1/\log_2(1/(1-1/(2u))).                   \tag{61}
+\]
+\end{lem}
+\begin{proof}
+Over an algebraic closure of $\F_p$, expand each bottom gate as
+in Section~\ref{general}, using the given modulus $M$ without
+enlargement. Multilinearize the outer polynomial in the bottom
+bits first. Its value is a sum of at most $K$ terms
+\[
+                    P(x)\prod_i v_i^{x_i},
+                 \qquad \deg P\le E,\quad v_i^u=1 .
+\]
+Here we also multilinearize $P$ on bits. This expansion works
+with biases and arbitrary accepting sets.
+
+For $u>1$ leave each input free independently with probability $1/2$.
+On each other input choose a uniform nonidentity $u$-th root $z$
+and apply the linear map
+\[
+                   f\longmapsto(f(1)-z f(0))/(1-z)
+\]
+in that coordinate. It preserves constants. Thus a degree-$d$
+target monomial on free coordinates keeps its coefficient exactly,
+as no larger monomial can contribute to it. The expected number
+of nonzero degree-$d$ monomials remaining is $2^{-d}T$.
+
+Consider one expanded term with $w$ nonidentity factors $v_i$.
+Whenever a map is applied with $z=v_i$, any monomial of $P$
+missing $i$ is killed. More than $E$ such matches kill the term.
+The probability of at most $E$ matches is at most
+$2^E(1-1/(4(u-1)))^w$ by averaging $2^{-\#\text{matches}}$.
+Regardless of the maps, its degree-$d$ monomials must take all
+but at most $E$ positions from the $w$ active coordinates, since
+$v_i^{x_i}=1+(v_i-1)x_i$. Their number is bounded by
+\[
+         \sum_{i=0}^{\min(E,d)}\binom Ni\binom{w}{d-i}.
+\]
+Use $\binom wj\le(4u)^j(1+1/(4u))^w$. The exponential factors
+in $w$ cancel in the upper bound. Sum expectations over the $K$
+terms and multiply by $2^d$. For $u=1$ the ordinary degree bound
+$d\le E$ suffices for (60).
+
+For (61) include the negative target as one more term with all
+$v_i=1$. Give a nonzero polynomial factor of degree $k$ weight
+$2^k$, so initial total weight is at most $2^d+2^E K$. On any
+remaining coordinate choose a root $z$ accounting for at least
+$1/u$ of the current weight there. Apply the difference
+$f(1)-z f(0)$ if it is nonzero as a function. Matching terms lose
+at least half their weight by differencing their polynomial factor.
+The others cannot gain weight. Such a step reduces total weight
+by a factor at most $1-1/(2u)$ and increases relative support by
+at most a factor two. If the difference vanishes identically, pin
+to zero instead. Since $f(1)=z f(0)$, this preserves relative support
+and cannot increase the weight. Continue to a nonzero scalar, of
+relative support one and total weight at least one. Counting the
+nonzero difference steps gives (61).
+\end{proof}
+
+\begin{cor}\label{mixedtrade}
+For $X_t$ take $p=3$. The following lower bounds allow all
+bottom moduli dividing $M=3^a u$, $3\nmid u$, with unrestricted
+fan-in and sharing.
+\begin{itemize}
+\item For $h$ ternary layers above the bottom set $\Delta=2^h$.
+For XOR above $s$ ternary tests set $\Delta=2s$. For fixed parameters,
+including $t$, both models require
+\[
+                B=\Omega\left(b^{8t/\Delta-(3^a-1)}\right).     \tag{62}
+\]
+When $u=2$ one may round the exponent up. These statements hold
+also for uniform error at most $N^{-C}$ for sufficiently large
+fixed $C$ depending on the parameters.
+\item For any fixed $M$, take $t=\lceil\log_2 N\rceil$ and
+$b=\lfloor N/t\rfloor$, ignoring leftover bits. Even with uniform
+error $2^{-(\log_2 N)^2}$, any fixed number of upper layers of
+bounded powers of three requires $2^{\Omega((\log N)^2)}$ bottom
+gates.
+\end{itemize}
+\end{cor}
+\begin{proof}
+Apply (60) to the sign of the answer in $\F_3$ with $d=8t$,
+$T\ge(c_0 b)^d$ and $K\le(1+uB)^\Delta$. This gives (62).
+For $u=2$ each expanded term is one sign character times a polynomial
+of degree at most $E$. Each gate supplies only its own parity
+direction or zero, by the decomposition into the two residues
+modulo $2$ and $3^a$. Hence the Fourier support obeys (57) with
+this $E$. The degree-$d$ monomials give as many distinct weight-$d$
+frequencies because $p$ is odd. Apply (58) with
+$r=\lceil d/\Delta\rceil-e$ when positive.
+For fixed parameters we need consider only $B\le N^{8t}$, so
+(61) forces exactness at the stated error.
+
+For the second assertion fix the ignored bits by averaging, retaining
+error at most the original error bound. The degree $\Delta$ in the bottom signals
+is still bounded by a constant, by binomial interpolation. If there
+is any error, (61) implies
+$2^{8t}+2^E(1+uB)^\Delta\ge2^{(\log_2 N)^2/\kappa_u}$.
+Otherwise (60) applies, with $\log_2 T=\Omega((\log N)^2)$
+and the factors outside $K$ costing only $O(\log N)$ bits.
+Both cases give the claim.
+\end{proof}
+
+For example, when all divisors of $20$ are available we can
+mix parities, $\md_4$, $\md_5$ and $\md_{20}$. With two ternary
+layers above them the exact size remains $\Theta_t(b^{2t})$ by
+Theorem~\ref{xorcost} and (62). With XOR above $s\mid t$ ternary
+tests it remains $\Theta_{s,t}(b^{4t/s})$. When the bottom modulus
+is six, (62) loses two in the exponent. The next example explains
+why a loss can be necessary.
+
+\textbf{Rounding for other prime factors up to logarithms.}
+If $u$ is prime, one can also obtain
+$B=\Omega((b/\log b)^r)$ for fixed parameters and
+$r=\lceil d/\Delta\rceil-e>0$ whenever the target has
+$\Omega(N^d)$ top monomials and $N=\Theta(b)$. In particular this
+applies to (62) for $u=5$. The following proof explains where
+the logarithm enters.
+
+Assume $B\le N^d$, so $K$ is polynomial and we can use (61)
+to reduce sufficiently small inverse-polynomial error to equality.
+For each top monomial with support $S$, leave $S$ free and apply
+the random maps in the proof of (60) on every other coordinate.
+The coefficient on $S$ is preserved. With positive probability
+every expanded term with more than $C\log N$ nonidentity factors
+outside $S$ is killed, by the same match estimate and a union bound
+over $K$ terms. Thus for each $S$ there is a phase vector with
+active set $W_S$ such that
+\[
+              |W_S\setminus S|\le C\log N,\qquad
+              |S\setminus W_S|\le E.
+\]
+The second inequality holds because the polynomial factor must
+supply any missing variables. Write each phase as powers of a
+fixed primitive $u$-th root. Its exponent vector over $\F_u$ is
+a sum of at most $\Delta$ members of one list of at most $uB$
+vectors, allowing all scalar multiples of the original weight rows.
+
+Choose a uniform subset of $N'=\lfloor N/\log_2 N\rfloor$
+coordinates. Each $S$ is retained and $W_S\setminus S$ avoided
+with probability $\Omega((\log N)^{-d})$. Indeed conditional on
+retaining $S$, avoiding the extra $O(\log N)$ positions costs only
+a constant factor by sampling without replacement. Some choice
+therefore gives $\Omega((N')^d)$ distinct supports $S$. On the
+chosen coordinates each is the exact support of a restricted sum
+after adding a vector of weight at most $E$. Use (57) over $\F_u$
+with $P_a=\prod_i(1+a_i z_i)$, still imposing $z_i^2=0$.
+Multiplication represents addition, and the degree-$d$ part for
+each such support is a nonzero multiple of its own monomial.
+Use distinct list positions for the different bottom gates in a
+multilinear term. The same dimension proof and (58) give the bound.
+
+\subsection*{A sharp example for every odd prime}
+
+Fix an odd prime $p$, and take $k$ blocks of $b$ bits each. Let
+$L_i$ be the weight of block $i$ modulo $p$ and consider
+\[
+                     Y=\prod_{i=1}^k [L_i\ne0].
+\]
+This example permits different prime powers at successive layers.
+
+\begin{thm}\label{oddtrade}
+Use shared bottom tests modulo divisors of $2p^a$, $a\ge0$, then
+$h-1$ layers with moduli dividing $p^{a_1},\ldots,p^{a_{h-1}}$
+respectively, and finally one $\md_p$ test. All gates allow
+arbitrary weights, accepting sets and fan-in. Put
+\[
+      F=\prod_{i=1}^{h-1}(p^{a_i}-1),\qquad
+      R=\lceil k/F\rceil,\qquad e=p^a-1 .
+\]
+Here $a_i\ge1$, and $F=1$ when $h=1$. With all parameters except
+$b$ fixed, the exact total gate count is
+\[
+                         \Theta(b^{\max(0,R-e)}).                \tag{63}
+\]
+The lower bound counts bottom gates alone and tolerates sufficiently
+small inverse-polynomial error. When $F$ divides $k$, the result
+also holds with $2p^a$ replaced by $u p^a$ for any fixed $u\ge2$
+coprime to $p$.
+\end{thm}
+\begin{proof}
+The output in $\F_p$ has degree at most $\Delta=(p-1)F$
+in the bottom signals by binomial interpolation. The target
+$\prod_i L_i^{p-1}$ has degree $d=k(p-1)$ and at least
+$\binom{b}{p-1}^k$ top monomials, from choosing $p-1$ distinct
+bits in each block. Their coefficients are nonzero since $(p-1)!$
+is a unit. As for (62), (57)--(58) with $N=kb$, $t=k$ and
+$E=e\Delta$ give the lower bound whenever the exponent is positive.
+If $F$ divides $k$, (60) suffices even for general $u$. To allow
+small error, assume $B\le N^k$ and use (61). For exponent zero
+both outputs occur with probability bounded below for fixed $k,p$,
+since even after fixing all but $p-1$ bits per block every residue
+is still possible in every block.
+
+For the construction, nonnegative integers $z_i$ and $j\ge1$
+satisfy
+\[
+ \prod_{i=1}^j z_i=
+ \sum_{S\subseteq[j]}(-1)^{j-|S|}
+                         \binom{\sum_{i\in S} z_i}{j}.            \tag{64}
+\]
+Count ways to select $j$ objects meeting each of $j$ disjoint sets
+of sizes $z_i$ by inclusion-exclusion. For $j<p^c$, the binomial
+coefficient modulo $p$ depends only on the sum modulo $p^c$, by
+the generating function of Section~\ref{general}. Thus products
+of up to $p^c-1$ affine combinations of bits over $\F_p$ are affine
+combinations of Boolean tests modulo $p^c$. Use nonnegative integer
+lifts of all the affine coefficients before forming the subset sums.
+Different lifts give the same product modulo $p$ by (64). This
+works even when $j!$ vanishes modulo $p$.
+
+Split the $k$ forms $L_i$ into at most $F$ groups of size at most
+$R$. Within each group reserve up to $e$ forms, as many as possible.
+Expand the product of the other forms by distributivity into at most
+$b^{\max(0,R-e)}$ monomials. Each monomial uses constantly many bits.
+Its value is a linear combination over $\F_p$ of constantly many
+tests of weighted sums of those bits modulo $u$. To see this,
+take the product of the individual tests $[x_i=1\bmod u]$ and
+expand on the product group using a primitive $u$-th root.
+Each character is a function of one sum modulo $u$. Expand it in
+residue indicators, then apply an $\F_p$-linear projection from
+the coefficient field to $\F_p$ fixing one. For $u=2$ these are
+just parity expansions.
+
+The product of the reserved forms is an affine combination of
+tests modulo $p^a$ by (64), or the constant one for an empty list.
+A test modulo $u$ times one modulo $p^a$ is one test modulo
+$up^a$ by the Chinese remainder theorem on the weights and accepting
+sets. Thus each group product is available as an affine combination
+of bottom bits at the claimed cost. At layer $i$ combine up to
+$p^{a_i}-1$ quantities at a time by (64), padding with ones, so
+the final $\md_p$ test can check the product for nonzero.
+\end{proof}
+
+For $p=3$, one intervening $\md_3$ layer and $k=8$, the optimal
+size drops from quartic with bottom parities to quadratic with
+$\md_6$ gates. With bottom parities and one intervening $\md_9$
+layer, the same test needs only linearly many gates.
+
+\subsection*{A joint threshold for depth and the number of output inputs}
+
+The construction with (64) also determines when the amplified test
+$X_t$ has polynomial size as the depth varies. In the next result a
+layer may be skipped. This avoids charging for unused layers in an
+arbitrarily long list.
+
+\begin{thm}\label{jointthreshold}
+Use bottom tests modulo divisors of a fixed $M$ with a prime factor
+other than three. Allow an ordered list of $h\ge1$ layers above
+them with moduli dividing $3^{a_i}$ in layer $i$, where
+$1\le a_i\le A$ for a fixed $A$. Take the XOR of at most $s\ge1$
+outputs of this computation, allowing arbitrary sharing. Set
+\[
+         \Delta=s\prod_{i=1}^{h}(3^{a_i}-1).
+\]
+Let $N=tb$ and take $b$ at least the minimum unpadded block length
+in Section~\ref{tight}. As $s,h,t,b$ vary, polynomial total size
+for exact computation of $X_t$ is possible if and only if
+\[
+                        t\log_2 b=O(\Delta\log_2 N).             \tag{65}
+\]
+The same criterion holds for uniform error at most $N^{-g(N)\Delta}$
+for any $g(N)\to\infty$. It also holds if the final XOR is replaced
+by a free Boolean lookup of the selected output bits.
+\end{thm}
+
+\begin{proof}
+Over $\F_3$ the output sign has degree at most $\Delta$ in the
+bottom signals by multiplying the signs of the selected outputs.
+An arbitrary lookup has the same bound by multilinear expansion
+in its at most $s$ bits. The Boolean output is the sign minus one
+in this field. If $B$ is
+polynomial, (56) at $p=3$ gives $t=O_M(\Delta\log N)$, since
+$1/\eps$ exceeds $(1+MB)^\Delta$ by an unbounded factor at the
+stated error, including zero error. The sign of $X_t$ has degree
+at most $8t$, so (61) now forces exactness for large $N$:
+$2^{8t}+2^{e\Delta}(1+uB)^\Delta=N^{O_M(\Delta)}$ for
+$M=3^a u$, $3\nmid u$ and $e=3^a-1$. For sufficiently large $b$
+apply (60) to the sign with $d=8t$ and $T\ge(c_0 b)^d$ to get
+\[
+              8t\log_2 b\le O_M(t)+O_M(\Delta\log N).
+\]
+Together these give (65), including bounded $b$ by the first
+estimate alone. The implied constants may depend on the polynomial
+size exponent.
+
+For sufficiency let $F=\prod_{i<h}(3^{a_i}-1)$ and use
+$\min(s,t)$ batches of at most $\lceil t/s\rceil$ copies.
+In each batch split each sign product $U_\pm$ of
+Theorem~\ref{xorcost} into at most $F$ groups of length at most
+$k=\lceil t/(sF)\rceil$. Each group product has degree at most
+$4k$ over $\F_3$ on at most $bk$ bits. Expand it into monomials,
+then into Boolean tests of sums modulo $u$ as in the proof of
+(63). This costs at most
+\[
+           u^{4k+1}\sum_{j=0}^{4k}\binom{bk}{j}\le (C_M b)^{4k}
+\]
+bottom gates per group, since $u\ge2$. By (65) and bounded
+$3^{a_h}$ we have $k\log b=O(\log N)$, so the cost is polynomial.
+
+Combine the group products in the first $h-1$ layers using (64),
+up to $3^{a_i}-1$ quantities per multiplication. Pairing or grouping
+consecutive inputs at full capacity except for a last partial group
+leaves one product by the end, by the definition of $F$. Stop using
+layers on that path when only one quantity remains. Each multiplication
+costs a bounded number of gates and the number of groups across
+batches and both signs is at most $2t$. The last layer tests
+$U_+-U_-$ for nonzero modulo three separately in each batch.
+XOR these tests. This gives a polynomial-size circuit.
+\end{proof}
+
+For $s=1$ and all $a_i=1$ the criterion is
+$t\log b=O(2^h\log N)$. In particular $b=t$ puts the threshold
+at $h\ge\log_2 t-O(1)$. For $h=1$ and $a_1=1$, the original
+alternation with $M=2$ needs order $t/\log t$ middle tests for
+fixed $b$ and order $t$ for $b=t$, if the bottom count is to be
+polynomial. This characterizes a resource tradeoff. It cannot
+separate $X_t$ from unrestricted circuits in that order, since
+$s=2t$ always suffices.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -5031,10 +5536,12 @@ conditioning on score combinations, generalized inner product,
 interpolation of mixed residues, the bilinear matrix over small fields,
 binary affine fibers, top-degree Fourier coefficients, the
 support bound for translates, score recombination, the XOR construction, sign supports,
-column differences and the shifted rank test.
+column differences, the shifted rank test, sums of sparse and dense
+frequencies, mixed-modulus contractions, ternary multiplication trees,
+prime-power binomial lookups and grouping at varying depth.
 These tests are separate from the general proofs. Parts of earlier
 sections received independent AI checks. The gate bounds in
-Sections~\ref{phasegates}--\ref{amplify} have not received independent review.
+Sections~\ref{phasegates}--\ref{trade} have not received independent review.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight
