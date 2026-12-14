@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTerminalEvaluator
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTally
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTallyEntry
 -- The scored evaluator reuses the private product contour helpers and waiting-step lemma.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TerminalEvaluator
 -- The scored evaluator unfolds the private walk routes and their charges.
@@ -7137,6 +7138,94 @@ local notation "nativeRoot" => replayRow ∘ Prod.fst ∘ Prod.snd
 local notation "nativeRootSpace" =>
   scoredRowRoot_space (K := K) (encTallyParams := ScoreTerminalTour.RoutedTally.encParams
     (encRankTallyParams (m := m)) (encNode K) (encCandidate K)) replayRow hcontext
+
+local notation "nativeWalkRaw" =>
+  nativeWalkRankTally m p rounds N capacity K depth F.dIn k hN hdepth
+
+/-- The native walk tally runs beside the scored row system, with the input precision roof
+and the replayed row and precision recovered by the native rank parameters. -/
+noncomputable def nativeWalkRankEvaluator :=
+  walkTallyEvaluator e ec F nativeRow nativeRoot nativeRootSpace forward
+    p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope
+
+local notation "nativeWalkSystem" =>
+  nativeWalkRankEvaluator ec e F row replayRow hcontext forward p rounds capacity N depth
+    hN hdepth classify θ b precision k cap hcap
+
+/-- The native tally reads its replayed row and bounded precision from the installed entry. -/
+noncomputable def nativeWalkRankParams (waiting : List (nativeWalkSystem).Frame)
+    (a : α) : RankTallyParams m :=
+  walkTallyParams e ec F nativeRow nativeRoot nativeRootSpace forward p rounds capacity N depth
+    hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope waiting a
+
+/-- The immediate rank marker selects the native walk tally's digit place, capped by the
+precision roof of the input. -/
+theorem nativeWalkRankParams_place_of_marker (waiting : List (nativeWalkSystem).Frame)
+    (a : α) (t : ℕ) :
+    let marker : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inl (some t))))
+    (nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision k cap hcap ((marker, none) :: waiting) a).place =
+      min t (cap a) := by
+  exact walkTallyParams_place_of_marker e ec F nativeRow nativeRoot nativeRootSpace forward p
+    rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope waiting a t
+    RankTallyParams.scope_place
+
+/-- The state saved by the native walk tally above its score request. -/
+noncomputable def nativeWalkRankFrame (z : (nativeWalkRaw).Z) : (nativeWalkSystem).Frame :=
+  walkTallyFrame e ec F nativeRow nativeRoot nativeRootSpace forward p rounds
+    capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope z
+
+/-- The installed native walk tally returns the saturated walk bucket count when its
+saved score requests are answered by the scored walk oracle. -/
+theorem nativeWalkTally_entry_calls (waiting : List (nativeWalkSystem).Frame) (a : α)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig)
+    (word cursor : ℕ) (memory : C) (W fuel : ℕ) (Inv : ℕ × ℕ × C → Prop) :
+    let P := nativeWalkSystem
+    let params := nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity
+      N depth hN hdepth classify θ b precision k cap hcap waiting a
+    let owner := replayRoot rounds depth params.owner
+    let walk := walkGraph p rounds N owner capacity keep exposed moves F a
+    let move := walkGraphReply p rounds N owner capacity keep exposed moves F a
+    let reply := walkTallyReply walk params.place read move
+    let count := nativeWalkBucketCount F a p rounds N owner capacity keep exposed moves read
+      cursor params.place word
+    let frame := nativeWalkRankFrame ec e F row replayRow hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision k cap hcap
+    (P.encFrame (walkTallyEntry e, none)).length ≤ W →
+    (∀ z q, (nativeWalkRaw).Saves params z q → (P.encFrame (frame z)).length ≤ W) →
+    (∀ s, Inv s → (encMotionState ec s).length ≤ W) →
+    (∀ z q s, (nativeWalkRaw).Saves params z q → Inv s → Inv (reply q s).2 ∧
+      ∃ remaining, (P.encFrame (frame z)).length + 1 + remaining ≤ fuel ∧
+        Calls P.body P.encFrame (encMotionState ec) a W (frame z :: waiting)
+          (((walkTallyRequest e q, none), none), s) remaining
+          (walkTallyLift (reply q s).1, (reply q s).2)) →
+    Inv (word, cursor, memory) →
+    Calls P.body P.encFrame (encMotionState ec) a W waiting
+      (((walkTallyEntry e, none), none), (word, cursor, memory)) fuel
+      (walkTallyLift (some (.inl (min k count))), word, cursor, memory) := by
+  intro P params owner walk move reply count frame entryRoom frameRoom stateRoom children active
+  have run := (nativeWalkRankTally_runsTo m F a p rounds N capacity K depth k hN hdepth
+    params keep exposed moves read word cursor memory).2
+  exact walkTallyEvaluator_entry_calls e ec F nativeRow nativeRoot nativeRootSpace forward p
+    rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope waiting a
+    reply (word, cursor, memory) (some (.inl (min k count)), word, cursor, memory)
+    W fuel Inv run entryRoom frameRoom stateRoom children active
 
 /-- The scored terminal evaluator below the native rank controller. -/
 noncomputable abbrev nativeScoredTerminal (unitScore : Option e.ScheduledNode := none) :=

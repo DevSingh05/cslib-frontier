@@ -395,11 +395,54 @@ routed history, with the owner rebuilt from the host's replayed row. -/
 def walkTallyParams (waiting : List (evaluatorHere).Frame) (a : α) : TPar :=
   ((((evaluatorHere).par ((walkTallyEntry e, waiting), a)).2.ordinary).2.1).1
 
+/-- The immediate tally marker supplies the requested precision before the owner update. -/
+theorem walkTallyParams_place_of_marker (waiting : List (evaluatorHere).Frame) (a : α) (t : ℕ)
+    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params) :
+    let marker : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inl (some t))))
+    place (walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope ((marker, none) :: waiting) a) = place (select (init a, some t)) := by
+  intro marker
+  change place (scope.update (select (init a, some t), _)) = _
+  exact scopePlace _ _
+
 /-- The suspended walk tally entry. -/
 def walkTallyFrame (z : raw.Z) : (evaluatorHere).Frame :=
   (walkTallyEntry e, some ⟨walkTallyKind e ec F base rowContext hcontext forward p rounds
     capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
     hplaceBound scope, by exact z⟩)
+
+/-- The replayed guest owner determines the walk root above a suspended tally entry.
+Any selector scope pending when the tally starts is included in both replays. -/
+theorem walkTallyEvaluator_root (waiting : List (evaluatorHere).Frame) (z : raw.Z) (a : α)
+    (owner : TPar → Context m)
+    (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) :
+    let ordinary := walkTallyOrdinary e ec F base rowContext hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
+      hplace hplaceBound scope
+    let T := withWalkEvaluator ordinary
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
+      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+      (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
+      (routedRetainedPortExposureProc capacity K classify θ b precision)
+      p rounds capacity N depth F hN hdepth
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope z
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope waiting a
+    replayRoot rounds depth (owner params) =
+      walkEvaluatorRoot ordinary (fun x => rowContext x.1.1)
+        (walkTallyReplayContext_space rowContext hcontext) (fun x => x.1.2.2)
+        walkTallyMotionSite_space (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+        walkTallyOrdinalReply walkTallyOrdinalReply_space
+        (routedRetainedPortExposureProc capacity K classify θ b precision)
+        p rounds capacity N depth F hN hdepth (T.eraseFrames (frame :: waiting)) a := by
+  intro ordinary T frame params
+  change replayRoot rounds depth (owner (scope.update (_, _))) = _
+  rw [scopeOwner]
+  rfl
 
 /-- **The walk tally entry on the walk evaluator.** A run of the walk tally at the parameters
 replayed for the entry, whose score requests are answered by `reply`, is a run of the entry,
