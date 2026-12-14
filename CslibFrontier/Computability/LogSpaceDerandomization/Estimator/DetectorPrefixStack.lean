@@ -1611,9 +1611,9 @@ local notation "encWalkRankCall" => encWalkCall (encWalkTallyRequest e K) K
 local notation "encWalkRankReply" => encWalkReply (encWalkTallyStackReply K) K
 
 /-- A detector digit on the walk evaluator is a saturated walk bucket-rank digit.
-A failed guard or absent rank entry returns zero. An accepted entry uses the supplied
-restoring tally runs at the two replayed precisions. -/
-theorem nativeWalkDetector_digit_calls_of_tallies
+A failed guard or absent rank entry returns zero. An accepted entry runs the two tallies
+at their replayed precisions using the supplied certificates for their immediate children. -/
+theorem nativeWalkDetector_digit_calls_of_tally_children
     (replyBudget : α → ℕ) (scale : ℕ)
     (replay : Context.ScopeReplay p rounds N
       (fun frames a =>
@@ -1685,10 +1685,14 @@ theorem nativeWalkDetector_digit_calls_of_tallies
               p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
               unitScore caller a
             let t := if previous then u - 1 else u
-            Calls (walkTerminal).body (walkTerminal).encFrame (encMotionState ec)
-              a tallySpace caller ((((walkRankProtocol).tally, none), none), w, cursor, memory)
-              tallyFuel (walkTallyLift (some (.inl (min k (count actual t w)))), w, cursor, memory)
-              (fun v => (encWalkRankReply v).length ≤ replyBudget a)) →
+            let fitsReply (v : WalkTallyTopReply K) :=
+              (encWalkRankReply v).length ≤ replyBudget a
+            ∃ Inv : ℕ × ℕ × C → Prop,
+              NativeWalkTallyChildren ec e F row replayRow hcontext forward p rounds
+                capacity N depth hN hdepth classify θ b precision k cap hcap unitScore caller a
+                keep exposed moves read tallySpace tallyFuel Inv fitsReply ∧
+              Inv (w, cursor, memory) ∧
+              fitsReply (walkTallyLift (some (.inl (min k (count actual t w)))))) →
       Calls S.body S.encFrame (encMotionState ec) a W' waiting
         (((q, none), none), state) (factor * allowance) (reply, state) valid := by
   intro S encRank detectorEnc factor
@@ -1738,7 +1742,7 @@ theorem nativeWalkDetector_digit_calls_of_tallies
         Nat.add_le_add_left fitsBudget (2 * (encRank request).length))
     fitsLive (fun previous w hw => by
         obtain ⟨owner, place⟩ := scopes previous
-        rw [place]
+        rw [place, walkTallyRankProtocol_tally]
         let caller := routedPassHistory walkRankProtocol walkTerminal k cap hcap
           rank previous a history
         let actual := nativeWalkRankParams ec e F row replayRow hcontext forward
@@ -1752,12 +1756,24 @@ theorem nativeWalkDetector_digit_calls_of_tallies
           rw [ownerEq]
         let u := min rank.place (cap a)
         let t := if previous then u - 1 else u
-        have child := tallies previous w hw
+        obtain ⟨Inv, children, live, accepted⟩ := tallies previous w hw
+        have outputFits : (encWalkRankReply
+            (walkTallyLift (some (.inl (min k (count actual actual.place w)))))).length ≤
+            replyBudget a := by
+          change actual.place = t at place
+          rw [place]
+          exact accepted
+        have child := nativeWalkTally_entry_calls ec e F row replayRow hcontext forward
+          p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+          caller a keep exposed moves read w cursor memory space work Inv
+          (fun v => (encWalkRankReply v).length ≤ replyBudget a) children live outputFits
         change Calls (walkTerminal).body (walkTerminal).encFrame (encMotionState ec)
-          a space caller ((((walkRankProtocol).tally, none), none), w, cursor, memory)
-          work (walkTallyLift (some (.inl (min k (count actual t w)))), w, cursor, memory)
+          a space caller (((walkTallyEntry e, none), none), w, cursor, memory)
+          work (walkTallyLift (some (.inl (min k (count actual actual.place w)))),
+            w, cursor, memory)
           (fun v => (encWalkRankReply v).length ≤ replyBudget a) at child
-        rwa [agrees] at child)
+        change actual.place = t at place
+        rwa [place, agrees] at child)
   change Calls (walkRanked).body (walkRanked).encFrame (encMotionState ec) a W history
     (((request, none), none), 0, cursor, memory) fuel (.inl (digit rank), 0, cursor, memory) valid
   have picked : lower = some params := selected

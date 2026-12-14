@@ -7749,36 +7749,47 @@ noncomputable def nativeWalkRankFrame (z : (nativeWalkRaw).Z) : (nativeWalkSyste
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
     RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore z
 
+local notation "nativeWalkFrame" =>
+  nativeWalkRankFrame ec e F row replayRow hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+
+/-- The immediate child obligation of the concrete walk rank tally. -/
+noncomputable abbrev NativeWalkTallyChildren (waiting : List (nativeWalkSystem).Frame) (a : α)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig)
+    (W fuel : ℕ) (Inv : ℕ × ℕ × C → Prop) (AnswerOk : WalkTallyTopReply K → Prop) :=
+  let params := nativeWalkParams waiting a
+  let owner := replayRoot rounds depth params.owner
+  let walk := walkGraph p rounds N owner capacity keep exposed moves F a
+  let move := walkGraphReply p rounds N owner capacity keep exposed moves F a
+  let reply := walkTallyReply (C := C) walk params.place read move
+  WalkTallyChildCalls (ec := ec) (e := e) (raw := nativeWalkRaw)
+    nativeWalkSystem params nativeWalkFrame reply
+    waiting a W fuel Inv AnswerOk
+
 /-- The installed native walk tally returns the saturated walk bucket count when its
 saved score requests are answered by the scored walk oracle. -/
 theorem nativeWalkTally_entry_calls (waiting : List (nativeWalkSystem).Frame) (a : α)
     (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
     (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig)
-    (word cursor : ℕ) (memory : C) (W fuel : ℕ) (Inv : ℕ × ℕ × C → Prop) :
+    (word cursor : ℕ) (memory : C) (W fuel : ℕ) (Inv : ℕ × ℕ × C → Prop)
+    (AnswerOk : WalkTallyTopReply K → Prop) :
     let P := nativeWalkSystem
-    let params := nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity
-      N depth hN hdepth classify θ b precision k cap hcap unitScore waiting a
+    let params := nativeWalkParams waiting a
     let owner := replayRoot rounds depth params.owner
-    let walk := walkGraph p rounds N owner capacity keep exposed moves F a
-    let move := walkGraphReply p rounds N owner capacity keep exposed moves F a
-    let reply := walkTallyReply walk params.place read move
     let count := nativeWalkBucketCount F a p rounds N owner capacity keep exposed moves read
       cursor params.place word
-    let frame := nativeWalkRankFrame ec e F row replayRow hcontext forward p rounds
-      capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-    (P.encFrame (walkTallyEntry e, none)).length ≤ W →
-    (∀ z q, (nativeWalkRaw).Saves params z q → (P.encFrame (frame z)).length ≤ W) →
-    (∀ s, Inv s → (encMotionState ec s).length ≤ W) →
-    (∀ z q s, (nativeWalkRaw).Saves params z q → Inv s → Inv (reply q s).2 ∧
-      ∃ remaining, (P.encFrame (frame z)).length + 1 + remaining ≤ fuel ∧
-        Calls P.body P.encFrame (encMotionState ec) a W (frame z :: waiting)
-          (((walkTallyRequest e q, none), none), s) remaining
-          (walkTallyLift (reply q s).1, (reply q s).2)) →
-    Inv (word, cursor, memory) →
+    NativeWalkTallyChildren ec e F row replayRow hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision k cap hcap unitScore waiting a keep exposed moves read
+      W fuel Inv AnswerOk →
+    Inv (word, cursor, memory) → AnswerOk (walkTallyLift (some (.inl (min k count)))) →
     Calls P.body P.encFrame (encMotionState ec) a W waiting
       (((walkTallyEntry e, none), none), (word, cursor, memory)) fuel
-      (walkTallyLift (some (.inl (min k count))), word, cursor, memory) := by
-  intro P params owner walk move reply count frame entryRoom frameRoom stateRoom children active
+      (walkTallyLift (some (.inl (min k count))), word, cursor, memory) AnswerOk := by
+  intro P params owner count children active accepted
+  let walk := walkGraph p rounds N owner capacity keep exposed moves F a
+  let move := walkGraphReply p rounds N owner capacity keep exposed moves F a
+  let reply := walkTallyReply (C := C) walk params.place read move
   have run := (nativeWalkRankTally_runsTo m F a p rounds N capacity K depth k hN hdepth
     params keep exposed moves read word cursor memory).2
   exact walkTallyEvaluator_entry_calls e ec F nativeWalkRow nativeRoot nativeRootSpace forward p
@@ -7788,7 +7799,7 @@ theorem nativeWalkTally_entry_calls (waiting : List (nativeWalkSystem).Frame) (a
     RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope
     unitScore waiting a
     reply (word, cursor, memory) (some (.inl (min k count)), word, cursor, memory)
-    W fuel Inv run entryRoom frameRoom stateRoom children active
+    W fuel Inv AnswerOk run children active accepted
 
 end WalkRank
 
