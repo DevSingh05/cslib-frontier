@@ -1540,6 +1540,88 @@ def check_mixed_interpolation():
     print(f"Mixed residue checks passed for {cases} interpolations")
 
 
+def check_bilinear_matrix():
+    # F9 = F3[i] with i^2 = -1. Restrict to the prime field for q = 3.
+    def add(u, v):
+        return ((u % 3 + v % 3) % 3) + 3*((u//3 + v//3) % 3)
+
+    def times(u, v):
+        a, b = u % 3, u//3
+        c, d = v % 3, v//3
+        return (a*c-b*d) % 3 + 3*((a*d+b*c) % 3)
+
+    def matrix(q):
+        field = range(q)
+        inv = {u: next(v for v in field if times(u, v) == 1) for u in range(1, q)}
+        rows = []
+        for a, b in product(field, repeat=2):
+            values = [add(times(t, add(t, a)), b) for t in field]
+            if 0 not in values:
+                rows.append([times(z, inv[value]) % 3 for value in values for z in field])
+        assert len(rows) == q*(q-1)//2
+        assert all(row.count(1) == q*q//3 for row in rows)
+        return rows
+
+    # Uniform z gives a uniform trit except at the numerator's roots.
+    rows = matrix(9)
+    cases = 0
+    for i, j in combinations(range(len(rows)), 2):
+        for a, b in product((1, 2), repeat=2):
+            values = [(a*x+b*y) % 3 for x, y in zip(rows[i], rows[j])]
+            assert values.count(1) == values.count(2)
+            assert 0 <= values.count(0)-values.count(1) <= 2*9
+            cases += 1
+
+    # All one-equation binary fibers for q = 3. Check ternary profiles
+    # and F4 ranks by eliminating only distinct columns on each fiber.
+    rows = matrix(3)
+    profiles = [tuple(dot(row, y) for row in rows) for y in product(range(2), repeat=9)]
+    xs = list(product(range(2), repeat=3))
+    roots = [power(2, 5*i) for i in range(3)]
+    vectors = {u: [roots[dot(x, u)] for x in xs] for u in set(profiles)}
+    for mask in range(1, 512):
+        parts = [set(), set()]
+        for y, u in enumerate(profiles):
+            parts[(y & mask).bit_count() % 2].add(u)
+        for part in parts:
+            assert field_rank([vectors[u] for u in part])*27 >= 8*len(part)
+    print(f"Bilinear matrix checks passed for {cases} combinations and 1022 affine fibers")
+
+
+def check_two_scores():
+    roots = [power(2, 5*i) for i in range(3)]
+    for a, b in product(range(3), repeat=2):
+        plus, minus = (a+b) % 3 == 0, (a-b) % 3 == 0
+        target = bool(a*b)
+        assert (plus ^ minus) == (plus+minus == 1) == target
+        assert target == (a*a*b*b) % 3
+        phase = 0
+        for j in range(3):
+            if (a+j) % 3:
+                phase ^= roots[-j]
+        assert phase == roots[a]
+
+    # Direct Walsh expansion of the nonzero test on one 2 by 2 block.
+    # The degree-four coefficient squares on taking the disjoint product.
+    for block in product(range(3), repeat=4):
+        coeff = 0
+        for x, y, z, w in product(range(2), repeat=4):
+            q = dot(block, (x*z, x*w, y*z, y*w))
+            coeff += (-1)**(x+y+z+w)*(q != 0)
+        a, b, c, d = block
+        assert (coeff-2*(a*d+b*c)) % 3 == 0
+        if block == (1, 1, 1, 1):
+            assert coeff**2 % 3 == 1
+    # The binary translates of any nonzero ternary table cover its
+    # domain. Test the support product on all three-bit tables.
+    signs = [[(-1)**((i & j).bit_count()) for i in range(8)] for j in range(8)]
+    for values in product(range(3), repeat=8):
+        if any(values):
+            support = sum(dot(row, values) != 0 for row in signs)
+            assert support*sum(v != 0 for v in values) >= 8
+    print("Two-score checks passed for 9 residue pairs, 81 Walsh blocks and 6560 tables")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1577,3 +1659,5 @@ if __name__ == "__main__":
     check_score_combinations()
     check_inner_product()
     check_mixed_interpolation()
+    check_bilinear_matrix()
+    check_two_scores()

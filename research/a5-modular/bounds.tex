@@ -43,6 +43,9 @@ assignments even for unrestricted parity inputs.
 Section~\ref{gip} proves a nearly cubic wire bound for arbitrary
 fixed mixed middle moduli at fixed bottom width, and a rank tradeoff
 at unrestricted width.
+Section~\ref{tight} gives matching quadratic gate bounds on a different
+explicit target, including an unrestricted parity layer below two
+layers of $\md_3$ gates.
 The first unconditional wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -4379,6 +4382,237 @@ parities if the projected ranks have small sum for one assignment.
 With no restriction on the wiring, a circuit can instead use parities
 of large projected rank. Equation (51) alone does not exclude this.
 
+\section{A tight quadratic gate bound for an explicit bilinear test}\label{tight}
+
+Here we change the target. We count \emph{distinct bottom gates}, even
+when they are shared without limit. A single function in P has two
+different quadratic lower bounds. With XOR output we allow polynomially
+many modular tests and put a condition on the bottom layer. With two
+upper layers of $\md_3$ gates we remove the condition altogether.
+Both arguments are elementary. Neither needs the Euclidean theorem.
+
+\subsection*{The function and the upper bounds}
+
+Let $q=3^l$ for $l\ge1$, $m=q^2$ and $n=q(q-1)/2$. Index $n$
+rows by the monic
+irreducible quadratics $p_i$ in $\F_q[T]$ and $m$ columns by
+$(t,z)\in\F_q^2$. There are $q(q+1)/2$ reducible monic quadratics,
+one per unordered pair of roots with repetitions. Fix a nonzero
+$\F_3$-linear coordinate $L:\F_q\to\F_3$. Set
+\[
+ A_{i,(t,z)}=L\left(\frac z{p_i(t)}\right),\qquad
+ Q(x,y,u,v)=x^\top A y+u+v\quad\text{in }\F_3,                  \tag{52}
+\]
+where $x,y$ are Boolean vectors of lengths $n,m$ and $u,v$ are bits.
+Write $Q'$ for the same score on disjoint variables. Our target is
+\[
+               G=[Q\ne0]\,[Q'\ne0].
+\]
+The unpadded length is $2(n+m+2)$. At input length $N$ take the
+largest fitting $q$ and ignore padding, using zero below the first
+length. Consecutive lengths have bounded ratio, so $N=\Theta(m)$. This gives a language
+in P. For example, use the first monic irreducible of degree $l$ in
+lexicographic order over $\F_3$ for a polynomial basis, take its
+constant coordinate, and use lexicographic indexing throughout.
+Even trial division to find the field and enumeration of roots to
+test the quadratics take polynomial time in $N$.
+
+Use literals and pair parities to compute the scores, since
+$2x_i y_j=x_i+y_j-(x_i\oplus y_j)$. Use two middle gates
+\[
+         B_+=[Q+Q'=0],\qquad B_-=[Q-Q'=0].
+\]
+Exactly one accepts when both scores are nonzero. Both accept when
+both scores vanish. Neither accepts when exactly one score vanishes. Hence
+$G=B_+\oplus B_-=[B_++B_-=1\bmod3]$. Both constructions use
+$O(N^2)$ gates. A bias converts the latter output to a zero test.
+
+\begin{thm}\label{tightgates}
+The following circuits for $G$ need $\Omega(N^2)$ gates.
+\begin{enumerate}
+\item XOR of polynomially many weighted modular tests with moduli
+dividing any fixed $P\ge2$. The bottom gates can be arbitrary Boolean
+functions on at most a fixed $D$ inputs each, augmented by at most
+$N^{1-\delta}$ arbitrary affine parities for any fixed $\delta>0$.
+In fact the bounded-width gates alone number $\Omega(N^2)$.
+This holds for error at most $N^{-C}$ under uniform bits for sufficiently
+large fixed $C$ depending on the polynomial bound.
+\item A weighted $\md_3$ test of any number of weighted $\md_3$
+tests on unrestricted affine parities, with uniform error at most
+$N^{-9}$. Both layers allow arbitrary accepting sets. The same lower bound
+holds for \emph{any} Boolean function of two such middle residues,
+including the XOR construction above.
+\end{enumerate}
+Thus the exact total gate count is $\Theta(N^2)$ in each of these
+models when the upper construction is available. The first includes
+$P=3,D=2$, and the second places no width or sharing condition on
+the parities. The unrestricted case with XOR output and arbitrarily
+many middle tests is left open.
+\end{thm}
+
+\subsection*{Unrestricted parities with two ternary layers}
+
+\begin{proof}[Proof of part 2]
+Over $\F_3$ each residue test has degree at most two in its score.
+Thus the output has degree at most four in the bottom parity bits.
+The same is true of a lookup of two residues by interpolation of
+degree at most two separately in each. With $B$ bottom gates, each
+affine parity is affine in a single sign character on the input bits.
+Multilinearization and multiplication of characters bound the number
+of nonzero binary Fourier coefficients over $\F_3$ by
+$\sum_{j=0}^4\binom Bj$.
+
+On the other hand $G=Q^2(Q')^2$ in $\F_3$. Each row of $A$ has
+exactly $m/3$ ones by varying $z$. There are $\Omega(m^4)$ all-one
+two-by-two submatrices. Indeed the average number of common one-rows
+over column pairs is $n\binom{m/3}2/\binom m2=\Theta(n)$, so counting
+pairs of such rows gives the claim by convexity. Each such submatrix gives
+a distinct degree-four monomial of $Q^2$ with coefficient
+$2(1+1)=1$ in $\F_3$, from the two matchings. The two disjoint copies
+therefore give $\Omega(m^8)$ degree-eight monomials of $G$. On replacing
+each bit by $(1-\chi)/2$ for its sign character, each such monomial
+gives its own nonzero top-degree Fourier coefficient. Consequently
+$B=\Omega(m^2)$ for exact computation.
+
+For the error claim assume $B\le N^2$, since otherwise we are done.
+The difference of the computed and correct functions has Fourier
+support $O(N^8)$ over $\F_3$. Indeed the first support is bounded as
+above, and the second uses only characters of weight at most eight.
+All binary translates of this difference lie in the span of these
+characters. If the difference is nonzero, a basis chosen from its
+translates has supports covering the entire cube. At every point
+some translate is nonzero, so some basis vector is nonzero there. Each basis
+vector has the same relative support as the difference. Thus a nonzero
+difference requires error $\Omega(N^{-8})$, contradicting the error
+budget for large $N$.
+\end{proof}
+
+\subsection*{Finding a large rank after fixing the wide parities}
+
+For part 1 we first verify two properties of (52). The first prevents
+a large set of columns from destroying many independent row directions.
+The second lets us impose binary linear constraints on the column bits.
+
+\begin{lem}\label{bilinearrows}
+Fix $0<\sigma<1/2$ and $k=O(\log m)$. Take any $k$ rows $X$ and
+any set $Y$ of at least $m^{1-\sigma/2}$ columns. For sufficiently
+large $m$ one can retain at least $k-\lceil\log_3 m\rceil$ of these
+rows so that every nonzero ternary combination of the retained rows
+has more than $w=m^{1-3\sigma/4}$ nonzero entries on $Y$.
+\end{lem}
+\begin{proof}
+Put $\zeta=\exp(2\pi\mathrm{i}/3)$. For every nonzero
+$a\in\F_3^X$ and uniform column $j=(t,z)$ we have
+\[
+       \left|\mathbb E_j\zeta^{a^\top A_{X,j}}\right|
+                   \le 2k/q.                                  \tag{53}
+\]
+Indeed $\sum_{i\in X}a_i/p_i(T)$ has nonzero numerator after clearing
+denominators, by reducing modulo a $p_i$ with $a_i\ne0$. Its numerator
+has degree at most $2k-2$. Except at a root, averaging over $z$ gives
+zero since multiplication by a nonzero field element is bijective.
+
+Let $V$ be the span in $\F_3^X$ of combinations with at most $w$
+nonzero entries on $Y$, and put $r=\dim V$. A basis chosen from
+these combinations vanishes simultaneously on at least $|Y|-kw$
+columns. By character orthogonality the fraction of all columns
+annihilated by $V$ is at most $3^{-r}+2k/q$. To see this, average
+(53) over $V$, including the trivial character separately. Since
+$(|Y|-kw)/m\ge m^{-\sigma/2}/2$ for large $m$, this forces
+$r\le\lceil\log_3 m\rceil$. Retain coordinate vectors giving a
+basis modulo $V$. Their span meets $V$ only at zero.
+\end{proof}
+
+\begin{lem}\label{ternaryprofiles}
+Let $A_0$ consist of any $t$ retained rows on $Y$. On every nonempty
+binary affine subspace of the $y_Y$ bits of codimension at most
+$m^{1-\sigma}$, the distribution of $A_0 y_Y$ for a uniform point
+gives every ternary vector probability $(1+o(1))3^{-t}$, uniformly.
+\end{lem}
+\begin{proof}
+For a nonzero $a\in\F_3^t$, the correlation of
+$\zeta^{a^\top A_0 y_Y}$ with any binary sign character on the
+full cube has magnitude at most $(\sqrt3/2)^w$. Each nonzero
+coordinate of $a^\top A_0$ gives a factor
+$|1\pm\zeta^{\pm1}|/2\le\sqrt3/2$. Conditioning on a binary
+affine subspace of codimension $r$ multiplies the bound by at most
+$2^r$, by expanding its normalized indicator as a signed sum of
+$2^r$ characters. Fourier inversion on $\F_3^t$ now gives relative
+error at most $3^t 2^{m^{1-\sigma}}(\sqrt3/2)^w=o(1)$.
+\end{proof}
+
+\subsection*{Counting distinct gates with XOR output}
+
+\begin{proof}[Proof of part 1]
+We give a more general statement. Take $s\le m^a$ middle tests for
+a fixed $a>0$. Single out a collection of bottom gates which access $y$ only
+through one fixed common list of at most $m^{1-\sigma}$ binary
+linear forms. Their dependence on all other
+inputs is arbitrary. This covers the wide parities in the theorem,
+taking $0<\sigma<\min(\delta,1/2)$. Draw an edge $(i,j)$ whenever
+some remaining bottom gate reads both $x_i$ and $y_j$. We prove that
+the graph has $\Omega(m^2)$ edges. Since each bounded-width gate
+contributes at most $D^2$ edges, this suffices.
+
+Put $t=\lceil(a+1)\log_2 m\rceil$ and
+$k=t+\lceil\log_3 m\rceil$. If there are fewer than $c n m$ edges
+for a sufficiently small constant $c>0$, there are $k$ rows $X$
+with at least $m^{1-\sigma/2}$ common nonneighbors $Y$. Indeed at
+least half the columns have degree at most $2cn$. For a uniform
+$k$-set of rows, each such column is missed with probability at
+least $(1-3c)^k$ by sequential sampling without replacement for
+large $m$. Choose $c$ so that $m(1-3c)^k/2\ge m^{1-\sigma/2}$.
+
+Keep $t$ rows from Lemma~\ref{bilinearrows}, with free bits denoted
+by $x_0$. Fix all inputs except $x_0,y_Y,u,v$, and fix the values
+of the common forms on $y_Y$. We may arrange that $Q'\ne0$ and
+that for each of the shifts $(u,v)=(0,0),(1,0),(1,1)$ the error
+on uniform $x_0$ and the uniform affine fiber of $y_Y$ is at most
+$8\eps$, where $\eps$ is the original uniform error. Indeed $Q'\ne0$
+has probability at least $1/2$ by its own two shift bits. Condition
+on that event, then average the sum of the three errors over the
+fixed inputs and the fiber values with their induced distribution.
+The sum has expectation at most $8\eps$ since each shift assignment
+has probability $1/4$ before conditioning.
+
+Every bottom signal now depends on just one side of the partition
+$x_0\mid y_Y$ for each shift. In particular every singled-out gate
+is a function of $x_0$ alone. A middle test has matrix rank at most
+$P$ over $\F_4$ by grouping rows according to the left partial sum.
+XOR is addition, so each computed table has rank at most $1+Ps$.
+
+Choose $\omega\in\F_4$ of order three. Combine the tables for shifts
+$j=0,1,2$ with coefficients $\omega^{-j}$. For the correct tables
+the combination is $\omega^{Q(x,y,0,0)}$, since the three coefficients
+sum to zero and exactly one shift gives score zero. After invertible
+row and column scalings this is the matrix
+\[
+             \left(\omega^{x_0^\top A_0 y_Y}\right)_{x_0,y_Y}.
+\]
+All terms from pinned variables involve at most one free side and
+are absorbed by the scalings. Discard columns containing an error
+anywhere in any of the three tables. Their fraction is at most
+$24\cdot 2^t\eps=o(1)$ for $C>a+1$. By Lemma~\ref{ternaryprofiles}
+the remaining columns contain a $1-o(1)$ fraction of the distinct
+profiles $z=A_0 y_Y\in\F_3^t$.
+
+For a uniform translate of $\{0,1\}^t$ in $\F_3^t$, the expected
+number of remaining profiles in the translate is $(1-o(1))2^t$.
+All columns of a translate are independent since translation only scales
+rows and the binary submatrix is a tensor power of
+$\left(\begin{smallmatrix}1&1\\1&\omega\end{smallmatrix}\right)$.
+The rank is thus at least $(1-o(1))2^t$, exceeding the upper bound
+$3(1+Ps)$. This contradiction proves the edge count.
+\end{proof}
+
+The proof permits a further gate-dependent list of $O(\log m)$
+arbitrary-width parity inputs per middle test. Branch
+on their left partial parities, multiplying the rank bound by at
+most $2^{O(\log m)}$ since on each branch these bits become right
+functions. Increase $a$ to absorb this factor, and $C$ accordingly.
+Unrestricted lists of independent wide parities at every gate can
+still evade the argument.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -4487,11 +4721,13 @@ weighted diagonal recovery, triple covers, the ternary obstruction,
 ternary block interpolation, parity products, pair truncations and
 ternary block substitutions for cubic and quartic terms, product column
 spans, trace fibers, the moment comparison, translated sign bases,
-conditioning on score combinations, generalized inner product and
-interpolation of mixed residues.
+conditioning on score combinations, generalized inner product,
+interpolation of mixed residues, the bilinear matrix over small fields,
+binary affine fibers, top-degree Fourier coefficients and the
+support bound for translates.
 These tests are separate from the general proofs. Parts of earlier
 sections received independent AI checks. The gate bounds in
-Sections~\ref{phasegates}--\ref{gip} have not received independent review.
+Sections~\ref{phasegates}--\ref{tight} have not received independent review.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight

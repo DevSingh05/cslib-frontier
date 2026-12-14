@@ -5,6 +5,34 @@ product of permutations in the alternating group on five letters is the identity
 The [draft](bounds.tex) gives gate and wire lower bounds. The original
 XOR of MOD-3 tests on arbitrary parities remains open here.
 
+## A tight quadratic gate bound for a different function in P
+
+**Theorem 45 gives Θ(N²) total gates on N input bits.** It counts distinct
+bottom gates, even when each one feeds arbitrarily many middle gates.
+The target asks whether two bilinear scores on separate inputs are both
+nonzero modulo three. Each score is `Q = xᵀAy + u + v` with two shift bits.
+Section 20 gives a deterministic polynomial-time construction of A.
+
+Two circuit models have matching bounds.
+
+* **XOR output.** Allow polynomially many MOD-3 tests on shared pair
+  parities. The lower bound still holds with any fixed mixture of middle
+  moduli, arbitrary fixed-width Boolean bottom gates, and an additional
+  `N^(1−δ)` arbitrary-width parities for any fixed δ > 0. If too few pairs
+  of inputs interact, one can fix the wide parities on one side of a
+  partition and force a matrix of larger rank than the circuit can supply.
+* **Unrestricted parity inputs.** Allow any number of MOD-3 tests feeding
+  one MOD-3 output test. Over the field of three elements, the target has
+  Ω(N⁸) nonzero Fourier coefficients. With B bottom parities the circuit
+  has only O((B+1)⁴). The argument also covers an XOR of two MOD-3 tests.
+
+Both lower bounds tolerate sufficiently small inverse-polynomial error.
+For the matching upper bounds use literals and pair parities to form two
+middle tests, `[Q + Q′ = 0]` and `[Q − Q′ = 0]`. Exactly one accepts when
+both scores are nonzero. Either XOR or a MOD-3 test for a sum of one
+combines them. The case of unrestricted parities and arbitrarily many
+MOD-3 tests under XOR remains open here.
+
 ## Mixed middle moduli and dense gates
 
 Theorem 43 allows **any fixed mixture of middle moduli** with XOR output.
@@ -284,7 +312,7 @@ for zero or nonzero tests of **any fixed output modulus**, including MOD-9.
 It counts how many easy partitions a gate can have. The earlier theorem for a
 short list of partitions uses stronger arithmetic hypotheses on the modulus.
 
-Section 19 shows the obstruction to turning these statements into a general
+Section 21 shows the obstruction to turning these statements into a general
 size bound. A single MOD-3 gate on linearly many literals and pair parities can
 already have exponential rank across every balanced partition.
 
