@@ -41,6 +41,10 @@ answered by the local score interpreter.
 * `walkTallyEvaluator_entry_kind`: the entry runs the walk tally controller.
 * `walkTallyEvaluator_scored_call`: a motion request of the walk tally is a scored walk request
   of the redirect.
+* `walkTallyEvaluator_entry_calls`: a run of the walk tally at the entry's replayed parameters
+  is a run of the entry, given runs of its saved requests on the walk evaluator.
+* `walkTallyEvaluator_local_move_calls`: a local motion request of the walk tally is answered by
+  the walk evaluator's leaf at the walk root of the entry.
 -/
 
 public section
@@ -468,6 +472,67 @@ theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a
   · intro z q' s' saved hs'
     obtain ⟨_, ⟨_, ⟨q, hq, rfl⟩, rfl⟩, rfl⟩ := saved
     exact children z q s' hq hs'
+
+/-- **A local move of the walk tally.** A motion request of the walk tally whose walk request
+needs no selection is answered above the suspended entry by the walk evaluator's leaf at the
+walk root of the entry: the redirect's adapter returns the scored reply of the walk-graph
+transition, and the word and catalytic state are unchanged. The walk tally's history does not
+change the host's replayed row, so the root is that of the entry's caller history. -/
+theorem walkTallyEvaluator_local_move_calls (keep : Context m → ℕ → ℕ → ℕ → Bool)
+    (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K) (z : raw.Z)
+    {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K}
+    (decoded : scoredWalkQuery q = some r) (isLocal : walkNeedsSelection r = false)
+    (waiting : List (evaluatorHere).Frame) (a : α) (word x : ℕ) (memory : C) (W : ℕ) :
+    let P := evaluatorHere
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope z
+    let T := withWalkEvaluator (walkTallyOrdinary e ec F base rowContext hcontext forward p
+        rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
+        place hplace hplaceBound scope)
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
+      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+      (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
+      (routedRetainedPortExposureProc capacity K classify θ b precision)
+      p rounds capacity N depth F hN hdepth
+    let root := walkEvaluatorRoot (walkTallyOrdinary e ec F base rowContext hcontext forward p
+        rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
+        place hplace hplaceBound scope)
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
+      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+      (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
+      (routedRetainedPortExposureProc capacity K classify θ b precision)
+      p rounds capacity N depth F hN hdepth (T.eraseFrames (frame :: waiting)) a
+    let reply := walkGraphReply p rounds N root capacity keep exposed motion F a r x
+    let adapter := scoredWalkFrame (walkTallyOrdinary e ec F base rowContext hcontext forward p
+        rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
+        place hplace hplaceBound scope)
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
+      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+      (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
+      (routedRetainedPortExposureProc capacity K classify θ b precision)
+      p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space walkTallyEmbed
+      walkTallyEmbed_space (walkTallyRequest e q)
+    (P.encFrame (walkTallyRequest e q, none)).length ≤ W → (P.encFrame adapter).length ≤ W →
+    (P.encFrame (.inr (.inl r), none)).length ≤ W →
+    (encMotionState ec (word, x, memory)).length ≤ W →
+    (encMotionState ec (word, reply.2, memory)).length ≤ W →
+    Calls P.body P.encFrame (encMotionState ec) a W (frame :: waiting)
+      (((walkTallyRequest e q, none), none), (word, x, memory))
+      ((P.encFrame adapter).length + 1)
+      (walkTallyLift (scoredWalkAnswer reply.1), (word, reply.2, memory)) := by
+  intro P frame T root reply adapter
+  exact scoredWalkEvaluator_local_calls (walkTallyOrdinary e ec F base rowContext hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
+      place hplace hplaceBound scope)
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
+    (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+    (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
+    (routedRetainedPortExposureProc capacity K classify θ b precision)
+    p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space walkTallyEmbed
+    walkTallyEmbed_space keep exposed motion (q := .inl (.inr (.inl q)))
+    (caller := .inl (.inl none))
+    decoded isLocal frame.2 waiting a word x memory W (fun _ => rfl)
 
 end WalkTallyEntry
 
