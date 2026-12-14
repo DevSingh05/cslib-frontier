@@ -645,17 +645,104 @@ theorem compactPortProtocol_representative_ordinary (q : Ranked) :
   rw [unpackEvent_ordinary]
   rfl
 
-/-- The active ordinary request survives replay independently of the waiting leaf tags. -/
-theorem compactPortProtocol_restore_ordinary (a : α) (q : Ranked) (waiting : List Compact) :
-    ((compactPortProtocol e roof roofSpace).restore
-      ((includePortRankRequest e q, waiting), a)).1 = q := by
-  let rest := waiting.map (unpackEvent e)
-  change (recoverPortTrace e roof ((unpackEvent e (includePortRankRequest e q), rest), a)).1 = q
-  rw [unpackEvent_ordinary]
-  unfold recoverPortTrace repairNewest
-  simp only [List.span_eq_takeWhile_dropWhile, List.takeWhile_cons, List.dropWhile_cons,
-    isOrdinary, Sum.elim_inl, ↓reduceIte, List.map_cons, List.cons_append, List.headD_cons]
+private theorem repairNewest_cons_ordinary (limit : ℕ) (q : Ranked) (waiting : List Packed) :
+    repairNewest e limit (.inl q :: waiting) = q :: repairNewest e limit waiting := by
+  simp only [repairNewest, List.span_eq_takeWhile_dropWhile, List.takeWhile_cons,
+    List.dropWhile_cons, isOrdinary, Sum.elim_inl, ↓reduceIte, List.map_cons, List.cons_append]
   rfl
+
+/-- The row history available to an ordinary controller, with the most recent compact
+leaf's address rebuilt. The active ordinary request has no effect on this history. -/
+def compactPortHistory (a : α) (waiting : List Compact) : List Ranked :=
+  repairNewest e (roof a) (waiting.map (unpackEvent e))
+
+/-- Pushing an ordinary request adds exactly that request to the replayed history. -/
+theorem compactPortHistory_cons_ordinary (a : α) (q : Ranked) (waiting : List Compact) :
+    compactPortHistory e roof a (includePortRankRequest e q :: waiting) =
+      q :: compactPortHistory e roof a waiting := by
+  unfold compactPortHistory
+  rw [List.map_cons, unpackEvent_ordinary, repairNewest_cons_ordinary]
+
+/-- An ordinary request is retained verbatim and uses the ordinary history. -/
+theorem compactPortProtocol_restore_ordinary (a : α) (q : Ranked) (waiting : List Compact) :
+    (compactPortProtocol e roof roofSpace).restore
+      ((includePortRankRequest e q, waiting), a) = (q, compactPortHistory e roof a waiting) := by
+  let rest := waiting.map (unpackEvent e)
+  change recoverPortTrace e roof ((unpackEvent e (includePortRankRequest e q), rest), a) = _
+  unfold recoverPortTrace
+  rw [unpackEvent_ordinary, repairNewest_cons_ordinary]
+  rfl
+
+/-- An ordinary step executes with the replayed history, leaving its saved local state
+and output state unchanged. A new child is encoded according to its caller. -/
+theorem compactPortEvaluator_ordinary_body {Par Reply State : Type} {ep : Par ↪ List Bool}
+    {eb : Reply ↪ List Bool} {es : State ↪ List Bool}
+    (P : ProcSystem ea ep encRanked eb es) (fallback : Reply) (a : α) (q : Ranked)
+    (waiting : List (compactPortEvaluator e roof roofSpace P fallback).Frame)
+    (saved : Option (Σ k, (P.proc k).Z)) (answer : Option Reply) (state : State) :
+    let r := compactPortProtocol e roof roofSpace
+    let T := compactPortEvaluator e roof roofSpace P fallback
+    let active := includePortRankRequest e q
+    let history : List P.Frame := (compactPortHistory e roof a (waiting.map Prod.fst)).map (·, none)
+    T.body (((((active, saved), answer), waiting), state), a) =
+      (P.body (((((q, saved), answer), history), state), a)).map
+        (Sum.map (Prod.map (fun f => (active, f.2)) (fun f => (r.emit (active, f.1), f.2))) id)
+        id := by
+  intro r T active history
+  have replay : r.restore ((active, waiting.map Prod.fst), a) =
+      (q, compactPortHistory e roof a (waiting.map Prod.fst)) :=
+    compactPortProtocol_restore_ordinary e roof roofSpace a q _
+  have admits : r.enabled ((active, waiting.map Prod.fst), a) = true := by
+    change portValid e roof ((unpackEvent e active, _), a) = true
+    rw [show unpackEvent e active = .inl q from unpackEvent_ordinary e q]
+    rfl
+  have tag : P.kind (r.representative active) =
+      P.kind (r.restore ((active, waiting.map Prod.fst), a)).1 := by
+    rw [replay, show r.representative active = q from
+      compactPortProtocol_representative_ordinary e roof roofSpace q]
+  have body := P.replayRequests_body r fallback a active waiting saved answer state admits tag
+  have trace : ProcSystem.restoreFrames P r ((active, waiting), a) = (q, history) := by
+    change ((r.restore ((active, waiting.map Prod.fst), a)).1,
+      (r.restore ((active, waiting.map Prod.fst), a)).2.map (·, none)) = _
+    rw [replay]
+  erw [trace] at body
+  exact body
+
+private theorem compactPortProtocol_emit_ordinal (ordinal : OrdinalStack.Request K)
+    (child : Ranked) :
+    (compactPortProtocol e roof roofSpace).emit
+      (includePortRankRequest e (relativeRankOrdinalCall e ordinal), child) =
+      includePortRankRequest e child := by
+  change packEvent e (encodePortChild e
+    (unpackEvent e (includePortRankRequest e (relativeRankOrdinalCall e ordinal)), child)) = _
+  rw [unpackEvent_ordinary]
+  rfl
+
+/-- The arithmetic descendants of an ordinal scan begin with their ordinary request
+on the compact rank stack. The suspended ordinal controller retains its local state. -/
+theorem compactPortEvaluator_ordinal_step {Par Reply State : Type} {ep : Par ↪ List Bool}
+    {eb : Reply ↪ List Bool} {es : State ↪ List Bool}
+    (P : ProcSystem ea ep encRanked eb es) (fallback : Reply) (a : α)
+    (ordinal : OrdinalStack.Request K)
+    (waiting : List (compactPortEvaluator e roof roofSpace P fallback).Frame)
+    (saved : Option (Σ k, (P.proc k).Z)) (answer : Option Reply) (state : State) :
+    let T := compactPortEvaluator e roof roofSpace P fallback
+    let q := relativeRankOrdinalCall e ordinal
+    let active := includePortRankRequest e q
+    let history : List P.Frame := (compactPortHistory e roof a (waiting.map Prod.fst)).map (·, none)
+    T.body (((((active, saved), answer), waiting), state), a) =
+      (P.body (((((q, saved), answer), history), state), a)).map
+        (Sum.map (Prod.map (fun f => (active, f.2)) (fun f => (includePortRankRequest e f.1, f.2)))
+          id) id := by
+  intro T q active history
+  have step := compactPortEvaluator_ordinary_body e roof roofSpace P fallback a q waiting
+    saved answer state
+  change T.body (((((active, saved), answer), waiting), state), a) = _
+  let source := P.body (((((q, saved), answer), history), state), a)
+  refine step.trans (congrArg (fun emit => source.map
+    (Sum.map (Prod.map (fun f => (active, f.2)) emit) id) id) ?_)
+  funext f
+  exact Prod.ext (compactPortProtocol_emit_ordinal e roof roofSpace ordinal f.1) rfl
 
 /-- An ordinary leaf that gives the same answer at every waiting scope remains a leaf
 on the compact rank stack. -/
@@ -668,25 +755,18 @@ theorem compactPortEvaluator_ordinary_leaf {Par Reply State : Type} {ep : Par �
     let ask := includePortRankRequest e q
     T.kind ask = none ∧ ∀ l : List T.Frame, T.leaf (((ask, l), state), a) = out := by
   intro T ask
-  let r := compactPortProtocol (K := K) e roof roofSpace
-  constructor
-  · change P.kind (r.representative ask) = none
-    have ordinary : r.representative ask = q :=
-      compactPortProtocol_representative_ordinary e roof roofSpace q
-    rw [ordinary, hostKind]
-  · intro l
-    let requests := l.map Prod.fst
-    have active : (r.restore ((ask, requests), a)).1 = q :=
-      compactPortProtocol_restore_ordinary e roof roofSpace a q requests
-    have accepts : r.enabled ((ask, requests), a) = true := by
-      change portValid e roof ((unpackEvent e ask, requests.map (unpackEvent e)), a) = true
-      rw [show unpackEvent e ask = .inl q from unpackEvent_ordinary e q]
-      rfl
-    let decoded := (r.restore ((ask, requests), a)).2.map (fun q' => ((q', none) : P.Frame))
-    change (if r.enabled ((ask, requests), a) then
-      P.leaf ((((r.restore ((ask, requests), a)).1, decoded), state), a)
-      else (fallback, state)) = out
-    rw [ite_eq_left accepts, active, hostLeaf]
+  have selected : T.kind ask = none := by
+    exact (congrArg P.kind (compactPortProtocol_representative_ordinary e roof roofSpace q)).trans
+      hostKind
+  refine ⟨selected, fun l => ?_⟩
+  have body := compactPortEvaluator_ordinary_body e roof roofSpace P fallback a q l none none state
+  let history : List P.Frame := (compactPortHistory e roof a (l.map Prod.fst)).map (·, none)
+  change T.body (((((ask, none), none), l), state), a) =
+    (P.body (((((q, none), none), history), state), a)).map _ id at body
+  rw [T.body_leaf_of_kind selected, P.body_leaf_of_kind hostKind, hostLeaf] at body
+  have answer := congrArg Prod.fst body
+  have live := congrArg Prod.snd body
+  exact Prod.ext (Sum.inr.inj answer) live
 
 /-- A compact request without a recovered numeric origin is rejected. -/
 theorem compactPortProtocol_no_address (a : α) (leaf : PortLeafRequest) (older : List Compact)
