@@ -95,6 +95,13 @@ theorem, lemma, and exercise across each book. Headline percentages measure cove
 <em>formalizable</em> (in-scope) items, while explicitly accounting for items classified as
 <strong>Not reusable</strong> (routine drills, prose remarks, or concrete illustrations) with
 per-item rationales. Click any book, kind, or chapter to inspect its items and Lean API links.</p>
+<section class="card" id="handbook-of-formal-languages" aria-labelledby="handbook-heading">
+<h2 id="handbook-heading">Handbook of Formal Languages</h2>
+<p>Rozenberg and Salomaa, eds. (Springer, 1997). The formalization project tracks all 33 chapters
+across the three volumes. The audit maps selected results to Lean.</p>
+<p><a href="https://github.com/cslib-community/cslib-frontier/issues/9974">Chapter tracker</a> ·
+<a href="https://github.com/cslib-community/cslib-frontier/blob/main/results/rozenberg-salomaa-1997.md">Selected-results audit</a></p>
+</section>
 <div id="citation-indexes"></div>
 <div id="scorecard"></div>
 <div id="books"></div>
