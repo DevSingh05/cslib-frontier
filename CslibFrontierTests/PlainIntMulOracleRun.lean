@@ -20,7 +20,7 @@ example {α : Type} {input : α ↪ List Bool} {left right : α → ℤ}
   fun_prop
 
 example : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 * p.2)
-    (encPair encIntBin encIntBin) encIntBin :=
+    (encProd encIntBin encIntBin) encIntBin :=
   .intBin_mul' (.fst _ _) (.snd _ _)
 
 example : (-7 : ℤ) * 3 = -21 ∧ (0 : ℤ) * (-3) = 0 := by decide
@@ -47,5 +47,5 @@ example {k : ℕ} {Control Operation : Type} [Finite Control] [Finite Operation]
       ComputableInO (fun word => OracleComp.interpret (m := Id) (fun q => [g q.2])
         (machine.run (pure false) (fun op word => OracleComp.query (op, word))
           0 word)) encBits encBits T S := by
-  simpa [encBits] using
+  simpa [encBits_apply] using
     machine.exists_computableInO_run (input := encBits) hg hSg 0 0

@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
-public import Mathlib.Algebra.Polynomial.Div
+public import Mathlib.Algebra.Polynomial.FieldDivision
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # The Berlekamp–Welch decoder
@@ -21,10 +21,17 @@ decoder [WelchBerlekamp1986], [GuruswamiRudraSudan2019] looks for a monic
 *error locator* `E` of degree `e` and a polynomial `Q` of degree less than `e + k` with
 `Q (α i) = w i * E (α i)` at every point: the *key equations*
 (`Cslib.Code.BerlekampWelch.IsSolution`). They have a solution, with `E` vanishing at the errors
-and `Q = p * E` (`Cslib.Code.BerlekampWelch.exists_isSolution`). Conversely, if `2 e + k ≤ n`,
-then for every solution `Q - p * E` has degree less than `e + k` and vanishes at the at least
-`n - e ≥ e + k` points without errors, so `Q = p * E` and `p` is the quotient `Q /ₘ E`
-(`Cslib.Code.BerlekampWelch.IsSolution.divByMonic_eq`).
+and `Q = p * E` (`Cslib.Code.BerlekampWelch.exists_isSolution`). Without assuming a close codeword
+exists, if `2 e + k ≤ n` and the points `α i` are distinct, any two solutions `(E₁, Q₁)` and
+`(E₂, Q₂)` have the same rational function `Q₁ * E₂ = Q₂ * E₁`
+(`Cslib.Code.BerlekampWelch.IsSolution.mul_eq_mul`, and unnormalized
+`Cslib.Code.BerlekampWelch.mul_eq_mul_of_eval_eq`). When a polynomial `p` of degree less than `k`
+is within distance `e` of `w` and `2 e + k ≤ n`, for every solution `Q - p * E` has degree less
+than `e + k` and vanishes at the at least `n - e ≥ e + k` points without errors, so `Q = p * E`
+and `p` is the quotient `Q /ₘ E` (`Cslib.Code.BerlekampWelch.IsSolution.divByMonic_eq`). The
+argument needs neither monicity nor degree exactly `e`: for any `E` of degree at most `e` it gives
+`Q = p * E`, and `p = Q / E` when `E ≠ 0` (`Cslib.Code.BerlekampWelch.eq_mul_of_eval_eq`,
+`Cslib.Code.BerlekampWelch.div_eq_of_eval_eq`).
 
 The decoder `Cslib.Code.berlekampWelch` takes a solution `(E, Q)`, and returns the quotient
 `Q /ₘ E` after checking, as in [GuruswamiRudraSudan2019], that `E` divides `Q` and that the
@@ -55,8 +62,13 @@ and no running time is formalized.
 ## Main results
 
 * `Cslib.Code.BerlekampWelch.exists_isSolution`: the key equations have a solution.
+* `Cslib.Code.BerlekampWelch.mul_eq_mul_of_eval_eq`,
+  `Cslib.Code.BerlekampWelch.IsSolution.mul_eq_mul`: unconditional ratio uniqueness
+  `Q₁ * E₂ = Q₂ * E₁` when `2 e + k ≤ n`, without assuming a close codeword.
 * `Cslib.Code.BerlekampWelch.IsSolution.eq_mul`,
   `Cslib.Code.BerlekampWelch.IsSolution.divByMonic_eq`: every solution yields the polynomial.
+* `Cslib.Code.BerlekampWelch.eq_mul_of_eval_eq`, `Cslib.Code.BerlekampWelch.div_eq_of_eval_eq`:
+  the same for unnormalized solutions, with `E` of degree at most `e`.
 * `Cslib.Code.degree_lt_of_berlekampWelch_eq_some`,
   `Cslib.Code.hammingDist_le_of_berlekampWelch_eq_some`,
   `Cslib.Code.exists_isSolution_mul_of_berlekampWelch_eq_some`: soundness of the decoder.
@@ -99,38 +111,54 @@ structure IsSolution (α w : ι → F) (e k : ℕ) (E Q : F[X]) : Prop where
 
 variable {α w : ι → F} {e k : ℕ} {p : F[X]}
 
-/-- The product of a polynomial of degree less than `k` with a polynomial of degree `e` has degree
-less than `e + k`. -/
-private theorem degree_mul_lt {E : F[X]} (hp : p.degree < k) (hE : E.natDegree = e) :
-    (p * E).degree < (e + k : ℕ) := by
-  rcases eq_or_ne p 0 with rfl | hp0
-  · rw [zero_mul, degree_zero]
-    exact WithBot.bot_lt_coe _
-  rcases eq_or_ne E 0 with rfl | hE0
-  · rw [mul_zero, degree_zero]
-    exact WithBot.bot_lt_coe _
-  have := (natDegree_lt_iff_degree_lt hp0).2 hp
-  rw [degree_mul, degree_eq_natDegree hp0, degree_eq_natDegree hE0, hE, ← Nat.cast_add,
-    Nat.cast_lt]
-  omega
-
 /-- The quotient `Q /ₘ E` of a solution of the key equations has degree less than `k`. -/
 theorem IsSolution.degree_divByMonic_lt {E Q : F[X]} (h : IsSolution α w e k E Q) :
     (Q /ₘ E).degree < k := by
   rcases eq_or_ne (Q /ₘ E) 0 with h0 | h0
   · rw [h0, degree_zero]
     exact WithBot.bot_lt_coe _
-  have hQ : Q ≠ 0 := by
-    rintro rfl
-    exact h0 (zero_divByMonic E)
-  have hlt := (natDegree_lt_iff_degree_lt hQ).2 h.degree_lt
-  have hle : E.natDegree ≤ Q.natDegree :=
-    natDegree_le_natDegree (not_lt.1 ((divByMonic_eq_zero_iff h.monic).not.1 h0))
+  have hlt := (natDegree_lt_iff_degree_lt fun hQ => h0 (hQ ▸ zero_divByMonic E)).2 h.degree_lt
+  have hle := natDegree_le_natDegree (not_lt.1 ((divByMonic_eq_zero_iff h.monic).not.1 h0))
   rw [degree_eq_natDegree h0, natDegree_divByMonic _ h.monic, Nat.cast_lt]
   rw [h.natDegree_eq] at hle ⊢
   omega
 
-variable [Fintype ι] [DecidableEq F]
+variable [Fintype ι]
+
+/-- **Unconditional ratio uniqueness of the unnormalized key equations.** With distinct evaluation
+points and `2 e + k ≤ n`, any two pairs `(E₁, Q₁)` and `(E₂, Q₂)` with `Eᵢ.natDegree ≤ e`,
+`Qᵢ.degree < e + k`, and `Qᵢ (α i) = w i * Eᵢ (α i)` at every point satisfy `Q₁ * E₂ = Q₂ * E₁`,
+without assuming that any codeword lies within distance `e` of `w`. -/
+theorem mul_eq_mul_of_eval_eq (hα : Function.Injective α) (hn : 2 * e + k ≤ Fintype.card ι)
+    {E₁ Q₁ E₂ Q₂ : F[X]} (hE₁ : E₁.natDegree ≤ e) (hQ₁ : Q₁.degree < (e + k : ℕ))
+    (heval₁ : ∀ i, Q₁.eval (α i) = w i * E₁.eval (α i)) (hE₂ : E₂.natDegree ≤ e)
+    (hQ₂ : Q₂.degree < (e + k : ℕ)) (heval₂ : ∀ i, Q₂.eval (α i) = w i * E₂.eval (α i)) :
+    Q₁ * E₂ = Q₂ * E₁ := by
+  classical
+  have h1 := degree_mul_lt_add_of_lt_of_le hQ₁ (degree_le_natDegree.trans (Nat.cast_le.mpr hE₂))
+  have h2 := degree_mul_lt_add_of_lt_of_le hQ₂ (degree_le_natDegree.trans (Nat.cast_le.mpr hE₁))
+  refine sub_eq_zero.1 (eq_zero_of_degree_lt_of_eval_finset_eq_zero (univ.image α) ?_ ?_)
+  · rw [card_image_of_injective _ hα, card_univ]
+    have hdeg : (e + k) + e = 2 * e + k := by omega
+    calc (Q₁ * E₂ - Q₂ * E₁).degree ≤ max (Q₁ * E₂).degree (Q₂ * E₁).degree := degree_sub_le _ _
+      _ < ((2 * e + k : ℕ) : WithBot ℕ) := max_lt (hdeg ▸ h1) (hdeg ▸ h2)
+      _ ≤ (Fintype.card ι : WithBot ℕ) := Nat.cast_le.mpr hn
+  · intro x hx
+    obtain ⟨i, -, rfl⟩ := mem_image.1 hx
+    rw [eval_sub, eval_mul, eval_mul, heval₁ i, heval₂ i]
+    ring
+
+/-- **Unconditional ratio uniqueness of the key equations.** With distinct evaluation points and
+`2 e + k ≤ n`, any two solutions `(E₁, Q₁)` and `(E₂, Q₂)` of `IsSolution` satisfy
+`Q₁ * E₂ = Q₂ * E₁`, without assuming that a close codeword exists. -/
+theorem IsSolution.mul_eq_mul (hα : Function.Injective α)
+    (hn : 2 * e + k ≤ Fintype.card ι) {E₁ Q₁ E₂ Q₂ : F[X]}
+    (h₁ : IsSolution α w e k E₁ Q₁) (h₂ : IsSolution α w e k E₂ Q₂) :
+    Q₁ * E₂ = Q₂ * E₁ :=
+  mul_eq_mul_of_eval_eq hα hn h₁.natDegree_eq.le h₁.degree_lt h₁.eval_eq
+    h₂.natDegree_eq.le h₂.degree_lt h₂.eval_eq
+
+variable [DecidableEq F]
 
 /-- If the received word `w` is within distance `e` of the values of a polynomial `p` of degree
 less than `k`, the key equations have a solution: `E` is the product of `X - α i` over the
@@ -147,31 +175,54 @@ theorem exists_isSolution (hp : p.degree < k) (he : hammingDist (fun i => p.eval
     rw [Lagrange.nodal_monic.natDegree_mul (monic_X_pow _), Lagrange.natDegree_nodal,
       natDegree_X_pow]
     omega
-  refine ⟨_, _, ⟨hmonic, hdeg, degree_mul_lt hp hdeg, fun i => ?_⟩⟩
+  have hmul := degree_mul_lt_add_of_lt_of_le hp
+    (degree_le_natDegree.trans (Nat.cast_le.mpr hdeg.le))
+  refine ⟨_, _, ⟨hmonic, hdeg, Nat.add_comm k e ▸ hmul, fun i => ?_⟩⟩
   rw [eval_mul]
   by_cases hi : i ∈ errors
   · rw [eval_mul, Lagrange.eval_nodal_at_node hi, zero_mul, mul_zero, mul_zero]
   · rw [show p.eval (α i) = w i by simpa [errors] using hi]
+
+/-- **Correctness of the unnormalized key equations.** With distinct points, if `2 e + k ≤ n` and
+the received word `w` is within distance `e` of the values of a polynomial `p` of degree less than
+`k`, then any `E` of degree at most `e` and `Q` of degree less than `e + k` with
+`Q (α i) = w i * E (α i)` at every point satisfy `Q = p * E`. Neither monicity of `E` nor
+`E.natDegree = e` is needed. -/
+theorem eq_mul_of_eval_eq (hα : Function.Injective α) (hn : 2 * e + k ≤ Fintype.card ι)
+    (hp : p.degree < k) (he : hammingDist (fun i => p.eval (α i)) w ≤ e) {E Q : F[X]}
+    (hE : E.natDegree ≤ e) (hQ : Q.degree < (e + k : ℕ))
+    (heval : ∀ i, Q.eval (α i) = w i * E.eval (α i)) : Q = p * E := by
+  classical
+  -- `Q - p * E` vanishes at the points without errors, of which there are at least `e + k`
+  let correct : Finset ι := {i | p.eval (α i) = w i}
+  have hcorrect : #correct + hammingDist (fun i => p.eval (α i)) w = Fintype.card ι :=
+    card_filter_eq_add_hammingDist _ _
+  have hmul := degree_mul_lt_add_of_lt_of_le hp (degree_le_natDegree.trans (Nat.cast_le.mpr hE))
+  refine sub_eq_zero.1 (eq_zero_of_degree_lt_of_eval_finset_eq_zero (correct.image α) ?_ ?_)
+  · rw [card_image_of_injective _ hα]
+    calc (Q - p * E).degree ≤ max Q.degree (p * E).degree := degree_sub_le _ _
+      _ < (e + k : ℕ) := max_lt hQ (Nat.add_comm k e ▸ hmul)
+      _ ≤ #correct := by exact_mod_cast (by omega)
+  · intro x hx
+    obtain ⟨i, hi, rfl⟩ := mem_image.1 hx
+    rw [eval_sub, eval_mul, heval i, (mem_filter.1 hi).2, sub_self]
+
+/-- With distinct points, if `2 e + k ≤ n` and the received word `w` is within distance `e` of the
+values of a polynomial `p` of degree less than `k`, then any nonzero `E` of degree at most `e` and
+`Q` of degree less than `e + k` with `Q (α i) = w i * E (α i)` at every point give `p = Q / E`. -/
+theorem div_eq_of_eval_eq (hα : Function.Injective α) (hn : 2 * e + k ≤ Fintype.card ι)
+    (hp : p.degree < k) (he : hammingDist (fun i => p.eval (α i)) w ≤ e) {E Q : F[X]}
+    (hE0 : E ≠ 0) (hE : E.natDegree ≤ e) (hQ : Q.degree < (e + k : ℕ))
+    (heval : ∀ i, Q.eval (α i) = w i * E.eval (α i)) : Q / E = p := by
+  rw [eq_mul_of_eval_eq hα hn hp he hE hQ heval, mul_div_cancel_right₀ _ hE0]
 
 /-- **Correctness of the key equations.** With distinct points, if `2 e + k ≤ n` and the received
 word `w` is within distance `e` of the values of a polynomial `p` of degree less than `k`, every
 solution `(E, Q)` of the key equations has `Q = p * E`. -/
 theorem IsSolution.eq_mul (hα : Function.Injective α) (hn : 2 * e + k ≤ Fintype.card ι)
     (hp : p.degree < k) (he : hammingDist (fun i => p.eval (α i)) w ≤ e) {E Q : F[X]}
-    (h : IsSolution α w e k E Q) : Q = p * E := by
-  classical
-  -- `Q - p * E` vanishes at the points without errors, of which there are at least `e + k`
-  let correct : Finset ι := {i | p.eval (α i) = w i}
-  have hcorrect : #correct + hammingDist (fun i => p.eval (α i)) w = Fintype.card ι :=
-    card_filter_eq_add_hammingDist _ _
-  refine sub_eq_zero.1 (eq_zero_of_degree_lt_of_eval_finset_eq_zero (correct.image α) ?_ ?_)
-  · rw [card_image_of_injective _ hα]
-    calc (Q - p * E).degree ≤ max Q.degree (p * E).degree := degree_sub_le _ _
-      _ < (e + k : ℕ) := max_lt h.degree_lt (degree_mul_lt hp h.natDegree_eq)
-      _ ≤ #correct := by exact_mod_cast (by omega)
-  · intro x hx
-    obtain ⟨i, hi, rfl⟩ := mem_image.1 hx
-    rw [eval_sub, eval_mul, h.eval_eq i, (mem_filter.1 hi).2, sub_self]
+    (h : IsSolution α w e k E Q) : Q = p * E :=
+  eq_mul_of_eval_eq hα hn hp he h.natDegree_eq.le h.degree_lt h.eval_eq
 
 /-- With distinct points, if `2 e + k ≤ n` and the received word is within distance `e` of the
 values of a polynomial `p` of degree less than `k`, every solution `(E, Q)` of the key equations
@@ -210,10 +261,9 @@ theorem exists_isSolution_mul_of_berlekampWelch_eq_some (h : berlekampWelch α e
   unfold berlekampWelch at h
   split_ifs at h with hEQ hcheck
   obtain ⟨⟨r, hr⟩, -⟩ := hcheck
-  have hp : hEQ.choose.2 /ₘ hEQ.choose.1 = r := by
-    rw [hr, mul_divByMonic_cancel_left _ hEQ.choose_spec.monic]
   refine ⟨hEQ.choose.1, ?_⟩
-  rw [← Option.some_injective _ h, hp, mul_comm, ← hr]
+  rw [← Option.some_injective _ h, hr, mul_divByMonic_cancel_left _ hEQ.choose_spec.monic,
+    mul_comm, ← hr]
   exact hEQ.choose_spec
 
 /-- **Soundness of the Berlekamp–Welch decoder.** Whatever the received word, an output of the
@@ -230,9 +280,8 @@ theorem hammingDist_le_of_berlekampWelch_eq_some (h : berlekampWelch α e k w = 
     hammingDist (fun i => p.eval (α i)) w ≤ e := by
   classical
   unfold berlekampWelch at h
-  split_ifs at h with hEQ hcheck
-  rw [← Option.some_injective _ h]
-  exact hcheck.2
+  split_ifs at h with _ hcheck
+  exact Option.some_injective _ h ▸ hcheck.2
 
 /-- **Failure detection.** If the values of no polynomial of degree less than `k` are within
 distance `e` of the received word `w`, the Berlekamp–Welch decoder returns `none`. -/
@@ -252,12 +301,12 @@ theorem berlekampWelch_eq_some (hα : Function.Injective α) (hn : 2 * e + k ≤
     (hp : p.degree < k) (he : hammingDist (fun i => p.eval (α i)) w ≤ e) :
     berlekampWelch α e k w = some p := by
   classical
-  obtain ⟨E, Q, hEQ⟩ := exists_isSolution hp he
-  have h : ∃ EQ : F[X] × F[X], IsSolution α w e k EQ.1 EQ.2 := ⟨(E, Q), hEQ⟩
+  have h : ∃ EQ : F[X] × F[X], IsSolution α w e k EQ.1 EQ.2 :=
+    let ⟨E, Q, hEQ⟩ := exists_isSolution hp he
+    ⟨(E, Q), hEQ⟩
   have hdiv := h.choose_spec.divByMonic_eq hα hn hp he
-  have hdvd : h.choose.1 ∣ h.choose.2 :=
-    ⟨p, by rw [h.choose_spec.eq_mul hα hn hp he, mul_comm]⟩
-  rw [berlekampWelch, dite_eq_left h, ite_eq_left ⟨hdvd, by rwa [hdiv]⟩, hdiv]
+  rw [berlekampWelch, dite_eq_left h,
+    ite_eq_left ⟨⟨p, by rw [h.choose_spec.eq_mul hα hn hp he, mul_comm]⟩, by rwa [hdiv]⟩, hdiv]
 
 /-- **The outputs of the Berlekamp–Welch decoder** when `2 e + k ≤ n`: with distinct points, the
 decoder returns `p` exactly when `p` has degree less than `k` and its values are within distance
@@ -290,5 +339,65 @@ theorem berlekampWelch_eq_some_of_mem_reedSolomon (hα : Function.Injective α)
     ∃ p : F[X], p.degree < k ∧ (fun i => p.eval (α i)) = c ∧ berlekampWelch α e k w = some p := by
   obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.1 hc
   exact ⟨p, hp, rfl, berlekampWelch_eq_some hα hn hp he⟩
+
+/-- Unconditional ratio uniqueness without a close codeword: over `ℚ` at `n = 7, e = 3, k = 1`,
+the values `w i = i / (i ^ 2 + 1)` are pairwise distinct, so no constant polynomial lies within
+distance `3` (`berlekampWelch α 3 1 w = none`), yet `(X * (X ^ 2 + 1), X ^ 2)` and
+`((X - 1) * (X ^ 2 + 1), X * (X - 1))` are distinct key-equation solutions whose cross-products
+coincide by `BerlekampWelch.IsSolution.mul_eq_mul`. -/
+private example :
+    let α : Fin 7 → ℚ := fun i => (i : ℚ)
+    let w : Fin 7 → ℚ := fun i => (i : ℚ) / ((i : ℚ) ^ 2 + 1)
+    let E₁ : ℚ[X] := X * (X ^ 2 + 1)
+    let Q₁ : ℚ[X] := X ^ 2
+    let E₂ : ℚ[X] := (X - C 1) * (X ^ 2 + 1)
+    let Q₂ : ℚ[X] := X * (X - C 1)
+    berlekampWelch α 3 1 w = none ∧ E₁ ≠ E₂ ∧ Q₁ * E₂ = Q₂ * E₁ := by
+  intro α w E₁ Q₁ E₂ Q₂
+  have hpos (i : Fin 7) : (α i) ^ 2 + 1 ≠ 0 :=
+    ne_of_gt (add_pos_of_nonneg_of_pos (sq_nonneg _) zero_lt_one)
+  have hw : Function.Injective w := fun i j hij => by
+    have hmul : (i : ℚ) * ((j : ℚ) ^ 2 + 1) = (j : ℚ) * ((i : ℚ) ^ 2 + 1) :=
+      (div_eq_div_iff (hpos i) (hpos j)).1 hij
+    have hfac : ((i : ℚ) - j) * (1 - (i : ℚ) * j) = 0 := by
+      have : ((i : ℚ) - j) * (1 - (i : ℚ) * j) =
+          (i : ℚ) * ((j : ℚ) ^ 2 + 1) - (j : ℚ) * ((i : ℚ) ^ 2 + 1) := by ring
+      rw [this, hmul, sub_self]
+    rcases mul_eq_zero.1 hfac with h | h
+    · exact Fin.ext (Nat.cast_injective (sub_eq_zero.1 h))
+    · have h1 : (i : ℕ) * (j : ℕ) = 1 := by exact_mod_cast (sub_eq_zero.1 h).symm
+      exact Fin.ext ((Nat.eq_one_of_mul_eq_one_right h1).trans
+        (Nat.eq_one_of_mul_eq_one_left h1).symm)
+  have hnone : berlekampWelch α 3 1 w = none :=
+    berlekampWelch_eq_none_of_forall_lt_hammingDist fun p hp => by
+      have hpC : p = C (p.coeff 0) := eq_C_of_natDegree_eq_zero
+        (by have := natDegree_le_pred_of_degree_lt hp; omega)
+      rw [hpC]
+      have hle : #{i : Fin 7 | (C (p.coeff 0)).eval (α i) = w i} ≤ 1 :=
+        card_le_one.2 fun i hi j hj => by
+          simp only [mem_filter, mem_univ, true_and, eval_C] at hi hj
+          exact hw (hi.symm.trans hj)
+      have hsum := card_filter_eq_add_hammingDist (fun i => (C (p.coeff 0)).eval (α i)) w
+      rw [Fintype.card_fin] at hsum
+      omega
+  have hE0 : (X ^ 2 + 1 : ℚ[X]).Monic := monic_X_pow_add_C 1 (by decide)
+  have hE0d : (X ^ 2 + 1 : ℚ[X]).natDegree = 2 := natDegree_X_pow_add_C
+  have h₁ : BerlekampWelch.IsSolution α w 3 1 E₁ Q₁ :=
+    ⟨monic_X.mul hE0, by rw [monic_X.natDegree_mul hE0, natDegree_X, hE0d],
+      by rw [degree_X_pow]; decide, fun i => by
+        simp only [E₁, Q₁, w, α, eval_mul, eval_add, eval_pow, eval_X, eval_one]
+        rw [mul_left_comm, div_mul_cancel₀ _ (hpos i), sq]⟩
+  have h₂ : BerlekampWelch.IsSolution α w 3 1 E₂ Q₂ :=
+    ⟨(monic_X_sub_C 1).mul hE0,
+      by rw [(monic_X_sub_C 1).natDegree_mul hE0, natDegree_X_sub_C, hE0d],
+      degree_le_natDegree.trans_lt (by
+        rw [monic_X.natDegree_mul (monic_X_sub_C 1), natDegree_X, natDegree_X_sub_C]; decide),
+      fun i => by
+        simp only [E₂, Q₂, w, α, eval_mul, eval_add, eval_sub, eval_pow, eval_X, eval_one, eval_C]
+        rw [mul_left_comm, div_mul_cancel₀ _ (hpos i), mul_comm]⟩
+  have hne : E₁ ≠ E₂ := fun h => by
+    have := congrArg (fun p => p.eval 0) h
+    norm_num [E₁, E₂] at this
+  exact ⟨hnone, hne, h₁.mul_eq_mul (by decide) (by simp) h₂⟩
 
 end Cslib.Code

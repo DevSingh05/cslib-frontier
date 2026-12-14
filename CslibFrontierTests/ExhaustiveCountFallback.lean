@@ -48,9 +48,9 @@ example :
       countSystemExhaustive (4, [[[0, 2]]]) = 2 * countSystemExhaustive (3, [[[0, 2]]]) ∧
       countSystemExhaustive (3, sysZeroTwo) = 2 ∧
       countSystemExhaustive (4, sysZeroTwo) = 4 ∧
-      (countSystemPrefix (3, [[[0, 2]]]) 6).2.2.1 = (3, [[[0, 2]]]) ∧
-      (countSystemPrefix (3, [[[0, 2]]]) 6).2.2.2 = 5 ∧
-      (countSystemPrefix (3, [[[0, 2]]]) 6).2.2.2 ≤ 6 := by decide
+      (BooleanFold.accumulator (countSystemPrefix (3, [[[0, 2]]]) 6)).input = (3, [[[0, 2]]]) ∧
+      (BooleanFold.accumulator (countSystemPrefix (3, [[[0, 2]]]) 6)).count = 5 ∧
+      (BooleanFold.accumulator (countSystemPrefix (3, [[[0, 2]]]) 6)).count ≤ 6 := by decide
 
 -- Exact agreement with `Cslib.BitString.commonZeroCount` on `n = 4` with variables `{0, 2}`.
 example :
@@ -85,8 +85,38 @@ example :
       countCNFExhaustive (4, eqvZeroTwo) = eqvZeroTwo.modelCountOn (Finset.range 4) ∧
       countCNFExhaustive (2, [[(5, true)]]) = 0 ∧
       countCNFExhaustive (2, [[(5, false)]]) = 4 ∧
-      (countCNFPrefix (4, eqvZeroTwo) 7).2.2.1 = (4, eqvZeroTwo) ∧
-      (countCNFPrefix (4, eqvZeroTwo) 7).2.2.2 ≤ 7 := by decide
+      (BooleanFold.accumulator (countCNFPrefix (4, eqvZeroTwo) 7)).input = (4, eqvZeroTwo) ∧
+      (BooleanFold.accumulator (countCNFPrefix (4, eqvZeroTwo) 7)).count ≤ 7 := by decide
+
+-- Executable checks for `CountState`, `countStep`, and exposed computable `DecidableEq`
+-- across fields.
+example :
+    countStep (fun (k : ℕ) (w : List Bool) => decide (w.count true = k))
+        ((3, [true, false, true]), ⟨(3, 2), 4⟩) = ⟨(3, 2), 5⟩ ∧
+      countStep (fun (k : ℕ) (w : List Bool) => decide (w.count true = k))
+        ((3, [true, false, false]), ⟨(3, 2), 4⟩) = ⟨(3, 2), 4⟩ ∧
+      BooleanFold.accumulator (countSystemPrefix (3, [[[0, 2]]]) 6) =
+        ⟨(3, [[[0, 2]]]), 5⟩ ∧
+      (⟨(3, 2), 4⟩ : CountState ℕ) ≠ ⟨(3, 2), 5⟩ ∧
+      (⟨(3, 2), 4⟩ : CountState ℕ) ≠ ⟨(3, 1), 4⟩ ∧
+      (⟨(3, 2), 4⟩ : CountState ℕ) ≠ ⟨(4, 2), 4⟩ := by decide
+
+-- `encCountState`, `BooleanFold.encCallbackInput (encCountState encP)`, and
+-- `BooleanFold.encStreamState (encCountState encP)` preserve the exact bit-strings of the former
+-- tuple encodings (`encoded words unchanged`).
+example {P : Type} (encP : P ↪ List Bool) (st : CountState P) :
+    encCountState encP st =
+      encProd (encProd encUnary encP) encNat (st.input, st.count) := rfl
+
+example {P : Type} (encP : P ↪ List Bool) (width : ℕ) (word : List Bool) (st : CountState P) :
+    BooleanFold.encCallbackInput (encCountState encP) ((width, word), st) =
+      BooleanFold.encCallbackInput (encProd (encProd encUnary encP) encNat)
+        ((width, word), (st.input, st.count)) := rfl
+
+example {P : Type} (encP : P ↪ List Bool) (idx width : ℕ) (st : CountState P) :
+    BooleanFold.encStreamState (encCountState encP) (idx, (width, st)) =
+      BooleanFold.encStreamState (encProd (encProd encUnary encP) encNat)
+        (idx, (width, (st.input, st.count))) := rfl
 
 /-! ### 3. Guarded-Fallback Combinator & Constant Absorption Across `n < 3` vs `n ≥ 3` -/
 
@@ -115,12 +145,12 @@ example :
       targetDemo (4, eqvZeroTwo) = 0 := by decide
 
 theorem computableInPolyTime_ok3 :
-    ComputableInPolyTime ok3 (encPair encUnary encCNF) encBool := by
+    ComputableInPolyTime ok3 (encProd encUnary encCNF) encBool := by
   unfold ok3 encCNF
   polytime
 
 theorem computableInPolyTime_isEmptyCNF :
-    ComputableInPolyTime (fun x : ℕ × CNF ℕ => x.2.isEmpty) (encPair encUnary encCNF) encBool := by
+    ComputableInPolyTime (fun x : ℕ × CNF ℕ => x.2.isEmpty) (encProd encUnary encCNF) encBool := by
   have heq : (fun x : ℕ × CNF ℕ => x.2.isEmpty) = fun x => decide (x.2.length = 0) := by
     funext x
     cases x.2 <;> rfl
@@ -130,7 +160,7 @@ theorem computableInPolyTime_isEmptyCNF :
 
 /-- Polynomial-time `NativeCertificate` for `fastBranchDemo`. -/
 noncomputable def fastBranchDemoCert :
-    NativeCertificate fastBranchDemo (encPair encUnary encCNF) encNat :=
+    NativeCertificate fastBranchDemo (encProd encUnary encCNF) encNat :=
   NativeCertificate.branch
     (NativeCertificate.ofPolyTime computableInPolyTime_isEmptyCNF)
     (BooleanFold.clock.comp (NativeCertificate.linear (ComputableInO.fst encUnary encCNF)))
@@ -143,7 +173,7 @@ theorem fastBranchDemoCert_isPolynomial : fastBranchDemoCert.IsPolynomial := by
         (PolyBounded.self.add .self).mono fun x => ?_⟩ <;>
     · simp only [NativeCertificate.comp_time, NativeCertificate.comp_space,
         NativeCertificate.linear_time, NativeCertificate.linear_space, BooleanFold.clock,
-        length_encPair, encUnary_apply, List.length_replicate]
+        length_encProd, encUnary_apply, List.length_replicate]
       omega
   · exact NativeCertificate.const_isPolynomial 0
 
@@ -152,9 +182,9 @@ combining `fastBranchDemoCert` with `countCNFExhaustiveCertificate` absorbs the 
 search on `n < 3` into a polynomial time and polynomial workspace `ComputableInO` bound. -/
 theorem targetDemo_computableInO_absorbed :
     ∃ C d : ℕ, ∃ S : ℕ × CNF ℕ → ℕ,
-      PolyBounded (fun x => (encPair encUnary encCNF x).length) S ∧
-      ComputableInO targetDemo (encPair encUnary encCNF) encNat
-        (fun x => fastBranchDemoCert.time x + C * ((encPair encUnary encCNF x).length + 1) ^ d)
+      PolyBounded (fun x => (encProd encUnary encCNF x).length) S ∧
+      ComputableInO targetDemo (encProd encUnary encCNF) encNat
+        (fun x => fastBranchDemoCert.time x + C * ((encProd encUnary encCNF x).length + 1) ^ d)
         S := by
   obtain ⟨P_ex, Q_ex, hP, hQ, hT_ex⟩ := exists_countCNFExhaustive_time_le
   exact computableInO_of_guarded_fallback (μ := Prod.fst) (N₀ := 3)
@@ -173,9 +203,9 @@ exponent `E x = √n`: the `n < 3` exhaustive search is absorbed into `(|x| + 1)
 while keeping polynomial workspace. -/
 theorem targetDemo_subexp_absorbed :
     ∃ e : ℕ, ∃ S : ℕ × CNF ℕ → ℕ,
-      PolyBounded (fun x => (encPair encUnary encCNF x).length) S ∧
-      ComputableInO targetDemo (encPair encUnary encCNF) encNat
-        (fun x => ((encPair encUnary encCNF x).length + 1) ^ e *
+      PolyBounded (fun x => (encProd encUnary encCNF x).length) S ∧
+      ComputableInO targetDemo (encProd encUnary encCNF) encNat
+        (fun x => ((encProd encUnary encCNF x).length + 1) ^ e *
           ⌈(2 : ℝ) ^ Real.sqrt (x.1 : ℝ)⌉₊) S := by
   obtain ⟨P_ex, Q_ex, hP, hQ, hT_ex⟩ := exists_countCNFExhaustive_time_le
   obtain ⟨C_f, d_f, hfast_time⟩ := fastBranchDemoCert_isPolynomial.1.exists_le
@@ -193,14 +223,14 @@ theorem targetDemo_subexp_absorbed :
       hP hQ (fun _ => Real.sqrt_nonneg _)
       (fun x _ => by
         have h1 : (fastBranchDemoCert.time x : ℝ) ≤
-            (C_f : ℝ) * ((encPair encUnary encCNF x).length + 1 : ℝ) ^ d_f := by
+            (C_f : ℝ) * ((encProd encUnary encCNF x).length + 1 : ℝ) ^ d_f := by
           exact_mod_cast hfast_time x
         have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ Real.sqrt (x.1 : ℝ) :=
           Real.one_le_rpow (by norm_num) (Real.sqrt_nonneg _)
         calc (fastBranchDemoCert.time x : ℝ)
-            ≤ (C_f : ℝ) * ((encPair encUnary encCNF x).length + 1 : ℝ) ^ d_f * 1 := by
+            ≤ (C_f : ℝ) * ((encProd encUnary encCNF x).length + 1 : ℝ) ^ d_f * 1 := by
               rw [mul_one]; exact h1
-          _ ≤ (C_f : ℝ) * ((encPair encUnary encCNF x).length + 1 : ℝ) ^ d_f *
+          _ ≤ (C_f : ℝ) * ((encProd encUnary encCNF x).length + 1 : ℝ) ^ d_f *
                 (2 : ℝ) ^ Real.sqrt (x.1 : ℝ) :=
               mul_le_mul_of_nonneg_left h2 (by positivity))
       (fun x _ => hT_ex x)

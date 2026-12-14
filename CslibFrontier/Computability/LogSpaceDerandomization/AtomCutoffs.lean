@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.SmoothSwitch
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Smooth cutoffs of the stochastic atoms
@@ -58,27 +57,33 @@ public section
 namespace Cslib
 
 /-- The preparatory factor `h_ϑ = χ_{ϑ/2, 3ϑ/4}` [OpenAI2026LogSpace, (5.5)]. -/
-noncomputable def prepCutoff (ϑ v : ℝ) : ℝ :=
+@[expose] noncomputable def prepCutoff (ϑ v : ℝ) : ℝ :=
   smoothSwitch (ϑ / 2) (3 * ϑ / 4) v
 
 /-- The row gate `R_ϑ = 1 - χ_{ϑ/1000, ϑ/500}`, applied to the `K`-th rank of a row
 [OpenAI2026LogSpace, (5.5)]. -/
-noncomputable def rowCutoff (ϑ r : ℝ) : ℝ :=
+@[expose] noncomputable def rowCutoff (ϑ r : ℝ) : ℝ :=
   1 - smoothSwitch (ϑ / 1000) (ϑ / 500) r
 
 /-- The auxiliary score `I_ϑ(v, r) = χ_{ϑ/8, ϑ/4}(v) (1 - χ_{ϑ/100, ϑ/50}(r))` of an entry `v` with
 row rank `r` [OpenAI2026LogSpace, (5.5)]. -/
-noncomputable def auxCutoff (ϑ v r : ℝ) : ℝ :=
+@[expose] noncomputable def auxCutoff (ϑ v r : ℝ) : ℝ :=
   smoothSwitch (ϑ / 8) (ϑ / 4) v * (1 - smoothSwitch (ϑ / 100) (ϑ / 50) r)
 
 /-- The incoming cutoff `1 - χ_{1/4, 1/2}`, applied to the `K_c`-th auxiliary rank of a column
 [OpenAI2026LogSpace, (5.12)]. -/
-noncomputable def incomingCutoff (r : ℝ) : ℝ :=
+@[expose] noncomputable def incomingCutoff (r : ℝ) : ℝ :=
   1 - smoothSwitch (1 / 4) (1 / 2) r
 
 variable {ϑ v r : ℝ}
 
 /-! ### Thresholds -/
+
+theorem prepCutoff_nonneg (ϑ v : ℝ) : 0 ≤ prepCutoff ϑ v :=
+  smoothSwitch_nonneg _ _ _
+
+theorem prepCutoff_le_one (ϑ v : ℝ) : prepCutoff ϑ v ≤ 1 :=
+  smoothSwitch_le_one _ _ _
 
 theorem prepCutoff_eq_one (hϑ : 0 < ϑ) (hv : 3 * ϑ / 4 ≤ v) : prepCutoff ϑ v = 1 :=
   smoothSwitch_of_ge (by linarith) hv
@@ -111,18 +116,18 @@ theorem auxCutoff_le_one (ϑ v r : ℝ) : auxCutoff ϑ v r ≤ 1 :=
 theorem auxCutoff_eq_zero (hϑ : 0 < ϑ) (hv : v ≤ ϑ / 8) : auxCutoff ϑ v r = 0 := by
   rw [auxCutoff, smoothSwitch_of_le (by linarith) hv, zero_mul]
 
+theorem auxCutoff_eq_zero_of_rank_ge (hϑ : 0 < ϑ) (hr : ϑ / 50 ≤ r) : auxCutoff ϑ v r = 0 := by
+  rw [auxCutoff, smoothSwitch_of_ge (by linarith) hr, sub_self, mul_zero]
+
 theorem auxCutoff_eq_one (hϑ : 0 < ϑ) (hv : ϑ / 4 ≤ v) (hr : r ≤ ϑ / 100) :
     auxCutoff ϑ v r = 1 := by
-  rw [auxCutoff, smoothSwitch_of_ge (by linarith) hv, smoothSwitch_of_le (by linarith) hr]
-  norm_num
+  rw [auxCutoff, smoothSwitch_of_ge (by linarith) hv, smoothSwitch_of_le (by linarith) hr]; norm_num
 
 /-- Where the row gate is open and the entry is at least `ϑ/4`, the auxiliary score is one. This
 is the hypothesis of the incoming cap [OpenAI2026LogSpace, proof of Lemma 5.6]. -/
 theorem auxCutoff_eq_one_of_rowCutoff_ne_zero (hϑ : 0 < ϑ) (hv : ϑ / 4 ≤ v)
-    (hr : rowCutoff ϑ r ≠ 0) : auxCutoff ϑ v r = 1 := by
-  refine auxCutoff_eq_one hϑ hv ?_
-  have := mt (rowCutoff_eq_zero hϑ) hr
-  linarith
+    (hr : rowCutoff ϑ r ≠ 0) : auxCutoff ϑ v r = 1 :=
+  auxCutoff_eq_one hϑ hv (by linarith [mt (rowCutoff_eq_zero hϑ) hr])
 
 theorem incomingCutoff_nonneg (r : ℝ) : 0 ≤ incomingCutoff r :=
   sub_nonneg.2 (smoothSwitch_le_one _ _ _)
@@ -161,14 +166,10 @@ theorem exists_abs_auxCutoff_rpow_sub_le (hϑ : 0 < ϑ) (hp : 0 < p) :
   obtain ⟨Kb, hKb⟩ := exists_lipschitzWith_one_sub_smoothSwitch_rpow (α := ϑ / 100)
     (β := ϑ / 50) (by linarith) hp
   refine ⟨max Ka Kb, fun v r v' r' => ?_⟩
-  set a : ℝ → ℝ := fun v => smoothSwitch (ϑ / 8) (ϑ / 4) v
+  set a : ℝ → ℝ := smoothSwitch (ϑ / 8) (ϑ / 4)
   set b : ℝ → ℝ := fun r => 1 - smoothSwitch (ϑ / 100) (ϑ / 50) r
-  have ha0 : ∀ v, 0 ≤ a v := fun v => smoothSwitch_nonneg _ _ _
-  have hb0 : ∀ r, 0 ≤ b r := fun r => sub_nonneg.2 (smoothSwitch_le_one _ _ _)
-  have ha1 : ∀ v, a v ^ p ≤ 1 := fun v =>
-    Real.rpow_le_one (ha0 v) (smoothSwitch_le_one _ _ _) hp.le
-  have hb1 : ∀ r, b r ^ p ≤ 1 := fun r =>
-    Real.rpow_le_one (hb0 r) (sub_le_self _ (smoothSwitch_nonneg _ _ _)) hp.le
+  have ha0 (x : ℝ) : 0 ≤ a x := smoothSwitch_nonneg _ _ _
+  have hb0 (y : ℝ) : 0 ≤ b y := sub_nonneg.2 (smoothSwitch_le_one _ _ _)
   have hda : |a v ^ p - a v' ^ p| ≤ Ka * |v - v'| := by
     simpa only [Real.dist_eq] using hKa.dist_le_mul v v'
   have hdb : |b r ^ p - b r' ^ p| ≤ Kb * |r - r'| := by
@@ -178,16 +179,17 @@ theorem exists_abs_auxCutoff_rpow_sub_le (hϑ : 0 < ϑ) (hp : 0 < p) :
     simp only [auxCutoff, Real.mul_rpow (ha0 _) (hb0 _), a, b]
     ring
   rw [hsplit]
-  have hbp : 0 ≤ b r ^ p := Real.rpow_nonneg (hb0 r) p
-  have hap : 0 ≤ a v' ^ p := Real.rpow_nonneg (ha0 v') p
+  have hb1 : b r ^ p ≤ 1 :=
+    Real.rpow_le_one (hb0 r) (sub_le_self _ (smoothSwitch_nonneg _ _ _)) hp.le
+  have ha1 : a v' ^ p ≤ 1 := Real.rpow_le_one (ha0 v') (smoothSwitch_le_one _ _ _) hp.le
   calc |(a v ^ p - a v' ^ p) * b r ^ p + a v' ^ p * (b r ^ p - b r' ^ p)|
       ≤ |a v ^ p - a v' ^ p| * b r ^ p + a v' ^ p * |b r ^ p - b r' ^ p| := by
-        refine (abs_add_le _ _).trans (le_of_eq ?_)
-        rw [abs_mul, abs_mul, abs_of_nonneg hbp, abs_of_nonneg hap]
-    _ ≤ |a v ^ p - a v' ^ p| * 1 + 1 * |b r ^ p - b r' ^ p| := by
-        gcongr
-        exacts [hb1 r, ha1 v']
-    _ ≤ Ka * |v - v'| + Kb * |r - r'| := by rw [mul_one, one_mul]; exact add_le_add hda hdb
+        refine (abs_add_le _ _).trans_eq ?_
+        rw [abs_mul, abs_mul, abs_of_nonneg (Real.rpow_nonneg (hb0 r) p),
+          abs_of_nonneg (Real.rpow_nonneg (ha0 v') p)]
+    _ ≤ Ka * |v - v'| + Kb * |r - r'| := by
+        nlinarith [Real.rpow_nonneg (hb0 r) p, Real.rpow_nonneg (ha0 v') p,
+          abs_nonneg (a v ^ p - a v' ^ p), abs_nonneg (b r ^ p - b r' ^ p)]
     _ ≤ max Ka Kb * (|v - v'| + |r - r'|) := by
         rw [mul_add]
         gcongr

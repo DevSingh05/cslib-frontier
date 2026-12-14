@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Request
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sharp
 
 /-!
@@ -26,7 +26,42 @@ open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompr
 open Matrix.FourthRootHierarchyParams
 open Matrix.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
-variable {P J : ℕ} [Fact P.Prime] {V : Type*} [Fintype V]
+variable {P J : ℕ} [Fact P.Prime]
+
+/-- The actual request's second channel is the uncentered, narrower usage-masked mean. -/
+@[expose] noncomputable def requestSignals {V : Type*} {k : ℕ}
+    (ζ : ℝ) (D : ZMod P) (ident : V → ZMod P)
+    (r : HierarchyTask.Request k (Fin J) (ZMod P))
+    (raw prep : Environment P J → Matrix V V ℝ) (σ : Environment P J) (x y : V) (ν : Fin 2) : ℝ :=
+  if ν = 0 then raw σ x y / r.terminal.rate else
+    ζ * (if r.usage.retains (channels D) σ (ident y) then
+      rowSliceMean (fun τ v => r.source.retains (channels D) τ (ident v))
+        (fun τ v => r.usage.retains (channels D) τ (ident v)) prep x y else 0)
+
+/-- The exact same arbitrary-child normalized request, with raw terminal rank. -/
+theorem normalizedRequest_eq_output {V : Type*} [Fintype V] {k : ℕ}
+    (HP : FourthRootHierarchyParams 16 1 16 32 8) {ζ : ℝ} (hζ : 0 < ζ)
+    (D : ZMod P) (ident : V → ZMod P) (r : HierarchyTask.Request k (Fin J) (ZMod P))
+    (hr : Admissible r) (raw prep : Environment P J → Matrix V V ℝ)
+    (σ : Environment P J) (x y : V) :
+    normalizedRequest D ident r HP.toHierarchyParams.atomCutoff HP.ρ HP.K raw prep σ x y =
+      if r.usage.retains (channels D) σ (ident y) then
+        Matrix.FourthRootHierarchyParams.NormalizedRow.output HP ζ (requestSignals ζ D ident r
+          raw prep σ x y 0)
+          (requestSignals ζ D ident r raw prep σ x y 1)
+          (firstRank {z | r.terminal.retains (channels D) σ (ident z)} HP.K 0
+            (requestSignals ζ D ident r raw prep σ x)) else 0 := by
+  classical
+  rw [normalizedRequest_formula D ident r hr]
+  by_cases hy : r.usage.retains (channels D) σ (ident y)
+  · simp only [hy, ↓reduceIte, requestSignals, Fin.isValue, one_ne_zero,
+      Matrix.FourthRootHierarchyParams.NormalizedRow.output,
+      Matrix.FourthRootHierarchyParams.NormalizedRow.entryOutput,
+      Matrix.FourthRootHierarchyParams.NormalizedRow.clip, mul_div_cancel_left₀ _ hζ.ne',
+      firstRank, max_eq_right kthLargest_nonneg, rowGate]
+  · simp only [hy, ↓reduceIte]
+
+variable {V : Type*} [Fintype V]
 
 /-- Actual full-environment output comparison on the no-overflow event. The final
 coefficient is fixed before choosing compressionScale; no lower prep-mean bound is required. -/
@@ -58,20 +93,18 @@ theorem normalizedRequest_sharp_noOverflow
           trueRaw truePrep σ x y ^ (4⁻¹ : ℝ)| ≤
         Cpre*∑ i ∈ range m, dyadicFloor δ m i * ε i + Cfinal * εfinal := by
   classical
-  obtain ⟨Cf, hCf, hf⟩ := sharp_noOverflow HP ζ hζ hs hmargin
-  refine ⟨Cf, hCf, ?_⟩
-  intro δ hδ hδs
+  obtain ⟨_, hfun⟩ := exists_rowFunction HP hζ
+  obtain ⟨Cf, hCf, hf⟩ := hfun.sharp_noOverflow (rank_pos HP) hs hmargin
+  refine ⟨Cf, hCf, fun δ hδ hδs => ?_⟩
   obtain ⟨Cp, hCp, hp⟩ := hf δ hδ hδs
-  refine ⟨Cp, hCp, ?_⟩
-  intro k D ident r hr raw prep trueRaw truePrep σ x n Δ m s signals truth
-    hno hd ε hε herr εf hεf herrf y hy
-  have hh := hp s n Δ signals truth m hno hd ε hε herr εf hεf herrf y hy
+  refine ⟨Cp, hCp, fun D ident r hr raw prep trueRaw truePrep σ x n Δ m
+      hno hd ε hε herr εf hεf herrf y hy => ?_⟩
   rw [normalizedRequest_eq_output HP hζ D ident r hr]
   split_ifs
-  · exact hh
+  · exact hp _ n Δ _ _ m hno hd ε hε herr εf hεf herrf y hy
   · simp only [Real.zero_rpow (by norm_num : (4⁻¹ : ℝ) ≠ 0), sub_self, abs_zero]
     exact add_nonneg (mul_nonneg hCp (sum_nonneg fun i hi =>
-      mul_nonneg (dyadicFloor_nonneg hδ.le _ _) (hε i (mem_range.mp hi)))) (mul_nonneg hCf hεf)
+      mul_nonneg (by positivity) (hε i (mem_range.mp hi)))) (mul_nonneg hCf hεf)
 
 
 omit [Fintype V] in
@@ -137,23 +170,21 @@ theorem normalizedRequest_sharp_firstOverflow
           trueRaw truePrep σ x y ^ (4⁻¹ : ℝ)| ≤
         Cpre*∑ i ∈ range j, dyadicFloor δ m i * ε i + Ctail*∑ i ∈ Ico j m, 28^(m - i) * ε i := by
   classical
-  obtain ⟨Ct, hCt, ht⟩ := sharp_firstOverflow HP ζ hζ hs hmargin hcapscale
-  refine ⟨Ct, hCt, ?_⟩
-  intro δ hδ hδs
+  obtain ⟨_, hfun⟩ := exists_rowFunction HP hζ
+  obtain ⟨Ct, hCt, ht⟩ := hfun.sharp_firstOverflow (rank_pos HP) hs hmargin hcapscale
+  refine ⟨Ct, hCt, fun δ hδ hδs => ?_⟩
   obtain ⟨Cp, hCp, hp⟩ := ht δ hδ hδs
-  refine ⟨Cp, hCp, ?_⟩
-  intro k D ident r hr raw prep trueRaw truePrep σ x n Δ m j hj s signals truth
-    hover hd hc hn ε hε herrpre herrtail y hy
-  have hh := hp s n Δ signals truth m j hj hover hd
-    (fun y _ => request_second_bound hζ hsmall D ident r trueRaw truePrep σ x y
-      (request_mean_range D ident r truePrep hc x y))
-    hn ε hε herrpre herrtail y hy
+  refine ⟨Cp, hCp, fun D ident r hr raw prep trueRaw truePrep σ x n Δ m j hj
+      hover hd hc hn ε hε herrpre herrtail y hy => ?_⟩
   rw [normalizedRequest_eq_output HP hζ D ident r hr]
   split_ifs
-  · exact hh
+  · exact hp _ n Δ _ _ m j hj hover hd
+      (fun y _ => request_second_bound hζ hsmall D ident r trueRaw truePrep σ x y
+        (request_mean_range D ident r truePrep hc x y))
+      hn ε hε herrpre herrtail y hy
   · simp only [Real.zero_rpow (by norm_num : (4⁻¹ : ℝ) ≠ 0), sub_self, abs_zero]
     exact add_nonneg (mul_nonneg hCp (sum_nonneg fun i hi =>
-      mul_nonneg (dyadicFloor_nonneg hδ.le _ _) (hε i ((mem_range.mp hi).trans hj))))
+      mul_nonneg (by positivity) (hε i ((mem_range.mp hi).trans hj))))
       (mul_nonneg hCt (sum_nonneg fun i hi => mul_nonneg (by positivity) (hε i (mem_Ico.mp hi).2)))
 
 

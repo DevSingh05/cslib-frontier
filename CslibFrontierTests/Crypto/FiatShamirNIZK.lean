@@ -4,8 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Computational.SchnorrNIZK.ForkPass
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.LinearCombination
@@ -40,6 +43,10 @@ Concrete verification over `ZMod 5` of
    when the hash oracle is queried on `t` alone (`H(t)`), a 1-query attacker chooses a false
    statement adaptively after seeing `c = H(0, 1)` and convinces verification with probability
    `4 / 5`, strictly exceeding the statement-bound `H(y, t)` soundness cap `(1 + 1) / 5 = 2 / 5`.
+6. **Native word-level Schnorr NIZK codec and slot boundaries**: on `schnorrDecodableGroups`
+   (`d23`, order `11` mod `23`, generator `2`), checks canonical point decoding
+   (`decodeNIZKPoint`), query-slot classification (`nizkQuerySlotOf`), output decoding
+   (`decodeNIZKOutput`), and pass-2 coin selection (`nizkSelectCoin`).
 -/
 
 namespace CslibFrontierTests.Crypto.FiatShamirNIZK
@@ -99,8 +106,7 @@ example :
           [((3, 2), 4)]
       (interpret (oracle (ZMod 5)) (fiatShamirNIZKVerify schnorr5 3 prf)).run cache') =
     PMF.pure (true, [((3, 2), 4)]) := by
-  simp only [fiatShamirNIZKProve, fiatShamirNIZKVerify, interpret_map, interpret_query,
-    StateT.run_map, PMF.monad_bind_eq_bind, PMF.monad_map_eq_map, PMF.bind_map, Function.comp_def]
+  simp only [fiatShamirNIZKProve, fiatShamirNIZKVerify, interp_norm, pmf_norm]
   have hlookup : ([((3, 2), 4)] : List ((ZMod 5 × ZMod 5) × ZMod 5)).lookup (3, 2) = some 4 := by
     decide
   rw [show (oracle (ZMod 5) ((3 : ZMod 5), (2 : ZMod 5))).run [((3, 2), 4)] =
@@ -146,9 +152,7 @@ example :
         (fiatShamirNIZKRealGame schnorr5 valid5 invalidQueryDist)
         (fiatShamirNIZKSimGame sim5 valid5 invalidQueryDist) = 0 := by
   have hreal : fiatShamirNIZKRealGame schnorr5 valid5 invalidQueryDist = PMF.pure true := by
-    simp only [fiatShamirNIZKRealGame, invalidQueryDist, interpret_bind, interpret_query,
-      interpret_pure, StateT.run_bind, StateT.run_pure, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind]
+    simp only [fiatShamirNIZKRealGame, invalidQueryDist, interp_norm, pmf_norm]
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
       fun (c₁, cache₁) hc₁ => ?_).trans (PMF.bind_const _ _)
     change (c₁, cache₁) ∈
@@ -165,9 +169,7 @@ example :
     rw [oracle, memoize_of_some _ _ _ _ hlookup]
     simp
   have hsim : fiatShamirNIZKSimGame sim5 valid5 invalidQueryDist = PMF.pure true := by
-    simp only [fiatShamirNIZKSimGame, invalidQueryDist, interpret_bind, interpret_query,
-      interpret_pure, StateT.run_bind, StateT.run_pure, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind]
+    simp only [fiatShamirNIZKSimGame, invalidQueryDist, interp_norm, pmf_norm]
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
       fun (c₁, cache₁) hc₁ => ?_).trans (PMF.bind_const _ _)
     change (c₁, cache₁) ∈
@@ -285,8 +287,7 @@ theorem succProbability_knowingProver (u : ZMod 5) :
   simp only [fiatShamirNIZKPokGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine Probability.PMF.le_bind_apply_on_support _ fun (r : ZMod 5) _ => ?_
   refine Probability.PMF.le_bind_apply_on_support _ fun proved hproved => ?_
-  simp only [knowingProver, interpret_bind, interpret_query, interpret_pure, StateT.run_bind,
-    StateT.run_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
+  simp only [knowingProver, interp_norm, pmf_norm, PMF.mem_support_bind_iff,
     PMF.mem_support_pure_iff] at hproved
   obtain ⟨ans, hans, rfl⟩ := hproved
   change ans ∈ (memoize (fun _ => PMF.uniformOfFintype (ZMod 5)) (u, r • (2 : ZMod 5)) []).support
@@ -296,8 +297,8 @@ theorem succProbability_knowingProver (u : ZMod 5) :
     PMF.mem_support_pure_iff] at hans
   obtain ⟨c, -, rfl⟩ := hans
   refine Probability.PMF.le_bind_apply_on_support _ fun verified hverified => ?_
-  simp only [fiatShamirNIZKVerify, interpret_map, interpret_query, StateT.run_map,
-    PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hverified
+  simp only [fiatShamirNIZKVerify, interp_norm, PMF.monad_map_eq_map,
+    PMF.mem_support_map_iff] at hverified
   obtain ⟨v, hv, rfl⟩ := hverified
   change v ∈ (memoize (fun _ => PMF.uniformOfFintype (ZMod 5)) (u, r • (2 : ZMod 5))
     [((u, r • 2), c)]).support at hv
@@ -382,14 +383,12 @@ theorem succProbability_knowingSimProver :
     PMF.monad_pure_eq_pure]
   refine Probability.PMF.le_bind_apply_on_support _ fun (r : ZMod 5) _ => ?_
   refine Probability.PMF.le_bind_apply_on_support _ fun out hrun => ?_
-  simp only [knowingSimProver, interpret_bind, interpret_query, interpret_pure, StateT.run_bind,
-    StateT.run_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
+  simp only [knowingSimProver, interp_norm, pmf_norm, PMF.mem_support_bind_iff,
     PMF.mem_support_pure_iff] at hrun
   obtain ⟨step₁, hstep₁, ans₂, hstep₂, rfl⟩ := hrun
   have hv12 : valid5 1 2 = true := by decide
-  simp only [nizkRealExtHandler, StateT.run, hv12, ↓reduceIte, fiatShamirNIZKProve, interpret_map,
-    interpret_query, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep₁
+  simp only [nizkRealExtHandler, StateT.run, hv12, ↓reduceIte, fiatShamirNIZKProve, interp_norm,
+    pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep₁
   obtain ⟨coins₁, -, proved₁, hc₁, rfl⟩ := hstep₁
   change proved₁ ∈
     (((fun c => (coins₁.1, schnorr5.respond 1 2 coins₁.2 c)) <$>
@@ -412,8 +411,8 @@ theorem succProbability_knowingSimProver :
     PMF.mem_support_pure_iff] at hc₂
   obtain ⟨c, -, rfl⟩ := hc₂
   refine Probability.PMF.le_bind_apply_on_support _ fun verified hver => ?_
-  simp only [fiatShamirNIZKVerify, interpret_map, interpret_query, StateT.run_map,
-    PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hver
+  simp only [fiatShamirNIZKVerify, interp_norm, PMF.monad_map_eq_map,
+    PMF.mem_support_map_iff] at hver
   obtain ⟨v, hv, rfl⟩ := hver
   change v ∈
     (memoize (fun _ => PMF.uniformOfFintype (ZMod 5)) (3, r • (2 : ZMod 5))
@@ -531,10 +530,8 @@ theorem succProbability_unstatedFalseStmtGame :
   have hgame :
       unstatedFalseStmtGame =
         (PMF.uniformOfFintype (ZMod 5)).map (fun c : ZMod 5 => decide (c ≠ 0)) := by
-    simp only [unstatedFalseStmtGame, unstatedFalseStmtAttacker, unstatedVerify, interpret_bind,
-      interpret_map, interpret_query, interpret_pure, StateT.run_bind, StateT.run_map,
-      StateT.run_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.monad_map_eq_map,
-      PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [unstatedFalseStmtGame, unstatedFalseStmtAttacker, unstatedVerify, interp_norm,
+      pmf_norm]
     rw [show (oracle (ZMod 5) ((0 : ZMod 5), (1 : ZMod 5))).run [] =
       memoize (fun _ => PMF.uniformOfFintype (ZMod 5)) ((0 : ZMod 5), (1 : ZMod 5)) [] from rfl,
       memoize_of_none _ _ _ rfl]
@@ -602,5 +599,113 @@ theorem statementBound_falseStmt_soundness_cap
     exact h.trans (by norm_num)
   · rw [succProbability_unstatedFalseStmtGame]
     norm_num
+
+/-! ### 6. Native word-level Schnorr NIZK codec and slot boundaries on `schnorrDecodableGroups` -/
+
+open Turing.MultiTapeTM DecodablePrimeOrderGroupFamily in
+/-- The Schnorr group of order `11` in `(ZMod 23)ˣ`, generated by `2`. -/
+private def d23 : schnorrDecodableGroups.Desc :=
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
+
+open Turing.MultiTapeTM DecodablePrimeOrderGroupFamily in
+/-- `decodeNIZKPoint` accepts canonical subgroup pairs and rejects empty words, out-of-subgroup
+residues, trailing-`false` element padding, and trailing outer-framing bits. -/
+example :
+    (schnorrDecodableGroups.decodeNIZKPoint d23
+        (encProd encBits encBits ((2 : ℕ).bits, (8 : ℕ).bits))).isSome = true ∧
+      schnorrDecodableGroups.decodeNIZKPoint d23 [] = none ∧
+      schnorrDecodableGroups.decodeNIZKPoint d23
+        (encProd encBits encBits ((2 : ℕ).bits, (5 : ℕ).bits)) = none ∧
+      schnorrDecodableGroups.decodeNIZKPoint d23
+        (encProd encBits encBits ((2 : ℕ).bits ++ [false], (8 : ℕ).bits)) = none ∧
+      schnorrDecodableGroups.decodeNIZKPoint d23
+        (encProd encBits encBits ((2 : ℕ).bits, (8 : ℕ).bits) ++ [false]) = none ∧
+      schnorrDecodableGroups.decodeNIZKPoint d23 [true] = none := by
+  have h2 : (schnorrDecodableGroups.decode d23 (2 : ℕ).bits).isSome = true := by
+    change schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits) = true
+    rw [schnorrDecodableGroups_isElem]; decide
+  have h8 : (schnorrDecodableGroups.decode d23 (8 : ℕ).bits).isSome = true := by
+    change schnorrDecodableGroups.isElem (d23, (8 : ℕ).bits) = true
+    rw [schnorrDecodableGroups_isElem]; decide
+  have h5 : schnorrDecodableGroups.decode d23 (5 : ℕ).bits = none := by
+    simpa [DecodablePrimeOrderGroupFamily.isElem, Option.isSome_eq_false_iff] using
+      (by rw [schnorrDecodableGroups_isElem]; decide :
+        schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false)
+  have h2pad : schnorrDecodableGroups.decode d23 ((2 : ℕ).bits ++ [false]) = none := by
+    simpa [DecodablePrimeOrderGroupFamily.isElem, Option.isSome_eq_false_iff] using
+      (by rw [schnorrDecodableGroups_isElem]; decide :
+        schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits ++ [false]) = false)
+  have h8pad : schnorrDecodableGroups.decode d23 ((8 : ℕ).bits ++ [false]) = none := by
+    simpa [DecodablePrimeOrderGroupFamily.isElem, Option.isSome_eq_false_iff] using
+      (by rw [schnorrDecodableGroups_isElem]; decide :
+        schnorrDecodableGroups.isElem (d23, (8 : ℕ).bits ++ [false]) = false)
+  obtain ⟨y₂, hy₂⟩ := Option.isSome_iff_exists.mp h2
+  obtain ⟨y₈, hy₈⟩ := Option.isSome_iff_exists.mp h8
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [DecodablePrimeOrderGroupFamily.decodeNIZKPoint, Decoder.decode_enc, beq_self_eq_true,
+      ↓reduceIte, hy₂, hy₈, Option.isSome_some]
+  · simp [DecodablePrimeOrderGroupFamily.decodeNIZKPoint]
+  · simp only [DecodablePrimeOrderGroupFamily.decodeNIZKPoint, Decoder.decode_enc, beq_self_eq_true,
+      ↓reduceIte, hy₂, h5]
+  · simp only [DecodablePrimeOrderGroupFamily.decodeNIZKPoint, Decoder.decode_enc, beq_self_eq_true,
+      ↓reduceIte, h2pad]
+  · have happ : encProd encBits encBits ((2 : ℕ).bits, (8 : ℕ).bits) ++ [false] =
+        encProd encBits encBits ((2 : ℕ).bits, (8 : ℕ).bits ++ [false]) := by
+      simp [encProd_apply, List.append_assoc]
+    rw [happ]
+    simp only [DecodablePrimeOrderGroupFamily.decodeNIZKPoint, Decoder.decode_enc, beq_self_eq_true,
+      ↓reduceIte, hy₂, h8pad]
+  · have hne : (encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode [true]) ==
+        [true]) = false := by decide
+    simp only [DecodablePrimeOrderGroupFamily.decodeNIZKPoint, hne, Bool.false_eq_true, ↓reduceIte]
+
+open Turing.MultiTapeTM DecodablePrimeOrderGroupFamily in
+/-- Subtle boundary cases of `nizkQuerySlotOf`, `decodeNIZKOutput`, and `nizkSelectCoin` on `d23`:
+malformed hash and non-group prove queries emit no slot (`[]`), invalid witnesses emit `[none]`,
+valid witnesses emit `[some g]`, malformed outer statements decode to commitment `none`, and
+pass-2 coin selection reuses `c₁` only on matching statements. -/
+example :
+    let g := schnorrDecodableGroups.generator d23
+    let c₁ : NIZKSimCoin := ⟨[true, false], 3⟩
+    let c₂ : NIZKSimCoin := ⟨[false, true], 5⟩
+    let simBanks : NIZKForkBanks := ⟨[c₁], [c₂], [⟨true, (2 : ℕ).bits⟩], [[true, true]]⟩
+    let validQuery := encProd encBits encBits ((1 : ℕ).bits, (2 : ℕ).bits)
+    let badWitnessQuery := encProd encBits encBits ((2 : ℕ).bits, (2 : ℕ).bits)
+    let nonGroupQuery := encProd encBits encBits ((1 : ℕ).bits, (5 : ℕ).bits)
+    schnorrDecodableGroups.nizkQuerySlotOf d23 (true, []) = [] ∧
+      schnorrDecodableGroups.nizkQuerySlotOf d23 (false, nonGroupQuery) = [] ∧
+      schnorrDecodableGroups.nizkQuerySlotOf d23 (false, badWitnessQuery) = [none] ∧
+      schnorrDecodableGroups.nizkQuerySlotOf d23 (false, validQuery) = [some g] ∧
+      (schnorrDecodableGroups.decodeNIZKOutput d23 true g ((5 : ℕ).bits, [])).2.1 = none ∧
+      nizkSelectCoin simBanks 0 (2 : ℕ).bits = c₁ ∧
+      nizkSelectCoin simBanks 0 (8 : ℕ).bits = c₂ := by
+  dsimp only
+  have hgen : schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23) =
+      (2 : ℕ).bits := SchnorrGroup.encode_generator d23
+  have hdec2 : schnorrDecodableGroups.decode d23 (2 : ℕ).bits =
+      some (schnorrDecodableGroups.generator d23) := by
+    rw [← hgen, schnorrDecodableGroups.decode_encode]
+  have hdec5 : schnorrDecodableGroups.decode d23 (5 : ℕ).bits = none := by
+    simpa [DecodablePrimeOrderGroupFamily.isElem, Option.isSome_eq_false_iff] using
+      (by rw [schnorrDecodableGroups_isElem]; decide :
+        schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false)
+  have hne2 : ((2 : ZMod (schnorrDecodableGroups.order d23)) •
+      schnorrDecodableGroups.generator d23) ≠ schnorrDecodableGroups.generator d23 := by
+    intro h
+    have h1 : (2 : ZMod (schnorrDecodableGroups.order d23)) = 1 :=
+      schnorrDecodableGroups.smul_generator_injective d23 (by simpa using h)
+    exact absurd h1 (by decide)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf,
+      DecodablePrimeOrderGroupFamily.decodeNIZKPoint]
+  · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf, Bool.false_eq_true, ↓reduceIte,
+      Decoder.decode_enc, hdec5]
+  · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf, Bool.false_eq_true, ↓reduceIte,
+      Decoder.decode_enc, hdec2, ofBits_bits, Nat.cast_ofNat, hne2, decide_false]
+  · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf, Bool.false_eq_true, ↓reduceIte,
+      Decoder.decode_enc, hdec2, ofBits_bits, Nat.cast_one, one_smul, decide_true, ↓reduceIte]
+  · simp [DecodablePrimeOrderGroupFamily.decodeNIZKOutput, hdec5]
+  · simp [nizkSelectCoin]
+  · simp [nizkSelectCoin]
 
 end CslibFrontierTests.Crypto.FiatShamirNIZK
