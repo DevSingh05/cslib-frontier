@@ -7812,9 +7812,9 @@ noncomputable abbrev NativeWalkTallyChildren (waiting : List (nativeWalkSystem).
   let walk := walkGraph p rounds N owner capacity keep exposed moves F a
   let move := walkGraphReply p rounds N owner capacity keep exposed moves F a
   let reply := walkTallyReply (C := C) walk params.place read move
-  WalkTallyChildCalls (ec := ec) (e := e) (raw := nativeWalkRaw)
-    nativeWalkSystem params nativeWalkFrame reply
-    waiting a W fuel Inv AnswerOk
+  WalkTallyChildCalls (ec := ec) (raw := nativeWalkRaw) nativeWalkSystem (walkTallyEntry e, none)
+    (fun q => (walkTallyRequest e q, none)) params nativeWalkFrame reply waiting a W fuel Inv
+    AnswerOk
 
 /-- The installed native walk tally returns the saturated walk bucket count when its
 saved score requests are answered by the scored walk oracle. -/

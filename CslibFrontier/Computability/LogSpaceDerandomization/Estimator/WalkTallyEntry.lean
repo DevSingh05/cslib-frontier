@@ -1034,16 +1034,19 @@ theorem walkTallyEvaluator_selected_motion_charge (cap fixed scale : ℕ)
   omega
 
 /-- Space and reply certificates for the immediate children of an installed walk tally. -/
-structure WalkTallyChildCalls {PPar : Type} {epp : PPar ↪ List Bool}
-    (P : ProcSystem ea epp (encWalkCall (encWalkTallyRequest e K) K)
+structure WalkTallyChildCalls {PPar PReq : Type} {epp : PPar ↪ List Bool}
+    {epr : PReq ↪ List Bool}
+    (P : ProcSystem ea epp epr
       (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec))
+    (entry : P.Frame)
+    (request : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → P.Frame)
     (params : TPar) (frame : raw.Z → P.Frame)
     (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
       ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
     (waiting : List P.Frame) (a : α) (W fuel : ℕ)
     (Inv : ℕ × ℕ × C → Prop) (AnswerOk : WalkTallyTopReply K → Prop) : Prop where
   /-- The tally's entry request fits. -/
-  entryRoom : (P.encFrame (walkTallyEntry e, none)).length ≤ W
+  entryRoom : (P.encFrame entry).length ≤ W
   /-- Every suspended tally frame fits. -/
   frameRoom : ∀ z q, raw.Saves params z q → (P.encFrame (frame z)).length ≤ W
   /-- The live registers fit throughout the tally. -/
@@ -1052,34 +1055,25 @@ structure WalkTallyChildCalls {PPar : Type} {epp : PPar ↪ List Bool}
   calls : ∀ z q live, raw.Saves params z q → Inv live → Inv (reply q live).2 ∧
     ∃ remaining, (P.encFrame (frame z)).length + 1 + remaining ≤ fuel ∧
       Calls P.body P.encFrame (encMotionState ec) a W (frame z :: waiting)
-        (((walkTallyRequest e q, none), none), live) remaining
+        ((request q, none), live) remaining
         (walkTallyLift (reply q live).1, (reply q live).2) AnswerOk
 
-/-- **The walk tally entry on the walk evaluator.** A run of the walk tally at the parameters
-replayed for the entry, whose score requests are answered by `reply`, is a run of the entry,
-when each saved score request is answered on the walk evaluator above the suspended entry with
-the reply of `reply`. The entry returns the walk tally's result. -/
-theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a : α)
+private theorem walkTallyEvaluator_entry_runsTo (waiting : List (evaluatorHere).Frame) (a : α)
     (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
       ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
-    (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
-    (W n : ℕ)
-    (Inv : ℕ × ℕ × C → Prop) (AnswerOk : WalkTallyTopReply K → Prop) :
+    (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C)) :
     let P := evaluatorHere
     let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
       hplaceBound scope unitScore waiting a
-    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
-      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
-      hplaceBound scope unitScore
+    let full := P.par ((walkTallyEntry e, waiting), a)
+    let proc := P.proc (walkTallyKind e ec F base rowContext hcontext forward p rounds capacity
+      N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore)
     raw.RunsTo params reply (raw.start params, none) s out →
-    WalkTallyChildCalls (ec := ec) (e := e) (raw := raw) P params frame reply waiting a W n
-      Inv AnswerOk →
-    Inv s → AnswerOk (walkTallyLift out.1) →
-    Calls P.body P.encFrame (encMotionState ec) a W waiting
-      (((walkTallyEntry e, none), none), s) n (walkTallyLift out.1, out.2) AnswerOk := by
-  intro P params frame run children hs accepted
-  let full := P.par ((walkTallyEntry e, waiting), a)
+    proc.RunsTo full (walkTallyOracle (e := e) reply) (proc.start full, none) s
+      (walkTallyLift out.1, out.2) := by
+  intro P params full proc run
   let ordinaryParams := full.2.ordinary
   have guestRun : ((walkTallyGuest ec raw init hinit select hselect place hplace
       hplaceBound).proc false).RunsTo ordinaryParams.2.1 (walkTallyGuestOracle reply)
@@ -1108,13 +1102,35 @@ theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a
     (routedRetainedPortExposureProc capacity K classify θ b precision)
     p rounds capacity N depth F hN hdepth _ full.2 (walkTallyOrdinaryOracle (e := e) reply)
     (walkTallyOracle (e := e) reply) s _ ordinaryRun (fun _ _ => rfl)
-  have topRun : (P.proc (walkTallyKind e ec F base rowContext hcontext forward p rounds capacity
-      N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
-      hplaceBound scope unitScore)).RunsTo full (walkTallyOracle (e := e) reply)
-      ((P.proc (walkTallyKind e ec F base rowContext hcontext forward p rounds capacity N depth
-        hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
-        scope unitScore)).start full, none) s (walkTallyLift out.1, out.2) :=
-    RawProc.RunsTo.comap (snd _ _) walkRun
+  exact RawProc.RunsTo.comap (snd _ _) walkRun
+
+/-- **The walk tally entry on the walk evaluator.** A run of the walk tally at the parameters
+replayed for the entry, whose score requests are answered by `reply`, is a run of the entry,
+when each saved score request is answered on the walk evaluator above the suspended entry with
+the reply of `reply`. The entry returns the walk tally's result. -/
+theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a : α)
+    (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
+      ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
+    (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
+    (W n : ℕ)
+    (Inv : ℕ × ℕ × C → Prop) (AnswerOk : WalkTallyTopReply K → Prop) :
+    let P := evaluatorHere
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore waiting a
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore
+    raw.RunsTo params reply (raw.start params, none) s out →
+    WalkTallyChildCalls (ec := ec) (raw := raw) P (walkTallyEntry e, none)
+      (fun q => (walkTallyRequest e q, none)) params frame reply waiting a W n Inv AnswerOk →
+    Inv s → AnswerOk (walkTallyLift out.1) →
+    Calls P.body P.encFrame (encMotionState ec) a W waiting
+      (((walkTallyEntry e, none), none), s) n (walkTallyLift out.1, out.2) AnswerOk := by
+  intro P params frame run children hs accepted
+  have topRun := walkTallyEvaluator_entry_runsTo e ec F base rowContext hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope unitScore waiting a reply s out run
   refine ProcSystem.calls_raw (walkTallyEvaluator_entry_kind e ec F base rowContext hcontext
     forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
     hselect place hplace hplaceBound scope unitScore) rfl topRun
@@ -1125,6 +1141,46 @@ theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a
   · intro z q' s' saved hs'
     obtain ⟨_, ⟨_, ⟨q, hq, rfl⟩, rfl⟩, rfl⟩ := saved
     exact children.calls z q s' hq hs'
+
+/-- Run the walk tally through an ordinary forwarding layer, with its score
+children certified on the target stack. This lets a layer handle a digit
+probe while retaining the tally's controller and replay. -/
+theorem walkTallyEvaluator_forwarded_entry_calls {TargetPar TargetReq : Type}
+    {etp : TargetPar ↪ List Bool} {etr : TargetReq ↪ List Bool}
+    {target : ProcSystem ea etp etr
+      (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec)}
+    (lift : (evaluatorHere).Forwarding target) (waiting : List target.Frame) (a : α)
+    (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
+      ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
+    (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
+    (W n : ℕ) (Inv : ℕ × ℕ × C → Prop) (AnswerOk : WalkTallyTopReply K → Prop) :
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore (lift.waiting waiting) a
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore
+    let entry := lift.frame (walkTallyEntry e, none)
+    lift.admits (walkTallyEntry e) →
+    raw.RunsTo params reply (raw.start params, none) s out →
+    WalkTallyChildCalls (ec := ec) (raw := raw) target entry
+      (fun q => lift.frame (walkTallyRequest e q, none)) params (lift.frame ∘ frame)
+      reply waiting a W n Inv AnswerOk →
+    Inv s → AnswerOk (walkTallyLift out.1) →
+    Calls target.body target.encFrame (encMotionState ec) a W waiting
+      ((entry, none), s) n (walkTallyLift out.1, out.2) AnswerOk := by
+  intro params frame entry admitted run children active accepted
+  have topRun := walkTallyEvaluator_entry_runsTo e ec F base rowContext hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope unitScore (lift.waiting waiting) a reply s out run
+  have kind := walkTallyEvaluator_entry_kind e ec F base rowContext hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope unitScore
+  refine lift.calls_raw a waiting admitted kind topRun children.entryRoom children.stateRoom
+    ?_ active accepted
+  intro z q' live saved ready
+  obtain ⟨_, ⟨_, ⟨q, hq, rfl⟩, rfl⟩, rfl⟩ := saved
+  exact ⟨children.frameRoom z q hq, children.calls z q live hq ready⟩
 
 /-- The non-motion score requests that need no probe use the guest's local score leaf
 at the tally's replayed place. Pushing the entry frame leaves the precision marker intact. -/
@@ -1900,6 +1956,57 @@ local notation "portOwnerSpace" => walkTallyNumericEntry_space e ec F base rowCo
   place hplace hplaceBound scope unitScore
 local notation "relativeHere" => RowOutputStack.PortSchedule.system (evaluatorHere) portWire e
   portLimit numericCap numericCapSpace portOwner portOwnerSpace
+
+/-- The scored walk evaluator's ordinary calls continue through the relative
+schedule. The distinguished port read is handled by the schedule itself. -/
+noncomputable def relativeWalkTallyEvaluator_forwarding :
+    (evaluatorHere).Forwarding relativeHere :=
+  RowOutputStack.PortSchedule.forwarding (evaluatorHere) portWire e
+    portLimit numericCap numericCapSpace portOwner portOwnerSpace
+
+local notation "relativeLift" => relativeWalkTallyEvaluator_forwarding e ec F base rowContext
+  hcontext forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit
+  select hselect place hplace hplaceBound scope unitScore numericCap numericCapSpace
+
+open RowOutputStack in
+/-- The installed relative evaluator runs the original walk tally with certificates
+for the score children on its compact stack. -/
+theorem relativeWalkTallyEvaluator_entry_calls (waiting : List (relativeHere).Frame) (a : α)
+    (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
+      ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
+    (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
+    (W n : ℕ) (Inv : ℕ × ℕ × C → Prop) (AnswerOk : WalkTallyTopReply K → Prop) :
+    let T := relativeHere
+    let lift := relativeLift
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore (lift.waiting waiting) a
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore
+    let entry : T.Frame := (.inl (walkTallyEntry e), none)
+    raw.RunsTo params reply (raw.start params, none) s out →
+    WalkTallyChildCalls (ec := ec) (raw := raw) T entry
+      (fun q => (.inl (walkTallyRequest e q), none)) params (lift.frame ∘ frame)
+      reply waiting a W n Inv AnswerOk →
+    Inv s → AnswerOk (walkTallyLift out.1) →
+    Calls T.body T.encFrame (encMotionState ec) a W waiting
+      ((entry, none), s) n (walkTallyLift out.1, out.2) AnswerOk := by
+  intro T lift params frame entry run children active accepted
+  have allowed : lift.admits (walkTallyEntry e) := by
+    apply (PortSchedule.forwarding_admits (evaluatorHere) portWire e portLimit numericCap
+      numericCapSpace portOwner portOwnerSpace (walkTallyEntry e)).2
+    intro eq
+    cases eq
+  have fresh (q : WalkCall (WalkTallyRequest e K) K) :
+      lift.frame (q, none) = (.inl q, none) :=
+    PortSchedule.forwarding_fresh (evaluatorHere) portWire e portLimit numericCap numericCapSpace
+      portOwner portOwnerSpace q
+  have drive := walkTallyEvaluator_forwarded_entry_calls e ec F base rowContext hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
+    hplace hplaceBound scope unitScore lift waiting a reply s out W n Inv AnswerOk allowed run
+  simp only [fresh] at drive
+  exact drive children active accepted
 
 open RowOutputStack in
 /-- The scored walk's compact reader executes the live-word guard and the

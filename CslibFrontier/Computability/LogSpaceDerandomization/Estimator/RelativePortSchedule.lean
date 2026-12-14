@@ -297,6 +297,24 @@ noncomputable def forwarding : P.Forwarding (installed) :=
     (configure P e cap owner) (configure_space P e cap hcap owner howner)
     (fun q h => by simp [kind, h])
 
+/-- A host request forwards precisely when it is different from the port read. -/
+theorem forwarding_admits (q : Q) :
+    (forwarding P wire e limit cap hcap owner howner).admits q ↔ q ≠ wire.read := by
+  change entry wire q = false ↔ q ≠ wire.read
+  classical
+  simp [entry]
+
+/-- At a host call, the schedule removes numeric frames from the waiting history. -/
+theorem forwarding_waiting (waiting : List (installed).Frame) :
+    (forwarding P wire e limit cap hcap owner howner).waiting waiting =
+      ScopedSchedule.hostWaiting P wire.idle waiting := by
+  rfl
+
+/-- A fresh host frame carries the new request tag and has no saved state. -/
+theorem forwarding_fresh (q : Q) :
+    (forwarding P wire e limit cap hcap owner howner).frame (q, none) = (.inl q, none) := by
+  rfl
+
 /-- An ordinary host leaf executes on the installed stack with the projected
 host history. Only the distinguished read request is intercepted. -/
 theorem host_leaf_calls (a : α) (waiting : List (installed).Frame) (q : Q) (s : S)
