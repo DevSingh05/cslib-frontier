@@ -1852,6 +1852,7 @@ def walkPortScheduleProtocol : RowOutputStack.PortScheduleProtocol etq etb K whe
     (budget_sumInr (budget_sumInr (budget_sumInr (budget_id (.refl _))))))))
   decodeDigit := walkPortNumericAnswer
   decodeDigitSpace := walkPortNumericAnswer_space
+  decodeDigit_encode _ := rfl
 
 /-- The scored walk evaluator with its guard and row leaves feeding the compact
 port schedule. Numeric roots and operands use the relative schedule's requests. -/

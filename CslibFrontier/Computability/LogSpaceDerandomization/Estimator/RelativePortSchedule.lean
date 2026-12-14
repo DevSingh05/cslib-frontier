@@ -65,6 +65,8 @@ structure PortScheduleProtocol {Q B : Type} (eq : Q ↪ List Bool) (eb : B ↪ L
   decodeDigit : B → Option Dig
   /-- Decode an internal numeric result in linear space. -/
   decodeDigitSpace : ComputableInSpace decodeDigit eb (encOption encDig) fun r => (eb r).length
+  /-- Operands decode digits produced by the same numeric schedule. -/
+  decodeDigit_encode : ∀ d, decodeDigit (encodeDigit d) = some d
 
 namespace PortSchedule
 
@@ -249,6 +251,30 @@ def system (limit : ℕ) (cap : α → ℕ)
     P wire.idle (encRowOutputRegisters e) (kind P wire e) (kind_space P wire e)
     (controller (ep := ep) wire e limit) (wire.encodeDigit zeroDig)
     (configure P e cap owner) (configure_space P e cap hcap owner howner)
+
+/-- A suspended internal node requests one relative operand. The frame and
+operand fit the difference of the caller and child arithmetic space charges,
+with a fixed allowance for the expression and node. -/
+theorem internal_saved (n : e.ScheduledNode) (host : Par) (regs : RowOutputRegisters e)
+    (node : regs.numeric.node = some n)
+    (legal : regs.numeric.Legal regs.numeric.cap (gapBound e)) :
+    let proc := internalController (ep := ep) wire e n
+    ∀ {z : proc.Z} {q : Request}, proc.Saves (host, some regs) z q →
+      ∃ r : Option e.RelativeOperandCall, q = .inr (.inr r) ∧
+        let child := regs.numeric.step (regs.numeric.resolveTagged r)
+        child.Legal regs.numeric.cap (gapBound e) ∧ child.rank < regs.numeric.rank ∧
+          child.node = r.map RelativeOperandCall.node ∧
+          (proc.enc z).length + 2 * (encRelativeScheduledRequest e r).length +
+            256 * child.spaceClock ≤
+              256 * regs.numeric.spaceClock + n.val.slack + 512 * n.val.gap +
+                4 * Nat.card e.ScheduledNode + 16 := by
+  intro proc z q saved
+  change ∃ r, (ScheduleContext.guardedRelativeProc n).Saves (true, regs.numeric) z r ∧
+    q = .inr (.inr r) at saved
+  obtain ⟨r, hs, rfl⟩ := saved
+  have relative := (ScheduleContext.guardedRelativeProc_saves_iff.mp hs).2.2
+  obtain ⟨safe, drop, bill⟩ := ScheduleContext.relativeProc_saved_spaceClock legal node relative
+  exact ⟨r, rfl, safe, drop, ScheduleContext.relativeProc_saved_node node relative, bill⟩
 
 section Certificates
 
@@ -444,30 +470,308 @@ theorem read_calls (a : α) (waiting : List (installed).Frame) (s : S)
   obtain ⟨restores, child⟩ := children z original q saved active selected
   exact ⟨restores, fuel, Nat.add_le_add_right (saveRoom z q saved) _, child⟩
 
-end Certificates
+/-- A numeric controller's tag, shared by a start and any operand at that node. -/
+def arithmeticKind (n : e.ScheduledNode) : (installed).κ := by
+  change P.κ ⊕ Tag
+  exact .inr (.inr n)
 
-/-- A suspended internal node requests one relative operand. The frame and
-operand fit the difference of the caller and child arithmetic space charges,
-with a fixed allowance for the expression and node. -/
-theorem internal_saved (n : e.ScheduledNode) (host : Par) (regs : RowOutputRegisters e)
-    (node : regs.numeric.node = some n)
-    (legal : regs.numeric.Legal regs.numeric.cap (gapBound e)) :
-    let proc := internalController (ep := ep) wire e n
-    ∀ {z : proc.Z} {q : Request}, proc.Saves (host, some regs) z q →
-      ∃ r : Option e.RelativeOperandCall, q = .inr (.inr r) ∧
-        let child := regs.numeric.step (regs.numeric.resolveTagged r)
-        child.Legal regs.numeric.cap (gapBound e) ∧ child.rank < regs.numeric.rank ∧
+/-- A finite start selects its arithmetic controller. -/
+theorem start_kind (n : e.ScheduledNode) :
+    (installed).kind (.inr (.inl n)) =
+      some (arithmeticKind P wire e limit cap hcap owner howner n) := by
+  rfl
+
+/-- A relative operand's finite destination selects its arithmetic controller. -/
+theorem operand_kind (q : Option e.RelativeOperandCall) :
+    (installed).kind (.inr (.inr q)) =
+      q.map (fun r => arithmeticKind P wire e limit cap hcap owner howner r.node) := by
+  rfl
+
+/-- Arithmetic workspace accounts for the current request, the digit place and
+internal clock, and a fixed allocation for each remaining expression level. -/
+noncomputable def arithmeticFuel (q : Request) (ctx : e.ScheduleContext)
+    (coefficient : ℕ) : ℕ :=
+  2 * (er q).length + 256 * ctx.spaceClock + coefficient * ctx.rank + 1
+
+/-- Run one internal numeric controller on the port schedule. Each operand has
+lower arithmetic rank, and its actual request and suspended frame are paid by
+the difference of the caller and operand budgets. -/
+theorem internal_calls (a : α) (waiting : List (installed).Frame) (q : Operand)
+    (s : S) (n : e.ScheduledNode) (regs : RowOutputRegisters e)
+    (read : RowOutputInput → ℕ → Dig) (W coefficient reserve : ℕ) (AnswerOk : B → Prop) :
+    let T := installed
+    let ctx := regs.numeric
+    let request : Request := .inr q
+    let tag := arithmeticKind P wire e limit cap hcap owner howner n
+    let args := T.par ((request, waiting), a)
+    let proc := T.proc tag
+    let budget := arithmeticFuel (eq := eq) e request ctx coefficient + reserve
+    T.kind request = some tag →
+    args.2 = some regs → ctx.node = some n → ctx.Legal ctx.cap (gapBound e) →
+    n.val.leaf? = none →
+    n.val.slack + 512 * n.val.gap + 4 * Nat.card e.ScheduledNode + 16 +
+      2 * Nat.card T.κ + 8 ≤ coefficient →
+    (T.encFrame (request, none)).length ≤ W →
+    (es s).length ≤ W → budget ≤ W → AnswerOk (wire.encodeDigit (ctx.dig read)) →
+    (∀ z r, proc.Saves args z (.inr (.inr r)) →
+      let child := ctx.step (ctx.resolveTagged r)
+      child.Legal ctx.cap (gapBound e) → child.rank < ctx.rank →
+      child.node = r.map RelativeOperandCall.node →
+      arithmeticFuel (eq := eq) e (.inr (.inr r)) child coefficient + reserve ≤ W →
+      Calls T.body T.encFrame es a W ((request, some ⟨tag, z⟩) :: waiting)
+        (((.inr (.inr r), none), none), s)
+        (arithmeticFuel (eq := eq) e (.inr (.inr r)) child coefficient + reserve)
+        (wire.encodeDigit (child.dig read), s) AnswerOk) →
+    Calls T.body T.encFrame es a W waiting (((request, none), none), s) budget
+      (wire.encodeDigit (ctx.dig read), s) AnswerOk := by
+  intro T ctx request tag args proc budget selected active node legal internal enough entryRoom
+    stateRoom budgetRoom accepted children
+  have identified : proc = internalController (ep := ep) wire e n := by
+    change numericController wire e n = _
+    simp only [numericController, internal]
+  let narrow (r : Option e.RelativeOperandCall) (live : S) :=
+    ((ctx.step (ctx.resolveTagged r)).dig read, live)
+  have agree (r : Option e.RelativeOperandCall) :
+      narrow r s = n.answer ctx.place ctx.outer (fun i j live => (read i j, live))
+        (ctx.resolveTagged r) s := by
+    rw [← ScheduleContext.run_step node]
+    exact (ScheduleContext.run_eq_dig (ctx.step (ctx.resolveTagged r)) read s).symm
+  let oracle (q : Request) (live : S) : B × S :=
+    match q with
+    | .inr (.inr r) => (wire.encodeDigit (narrow r live).1, live)
+    | _ => (wire.encodeDigit zeroDig, live)
+  have run := ScheduleContext.guardedRelativeProc_runsTo true n ctx node internal
+    legal.2.1 legal.2.2.1 read s narrow (fun _ _ r _ => agree r)
+  have argsEq : activeContext e args = (true, ctx) := by
+    simp only [activeContext, active, Option.isSome_some, Option.elim_some, ctx]
+  rw [← argsEq] at run
+  have withArgs := RawProc.RunsTo.comap (x' := args) (activeContext_space (ep := ep) e) run
+  have tagged := RawProc.RunsTo.mapAnswers (hdecode := wire.decodeDigitSpace)
+    (hencode := wire.encodeDigitSpace) (c := (_, none))
+    (oracle' := fun r live => oracle (.inr (.inr r)) live) withArgs
+    (fun r live => ⟨wire.decodeDigit_encode _, rfl⟩)
+  have topRun : proc.RunsTo args oracle (proc.start args, none) s
+      (wire.encodeDigit (ctx.dig read), s) := by
+    rw [identified]
+    simp only [ScheduleContext.dig, node, Option.elim_some]
+    exact RawProc.RunsTo.mapAsk
+      (budget_sumInr (budget_sumInr (snd argsEnc (encRelativeScheduledRequest e)))) tagged
+  have bounds (z : proc.Z) (childReq : Request) (saved : proc.Saves args z childReq) :
+      ∃ r : Option e.RelativeOperandCall, childReq = .inr (.inr r) ∧
+        let child := ctx.step (ctx.resolveTagged r)
+        child.Legal ctx.cap (gapBound e) ∧ child.rank < ctx.rank ∧
+        child.node = r.map RelativeOperandCall.node ∧
+        (T.encFrame (request, some ⟨tag, z⟩)).length + 1 +
+          (arithmeticFuel (eq := eq) e (.inr (.inr r)) child coefficient + reserve) ≤ budget := by
+    have exactArgs : args = (args.1, some regs) := Prod.ext rfl active
+    have shape (z : proc.Z) (saved : proc.Saves args z childReq) :
+        ∃ r : Option e.RelativeOperandCall, childReq = .inr (.inr r) ∧
+          let child := ctx.step (ctx.resolveTagged r)
+          child.Legal ctx.cap (gapBound e) ∧ child.rank < ctx.rank ∧
+          child.node = r.map RelativeOperandCall.node ∧
           (proc.enc z).length + 2 * (encRelativeScheduledRequest e r).length +
             256 * child.spaceClock ≤
-              256 * regs.numeric.spaceClock + n.val.slack + 512 * n.val.gap +
+              256 * ctx.spaceClock + n.val.slack + 512 * n.val.gap +
                 4 * Nat.card e.ScheduledNode + 16 := by
-  intro proc z q saved
-  change ∃ r, (ScheduleContext.guardedRelativeProc n).Saves (true, regs.numeric) z r ∧
-    q = .inr (.inr r) at saved
-  obtain ⟨r, hs, rfl⟩ := saved
-  refine ⟨r, rfl, ?_⟩
-  exact ScheduleContext.relativeProc_saved_spaceClock legal node
-    ((ScheduleContext.guardedRelativeProc_saves_iff.mp hs).2.2)
+      revert z
+      rw [identified, exactArgs]
+      intro z saved
+      exact internal_saved (ep := ep) wire e n args.1 regs node legal saved
+    obtain ⟨r, rfl, safe, drop, dest, bill⟩ := shape z saved
+    refine ⟨r, rfl, safe, drop, dest, ?_⟩
+    let _ := T.finite
+    have kindRoom := length_encFinite_lt (α := T.κ) tag
+    have rankRoom := Nat.mul_le_mul_left coefficient (Nat.succ_le_of_lt drop)
+    rw [Nat.mul_succ] at rankRoom
+    rw [T.length_encFrame_some]
+    change 2 * (er request).length + 2 * (encFinite T.κ tag).length + (proc.enc z).length +
+      3 + 1 + (arithmeticFuel (eq := eq) e (.inr (.inr r)) (ctx.step (ctx.resolveTagged r))
+        coefficient + reserve) ≤ budget
+    have encoded : (er (.inr (.inr r))).length =
+        (encRelativeScheduledRequest e r).length + 2 := rfl
+    dsimp only [budget, arithmeticFuel]
+    rw [encoded]
+    omega
+  refine T.calls_raw (Inv := (· = s)) selected rfl topRun entryRoom ?_
+    (fun live same => same ▸ stateRoom) ?_ rfl accepted
+  · intro z child saved
+    obtain ⟨_, _, _, _, _, paid⟩ := bounds z child saved
+    exact (by omega : (T.encFrame (request, some ⟨tag, z⟩)).length ≤ budget).trans budgetRoom
+  · intro z child live saved same
+    subst live
+    obtain ⟨r, rfl, safe, drop, dest, paid⟩ := bounds z child saved
+    have fits : arithmeticFuel (eq := eq) e (.inr (.inr r))
+        (ctx.step (ctx.resolveTagged r)) coefficient + reserve ≤ W := by omega
+    exact ⟨rfl, _, paid, children z r saved safe drop dest fits⟩
+
+/-- A scheduled leaf reads the replayed ordinal and place from the host. Its
+suspension saves no local data, and the callback keeps the digit credit. -/
+theorem leaf_calls (a : α) (waiting : List (installed).Frame) (q : Operand)
+    (s : S) (n : e.ScheduledNode) (i : RowOutputInput) (regs : RowOutputRegisters e)
+    (read : RowOutputInput → ℕ → Dig) (W coefficient reserve : ℕ) (AnswerOk : B → Prop) :
+    let T := installed
+    let ctx := regs.numeric
+    let request : Request := .inr q
+    let child : Request := .inl (wire.leaf i (regs.ordinal, ctx.place))
+    let tag := arithmeticKind P wire e limit cap hcap owner howner n
+    let args := T.par ((request, waiting), a)
+    let proc := T.proc tag
+    let budget := arithmeticFuel (eq := eq) e request ctx coefficient + reserve
+    let remaining := 256 * ctx.spaceClock + reserve
+    T.kind request = some tag →
+    args.2 = some regs → ctx.node = some n → n.val.leaf? = some i →
+    2 * Nat.card T.κ + 4 ≤ coefficient →
+    (T.encFrame (request, none)).length ≤ W →
+    (es s).length ≤ W → budget ≤ W → AnswerOk (wire.encodeDigit (read i ctx.place)) →
+    (∀ z, proc.Saves args z child →
+      Calls T.body T.encFrame es a W ((request, some ⟨tag, z⟩) :: waiting)
+        (((child, none), none), s) remaining (wire.encodeDigit (read i ctx.place), s) AnswerOk) →
+    Calls T.body T.encFrame es a W waiting (((request, none), none), s) budget
+      (wire.encodeDigit (ctx.dig read), s) AnswerOk := by
+  intro T ctx request child tag args proc budget remaining selected active node leaf enough
+    entryRoom stateRoom budgetRoom accepted callback
+  let reply := wire.encodeDigit (read i ctx.place)
+  let oracle : Request → S → B × S := fun _ state => (reply, state)
+  let leafProc := leafController (ep := ep) wire e n i
+  have identified : proc = leafProc.raw := by
+    change numericController wire e n = _
+    simp only [numericController, leaf, leafProc]
+  have argsEq : activeContext e args = (true, ctx) := by
+    simp only [activeContext, active, Option.isSome_some, Option.elim_some, ctx]
+  have script : (leafProc.script args).run oracle s = (reply, s) := by
+    dsimp only [leafProc, leafController]
+    simp only [Proc.run_guard, argsEq, node, decide_true, Bool.and_true, ↓reduceIte,
+      Proc.run_ask, oracle]
+  have run : proc.RunsTo args oracle (proc.start args, none) s (reply, s) := by
+    rw [identified]
+    exact script ▸ leafProc.runsTo_raw args oracle s
+  have value : ctx.dig read = read i ctx.place := by
+    have ran := NumCtx.run_leaf (fun i j (state : S) => (read i j, state))
+      (c := ⟨n.val, ctx.place, ctx.outer⟩) leaf s
+    rw [NumCtx.run_eq_dig read (fun _ _ => rfl)] at ran
+    simpa only [ScheduleContext.dig, node, Option.elim_some] using congrArg Prod.fst ran
+  rw [value]
+  have shape (z : proc.Z) (r : Request) (saved : proc.Saves args z r) :
+      r = child ∧ (proc.enc z).length = 0 := by
+    revert z
+    rw [identified]
+    intro z saved
+    constructor
+    · change (if _ then r = _ else False) at saved
+      simpa only [argsEq, node, decide_true, Bool.and_true, ↓reduceIte, active,
+        Option.elim_some, child, ctx] using saved
+    · rfl
+  have paid (z : proc.Z) (empty : (proc.enc z).length = 0) :
+      (T.encFrame (request, some ⟨tag, z⟩)).length + 1 + remaining ≤ budget := by
+    let _ := T.finite
+    have tagRoom := length_encFinite_lt (α := T.κ) tag
+    have positive : 0 < ctx.rank := by rw [ScheduleContext.rank_of_node node]; omega
+    have rankRoom := Nat.le_mul_of_pos_right coefficient positive
+    rw [T.length_encFrame_some]
+    change 2 * (er request).length + 2 * (encFinite T.κ tag).length +
+      (proc.enc z).length + 3 + 1 + remaining ≤ budget
+    rw [empty]
+    dsimp only [budget, arithmeticFuel, remaining]
+    omega
+  refine T.calls_raw (Inv := (· = s)) selected rfl run entryRoom ?_
+    (fun live same => same ▸ stateRoom) ?_ rfl accepted
+  · intro z r saved
+    have fee := paid z (shape z r saved).2
+    exact (by omega : (T.encFrame (request, some ⟨tag, z⟩)).length ≤ budget).trans budgetRoom
+  · intro z r live saved same
+    subst live
+    obtain ⟨rfl, empty⟩ := shape z r saved
+    exact ⟨rfl, _, paid z empty, callback z saved⟩
+
+/-- Evaluate the relative arithmetic above an installed port read. Only the
+lower host calls at arithmetic leaves require certificates from the caller. -/
+theorem arithmetic_calls :
+    let T := installed
+    let tag := arithmeticKind P wire e limit cap hcap owner howner
+    ∃ coefficient : ℕ, ∀ (a : α) (s : S) (ordinal : ℕ) (read : RowOutputInput → ℕ → Dig)
+      (W reserve : ℕ) (AnswerOk : B → Prop) (Stable : List T.Frame → Prop),
+      (es s).length ≤ W → (∀ d, AnswerOk (wire.encodeDigit d)) →
+      (∀ q waiting n z, Stable waiting → Stable ((.inr q, some ⟨tag n, z⟩) :: waiting)) →
+      (∀ q waiting ctx n i,
+        let request : Request := .inr q
+        let child : Request := .inl (wire.leaf i (ordinal, ctx.place))
+        let args := T.par ((request, waiting), a)
+        args.2 = some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
+        ctx.Legal ctx.cap (gapBound e) → ctx.node = some n → n.val.leaf? = some i →
+        arithmeticFuel (eq := eq) e request ctx coefficient + reserve ≤ W → Stable waiting →
+        ∀ z, (T.proc (tag n)).Saves args z child →
+          Calls T.body T.encFrame es a W ((request, some ⟨tag n, z⟩) :: waiting)
+            (((child, none), none), s) (256 * ctx.spaceClock + reserve)
+            (wire.encodeDigit (read i ctx.place), s) AnswerOk) →
+      ∀ q waiting ctx n,
+        let request : Request := .inr q
+        let budget := arithmeticFuel (eq := eq) e request ctx coefficient + reserve
+        T.kind request = some (tag n) →
+        (T.par ((request, waiting), a)).2 = some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
+        ctx.Legal ctx.cap (gapBound e) → ctx.node = some n → budget ≤ W → Stable waiting →
+        Calls T.body T.encFrame es a W waiting (((request, none), none), s)
+          budget (wire.encodeDigit (ctx.dig read), s) AnswerOk := by
+  intro T tag
+  classical
+  let _ := Fintype.ofFinite e.ScheduledNode
+  let allowance (n : e.ScheduledNode) :=
+    n.val.slack + 512 * n.val.gap + 4 * Nat.card e.ScheduledNode + 16 + 2 * Nat.card T.κ + 8
+  let coefficient := Finset.univ.sup allowance
+  have large (n : e.ScheduledNode) : allowance n ≤ coefficient :=
+    Finset.le_sup (Finset.mem_univ _)
+  refine ⟨coefficient, ?_⟩
+  intro a s ordinal read W reserve AnswerOk Stable stateRoom encoded keeps leaf
+  have entryRoom (q : Operand) (ctx : e.ScheduleContext)
+      (room : arithmeticFuel (eq := eq) e (.inr q) ctx coefficient + reserve ≤ W) :
+      (T.encFrame (.inr q, none)).length ≤ W := by
+    change (encPair er (encOption T.encZ) (.inr q, none)).length ≤ W
+    simp only [length_encPair, encOption_none, List.length_nil]
+    dsimp only [arithmeticFuel] at room
+    omega
+  intro q waiting ctx n
+  generalize measured : ctx.rank = rank
+  induction rank using Nat.strong_induction_on generalizing q waiting ctx n with
+  | ind rank ih =>
+    intro request budget selected configured legal node room stable
+    cases kind : n.val.leaf? with
+    | some i =>
+      have enough : 2 * Nat.card T.κ + 4 ≤ coefficient := by
+        have h := large n
+        dsimp only [allowance] at h
+        omega
+      exact leaf_calls P wire e limit cap hcap owner howner a waiting q s n i ⟨ctx, ordinal⟩
+        read W coefficient reserve AnswerOk selected configured node kind enough
+        (entryRoom q ctx room) stateRoom room (encoded _)
+        (leaf q waiting ctx n i configured legal node kind room stable)
+    | none =>
+      refine internal_calls P wire e limit cap hcap owner howner a waiting q s n ⟨ctx, ordinal⟩
+        read W coefficient reserve AnswerOk selected configured node legal kind (large n)
+        (entryRoom q ctx room) stateRoom room (encoded _) ?_
+      intro z r _ child childLegal drop destination fits
+      let suspended : T.Frame := (request, some ⟨tag n, z⟩)
+      have next := congrArg Prod.snd
+        (operand_parameters P wire e limit cap hcap owner howner waiting a q suspended.2 r
+          configured)
+      rw [ScheduleContext.stepTagged_of_legal childLegal] at next
+      have childConfig :
+          (T.par ((.inr (.inr r), suspended :: waiting), a)).2 =
+            some (⟨child, ordinal⟩ : RowOutputRegisters e) := next
+      cases r with
+      | none =>
+        have idle := operand_kind P wire e limit cap hcap owner howner
+          (none : Option e.RelativeOperandCall)
+        have idleValue : child.dig read = zeroDig := by
+          simp only [ScheduleContext.dig, destination, Option.map_none, Option.elim_none]
+        rw [idleValue]
+        exact T.calls_leaf idle (entryRoom (.inr none) child fits) stateRoom AnswerOk (encoded _)
+      | some r =>
+        have kind := operand_kind P wire e limit cap hcap owner howner (some r)
+        exact ih child.rank (drop.trans_eq measured) (.inr (some r))
+          (suspended :: waiting) child r.node rfl kind childConfig
+          (childLegal.1.symm ▸ childLegal) destination fits
+          (keeps q waiting n z stable)
+
+end Certificates
 
 end PortSchedule
 

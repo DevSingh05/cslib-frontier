@@ -1143,6 +1143,37 @@ theorem guardedRelativeProc_saves_iff {node : e.ScheduledNode} {p : e.ScheduleCo
     then (relativeProc node).Saves p z req else False) ↔ _
   cases enabled <;> by_cases matched : p.node = some node <;> simp [matched]
 
+/-- Evaluate the active node with a supplied leaf reader. An idle context
+returns the zero digit and preserves the shared state. -/
+@[expose] noncomputable def run {S : Type} (p : e.ScheduleContext)
+    (read : ι → ℕ → S → Dig × S) (s : S) : Dig × S :=
+  p.node.elim (zeroDig, s) fun n => NumCtx.run read ⟨n.val, p.place, p.outer⟩ s
+
+/-- The active node's digit when the leaf reads leave the shared state alone. -/
+@[expose] noncomputable def dig (p : e.ScheduleContext) (read : ι → ℕ → Dig) : Dig :=
+  p.node.elim zeroDig fun n => NumCtx.dig read ⟨n.val, p.place, p.outer⟩
+
+/-- Evaluating with restoring leaf reads leaves the shared state unchanged. -/
+theorem run_eq_dig {S : Type} (p : e.ScheduleContext) (read : ι → ℕ → Dig) (s : S) :
+    p.run (fun i j (state : S) => (read i j, state)) s = (p.dig read, s) := by
+  cases h : p.node with
+  | none => simp only [run, dig, h, Option.elim_none]
+  | some n =>
+    simp only [run, dig, h, Option.elim_some]
+    exact NumCtx.run_eq_dig read (fun _ _ => rfl) _
+
+/-- A stepped context evaluates the same child as the scheduled operand reply. -/
+theorem run_step {S : Type} {p : e.ScheduleContext} {n : e.ScheduledNode}
+    (node : p.node = some n) (read : ι → ℕ → S → Dig × S) :
+    (fun q s => (p.step q).run read s) = ScheduledNode.answer n p.place p.outer read := by
+  funext q s
+  cases q with
+  | none => rfl
+  | some r =>
+    change (p.step (some r)).run read s = NumCtx.run read (r.context ⟨n.val, p.place, p.outer⟩) s
+    rw [step, run, OperandCall.context, outerFor, node]
+    rfl
+
 /-- A guarded relative node returns the specified signed digit and restores the shared state.
 Only saved requests of an enabled node need child answers. -/
 theorem guardedRelativeProc_runsTo {S : Type}
@@ -1382,10 +1413,6 @@ private noncomputable def meaning {α σ : Type} (encA : α ↪ List Bool) (encS
       _ = ((p.step r).rank + 1) * (D + 1) := by rw [Nat.add_mul, one_mul, Nat.add_comm]
       _ ≤ _ := Nat.mul_le_mul_right _ (Nat.succ_le_of_lt hrank)
 
-private noncomputable def model {σ : Type} (read : ι → ℕ → σ → Dig × σ)
-    (p : e.ScheduleContext) (s : σ) : Dig × σ :=
-  p.node.elim (zeroDig, s) fun n => NumCtx.run read ⟨n.val, p.place, p.outer⟩ s
-
 private theorem procedureKind_some {p : e.ScheduleContext} {n : e.ScheduledNode}
     (h : p.node.bind procedureKind = some n) : p.node = some n ∧ n.val.leaf? = none := by
   cases he : p.node with
@@ -1415,43 +1442,34 @@ private theorem value_eq_model {α σ : Type} (encA : α ↪ List Bool) (encS : 
       (n.bind fun d => d.val.leaf?).elim (zeroDig, s) fun i => leaf i t s)
     (p : e.ScheduleContext) (s : σ) :
     let X := meaning encA encS e init hinit read hread a Inv V hV hInv
-    X.Occurs p → Inv s → X.value p s = model leaf p s := by
+    X.Occurs p → Inv s → X.value p s = p.run leaf s := by
   let X := meaning encA encS e init hinit read hread a Inv V hV hInv
-  change X.Occurs p → Inv s → X.value p s = model leaf p s
+  change X.Occurs p → Inv s → X.value p s = p.run leaf s
   intro hp hs
   apply X.value_eq_of_spec ?_ ?_ hp hs
   · intro c _ hk state hstate
     change c.node.bind procedureKind = none at hk
-    change read (((c.node, c.place), state), a) = model leaf c state
+    change read (((c.node, c.place), state), a) = c.run leaf state
     rw [hreadEq _ _ _ hstate]
     cases hn : c.node with
-    | none => simp [model, hn]
+    | none => simp [ScheduleContext.run, hn]
     | some n =>
       cases hleaf : n.val.leaf? with
       | none => simp [hn, procedureKind, hleaf] at hk
       | some i =>
-        simp [model, hn, hleaf, NumCtx.run_leaf leaf
+        simp [ScheduleContext.run, hn, hleaf, NumCtx.run_leaf leaf
           (c := ⟨n.val, c.place, c.outer⟩) hleaf]
   · intro c hc n hn state _
     change c.node.bind procedureKind = some n at hn
     obtain ⟨he, hleaf⟩ := procedureKind_some hn
     have ht : c.place ≤ c.cap := hc.1.1 ▸ hc.1.2.1
     have hk : c.outer ≤ c.cap := hc.1.1 ▸ hc.1.2.2.1
-    have horacle : (fun q => model leaf (c.step q)) =
-        ScheduledNode.answer n c.place c.outer leaf := by
-      funext q state
-      cases q with
-      | none => rfl
-      | some r =>
-        change model leaf (c.step (some r)) state =
-          NumCtx.run leaf (r.context ⟨n.val, c.place, c.outer⟩) state
-        rw [ScheduleContext.step, model, OperandCall.context, ScheduleContext.outerFor, he]
-        rfl
     have heq : ((ScheduleContext.proc n).script c).run
-        (fun q => model leaf (c.step q)) state = model leaf c state := by
-      rw [horacle, ScheduleContext.run_proc n c hleaf ht hk, model, he]
+        (fun q => (c.step q).run leaf) state = c.run leaf state := by
+      rw [ScheduleContext.run_step he, ScheduleContext.run_proc n c hleaf ht hk,
+        ScheduleContext.run, he]
       rfl
-    exact heq ▸ (ScheduleContext.proc n).runsTo_raw c (fun q => model leaf (c.step q)) state
+    exact heq ▸ (ScheduleContext.proc n).runsTo_raw c (fun q => (c.step q).run leaf) state
 
 /-- Evaluate a fixed numeric expression in linear workspace with a certified leaf reader.
 The output place is supplied in unary within the logarithmic input budget. The shared state
