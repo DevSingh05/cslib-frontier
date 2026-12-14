@@ -43,6 +43,7 @@ answered by the local score interpreter.
   of the redirect.
 * `walkTallyEvaluator_entry_calls`: a run of the walk tally at the entry's replayed parameters
   is a run of the entry, given runs of its saved requests on the walk evaluator.
+* `walkTallyEvaluator_local_score_calls`: a local score request uses the tally's replayed place.
 * `walkTallyEvaluator_local_move_calls`: a local motion request of the walk tally is answered by
   the walk evaluator's leaf at the walk root of the entry.
 -/
@@ -472,6 +473,84 @@ theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a
   · intro z q' s' saved hs'
     obtain ⟨_, ⟨_, ⟨q, hq, rfl⟩, rfl⟩, rfl⟩ := saved
     exact children z q s' hq hs'
+
+/-- The non-motion score requests that need no probe use the guest's local score leaf
+at the tally's replayed place. Pushing the entry frame leaves the precision marker intact. -/
+theorem walkTallyEvaluator_local_score_calls {M R : Type}
+    (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
+    (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
+    (waiting : List (evaluatorHere).Frame)
+    (z : raw.Z) (a : α) (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (live : ℕ × ℕ × C) (W : ℕ) (noProbe : ScoreTerminalTour.usesProbe q = false)
+    (noMotion : scoredWalkQuery q = none)
+    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params) :
+    let P := evaluatorHere
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope z
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope waiting a
+    let out := ScoreTerminalTour.reply motion (place params) read move q live
+    (P.encFrame (walkTallyRequest e q, none)).length ≤ W →
+    (encMotionState ec live).length ≤ W →
+    Calls P.body P.encFrame (encMotionState ec) a W (frame :: waiting)
+      (((walkTallyRequest e q, none), none), live) 0 (walkTallyLift out.1, out.2)
+      (fun _ => True) := by
+  intro P frame params out requestRoom liveRoom
+  have leafKind : P.kind (walkTallyRequest e q) = none := by
+    change (if (scoredWalkQuery q).isSome then some (Sum.inr () : P.κ) else _) = none
+    rw [noMotion]
+    change (((if ScoreTerminalTour.usesProbe q then some true else none).map
+      (fun k => Sum.inr (Sum.inl k))).map Sum.inl).map Sum.inl = none
+    rw [noProbe]
+    rfl
+  have run := P.calls_leaf (a := a) (l := frame :: waiting) (n := 0)
+    leafKind requestRoom liveRoom (fun _ => True) trivial
+  have localEq : walkLocalReply params q live = out := by
+    change ScoreTerminalTour.localReply walkMark (place params) zeroDig q live =
+      ScoreTerminalTour.reply motion (place params) read move q live
+    rw [← marks]
+    apply ScoreTerminalTour.localReply_eq
+    · rw [marks]
+      cases route : ScoreTerminalTour.route walkMark q <;>
+        simp_all only [scoredWalkQuery, Option.some_ne_none]
+    · intro origin offset found
+      rw [ScoreTerminalTour.digitOffset_usesProbe found] at noProbe
+      cases noProbe
+  have answer : P.leaf (((walkTallyRequest e q, frame :: waiting), live), a) =
+      (walkTallyLift out.1, out.2) := by
+    rw [← localEq]
+    let ordinary := walkTallyOrdinary e ec F base rowContext hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
+      hplace hplaceBound scope
+    let guest := walkTallyGuest ec raw init hinit select hselect place hplace hplaceBound
+    let T := withWalkEvaluator ordinary
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
+      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+      (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
+      (routedRetainedPortExposureProc capacity K classify θ b precision)
+      p rounds capacity N depth F hN hdepth
+    let history := (guestTrace guest (.inl none) (walkLiftedProjection (m := m) ordinary
+      (walkTallyOrdinalCall e) (walkTallyEntry e, T.eraseFrames waiting))).2
+    let extended := (guestTrace guest (.inl none) (walkLiftedProjection (m := m) ordinary
+      (walkTallyOrdinalCall e) (walkTallyRequest e q, T.eraseFrames (frame :: waiting)))).2
+    let before := ScoreTerminalTour.RoutedTally.replayPrecision history
+    let after := ScoreTerminalTour.RoutedTally.replayPrecision extended
+    have unchanged : after = before := by
+      change ScoreTerminalTour.RoutedTally.replayPrecision ((.inl none, none) :: history) = _
+      exact ScoreTerminalTour.RoutedTally.replayPrecision_cons_tally _ _
+    have precisionEq : place params = place (select (init a, before)) := by
+      change place (scope.update (select (init a, before), _)) = _
+      exact scopePlace _ _
+    change (walkLocalReply (select (init a, after)) q live).map walkTallyLift id =
+      (walkTallyLift (walkLocalReply params q live).1, (walkLocalReply params q live).2)
+    rw [unchanged]
+    change (ScoreTerminalTour.localReply walkMark (place (select (init a, before))) zeroDig q
+      live).map walkTallyLift id = _
+    rw [← precisionEq]
+    rfl
+  rwa [answer] at run
 
 /-- **A local move of the walk tally.** A motion request of the walk tally whose walk request
 needs no selection is answered above the suspended entry by the walk evaluator's leaf at the
