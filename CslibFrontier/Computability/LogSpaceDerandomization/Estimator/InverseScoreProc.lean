@@ -117,63 +117,63 @@ private theorem scoreStartOrdinal_space (K : ℕ) :
   · cases k <;> rfl
   all_goals rfl
 
-/-- Select the original port and absolute place of a scored walk digit request.
-Only a root start port can supply the ordinal for a score read. -/
-def replayedPortScoreInput (c : Context m) (t : ℕ)
-    (waiting : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) :
-    Option ((KeptVisitInput × ℕ) × ℕ) := do
-  let q ← c.query
+/-- Replay the scheduled entry of a scored walk digit request. Only a start port in an active
+row supplies an entry. The live word is checked by the procedure. -/
+def replayedPortScoreInput (e : NumExpr RowOutputInput) (c : Context m) (t : ℕ)
+    (waiting : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (node : Option e.ScheduledNode := none) : Option (NumericEntry e) := do
+  let _ ← c.query
   let (origin, offset) ← ScoreTerminalTour.digitOffset t waiting 0
   let ordinal ← scoreStartOrdinal origin
-  return ((q, ordinal), t + 4 - offset)
+  return ⟨node, ⟨ordinal, t + 4 - offset⟩⟩
 
-/-- Replaying the walk's digit request takes space linear in the encoded input. -/
-theorem replayedPortScoreInput_space :
-    ComputableInSpace (fun (c, t, waiting) => replayedPortScoreInput c t waiting)
-      (encReplayedPortScoreInput m K) (encOption (encPair SourceTour.encRetainedPortInput encNat))
+/-- Replay uses space linear in the encoded row, precision and waiting walk request. -/
+theorem replayedPortScoreInput_space (e : NumExpr RowOutputInput)
+    (node : Option e.ScheduledNode := none) :
+    ComputableInSpace (fun (c, t, waiting) => replayedPortScoreInput e c t waiting node)
+      (encReplayedPortScoreInput m K) (encOption (encNumericEntry e))
       fun x => (encReplayedPortScoreInput m K x).length := by
   let er := encScoredWalkQuery K
-  let eh := encPair encNat er
-  have hq := budget_query (fst (encContext (m := m)) eh)
-  have ht := (snd (encContext (m := m)) eh).fst'
-  have hw := (snd (encContext (m := m)) eh).snd'
+  let et := encPair encNat er
+  have hrow := budget_optionIsSome (budget_query (fst (encContext (m := m)) et))
+  have ht := (snd (encContext (m := m)) et).fst'
+  have hw := (snd (encContext (m := m)) et).snd'
   have hoff := budget_comp_linear ScoreTerminalTour.digitOffset_inSpace
     (budget_prod ht (budget_prod hw (budget_const 0)))
-  let ep := encPair encNat encKeptVisitInput
   let ed := encPair (encWalkState K) encNat
-  let eo := encOption ed
-  have hp := fst ep ed
-  have hf := snd ep ed
-  let arg := encPair ep encNat
-  have placed := budget_natSub (budget_natAdd hp.fst' (budget_const 4)) hf.snd'
-  have hport := budget_comp_linear (scoreStartOrdinal_space K) hf.fst'
-  have hout := optionElimSnd (budget_const none)
-    (budget_optionSome (budget_prod (budget_prod (fst arg encNat).fst'.snd' (snd arg encNat))
-      (fst arg encNat).snd'))
-  have hchosen := optionElimSnd (budget_const none)
-    (budget_comp_linear hout (budget_prod (budget_prod hp placed) hport))
-  let pair := encPair encNat eo
-  have hswap := fst pair encKeptVisitInput
-  have hrow := budget_comp_linear hchosen
-    (budget_prod (budget_prod hswap.fst' (snd pair encKeptVisitInput)) hswap.snd')
-  have h := budget_comp_linear (optionElimSnd (budget_const none) hrow)
-    (budget_prod (budget_prod ht hoff) hq)
-  refine h.of_enc_eq ?_
+  let ep := encPair encNat ed
+  have hport := budget_comp_linear (scoreStartOrdinal_space K) (snd encNat ed).fst'
+  have hplace := budget_natSub (budget_natAdd (fst encNat ed) (budget_const 4))
+    (snd encNat ed).snd'
+  have ho := snd ep encNat
+  have entry := encNumericEntry_mk_budget e (budget_const node)
+    (encEntry_mk_budget ho (budget_comp_linear hplace (fst ep encNat)))
+  have choose := optionElimSnd (budget_const (encIn := ep) none)
+    (budget_optionSome entry)
+  have digit := optionElimSnd (budget_const (encIn := encNat) none)
+    (budget_comp_linear choose (budget_prod (budget_id (enc := ep) (.refl _)) hport))
+  refine (budget_ite hrow
+    (budget_comp_linear digit (budget_prod ht hoff)) (budget_const none)).of_enc_eq ?_
   rintro ⟨c, t, waiting⟩
   unfold replayedPortScoreInput
-  cases hq : c.query <;> cases hoff : ScoreTerminalTour.digitOffset t waiting 0 with
-  | none => simp [hq, hoff]
-  | some won =>
-    obtain ⟨origin, offset⟩ := won
-    cases hs : scoreStartOrdinal origin <;> simp [hq, hoff, hs, SourceTour.encRetainedPortInput]
+  cases hq : c.query with
+  | none => simp [hq]
+  | some q =>
+    cases hoff : ScoreTerminalTour.digitOffset t waiting 0 with
+    | none => simp [hq, hoff]
+    | some found =>
+      obtain ⟨origin, offset⟩ := found
+      cases hs : scoreStartOrdinal origin <;> simp [hq, hoff, hs]
 
 /-- At a start-port origin the replay reads that port at the offset's absolute place. -/
-theorem replayedPortScoreInput_of_offset {c : Context m} {q : KeptVisitInput}
-    {t word offset : ℕ} {port : Fin K}
-    {waiting : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} (hq : c.query = some q)
+theorem replayedPortScoreInput_of_offset (e : NumExpr RowOutputInput)
+    {c : Context m} {q : KeptVisitInput} {t word offset : ℕ} {port : Fin K}
+    {waiting : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)}
+    (node : Option e.ScheduledNode) (hq : c.query = some q)
     (hoff : ScoreTerminalTour.digitOffset t waiting word =
       some (.node (.select (.start port)), offset)) :
-    replayedPortScoreInput c t waiting = some ((q, port.val), t + 4 - offset) := by
+    replayedPortScoreInput e c t waiting node =
+      some ⟨node, ⟨port.val, t + 4 - offset⟩⟩ := by
   have hw := ScoreTerminalTour.digitOffset_zero hoff
   subst word
   simp [replayedPortScoreInput, hq, hoff, scoreStartOrdinal]
@@ -225,12 +225,11 @@ def inverseScoreProc (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ) (c
       (encInverseScoreAnswer K) ScoreTerminalTour.encProbeReply :=
   inverseWith (scoreProc e m walk capacity N K c θ b precision node) (emptyScoreInput K)
 
-/-- Execute a walk score read at the replayed port after checking the live word. -/
-def inversePortScoreProc (e : NumExpr RowOutputInput) (capacity K : ℕ) (c : RowAccessClass)
-    (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
-    Proc (encOption (encPair SourceTour.encRetainedPortInput encNat)) (encInverseScoreRequest e K)
+/-- Execute a walk score read using the replayed numeric entry after checking the live word. -/
+def inversePortScoreProc (e : NumExpr RowOutputInput) (K limit : ℕ) :
+    Proc (encOption (encNumericEntry e)) (encInverseScoreRequest e K)
       (encInverseScoreAnswer K) ScoreTerminalTour.encProbeReply :=
-  inverseWith (portScoreProc e capacity K c θ b precision node) ((⟨0, 0, 0⟩, 0), 0)
+  inverseWith (numericEntryProc e K limit) ⟨none, ⟨0, 0⟩⟩
 
 private theorem inverseWith_runsTo {S I : Type} {ei : I ↪ List Bool}
     (reader : Proc ei (encRequest e K) (OrdinalStack.encReply K) encDig) (empty : I)
@@ -300,23 +299,26 @@ theorem inverseScoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (m walk 
 
 /-- The guarded walk score reader returns the requested digit at a replayed start port
 and preserves the live state. -/
-theorem inversePortScoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (capacity K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
-    (input : Option ((KeptVisitInput × ℕ) × ℕ)) (s : ℕ × S)
+theorem inversePortScoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K limit : ℕ)
+    (input : Option (NumericEntry e)) (s : ℕ × S)
     (oracle : Unit ⊕ Request e K → ℕ × S →
       (Bool ⊕ OrdinalStack.Reply K) × (ℕ × S))
     (hguard : input.isSome → oracle (.inl ()) s = (.inl (decide (s.1 = 0)), s))
-    (read : ((KeptVisitInput × ℕ) × ℕ) → Dig)
-    (node : Option e.ScheduledNode := none)
-    (hread : ∀ params, input = some params → s.1 = 0 →
-      let k := portScoreProc e capacity K c θ b precision node
-      let scoreOracle := fun req live =>
-        (oracle (.inr req) live).map (Sum.elim (fun _ => .inl false) id) id
-      k.raw.RunsTo params scoreOracle (k.start params, none) s (read params, s)) :
-    let k := inversePortScoreProc e capacity K c θ b precision node
+    (read : NumericEntry e → Dig)
+    (hread : ∀ entry, input = some entry → s.1 = 0 → entry.position.ordinal < limit →
+      oracle (.inr (.inr (.inl entry))) s = (.inr (.inr (.inr (.inr (read entry)))), s)) :
+    let k := inversePortScoreProc e K limit
     k.raw.RunsTo input oracle (k.start input, none) s
-      (if s.1 = 0 then input.elim (.inl false) (fun p => .inr (read p)) else .inl false, s) :=
-  inverseWith_runsTo _ _ input s oracle hguard read hread
+      (if s.1 = 0 then
+        input.elim (.inl false) (fun p =>
+          .inr (if p.position.ordinal < limit then read p else zeroDig))
+        else .inl false, s) := by
+  apply inverseWith_runsTo _ _ input s oracle hguard
+  intro entry he hz
+  apply numericEntryProc_runsTo
+  intro hi
+  rw [hread entry he hz hi]
+  rfl
 
 /-- The scored tour's inverse probe can use the composed retained-score run as its digit
 callback. The live guard rejects malformed words before any row read. -/
@@ -409,20 +411,26 @@ theorem inverseScoreProc_saves (e : NumExpr RowOutputInput) (m walk capacity N K
               (body.enc frame).length + 2 * (encRequest e K source).length + 4) :=
   inverseWith_saves _ _
 
-/-- The walk score probe's saved frame is either the empty live-word guard or the
-port reader's frame with its dispatch tag. -/
-theorem inversePortScoreProc_saves (e : NumExpr RowOutputInput) (capacity K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
-    let k := inversePortScoreProc e capacity K c θ b precision node
-    let body := portScoreProc e capacity K c θ b precision node
-    ∀ {input : Option ((KeptVisitInput × ℕ) × ℕ)} {z : k.Z}
+/-- The guarded port read suspends only for a live-word guard or its selected numeric
+entry. The local payload has at most one bit. -/
+theorem inversePortScoreProc_saves (e : NumExpr RowOutputInput) (K limit : ℕ) :
+    let k := inversePortScoreProc e K limit
+    ∀ {input : Option (NumericEntry e)} {z : k.Z}
       {req : Unit ⊕ Request e K}, k.Saves input z req →
-      ∃ params, input = some params ∧
-        ((req = .inl () ∧ (k.enc z).length = 0) ∨
-          ∃ source frame, req = .inr source ∧ body.Saves params frame source ∧
-            (k.enc z).length + 2 * (encInverseScoreRequest e K req).length + 1 =
-              (body.enc frame).length + 2 * (encRequest e K source).length + 4) :=
-  inverseWith_saves _ _
+      ∃ entry, input = some entry ∧
+        (req = .inl () ∨ (entry.position.ordinal < limit ∧
+          req = .inr (.inr (.inl entry)))) ∧ (k.enc z).length ≤ 1 := by
+  intro k input z req saved
+  obtain ⟨entry, he, guard | ⟨source, frame, rfl, hs, size⟩⟩ :=
+    inverseWith_saves (numericEntryProc e K limit) ⟨none, ⟨0, 0⟩⟩ saved
+  · exact ⟨entry, he, .inl guard.1, guard.2.le.trans (by decide)⟩
+  · obtain ⟨hi, rfl, hf⟩ := numericEntryProc_saves e K limit hs
+    let r : Request e K := .inr (.inl entry)
+    change (k.enc z).length + 2 * (encInverseScoreRequest e K (.inr r)).length + 1 =
+      ((numericEntryProc e K limit).enc frame).length + 2 * (encRequest e K r).length + 4 at size
+    rw [show (encInverseScoreRequest e K (.inr r)).length = (encRequest e K r).length + 1
+      by simp only [encInverseScoreRequest, length_encSum, Sum.elim_inr], hf] at size
+    exact ⟨entry, he, .inr ⟨hi, rfl⟩, by omega⟩
 
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.ContributionStack.RowOutputStack
 

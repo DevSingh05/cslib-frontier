@@ -7048,7 +7048,8 @@ theorem nativeWalkRankTally_saved_bounds {α : Type} {ea : α ↪ List Bool}
           word = 0 ∧ (∃ i : Fin K, origin = .node (.select (.start i))) ∧
           offset ≤ params.place + 4 ∧
           (tally.enc z).length + (encScoredWalkQuery K askq).length + 1 ≤
-            330 * (offset + 1) + B * base := by
+            330 * (offset + 1) + 24 * (8 * K + 30) + 18 * Nat.card Dig +
+              4 * (encNat (k + 1)).length := by
   intro tally
   obtain ⟨C, bounds⟩ := scoredWalkTally_saved_bounds p rounds N capacity F K depth
     (RankTallyParams.root (m := m) rounds depth) RankTallyParams.place (fun _ => k)
@@ -7100,7 +7101,7 @@ theorem nativeWalkRankTally_saved_bounds {α : Type} {ea : α ↪ List Bool}
   · intro origin offset found
     obtain ⟨clear, port, offsetLe, charge⟩ := digit found
     change (tally.enc z).length + (encScoredWalkQuery K askq).length + 1 ≤
-      330 * (offset + 1) + (24 * (C * clock) + 18 * d + 4 * countBits) at charge
+      330 * (offset + 1) + (24 * (8 * K + 30) + 18 * Nat.card Dig + 4 * countBits) at charge
     exact ⟨clear, port, offsetLe, by omega⟩
 
 variable {α RPar C : Type} {ea : α ↪ List Bool} {encRPar : RPar ↪ List Bool}

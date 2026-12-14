@@ -148,14 +148,47 @@ theorem walkDigitAnswer_space :
 
 /-- The port score reader on the score stack: it reads the digit of a replayed start port
 with row requests of the score stack, and returns a probe reply of the walk tally. -/
-@[expose] def walkDigitProc (e : NumExpr RowOutputInput) (capacity K : ℕ) (c : RowAccessClass)
-    (θ : ℝ) (b precision : ℕ) :
-    RawProc (encOption (encPair encRetainedPortInput encNat)) (ScoreStack.encRequest e K)
+@[expose] def walkDigitProc (e : NumExpr RowOutputInput) (K limit : ℕ) :
+    RawProc (encOption (RowOutputStack.encNumericEntry e)) (ScoreStack.encRequest e K)
       (ScoreStack.encReply K) (encWalkTallyReply K) :=
-  let p := (RowOutputStack.inversePortScoreProc e capacity K c θ b precision).raw
+  let p := (RowOutputStack.inversePortScoreProc e K limit).raw
   let p := p.mapAnswers walkDigitAnswer Sum.inr walkDigitAnswer_space
     (budget_sumInr (budget_id (.refl _)))
   p.mapAsk (fun x => (Sum.inr x.2 : ScoreStack.StackRequest e K)) (budget_sumInr (snd _ _))
+
+/-- The guarded port read preserves its run when the score stack supplies the guard
+and numeric replies in their tagged positions. -/
+theorem walkDigitProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K limit : ℕ)
+    (input : Option (RowOutputStack.NumericEntry e)) (s : ℕ × S)
+    (reply : Unit ⊕ RowOutputStack.Request e K → ℕ × S →
+      (Bool ⊕ OrdinalStack.Reply K) × ℕ × S)
+    (oracle : ScoreStack.StackRequest e K → ℕ × S →
+      ScoreStack.BucketRank.ScoredReply K × ℕ × S)
+    (tagged : ∀ q live, oracle (.inr q) live =
+      (reply q live).map (Sum.elim (fun b => .inl (.inr (.inl b))) Sum.inr) id)
+    (hguard : input.isSome → reply (.inl ()) s = (.inl (decide (s.1 = 0)), s))
+    (read : RowOutputStack.NumericEntry e → Dig)
+    (hread : ∀ entry, input = some entry → s.1 = 0 → entry.position.ordinal < limit →
+      reply (.inr (.inr (.inl entry))) s = (.inr (.inr (.inr (.inr (read entry)))), s)) :
+    let k := walkDigitProc e K limit
+    let out := if s.1 = 0 then
+      input.elim (.inl false) (fun p =>
+        .inr (if p.position.ordinal < limit then read p else zeroDig))
+      else .inl false
+    k.RunsTo input oracle (k.start input, none) s (.inr out, s) := by
+  intro k out
+  have run := RowOutputStack.inversePortScoreProc_runsTo e K limit input s reply hguard read hread
+  let src := (RowOutputStack.inversePortScoreProc e K limit).raw
+  have mapped := RawProc.RunsTo.mapAnswers (p := src) (encR' := encWalkTallyReply K)
+    (decode := walkDigitAnswer)
+    (encode := Sum.inr) (hdecode := walkDigitAnswer_space)
+    (hencode := budget_sumInr (budget_id (.refl _)))
+    (oracle' := fun q => oracle (.inr q)) (c := (src.start input, none)) run
+    (by
+      intro q live
+      rw [tagged]
+      rcases reply q live with ⟨b | r, state⟩ <;> exact ⟨rfl, rfl⟩)
+  exact RawProc.RunsTo.mapAsk (budget_sumInr (snd _ _)) mapped
 
 variable {α Par TPar C : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
   {encTPar : TPar ↪ List Bool} (ec : C ↪ List Bool) (e) {m : ℕ}
@@ -180,7 +213,7 @@ variable {α Par TPar C : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
 
 local notation "epG" =>
   ScoreTerminalTour.RoutedTally.encParams encTPar (encWalkState K) (encWalkIndex K)
-local notation "epD" => encOption (encPair encRetainedPortInput encNat)
+local notation "epD" => encOption (RowOutputStack.encNumericEntry e)
 local notation "epH" => encParameters ep m K
 
 /-- Score transitions of the walk tally without walk motion or a digit read. -/
@@ -235,13 +268,13 @@ theorem walkTallyCouple_space :
 request of the immediate caller. -/
 @[expose] def walkDigitInput (x : ((Par × (Query K × Option (Context m × Query K))) ×
     (TPar × ScoreTerminalTour.Request (WalkState K) (WalkIndex K))) × WalkTallyCall K) :
-    Option ((KeptVisitInput × ℕ) × ℕ) :=
-  RowOutputStack.replayedPortScoreInput (rowContext x.1.1.1) (place x.1.2.1)
+    Option (RowOutputStack.NumericEntry e) :=
+  RowOutputStack.replayedPortScoreInput e (rowContext x.1.1.1) (place x.1.2.1)
     (ScoreTerminalTour.RoutedTally.scoreRequest x.2)
 
 include hcontext hplace in
 theorem walkDigitInput_space :
-    ComputableInSpace (walkDigitInput rowContext place) (encPair (encPair epH epG)
+    ComputableInSpace (walkDigitInput e rowContext place) (encPair (encPair epH epG)
       (encWalkTallyCall K)) epD
       fun x => (encPair (encPair epH epG) (encWalkTallyCall K) x).length := by
   have h := fst (encPair epH epG) (encWalkTallyCall K)
@@ -249,7 +282,7 @@ theorem walkDigitInput_space :
   have t := budget_comp_linear hplace h.snd'.fst'
   have q := budget_comp_linear ScoreTerminalTour.RoutedTally.scoreRequest_inSpace
     (snd (encPair epH epG) (encWalkTallyCall K))
-  exact (budget_comp_linear RowOutputStack.replayedPortScoreInput_space
+  exact (budget_comp_linear (RowOutputStack.replayedPortScoreInput_space e)
     (budget_prod row (budget_prod t q))).of_enc_eq fun _ => rfl
 
 local notation "scoreOrdinary" =>
@@ -261,10 +294,10 @@ score reader with the score stack's row requests; all other requests run the sco
 its own history. -/
 abbrev walkTallyOrdinary :=
   withGuest scoreOrdinary (walkTallyGuest ec raw init hinit select hselect place hplace
-      hplaceBound) (walkDigitProc e capacity K classify θ b precision) isWalkDigitCall
-    isWalkDigitCall_space (walkTallyCouple rowContext scope)
-    (walkTallyCouple_space rowContext hcontext scope) (walkDigitInput rowContext place)
-    (walkDigitInput_space rowContext hcontext place hplace) (.inr (.inl .nop)) (.inl none)
+      hplaceBound) (walkDigitProc e K (NormalizedMoments.compatibleCapacity capacity 1 0))
+    isWalkDigitCall isWalkDigitCall_space (walkTallyCouple rowContext scope)
+    (walkTallyCouple_space rowContext hcontext scope) (walkDigitInput e rowContext place)
+    (walkDigitInput_space e rowContext hcontext place hplace) (.inr (.inl .nop)) (.inl none)
 
 /-- The ordinal requests of the walk selectors, as row requests of the score stack. -/
 @[expose] def walkTallyOrdinalCall (q : OrdinalStack.Request K) : WalkTallyRequest e K :=
@@ -291,7 +324,7 @@ theorem walkTallyOrdinalReply_space :
 
 local notation "ordinaryHere" =>
   walkTallyOrdinary e ec F base rowContext hcontext forward p rounds capacity N depth hN hdepth
-    classify θ b precision raw init hinit select hselect place hplace hplaceBound scope
+    raw init hinit select hselect place hplace hplaceBound scope
 
 local notation "epO" => encPair epH (encPair epG epD)
 
@@ -311,8 +344,8 @@ theorem walkTallyMotionSite_space :
 motion requests are redirected to the walk contour. -/
 abbrev walkTallyEvaluator :=
   withScoredWalkEvaluator ordinaryHere (fun x => rowContext x.1.1)
-    (walkTallyReplayContext_space rowContext hcontext) (fun x => x.1.2.2)
-    walkTallyMotionSite_space (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    (walkTallyReplayContext_space e rowContext hcontext) (fun x => x.1.2.2)
+    (walkTallyMotionSite_space e) (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
     walkTallyOrdinalReply walkTallyOrdinalReply_space
     (routedRetainedPortExposureProc capacity K classify θ b precision)
     p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space walkTallyEmbed
@@ -374,11 +407,10 @@ abbrev WalkTallyTopReply (K : ℕ) :=
 
 /-- The kind of the walk tally controller on the walk evaluator. -/
 def walkTallyKind : (evaluatorHere).κ :=
-  .inl (walkLiftedKind (walkTallyOrdinary e ec F base rowContext hcontext forward p rounds capacity
-      N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
-      hplaceBound scope)
-    (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
-    (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+  .inl (walkLiftedKind ordinaryHere
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+      (walkTallyOrdinalCall e)
     (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
     (routedRetainedPortExposureProc capacity K classify θ b precision)
     p rounds capacity N depth F hN hdepth (by exact .inr (.inl false)))
@@ -417,12 +449,11 @@ Any selector scope pending when the tally starts is included in both replays. -/
 theorem walkTallyEvaluator_root (waiting : List (evaluatorHere).Frame) (z : raw.Z) (a : α)
     (owner : TPar → Context m)
     (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) :
-    let ordinary := walkTallyOrdinary e ec F base rowContext hcontext forward p rounds
-      capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
-      hplace hplaceBound scope
+    let ordinary := ordinaryHere
     let T := withWalkEvaluator ordinary
-      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
-      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+      (walkTallyOrdinalCall e)
       (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
       (routedRetainedPortExposureProc capacity K classify θ b precision)
       p rounds capacity N depth F hN hdepth
@@ -434,8 +465,8 @@ theorem walkTallyEvaluator_root (waiting : List (evaluatorHere).Frame) (z : raw.
       hplaceBound scope waiting a
     replayRoot rounds depth (owner params) =
       walkEvaluatorRoot ordinary (fun x => rowContext x.1.1)
-        (walkTallyReplayContext_space rowContext hcontext) (fun x => x.1.2.2)
-        walkTallyMotionSite_space (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+        (walkTallyReplayContext_space e rowContext hcontext) (fun x => x.1.2.2)
+        (walkTallyMotionSite_space e) (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
         walkTallyOrdinalReply walkTallyOrdinalReply_space
         (routedRetainedPortExposureProc capacity K classify θ b precision)
         p rounds capacity N depth F hN hdepth (T.eraseFrames (frame :: waiting)) a := by
@@ -451,7 +482,8 @@ the reply of `reply`. The entry returns the walk tally's result. -/
 theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a : α)
     (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
       ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
-    (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C)) (W n : ℕ)
+    (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
+    (W n : ℕ)
     (Inv : ℕ × ℕ × C → Prop) :
     let P := evaluatorHere
     let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
@@ -485,17 +517,18 @@ theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a
     (withScoredEvaluator ec e F base rowContext hcontext forward p rounds capacity N depth hN
       hdepth)
     (walkTallyGuest ec raw init hinit select hselect place hplace hplaceBound)
-    (walkDigitProc e capacity K classify θ b precision) isWalkDigitCall isWalkDigitCall_space
+    (walkDigitProc e K (NormalizedMoments.compatibleCapacity capacity 1 0))
+    isWalkDigitCall isWalkDigitCall_space
     (walkTallyCouple rowContext scope) (walkTallyCouple_space rowContext hcontext scope)
-    (walkDigitInput rowContext place) (walkDigitInput_space rowContext hcontext place hplace)
+    (walkDigitInput e rowContext place) (walkDigitInput_space e rowContext hcontext place hplace)
     (.inr (.inl .nop)) (.inl none) false ordinaryParams (walkTallyGuestOracle reply)
     (walkTallyOrdinaryOracle (e := e) reply) s (.inl out.1, out.2) guestRun
     (fun _ _ => rfl)
   have walkRun := walkEvaluator_lifted_runsTo
-    (walkTallyOrdinary e ec F base rowContext hcontext forward p rounds capacity N depth hN
-      hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound scope)
-    (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
-    (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+    ordinaryHere
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+      (walkTallyOrdinalCall e)
     (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
     (routedRetainedPortExposureProc capacity K classify θ b precision)
     p rounds capacity N depth F hN hdepth _ full.2 (walkTallyOrdinaryOracle (e := e) reply)
@@ -564,13 +597,12 @@ theorem walkTallyEvaluator_local_score_calls {M R : Type}
   have answer : P.leaf (((walkTallyRequest e q, frame :: waiting), live), a) =
       (walkTallyLift out.1, out.2) := by
     rw [← localEq]
-    let ordinary := walkTallyOrdinary e ec F base rowContext hcontext forward p rounds
-      capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
-      hplace hplaceBound scope
+    let ordinary := ordinaryHere
     let guest := walkTallyGuest ec raw init hinit select hselect place hplace hplaceBound
     let T := withWalkEvaluator ordinary
-      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
-      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+      (walkTallyOrdinalCall e)
       (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
       (routedRetainedPortExposureProc capacity K classify θ b precision)
       p rounds capacity N depth F hN hdepth
@@ -595,6 +627,168 @@ theorem walkTallyEvaluator_local_score_calls {M R : Type}
     rfl
   rwa [answer] at run
 
+/-- The guard of a pending score probe uses the same precision as its tally. Forward
+clipping can return a score node and change the word. Otherwise the guard restores
+the registers and reports whether a digit is due. -/
+theorem walkTallyEvaluator_probe_guard_leaf (waiting : List (evaluatorHere).Frame)
+    (z : raw.Z) (a : α) (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (live : ℕ × ℕ × C)
+    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params) :
+    let P := evaluatorHere
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope z
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope waiting a
+    let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .guard))))
+    ∀ saved : Option (Σ k, (P.proc k).Z),
+      P.kind guard = none ∧
+      P.leaf (((guard, (walkTallyRequest e q, saved) :: frame :: waiting), live), a) =
+        (ScoreTerminalTour.RoutedTally.scoreProbeCallback place (fun _ _ _ _ => zeroDig)
+          walkLocalReply params q .guard live).map
+          (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id := by
+  intro P frame params guard saved
+  refine ⟨rfl, ?_⟩
+  let guest := walkTallyGuest ec raw init hinit select hselect place hplace hplaceBound
+  let T := withWalkEvaluator ordinaryHere
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+    (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space
+    (routedRetainedPortExposureProc capacity K classify θ b precision)
+    p rounds capacity N depth F hN hdepth
+  let history := (guestTrace guest (.inl none) (walkLiftedProjection (m := m) ordinaryHere
+    (walkTallyOrdinalCall e) (walkTallyEntry e, T.eraseFrames waiting))).2
+  let p₀ := select (init a, ScoreTerminalTour.RoutedTally.replayPrecision history)
+  have hp : place params = place p₀ := scopePlace _ _
+  let cb (p : TPar) := ScoreTerminalTour.RoutedTally.scoreProbeCallback place
+    (fun _ _ _ _ => zeroDig) walkLocalReply p q .guard live
+  change (cb (select (init a, ScoreTerminalTour.RoutedTally.replayPrecision
+    ((.inr (.inl q), none) :: (.inl none, none) :: history)))).map
+      (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id = _
+  rw [ScoreTerminalTour.RoutedTally.replayPrecision_cons_query,
+    ScoreTerminalTour.RoutedTally.replayPrecision_cons_tally]
+  change (cb p₀).map (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id =
+    (cb params).map (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id
+  simp only [cb, ScoreTerminalTour.RoutedTally.scoreProbeCallback,
+    ScoreTerminalTour.RoutedTally.probeOffset, ScoreTerminalTour.RoutedTally.callback, hp]
+  rfl
+
+/-- The walk probe's digit entry checks the live word and reads one numeric entry when
+admitted. The guard uses the host’s live-word leaf and the only recursive certificate
+is for the host’s numeric request. -/
+theorem walkTallyEvaluator_digit_calls (waiting : List (evaluatorHere).Frame)
+    (a : α) (s : ℕ × ℕ × C) (W fuel : ℕ) (read : RowOutputStack.NumericEntry e → Dig) :
+    let P := evaluatorHere
+    let ask : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .digit))))
+    let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inr (.inr (.inl ()))))
+    let tag : P.κ := .inl (walkLiftedKind ordinaryHere
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+      (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+      walkTallyOrdinalReply walkTallyOrdinalReply_space
+      (routedRetainedPortExposureProc capacity K classify θ b precision)
+      p rounds capacity N depth F hN hdepth (by exact .inr (.inr ())))
+    let params := P.par ((ask, waiting), a)
+    let input := params.2.ordinary.2.2
+    let limit := NormalizedMoments.compatibleCapacity capacity 1 0
+    let numeric (entry : RowOutputStack.NumericEntry e) : WalkCall (WalkTallyRequest e K) K :=
+      .inl (.inl (.inr (.inr (.inr (.inr (.inl entry))))))
+    let out := if s.1 = 0 then
+      input.elim (.inl false) (fun entry =>
+        .inr (if entry.position.ordinal < limit then read entry else zeroDig))
+      else .inl false
+    (P.encFrame (ask, none)).length ≤ W →
+    (P.encFrame (guard, none)).length ≤ W →
+    base.kind (.inr (.inl ())) = none →
+    (∀ callers, base.leaf ((((.inr (.inl ()), callers), s), a)) =
+      (.inl (.inr (.inl (decide (s.1 = 0)))), s)) →
+    (encMotionState ec s).length ≤ W →
+    (∀ z r, (P.proc tag).Saves params z r →
+      (P.encFrame (ask, some ⟨tag, z⟩)).length ≤ W) →
+    (∀ z, (P.proc tag).Saves params z guard →
+      (P.encFrame (ask, some ⟨tag, z⟩)).length + 1 ≤ fuel) →
+    (∀ z entry, (P.proc tag).Saves params z (numeric entry) →
+      ∃ remaining, (P.encFrame (ask, some ⟨tag, z⟩)).length + 1 + remaining ≤ fuel ∧
+        Calls P.body P.encFrame (encMotionState ec) a W
+          ((ask, some ⟨tag, z⟩) :: waiting) (((numeric entry, none), none), s) remaining
+          (.inl (.inl (.inr (.inr (.inr (.inr (.inr (read entry))))))), s)) →
+    Calls P.body P.encFrame (encMotionState ec) a W waiting (((ask, none), none), s) fuel
+      (.inl (.inl (.inl (.inr out))), s) := by
+  intro P ask guard tag params input limit numeric out entryRoom guardRoom guardKind guardReply
+    stateRoom
+    frameRoom guardCost numericCalls
+  let reply (q : Unit ⊕ RowOutputStack.Request e K) (live : ℕ × ℕ × C) :
+      (Bool ⊕ OrdinalStack.Reply K) × (ℕ × ℕ × C) :=
+    match q with
+    | .inl () => (.inl (decide (live.1 = 0)), live)
+    | .inr (.inr (.inl entry)) => (.inr (.inr (.inr (.inr (read entry)))), live)
+    | _ => (.inl false, live)
+  let hostOracle (q : ScoreStack.StackRequest e K) (live : ℕ × ℕ × C) :
+      ScoreStack.BucketRank.ScoredReply K × (ℕ × ℕ × C) :=
+    match q with
+    | .inr req => (reply req live).map (Sum.elim (fun b => .inl (.inr (.inl b))) Sum.inr) id
+    | .inl _ => (.inl (.inl none), live)
+  let ordinaryOracle (q : Call (WalkTallyRequest e K) K) (live : ℕ × ℕ × C) :
+      StackReply (WalkTallyReply K ⊕ ScoreStack.BucketRank.ScoredReply K) K × (ℕ × ℕ × C) :=
+    match q with
+    | .inl (.inr req) => (hostOracle req live).map (fun r => .inl (.inr r)) id
+    | _ => (.inl (.inl (.inl none)), live)
+  let oracle (q : WalkCall (WalkTallyRequest e K) K) (live : ℕ × ℕ × C) :
+      WalkTallyTopReply K × (ℕ × ℕ × C) :=
+    match q with
+    | .inl req => (ordinaryOracle req live).map Sum.inl id
+    | .inr _ => (.inr none, live)
+  have rawRun := walkDigitProc_runsTo e K limit input s reply hostOracle (fun _ _ => rfl)
+    (fun _ => rfl) read (fun _ _ _ _ => rfl)
+  let guest := walkTallyGuest ec raw init hinit select hselect place hplace hplaceBound
+  have ordinaryRun := withGuest_digit_runsTo (host := scoreOrdinary) (guest := guest)
+    (walkDigitProc e K limit) isWalkDigitCall isWalkDigitCall_space
+    (walkTallyCouple rowContext scope) (walkTallyCouple_space rowContext hcontext scope)
+    (walkDigitInput e rowContext place) (walkDigitInput_space e rowContext hcontext place hplace)
+    (.inr (.inl .nop)) (.inl none) params.2.ordinary hostOracle ordinaryOracle s (.inr out, s)
+    rawRun (fun _ _ => rfl)
+  have walkRun := walkEvaluator_lifted_runsTo ordinaryHere
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+    (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space
+    (routedRetainedPortExposureProc capacity K classify θ b precision)
+    p rounds capacity N depth F hN hdepth _ params.2 ordinaryOracle oracle s _ ordinaryRun
+    (fun _ _ => rfl)
+  have topRun : (P.proc tag).RunsTo params oracle ((P.proc tag).start params, none) s
+      (.inl (.inl (.inl (.inr out))), s) := walkRun.comap (snd _ _)
+  have topGuardKind : P.kind guard = none := by
+    change ((((base.kind (.inr (.inl ()))).map _).map _).map Sum.inl).map Sum.inl =
+      (none : Option P.κ)
+    rw [guardKind]
+    rfl
+  have topGuardReply (z : (P.proc tag).Z) :
+      P.leaf (((guard, (ask, some ⟨tag, z⟩) :: waiting), s), a) = oracle guard s := by
+    change (base.leaf ((((.inr (.inl ()), _), s), a))).map
+      (fun r => (.inl (.inl (.inr r)) : WalkTallyTopReply K)) id = _
+    rw [guardReply]
+    rfl
+  apply P.calls_raw (Inv := (· = s)) (oracle := oracle) (AnswerOk := fun _ => True)
+    (show P.kind ask = some tag from rfl) rfl topRun entryRoom frameRoom
+    (fun _ hs => hs.symm ▸ stateRoom) ?_ rfl trivial
+  intro z r live saved hlive
+  subst live
+  obtain ⟨_, ⟨_, ⟨source, hsource, rfl⟩, rfl⟩, rfl⟩ := saved
+  obtain ⟨entry, _, guardCase | ⟨_, rfl⟩, _⟩ :=
+    RowOutputStack.inversePortScoreProc_saves e K limit hsource
+  · subst source
+    refine ⟨rfl, 0, ?_, ?_⟩
+    · exact (Nat.add_zero _).symm ▸ guardCost z (by exact ⟨_, ⟨_, ⟨_, hsource, rfl⟩, rfl⟩, rfl⟩)
+    · have h := P.calls_leaf (q := guard) (a := a) (l := (ask, some ⟨tag, z⟩) :: waiting)
+        (n := 0) topGuardKind guardRoom stateRoom
+      rw [topGuardReply] at h
+      exact h
+  · obtain ⟨remaining, pay, calls⟩ :=
+      numericCalls z entry ⟨_, ⟨_, ⟨_, hsource, rfl⟩, rfl⟩, rfl⟩
+    exact ⟨rfl, remaining, pay, calls⟩
+
 /-- **A local move of the walk tally.** A motion request of the walk tally whose walk request
 needs no selection is answered above the suspended entry by the walk evaluator's leaf at the
 walk root of the entry: the redirect's adapter returns the scored reply of the walk-graph
@@ -609,28 +803,25 @@ theorem walkTallyEvaluator_local_move_calls (keep : Context m → ℕ → ℕ �
     let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
       hplaceBound scope z
-    let T := withWalkEvaluator (walkTallyOrdinary e ec F base rowContext hcontext forward p
-        rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
-        place hplace hplaceBound scope)
-      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
-      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+    let T := withWalkEvaluator ordinaryHere
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+      (walkTallyOrdinalCall e)
       (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
       (routedRetainedPortExposureProc capacity K classify θ b precision)
       p rounds capacity N depth F hN hdepth
-    let root := walkEvaluatorRoot (walkTallyOrdinary e ec F base rowContext hcontext forward p
-        rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
-        place hplace hplaceBound scope)
-      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
-      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+    let root := walkEvaluatorRoot ordinaryHere
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+      (walkTallyOrdinalCall e)
       (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
       (routedRetainedPortExposureProc capacity K classify θ b precision)
       p rounds capacity N depth F hN hdepth (T.eraseFrames (frame :: waiting)) a
     let reply := walkGraphReply p rounds N root capacity keep exposed motion F a r x
-    let adapter := scoredWalkFrame (walkTallyOrdinary e ec F base rowContext hcontext forward p
-        rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
-        place hplace hplaceBound scope)
-      (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
-      (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+    let adapter := scoredWalkFrame ordinaryHere
+      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+      (walkTallyOrdinalCall e)
       (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
       (routedRetainedPortExposureProc capacity K classify θ b precision)
       p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space walkTallyEmbed
@@ -644,11 +835,10 @@ theorem walkTallyEvaluator_local_move_calls (keep : Context m → ℕ → ℕ �
       ((P.encFrame adapter).length + 1)
       (walkTallyLift (scoredWalkAnswer reply.1), (word, reply.2, memory)) := by
   intro P frame T root reply adapter
-  exact scoredWalkEvaluator_local_calls (walkTallyOrdinary e ec F base rowContext hcontext forward
-      p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
-      place hplace hplaceBound scope)
-    (fun x => rowContext x.1.1) (walkTallyReplayContext_space rowContext hcontext)
-    (fun x => x.1.2.2) walkTallyMotionSite_space (walkTallyOrdinalCall e)
+  exact scoredWalkEvaluator_local_calls ordinaryHere
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+      (walkTallyOrdinalCall e)
     (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
     (routedRetainedPortExposureProc capacity K classify θ b precision)
     p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space walkTallyEmbed

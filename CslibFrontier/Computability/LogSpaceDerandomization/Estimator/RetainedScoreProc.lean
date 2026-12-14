@@ -24,10 +24,10 @@ clamped first coordinate and padded row rank through the shared ordinal evaluato
 uses the same scan and test, then asks for the score at an exposed source. The surrounding score
 request supplies the digit place. Restoring callbacks give a restoring run.
 
-The port readers `routedRetainedPortScoreProc` and `routedRetainedPortExposureProc` take the
-retained ordinal itself, for a caller that already holds it (a root port of the walk contour):
-they make no retention request, and every suspension has a fixed allowance
-(`RetainedPortBound`). `retainedExposure_eq_retainedPortExposure` identifies the two exposure
+The port exposure checker `routedRetainedPortExposureProc` takes the retained ordinal
+directly for callers such as the walk contour. It makes no retention request, and every
+suspension has a fixed allowance (`RetainedPortBound`). The theorem
+`retainedExposure_eq_retainedPortExposure` identifies the two exposure
 tests at a source whose retained ordinal is known.
 -/
 
@@ -163,14 +163,6 @@ private def atPort {R : Type} {encR : R ↪ List Bool} (capacity : ℕ)
     Proc encRetainedPortInput encRetainedScoreRequest encRetainedScoreReply encR :=
   (body.comap portOrdinal portOrdinal_space).guard fallback
     (portEnabled_space capacity)
-
-/-- Read the score digit at a given retained ordinal, only after exposure succeeds. An
-ordinal beyond the row capacity or a failed exposure yields the zero digit. No ordinal is
-recovered, so the read makes no retention requests. -/
-noncomputable def retainedPortScoreProc (capacity : ℕ) (c : RowAccessClass) (θ : ℝ)
-    (b precision : ℕ) :
-    Proc encRetainedPortInput encRetainedScoreRequest encRetainedScoreReply encDig :=
-  atPort capacity ((exposure c θ b precision).seq digit .idle) zeroDig
 
 /-- Test exposure at a given retained ordinal using its first signal and padded rank. -/
 private noncomputable def retainedPortExposureProc (capacity : ℕ) (c : RowAccessClass) (θ : ℝ)
@@ -368,39 +360,6 @@ private theorem run_retainedPortExposureProc {S : Type} (m walk capacity N : ℕ
     rw [run_exposure m walk capacity N q c hθ b precision i retention operand value
       (readOperand i) s (hd i) (ho i)]
     simp [hi]
-  · rename_i hi
-    simp [hi]
-
-open Classical in
-/-- The exposure operands restore the state. Exactly the supplied digit is returned at an
-in-range, exposed ordinal, and the zero digit is returned elsewhere. -/
-theorem run_retainedPortScoreProc {S : Type} (m walk capacity N : ℕ)
-    (q : KeptVisitInput) (i : ℕ) (c : RowAccessClass) {θ : ℝ} (hθ : 0 ≤ θ)
-    (b precision : ℕ) (s : S)
-    (retention : OrdinalRequest → Option ℕ → S → Bool × S)
-    (operand : ℕ → Option (Bool × ℕ) → S → Dig × S) (value : ℕ → S → Dig × S)
-    (readOperand : ℕ → Bool → ℕ → Dig) (readValue : ℕ → Dig)
-    (ho : ∀ i, (operand i none s).2 = s)
-    (hd : ∀ i k j, j ≤ precision → operand i (some (k, j)) s = (readOperand i k j, s))
-    (hv : ∀ i, value i s = (readValue i, s)) :
-    ((retainedPortScoreProc capacity c θ b precision).script (q, i)).run
-        (retainedScoreOracle m walk capacity N q retention operand value) s =
-      (if i < compatibleCapacity capacity 1 0 ∧ c.Admits θ
-        ((2 : ℝ) ^ (b + 3) * streamPrefix (fun j => (readOperand i false j).val) precision)
-        ((2 : ℝ) ^ (b + 3) * streamPrefix (fun j => (readOperand i true j).val) precision)
-        then readValue i else zeroDig, s) := by
-  let oracle := retainedScoreOracle m walk capacity N q retention operand value
-  have hidle : (oracle .idle s).2 = s := rfl
-  rw [retainedPortScoreProc, run_atPort]
-  split
-  · rename_i hi
-    rw [Proc.script_seq, Proc.run_seqScript _ _
-      (run_exposure m walk capacity N q c hθ b precision i retention operand value
-        (readOperand i) s (hd i) (ho i)) hidle, digit, Proc.run_guard]
-    simp only [decide_eq_true_eq, hi, true_and]
-    split
-    · simp [Proc.run_ask, retainedScoreOracle, scoreReply, *]
-    · simp [*]
   · rename_i hi
     simp [hi]
 
@@ -617,44 +576,6 @@ private theorem atPort_saves {R : Type} {encR : R ↪ List Bool} {capacity : ℕ
   · simp only [hi, decide_true, ↓reduceIte] at h
     exact ⟨hi, z, h, rfl⟩
   · simp [hi] at h
-
-/-- Every suspension of the score reader at a port is an exposure operand, the digit request
-at that port, or an administrative step, each within a fixed allowance. -/
-theorem retainedPortScoreProc_saves (capacity : ℕ) (c : RowAccessClass) (θ : ℝ)
-    (b precision : ℕ) :
-    let p := retainedPortScoreProc capacity c θ b precision
-    ∃ C : ℕ, ∀ {q : KeptVisitInput} {i : ℕ} {z : p.Z} {req : RetainedScoreRequest},
-      p.Saves (q, i) z req →
-      let charge := (p.enc z).length + (encRetainedScoreRequest req).length + 1
-      RetainedPortBound capacity precision true i C charge req := by
-  intro p
-  let cap := compatibleCapacity capacity 1 0
-  let body := (exposure c θ b precision).seq digit .idle
-  let C := 2 * (encNat cap).length + 14 * precision + 110
-  refine ⟨C, fun {q i z req} hs => ?_⟩
-  have hreq := requestLength req
-  obtain ⟨hi, saved, hsave, hlen⟩ := atPort_saves hs
-  have hiLen : (encNat i).length ≤ (encNat cap).length :=
-    Turing.MultiTapeTM.length_encNat_mono hi.le
-  change (p.enc z).length = (body.enc saved).length at hlen
-  rcases Proc.saves_seq hsave with ⟨z', hz', hframe⟩ | ⟨accepted, _, hnext⟩
-  · obtain ⟨r, rfl, hvalid, hl⟩ := exposure_saves hz'
-    change (body.enc saved).length = ((exposure c θ b precision).enc z').length + 1 at hframe
-    refine ⟨rfl, hi, hvalid, ?_⟩
-    dsimp only [C] at hreq ⊢
-    omega
-  · have hb : (encBool accepted).length = 1 := by cases accepted <;> rfl
-    rcases hnext with ⟨rfl, hframe⟩ | ⟨z', hz', hframe⟩
-    · change (body.enc saved).length = 2 * (encBool accepted).length + 2 at hframe
-      change _ ≤ C
-      dsimp only [C] at hreq ⊢
-      omega
-    · obtain ⟨_, rfl, hzero⟩ := digit_saves hz'
-      change (body.enc saved).length = 2 * (encBool accepted).length + (digit.enc z').length +
-        3 at hframe
-      refine ⟨rfl, hi, ?_⟩
-      dsimp only [C] at hreq ⊢
-      omega
 
 /-- Every suspension of the exposure check at a port is an exposure operand at that port. -/
 private theorem retainedPortExposureProc_saves (capacity : ℕ) (c : RowAccessClass) (θ : ℝ)
@@ -1172,14 +1093,6 @@ theorem routedRetainedExposureProc_saves (m walk capacity N K : ℕ) (c : RowAcc
     simpa only [C, Nat.mul_assoc] using translated_charge hD r h
   exact RetainedRequestBound.transport_charge hbase (fun d _ => htrans d)
 
-/-- Read the score digit at a given retained ordinal with the existing arithmetic procedures
-on the selected row. No retention request is made. -/
-noncomputable def routedRetainedPortScoreProc (capacity K : ℕ) (c : RowAccessClass) (θ : ℝ)
-    (b precision : ℕ) :
-    Proc encRetainedPortInput (encRoutedScoreRequest K)
-      (ContributionStack.OrdinalStack.encReply K) encDig :=
-  routedProc (retainedPortScoreProc capacity c θ b precision)
-
 /-- The Boolean exposure check at a given retained ordinal uses the arithmetic routes of the
 score reader. It returns after the access tests on the selected row. -/
 noncomputable def routedRetainedPortExposureProc (capacity K : ℕ) (c : RowAccessClass) (θ : ℝ)
@@ -1297,47 +1210,6 @@ private theorem portModel_reply {S ι : Type} {K : ℕ} (q : KeptVisitInput)
     · obtain ⟨rfl, hi, _⟩ := bound
       simp [retainedScoreRoute, portModel, retainedScoreOracle, hvalue rfl hi, routedScoreAnswer]
 
-open Classical in
-/-- The routed score reader at a port uses the clamped first coordinate and the padded row
-rank at that ordinal. The row calls return their prescribed replies and restore the
-registers; the score read is skipped when the ordinal is out of range or the finite margin
-test fails. -/
-theorem routedRetainedPortScoreProc_runsTo {S ι : Type} {K : ℕ} (capacity : ℕ)
-    (q : KeptVisitInput) (i : ℕ) (c : RowAccessClass) {θ : ℝ} (hθ : 0 ≤ θ)
-    (b precision : ℕ) (s : S) (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
-    (value : ℕ → Dig)
-    (oracle : RoutedScoreRequest K → S → ContributionStack.OrdinalStack.Reply K × S)
-    (hidle : oracle (.inl (.inr (.inr (.inl (.inr none))))) s = (.inr (.inr (.inr zeroDig)), s))
-    (hentry : i < compatibleCapacity capacity 1 0 → ∀ j ≤ precision,
-      oracle (.inl (.inr (.inr (ContributionStack.clampedReadRoute (some i) ⟨0, j⟩ true)))) s =
-        (.inr (.inr (.inr (x.firstRankOperand pos i j))), s))
-    (hrank : ∀ j ≤ precision,
-      oracle (.inl (.inr (.inr (ContributionStack.finalRankRoute false j)))) s =
-        let digit := x.finalRankDigits pos capacity (compatibleCapacity capacity 1 0) j
-        (.inr (.inr (.inr digit)), s))
-    (hvalue : i < compatibleCapacity capacity 1 0 →
-      oracle (.inr i) s = (.inr (.inr (.inr (value i))), s)) :
-    let p := routedRetainedPortScoreProc capacity K c θ b precision
-    let cap := compatibleCapacity capacity 1 0
-    let U : ℝ := 2 ^ (b + 3)
-    p.raw.RunsTo (q, i) oracle (p.start (q, i), none) s
-      (if i < cap ∧ c.Admits θ
-        (U * streamPrefix (fun j => (x.firstRankOperand pos i j).val) precision)
-        (U * streamPrefix (fun j => (x.finalRankDigits pos capacity cap j).val) precision)
-        then value i else zeroDig, s) := by
-  intro p cap U
-  obtain ⟨_, hsave⟩ := retainedPortScoreProc_saves capacity c θ b precision
-  apply routedProc_runsTo_of_saves (q, i) s (portModel q capacity x pos value) oracle _
-    (fun hf => portModel_reply q capacity precision i s x pos value true oracle hidle hentry hrank
-      (fun _ => hvalue) (hsave hf))
-  simpa only [portModel, routedDigits, Bool.false_eq_true, ↓reduceIte] using
-    run_retainedPortScoreProc 0 0 capacity 0 q i c hθ b precision s
-      (fun _ _ live => (false, live))
-      (fun i req live => (req.elim zeroDig (fun (rank, j) => routedDigits capacity x pos i rank j),
-        live))
-      (fun i live => (value i, live))
-      (routedDigits capacity x pos) value (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl)
-
 /-- A restored exposure decision at a port from the shared row evaluator uses the clamped
 entry at that ordinal and the padded rank. An out-of-range ordinal returns false. -/
 theorem routedRetainedPortExposureProc_runsTo {S ι : Type} {K : ℕ} (capacity : ℕ)
@@ -1389,27 +1261,6 @@ private theorem RetainedPortBound.transport_charge {capacity precision : ℕ} {r
     cases readsScore
     · exact bound
     · exact ⟨bound.1, bound.2.1, pay bound.2.2⟩
-
-/-- Every suspended score reader at a port addresses that port with an exposure operand or the
-score digit, within a fixed allowance; it makes no retention request. -/
-theorem routedRetainedPortScoreProc_saves (capacity K : ℕ) (c : RowAccessClass) (θ : ℝ)
-    (b precision : ℕ) :
-    let p := routedRetainedPortScoreProc capacity K c θ b precision
-    ∃ C : ℕ, ∀ {q : KeptVisitInput} {i : ℕ} {z : p.Z} {req : RoutedScoreRequest K},
-      p.Saves (q, i) z req →
-      ∃ source : RetainedScoreRequest, req = retainedScoreRoute source ∧
-        let charge := (p.enc z).length + 2 * (encRoutedScoreRequest K req).length + 1
-        RetainedPortBound capacity precision true i C charge source := by
-  intro p
-  let base := retainedPortScoreProc capacity c θ b precision
-  obtain ⟨B, hB⟩ := retainedPortScoreProc_saves capacity c θ b precision
-  obtain ⟨D, hD⟩ := (retainedScoreRoute_space K).length_le
-  refine ⟨(2 * D + 1) * B, fun {q i z req} hs => ?_⟩
-  change ∃ r, base.Saves (q, i) z r ∧ req = retainedScoreRoute r at hs
-  obtain ⟨r, hr, rfl⟩ := hs
-  refine ⟨r, rfl, RetainedPortBound.transport_charge (hB hr) fun h => ?_⟩
-  change (base.enc z).length + _ + 1 ≤ _
-  exact translated_charge hD r h
 
 /-- Every suspended exposure check at a port addresses that port with an exposure operand,
 within a fixed allowance; it makes no retention request and no score request. -/

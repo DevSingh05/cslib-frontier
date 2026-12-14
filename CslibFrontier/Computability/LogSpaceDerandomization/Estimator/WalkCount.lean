@@ -35,7 +35,7 @@ ports, with no record guard.
   `retainedPortExposure` at each port, the walk count of a retained row is the number of sources
   in a positive bucket.
 * `nativeWalkDetectorBucketCount_eq_card`: the same for a detector's score row, whose start
-  ports read the port score digits `RowOutputStack.scorePortDigit`.
+  ports read the port score digits `RowOutputStack.portEntryDigit`.
 -/
 
 public section
@@ -74,6 +74,25 @@ theorem walkGraph_marked_reach_iff (s y : ℕ) (k : WalkState K) :
     all_goals cases hmark
   · rintro ⟨i, rfl, reaches⟩
     exact ⟨walkLegal_start p rounds N root capacity F.dIn i, trivial, rfl, reaches⟩
+
+/-- The scored walk count is unchanged when the readers agree at the exposed start ports.
+In particular, the digit interpreter can return the total numeric digit at an unexposed port. -/
+theorem nativeWalkBucketCount_congr_scores
+    (r r' : WalkState K → ℕ → ℕ → Dig) (y t word : ℕ)
+    (agree : ∀ x i, exposed x i = true →
+      r (.node (.select (.start i))) x = r' (.node (.select (.start i))) x) :
+    nativeWalkBucketCount F input p rounds N root capacity keep exposed motion r y t word =
+    nativeWalkBucketCount F input p rounds N root capacity keep exposed motion r' y t word := by
+  refine ScoreTerminalTour.marks_motion_length_congr _ t r r'
+    (walkGraph_sound p rounds N root capacity keep exposed motion F input)
+    (walkLegal_complete_nil p rounds N root capacity F.dIn) trivial
+    (walkGraph_sink_below p rounds N root capacity keep exposed motion F input y) ?_ true
+  intro x k legal _ marked reach
+  obtain ⟨i, rfl, h⟩ :=
+    (walkGraph_marked_reach_iff p rounds N root capacity keep exposed motion F input x y k).mp
+      ⟨legal, trivial, marked, reach⟩
+  rw [agree x i ((walkGraph_reach_iff_resolvesOrigin p rounds N root capacity keep exposed
+    motion F input x y i).mp h).1]
 
 open Classical in
 /-- **The walk contour counts a bucket by start ports.** Suppose that an exposed port certifies
@@ -323,7 +342,7 @@ open Classical in
 /-- **The walk contour counts the sources in a positive bucket of a detector's score row**, as
 `nativeWalkRetainedBucketCount_eq_card` with the score test. The source stream is the detector
 score of the final clamped row, and it represents the row estimate. An exposed start port reads
-the port score digits `RowOutputStack.scorePortDigit` of its ordinal. -/
+the port score digits `RowOutputStack.portEntryDigit` of its ordinal. -/
 theorem nativeWalkDetectorBucketCount_eq_card
     (v : VecTask P) (detector M : ℕ) (hM : M ≤ bound)
     (hkind : ((10 + 6 * detector : ℕ) : ℕ∞) ≤ depth) (σ : Environment P 3) (y : ZMod P)
@@ -364,8 +383,8 @@ theorem nativeWalkDetectorBucketCount_eq_card
     (∀ (s : ℕ) (i : Fin K), exposed s i = SourceTour.retainedPortExposure concreteParams.K
       i.val .score concreteParams.θ b precision (streams (s : ZMod P)) (pos (s : ZMod P))) →
     (∀ x ∈ sources, ∀ i : Fin K, exposed x.val i = true → ∀ j ≤ T + 4,
-      readPort (.node (.select (.start i))) x.val j = RowOutputStack.scorePortDigit expr
-        concreteParams.K .score concreteParams.θ b precision i.val j (streams x) (pos x)
+      readPort (.node (.select (.start i))) x.val j = RowOutputStack.portEntryDigit expr
+        concreteParams.K i.val j (streams x) (pos x)
         (some unit)) →
     (∀ x ∈ sources, streamVal (fun j => (read x j).val) =
       rowEst p (F.hierarchyBase concreteParams a) E M τ σ x y) ∧
@@ -397,8 +416,10 @@ theorem nativeWalkDetectorBucketCount_eq_card
       rw [hexposed, ZMod.natCast_zmod_val] at isExposed
       exact isExposed
     rw [hdigit x hx i isExposed j hj]
-    exact RowOutputStack.scorePortDigit_eq_unitScoreDigit task rfl concreteParams.K b c ζBits
-      concreteParams.k precision i.val (streams x) pass endpoint j
+    have hi := ((SourceTour.retainedPortExposure_eq_true_iff concreteParams.K i.val .score
+      concreteParams.θ_pos.le b precision (streams x) (pos x)).mp pass).1
+    exact RowOutputStack.portEntryDigit_eq_unitScoreDigit task rfl concreteParams.K b c ζBits
+      concreteParams.k i.val (streams x) hi endpoint j
 
 end WalkLookup
 

@@ -26,10 +26,11 @@ allowance by a multiple of the caller's slack:
 * a call to a lower row whose clock is below `n` by at least `s_k` lowers it by at least
   `(b - a) · s_k`, whatever group the callee works on.
 
-Hence a chain of suspended frames, each holding `O(s_k)` bits for its own group `k`, costs at most
-the allowance of the outermost frame, that is `O(n - n')` above a frame at clock `n'`. The digit
-place of arithmetic frames is not charged per frame: it is a single additive root charge, which
-`sum_add_le_root` adds once to the telescoped bound.
+For a chain from clock `n` to clock `n'`, the allowance drop is the clock term
+`b * (n - n')` plus the difference between the final and initial slack deductions.
+The slack term can pay for earlier-group calls at the same clock. The absolute bound is
+`b * (n + 1)` at the outermost frame. A single extra digit-place charge at the root
+can be added using `sum_add_le_root`.
 
 ## Main results
 

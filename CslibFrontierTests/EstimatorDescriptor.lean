@@ -444,6 +444,38 @@ example :
     exact RowOutputStack.singlePortOutputProc_runsTo expr 3 none digits 5
       (fun _ => toDig 1) (by simp)
 
+open Turing.MultiTapeTM ForwardTerminal ForwardTerminal.ContributionStack in
+-- A guarded read forwards an in-range numeric entry. The test oracle models a hole whose numeric
+-- expression returns a nonzero digit. A high port returns zero with no numeric request.
+-- An occupied word rejects the read before the numeric request.
+example :
+    let e : NumExpr RowOutputInput := .leaf .first
+    let proc := RowOutputStack.inversePortScoreProc e 3 2
+    let entry (i : ℕ) : RowOutputStack.NumericEntry e := ⟨none, ⟨i, 40⟩⟩
+    let oracle (r : Unit ⊕ RowOutputStack.Request e 3) (live : ℕ × ℕ) :
+        (Bool ⊕ OrdinalStack.Reply 3) × (ℕ × ℕ) :=
+      match r with
+      | .inl _ => (.inl (live.1 == 0), live)
+      | .inr (.inr (.inl q)) =>
+        if q.position.ordinal = 1 ∧ q.position.place = 40 ∧ live.1 = 0 then
+          (.inr (.inr (.inr (.inr (toDig 1)))), live)
+        else (.inl false, live.1, live.2 + 1)
+      | _ => (.inl false, live.1, live.2 + 1)
+    let input (i : ℕ) := some (entry i)
+    let runs (i word : ℕ) (r : Bool ⊕ Dig) :=
+      proc.raw.RunsTo (input i) oracle (proc.start (input i), none) (word, 5) (r, word, 5)
+    runs 1 0 (.inr (toDig 1)) ∧ runs 2 0 (.inr zeroDig) ∧ runs 1 1 (.inl false) := by
+  intro e proc entry oracle input runs
+  refine ⟨?_, ?_, ?_⟩
+  · exact RowOutputStack.inversePortScoreProc_runsTo e 3 2 (input 1) (0, 5) oracle
+      (fun _ => rfl) (fun _ => toDig 1) (fun _ h _ _ => by cases h; rfl)
+  · exact RowOutputStack.inversePortScoreProc_runsTo e 3 2 (input 2) (0, 5) oracle
+      (fun _ => rfl) (fun _ => toDig 1) (fun _ h _ hi => by
+        cases h
+        exact ((show ¬ 2 < 2 by decide) hi).elim)
+  · exact RowOutputStack.inversePortScoreProc_runsTo e 3 2 (input 1) (1, 5) oracle
+      (fun _ => rfl) (fun _ => toDig 1) (fun _ _ h _ => by cases h)
+
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
   ForwardTerminal ForwardTerminal.ContributionStack in
 private def operandTestBase (e : NumExpr RowOutputInput) (i : Parameters 3 3) :

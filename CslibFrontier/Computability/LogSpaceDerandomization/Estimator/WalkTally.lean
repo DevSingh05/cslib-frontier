@@ -58,6 +58,16 @@ theorem walkControl_mark (p : EstimatorParams) (rounds N : ℕ) (root : Context 
   funext s
   rcases s with _ | ((_ | _) | _ | _ | _) <;> rfl
 
+private theorem length_walkStart_le (i : Fin K) :
+    (encWalkState K (.node (.select (.start i)))).length ≤ 8 * K + 30 := by
+  have := length_encFinite_lt i
+  simp only [encWalkState_length, encWalkState_tokens, encWalkStateTokenEncoding,
+    encTerminalState_length, encTerminalState_tokens, encTerminalStateTokenEncoding,
+    encState_length, encState_tokens, encStateTokenEncoding, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil, Nat.add_zero, length_encSum, Sum.elim_inl, Sum.elim_inr]
+  simp only [Nat.card_fin] at this
+  omega
+
 private theorem scoredWalkQuery_cases
     {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K}
     (hr : scoredWalkQuery q = some r) :
@@ -329,7 +339,7 @@ theorem scoredWalkTally_saved_bounds :
           word = 0 ∧ (∃ i : Fin K, origin = .node (.select (.start i))) ∧
           offset ≤ place t + 4 ∧
           (k.enc z).length + (encScoredWalkQuery K q).length + 1 ≤
-            330 * (offset + 1) + (24 * B + 18 * Nat.card Dig +
+            330 * (offset + 1) + (24 * (8 * K + 30) + 18 * Nat.card Dig +
               4 * (encNat (cap t + 1)).length) := by
   intro k
   obtain ⟨C, hC⟩ := walkRegister_charge p rounds N capacity K F.dIn hN
@@ -360,9 +370,8 @@ theorem scoredWalkTally_saved_bounds :
       exact scoredWalkQuery_saved p rounds N (init t) capacity keep exposed motion F input
         (place t) (cap t) score hs hr
     · intro origin offset hd
-      obtain ⟨clear, legal, marked, hoffset, hframe⟩ := ScoreTerminalTour.digitOffset_saves
+      obtain ⟨clear, _, marked, hoffset, hframe⟩ := ScoreTerminalTour.digitOffset_saves
         g (place t) score (encWalkState K) (encWalkIndex K) hs hd
-      have hlen := hn origin legal
       change (k.enc z).length + (encScoredWalkQuery K q).length + 1 ≤ _ at hframe
       have port : ∃ i : Fin K, origin = .node (.select (.start i)) := by
         change (walkControl p rounds N (init t) capacity F.dIn).mark origin = true at marked
@@ -373,7 +382,9 @@ theorem scoredWalkTally_saved_bounds :
           | start i => exact ⟨i, rfl⟩
           | entered => cases marked
         all_goals cases marked
-      exact ⟨clear, port, hoffset, by omega⟩
+      obtain ⟨i, rfl⟩ := port
+      have hlen := length_walkStart_le i
+      exact ⟨clear, ⟨i, rfl⟩, hoffset, by omega⟩
 
 end View
 

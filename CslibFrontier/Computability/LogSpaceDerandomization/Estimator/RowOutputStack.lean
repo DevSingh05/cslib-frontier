@@ -78,6 +78,69 @@ private theorem entryNode_space (e : NumExpr RowOutputInput) :
   budget_optionGetD (⟨.main e, e.main_mem_nodes⟩ : e.ScheduledNode)
     (encNumericEntry_node_budget e (budget_id (.refl _)))
 
+private def numericEntryRequest (q : NumericEntry e) : Request e K :=
+  .inr (.inl q)
+
+private def numericEntryAnswer : OrdinalStack.Reply K → Dig
+  | .inr (.inr (.inr d)) => d
+  | _ => zeroDig
+
+private theorem numericEntryAnswer_space (K : ℕ) :
+    ComputableInSpace (numericEntryAnswer (K := K)) (OrdinalStack.encReply K) encDig
+      fun r => (OrdinalStack.encReply K r).length :=
+  (sumElim (budget_const (encIn := encBool) zeroDig)
+    (sumElim (budget_const (encIn := encOption encNat) zeroDig)
+      (sumElim (budget_const zeroDig) (budget_id (.refl _))))).of_enc_eq
+        fun r => by rcases r with _ | _ | _ | _ <;> rfl
+
+/-- Request the digit of a scheduled entry in the current row. The entry may address
+a hole. An ordinal outside the given range returns zero without a call. -/
+def numericEntryProc (e : NumExpr RowOutputInput) (K limit : ℕ) :
+    Proc (encNumericEntry e) (encRequest e K) (OrdinalStack.encReply K) encDig :=
+  (Proc.ask numericEntryRequest (fun x => numericEntryAnswer x.2)
+    (budget_sumInr (budget_sumInl (budget_id (.refl _))))
+    (budget_comp_linear (numericEntryAnswer_space K)
+      (snd (encNumericEntry e) (OrdinalStack.encReply K)))).guard zeroDig
+    (budget_natLt
+      (encEntry_ordinal_budget (encNumericEntry_position_budget e (budget_id (.refl _))))
+      (budget_const limit))
+
+/-- The entry issues a single numeric request when the ordinal is in range. -/
+theorem numericEntryProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K limit : ℕ)
+    (entry : NumericEntry e) (oracle : Request e K → S → OrdinalStack.Reply K × S)
+    (s : S) (d : Dig)
+    (hd : entry.position.ordinal < limit →
+      oracle (.inr (.inl entry)) s = (.inr (.inr (.inr d)), s)) :
+    let k := numericEntryProc e K limit
+    k.raw.RunsTo entry oracle (k.start entry, none) s
+      (if entry.position.ordinal < limit then d else zeroDig, s) := by
+  intro k
+  have run := k.runsTo_raw entry oracle s
+  suffices he : (k.script entry).run oracle s =
+      (if entry.position.ordinal < limit then d else zeroDig, s) by
+    rwa [he] at run
+  dsimp only [k, numericEntryProc]
+  rw [Proc.run_guard]
+  by_cases h : entry.position.ordinal < limit
+  · simp only [h, decide_true, ↓reduceIte, Proc.ask, Script.run_ask, numericEntryRequest, hd h]
+    rfl
+  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]
+
+/-- Only an in-range numeric entry can suspend. Its local frame is empty. -/
+theorem numericEntryProc_saves (e : NumExpr RowOutputInput) (K limit : ℕ)
+    {entry : NumericEntry e} {z : (numericEntryProc e K limit).Z} {req : Request e K}
+    (h : (numericEntryProc e K limit).Saves entry z req) :
+    entry.position.ordinal < limit ∧ req = .inr (.inl entry) ∧
+      ((numericEntryProc e K limit).enc z).length = 0 :=
+by
+  by_cases hi : entry.position.ordinal < limit
+  · have hs : req = .inr (.inl entry) := by
+      simpa only [numericEntryProc, Proc.guard, hi, decide_true, ↓reduceIte, Proc.ask,
+        numericEntryRequest] using h
+    exact ⟨hi, hs, rfl⟩
+  · simp only [numericEntryProc, Proc.guard, hi, decide_false, Bool.false_eq_true,
+      ↓reduceIte] at h
+
 /-- Start the row-output expression at the selected child port and the requested
 place. The surrounding evaluator replays `SinglePortOperand.scope` for this call. -/
 noncomputable def singlePortOutputProc (e : NumExpr RowOutputInput) (K : ℕ) :
@@ -172,14 +235,6 @@ def scoreProc (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ) (c : RowA
       (OrdinalStack.encReply K) encDig :=
   scoreWithPlace e K node (SourceTour.routedRetainedScoreProc m walk capacity N K c θ b precision)
 
-/-- The port score reader addresses the port directly and uses the requested digit place
-for the numeric entry. -/
-def portScoreProc (e : NumExpr RowOutputInput) (capacity K : ℕ) (c : RowAccessClass)
-    (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
-    Proc (encPair SourceTour.encRetainedPortInput encNat) (encRequest e K)
-      (OrdinalStack.encReply K) encDig :=
-  scoreWithPlace e K node (SourceTour.routedRetainedPortScoreProc capacity K c θ b precision)
-
 private theorem scoreWithPlace_runsTo_of_route {S I : Type} {ei : I ↪ List Bool}
     (e : NumExpr RowOutputInput) (K : ℕ)
     (reader : Proc ei (SourceTour.encRoutedScoreRequest K) (OrdinalStack.encReply K) encDig)
@@ -218,23 +273,6 @@ theorem scoreProc_runsTo_of_route {S : Type} (e : NumExpr RowOutputInput)
         targetOracle (scoreRequest input.2 q targetNode) live) :
     let source := scoreProc e m walk capacity N K c θ b precision sourceNode
     let target := scoreProc e m walk capacity N K c θ b precision targetNode
-    source.raw.RunsTo input sourceOracle (source.start input, none) s out →
-      target.raw.RunsTo input targetOracle (target.start input, none) s out :=
-  scoreWithPlace_runsTo_of_route e K _ sourceNode targetNode input sourceOracle targetOracle s out
-    route
-
-/-- Two numeric-node choices run the same port read when their routed requests receive the
-same replies. The numeric evaluation itself is supplied by the oracle. -/
-theorem portScoreProc_runsTo_of_route {S : Type} (e : NumExpr RowOutputInput)
-    (capacity K : ℕ) (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
-    (sourceNode targetNode : Option e.ScheduledNode) (input : (KeptVisitInput × ℕ) × ℕ)
-    (sourceOracle targetOracle : Request e K → S → OrdinalStack.Reply K × S)
-    (s : S) (out : Dig × S)
-    (route : ∀ q live,
-      sourceOracle (scoreRequest input.2 q sourceNode) live =
-        targetOracle (scoreRequest input.2 q targetNode) live) :
-    let source := portScoreProc e capacity K c θ b precision sourceNode
-    let target := portScoreProc e capacity K c θ b precision targetNode
     source.raw.RunsTo input sourceOracle (source.start input, none) s out →
       target.raw.RunsTo input targetOracle (target.start input, none) s out :=
   scoreWithPlace_runsTo_of_route e K _ sourceNode targetNode input sourceOracle targetOracle s out
@@ -375,18 +413,6 @@ theorem scoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (m walk capacit
       (source.start (q, k), none) s result →
     p.raw.RunsTo ((q, k), place) oracle (p.start ((q, k), place), none) s result :=
   scoreWithPlace_runsTo e K node _ (q, k) place oracle s result
-
-/-- A port score run routes the exposed digit callback to the numeric entry. -/
-theorem portScoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (capacity K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (q : KeptVisitInput) (i : ℕ)
-    (place : ℕ) (oracle : Request e K → S → OrdinalStack.Reply K × S)
-    (s : S) (result : Dig × S) (node : Option e.ScheduledNode := none) :
-    let source := SourceTour.routedRetainedPortScoreProc capacity K c θ b precision
-    let p := portScoreProc e capacity K c θ b precision node
-    source.raw.RunsTo (q, i) (fun r => oracle (scoreRequest place r node))
-      (source.start (q, i), none) s result →
-    p.raw.RunsTo ((q, i), place) oracle (p.start ((q, i), place), none) s result :=
-  scoreWithPlace_runsTo e K node _ (q, i) place oracle s result
 
 private theorem gatedOrdinalOutput {R : Type} (resolved : Option ℕ) (count : ℕ)
     (admit : ℕ → Prop) [DecidablePred admit] (output : ℕ → R) (zero : R) :
@@ -553,77 +579,31 @@ theorem scoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
   unfold SourceTour.retainedExposure
   exact gatedOrdinalOutput _ _ _ output zeroDig
 
-open Cslib.LogSpaceEstimation NormalizedMoments in
-/-- The score digit of an exposed port: zero off the finite exposure test or at a hole, and
-otherwise the scheduled digit of the row output at the port's ordinal. -/
-@[expose] def scorePortDigit {ι : Type} (e : NumExpr RowOutputInput) (capacity : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision i place : ℕ) (x : RetentionInputDigits ι)
-    (pos : ℕ → Option ι) (numericNode : Option e.ScheduledNode := none) : Dig :=
-  if SourceTour.retainedPortExposure capacity i c θ b precision x pos then
-    (pos i).elim zeroDig fun _ =>
-      numericEntryDigit x pos capacity (compatibleCapacity capacity 1 0) ⟨numericNode, ⟨i, place⟩⟩
+open NormalizedMoments in
+/-- The numeric digit of a start port in the final retained list. An out-of-range ordinal
+reads zero. In-range ordinals, including holes, use the row's total numeric entry semantics. -/
+@[expose] noncomputable def portEntryDigit {ι : Type} (e : NumExpr RowOutputInput)
+    (capacity ordinal place : ℕ) (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
+    (node : Option e.ScheduledNode := none) : Dig :=
+  let limit := compatibleCapacity capacity 1 0
+  if ordinal < limit then numericEntryDigit x pos capacity limit ⟨node, ⟨ordinal, place⟩⟩
   else zeroDig
 
 open Cslib.LogSpaceEstimation NormalizedMoments Matrix.FourthRootHierarchyParams in
-/-- At an exposed detector port with an endpoint, the port score digit is the canonical
-unit-score digit of that endpoint. -/
-theorem scorePortDigit_eq_unitScoreDigit {ι : Type} {m : ℕ} (τ : RowTaskData m) {detector : ℕ}
-    (hscore : τ.kind = .score detector) (capacity b c ζBits rounds precision i : ℕ)
+/-- At a present detector port the numeric entry supplies the canonical unit-score digit. -/
+theorem portEntryDigit_eq_unitScoreDigit {ι : Type} {m : ℕ} (τ : RowTaskData m) {detector : ℕ}
+    (hscore : τ.kind = .score detector) (capacity b c ζBits rounds i : ℕ)
     (x : RetentionInputDigits ι) {pos : ℕ → Option ι} {y : ι}
-    (pass : SourceTour.retainedPortExposure capacity i .score concreteParams.θ b precision x pos =
-      true)
-    (endpoint : pos i = some y) (place : ℕ) :
+    (hi : i < compatibleCapacity capacity 1 0) (endpoint : pos i = some y) (place : ℕ) :
     let expr := τ.outputExpr (b + 3) c ζBits rounds
     let node := τ.unitScoreNode (b + 3) c ζBits rounds detector hscore
-    scorePortDigit expr capacity .score concreteParams.θ b precision i place x pos (some node) =
+    portEntryDigit expr capacity i place x pos (some node) =
       x.rowOutputDigits (unitRowExpr (b + 3) .score) pos capacity
         (compatibleCapacity capacity 1 0) (some y) place := by
   intro expr node
-  simp only [scorePortDigit, pass, ite_true, endpoint, Option.elim_some, numericEntryDigit,
+  simp only [portEntryDigit, hi, ↓reduceIte, endpoint, numericEntryDigit,
     entryNode, Option.getD_some, node, RowTaskData.unitScoreNode_val,
     RetentionInputDigits.rowOutputDigits]
-
-open Classical Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
-/-- A port score read uses the row output at the port's ordinal and the requested digit place.
-The access test reads the clamped first coordinate at that ordinal and the padded rank. Every
-request in the run restores the shared state, and no retention request is made. -/
-theorem portScoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
-    (capacity K : ℕ) (c : RowAccessClass) {θ : ℝ} (hθ : 0 ≤ θ)
-    (b precision : ℕ) (q : KeptVisitInput) (i place : ℕ)
-    (oracle : Request e K → S → OrdinalStack.Reply K × S)
-    (s : S) (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
-    (numericNode : Option e.ScheduledNode) :
-    let count := compatibleCapacity capacity 1 0
-    let output := numericEntryDigit x pos capacity count ⟨numericNode, ⟨i, place⟩⟩
-    oracle (.inl (.inr (.inr (.inl (.inr none))))) s = (.inr (.inr (.inr zeroDig)), s) →
-    (i < count → ∀ j ≤ precision,
-      oracle (.inl (.inr (.inr (clampedReadRoute (some i) ⟨0, j⟩ true)))) s =
-        (.inr (.inr (.inr (x.firstRankOperand pos i j))), s)) →
-    (∀ j ≤ precision, oracle (.inl (.inr (.inr (finalRankRoute false j)))) s =
-      (.inr (.inr (.inr (x.finalRankDigits pos capacity count j))), s)) →
-    (i < count → oracle (.inr (.inl ⟨numericNode, ⟨i, place⟩⟩)) s =
-      (.inr (.inr (.inr output)), s)) →
-    let score := portScoreProc e capacity K c θ b precision numericNode
-    score.raw.RunsTo ((q, i), place) oracle (score.start ((q, i), place), none) s
-      (scorePortDigit e capacity c θ b precision i place x pos numericNode, s) := by
-  intro count output hidle hentry hrank houtput score
-  apply portScoreProc_runsTo (node := numericNode)
-  have run := SourceTour.routedRetainedPortScoreProc_runsTo (K := K) capacity q i c hθ b precision
-    s x pos (fun _ => output) (fun r => oracle (scoreRequest place r numericNode))
-    hidle hentry hrank houtput
-  convert run using 2
-  unfold scorePortDigit
-  by_cases h : SourceTour.retainedPortExposure capacity i c θ b precision x pos = true
-  · obtain ⟨_, y, hy, _⟩ :=
-      (SourceTour.retainedPortExposure_eq_true_iff capacity i c hθ b precision x pos).mp h
-    have pass := h
-    unfold SourceTour.retainedPortExposure at pass
-    rw [decide_eq_true_iff] at pass
-    simp only [h, hy, Option.elim_some, pass, and_self, ↓reduceIte, output, count]
-  · have fail := h
-    unfold SourceTour.retainedPortExposure at fail
-    rw [decide_eq_true_iff] at fail
-    simp only [h, Bool.false_eq_true, fail, ↓reduceIte]
 
 private theorem scoreWithPlace_saves {I : Type} {input : I ↪ List Bool}
     (e : NumExpr RowOutputInput) (K : ℕ) (node : Option e.ScheduledNode)
@@ -673,25 +653,6 @@ theorem scoreProc_saves (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
               2 * (encOption (encFinite e.ScheduledNode) node).length)) :=
   scoreWithPlace_saves e K node _
 
-/-- The port score reader retains its local frame under request translation. Only the
-numeric entry adds a digit place and reframes the ordinal. -/
-theorem portScoreProc_saves (e : NumExpr RowOutputInput) (capacity K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
-    let source := SourceTour.routedRetainedPortScoreProc capacity K c θ b precision
-    let p := portScoreProc e capacity K c θ b precision node
-    ∀ {q : KeptVisitInput} {port : ℕ} {place : ℕ} {z : p.Z}
-      {req : Request e K},
-      p.Saves ((q, port), place) z req →
-      ∃ (r : SourceTour.RoutedScoreRequest K) (saved : source.Z),
-        source.Saves (q, port) saved r ∧ req = scoreRequest place r node ∧
-        (p.enc z).length + 2 * (encRequest e K req).length + 1 =
-          (source.enc saved).length + 2 * (SourceTour.encRoutedScoreRequest K r).length + 1 +
-            (match r with
-            | .inl _ => 0
-            | .inr i => 2 * ((encNat i).length + (encNat place).length + 3 +
-              2 * (encOption (encFinite e.ScheduledNode) node).length)) :=
-  scoreWithPlace_saves e K node _
-
 private theorem scoreWithPlace_saves_of_route {I : Type} {ei : I ↪ List Bool}
     (e : NumExpr RowOutputInput) (K : ℕ)
     (reader : Proc ei (SourceTour.encRoutedScoreRequest K) (OrdinalStack.encReply K) encDig)
@@ -724,19 +685,6 @@ theorem scoreProc_saves_of_route (e : NumExpr RowOutputInput) (m walk capacity N
       {r : Request e K}, source.Saves ((q, k), place) z r →
       ∃ ask frame, r = scoreRequest place ask sourceNode ∧
         target.Saves ((q, k), place) frame (scoreRequest place ask targetNode) ∧
-        (target.enc frame).length = (source.enc z).length :=
-  scoreWithPlace_saves_of_route e K _ sourceNode targetNode
-
-/-- Changing only the score expression selected by a request preserves the saved port frame. -/
-theorem portScoreProc_saves_of_route (e : NumExpr RowOutputInput) (capacity K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
-    (sourceNode targetNode : Option e.ScheduledNode) :
-    let source := portScoreProc e capacity K c θ b precision sourceNode
-    let target := portScoreProc e capacity K c θ b precision targetNode
-    ∀ {q : KeptVisitInput} {port place : ℕ} {z : source.Z}
-      {r : Request e K}, source.Saves ((q, port), place) z r →
-      ∃ ask frame, r = scoreRequest place ask sourceNode ∧
-        target.Saves ((q, port), place) frame (scoreRequest place ask targetNode) ∧
         (target.enc frame).length = (source.enc z).length :=
   scoreWithPlace_saves_of_route e K _ sourceNode targetNode
 
@@ -800,49 +748,6 @@ theorem scoreProc_saves_bound (e : NumExpr RowOutputInput) (m walk capacity N K 
     have hlen : (encNat i).length ≤ (encNat cap).length :=
       Turing.MultiTapeTM.length_encNat_mono hi.le
     simp only [p, C, extra, SourceTour.retainedScoreRoute] at he hl ⊢
-    omega
-
-open Cslib.LogSpaceEstimation NormalizedMoments in
-/-- A suspended port read addresses its port with an exposure operand or the score digit; it
-makes no retention request. The translated frame fits a fixed allowance and the encoded digit
-place. -/
-theorem portScoreProc_saves_bound (e : NumExpr RowOutputInput) (capacity K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
-    let p := portScoreProc e capacity K c θ b precision node
-    ∃ C : ℕ, ∀ {q : KeptVisitInput} {i j : ℕ} {z : p.Z} {r : Request e K},
-      p.Saves ((q, i), j) z r →
-      ∃ source : SourceTour.RetainedScoreRequest,
-        r = scoreRequest j (SourceTour.retainedScoreRoute source) node ∧
-        SourceTour.RetainedPortBound capacity precision true i (C + 2 * (encNat j).length)
-          ((p.enc z).length + 2 * (encRequest e K r).length + 4) source := by
-  intro p
-  obtain ⟨B, hB⟩ := SourceTour.routedRetainedPortScoreProc_saves capacity K c θ b precision
-  let cap := compatibleCapacity capacity 1 0
-  let extra := 2 * (encNat cap).length + 9 +
-    4 * (encOption (encFinite e.ScheduledNode) node).length
-  refine ⟨B + extra, fun {q i j z r} hs => ?_⟩
-  obtain ⟨request, saved, hsave, rfl, he⟩ :=
-    portScoreProc_saves e capacity K c θ b precision node hs
-  obtain ⟨source, rfl, hsrc⟩ := hB hsave
-  refine ⟨source, rfl, ?_⟩
-  cases source with
-  | retention _ => exact hsrc.elim
-  | idle =>
-    change _ ≤ B at hsrc
-    change _ ≤ B + extra + 2 * (encNat j).length
-    simp only [p, SourceTour.retainedScoreRoute, Nat.add_zero] at he hsrc ⊢
-    omega
-  | exposure k req =>
-    obtain ⟨hk, hi, hreq, hl⟩ := hsrc
-    refine ⟨hk, hi, hreq, ?_⟩
-    simp only [p, SourceTour.retainedScoreRoute, Nat.add_zero] at he hl ⊢
-    omega
-  | digit k =>
-    obtain ⟨rfl, hi, hl⟩ : k = i ∧ i < cap ∧ _ := hsrc
-    refine ⟨rfl, hi, ?_⟩
-    have hlen : (encNat k).length ≤ (encNat cap).length :=
-      Turing.MultiTapeTM.length_encNat_mono hi.le
-    simp only [p, SourceTour.retainedScoreRoute] at he hl ⊢
     omega
 
 open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
@@ -1027,117 +932,6 @@ theorem scoreProc_saved_stack_charge (e : NumExpr RowOutputInput) (m walk capaci
   | idle => exact charge.trans (full.trans (Nat.le_add_right ..))
   | exposure i req => exact charge.2.2.trans (full.trans (Nat.le_add_right ..))
   | digit i => exact charge.2.trans (Nat.add_le_add_right full _)
-
-open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
-/-- The expected reply to a row request of a port score read. The current coordinates, padded
-rank and numeric output read the clamped row, and every other request returns signed zero. -/
-@[expose] noncomputable def portScoreRowReply {S ι : Type} (e : NumExpr RowOutputInput)
-    (capacity : ℕ) (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (r : Request e K) (s : S) :
-    OrdinalStack.Reply K × S :=
-  let count := compatibleCapacity capacity 1 0
-  let digit : Dig → OrdinalStack.Reply K × S := fun d => (.inr (.inr (.inr d)), s)
-  match r with
-  | .inl (.inr (.inr (.inr (.inr (.inl (.finalRank false), call))))) =>
-    digit (x.finalRankDigits pos capacity count call.place)
-  | .inl (.inr (.inr (.inr (.inr (.inr (.inr ⟨.currentClamp, ordinal⟩), call))))) =>
-    digit ((pos ordinal).elim zeroDig fun y => x.entry y call.signal call.place)
-  | .inr (.inl entry) => digit (numericEntryDigit x pos capacity count entry)
-  | _ => digit zeroDig
-
-open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
-/-- Native call certificates for the requests of a port score read at ordinal `i`. The exposure
-and numeric calls read the current clamped row at that ordinal, and the idle request supplies
-signed zero. -/
-structure PortScoreRowCalls (capacity i place precision : ℕ) (native : Request e K → Prop)
-    (numericNode : Option e.ScheduledNode := none) : Prop where
-  /-- Return signed zero without a row read. -/
-  idle : native (.inl (.inr (.inr (.inl (.inr none)))))
-  /-- Read the clamped first coordinate at a place used by the exposure test. -/
-  coordinate : i < compatibleCapacity capacity 1 0 → ∀ j ≤ precision,
-    native (.inl (.inr (.inr (clampedReadRoute (some i) ⟨0, j⟩ true))))
-  /-- Read the padded rank at a place used by the exposure test. -/
-  rank : ∀ j ≤ precision, native (.inl (.inr (.inr (finalRankRoute false j))))
-  /-- Evaluate the score expression at the port's ordinal and digit place. -/
-  numeric : i < compatibleCapacity capacity 1 0 → native (.inr (.inl ⟨numericNode, ⟨i, place⟩⟩))
-
-/-- A suspended port read has the certificate for its requested row call. -/
-theorem PortScoreRowCalls.saved {capacity K i place precision : ℕ} {native : Request e K → Prop}
-    {numericNode : Option e.ScheduledNode}
-    (calls : PortScoreRowCalls capacity i place precision native numericNode)
-    (c : RowAccessClass) (θ : ℝ) (b : ℕ) (q : KeptVisitInput) :
-    let score := portScoreProc e capacity K c θ b precision numericNode
-    ∀ {z r}, score.Saves ((q, i), place) z r → native r := by
-  intro score z r saved
-  obtain ⟨_, bound⟩ := portScoreProc_saves_bound e capacity K c θ b precision numericNode
-  obtain ⟨source, rfl, next⟩ := bound saved
-  cases source with
-  | retention _ => exact next.elim
-  | idle => exact calls.idle
-  | exposure k read =>
-    obtain ⟨rfl, hi, hread, _⟩ := next
-    rcases hread with rfl | ⟨which, j, hj, rfl⟩
-    · exact calls.idle
-    · cases which
-      · exact calls.coordinate hi j hj
-      · exact calls.rank j hj
-  | digit k =>
-    obtain ⟨rfl, hi, _⟩ : k = i ∧ _ ∧ _ := next
-    exact calls.numeric hi
-
-open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
-/-- Port score calls agree with the canonical row replies. Only the requests actually saved by
-the procedure require a native call certificate. The run carries an untouched word register
-alongside the row state. -/
-theorem portScoreProc_row_calls {α Par S ι : Type} {K : ℕ}
-    {e : NumExpr RowOutputInput} {encA : α ↪ List Bool} {encPar : Par ↪ List Bool}
-    {encS : S ↪ List Bool}
-    (P : ProcSystem encA encPar (encRequest e K) (OrdinalStack.encReply K) encS)
-    (a : α) (waiting : List P.Frame) (W : ℕ)
-    (capacity : ℕ) (c : RowAccessClass) {θ : ℝ} (hθ : 0 ≤ θ)
-    (b precision : ℕ) (q : KeptVisitInput) (i place : ℕ)
-    (s : S) (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
-    (need : Request e K → ℕ) {AnswerOk : OrdinalStack.Reply K → Prop}
-    (numericNode : Option e.ScheduledNode) :
-    let score := portScoreProc e capacity K c θ b precision numericNode
-    let reply := portScoreRowReply e capacity x pos
-    let digit := scorePortDigit e capacity c θ b precision i place x pos numericNode
-    let native (r : Request e K) := Calls P.body P.encFrame encS a W waiting
-      (((r, none), none), s) (need r) (reply r s) AnswerOk
-    PortScoreRowCalls capacity i place precision native numericNode →
-    let input := ((q, i), place)
-    let readRow := fun r (state : ℕ × S) => (reply r state.2).map id (state.1, ·)
-    (∀ word d, d = digit →
-      score.raw.RunsTo input readRow (score.start input, none) (word, s) (d, word, s)) ∧
-      ∀ z r, score.Saves input z r → (reply r s).2 = s ∧ native r := by
-  intro score reply digit native calls input readRow
-  refine ⟨?_, ?_⟩
-  · intro word d hd
-    subst d
-    exact portScoreProc_runsTo_of_row e capacity K c hθ b precision q i place readRow
-      (word, s) x pos numericNode rfl (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ => rfl)
-  · intro z r saved
-    refine ⟨?_, calls.saved c θ b q saved⟩
-    unfold reply portScoreRowReply
-    split <;> rfl
-
-/-- The immediate frames of a port score read fit a fixed allowance and the binary length of
-the requested place. The budget of a lower row call is separate and can be added after lifting
-its frame encoding. -/
-theorem portScoreProc_saved_stack_charge (e : NumExpr RowOutputInput) (capacity K : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) (node : Option e.ScheduledNode := none) :
-    let score := portScoreProc e capacity K c θ b precision node
-    ∃ C : ℕ, ∀ {q : KeptVisitInput} {i j : ℕ} {z : score.Z} {r : Request e K},
-      score.Saves ((q, i), j) z r →
-      (score.enc z).length + 2 * (encRequest e K r).length + 4 ≤ C + 2 * (encNat j).length := by
-  intro score
-  obtain ⟨C, bound⟩ := portScoreProc_saves_bound e capacity K c θ b precision node
-  refine ⟨C, fun {q i j z r} saved => ?_⟩
-  obtain ⟨source, _, charge⟩ := bound saved
-  cases source with
-  | retention _ => exact charge.elim
-  | idle => exact charge
-  | exposure _ _ => exact charge.2.2.2
-  | digit k => exact (show k = i ∧ _ ∧ _ from charge).2.2
 
 private def arithmeticKind (q : NumericEntry e ⊕ Option e.OperandCall) : Option e.ScheduledNode :=
   match q with

@@ -3119,6 +3119,30 @@ theorem mem_marks_motion {P : κ → Prop} {Q : S → Prop} (ht : m.Sound P Q)
     rw [← hword]
     exact reach_score_motion m t read hmove
 
+/-- The scored count at a motion target depends on the rounded words of its reachable marked
+starts. Agreement on these words suffices for either traversal orientation. -/
+theorem marks_motion_length_congr
+    (r r' : κ → S → ℕ → Dig) {P : κ → Prop} {Q : S → Prop} (ht : m.Sound P Q)
+    {h q : ℕ} {y : S} {k : κ} (hk : P k) (hy : Q y) (hb : m.Below h (y, k))
+    (agree : ∀ x a, P a → Q x → m.mark a = true → m.Reach (x, a) (y, k) →
+      scoreWord (r a x) t = scoreWord (r' a x) t) (b : Bool) :
+    ((tour m t r).marks b (h + (2 * (t + 5) + 2)) ((q, y), .motion k)).length =
+    ((tour m t r').marks b (h + (2 * (t + 5) + 2)) ((q, y), .motion k)).length := by
+  classical
+  have nd (s : κ → S → ℕ → Dig) :
+      ((tour m t s).marks b (h + (2 * (t + 5) + 2)) ((q, y), .motion k)).Nodup :=
+    (sound m t s ht).nodup_marks (y := ((q, y), .motion k)) hk hy (below_motion m t s hb)
+  rw [← List.toFinset_card_of_nodup (nd r), ← List.toFinset_card_of_nodup (nd r')]
+  apply congrArg Finset.card
+  ext u
+  rw [List.mem_toFinset, List.mem_toFinset, mem_marks_motion m t r ht hk hy hb,
+    mem_marks_motion m t r' ht hk hy hb]
+  constructor
+  · rintro ⟨x, a, eq, pa, qx, mark, word, reach⟩
+    exact ⟨x, a, eq, pa, qx, mark, (agree x a pa qx mark reach).symm.trans word, reach⟩
+  · rintro ⟨x, a, eq, pa, qx, mark, word, reach⟩
+    exact ⟨x, a, eq, pa, qx, mark, (agree x a pa qx mark reach).trans word, reach⟩
+
 open Classical in
 /-- A finite set of source ports reaching a motion target at the chosen rounded word gives
 the exact bucket cardinality. Equal words at distinct ports contribute separate marks. -/
