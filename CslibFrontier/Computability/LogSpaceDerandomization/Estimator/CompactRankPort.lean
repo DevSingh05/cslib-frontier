@@ -47,6 +47,12 @@ structure PortLeafRequest where
   /-- The retained port ordinal selected at the leaf. -/
   ordinal : ℕ
 
+/-- Encode a row input and port ordinal as a compact leaf. The padded rank uses ordinal zero. -/
+def PortLeafRequest.ofInput : RowOutputInput → ℕ → PortLeafRequest
+  | .rank, _ => ⟨none, 0⟩
+  | .first, ordinal => ⟨some 0, ordinal⟩
+  | .second, ordinal => ⟨some 1, ordinal⟩
+
 /-- Frame the optional coordinate tag before the binary port ordinal. -/
 enc_structure encPortLeafRequest : PortLeafRequest where
   signal : (encOption (encFinite (Fin 2))), ordinal : encNat
@@ -812,6 +818,22 @@ def compactRankHostHistory (a : α) (waiting : List (compactStack).Frame) : List
 local notation "liftFrame" => compactRankBaseFrame e P protocol k cap hcap fallback
 local notation "hostHistory" => compactRankHostHistory e P protocol k cap hcap fallback
 
+/-- A kept ordinary suspension adds its request to the compact rank's replay. -/
+theorem compactRankHostHistory_cons (a : α) (f : P.Frame) (waiting : List (compactStack).Frame)
+    (keep : protocol.keep f.1) :
+    hostHistory a (liftFrame f :: waiting) = (f.1, none) :: hostHistory a waiting := by
+  let rest : List (rankStack).Frame :=
+    (compactPortHistory e cap a (waiting.map Prod.fst)).map (·, none)
+  have replay := compactPortHistory_cons_ordinary e cap a (.inl f.1) (waiting.map Prod.fst)
+  have saved : (liftFrame f).1 = includePortRankRequest e (.inl f.1) := by
+    change includePortRankRequest e (rankFrame f).1 = _
+    rw [routedBaseFrame_request]
+  unfold compactRankHostHistory
+  rw [List.map_cons, saved, replay, List.map_cons]
+  have keepRequest := routedHistory_cons protocol P k cap hcap a (f.1, none) rest keep
+  rw [routedBaseFrame_fresh] at keepRequest
+  exact keepRequest
+
 /-- An ordinary call starts on the compact rank at its included request. -/
 theorem compactRankBaseFrame_fresh (q : PortCall) :
     liftFrame (q, none) = (includePortRankRequest e (.inl q), none) := by
@@ -1166,6 +1188,129 @@ theorem compactRankForwarded_redirect_ask {SourcePar SourceCall : Type}
     exact returned
 
 end HostController
+
+section CompactArithmetic
+
+local notation "Operand" => e.ScheduledNode ⊕ Option e.RelativeOperandCall
+
+variable {α Par C : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool} (ec : C ↪ List Bool)
+  (base : ProcSystem ea ep (encWalkTallyTopCall e K) (encWalkTallyTopReply K) (encPair encNat ec))
+  (limit k : ℕ) (roof : α → ℕ)
+  (roofSpace : ComputableInSpace roof ea encUnary fun a => (ea a).length.log2)
+  (cap : α → ℕ) (capSpace : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
+  (owner : List base.Frame × α → Option (NumericEntry e))
+  (ownerSpace : ComputableInSpace owner (encPair (encList base.encFrame) ea)
+    (encOption (encNumericEntry e))
+    fun x => (encList base.encFrame x.1).length + (ea x.2).length.log2)
+
+local notation "wire" => walkPortScheduleProtocol e (K := K)
+local notation "schedule" => PortSchedule.system base wire e limit cap capSpace owner ownerSpace
+local notation "protocol" =>
+  Protocol.liftRequests (walkTallyRankProtocol e K) (NumExpr.ScopedSchedule.encRootedOperand e)
+local notation "ranked" => routedSystem protocol (schedule) k roof roofSpace
+local notation "compact" => compactPortEvaluator e roof roofSpace (ranked) (Sum.inl zeroDig)
+local notation "liftFrame" =>
+  compactRankBaseFrame e (schedule) protocol k roof roofSpace (Sum.inl zeroDig)
+local notation "emitFrame" =>
+  compactRankChildFrame e (schedule) protocol k roof roofSpace (Sum.inl zeroDig)
+local notation "history" =>
+  compactRankHostHistory e (schedule) protocol k roof roofSpace (Sum.inl zeroDig)
+local notation "tag" => PortSchedule.arithmeticKind base wire e limit cap capSpace owner ownerSpace
+local notation "answer" =>
+  (Sum.inr ∘ Sum.inr : WalkTallyTopReply K → RoutedReply (WalkTallyTopReply K) k)
+
+private theorem emitFrame_leaf (q : Operand) (i : RowOutputInput) (ordinal place : ℕ) :
+    emitFrame (.inr q) (.inl ((wire).leaf i (ordinal, place)), none) =
+      (.inl (.inr (PortLeafRequest.ofInput i ordinal)), none) := by
+  rw [walkPortScheduleProtocol_leaf]
+  cases i
+  · exact compactRankChildFrame_portLeaf e (schedule) protocol k roof roofSpace (Sum.inl zeroDig)
+      q (some 0) ordinal place
+  · exact compactRankChildFrame_portLeaf e (schedule) protocol k roof roofSpace (Sum.inl zeroDig)
+      q (some 1) ordinal place
+  · exact compactRankChildFrame_portLeaf e (schedule) protocol k roof roofSpace (Sum.inl zeroDig)
+      q none ordinal place
+
+/-- Relative numeric recursion on the compact rank. Arithmetic leaves call the
+row host with a finite signal and port ordinal, and preserve the live state. -/
+theorem compactRankPortSchedule_arithmetic_calls :
+    ∃ factor coefficient : ℕ, 0 < factor ∧
+      ∀ (a : α) (s : ℕ × C) (ordinal : ℕ) (read : RowOutputInput → ℕ → Dig)
+        (W reserve : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop)
+        (Stable : List (compact).Frame → Prop),
+        (encPair encNat ec s).length ≤ W → (∀ d, AnswerOk (answer ((wire).encodeDigit d))) →
+        (∀ (q : Operand) waiting n z, Stable waiting →
+          Stable (liftFrame ((.inr q, some ⟨tag n, z⟩) : (schedule).Frame) :: waiting)) →
+        (∀ q waiting ctx n i,
+          let request : PortCall := .inr q
+          let lower : PortCall := .inl ((wire).leaf i (ordinal, ctx.place))
+          let args := (schedule).par ((request, history a waiting), a)
+          args.2 = some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
+          ctx.Legal ctx.cap (NumExpr.gapBound e) → ctx.node = some n → n.val.leaf? = some i →
+          factor * (PortSchedule.arithmeticFuel (eq := encWalkTallyTopCall e K) e request ctx
+            coefficient + reserve) ≤ W → Stable waiting →
+          ∀ z, ((schedule).proc (tag n)).Saves args z lower →
+            Calls (compact).body (compact).encFrame (encPair encNat ec) a W
+              (liftFrame ((request, some ⟨tag n, z⟩) : (schedule).Frame) :: waiting)
+              (((.inl (.inr (PortLeafRequest.ofInput i ordinal)), none), none), s)
+              (factor * (256 * ctx.spaceClock + reserve))
+              (answer ((wire).encodeDigit (read i ctx.place)), s) AnswerOk) →
+        ∀ q waiting ctx n,
+          let request : PortCall := .inr q
+          let budget := factor * (PortSchedule.arithmeticFuel (eq := encWalkTallyTopCall e K) e
+            request ctx coefficient + reserve)
+          (schedule).kind request = some (tag n) →
+          ((schedule).par ((request, history a waiting), a)).2 =
+            some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
+          ctx.Legal ctx.cap (NumExpr.gapBound e) → ctx.node = some n → budget ≤ W → Stable waiting →
+          Calls (compact).body (compact).encFrame (encPair encNat ec) a W waiting
+            ((liftFrame (request, none), none), s) budget
+            (answer ((wire).encodeDigit (ctx.dig read)), s) AnswerOk := by
+  let factor := 2 * (2 * Nat.card (ranked).κ + 7)
+  have positive : 0 < factor := by dsimp only [factor]; omega
+  have step (a : α) (q : Operand) (waiting : List (compact).Frame)
+      (z : Option (Σ k, ((schedule).proc k).Z)) (b : Option (WalkTallyTopReply K)) (s : ℕ × C) :
+      (compact).body
+        ((((liftFrame ((.inr q, z) : (schedule).Frame), b.map answer), waiting), s), a) =
+        ((schedule).body (((((.inr q, z), b), history a waiting), s), a)).map
+          (Sum.map (Prod.map liftFrame (emitFrame (.inr q))) answer) id := by
+    have erase := PortSchedule.erases_waiting base wire e limit cap capSpace owner ownerSpace a
+    exact compactRankBase_body e (schedule) protocol k roof roofSpace (Sum.inl zeroDig) a waiting
+      (fun r l => (erase r l).1) (fun r l => (erase r l).2) (.inr q) z b s
+  have charge (f : (schedule).Frame) : ((compact).encFrame (liftFrame f)).length ≤
+      factor * ((schedule).encFrame f).length := by
+    have bound := compactRankBaseFrame_charge e (schedule) protocol k roof roofSpace
+      (Sum.inl zeroDig) f
+    have counted : 0 < ((schedule).encFrame f).length := by
+      change 0 < (encPair (encRankPortCall e K) (encOption (schedule).encZ) f).length
+      rw [length_encPair]
+      omega
+    dsimp only [factor]
+    rw [Nat.mul_comm 2, Nat.mul_assoc]
+    exact (Nat.le_succ _).trans (bound.trans (Nat.mul_le_mul_left _ (by omega)))
+  have push (a : α) (q : Operand) (waiting : List (compact).Frame)
+      (z : Option (Σ k, ((schedule).proc k).Z)) :
+      history a (liftFrame (.inr q, z) :: waiting) = (.inr q, none) :: history a waiting :=
+    compactRankHostHistory_cons e (schedule) protocol k roof roofSpace (Sum.inl zeroDig) a
+      (.inr q, z) waiting (Protocol.liftRequests_keep_inr _ _ q)
+  have operand (q : Operand) (r : Option e.RelativeOperandCall) :
+      emitFrame (.inr q) ((.inr (.inr r), none) : (schedule).Frame) =
+        liftFrame (.inr (.inr r), none) := by
+    rw [compactRankChildFrame_operand, compactRankBaseFrame_fresh]
+  obtain ⟨coefficient, run⟩ := PortSchedule.arithmetic_calls_map base wire e limit cap capSpace
+    owner ownerSpace (compact).body liftFrame (fun q => emitFrame (.inr q)) history answer factor
+    step charge positive operand (fun a q waiting z => ⟨none, push a q waiting z⟩)
+  refine ⟨factor, coefficient, positive, ?_⟩
+  intro a s ordinal read W reserve AnswerOk Stable live ok keeps leaf
+  refine run a s ordinal read W reserve AnswerOk Stable live ok keeps ?_
+  intro q waiting ctx n i request lower args configured legal selected input room stable z saved
+  have encoded := emitFrame_leaf e ec base limit k roof roofSpace cap capSpace owner ownerSpace
+    q i ordinal ctx.place
+  change emitFrame (.inr q) (.inl ((wire).leaf i (ordinal, ctx.place)), none) = _ at encoded
+  rw [show lower = .inl ((wire).leaf i (ordinal, ctx.place)) from rfl, encoded]
+  exact leaf q waiting ctx n i configured legal selected input room stable z saved
+
+end CompactArithmetic
 
 section NativeEvaluator
 

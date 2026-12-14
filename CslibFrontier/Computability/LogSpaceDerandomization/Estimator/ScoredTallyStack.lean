@@ -1321,6 +1321,12 @@ theorem Protocol.liftRequests_tally {Q B Q' : Type} {eq : Q ↪ List Bool} {eb :
     (protocol.liftRequests eq').tally = .inl protocol.tally := by
   rfl
 
+/-- The added request branch retains its requests in the replayed rank history. -/
+theorem Protocol.liftRequests_keep_inr {Q B Q' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
+    (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) (q : Q') :
+    (protocol.liftRequests eq').keep (.inr q) = true := by
+  rfl
+
 /-- Lift a rank protocol through a layer that embeds ordinary calls and replies
 as the left alternatives. The added requests stay in the projected history. -/
 def Protocol.liftLeft {Q B Q' B' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
@@ -2261,7 +2267,8 @@ theorem routedBaseFrame_fresh (q : Q) :
     routedBaseFrame protocol P k cap hcap (q, none) = (.inl q, none) := by
   rfl
 
-private theorem routedHistory_cons (a : α) (f : P.Frame) (waiting : List (routedStack).Frame)
+/-- An admitted ordinary suspension adds its request before the replayed rank history. -/
+theorem routedHistory_cons (a : α) (f : P.Frame) (waiting : List (routedStack).Frame)
     (h : protocol.keep f.1) :
     routedHistory protocol P k cap hcap a (routedBaseFrame protocol P k cap hcap f :: waiting) =
       (f.1, none) :: routedHistory protocol P k cap hcap a waiting := by

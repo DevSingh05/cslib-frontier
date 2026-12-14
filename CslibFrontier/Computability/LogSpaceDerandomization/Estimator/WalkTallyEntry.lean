@@ -2173,8 +2173,8 @@ def walkPortScheduleProtocol : RowOutputStack.PortScheduleProtocol etq etb K whe
   read := walkDigit
   idle := walkTallyEntry e
   guard := .inl (.inl (.inr (.inr (.inl ()))))
-  leaf i x := .inl (.inl (.inr (.inr (.inr (.inl (.inr (.inr
-    (rowOutputLeafRoute x.1 i x.2))))))))
+  leaf i x := .inl (.inl (walkTallyOrdinalCall e
+    (.inr (.inr (rowOutputLeafRoute x.1 i x.2)))))
   leafSpace i := by
     let route := budget_rowOutputLeafRoute (K := K) i (fst encNat encNat) (snd encNat encNat)
     exact budget_sumInl (budget_sumInl (budget_sumInr (budget_sumInr (budget_sumInr
@@ -2191,6 +2191,12 @@ def walkPortScheduleProtocol : RowOutputStack.PortScheduleProtocol etq etb K whe
   decodeDigitSpace := walkPortNumericAnswer_space
   decodeDigit_encode _ := rfl
   decodeRead_encodeDigit _ := rfl
+
+/-- A scheduled input digit is a row read through the ordinary walk requests. -/
+theorem walkPortScheduleProtocol_leaf (i : RowOutputInput) (ordinal place : ℕ) :
+    (walkPortScheduleProtocol e (K := K)).leaf i (ordinal, place) =
+      .inl (.inl (walkTallyOrdinalCall e (.inr (.inr (rowOutputLeafRoute ordinal i place))))) := by
+  rfl
 
 /-- The scored walk evaluator with its guard and row leaves feeding the compact
 port schedule. Numeric roots and operands use the relative schedule's requests. -/
