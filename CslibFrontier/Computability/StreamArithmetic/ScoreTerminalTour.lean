@@ -2162,9 +2162,9 @@ private noncomputable def tallyController
   lifted.mapAsk (fun x => .inr (.inl x.2))
     (budget_sumInr (budget_sumInl (snd _ _)))
 
--- The finite probe phase is shared with the inverse-only run. A local reply at the
--- guard can finish a forward step, including clipping, before a digit is requested.
-private noncomputable def probeController :
+/-- The guarded score controller. A local reply at its first phase can finish
+a forward step, including clipping, before a digit is requested. -/
+noncomputable def probeController :
     RawProc (encParams encP encK encI) (encCall encK encI) (encReply encK) (encReply encK) :=
   let k := inverseProbe (encK := encK) (encI := encI)
   let lifted : RawProc (encParams encP encK encI) (encFinite ProbeRequest)
@@ -2738,6 +2738,76 @@ theorem system_forward_probe_runsTo (p : Par) (origin : κ) (i w : ℕ) (s : ℕ
     simp only [missing, Option.isSome_none, Bool.false_eq_true, ite_false]
     rcases result with ⟨answer, live⟩
     exact .ret rfl
+
+section ProbeRun
+
+variable {S κ ι Par M R : Type} {ek : κ ↪ List Bool} {ei : ι ↪ List Bool}
+  {ep : Par ↪ List Bool}
+
+/-- The probe controller realizes the score reply with the same guard and digit
+callbacks as the replayed tally leaf. The local interpreter supplies the
+complete forward reply when the guard selects clipping. -/
+theorem probeController_runsTo
+    (motion : Tour S κ ι M R) (move : M → S → R × S)
+    (place : Par → ℕ) (read : Par → κ → S → ℕ → Dig)
+    (other : Par → Request κ ι → ℕ × S → Answer κ × (ℕ × S))
+    (p actual : Par) (q : Request κ ι) (s : ℕ × S) (used : usesProbe q)
+    (clip : isForwardRead q → digitOffset (place p) q s.1 = none →
+      other p q s = reply motion (place p) (read p) move q s) :
+    let proc := probeController (encP := ep) (encK := ek) (encI := ei)
+    let oracle : Call κ ι → ℕ × S → (Answer κ ⊕ (Bool ⊕ Dig)) × (ℕ × S) :=
+      fun r live => match r with
+        | .inr (.inr tag) => scoreProbeCallback place read other p q tag live
+        | _ => (.inl none, live)
+    let out := reply motion (place p) (read p) move q s
+    proc.RunsTo (actual, q) oracle (proc.start (actual, q), none) s (out.map Sum.inl id) := by
+  intro proc oracle out
+  refine RawProc.RunsTo.ask (z := false) (q := .inr (.inr .guard)) rfl
+    ⟨.guard, Or.inl ⟨rfl, rfl⟩, rfl⟩ ?_
+  have offset := probeOffset_eq_digitOffset place p q s.1 used
+  change proc.RunsTo (actual, q) oracle (false, some
+    (scoreProbeCallback place read other p q .guard s).1)
+    (scoreProbeCallback place read other p q .guard s).2 (out.map Sum.inl id)
+  cases selected : digitOffset (place p) q s.1 with
+  | none =>
+    by_cases forward : isForwardRead q
+    · have eq : scoreProbeCallback place read other p q .guard s = out.map Sum.inl id := by
+        simp only [scoreProbeCallback, offset, selected, forward, Option.isNone_none,
+          Bool.and_true, ↓reduceIte, clip forward selected, out]
+      rw [eq]
+      rcases hout : out with ⟨r, state⟩
+      exact .ret rfl
+    · have inverse : isInverseRead q := (Bool.or_eq_true_iff.mp used).resolve_left forward
+      obtain ⟨origin, i, w, d, rfl⟩ := isInverseRead_iff.mp inverse
+      have eq := reply_inverseProbe_eq (encK := ek) (encI := ei) motion (place p) (read p)
+        move origin i w d s
+      change out = _ at eq
+      rw [selected] at eq
+      have callbackEq : scoreProbeCallback place read other p
+          (.pre (.score origin (.pending i w d)) (.score .read)) .guard s =
+        (.inr (.inl false), s) := by
+        simp only [scoreProbeCallback, callback, offset, selected]
+        rfl
+      rw [callbackEq, eq]
+      exact .ret rfl
+  | some addr =>
+    obtain ⟨origin, j⟩ := addr
+    have guard : scoreProbeCallback place read other p q .guard s = (.inr (.inl true), s) := by
+      simp only [scoreProbeCallback, callback, offset, selected, Option.isNone_some,
+        Bool.and_false, Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
+    rw [guard]
+    refine RawProc.RunsTo.ask (z := true) (q := .inr (.inr .digit)) rfl
+      ⟨.digit, Or.inr ⟨rfl, rfl⟩, rfl⟩ ?_
+    have digit : oracle (.inr (.inr .digit)) s =
+        (.inr (.inr (read p origin s.2 (place p + 4 - j))), s) := by
+      simp only [oracle, scoreProbeCallback, callback, offset, selected, Option.elim_some]
+    have eq := reply_probeAnswer_of_offset (encK := ek) (encI := ei) motion (place p) (read p)
+      move q s used selected
+    change out = _ at eq
+    rw [digit, eq]
+    exact .ret rfl
+
+end ProbeRun
 
 /-- The procedure kind used for a tally entry. -/
 noncomputable def tallyKind : (sys).κ := false
