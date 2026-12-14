@@ -275,8 +275,8 @@ universe uA
 private def combinedAlphabet {T E : Type*} (A : E → Type uA) : T ⊕ E → Type uA :=
   Sum.elim (fun _ => ULift.{uA} Bool) A
 
-@[instance_reducible] private def combinedFintype {T E : Type*} (A : E → Type uA) [∀ e, Fintype (A e)] :
-    ∀ e : T ⊕ E, Fintype (combinedAlphabet A e)
+@[instance_reducible] private def combinedFintype {T E : Type*} (A : E → Type uA)
+    [∀ e, Fintype (A e)] : ∀ e : T ⊕ E, Fintype (combinedAlphabet A e)
   | .inl _ => inferInstanceAs (Fintype (ULift.{uA} Bool))
   | .inr e => inferInstanceAs (Fintype (A e))
 
@@ -317,7 +317,8 @@ theorem exists_encodedProcessorReplay_withBits {R I E T : Type*} [CommSemiring R
     run u (fun t => (z (.inl t)).down) (fun e => z (.inr e)) x
   have localW u z z' x (h : ∀ e, left e = u ∨ right e = u → z e = z' e) :
       eval u z x = eval u z' x :=
-    wireLocal u _ _ _ _ x (fun t ht => congrArg ULift.down (h (.inl t) ht)) (fun e he => h (.inr e) he)
+    wireLocal u _ _ _ _ x
+      (fun t ht => congrArg ULift.down (h (.inl t) ht)) (fun e he => h (.inr e) he)
   have localX u z x y (h : ∀ i, site i = u → x i = y i) : eval u z x = eval u z y :=
     exteriorLocal u _ _ x y h
   have budget (u : Fin r) : ∑ e ∈ Finset.univ.filter
@@ -331,7 +332,8 @@ theorem exists_encodedProcessorReplay_withBits {R I E T : Type*} [CommSemiring R
     simp only [Fintype.card_subtype, Finset.card_filter] at hb
     omega
   obtain ⟨replay, replayLocal, replayExact⟩ :=
-    exists_encodedProcessorReplay_of_local left right site alphabet bits code eval localW localX budget hn
+    exists_encodedProcessorReplay_of_local left right site alphabet bits code
+      eval localW localX budget hn
   refine ⟨replay, replayLocal, fun x => (replayExact x).trans ?_⟩
   rw [← (Equiv.sumPiEquivProdPi alphabet).symm.sum_comp, Fintype.sum_prod_type]
   let unlift := Equiv.piCongrRight (fun _ : T => Equiv.ulift.{uA, 0} (α := Bool))
@@ -374,7 +376,8 @@ private example :
   refine ⟨run, (exactReplay Empty.elim).trans ?_⟩
   rw [← (Equiv.funUnique Unit Bool).symm.sum_comp]
   calc
-    _ = ∑ b : Bool, ∑ a : Fin 3, ∏ u : Fin 2, twoWireValue u (fun _ => b) (fun _ => a) Empty.elim := by
+    _ = ∑ b : Bool, ∑ a : Fin 3, ∏ u : Fin 2,
+        twoWireValue u (fun _ => b) (fun _ => a) Empty.elim := by
       exact Finset.sum_congr rfl fun b _ =>
         ((Equiv.funUnique Unit (Fin 3)).symm.sum_comp _).symm
     _ = 14 := by decide
