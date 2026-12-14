@@ -997,20 +997,32 @@ structure Control.Legal (t : Control κ ι φ β) (P : κ → Prop) (K : ℕ) (f
 
 omit [DecidableEq ι] in
 variable {K} in
+/-- A legal frame uses two bounded binary counters and its current node and substate.
+Only the candidate stored in the substate needs a length bound. -/
+theorem Control.Legal.length_encFrame_le_of_sub {c : Control κ ι φ β} {P : κ → Prop} {f : Frame κ ι}
+    (h : c.Legal P K f)
+    (encK : κ ↪ List Bool) (encI : ι ↪ List Bool) (B I : ℕ)
+    (hnode : (encK f.node).length ≤ B)
+    (hcand : ∀ i, f.sub = .ask i ∨ f.sub = .got i → (encI i).length ≤ I) :
+    (encFrame encK encI f).length ≤ 22 + 4 * (encNat (K + 1)).length + 2 * B + I := by
+  have hp := length_encPhase_le f.ph
+  have hc := length_encNat_mono h.ctr
+  have ht : (encNat f.tok).length ≤ (encNat (K + 1)).length :=
+    length_encNat_mono (Nat.le_succ_of_le h.tok)
+  have hs := length_encSub_le encI f.sub I hcand
+  simp only [encFrame_apply, encFrameFields, length_encPair]
+  omega
+
+omit [DecidableEq ι] in
+variable {K} in
 /-- A legal frame uses two bounded binary counters and at most one node and one candidate. -/
 theorem Control.Legal.length_encFrame_le {c : Control κ ι φ β} {P : κ → Prop} {f : Frame κ ι}
     (h : c.Legal P K f)
     (encK : κ ↪ List Bool) (encI : ι ↪ List Bool) (B I : ℕ)
     (hnode : (encK f.node).length ≤ B)
     (hcand : ∀ i ∈ c.cands f.node, (encI i).length ≤ I) :
-    (encFrame encK encI f).length ≤ 22 + 4 * (encNat (K + 1)).length + 2 * B + I := by
-  have hp := length_encPhase_le f.ph
-  have hc := length_encNat_mono h.ctr
-  have ht : (encNat f.tok).length ≤ (encNat (K + 1)).length :=
-    length_encNat_mono (Nat.le_succ_of_le h.tok)
-  have hs := length_encSub_le encI f.sub I fun i hi => hcand i (h.sub i hi)
-  simp only [encFrame_apply, encFrameFields, length_encPair]
-  omega
+    (encFrame encK encI f).length ≤ 22 + 4 * (encNat (K + 1)).length + 2 * B + I :=
+  h.length_encFrame_le_of_sub encK encI B I hnode fun i hi => hcand i (h.sub i hi)
 
 /-- A call of `q` from the frame `f` that returns the value `v` fits in the space. -/
 @[expose] def CallRuns (f : Frame κ ι) (q : φ) (s : σ) (v : β) (s' : σ) : Prop :=

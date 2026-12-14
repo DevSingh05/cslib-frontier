@@ -7041,8 +7041,10 @@ theorem nativeWalkRankTally_saved_bounds {α : Type} {ea : α ↪ List Bool}
             (walkGraphReply p rounds N owner capacity keep exposed moves F a)
             askq (word, cursor)).1).length ≤ absolute ∧
         (∀ {r}, scoredWalkQuery askq = some r →
-          ∃ s, WalkLegal p rounds N owner capacity F.dIn s ∧
+          (∃ s, WalkLegal p rounds N owner capacity F.dIn s ∧
             (r = .step s ∨ ∃ i ∈ walk.cands s, r = .back s i)) ∧
+          (tally.enc z).length + (encScoredWalkQuery K askq).length + 1 ≤
+            55 + 4 * (encNat (k + 1)).length + 4 * (encWalkRequest K r).length) ∧
         ∀ {origin offset}, ScoreTerminalTour.digitOffset params.place askq word =
           some (origin, offset) →
           word = 0 ∧ (∃ i : Fin K, origin = .node (.select (.start i))) ∧

@@ -862,6 +862,35 @@ private theorem length_encRequest_pre (encK : κ ↪ List Bool) (encI : ι ↪ L
     length_encPair]
   omega
 
+/-- A non-idle request already carries the saved node and any pending predecessor index.
+The remaining space for the raw frame is a constant and the two binary counters. -/
+theorem saved_frame_length_le_of_request (ek : κ ↪ List Bool) (ei : ι ↪ List Bool)
+    {P : κ → Prop} {cap : ℕ} {f : Tour.Frame (Node κ) (Candidate ι)}
+    {q : Request κ ι} (hs : (tour m t read).toControl.Saves (Legal m t P) cap f q)
+    (active : q ≠ .nop) :
+    (encFrame ek ei f).length ≤ 22 + 4 * (encNat (cap + 1)).length +
+      (encRequest κ ι ek ei q).length := by
+  have forms := hs.2
+  change q = .nop ∨ (∃ i, f.sub = .got i ∧ q = .pre f.node i) ∨
+    (f.sub = .up ∧ q = .step f.node) at forms
+  rcases forms with h | ⟨i, h, rfl⟩ | ⟨h, rfl⟩
+  · exact (active h).elim
+  · have size := hs.1.length_encFrame_le_of_sub (encNode κ ek) (encCandidate ι ei)
+      _ ((encCandidate ι ei i).length) le_rfl (by
+        intro j hj
+        rw [h] at hj
+        rcases hj with hj | hj <;> cases hj
+        exact le_rfl)
+    rw [length_encRequest_pre]
+    exact size.trans (by omega)
+  · have size := hs.1.length_encFrame_le_of_sub (encNode κ ek) (encCandidate ι ei)
+      _ 0 le_rfl (by
+        intro j hj
+        rw [h] at hj
+        rcases hj with hj | hj <;> cases hj)
+    rw [length_encRequest_step]
+    exact size.trans (by omega)
+
 /-- The scored controller's saved frame and child request fit the motion registers and
 score precision. This is the local encoded charge including one stack delimiter. -/
 theorem saved_input_length_le (encK : κ ↪ List Bool) (encI : ι ↪ List Bool)

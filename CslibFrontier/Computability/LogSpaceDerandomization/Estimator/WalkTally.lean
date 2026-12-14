@@ -125,6 +125,41 @@ theorem scoredWalk_reply {S : Type} (p : EstimatorParams) (rounds N : ℕ) (root
     rcases move (.back k i) x with ⟨_, _⟩
     rfl
 
+open ScoreTerminalTour in
+private theorem scoredWalkQuery_length_le
+    {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)}
+    {r : WalkRequest K} (hr : scoredWalkQuery q = some r) :
+    (encScoredWalkQuery K q).length ≤ 16 + 2 * (encWalkRequest K r).length := by
+  rcases scoredWalkQuery_cases hr with ⟨k, rfl, rfl⟩ | ⟨k, i, rfl, rfl, _⟩ <;>
+    simp only [encScoredWalkQuery, length_encRequest_pre, length_encRequest_step,
+      encWalkRequest_length, encWalkRequest_tokens, encWalkRequestTokenEncoding,
+      ScoreTerminalTour.encNode_length, ScoreTerminalTour.encNode_tokens,
+      ScoreTerminalTour.encNodeTokenEncoding, ScoreTerminalTour.encCandidate_length,
+      ScoreTerminalTour.encCandidate_tokens, ScoreTerminalTour.encCandidateTokenEncoding,
+      List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, Nat.add_zero, length_encSum, Sum.elim_inl,
+      Sum.elim_inr, length_encPair] <;> omega
+
+open ScoreTerminalTour in
+/-- At a motion callback the saved scored frame and its request are bounded by the
+decoded walk request and the counter width. -/
+theorem scoredWalkQuery_saved_charge {S φ β : Type}
+    {m : Tour S (WalkState K) (WalkIndex K) φ β} {t cap : ℕ}
+    {read : WalkState K → S → ℕ → Dig} {P : WalkState K → Prop}
+    {f : Tour.Frame (ScoreTerminalTour.Node (WalkState K))
+      (ScoreTerminalTour.Candidate (WalkIndex K))}
+    {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K}
+    (hs : (tour m t read).toControl.Saves (ScoreTerminalTour.Legal m t P) cap f q)
+    (hr : scoredWalkQuery q = some r) :
+    (ScoreTerminalTour.encFrame (encWalkState K) (encWalkIndex K) f).length +
+      (encScoredWalkQuery K q).length + 1 ≤
+        55 + 4 * (encNat (cap + 1)).length + 4 * (encWalkRequest K r).length := by
+  have act : q ≠ .nop := by rintro rfl; cases hr
+  have h := saved_frame_length_le_of_request m t read (encWalkState K) (encWalkIndex K) hs act
+  have d := scoredWalkQuery_length_le hr
+  unfold encScoredWalkQuery at *
+  omega
+
 /-- A saved scored request of the walk tour decodes to a walk request at a legal walk state;
 a probe carries one of that state's candidates. -/
 theorem scoredWalkQuery_saved (p : EstimatorParams) (rounds N : ℕ) (root : Context m)
@@ -332,8 +367,10 @@ theorem scoredWalkTally_saved_bounds :
             (walkGraphReply p rounds N (init t) capacity keep exposed motion F input)
             q (word, cursor)).1).length ≤ replyBudget ∧
         (∀ {r}, scoredWalkQuery q = some r →
-          ∃ s, WalkLegal p rounds N (init t) capacity F.dIn s ∧
+          (∃ s, WalkLegal p rounds N (init t) capacity F.dIn s ∧
             (r = .step s ∨ ∃ i ∈ g.cands s, r = .back s i)) ∧
+          (k.enc z).length + (encScoredWalkQuery K q).length + 1 ≤
+            55 + 4 * (encNat (cap t + 1)).length + 4 * (encWalkRequest K r).length) ∧
         ∀ {origin offset}, ScoreTerminalTour.digitOffset (place t) q word =
           some (origin, offset) →
           word = 0 ∧ (∃ i : Fin K, origin = .node (.select (.start i))) ∧
@@ -367,8 +404,8 @@ theorem scoredWalkTally_saved_bounds :
       dsimp only [node, encScoredWalkAnswer]
       omega
     · intro r hr
-      exact scoredWalkQuery_saved p rounds N (init t) capacity keep exposed motion F input
-        (place t) (cap t) score hs hr
+      exact ⟨scoredWalkQuery_saved p rounds N (init t) capacity keep exposed motion F input
+        (place t) (cap t) score hs hr, scoredWalkQuery_saved_charge hs hr⟩
     · intro origin offset hd
       obtain ⟨clear, _, marked, hoffset, hframe⟩ := ScoreTerminalTour.digitOffset_saves
         g (place t) score (encWalkState K) (encWalkIndex K) hs hd
