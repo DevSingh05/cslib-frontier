@@ -804,6 +804,102 @@ theorem compactPortProtocol_no_address (a : α) (leaf : PortLeafRequest) (older 
   rfl
 
 
+/-- The compact ordinary inclusion adds at most one bit to a ranked request. -/
+theorem includePortRankRequest_length_le (q : Ranked) :
+    (physical (includePortRankRequest e q)).length ≤ (encRanked q).length + 1 := by
+  rcases q with q | (⟨t, _ | opt⟩ | ⟨previous, command | req⟩)
+  · exact Nat.le_refl _
+  · exact Nat.le_succ _
+  · have size : (physical (includePortRankRequest e (.inr (.inl ⟨t, some opt⟩)))).length =
+        (encRanked (.inr (.inl ⟨t, some opt⟩))).length + 1 := by
+      simp only [encCompactPortRankRequest, encWalkPortRankRequest,
+        encRoutedRequest, includePortRankRequest, mapRankCall, encRankEntry_apply, Option.map_some,
+        length_encPair, encSum_inl, encSum_inr, encOption_some, List.length_cons, encRankPortCall]
+      omega
+    exact size.le
+  · exact Nat.le_succ _
+  · have size : (physical (includePortRankRequest e (.inr (.inr (previous, .inr req))))).length =
+        (encRanked (.inr (.inr (previous, .inr req)))).length + 1 := by
+      simp only [encCompactPortRankRequest, encWalkPortRankRequest,
+        encRoutedRequest, includePortRankRequest, mapRankCall, encPassCall, length_encPair,
+        encSum_inl, encSum_inr, List.length_cons, Sum.map_inr, encRankPortCall]
+      omega
+    exact size.le
+
+section RankFrames
+
+variable {Par Reply State : Type} {ep : Par ↪ List Bool} {eb : Reply ↪ List Bool}
+  {es : State ↪ List Bool} (P : ProcSystem ea ep (encWalkPortRankRequest e K) eb es)
+  (fallback : Reply)
+
+local notation "T" => compactPortEvaluator e roof roofSpace P fallback
+local notation "r" => compactPortProtocol e roof roofSpace
+
+/-- Put a ranked frame on the compact stack without changing its local state. -/
+@[expose] def compactPortFrame (f : P.Frame) : (T).Frame := (includePortRankRequest e f.1, f.2)
+
+local notation "frame" => compactPortFrame e roof roofSpace P fallback
+
+/-- The ordinary encoding adds at most two bits to a stack frame. -/
+theorem compactPortFrame_charge (f : P.Frame) :
+    ((T).encFrame (frame f)).length ≤ (P.encFrame f).length + 2 := by
+  have bill := P.replayRequests_frame_length r fallback f.1 (includePortRankRequest e f.1) f.2
+  change ((T).encFrame (frame f)).length + 2 * (encRanked f.1).length =
+    (P.encFrame f).length + 2 * (physical (includePortRankRequest e f.1)).length at bill
+  have tag := includePortRankRequest_length_le e f.1
+  omega
+
+/-- The ranked requests and their rebuilt history visible to the compact controller. -/
+def compactPortFrameHistory (a : α) (waiting : List (T).Frame) : List P.Frame :=
+  (compactPortHistory e roof a (waiting.map Prod.fst)).map (·, none)
+
+local notation "history" => compactPortFrameHistory e roof roofSpace P fallback
+
+/-- The rank history reconstructed in scratch has no stored local states. -/
+theorem compactPortFrameHistory_erase (a : α) (waiting : List (T).Frame) :
+    (history a waiting).map (fun f => (f.1, none)) = history a waiting := by
+  unfold compactPortFrameHistory
+  rw [List.map_map]
+  rfl
+
+/-- The saved ordinary frame pushes exactly its ranked request into the rebuilt history. -/
+theorem compactPortFrameHistory_cons (a : α) (f : P.Frame) (waiting : List (T).Frame) :
+    history a (frame f :: waiting) = (f.1, none) :: history a waiting := by
+  unfold compactPortFrameHistory
+  rw [List.map_cons, show (frame f).1 = includePortRankRequest e f.1 from rfl,
+    compactPortHistory_cons_ordinary, List.map_cons]
+
+/-- The rank entry and its pass callbacks emit ordinary frames, so their steps
+run through the compact encoding without interpreting any operand address. -/
+theorem compactPortEvaluator_rank_body (a : α) (q : RankEntry PortCall ⊕ PassCall PortCall)
+    (waiting : List (T).Frame) (saved : Option (Σ k, (P.proc k).Z)) (answer : Option Reply)
+    (state : State) :
+    (T).body ((((frame (.inr q, saved), answer), waiting), state), a) =
+      (P.body (((((.inr q, saved), answer), history a waiting), state), a)).map
+        (Sum.map (Prod.map frame frame) id) id := by
+  have body := compactPortEvaluator_ordinary_body e roof roofSpace P fallback a (.inr q)
+    waiting saved answer state
+  dsimp only at body
+  change (T).body ((((frame (.inr q, saved), answer), waiting), state), a) = _ at body
+  refine body.trans ?_
+  change ((P.body (((((.inr q, saved), answer), history a waiting), state), a)).map _ id) = _
+  rcases stepped : P.body (((((.inr q, saved), answer), history a waiting), state), a) with
+    ⟨(⟨parent, child⟩ | reply), live⟩
+  · have kept := (P.body_call_frames stepped).1
+    have ordinary : (r).emit (includePortRankRequest e (.inr q), child.1) =
+        includePortRankRequest e child.1 := by
+      change packEvent e (encodePortChild e
+        (unpackEvent e (includePortRankRequest e (.inr q)), child.1)) = _
+      rw [unpackEvent_ordinary]
+      rfl
+    change (Sum.inl ((includePortRankRequest e (.inr q), parent.2),
+      ((r).emit (includePortRankRequest e (.inr q), child.1), child.2)), live) =
+      (Sum.inl ((includePortRankRequest e parent.1, parent.2),
+        (includePortRankRequest e child.1, child.2)), live)
+    rw [kept, ordinary]
+  · rfl
+
+end RankFrames
 section HostController
 
 variable {α Par B S : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}

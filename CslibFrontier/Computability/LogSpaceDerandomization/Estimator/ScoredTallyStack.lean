@@ -2140,6 +2140,12 @@ def routedPassFrame (previous : Bool) : (routedStack).Frame :=
   (.inr (.inr (previous, .inr protocol.tally)),
     some ⟨routedPassKind protocol P k cap hcap, ()⟩)
 
+/-- The pass frame carries its pass bit and the tally request. -/
+theorem routedPassFrame_request (previous : Bool) :
+    (routedPassFrame protocol P k cap hcap previous).1 =
+      .inr (.inr (previous, .inr protocol.tally)) := by
+  rfl
+
 /-- The selected pass supplies the ordinary tally child's reconstructed precision.
 Its suspended caller keeps the pass bit on the actual stack. -/
 theorem routed_tally_parameters (entry : RankEntry Q) (previous : Bool) (a : α)
@@ -2183,6 +2189,69 @@ theorem routed_rank_saved_charge :
     2 * ((encPassCall eq req).length + 2) ≤ _
   omega
 
+/-- The rank controller under a frame translation. The target realizes the
+rank step at the projected history and supplies its certified callbacks. -/
+private theorem routed_rank_calls_map {TargetFrame : Type} {ef : TargetFrame ↪ List Bool}
+    (body : (((TargetFrame × Option (RoutedReply B k)) × List TargetFrame) × (ℕ × S)) × α →
+      ((TargetFrame × TargetFrame) ⊕ RoutedReply B k) × (ℕ × S))
+    (frame : (routedStack).Frame → TargetFrame)
+    (entry : RankEntry Q) (a : α) (waiting : List TargetFrame) (history : List (routedStack).Frame)
+    (model : RoutedRequest Q → ℕ × S → RoutedReply B k × ℕ × S)
+    (s : ℕ × S) (out : RoutedReply B k × ℕ × S) (W fuel : ℕ)
+    (Inv : ℕ × S → Prop) (AnswerOk : RoutedReply B k → Prop) :
+    let T := routedStack
+    let route : RoutedRequest Q := .inr (.inl entry)
+    let proc := T.proc routedRankTag
+    let params := T.par ((route, history), a)
+    let rank := routedController protocol k
+    let zero := decide (min entry.place (cap a) = 0)
+    (∀ stored answer live,
+      body ((((frame (route, stored), answer), waiting), live), a) =
+        (T.body (((((route, stored), answer), history), live), a)).map
+          (Sum.map (Prod.map frame frame) id) id) →
+    rank.RunsTo zero (fun q => model (.inr (.inr q))) (rank.start zero, none) s out →
+    (ef (frame (route, none))).length ≤ W →
+    (∀ state, Inv state → (encPair encNat encS state).length ≤ W) →
+    (∀ z q state, proc.Saves params z q → Inv state →
+      let saved : T.Frame := (route, some ⟨routedRankTag, z⟩)
+      (ef (frame saved)).length ≤ W ∧ Inv (model q state).2 ∧
+        ∃ n, (ef (frame saved)).length + 1 + n ≤ fuel ∧
+          Calls body ef (encPair encNat encS) a W (frame saved :: waiting)
+            ((frame (q, none), none), state) n (model q state) AnswerOk) →
+    Inv s → AnswerOk out.1 →
+    Calls body ef (encPair encNat encS) a W waiting
+      ((frame (route, none), none), s) fuel out AnswerOk := by
+  intro T route proc params rank zero forward run entryRoom stateRoom children live good
+  have copied := RawProc.RunsTo.comap (x' := params)
+    (budget_natEq (snd encP encNat) (budget_const 0)) run
+  have lifted : proc.RunsTo params model (proc.start params, none) s out :=
+    RawProc.RunsTo.mapAsk (budget_sumInr (budget_sumInr (snd _ _))) copied
+  let saved (z : proc.Z) : T.Frame := (route, some ⟨routedRankTag, z⟩)
+  have step (z : Option (Σ k, (T.proc k).Z)) (answer : Option (RoutedReply B k)) (state : ℕ × S) :=
+    forward z answer state
+  have kind : T.kind route = some routedRankTag := routed_rank_kind protocol P k cap hcap entry
+  simp only [T.body_proc_of_kind kind] at step
+  refine lifted.calls (frame := frame ∘ saved) (child := fun q => frame (q, none))
+    (c₀ := (frame (route, none), none)) (Inv := Inv) ?_ ?_ entryRoom ?_ stateRoom
+    AnswerOk ?_ live good
+  · intro state _
+    have h := step none none state
+    rw [Option.bind_none, RawProc.again_eq, Option.elim_none] at h
+    change _ = (Sum.map (Prod.map frame frame) id
+      (Sum.map (fun x => (saved x.1, (x.2, none))) id
+        (proc.view (params, proc.start params, none))), state) at h
+    cases seen : proc.view (params, proc.start params, none) <;> rw [seen] at h <;> exact h
+  · rintro ⟨z, answer⟩ state _
+    have h := step (some ⟨routedRankTag, z⟩) answer state
+    rw [Option.bind_some, untag_mk, RawProc.again_eq, Option.elim_some] at h
+    change _ = (Sum.map (Prod.map frame frame) id
+      (Sum.map (fun x => (saved x.1, (x.2, none))) id (proc.view (params, z, answer))), state) at h
+    cases seen : proc.view (params, z, answer) <;> rw [seen] at h <;> exact h
+  · intro z q h
+    exact (children z q s h live).1
+  · intro z q state h rest
+    exact (children z q state h rest).2
+
 /-- Run the rank controller's existing local proof on the shared stack. Callback certificates
 are charged at their actual suspended frames, including the rank entry's binary place. -/
 theorem routed_rank_calls (entry : RankEntry Q) (a : α) (waiting : List (routedStack).Frame)
@@ -2207,21 +2276,27 @@ theorem routed_rank_calls (entry : RankEntry Q) (a : α) (waiting : List (routed
     Calls (routedStack).body (routedStack).encFrame (encPair encNat encS) a W waiting
       (((route, none), none), s) fuel out AnswerOk := by
   intro route proc params rank zero run hentry hstate children live good
-  have copied := RawProc.RunsTo.comap (x' := params)
-    (budget_natEq (snd encP encNat) (budget_const 0)) run
-  have lifted : proc.RunsTo params model (proc.start params, none) s out :=
-    RawProc.RunsTo.mapAsk (budget_sumInr (budget_sumInr (snd _ _))) copied
-  refine (routedStack).calls_raw (Inv := Inv) (routed_rank_kind protocol P k cap hcap entry)
-    rfl lifted hentry ?_ hstate ?_ live good
-  · intro z q saved
-    exact (children z q s saved live).1
-  · intro z q state saved hs
-    exact (children z q state saved hs).2
+  have step (stored : Option (Σ k, ((routedStack).proc k).Z))
+      (answer : Option (RoutedReply B k)) (state : ℕ × S) :
+      (routedStack).body (((((route, stored), answer), waiting), state), a) =
+        ((routedStack).body (((((route, stored), answer), waiting), state), a)).map
+          (Sum.map (Prod.map id id) id) id := by
+    obtain ⟨step, live⟩ := (routedStack).body (((((route, stored), answer), waiting), state), a)
+    cases step <;> rfl
+  exact routed_rank_calls_map protocol P k cap hcap (routedStack).body id entry a waiting waiting
+    model s out W fuel Inv AnswerOk step run hentry hstate children live good
 
 /-- Project the ordinary call history with the current pass's single precision marker. -/
 def routedHistory (a : α) (waiting : List (routedStack).Frame) : List P.Frame :=
   let ((_, history), _) := routedPrepare protocol P k cap ((.inl protocol.tally, waiting), a)
   history
+
+/-- The rank history uses only the requests of waiting frames. -/
+theorem routedHistory_erase_waiting (a : α) (waiting : List (routedStack).Frame) :
+    routedHistory protocol P k cap hcap a (waiting.map fun f => (f.1, none)) =
+      routedHistory protocol P k cap hcap a waiting := by
+  exact congrArg (fun x => x.1.2) (routedPrepare_erase protocol P k cap
+    (.inl protocol.tally) waiting a)
 
 /-- The active pass marker and projected requests carry no saved local state. -/
 theorem routedHistory_erase (a : α) (waiting : List (routedStack).Frame) :
@@ -2477,7 +2552,8 @@ theorem routed_pass_request (hTally : protocol.isTally protocol.tally)
   rw [(routedStack).body_proc_of_kind branch]
   rfl
 
-private theorem routed_pass_return (hTally : protocol.isTally protocol.tally)
+/-- Resume a saved tally pass with its child reply and unchanged live state. -/
+theorem routed_pass_return (hTally : protocol.isTally protocol.tally)
     (a : α) (previous : Bool) (waiting : List (routedStack).Frame)
     (s : ℕ × S) (reply : RoutedReply B k) :
     let pass := routedPassFrame protocol P k cap hcap previous
@@ -2548,6 +2624,135 @@ theorem routed_tally_pass_calls (hTally : protocol.isTally protocol.tally)
       (.inr (.inr answer))) hframe hrest (liftAnswer answer run.answer_ok))
     hcharge le_rfl
 
+/-- Run both rank passes through a request encoding that preserves rank steps
+and projects their saved frames. Tally callbacks execute on the target stack. -/
+theorem routed_rank_calls_of_tally_map {TargetFrame : Type} {ef : TargetFrame ↪ List Bool}
+    (body : (((TargetFrame × Option (RoutedReply B k)) × List TargetFrame) × (ℕ × S)) × α →
+      ((TargetFrame × TargetFrame) ⊕ RoutedReply B k) × (ℕ × S))
+    (frame : (routedStack).Frame → TargetFrame)
+    (history : α → List TargetFrame → List (routedStack).Frame) (extra : ℕ)
+    (forward : ∀ a (q : RankEntry Q ⊕ PassCall Q) waiting stored answer state,
+      body ((((frame (.inr q, stored), answer), waiting), state), a) =
+        ((routedStack).body (((((.inr q, stored), answer), history a waiting), state), a)).map
+          (Sum.map (Prod.map frame frame) id) id)
+    (push : ∀ a f waiting, ∃ z, history a (frame f :: waiting) = (f.1, z) :: history a waiting)
+    (frameCharge : ∀ f, (ef (frame f)).length ≤ ((routedStack).encFrame f).length + extra)
+    (encodeCount : ℕ → B)
+    (decodeCount : ∀ n, protocol.count (encodeCount n) = some n)
+    (AnswerOk : α → RoutedReply B k → Prop)
+    (digitOk : ∀ a d, AnswerOk a (.inl d))
+    (wordOk : ∀ a r, AnswerOk a (.inr (.inl r))) :
+    ∃ C : ℕ, ∀ (entry : RankEntry Q) (a : α) (waiting : List TargetFrame)
+      (bucket : ℕ → ℕ → Fin (k + 1)) (count : Bool → ℕ → Fin (k + 1))
+      (s : S) (W tallyFuel fuel : ℕ),
+      let u := min entry.place (cap a)
+      let route : RoutedRequest Q := .inr (.inl entry)
+      let proc := (routedStack).proc routedRankTag
+      let params := (routedStack).par ((route, history a waiting), a)
+      (∀ previous q, let v := if previous then u - 1 else u
+        0 < q → q ≤ 2 ^ v → count previous q = bucket v q) →
+      2 * (encRoutedRequest eq route).length + C + extra + 1 ≤ W →
+      2 * (encRoutedRequest eq route).length + C + extra + tallyFuel ≤ fuel →
+      (encPair encNat encS (2 ^ u, s)).length ≤ W →
+      (∀ z previous q, q ≤ 2 ^ u →
+        proc.Saves params z (.inr (.inr (previous, .inr protocol.tally))) →
+        let owner : (routedStack).Frame := (route, some ⟨routedRankTag, z⟩)
+        let pass := routedPassFrame protocol P k cap hcap previous
+        Calls body ef (encPair encNat encS) a W
+          (frame owner :: waiting) ((frame (pass.1, none), none), q, s) tallyFuel
+          (.inr (.inr (encodeCount (count previous q).val)), q, s) (AnswerOk a)) →
+      Calls body ef (encPair encNat encS) a W waiting
+        ((frame (route, none), none), 0, s) fuel
+        (.inl (scoreBucketRankDigit (fun v q => (bucket v q).val) k u), 0, s) (AnswerOk a) := by
+  obtain ⟨C, charge⟩ := routed_rank_saved_charge protocol P k cap hcap
+  refine ⟨C, ?_⟩
+  intro entry a waiting bucket count s W tallyFuel fuel u route proc params
+    hcount hframe hcharge hmax tally
+  have hstate (q : ℕ) (hq : q ≤ 2 ^ u) : (encPair encNat encS (q, s)).length ≤ W := by
+    simp only [length_encPair] at hmax ⊢
+    have length := Turing.MultiTapeTM.length_encNat_mono hq
+    omega
+  let response (previous : Bool) (live : ℕ × S) := (count previous live.1, live)
+  let oracle : RoutedRequest Q → ℕ × S → RoutedReply B k × ℕ × S :=
+    fun r live => match r with
+      | .inr (.inr q) => routedOracle u encodeCount response q live
+      | _ => (.inl zeroDig, live)
+  let Inv (live : ℕ × S) := live.1 ≤ 2 ^ u ∧ live.2 = s
+  have fit (r : RoutedRequest Q) :
+      ((routedStack).encFrame (r, none)).length = 2 * (encRoutedRequest eq r).length + 1 := by
+    change (encPair (encRoutedRequest eq) (encRoutedSaved protocol P k) (r, none)).length = _
+    rw [length_encPair]
+    rfl
+  have run := routedController_runsTo protocol k u encodeCount decodeCount
+    bucket response 0 s (by
+      intro previous q v hp hq
+      exact congrArg (·, q, s) (hcount previous q hp hq))
+  have fresh := frameCharge (route, none)
+  rw [fit route] at fresh
+  refine routed_rank_calls_map protocol P k cap hcap body frame entry a waiting (history a waiting)
+    oracle (0, s) _ W fuel Inv (AnswerOk a) (forward a (.inl entry) waiting) run
+    (by change (ef (frame (route, none))).length ≤ W; omega)
+    ?_ ?_ ⟨Nat.zero_le _, rfl⟩ (digitOk a _)
+  · intro live h
+    obtain ⟨q, memory⟩ := live
+    obtain ⟨hq, rfl⟩ := h
+    exact hstate q hq
+  · intro z child live hs hlive
+    obtain ⟨q, memory⟩ := live
+    obtain ⟨hq, he⟩ := hlive
+    change memory = s at he
+    subst memory
+    let owner : (routedStack).Frame := (route, some ⟨routedRankTag, z⟩)
+    have hc := charge entry a (history a waiting) z child hs
+    change ((routedStack).encFrame owner).length + 1 +
+      2 * (encRoutedRequest eq child).length ≤ 2 * (encRoutedRequest eq route).length + C at hc
+    have stored := frameCharge owner
+    have ownerFits : (ef (frame owner)).length ≤ W := by omega
+    have routed := hs
+    change ∃ request, (routedController protocol k).Saves (decide (u = 0)) z request ∧
+      child = .inr (.inr request) at routed
+    obtain ⟨⟨previous, cmd | request⟩, saved, rfl⟩ := routed
+    · let localRequest : RoutedRequest Q := .inr (.inr (previous, .inl cmd))
+      have childSize := frameCharge (localRequest, none)
+      rw [fit localRequest] at childSize
+      have hchild : (ef (frame (localRequest, none))).length ≤ W := by
+        change _ + 1 + 2 * (encRoutedRequest eq localRequest).length ≤ _ at hc
+        omega
+      have wordBound :
+          (wordReply k u previous cmd q).2 ≤ 2 ^ u := by
+        have prevBound : 2 ^ (if previous then u - 1 else u) ≤ 2 ^ u :=
+          Nat.pow_le_pow_right (by decide) (by cases previous; exacts [le_rfl, Nat.sub_le ..])
+        cases cmd
+        · exact prevBound
+        · exact hq
+        · exact (Nat.sub_le ..).trans hq
+        · exact Nat.zero_le _
+      obtain ⟨z, projected⟩ := push a owner waiting
+      have returned := forward a (.inr (previous, .inl cmd)) (frame owner :: waiting)
+        none none (q, s)
+      have localKind : (routedStack).kind localRequest = none := rfl
+      change body ((((frame (localRequest, none), none), frame owner :: waiting), q, s), a) =
+        ((routedStack).body (((((localRequest, none), none), history a (frame owner :: waiting)),
+          q, s), a)).map (Sum.map (Prod.map frame frame) id) id at returned
+      rw [projected, (routedStack).body_leaf_of_kind localKind] at returned
+      have leaf := routed_word_leaf protocol P k cap hcap entry previous cmd a q s
+        (history a waiting) z
+      change (routedStack).leaf (((localRequest, (owner.1, z) :: history a waiting), q, s), a) = _
+        at leaf
+      rw [leaf] at returned
+      have spent : (ef (frame owner)).length + 1 + 0 ≤ fuel := by omega
+      have ran := Calls.ret (n := 0) returned hchild (hstate q hq) (wordOk a _)
+      exact ⟨ownerFits, ⟨wordBound, rfl⟩, 0, spent, ran⟩
+    · change ∃ r, (ScoreBucketProc.rankProc k).Saves (decide (u = 0)) z r ∧
+        (previous, .inr request) = routedPass protocol.tally r at saved
+      obtain ⟨⟨pass, cmd⟩, _, tag⟩ := saved
+      have entry : request = protocol.tally := by cases cmd <;> cases tag; rfl
+      subst request
+      have spent : (ef (frame owner)).length + 1 + tallyFuel ≤ fuel := by omega
+      exact ⟨ownerFits, ⟨hq, rfl⟩, tallyFuel, spent, tally z previous q hq hs⟩
+
+
+
 /-- Compose both bucket scans on one evaluator. The local operations keep the live word at
 most the first pass's initial word. The tally preserves it and the controller clears it
 before returning, so both scans use the same word register and the same workspace bound. -/
@@ -2578,79 +2783,18 @@ theorem routed_rank_calls_of_tally (encodeCount : ℕ → B)
       Calls (routedStack).body (routedStack).encFrame (encPair encNat encS) a W waiting
         (((route, none), none), 0, s) fuel
         (.inl (scoreBucketRankDigit (fun v q => (bucket v q).val) k u), 0, s) (AnswerOk a) := by
-  obtain ⟨C, charge⟩ := routed_rank_saved_charge protocol P k cap hcap
-  refine ⟨C, ?_⟩
-  intro entry a waiting bucket count s W tallyFuel fuel u route proc params
-    hcount hframe hcharge hmax tally
-  have hstate (q : ℕ) (hq : q ≤ 2 ^ u) : (encPair encNat encS (q, s)).length ≤ W := by
-    simp only [length_encPair] at hmax ⊢
-    have length := Turing.MultiTapeTM.length_encNat_mono hq
-    omega
-  let response (previous : Bool) (live : ℕ × S) := (count previous live.1, live)
-  let oracle : RoutedRequest Q → ℕ × S → RoutedReply B k × ℕ × S :=
-    fun r live => match r with
-      | .inr (.inr q) => routedOracle u encodeCount response q live
-      | _ => (.inl zeroDig, live)
-  let Inv (live : ℕ × S) := live.1 ≤ 2 ^ u ∧ live.2 = s
-  have fit (r : RoutedRequest Q) :
-      ((routedStack).encFrame (r, none)).length = 2 * (encRoutedRequest eq r).length + 1 := by
-    change (encPair (encRoutedRequest eq) (encRoutedSaved protocol P k) (r, none)).length = _
-    rw [length_encPair]
-    rfl
-  have run := routedController_runsTo protocol k u encodeCount decodeCount
-    bucket response 0 s (by
-      intro previous q v hp hq
-      exact congrArg (·, q, s) (hcount previous q hp hq))
-  refine routed_rank_calls protocol P k cap hcap entry a waiting oracle (0, s) _ W fuel
-    Inv (AnswerOk a) run (by rw [fit route]; omega) ?_ ?_ ⟨Nat.zero_le _, rfl⟩ (digitOk a _)
-  · intro live h
-    obtain ⟨q, memory⟩ := live
-    obtain ⟨hq, rfl⟩ := h
-    exact hstate q hq
-  · intro z child live hs hlive
-    obtain ⟨q, memory⟩ := live
-    obtain ⟨hq, he⟩ := hlive
-    change memory = s at he
-    subst memory
-    let owner : (routedStack).Frame := (route, some ⟨routedRankTag, z⟩)
-    have hc := charge entry a waiting z child hs
-    change ((routedStack).encFrame owner).length + 1 +
-      2 * (encRoutedRequest eq child).length ≤ 2 * (encRoutedRequest eq route).length + C at hc
-    have ownerFits : ((routedStack).encFrame owner).length ≤ W := by omega
-    have routed := hs
-    change ∃ request, (routedController protocol k).Saves (decide (u = 0)) z request ∧
-      child = .inr (.inr request) at routed
-    obtain ⟨⟨previous, cmd | request⟩, saved, rfl⟩ := routed
-    · have hchild : ((routedStack).encFrame (.inr (.inr (previous, .inl cmd)), none)).length
-          ≤ W := by
-        rw [fit]
-        omega
-      have wordBound :
-          (wordReply k u previous cmd q).2 ≤ 2 ^ u := by
-        have prevBound : 2 ^ (if previous then u - 1 else u) ≤ 2 ^ u :=
-          Nat.pow_le_pow_right (by decide) (by cases previous; exacts [le_rfl, Nat.sub_le ..])
-        cases cmd
-        · exact prevBound
-        · exact hq
-        · exact (Nat.sub_le ..).trans hq
-        · exact Nat.zero_le _
-      have leaf := routed_word_leaf protocol P k cap hcap entry previous cmd a q s waiting owner.2
-      change (routedStack).leaf ((((.inr (.inr (previous, .inl cmd)), owner :: waiting),
-        q, s), a)) = _ at leaf
-      have run := (routedStack).calls_leaf (n := 0) (a := a) (l := owner :: waiting)
-        (s := (q, s)) (q := .inr (.inr (previous, .inl cmd))) rfl hchild (hstate q hq)
-        (AnswerOk a) (by rw [leaf]; exact wordOk a _)
-      rw [leaf] at run
-      have spent : ((routedStack).encFrame owner).length + 1 + 0 ≤ fuel := by omega
-      exact ⟨ownerFits, ⟨wordBound, rfl⟩, 0, spent, run⟩
-    · change ∃ r, (ScoreBucketProc.rankProc k).Saves (decide (u = 0)) z r ∧
-        (previous, .inr request) = routedPass protocol.tally r at saved
-      obtain ⟨⟨pass, cmd⟩, _, tag⟩ := saved
-      have entry : request = protocol.tally := by cases cmd <;> cases tag; rfl
-      subst request
-      have spent : ((routedStack).encFrame owner).length + 1 + tallyFuel ≤ fuel := by omega
-      exact ⟨ownerFits, ⟨hq, rfl⟩, tallyFuel, spent, tally z previous q hq hs⟩
-
+  let T := routedStack
+  have step (a : α) (q : RankEntry Q ⊕ PassCall Q) (waiting : List T.Frame)
+      (stored : Option (Σ k, (T.proc k).Z)) (answer : Option (RoutedReply B k)) (state : ℕ × S) :
+      T.body (((((.inr q, stored), answer), waiting), state), a) =
+        (T.body (((((.inr q, stored), answer), waiting), state), a)).map
+          (Sum.map (Prod.map id id) id) id := by
+    obtain ⟨step, live⟩ := T.body (((((.inr q, stored), answer), waiting), state), a)
+    cases step <;> rfl
+  simpa only [id_eq, Nat.add_zero] using
+    routed_rank_calls_of_tally_map protocol P k cap hcap T.body id (fun _ => id) 0 step
+      (fun _ f _ => ⟨f.2, rfl⟩) (fun _ => by simp only [id_eq, Nat.add_zero]; exact le_rfl)
+      encodeCount decodeCount AnswerOk digitOk wordOk
 
 /-- Assemble the two physical rank passes from restoring tally calls on the base
 evaluator. Each pass sees its own reconstructed history. The reply budget pays for
