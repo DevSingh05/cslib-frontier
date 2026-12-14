@@ -117,27 +117,23 @@ private theorem scoreStartOrdinal_space (K : ℕ) :
   · cases k <;> rfl
   all_goals rfl
 
-/-- Replay the scheduled entry of a scored walk digit request. Only a start port in an active
-row supplies an entry. The live word is checked by the procedure. -/
-def replayedPortScoreInput (e : NumExpr RowOutputInput) (c : Context m) (t : ℕ)
-    (waiting : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
-    (node : Option e.ScheduledNode := none) : Option (NumericEntry e) := do
-  let _ ← c.query
+/-- Recover the port position selected by a waiting scored request. The row guard
+and schedule node are supplied separately. -/
+def replayedPortScorePosition (t : ℕ)
+    (waiting : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) : Option Entry := do
   let (origin, offset) ← ScoreTerminalTour.digitOffset t waiting 0
   let ordinal ← scoreStartOrdinal origin
-  return ⟨node, ⟨ordinal, t + 4 - offset⟩⟩
+  return ⟨ordinal, t + 4 - offset⟩
 
-/-- Replay uses space linear in the encoded row, precision and waiting walk request. -/
-theorem replayedPortScoreInput_space (e : NumExpr RowOutputInput)
-    (node : Option e.ScheduledNode := none) :
-    ComputableInSpace (fun (c, t, waiting) => replayedPortScoreInput e c t waiting node)
-      (encReplayedPortScoreInput m K) (encOption (encNumericEntry e))
-      fun x => (encReplayedPortScoreInput m K x).length := by
+/-- The scored port position is reconstructed in linear space from its precision
+and waiting request. It does not need the enclosing row or the input. -/
+theorem replayedPortScorePosition_space (K : ℕ) :
+    ComputableInSpace (fun x => replayedPortScorePosition (K := K) x.1 x.2)
+      (encPair encNat (encScoredWalkQuery K)) (encOption encEntry)
+      fun x => (encPair encNat (encScoredWalkQuery K) x).length := by
   let er := encScoredWalkQuery K
-  let et := encPair encNat er
-  have hrow := budget_optionIsSome (budget_query (fst (encContext (m := m)) et))
-  have ht := (snd (encContext (m := m)) et).fst'
-  have hw := (snd (encContext (m := m)) et).snd'
+  have ht := fst encNat er
+  have hw := snd encNat er
   have hoff := budget_comp_linear ScoreTerminalTour.digitOffset_inSpace
     (budget_prod ht (budget_prod hw (budget_const 0)))
   let ed := encPair (encWalkState K) encNat
@@ -145,25 +141,44 @@ theorem replayedPortScoreInput_space (e : NumExpr RowOutputInput)
   have hport := budget_comp_linear (scoreStartOrdinal_space K) (snd encNat ed).fst'
   have hplace := budget_natSub (budget_natAdd (fst encNat ed) (budget_const 4))
     (snd encNat ed).snd'
-  have ho := snd ep encNat
-  have entry := encNumericEntry_mk_budget e (budget_const node)
-    (encEntry_mk_budget ho (budget_comp_linear hplace (fst ep encNat)))
+  have entry := encEntry_mk_budget (snd ep encNat) (budget_comp_linear hplace (fst ep encNat))
   have choose := optionElimSnd (budget_const (encIn := ep) none)
     (budget_optionSome entry)
   have digit := optionElimSnd (budget_const (encIn := encNat) none)
     (budget_comp_linear choose (budget_prod (budget_id (enc := ep) (.refl _)) hport))
-  refine (budget_ite hrow
-    (budget_comp_linear digit (budget_prod ht hoff)) (budget_const none)).of_enc_eq ?_
+  refine (budget_comp_linear digit (budget_prod ht hoff)).of_enc_eq ?_
+  rintro ⟨t, waiting⟩
+  unfold replayedPortScorePosition
+  cases hoff : ScoreTerminalTour.digitOffset t waiting 0 with
+  | none => simp [hoff]
+  | some found =>
+    obtain ⟨origin, offset⟩ := found
+    cases hs : scoreStartOrdinal origin <;> simp [hoff, hs]
+
+/-- Replay the scheduled entry of a scored walk digit request. Only a start port in an active
+row supplies an entry. The live word is checked by the procedure. -/
+def replayedPortScoreInput (e : NumExpr RowOutputInput) (c : Context m) (t : ℕ)
+    (waiting : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (node : Option e.ScheduledNode := none) : Option (NumericEntry e) :=
+  c.query.bind fun _ => (replayedPortScorePosition t waiting).map fun position => ⟨node, position⟩
+
+/-- Replay uses space linear in the encoded row, precision and waiting walk request. -/
+theorem replayedPortScoreInput_space (e : NumExpr RowOutputInput)
+    (node : Option e.ScheduledNode := none) :
+    ComputableInSpace (fun (c, t, waiting) => replayedPortScoreInput e c t waiting node)
+      (encReplayedPortScoreInput m K) (encOption (encNumericEntry e))
+      fun x => (encReplayedPortScoreInput m K x).length := by
+  let et := encPair encNat (encScoredWalkQuery K)
+  have hrow := budget_optionIsSome (budget_query (fst (encContext (m := m)) et))
+  have input := budget_comp_linear (replayedPortScorePosition_space K)
+    (snd (encContext (m := m)) et)
+  have entry := encNumericEntry_mk_budget e (budget_const node) (budget_id (enc := encEntry)
+    (.refl _))
+  have choose := optionElim (encE := encOption (encNumericEntry e)) none (budget_optionSome entry)
+  refine (budget_ite hrow (budget_comp_linear choose input) (budget_const none)).of_enc_eq ?_
   rintro ⟨c, t, waiting⟩
   unfold replayedPortScoreInput
-  cases hq : c.query with
-  | none => simp [hq]
-  | some q =>
-    cases hoff : ScoreTerminalTour.digitOffset t waiting 0 with
-    | none => simp [hq, hoff]
-    | some found =>
-      obtain ⟨origin, offset⟩ := found
-      cases hs : scoreStartOrdinal origin <;> simp [hq, hoff, hs]
+  cases hq : c.query <;> cases hs : replayedPortScorePosition t waiting <;> simp [hq, hs]
 
 /-- At a start-port origin the replay reads that port at the offset's absolute place. -/
 theorem replayedPortScoreInput_of_offset (e : NumExpr RowOutputInput)
@@ -176,7 +191,7 @@ theorem replayedPortScoreInput_of_offset (e : NumExpr RowOutputInput)
       some ⟨node, ⟨port.val, t + 4 - offset⟩⟩ := by
   have hw := ScoreTerminalTour.digitOffset_zero hoff
   subst word
-  simp [replayedPortScoreInput, hq, hoff, scoreStartOrdinal]
+  simp [replayedPortScoreInput, replayedPortScorePosition, hq, hoff, scoreStartOrdinal]
 
 /-- The guard tag has no payload. Recursive requests carry their existing row routes. -/
 abbrev encInverseScoreRequest (e : NumExpr RowOutputInput) (K : ℕ) :=

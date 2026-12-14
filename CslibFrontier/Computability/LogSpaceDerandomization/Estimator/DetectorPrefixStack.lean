@@ -1600,7 +1600,7 @@ noncomputable abbrev withNativeRelativeWalkDetectors (scale : ℕ)
   let scope := (walkDetectorScopeRouting e K).liftRequests
     (NumExpr.ScopedSchedule.encRootedOperand e)
   system (m := m) (A := p.A) (walk := p.walk) (scale := scale) (rounds := rounds)
-    ec (encWalkReply (encWalkTallyStackReply K) K) scope
+    ec (encWalkTallyTopReply K) scope
     ranked (.inl (.inl (walkTallyEntry e))) nativeRelativeWalkRankParent
     (nativeRelativeWalkRankParent_space _ _) cap hcap
 
@@ -1618,13 +1618,13 @@ local notation "walkRanked" => withNativeRelativeWalkRank ec e F row replayRow h
 local notation "walkRankProtocol" => ScoreStack.BucketRank.Protocol.liftRequests
   (walkTallyRankProtocol e K) (NumExpr.ScopedSchedule.encRootedOperand e)
 local notation "encWalkRankCall" =>
-  RowOutputStack.encPortScheduleRequest (encWalkCall (encWalkTallyRequest e K) K) e
+  RowOutputStack.encPortScheduleRequest (encWalkTallyTopCall e K) e
 local notation "walkRankScope" => DetectorScopeRouting.liftRequests (walkDetectorScopeRouting e K)
   (NumExpr.ScopedSchedule.encRootedOperand e)
 local notation "walkRankIdle" => (Sum.inl (Sum.inl (walkTallyEntry e)) :
   ScoreStack.BucketRank.RoutedRequest
     (WalkCall (WalkTallyRequest e K) K ⊕ (e.ScheduledNode ⊕ Option e.RelativeOperandCall)))
-local notation "encWalkRankReply" => encWalkReply (encWalkTallyStackReply K) K
+local notation "encWalkRankReply" => encWalkTallyTopReply K
 
 open ScoreStack.BucketRank in
 /-- A detector digit on the walk evaluator is a saturated walk bucket-rank digit.

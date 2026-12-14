@@ -4292,7 +4292,7 @@ theorem scoredWalkRow_digit_calls :
       let ask : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl req))
       let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inr (.inr (.inl ()))))
       let _ := P.finite
-      let credit := 2 * (encWalkCall (encWalkTallyRequest e K) K ask).length +
+      let credit := 2 * (encWalkTallyTopCall e K ask).length +
         2 * Nat.card P.κ + 5
       (∀ params root, walkPlace (walkScope.update (params, root)) = walkPlace params) →
       owner.query = some visit →
@@ -6838,7 +6838,7 @@ def sourceDetectorScopeRouting (e : NumExpr RowOutputInput) (K : ℕ) :
 
 /-- The detector scope on the walk rank evaluator. -/
 def walkDetectorScopeRouting (e : NumExpr RowOutputInput) (K : ℕ) :
-    DetectorScopeRouting (encWalkCall (encWalkTallyRequest e K) K) where
+    DetectorScopeRouting (encWalkTallyTopCall e K) where
   request scope := .inl (.inl (walkTallyOrdinalCall e (detectorOrdinalRequest scope)))
   request_space := budget_sumInl (budget_sumInl
     (budget_comp_linear (walkTallyOrdinalCall_space e) (detectorOrdinalRequest_space K)))
@@ -7831,8 +7831,8 @@ theorem nativeRelativeWalkRank_calls_of_tallies (replyBudget : α → ℕ) :
     let terminal := relativeTerminal
     let protocol := relativeProtocol
     let ranked := relativeRanked
-    let encReply := encWalkReply (encWalkTallyStackReply K) K
-    let walkReq := encWalkCall (encWalkTallyRequest e K) K
+    let encReply := encWalkTallyTopReply K
+    let walkReq := encWalkTallyTopCall e K
     let encoded := RowOutputStack.encPortScheduleRequest walkReq e
     let request := encRoutedRequest encoded
     ∃ R D : ℕ, ∀ (rank : RankEntry (WalkCall (WalkTallyRequest e K) K ⊕
@@ -8011,6 +8011,46 @@ theorem nativeRelativeWalkTally_entry_calls (waiting : List (relativeTerminal).F
     unitScore numericCap numericCapSpace waiting a reply (word, cursor, memory)
     (some (.inl (min k count)), word, cursor, memory) W fuel Inv AnswerOk
     run children active accepted
+
+/-- The selected walk trail determines the owner seen by ordinary children of
+its selector on the native compact stack. -/
+theorem nativeRelativeWalkTally_selector_owner
+    (replay : Context.ScopeReplay p rounds N
+      (fun frames a => nativeRoot ((nativeWalkRow).par
+        ((scoredOrdinalCall (.inr (.inl none)), frames), a)))
+      (fun r => (scoredOrdinalCall (.inr (.inr (.inl (.inl r)))), none)))
+    (waiting : List (relativeTerminal).Frame) (a : α) (z : (nativeWalkRaw).Z)
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (adapter selector : (nativeWalkSystem).Frame) {r : WalkRequest K} {ready : State K}
+    {owner : Context m}
+    (adapted : adapter.1 = walkTallyRequest e q) (requested : selector.1 = .inr (.inl r))
+    (selected : walkSelectionState r = some ready)
+    (recovered : TerminalFrame.replay p rounds N (nativeRelativeParams waiting a).owner
+      (ready.records.map SourceRecord.terminal) = some owner) :
+    let lift := nativeRelativeLift
+    (nativeRelativeParams
+      (lift.frame selector :: lift.frame adapter :: lift.frame (nativeWalkFrame z) :: waiting)
+      a).owner = owner := by
+  intro lift
+  have hostReplay : Context.ScopeReplay p rounds N
+      (fun l a => nativeRoot (((nativeWalkHost).par ((.inr (.inl .nop), l), a)).1))
+      (fun r => (.inl (scoredOrdinalCall (.inr (.inr (.inl (.inl r))))), none)) :=
+    system_scopeReplay _ _ nativeRoot nativeRootSpace scoredOrdinalCall
+      (scoredOrdinalCall_space e K) _ _ N p rounds replay
+  have hostOwner := nativeWalkRankParams_owner ec e F row replayRow hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision k cap hcap unitScore (lift.waiting waiting) a
+  change (nativeRelativeParams waiting a).owner = _ at hostOwner
+  rw [hostOwner] at recovered
+  have target := walkTallyEvaluator_selector_host_owner e ec F nativeWalkRow nativeRoot
+    nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+    lift waiting a z q adapter selector adapted requested selected hostReplay recovered
+  exact (nativeWalkRankParams_owner ec e F row replayRow hcontext forward p rounds capacity N
+    depth hN hdepth classify θ b precision k cap hcap unitScore
+    (lift.waiting (lift.frame selector :: lift.frame adapter ::
+      lift.frame (nativeWalkFrame z) :: waiting)) a).trans target
 
 /-- A local motion child of the native tally returns the walk reply at the tally's
 replayed owner. A bound on the raw suspension and query pays for both frames. -/

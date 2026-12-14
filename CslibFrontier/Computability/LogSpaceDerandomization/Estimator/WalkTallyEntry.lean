@@ -90,6 +90,13 @@ abbrev encWalkTallyRequest (e : NumExpr RowOutputInput) (K : ℕ) :=
 /-- Encode the ordinary replies. -/
 abbrev encWalkTallyStackReply (K : ℕ) := encSum (encWalkTallyReply K) (ScoreStack.encReply K)
 
+/-- Tag a walk tally system's ordinary call, paired motion call, or walk control call. -/
+abbrev encWalkTallyTopCall (e : NumExpr RowOutputInput) (K : ℕ) :=
+  encWalkCall (encWalkTallyRequest e K) K
+
+/-- Tag a walk tally system's ordinary reply, paired motion reply, or walk control reply. -/
+abbrev encWalkTallyTopReply (K : ℕ) := encWalkReply (encWalkTallyStackReply K) K
+
 /-- The scored walk request of an ordinary request: the walk tally's score requests. -/
 @[expose] def walkTallyScored : WalkTallyRequest e K →
     Option (ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
@@ -196,8 +203,8 @@ theorem walkDigitProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K limit : 
 /-- Use the shared two-pass rank controller with the walk tally. The marker appears
 only in the reconstructed history, and older walk precision markers are filtered. -/
 abbrev walkTallyRankProtocol (e : NumExpr RowOutputInput) (K : ℕ) :
-    ScoreStack.BucketRank.Protocol (encWalkCall (encWalkTallyRequest e K) K)
-      (encWalkReply (encWalkTallyStackReply K) K) :=
+    ScoreStack.BucketRank.Protocol (encWalkTallyTopCall e K)
+      (encWalkTallyTopReply K) :=
   (((ScoreStack.BucketRank.tourProtocol (encWalkState K) (encWalkIndex K)).liftLeft
     (ScoreStack.encRequest e K) (ScoreStack.encReply K)).liftLeft
       (encSum (encQuery K) (encFinite (Callback K)))
@@ -468,7 +475,7 @@ theorem walkTallyNumericEntry_space :
       fun x => (enc x.1).length + (ea x.2).length.log2 := by
   intro P enc
   let _ := P.finite
-  let eq := encWalkCall (encWalkTallyRequest e K) K
+  let eq := encWalkTallyTopCall e K
   let ewp := encWalkParameters (m := m) (K := K) epO
   let V (x : _ × α) := (enc x.1).length + (ea x.2).length.log2
   have cover : CoversContext enc ea V := .refl _
@@ -867,7 +874,7 @@ theorem walkTallyEvaluator_motion_charge :
         hplaceBound scope unitScore z
       let adapter := walkAdapter (walkTallyRequest e q)
       (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
-        2 * (encWalkCall (encWalkTallyRequest e K) K (.inr (.inl r))).length ≤
+        2 * (encWalkTallyTopCall e K (.inr (.inl r))).length ≤
         C * (budget + 1) := by
   intro P
   obtain ⟨D, adapterCost⟩ := scoredWalkEvaluator_frame_charge ordinaryHere
@@ -882,7 +889,7 @@ theorem walkTallyEvaluator_motion_charge :
   intro q r z budget decoded fits frame adapter
   have move := adapterCost (q := walkTallyRequest e q) (by exact decoded)
   change (P.encFrame adapter).length + 1 +
-    2 * (encWalkCall (encWalkTallyRequest e K) K (.inr (.inl r))).length ≤
+    2 * (encWalkTallyTopCall e K (.inr (.inl r))).length ≤
       D * ((encScoredWalkQuery K q).length + 5 + 1) at move
   have size := walkTallyFrame_charge e ec F base rowContext hcontext forward p rounds capacity N
     depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
@@ -940,7 +947,7 @@ frames on the target stack. The raw tally charge needs only an affine bound in t
 encoded walk request. Both saved controllers use the same replayed root. -/
 theorem walkTallyEvaluator_selected_motion_charge {RPar RReq : Type} {erp : RPar ↪ List Bool}
     {erq : RReq ↪ List Bool}
-    {U : ProcSystem ea erp erq (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec)}
+    {U : ProcSystem ea erp erq (encWalkTallyTopReply K) (encMotionState ec)}
     (lift : (evaluatorHere).Forwarding U) (cap fixed scale : ℕ)
     (owner : TPar → Context m)
     (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) :
@@ -1022,7 +1029,7 @@ theorem walkTallyEvaluator_selected_motion_charge {RPar RReq : Type} {erp : RPar
   let bits := (encWalkRequest K r).length
   have outerCost := outer z (fixed + scale * bits) decoded rawCost
   change (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
-    2 * (encWalkCall (encWalkTallyRequest e K) K entry).length ≤
+    2 * (encWalkTallyTopCall e K entry).length ≤
       C * (fixed + scale * bits + 1) at outerCost
   have bitsFit : bits ≤ A * released := by
     change _ + 2 * bits ≤ _ at selectedCost
@@ -1063,11 +1070,71 @@ theorem walkTallyEvaluator_selected_motion_charge {RPar RReq : Type} {erp : RPar
   rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.mul_assoc] at paid
   omega
 
+/-- A selector's ordinary child sees the replayed owner of its ready state's trail.
+The saved selector is on the target stack above the adapter and tally. -/
+theorem walkTallyEvaluator_selector_host_owner {RPar RReq : Type} {erp : RPar ↪ List Bool}
+    {erq : RReq ↪ List Bool}
+    {U : ProcSystem ea erp erq (encWalkTallyTopReply K) (encMotionState ec)}
+    (lift : (evaluatorHere).Forwarding U) (waiting : List U.Frame) (a : α)
+    (z : raw.Z) (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (adapter selector : (evaluatorHere).Frame) {r : WalkRequest K} {ready : State K}
+    (adapted : adapter.1 = walkTallyRequest e q)
+    (requested : selector.1 = .inr (.inl r)) (selected : walkSelectionState r = some ready) :
+    let P := scoreOrdinary
+    let hostRow (frames : List P.Frame) (a : α) :=
+      rowContext (P.par ((.inr (.inl .nop), frames), a)).1
+    let inject (request : ForwardTerminal.Request K) : P.Frame :=
+      (.inl (scoredOrdinalCall (.inr (.inr (.inl (.inl request))))), none)
+    let tally := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore z
+    let root := hostRow (hostWaiting (lift.waiting waiting)) a
+    let seen := hostWaiting (lift.waiting
+      (lift.frame selector :: lift.frame adapter :: lift.frame tally :: waiting))
+    ∀ {owner}, Context.ScopeReplay p rounds N hostRow inject →
+      TerminalFrame.replay p rounds N root (ready.records.map SourceRecord.terminal) = some owner →
+      hostRow seen a = owner := by
+  intro P hostRow inject tally root seen owner replay admitted
+  let rest := ((walkTallyRequest e q, none) : (evaluatorHere).Frame) ::
+    (walkTallyEntry e, none) :: lift.waiting waiting
+  let scope := TerminalFrame.scopeRequests K m (ready.records.map SourceRecord.terminal)
+  have trail : lift.waiting
+      (lift.frame selector :: lift.frame adapter :: lift.frame tally :: waiting) =
+      (.inr (.inl r), none) :: rest := by
+    rw [lift.push, lift.push, lift.push, requested, adapted]
+    rfl
+  have scopeTrace : (walkProjection (m := m) ordinaryHere (walkTallyOrdinalCall e)
+      (walkTallyEntry e) ((.inr (.inl r)) :: rest.map Prod.fst)).2 =
+      scope.map (fun req => ((.inl (walkTallyOrdinalCall e (.inr (.inr (.inl (.inl req))))),
+        none) : (ordinaryHere).Frame)) ++
+        (walkProjection (m := m) ordinaryHere (walkTallyOrdinalCall e)
+          (walkTallyEntry e) (rest.map Prod.fst)).2 := by
+    have project := congrArg Prod.snd
+      (walkProjection_selection (m := m) ordinaryHere (walkTallyOrdinalCall e) r ready
+        (.inl (.inl none)) (rest.map Prod.fst) selected)
+    exact project
+  have frames : seen = scope.map inject ++ hostWaiting (lift.waiting waiting) := by
+    change hostWaiting (lift.waiting _) = _
+    rw [trail]
+    have expanded : hostWaiting ((.inr (.inl r), none) :: rest) =
+        scope.map inject ++ hostWaiting rest := by
+      unfold walkTallyHostWaiting
+      simp only [List.map_cons, scopeTrace, guestHostTrace, List.filterMap_append,
+        List.filterMap_map]
+      change List.filterMap (some ∘ inject) scope ++ _ = _
+      rw [List.filterMap_eq_map]
+    rw [expanded]
+    change scope.map inject ++ hostWaiting ((.inl (.inl (.inl (.inr (.inl q)))), none) ::
+      ((.inl (.inl (.inl (.inl none))), none) :: lift.waiting waiting)) = _
+    rfl
+  rw [frames, replay.prepend a scope]
+  exact TerminalFrame.scopeRequests_replay K p rounds N root admitted
+
 /-- Space and reply certificates for the immediate children of an installed walk tally. -/
 structure WalkTallyChildCalls {PPar PReq : Type} {epp : PPar ↪ List Bool}
     {epr : PReq ↪ List Bool}
     (P : ProcSystem ea epp epr
-      (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec))
+      (encWalkTallyTopReply K) (encMotionState ec))
     (entry : P.Frame)
     (request : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → P.Frame)
     (params : TPar) (frame : raw.Z → P.Frame)
@@ -1140,7 +1207,7 @@ probe while retaining the tally's controller and replay. -/
 theorem walkTallyEvaluator_forwarded_entry_calls {TargetPar TargetReq : Type}
     {etp : TargetPar ↪ List Bool} {etr : TargetReq ↪ List Bool}
     {target : ProcSystem ea etp etr
-      (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec)}
+      (encWalkTallyTopReply K) (encMotionState ec)}
     (lift : (evaluatorHere).Forwarding target) (waiting : List target.Frame) (a : α)
     (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
       ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
@@ -1342,7 +1409,7 @@ theorem walkTallyEvaluator_digit_calls (waiting : List (evaluatorHere).Frame)
       input.elim (.inl false) (fun entry =>
         .inr (if entry.position.ordinal < limit then read entry else zeroDig))
       else .inl false
-    let charge := 2 * (encWalkCall (encWalkTallyRequest e K) K ask).length +
+    let charge := 2 * (encWalkTallyTopCall e K ask).length +
       2 * Nat.card P.κ + 5
     max charge (P.encFrame (guard, none)).length ≤ W →
     base.kind (.inr (.inl ())) = none →
@@ -1364,7 +1431,7 @@ theorem walkTallyEvaluator_digit_calls (waiting : List (evaluatorHere).Frame)
   let _ := P.finite
   have guardRoom := (Nat.le_max_right ..).trans room
   have chargeRoom := (Nat.le_max_left ..).trans room
-  let bits := (encWalkCall (encWalkTallyRequest e K) K ask).length
+  let bits := (encWalkTallyTopCall e K ask).length
   have entryRoom : (P.encFrame (ask, none)).length ≤ W := by
     refine le_trans ?_ chargeRoom
     have length : (P.encFrame (ask, none)).length = 2 * bits + 1 := by
@@ -1658,7 +1725,7 @@ an accepted guard asks the target to supply a digit. -/
 private theorem walkTallyEvaluator_forwarded_probe_calls {M R TargetPar TargetReq : Type}
     {etp : TargetPar ↪ List Bool} {etr : TargetReq ↪ List Bool}
     {target : ProcSystem ea etp etr
-      (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec)}
+      (encWalkTallyTopReply K) (encMotionState ec)}
     (lift : (evaluatorHere).Forwarding target) (waiting : List target.Frame) (a : α)
     (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
     (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
@@ -1861,7 +1928,7 @@ uses its own guard and asks for a digit only at a live read offset. -/
 theorem walkTallyEvaluator_score_calls {M R TargetPar TargetReq : Type}
     {etp : TargetPar ↪ List Bool} {etr : TargetReq ↪ List Bool}
     {target : ProcSystem ea etp etr
-      (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec)}
+      (encWalkTallyTopReply K) (encMotionState ec)}
     (lift : (evaluatorHere).Forwarding target) (waiting : List target.Frame)
     (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
     (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
@@ -1951,7 +2018,7 @@ transition, and the word and catalytic state are unchanged. The walk tally's his
 change the host's replayed row, so the root is that of the entry's caller history. -/
 theorem walkTallyEvaluator_local_move_calls {RPar RReq : Type} {erp : RPar ↪ List Bool}
     {erq : RReq ↪ List Bool}
-    {U : ProcSystem ea erp erq (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec)}
+    {U : ProcSystem ea erp erq (encWalkTallyTopReply K) (encMotionState ec)}
     (lift : (evaluatorHere).Forwarding U) (keep : Context m → ℕ → ℕ → ℕ → Bool)
     (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K)
     (owner : TPar → Context m)
@@ -2003,8 +2070,8 @@ theorem walkTallyEvaluator_local_move_calls {RPar RReq : Type} {erp : RPar ↪ L
 
 section RelativePortRead
 
-local notation "etq" => encWalkCall (encWalkTallyRequest e K) K
-local notation "etb" => encWalkReply (encWalkTallyStackReply K) K
+local notation "etq" => encWalkTallyTopCall e K
+local notation "etb" => encWalkTallyTopReply K
 
 private def walkPortHostReply : WalkTallyTopReply K → Option (ScoreStack.BucketRank.ScoredReply K)
   | .inl (.inl (.inr r)) => some r
