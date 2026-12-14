@@ -5,6 +5,45 @@ product of permutations in the alternating group on five letters is the identity
 The [draft](bounds.tex) gives gate and wire lower bounds. The original
 XOR of MOD-3 tests on arbitrary parities remains open here.
 
+## How much does one fewer middle gate cost?
+
+Section 23 treats two ways of combining the bilinear tests from
+Section 20. Each copy takes b bits. The new arguments are elementary.
+They do not require the tensor price theorem.
+
+**AND of t copies.** With XOR output over MOD-3 tests on literals
+and pair parities, the minimum number of MOD-3 tests is exactly **4ᵗ/2** for
+sufficiently large blocks. Each test can choose its own weights on
+the shared parities. Theorem 61 gives the sufficient range
+`b ≥ C t² 256ᵗ` for an absolute constant C. In that range the middle
+count is still polynomial in total input length. For fixed t the same
+minimum holds with arbitrary bottom gates of width at most three and
+sufficiently small constant uniform error. Corollary 62 separately allows quadratic
+scores supplemented by wide parities of sufficiently small linear rank,
+at sufficiently small inverse-polynomial error.
+
+For the AND of two copies, eight middle tests suffice on Θ(b²)
+shared bottom parities. With two through seven tests the optimum rises
+to Θ(b⁴) at any fixed bottom width of at least four. Both bounds
+count distinct gates and allow arbitrary sharing.
+
+**XOR of t copies.** Fix t and the budget s of MOD-3 tests under XOR.
+Write `L = ⌈2t/s⌉`. At any fixed bottom width of at least 2L,
+Corollary 60 gives **Θ(b^(2L))** bottom gates, even at sufficiently
+small constant uniform error. Width below 2L is insufficient. The
+constant can depend on t and s. Theorem 59 gives the more general
+rule for an arbitrary fixed Boolean function of the ternary scores.
+It counts the sets of row and column pairs whose bits must all
+feed a common bottom gate.
+
+With **unrestricted parities**, Theorem 58 gives matching exponents
+whenever `⌈4t/s⌉` is even. For example, three copies and two tests
+cost Θ(b⁶). The construction takes the trace of a product of two-by-two
+matrices to combine an odd number of ternary nonzero tests. With
+h ≥ 2 MOD-3 layers above the parities feeding an XOR of at most s
+outputs, the exact total gate count for all fixed t, s, h is
+`Θ(b^⌈8t/(s 2^h)⌉)`. The lower bound counts bottom gates alone.
+
 ## Trading middle gates for bottom gates
 
 Section 22 studies the XOR of t independent bilinear tests from
@@ -17,8 +56,9 @@ positive fraction forces **Ω(tb³) bottom parities** for sufficiently
 large b. For fixed t and s middle tests the lower bound is
 `Ω(b^⌈4t/s⌉)`. For example, on two copies the optimal bottom count
 is quadratic with four middle tests, quartic with two and eighth
-power with one. Three tests require at least cubic size. The matching
-upper bound for three remains open here. The lower bounds hold even
+power with one. With three tests the lower and upper bounds are
+cubic and quartic. Section 23 settles the fixed-width case at quartic
+size. The unrestricted gap remains open. The lower bounds hold even
 if the output can use an arbitrary lookup of all the ternary residues.
 
 The rounding in the exponent comes from representing each binary
@@ -390,7 +430,7 @@ for zero or nonzero tests of **any fixed output modulus**, including MOD-9.
 It counts how many easy partitions a gate can have. The earlier theorem for a
 short list of partitions uses stronger arithmetic hypotheses on the modulus.
 
-Section 23 shows the obstruction to turning these statements into a general
+Section 24 shows the obstruction to turning these statements into a general
 size bound. A single MOD-3 gate on linearly many literals and pair parities can
 already have exponential rank across every balanced partition.
 

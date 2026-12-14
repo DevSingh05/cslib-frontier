@@ -1572,6 +1572,29 @@ def check_bilinear_matrix():
             assert 0 <= values.count(0)-values.count(1) <= 2*9
             cases += 1
 
+    # The class-weighted bias bound, using exact squared magnitudes
+    # of means of complex cube roots. Include unequal class sizes.
+    def bias_squared(exponents):
+        counts = [exponents.count(j) for j in range(3)]
+        return Fraction(3*sum(c*c for c in counts)-len(exponents)**2, 2*len(exponents)**2)
+
+    m = len(rows[0])
+    trace_square = sum(bias_squared([(x-y) % 3 for x, y in zip(u, v)])
+                       for u, v in product(rows, repeat=2))/len(rows)**2
+    projections = 0
+    for step in (1, 2, 4, 5, 9, 17, 81):
+        for order in (list(range(m)), sorted(range(m), key=rows[0].__getitem__)):
+            parts = [order[i:i+step] for i in range(0, m, step)]
+            avg = sum(len(part)*bias_squared([row[j] for j in part])
+                      for row in rows for part in parts)/(m*len(rows))
+            assert avg**2 <= len(parts)*trace_square
+            if step == 1:
+                assert avg == 1
+            if step == m:
+                assert avg == 0
+            projections += 1
+    print(f"Class bias checks passed for {projections} projections")
+
     # All one-equation binary fibers for q = 3. Check ternary profiles
     # and F4 ranks by eliminating only distinct columns on each fiber.
     rows = matrix(3)
@@ -1855,6 +1878,198 @@ def check_depth_construction():
     print(f"Depth checks passed for {cases} trees, {powers} prime-power products and {batches} batches")
 
 
+def check_ternary_compression():
+    # Degree of the canonical polynomial, by interpolation in each trit.
+    def degree(table):
+        coefficients = list(table)
+        step = 1
+        while step < len(table):
+            for base in range(0, len(table), 3*step):
+                for i in range(base, base+step):
+                    a, b, c = coefficients[i:i+3*step:step]
+                    coefficients[i+step] = 2*(b-c) % 3
+                    coefficients[i+2*step] = (2*(b+c)-a) % 3
+            step *= 3
+        def weight(i):
+            return 0 if i == 0 else i % 3 + weight(i//3)
+        return max((weight(i) for i, x in enumerate(coefficients) if x), default=0)
+
+    def score(z):
+        k = len(z)
+        if k % 2 == 0:
+            signs = [1+x*x for x in z]
+            return (prod(signs[k//2:])-prod(signs[:k//2])) % 3
+        a, b, c, d = 1, 0, 0, 1
+        for x in z:
+            y = 1+x*x
+            a, b, c, d = (a*x+b) % 3, (a*y+b*x) % 3, (c*x+d) % 3, (c*y+d*x) % 3
+        return (a+d) % 3
+
+    cases = batches = 0
+    for k in range(1, 10):
+        values = []
+        for z in product(range(3), repeat=k):
+            v = score(z)
+            assert bool(v) == sum(x != 0 for x in z) % 2
+            values.append(v)
+            cases += 1
+        assert degree(values) == k
+        assert degree([1+int(bool(v)) for v in values]) == 2*k
+    for t in range(1, 5):
+        for z in product(range(3), repeat=2*t):
+            inputs = [v % 3 for x, y in zip(z[::2], z[1::2]) for v in (x+y, x-y)]
+            goal = sum(bool(x*y) for x, y in zip(z[::2], z[1::2])) % 2
+            for s in range(1, 2*t+2):
+                size = (2*t+s-1)//s
+                tests = [score(inputs[i:i+size]) for i in range(0, 2*t, size)]
+                assert len(tests) <= s and sum(map(bool, tests)) % 2 == goal
+                for h in range(2, 6):
+                    assert (size-1)//2**(h-2) == (8*t-1)//(s*2**h)
+                batches += 1
+    print(f"Ternary compression passed for {cases} inputs and {batches} grouped computations")
+
+
+def check_switch_restrictions():
+    # At zero rows the two unit columns must give identical records.
+    # Take all functions of the row selector and the column choice in
+    # one group, including those for which the record condition fails.
+    examples = 0
+    for coeffs in product(range(3), repeat=4):
+        def table(a, u):
+            return dot(coeffs, (1, a, u, a*u))
+        if table(0, 0) == table(0, 1):
+            assert (table(1, 1)-table(1, 0)) % 3 == coeffs[-1]
+        elif not coeffs[-1]:
+            # Without matching records a column-only term changes the switch.
+            assert table(1, 1) != table(1, 0)
+        examples += 1
+
+    # Two groups, two slots each. At most one group may have both
+    # sides in a counted monomial. Include arbitrary one-sided terms.
+    # Verify the mixed difference on each monomial separately, then
+    # on sums with identical records but nonidentical summands.
+    def mixed(f):
+        return sum((-1)**(x+y)*f(x, y) for x, y in product(range(2), repeat=2)) % 3
+
+    def slots(x, y, a, b):
+        return (a, 0, x, 1-x, b, 0, y, 1-y)
+
+    for mask in range(256):
+        def evaluate(x, y, a, b):
+            return prod(v for j, v in enumerate(slots(x, y, a, b)) if mask >> j & 1)
+        coeff = mixed(lambda a, b: mixed(lambda x, y: evaluate(x, y, a, b)))
+        if any(not (mask & pair) for pair in (3, 12, 48, 192)):
+            assert coeff == 0
+        if mask == 85:  # Both matched pairs present.
+            assert coeff == 1
+
+    # The first comparison takes place at a=0, the second at b=0
+    # after setting a=1. The original columns need not be twins when
+    # both rows are zero in the second comparison.
+    records = 0
+    for coeffs in product(range(3), repeat=8):
+        def value(x, y, a, b):
+            return dot(coeffs, (x, y, a*x, a*y, b*y, x*y, a*x*y, b*x*y))
+        if any(value(0, y, 0, b) != value(1, y, 0, b) for y, b in product(range(2), repeat=2)):
+            continue
+        if any(value(x, 0, 1, 0) != value(x, 1, 1, 0) for x in range(2)):
+            continue
+        assert mixed(lambda x, y: value(x, y, 1, 1)) == 0
+        records += 1
+    assert records == 27
+
+    for a, b, c in product(range(3), repeat=3):
+        for u, v in product(range(2), repeat=2):
+            z = (u+v) % 3
+            assert (a+b*(u+v)+c*u*v) % 3 == (a+b*z+c*z*(z-1)//2) % 3
+    print(f"Switch restrictions passed for {examples} tables, 256 monomials and {records} record pairs")
+
+
+def check_quadratic_transfer():
+    from random import Random
+    rng = Random(6100)
+
+    def zero_set(vectors):
+        r = len(vectors[0])
+        for length in range(1, len(vectors)+1):
+            for subset in combinations(range(len(vectors)), length):
+                if all(sum(vectors[j][i] for j in subset) % 3 == 0 for i in range(r)):
+                    return subset
+        return None
+
+    # The strict inequality in the point-indicator argument matters.
+    for r in range(1, 5):
+        basis = [tuple(int(i == j) for j in range(r)) for i in range(r)]
+        assert zero_set(basis*2) is None
+        for extra in product(range(3), repeat=r):
+            assert zero_set(basis*2+[extra]) is not None
+
+    # Random quadratic scores in column bits on five disjoint sets.
+    # Take the target slopes nonzero, modeling the step after fixing rows.
+    # At step j, each proposed column carries one cross coefficient
+    # for each earlier switch. Test the restriction on the full cube.
+    cases = 0
+    for _ in range(50):
+        ranges = [range(i*i, (i+1)**2) for i in range(5)]
+        pairs = {(i, j): rng.randrange(3) for i, j in combinations(range(25), 2)}
+        linear = [rng.randrange(3) for _ in range(25)]
+        def score(active):
+            return (sum(linear[i] for i in active)
+                    + sum(pairs[i, j] for i, j in combinations(active, 2))) % 3
+
+        chosen = []
+        for indices in ranges:
+            columns = [tuple(sum(pairs[i, j] for i in old) % 3 for old in chosen)
+                       for j in indices]
+            take = zero_set(columns)
+            assert take
+            chosen.append([indices[j] for j in take])
+        slopes = [score(subset) for subset in chosen]
+        for bits in product(range(2), repeat=5):
+            active = [i for subset, bit in zip(chosen, bits) if bit for i in subset]
+            assert score(active) == dot(slopes, bits)
+            cases += 1
+        target = rng.choices((1, 2), k=5)
+        subset = zero_set(list(zip(slopes, target)))
+        assert subset and len(subset) >= 2
+        for z, indices in enumerate(((), subset[:1], subset[1:])):
+            active = [i for j in indices for i in chosen[j]]
+            assert score(active) == z*slopes[subset[0]] % 3
+            assert sum(target[j] for j in indices) % 3 == z*target[subset[0]] % 3
+    assert 3**10 >= 16*(2*7*4*(4*7+6)+1)
+    print(f"Quadratic transfer passed for {cases} switch inputs and 50 trit restrictions")
+
+
+def check_anchored_directions():
+    # Directions are uniform on the binary kernel before imposing
+    # ternary constraints. Check the marginal at each switch setting
+    # and the support bound on that kernel over F3.
+    n = 5
+    cube = range(1 << n)
+    checks = 0
+    for mask in range(1, 1 << n):
+        kernel = [w for w in cube if (w & mask).bit_count() % 2 == 0]
+        for u in range(2):
+            counts = [0]*len(cube)
+            for y, w in product(cube, kernel):
+                point = y ^ (u*w)
+                counts[point] += 1
+                assert ((point ^ y) & mask).bit_count() % 2 == 0
+            assert set(counts) == {len(kernel)}
+        for y in cube:
+            def slope(w):
+                return sum(1-2*(y >> j & 1) for j in range(n) if w >> j & 1) % 3
+            good = [w for w in kernel if slope(w) == 0]
+            assert all(((y ^ w).bit_count()-y.bit_count()) % 3 == 0 for w in good)
+            # Characters with masks a and a XOR mask coincide on the kernel.
+            support = sum(sum((-1)**((w & a).bit_count()) for w in good) % 3 != 0
+                          for a in cube if a < (a ^ mask))
+            assert support <= 1+n+comb(n, 2)
+            assert len(good)*support >= len(kernel)
+            checks += 1
+    print(f"Anchored restriction checks passed for {checks} anchors and kernels")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1900,3 +2115,7 @@ if __name__ == "__main__":
     check_frequency_sums()
     check_mixed_contractions()
     check_depth_construction()
+    check_ternary_compression()
+    check_switch_restrictions()
+    check_quadratic_transfer()
+    check_anchored_directions()

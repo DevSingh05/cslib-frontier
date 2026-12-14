@@ -54,6 +54,13 @@ of moduli and determines size at higher ternary depth. It also
 treats mixed bottom moduli, gives sharp bounds for a product of
 tests at odd prime powers and characterizes polynomial size for
 the amplified target when both depth and output fan-in vary.
+Section~\ref{pack} compresses an XOR of ternary nonzero tests
+into a single test. For a fixed number of copies it determines
+the cost at every fixed ternary depth $h\ge2$ and fixed final
+XOR fan-in. Restrictions of the bilinear forms give a constant-error
+lower bound at fixed bottom width.
+Theorem~\ref{quadratictransfer} treats AND amplification with arbitrary
+quadratic scores and gives explicit size conditions.
 The first unconditional wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -1062,12 +1069,13 @@ of $U$ minus its mean gives at least $(8-5\sqrt2)|U||V|/l^2$ crossing
 edges with multiplicity. There are at most eight copies per pair, so
 $\gamma=(8-5\sqrt2)/200$ works for the simple graph.
 
-Take $k=\lfloor\gamma N/(8D^2)\rfloor$ with $D=8$. In (7) the leading
-term is $\Omega(N/\sqrt t)$ and the loss is
-$O(\sqrt N(\log_2 N)^{3/4})$, at most half the leading term for small
-enough $c$. For the error claim instead take
-$k=\lfloor(\log_2 N)^{2B+3}/3\rfloor$. The three hypotheses of
-Theorem~\ref{match} hold for large $N$. The leading term is
+Set $D=8$ and $k=\lfloor\gamma N/(8D^2)\rfloor$. The leading term
+in (7) is $\Omega(N/\sqrt t)$. The loss is $O(\sqrt N(\log_2 N)^{3/4})$.
+For small enough $c$ this is at most half the leading term.
+
+For the error claim take $k=\lfloor(\log_2 N)^{2B+3}/3\rfloor$.
+The three hypotheses of Theorem~\ref{match} hold for large $N$.
+The leading term is
 $\Omega(k/\sqrt t)$ and the loss is
 $O(\sqrt k(\log_2\log_2 N)^{3/4})$. Both the loss and $r$ are
 $o(k/\sqrt t)$, and $k/\sqrt t=\Omega((\log_2 N)^{3B/2+3})$.
@@ -4952,7 +4960,9 @@ $s(c b)^{4t/s}$ and $s(C b)^{4t/s}$ for absolute $c,C>0$.
 
 In particular with $t=2$, four middle tests cost $\Theta(b^2)$
 bottom gates, three require $\Omega(b^3)$, two cost $\Theta(b^4)$
-and one costs $\Theta(b^8)$. We do not assert tightness at three.
+and one costs $\Theta(b^8)$. For three tests see
+Section~\ref{pack} for the distinction between fixed and unrestricted
+bottom width.
 Even a free lookup of the $s$ full ternary residues obeys the
 same lower bounds. This is a tradeoff on a function that has small
 circuits if the middle count is unrestricted.
@@ -5424,6 +5434,513 @@ polynomial. This characterizes a resource tradeoff. It cannot
 separate $X_t$ from unrestricted circuits in that order, since
 $s=2t$ always suffices.
 
+\section{Combining ternary tests and counting pairs of inputs}\label{pack}
+
+Fix the number $t$ of blocks in $X_t$ and the number $s$ of
+outputs feeding the final XOR. We give two original arguments.
+A matrix product lets us combine an odd number of ternary tests.
+A restriction to matched row and column bits shows what a bound
+on bottom width costs. For two blocks and three middle tests the
+cost is quartic at any fixed bottom width of at least four.
+For unrestricted parities we still have a cubic lower bound and
+a quartic upper bound in this case.
+
+\subsection*{One ternary test for a parity of nonzero tests}
+
+\begin{lem}\label{tritpack}
+For $k\ge1$ there is a polynomial $P_k$ over $\F_3$ of degree $k$
+such that
+\[
+           [P_k(z)\ne0]=\bigoplus_{j=1}^k[z_j\ne0]
+                \qquad(z\in\F_3^k).
+\]
+No lower degree suffices, even with an arbitrary accepting set.
+\end{lem}
+\begin{proof}
+The sign of the desired bit is $\prod_j(1+z_j^2)$. This has
+reduced degree $2k$, where reduction uses $z_j^3=z_j$ and uniqueness
+follows by interpolation. A test of a degree-$d$ score has sign
+of degree at most $2d$.
+
+For even $k$, subtract the product of the first $k/2$ signs from
+the product of the other half. For odd $k$, put
+\[
+ T(z)=\begin{pmatrix}z&1+z^2\\1&z\end{pmatrix},\qquad
+ P_k=\operatorname{tr}\big(T(z_1)\cdots T(z_k)\big).
+\]
+Every closed walk contributing to the trace uses equally many
+upper and lower off-diagonal entries. Their degrees are two and
+zero, while a diagonal entry has degree one. Thus the degree is
+at most $k$.
+
+Identify a column $(a,b)$ with $a+\iota b$ in $\F_9$,
+$\iota^2=-1$. For $z\ne0$, $T(z)$ multiplies by $z+\iota$, of
+norm $-1$. For $z=0$ it acts by $w\mapsto\iota\bar w$.
+An odd number of zero inputs gives $w\mapsto c\bar w$, of trace
+zero (its two diagonal entries are opposites). An even number of
+zeros gives multiplication by $c$ of norm $-1$, since $k$ is odd
+and conjugation preserves norm. Writing $c=a+\iota b$ gives
+$a^2+b^2=-1$, so $a,b$ are both nonzero. The trace $2a$ is then
+nonzero, as required.
+\end{proof}
+
+\begin{thm}\label{packeddepth}
+Above shared affine parities allow $h$ layers of weighted $\md_3$
+tests, followed by an XOR of at most $s$ outputs. Fix $s,t,h\ge1$
+and put
+\[
+        L=\lceil 2t/s\rceil,\qquad R=\lceil 8t/(s2^h)\rceil .
+\]
+For $X_t$ the exact total gate count at $h\ge2$ is
+$\Theta_{s,t,h}(b^R)$. At $h=1$ it is between $\Omega_{s,t}(b^R)$
+and $O_{s,t}(b^{2L})$, so the exponent is determined whenever
+$\lceil4t/s\rceil$ is even. Each lower bound counts bottom gates
+alone and allows a free lookup of the $s$ output bits and uniform
+error at most $b^{-C}$ for sufficiently large fixed $C$.
+\end{thm}
+\begin{proof}
+The output sign has degree at most $\Delta=s2^h$ in the bottom
+signals, even for a lookup. Apply (57)--(58) with $d=8t$, $E=0$,
+$r=R$ and the top coefficients of Theorem~\ref{tradegates}.
+For small error one may assume $B\le b^R$. The two signs together
+use $O_{s,t,h}(b^{R\Delta})$ binary frequencies, so the translate
+bound of Section~\ref{tight} suffices for $C>R\Delta$.
+
+For the upper bound write $X_t$ as the XOR of the $2t$ nonzero
+tests on $Q_i+Q_i'$ and $Q_i-Q_i'$ from Section~\ref{amplify}.
+Partition \emph{these tests} into at most $s$ groups of size at most
+$L$. Use Lemma~\ref{tritpack} on each group. Its score has degree
+at most $L$ in the original bilinear scores, hence at most $2L$
+in the raw bits. For $h=1$ expand in parity characters directly.
+
+For $h\ge2$ we have $R=\lceil L/2^{h-2}\rceil$. Split each
+monomial in the bilinear scores into at most $2^{h-2}$ products
+of degree at most $R$ each, counting repetitions. Each product
+has bit degree at most $2R$. As in Theorem~\ref{depthtrade},
+split the bit monomials and group by the first part, writing the
+product as a sum of $O_{s,t,h}(b^R)$ products of two polynomials
+of bit degree at most $R$. These polynomials are affine combinations
+of the same $O_{s,t,h}(b^R)$ parity bits. The identity
+$4uv=(u+v)^2-(u-v)^2$ gives the required product sums as affine
+combinations of first-layer gates. Use $h-2$ more layers of that
+identity to multiply along balanced trees, padding with ones.
+The number of original monomials in the bilinear scores is bounded
+in terms of $s,t$ alone. The last layer tests each group's score
+for nonzero. This counts all intermediate gates.
+\end{proof}
+
+In fact for $h=1$ and $s\mid 2t$, the optimal exact bottom count
+lies between $s(cb)^{4t/s}$ and $s(Cb)^{4t/s}$ for absolute $c,C>0$
+and sufficiently large $b$, uniformly in $s,t$. The binomial count
+in the proof of Theorem~\ref{tradegates} applies without $s\mid t$.
+For the upper bound each group of $L=2t/s$ tests uses at most $Lb$
+bits and degree $2L$, so it needs at most
+$\sum_{j=0}^{2L}\binom{Lb}{j}\le (Cb)^{2L}$ parities.
+
+Two variants follow from the same argument.
+\begin{itemize}
+\item For $h\ge2$ and arbitrary Boolean bottom gates of fixed
+width $D\ge R$, the same $\Theta(b^R)$ bound holds for uniform
+error less than $2^{-D\Delta}$, where $\Delta=s2^h$.
+Indeed both signs have bit degree at most $D\Delta$.
+A nonzero difference has relative support at least $2^{-D\Delta}$,
+by keeping the bits of a highest-degree monomial free and pinning
+the others arbitrarily. Thus correctness is exact. Each bottom
+truth table is an affine ternary combination of at most $2^D$
+parities, so the lower bound applies. The construction uses only
+width $R$. For $D<R$ exact computation is impossible by degree.
+\item If $8t/\Delta$ is an integer, the bounds at any $h$ also
+hold with bottom moduli dividing any fixed $M\ge2$ coprime to
+three. For the lower bound use (60)--(61) with $p=3$, $E=0$
+and sufficiently large $C$ in the error exponent. For the
+upper bound each bounded-width parity is a ternary linear
+combination of constantly many bottom gates by the character
+expansion in the proof of (63).
+\end{itemize}
+
+For instance $t=3,s=2,h=1$ gives $\Theta(b^6)$ by compressing
+two triples. The earlier grouping of whole copies gave only an
+$O(b^8)$ upper bound. At $t=5,s=3,h=2$ the optimal order is $b^4$.
+
+\subsection*{A finite problem on trits determines the bounded-width cost}
+
+Take $k$ independent copies $Q_i$ of (52), each with $\Theta(b)$
+row and column bits. Write $x^{(i)}$ and $y^{(i)}$ for these two
+vectors. Fix a nonconstant $f:\F_3^k\to\{0,1\}$ and $s\ge1$.
+Choose one of two output rules, used both on trits and on bits.
+\begin{itemize}
+\item XOR of at most $s$ Boolean residue tests, with an optional flip.
+\item An arbitrary Boolean lookup of at most $s$ full residues.
+\end{itemize}
+Let $d$ be the smallest possible maximum degree of the $s$ score
+polynomials on $\F_3^k$ computing $f$ with the chosen rule.
+We have $1\le d\le 2k$ by interpolation. This is a fixed finite
+optimization independent of $b$.
+
+On bits each score is an affine ternary combination of shared Boolean
+bottom signals. For a signal $g$ let $a_{gi},b_{gi}$ count its
+row and column inputs in form $i$. Use the following count of ordered
+choices of $d$ pairs, each pair internal to one form,
+\[
+                 H_d=\sum_g\left(\sum_i a_{gi}b_{gi}\right)^d .
+\]
+It counts a shared signal once. Write $U_d$ for the size of the
+union of these sets of ordered choices over all signals, requiring
+distinct rows and distinct columns in each choice. Thus $U_d\le H_d$.
+Functions of all row bits alone or of all column bits alone
+contribute zero to either count.
+
+\begin{thm}\label{pairlift}
+There are constants $c,\eps_0>0$ depending only on the fixed data
+such that computing $f(Q_1,\ldots,Q_k)$ with uniform error at most
+$\eps_0$ requires $U_d\ge c b^{2d}$ for all sufficiently large $b$.
+Consequently, for every fixed bottom width $D\ge 2d$, the optimal
+number of bottom gates is $\Theta(b^{2d})$, both for exact computation
+and at this error. The upper bound uses only parities of width at
+most $2d$. If $D<2d$, even providing every such bounded-width
+function cannot achieve this error.
+
+The lower bound also allows extra signals omitted from both counts.
+For each form partition its column positions into at most $\rho m$
+classes, where $m$ is its column count and $\rho>0$ is a sufficiently
+small fixed constant. Extra signals may depend arbitrarily on the
+row bits, shifts and padding, and on the Hamming weights of the
+classes. The partitions are common to these signals.
+\end{thm}
+
+For instance one may set aside arbitrary parities if the column
+positions of each form have at most $\rho m$ distinct incidence
+vectors in this list. This includes lists whose column masks have
+binary rank at most $\log_2(\rho m)$. The theorem allows all the
+different parity combinations of the class totals at once.
+
+\begin{proof}
+For the upper bound substitute (52) into the optimal trit polynomials.
+The resulting scores have bit degree at most $2d$, so all their
+binary characters are available with $O(b^{2d})$ shared parities.
+For the lower bound we construct a restriction in which a dependence
+on one new bit requires both a row and a column variable in the same
+group. We will then turn pairs of these bits into trits.
+
+\textbf{Choosing the positions.}
+In each form request a fixed number of groups of slots, each slot
+consisting of a row and a column. The group sizes are constants
+specified below. All columns of one group must belong to a common
+class. Within a form we require the submatrix on the chosen rows
+and columns to be the identity in slot order. We also require
+that no counted signal reads both a row and a column in each of
+$d$ distinct groups, anywhere among the forms. The row and column
+within a group need not be in the same slot.
+
+Here are the sampling details. In a form with $K$ slots choose an
+ordered uniform list $X$ of $K$ distinct rows. Independently for
+each group choose the class of a uniform column. Sample the columns
+of that group independently and uniformly in its class, with
+replacement. Do this independently across forms. The identity event
+has probability bounded below by a positive constant, even for the
+allowed partitions, as we prove next.
+
+Use the normalized complex inner product on functions of the $m$
+columns. Let $\Pi$ average a function within each class. For nonzero
+$\alpha\in\F_3^K$ put $v_X(j)=\zeta^{\alpha^\top A_{X,j}}$ with
+$\zeta=\exp(2\pi\mathrm{i}/3)$. For an independent $X'$,
+\[
+           \mathbb E|\langle v_X,v_{X'}\rangle|^2=O_K(1/m).
+\]
+Indeed the lists overlap with probability $O_K(1/m)$, and for
+disjoint lists (53) bounds the absolute inner product by $4K/q$.
+For the operator $S=\mathbb E_X v_X v_X^*$, with the adjoint
+in the normalized inner product, this expectation equals
+$\operatorname{tr}(S^2)$. Thus
+\[
+ \mathbb E_X\|\Pi v_X\|^2=\operatorname{tr}(\Pi S)
+      \le \sqrt{\rank(\Pi)\operatorname{tr}(S^2)}
+      =O_K(\sqrt\rho).
+\]
+The left side averages the squared character bias in the class
+of a uniform column. By Markov's inequality and a union bound
+over the finitely many groups and nonzero $\alpha$, with probability
+at least $1/2$ all these biases in absolute value are at most
+$3^{-K}/2$ in their respective forms, taking $\rho$ small enough.
+Fourier inversion then gives every prescribed column profile
+probability at least $3^{-K}/2$ in the chosen class. Conditional
+on the rows and classes the columns are sampled independently.
+Request the corresponding unit vector at each slot. This proves
+the constant lower bound and ensures distinct columns within a form.
+With no extra signals one can just take a single class per form.
+
+Before conditioning, columns taken one per group are independent
+and uniform. Specified rows are uniform without replacement,
+independently of columns. On the identity event a violation of
+the group requirement witnesses a tuple counted by $U_d$, since
+the rows and columns are distinct. For each fixed tuple there are
+constantly many ways to choose its groups and slots. Each has
+probability $O_{k,s,f}(b^{-2d})$ before conditioning. If
+$U_d<c b^{2d}$, a union bound with sufficiently small $c$ now
+gives the required positions. At width $D$ we have $U_d\le H_d\le
+B D^{2d}$ for $B$ counted gates, and $U_d=0$ if $D<2d$.
+
+\textbf{Pinning and switching.}
+Keep these slots free and pin everything else. If there are $J$
+slots in total, $\eps_0=2^{-2J-1}$ suffices to find pins with no
+error on the entire free cube, by averaging the error count.
+Each $Q_i$ is now a sum of the matched products $x_j y_j$ in
+its form plus affine terms. Keep track of these $k$ scores and
+the $s$ circuit scores with the extra signals omitted.
+
+Process the groups in order. With the rows of the current group
+zero, try each unit vector for its columns. Record the resulting
+$s+k$ functions of all other live bits. Two trials give identical
+records if the group is sufficiently large. Choose their slots
+$j,j'$, put the row vector of the group equal to the unit vector
+at $j$, and use
+\[
+                  y_j=u,\qquad y_{j'}=1-u
+\]
+with other columns zero. Here $u$ is a fresh bit. In $Q_i$ the
+two column coefficients in the affine part were equal by the
+record comparison, so the new contribution is $u$ plus a constant.
+Every extra signal is constant after all switches, because all
+rows are pinned and each group adds one to its class total.
+
+To see the degree saving, expand the tracked circuit scores in
+multilinear monomials. Each monomial comes from some single counted
+signal before collecting coefficients. Terms missing the current
+group's rows have, in sum, no dependence on $u$ by the identical
+records. Terms missing its columns are also constant in $u$.
+Equivalently, the coefficient of $u$ is obtained by taking the
+difference between the two column choices at row vector $e_j$
+and subtracting the same difference at row vector zero, which
+vanishes. Thus only terms using both sides of this group can
+contribute to that coefficient. Repeating this argument preserves
+the requirement in each previously used group, since the records
+agree as functions of all earlier switches. A monomial in $d$ or
+more switches would therefore require one signal meeting both sides
+of $d$ groups. This was excluded. All circuit scores now have
+degree at most $d-1$, including the restored constants.
+
+\textbf{Returning to trits.}
+Each $Q_i$ now equals a constant plus the sum of its switches.
+Keep two switches for each form, pinning its others to zero.
+Choose them in order of forms so that the circuit scores are
+symmetric in each retained pair. Indeed, record the $s$ functions
+of the other live bits obtained by turning on just one switch of
+the current form. Two identical records suffice. The restriction
+preserves the symmetries already obtained.
+
+Both pigeonhole steps need only finite sizes. With $a$ functions
+of $v$ other bits there are at most $3^{a2^v}$ records. First
+choose the numbers of switches per form backwards, allowing two
+live bits for each earlier form and all switches of later forms.
+Then choose the slot counts per group backwards, allowing one
+live switch for each earlier group and all slot bits of later
+groups. At each step take one more choice than the record bound.
+This fixes $J$ independently of $b$.
+
+On a retained pair $u,v$, a symmetric multilinear expression
+uses $1,u+v,uv$. With $z=u+v$ in $\F_3$ replace $uv$ by
+$z(z-1)/2$. Doing this in every pair does not increase degree.
+Each $z$ runs over all three values, independently. Absorb the
+constant shifts in the $Q_i$ by translation. The circuit now
+computes $f$ on the entire trit cube with score degrees at most
+$d-1$, contrary to the definition of $d$.
+\end{proof}
+
+\begin{cor}\label{fixedwidthpack}
+For fixed $t,s$ and $L=\lceil2t/s\rceil$, the exact bottom cost
+of $X_t$ under either output rule at fixed width $D\ge2L$ is
+$\Theta_{s,t,D}(b^{2L})$. The same order holds at sufficiently
+small constant uniform error. Width below $2L$ is insufficient.
+\end{cor}
+\begin{proof}
+On $k=2t$ trits the $t$ invertible changes $(a,b)\mapsto(a+b,a-b)$
+turn the combiner into parity of the nonzero tests. Its sign has
+degree $4t$ in these coordinates. Substituting score polynomials
+of degree at most $d$ into a lookup of $s$ trits gives degree at
+most $2sd$, so $d\ge L$. The grouping in
+Theorem~\ref{packeddepth} achieves $d=L$ even with XOR.
+Apply Theorem~\ref{pairlift}.
+\end{proof}
+
+For example with $t=2,s=3$, a positive fraction of the possible
+ordered choices of two disjoint row-column pairs must occur together
+in individual bottom gates, outside the permitted extra list. The
+conclusion allows unlimited fan-in on one side of the forms.
+
+For the lookup rule the conclusion applies to arbitrarily many
+middle gates if the matrix of their ternary weights on the counted
+signals has rank at most $s$. Track a basis of its rows in the
+proof. Once the extra signals are constant, these basis scores and
+the adjusted biases determine every residue.
+The constant-error threshold above can be very small and depends
+on $s,t$. Neither this argument nor (57) forces quartic cost for
+two copies with three tests on arbitrary parities.
+
+\subsection*{AND amplification with arbitrary quadratic scores}
+
+The optimality statement in Section~\ref{amplify} assumed that the
+middle gates took linear combinations of the original bilinear scores.
+We can remove that assumption for fixed bottom width three and
+give an explicit range for growing parameters at width two.
+
+Let $F_k=\prod_{i=1}^k[Q_i\ne0]$ on disjoint forms. Thus $F_{2t}$
+is the AND of $t$ copies of $G$. On trits, the function
+$f(z)=\prod_i[z_i\ne0]$ needs exactly $2^{k-1}$ affine ternary
+tests under XOR. Indeed in $\F_4$ it expands as
+$\prod_i(\omega^{z_i}+\omega^{-z_i})$ with $\omega$ of order three.
+All $2^k$ characters are distinct and nonconstant, while one affine
+test supplies at most two nonconstant characters. Pairing opposites
+achieves the bound.
+
+For fixed $k\ge2$, Theorem~\ref{pairlift} therefore forces at least
+$2^{k-1}$ middle tests even on \emph{all} Boolean functions of at
+most three bits, for sufficiently large $b$ and sufficiently small
+constant error. Indeed any smaller positive budget has $d\ge2$.
+For $2^{\lceil k/2\rceil-1}\le s<2^{k-1}$ we have exactly $d=2$,
+since one can pair the trits, form their products and apply the
+affine construction to the resulting $\lceil k/2\rceil$ trits.
+At any fixed bottom width of at least four, dropping just below
+$2^{k-1}$ middle tests raises the bottom cost from quadratic to
+quartic. For example $F_4$ costs $\Theta(b^2)$ with eight tests
+and $\Theta(b^4)$ with two through seven. With one test it costs
+$\Theta(b^8)$ at fixed width at least eight. The target has reduced
+degree eight in its four trits, so one test needs score degree
+at least four, attained by their product.
+
+\begin{thm}\label{quadratictransfer}
+Use the same $q$ in (52) for all $k$ forms. Put $M=4s+6$,
+$P=2skM+1$ for integers $s,k\ge1$. Suppose $q\ge16P$.
+If $s$ arbitrary ternary scores of bit degree at most two suffice
+to compute $f(Q_1,\ldots,Q_k)$ exactly under either output rule,
+then $s$ affine scores on trits suffice for $f$ under the same rule.
+In particular an XOR of $s$ such tests for $F_k$ satisfies
+\[
+           s\ge\min\{2^{k-1},\,c\sqrt{q/k}\}
+\]
+for an absolute $c>0$, without any lower bound on $q$ beyond (52).
+\end{thm}
+\begin{proof}
+We first produce $M$ Boolean variables per form on which every
+circuit score becomes affine, leaving the row inputs available to
+choose the target slopes. Reserve $M$ disjoint sets of $P$ columns
+per form, with independent columns of $A$ within each set over
+$\F_3$. Indeed $MP<m/2$. In any remaining half of the columns
+even the first $P$ rows still have rank $P$. The numerator
+argument for (53) works for any $P$ distinct rows, giving bias
+at most $2P/q$. Averaging the three characters, every nonzero
+combination vanishes on at most a $(1+4P/q)/3<1/2$ fraction of
+all columns. Thus we can choose the sets successively.
+
+Process all $kM$ sets in order. On set $j$ substitute the vector
+$w_j u_j$ for its bits, where $w_j$ is a nonzero Boolean vector
+and $u_j$ a new bit. Pin unused columns, shifts and padding to zero.
+Require that every coefficient of $u_i u_j$ with $i<j$ vanish
+in every circuit score. These are at most $s(j-1)$ homogeneous
+linear conditions on $w_j$, since mixed quadratic terms involve
+just the two column inputs. A nonzero Boolean solution exists.
+Otherwise the product over the conditions $\ell$ of
+$1-\ell(w_j)^2$ would equal the point indicator at zero on $P$
+bits, of degree $P$, although $2s(j-1)<P$.
+
+After fixing the row bits all circuit scores are affine in the
+$u_j$. In its own target form the slope of $u_j$ is
+$x^\top A_j w_j$ where $A_j$ is the reserved column submatrix.
+Since $A_j w_j\ne0$, this slope is nonzero for at least half the
+row settings, by varying just one bit. In each form independently
+choose a row setting leaving at least $M/2=2s+3$ nonzero slopes.
+Pin the other switches to zero.
+
+Within each form take a nonempty subset of the surviving switches
+whose coefficient vectors sum to zero in $\F_3^{s+1}$, recording
+the $s$ circuit slopes and the target slope. The same point-indicator
+proof applies since $2s+3>2(s+1)$. Choose one member of this subset.
+To encode a trit $z=0,1,2$ turn on respectively no switch, just
+that member, or the rest of the subset. The vector contribution
+is $z$ times the chosen member's vector. Its target coordinate
+is nonzero, so rescaling yields the desired trit in that form.
+All the circuit scores are affine in the independent trits.
+This proves the transfer.
+
+For $F_k$ apply the affine lower bound if $q\ge16P$. Otherwise
+$q<16P\le336ks^2$, which gives the other term.
+\end{proof}
+
+All quadratic scores on bits are available from pair parities and
+literals. Thus for $k=2t$ the exact minimum is $4^t/2$ middle tests
+as soon as $b\ge C t^2 256^t$ for a sufficiently large absolute
+$C$, since $q=\Theta(\sqrt b)$ and the affine construction already
+suffices. For example $k=4,s=7$ gives $P=1905$, and $q=3^{10}$
+exceeds $16P$, ruling out seven tests there. The middle count
+is exponential in the number of copies. The sufficient block
+length also grows exponentially, so this gives no superpolynomial
+size bound in the total input length.
+
+\begin{cor}\label{wideswitches}
+Fix $k,s$. The transfer in Theorem~\ref{quadratictransfer} holds
+for sufficiently large $b$ even with uniform error at most $b^{-C}$
+and with an arbitrary function added to each quadratic score,
+depending on the rows, shifts, padding and a common list of binary
+linear forms on the columns. On each form's column bits the list
+may have rank up to $\delta m$, for some fixed $\delta>0$. Here
+$C,\delta$ depend only on $k,s$. In particular the $2^{k-1}$
+threshold for $F_k$ survives a sufficiently small linear rank
+of extra wide parities for fixed $k\ge2$.
+\end{cor}
+\begin{proof}
+Use $M$ as in the theorem. In each target form reserve $M$ disjoint
+sets of $n_0=q\lfloor q/M\rfloor$ columns each, by taking disjoint
+lists of $\lfloor q/M\rfloor$ values of the first column index in
+(52) and all values of the second. Instead of independent columns
+we will need many independent row profiles.
+
+Choose a uniform anchor for the column bits, shifts and padding.
+On each reserved set $j$ independently draw a uniform binary
+direction $w_j$ in the kernel of the extra forms restricted to that
+set. Vary its column vector as $y_j^0\mathbin{\oplus}w_j u_j$ from
+its anchor $y_j^0$, with $u_j$ a new bit. In ternary coordinates
+this is $y_j^0+D_j w_j u_j$, where $D_j$ is diagonal with entries
+$1-2y_{ji}^0$. The extra forms do not change.
+
+Expose the directions in order. With the anchor and earlier
+directions fixed, the same $s(j-1)$ linear equations as in the
+theorem, now with the signs $D_j$, kill cross coefficients in
+the quadratic parts. On the binary kernel their joint zero indicator
+has at most $(n_0+1)^{2skM}$ binary frequencies over $\F_3$.
+Indeed each coordinate of $w_j$ is an affine combination of a
+constant and one character in kernel coordinates. The indicator
+is one at zero. By the translate argument its probability of being
+one is at least $\beta=(n_0+1)^{-2skM}$.
+
+We need $A_jD_jw_j\ne0$ as well. Take the first
+$K=\lfloor q/(16M)\rfloor$ rows of $A_j$. Every nonzero ternary
+combination has at least $n_0/3$ nonzero entries. As in (53) there
+are at most $2K$ exceptional first indices and on each other index
+two thirds of the second indices give nonzero values. The signs in
+$D_j$ preserve this count. The character calculation of
+Lemma~\ref{ternaryprofiles} therefore gives
+\[
+  \Pr[A_jD_jw_j=0]\le
+        3^{-K}+2^{\delta m}(\sqrt3/2)^{n_0/3}=o(\beta)
+\]
+for small enough $\delta$, since $n_0\ge m/(2M)$. For example
+$\delta=\log_2(2/\sqrt3)/(12M)$ suffices. Thus the
+probability of all the required direction events is at least
+$(\beta/2)^{kM}$, uniformly in the anchor.
+
+Now choose the row bits uniformly. In each form the expected number
+of nonzero slopes is at least $M/2$, so the probability of at least
+$M/2$ is at least $1/(M/2+1)$ by integrality. These choices are
+independent across forms. The probability of the entire construction
+succeeding is at least $(\beta/2)^{kM}(M/2+1)^{-k}$.
+Before any conditioning every one of the $2^{kM}$ switch settings
+gives uniform inputs, since the directions were sampled independently
+of the uniform anchor. Thus the probability of any error on this
+cube is at most $2^{kM}b^{-C}$, smaller than the success bound for
+$C>2s(kM)^2$ and large $b$. Choose a successful error-free cube.
+The last subset argument in the theorem now applies, absorbing
+the anchor offsets by translation of the trits.
+\end{proof}
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -5538,10 +6055,13 @@ binary affine fibers, top-degree Fourier coefficients, the
 support bound for translates, score recombination, the XOR construction, sign supports,
 column differences, the shifted rank test, sums of sparse and dense
 frequencies, mixed-modulus contractions, ternary multiplication trees,
-prime-power binomial lookups and grouping at varying depth.
+prime-power binomial lookups, grouping at varying depth,
+the ternary trace formula, the degree of the compressed tests,
+class averages, paired restrictions, interpolation on switches and
+affine restrictions of quadratic scores with and without binary constraints.
 These tests are separate from the general proofs. Parts of earlier
 sections received independent AI checks. The gate bounds in
-Sections~\ref{phasegates}--\ref{trade} have not received independent review.
+Sections~\ref{phasegates}--\ref{pack} have not received independent review.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight
