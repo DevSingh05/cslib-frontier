@@ -879,7 +879,6 @@ theorem configured_calls :
         else .inl false
       owner (ScopedSchedule.hostWaiting P wire.idle waiting, a) = some original →
       original.position.place + e.height * gapBound e ≤ cap a →
-      ctx.Legal ctx.cap (gapBound e) →
       charge ≤ W → numericBudget ≤ W → (es s).length ≤ W →
       wire.decodeRead guardReply = some (.inl accepted) →
       AnswerOk (wire.encodeRead result) → (∀ d, AnswerOk (wire.encodeDigit d)) →
@@ -896,8 +895,13 @@ theorem configured_calls :
   obtain ⟨coefficient, arithmetic⟩ := arithmetic_calls P wire e limit cap hcap owner howner
   refine ⟨coefficient, ?_⟩
   intro a waiting s original read accepted guardReply W reserve AnswerOk Stable n root ctx request
-    reader args proc start frame charge numericBudget digit result found capRoom legal frameRoom
+    reader args proc start frame charge numericBudget digit result found capRoom frameRoom
     numericRoom stateRoom codecGuard valid validDigit guard ready stable leaves
+  have legal : ctx.Legal ctx.cap (gapBound e) := by
+    change (replayNumeric (cap a) original []).numeric.Legal
+      (replayNumeric (cap a) original []).numeric.cap (gapBound e)
+    rw [replayNumeric_nil_of_room _ _ capRoom]
+    exact ScheduleContext.entry_legal n capRoom
   have configured := read_parameters P wire e limit cap hcap owner howner waiting a original found
   let normalized : NumericEntry e := ⟨some n, original.position⟩
   have input : readEntry e args = some normalized := by

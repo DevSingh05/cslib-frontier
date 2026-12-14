@@ -230,6 +230,41 @@ variable {ι : Type}
   | minimum x y => insert (.main (minimum x y)) (nodes x ∪ nodes y)
   | recip x => {.main (recip x), .half x, .prod x, .alpha x, .beta x, .suffix x} ∪ nodes x
 
+/-- At outer place zero, every node in an expression fits the root's lookahead.
+The two reciprocal coefficient nodes use one level of that lookahead for their cutoff. -/
+theorem clock_add_depth_at_entry {e : NumExpr ι} {n : NumNode ι} (member : n ∈ e.nodes)
+    (place : ℕ) {gap : ℕ} (cutoff : recipCutoff 0 ≤ gap) :
+    n.clock place 0 + n.depth * gap ≤ place + e.height * gap := by
+  have enclose {h h' : ℕ} (small : h ≤ h')
+      (clock : n.clock place 0 + n.depth * gap ≤ place + h * gap) :
+      n.clock place 0 + n.depth * gap ≤ place + h' * gap :=
+    clock.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ small) _)
+  induction e with
+  | leaf i =>
+    obtain rfl := Set.mem_singleton_iff.mp member
+    rfl
+  | const p q =>
+    obtain rfl := Set.mem_singleton_iff.mp member
+    rfl
+  | neg x ih =>
+    rcases Set.mem_insert_iff.mp member with rfl | child
+    · rfl
+    · exact enclose (Nat.le_succ _) (ih child)
+  | add v r x y ihx ihy | mul x y ihx ihy | maximum x y ihx ihy | minimum x y ihx ihy =>
+    rcases Set.mem_insert_iff.mp member with rfl | child
+    · rfl
+    · rcases child with left | right
+      · exact enclose ((Nat.le_max_left ..).trans (Nat.le_succ _)) (ihx left)
+      · exact enclose ((Nat.le_max_right ..).trans (Nat.le_succ _)) (ihy right)
+  | recip x ih =>
+    rcases member with localNode | child
+    · simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at localNode
+      rcases localNode with rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp only [NumNode.clock, NumNode.depth, height, Nat.max_zero, Nat.zero_div,
+          Nat.add_zero, Nat.add_mul] <;> omega
+    · apply enclose _ (ih child)
+      exact Nat.le_add_right ..
+
 /-- The expression uses constants, leaves and arithmetic without a reciprocal. -/
 @[expose] def NoReciprocal : NumExpr ι → Prop
   | .leaf _ | .const _ _ => True

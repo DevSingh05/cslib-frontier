@@ -2327,7 +2327,6 @@ theorem relativeWalkTallyEvaluator_digit_calls :
       let Stable (fs : List T.Frame) := history fs = ((portWire).read, none) :: history waiting
       portOwner (history waiting, a) = some original →
       original.position.place + e.height * NumExpr.gapBound e ≤ numericCap a →
-      ctx.Legal ctx.cap (NumExpr.gapBound e) →
       base.kind (.inr (.inl ())) = none →
       (∀ callers, base.leaf ((((.inr (.inl ()), callers), s), a)) =
         (.inl (.inr (.inl (decide (s.1 = 0)))), s)) →
@@ -2346,7 +2345,7 @@ theorem relativeWalkTallyEvaluator_digit_calls :
     portLimit numericCap numericCapSpace portOwner portOwnerSpace
   refine ⟨coefficient, ?_⟩
   intro waiting a s original read W reserve AnswerOk ctx request enc charge start budget result
-    Stable found room legal guardKind guardReply chargeRoom budgetRoom guardRoom stateRoom
+    Stable found room guardKind guardReply chargeRoom budgetRoom guardRoom stateRoom
     guardOk outputOk digitOk leaves
   let reply : WalkTallyTopReply K :=
     .inl (.inl (.inr (.inl (.inr (.inl (decide (s.1 = 0)))))))
@@ -2356,7 +2355,7 @@ theorem relativeWalkTallyEvaluator_digit_calls :
       else Sum.inl false) = result := by
     simp only [decide_eq_true_eq, result]
   have call := captures a waiting s original read (decide (s.1 = 0)) reply W reserve AnswerOk Stable
-    found room legal chargeRoom budgetRoom stateRoom codec
+    found room chargeRoom budgetRoom stateRoom codec
     (by rw [resultEq]; exact outputOk) digitOk ?_ (fun _ _ => rfl) (fun _ _ _ _ h => h) leaves
   · rw [resultEq] at call
     exact call
@@ -2376,9 +2375,10 @@ open ScoreTerminalTour RowOutputStack in
 /-- Non-motion score requests on the relative walk evaluator. A live port probe
 uses the configured relative reader. The remaining call certificates are for
 the lower host reads at the selected arithmetic leaves. -/
-theorem relativeWalkTallyEvaluator_score_calls {M R : Type}
+theorem relativeWalkTallyEvaluator_score_calls {M R ι : Type}
     (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
     (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
+    (streams : ℕ × C → RetentionInputDigits ι) (positions : ℕ × C → ℕ → Option ι)
     (scopePlace : ∀ params root, place (scope.update (params, root)) = place params) :
     let P := evaluatorHere
     let T := relativeHere
@@ -2421,18 +2421,21 @@ theorem relativeWalkTallyEvaluator_score_calls {M R : Type}
         AnswerOk (.inl (.inl (.inl ((RoutedTally.scoreProbeCallback place
           (fun _ _ _ _ => zeroDig) walkLocalReply params q .guard s).1))))) →
       (∀ origin offset, digitOffset (place params) q s.1 = some (origin, offset) →
-        ∃ (port : Fin K) (input : RowOutputInput → ℕ → Dig) (reserve : ℕ),
+        ∃ (port : Fin K) (reserve : ℕ),
           origin = .node (.select (.start port)) ∧
           let node := if ScoreStack.scoreOwner owner then unitScore else none
           let entry : NumericEntry e := ⟨node, ⟨port.val, place params + 4 - offset⟩⟩
           let ctx := (replayNumeric (numericCap a) entry []).numeric
+          let pos := positions s.2
+          let stream := streams s.2
+          let input := stream.rowOutputOperand pos capacity portLimit (pos port.val)
           let budget := PortSchedule.arithmeticFuel (eq := etq) e
             (.inr (.inl (entryNode entry))) ctx coefficient + reserve
           entry.position.place + e.height * NumExpr.gapBound e ≤ numericCap a ∧
-          ctx.Legal ctx.cap (NumExpr.gapBound e) ∧ readCharge ≤ W ∧ budget ≤ W ∧
+          readCharge ≤ W ∧ budget ≤ W ∧
           readCharge + budget ≤ fuel - credit ∧
-          (if port.val < portLimit then ctx.dig input else zeroDig) =
-            read origin s.2 (place params + 4 - offset) ∧
+          portEntryDigit e capacity port.val entry.position.place stream pos node =
+            read origin s.2 entry.position.place ∧
           PortSchedule.LeafCalls P portWire e portLimit numericCap numericCapSpace portOwner
             portOwnerSpace a s port.val input W reserve coefficient AnswerOk Stable) →
       Calls T.body T.encFrame (encMotionState ec) a W (lift.frame frame :: waiting)
@@ -2457,10 +2460,12 @@ theorem relativeWalkTallyEvaluator_score_calls {M R : Type}
     room stateRoom outRoom outputOk
     (fun pr => ⟨admitted guard (by simp [guard, walkPortScheduleProtocol]), probeOk pr⟩)
   intro origin offset found
-  obtain ⟨port, input, reserve, rfl, capRoom, legal, frameRoom, numericRoom, pay, value, leaves⟩ :=
+  obtain ⟨port, reserve, rfl, capRoom, frameRoom, numericRoom, pay, value, leaves⟩ :=
     children origin offset found
   let node := if ScoreStack.scoreOwner owner then unitScore else none
   let entry : NumericEntry e := ⟨node, ⟨port.val, place params + 4 - offset⟩⟩
+  let input := (streams s.2).rowOutputOperand (positions s.2) capacity portLimit
+    (positions s.2 port.val)
   have selected := relativeWalkTallyEvaluator_digit_parameters e ec F base rowContext hcontext
     forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
     hselect place hplace hplaceBound scope unitScore numericCap numericCapSpace waiting z a q
@@ -2473,21 +2478,26 @@ theorem relativeWalkTallyEvaluator_score_calls {M R : Type}
         else zeroDig) else .inl false)) := by
     rw [ite_eq_left clear]
     exact (digOk _).2
-  have ran := digitCalls digitWaiting a s entry input W reserve AnswerOk selected capRoom legal
+  have ran := digitCalls digitWaiting a s entry input W reserve AnswerOk selected capRoom
     guardKind guardReply frameRoom numericRoom portGuardRoom stateRoom guardOk resultOk
     (fun d => (digOk d).1) leaves
   have fresh := PortSchedule.forwarding_fresh P portWire e portLimit numericCap numericCapSpace
     portOwner portOwnerSpace (portWire).read
   change lift.frame ((portWire).read, none) = (.inl (portWire).read, none) at fresh
   let expected := read (.node (.select (.start port))) s.2 (place params + 4 - offset)
-  change (if entry.position.ordinal < portLimit then
-      (replayNumeric (numericCap a) entry []).numeric.dig input else zeroDig) = expected at value
+  have digit : (if entry.position.ordinal < portLimit then
+      (replayNumeric (numericCap a) entry []).numeric.dig input else zeroDig) = expected := by
+    have recovered := replayNumeric_nil_dig (streams s.2) (positions s.2) (numericCap a)
+      capacity portLimit entry capRoom
+    change (replayNumeric (numericCap a) entry []).numeric.dig input = _ at recovered
+    rw [recovered]
+    exact value
   change Calls T.body T.encFrame (encMotionState ec) a W digitWaiting
     ((lift.frame ((portWire).read, none), none), s) (fuel - credit)
     ((portWire).encodeRead (.inr expected), s) AnswerOk
   rw [fresh]
   have result := ran.weaken_budget pay
-  rw [ite_eq_left clear, value] at result
+  rw [ite_eq_left clear, digit] at result
   exact result
 
 end RelativePortRead

@@ -777,7 +777,8 @@ private theorem frameConst_le_slack (n : NumNode ι) : frameConst ≤ n.slack :=
     omega
   all_goals exact le_rfl
 
-private theorem le_gap (n : NumNode ι) : 20 ≤ n.gap := by
+/-- Every arithmetic node allows at least twenty digits of lookahead. -/
+theorem twenty_le_gap (n : NumNode ι) : 20 ≤ n.gap := by
   rcases n with e | _ | _ | _ | _ | _
   · rcases e with i | ⟨p, q⟩ | a | ⟨v, r, a, b⟩ | ⟨a, b⟩ | ⟨a, b⟩ | ⟨a, b⟩ | a <;>
       simp only [gap, le_refl]
@@ -836,7 +837,7 @@ theorem length_saves_some_le {n : NumNode ι} {t k : ℕ} {z : n.proc.Z} {q : Bo
   have hC₁ := le_frameConst.1
   have hC₂ := le_frameConst.2
   have hs := n.frameConst_le_slack
-  have hg := n.le_gap
+  have hg := n.twenty_le_gap
   rcases n with e | a | a | a | a | a
   · rcases e with i | ⟨p, q⟩ | a | ⟨v, r, a, a'⟩ | ⟨a, a'⟩ | ⟨a, a'⟩ | ⟨a, a'⟩ | a
     · have h' : some (b, j) = none := h
@@ -979,7 +980,7 @@ theorem length_saves_some_displacement {ι : Type} {n : NumNode ι} {t k : ℕ}
         n.slack + 256 * max t (n.clock t k) + 512 * n.gap := by
   obtain ⟨child, step, len, look⟩ := length_saves_some_le h
   refine ⟨child, step, ?_⟩
-  have gap := n.le_gap
+  have gap := n.twenty_le_gap
   have room := n.frameConst_le_slack
   have fixed := le_frameConst.1
   have atMain (x : NumExpr ι) (localState : (NumNode.main x).proc.Z)

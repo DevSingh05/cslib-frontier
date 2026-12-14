@@ -454,13 +454,20 @@ theorem budget_root (e : NumExpr ι) {α : Type} {enc : α ↪ List Bool} {S : �
       (some (⟨.main e, e.main_mem_nodes⟩ : e.ScheduledNode)))
     hplace (budget_const 0)
 
+/-- At outer place zero, every scheduled entry fits the root's cap. -/
+theorem entry_legal (n : e.ScheduledNode) {cap place : ℕ}
+    (room : place + e.height * gapBound e ≤ cap) :
+    (⟨cap, some n, place, 0⟩ : e.ScheduleContext).Legal cap (gapBound e) := by
+  refine ⟨rfl, (Nat.le_add_right ..).trans room, Nat.zero_le _, fun f selected => ?_⟩
+  obtain rfl : n = f := Option.some.inj selected
+  have cutoff : recipCutoff 0 ≤ gapBound e :=
+    (show recipCutoff 0 ≤ 20 by decide).trans (n.val.twenty_le_gap.trans (gap_le n))
+  exact (clock_add_depth_at_entry n.property place cutoff).trans room
+
 /-- The root needs one maximum clock increase per remaining level. -/
 theorem root_legal (e : NumExpr ι) {cap place : ℕ}
-    (h : place + e.height * gapBound e ≤ cap) : (root e cap place).Legal cap (gapBound e) := by
-  refine ⟨rfl, (Nat.le_add_right ..).trans h, Nat.zero_le _, fun n hn => ?_⟩
-  have he : (⟨.main e, e.main_mem_nodes⟩ : e.ScheduledNode) = n := Option.some.inj hn
-  subst n
-  exact h
+    (h : place + e.height * gapBound e ≤ cap) : (root e cap place).Legal cap (gapBound e) :=
+  entry_legal ⟨.main e, e.main_mem_nodes⟩ h
 
 /-- The unclipped node's clock pays for its saved frame. At a routed operand, the
 child's clock and place use at most the caller's clock and its fixed lookahead. -/

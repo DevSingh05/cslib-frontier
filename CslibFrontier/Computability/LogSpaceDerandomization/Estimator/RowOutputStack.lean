@@ -742,6 +742,16 @@ theorem scoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
   unfold SourceTour.retainedExposure
   exact gatedOrdinalOutput _ _ _ output zeroDig
 
+/-- The scheduled value at the recovered entry is the ordinary numeric row digit. -/
+theorem replayNumeric_nil_dig {ι : Type} (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
+    (cap capacity count : ℕ) (entry : NumericEntry e)
+    (room : entry.position.place + e.height * gapBound e ≤ cap) :
+    let input := x.rowOutputOperand pos capacity count (pos entry.position.ordinal)
+    (replayNumeric cap entry []).numeric.dig input = numericEntryDigit x pos capacity count entry :=
+  (congrArg (fun r => r.numeric.dig
+    (x.rowOutputOperand pos capacity count (pos entry.position.ordinal)))
+      (replayNumeric_nil_of_room cap entry room)).trans rfl
+
 open NormalizedMoments in
 /-- The numeric digit of a start port in the final retained list. An out-of-range ordinal
 reads zero. In-range ordinals, including holes, use the row's total numeric entry semantics. -/
