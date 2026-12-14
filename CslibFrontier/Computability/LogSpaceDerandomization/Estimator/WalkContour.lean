@@ -1722,6 +1722,14 @@ theorem State.selectionContext_budget {m K : ℕ} (p : EstimatorParams) (rounds 
   exact ⟨(Context.validGroup_iff_of_row rowEq).mp valid,
     (by simpa only [Context.query_of_row rowEq, Option.getD_some] using clock)⟩
 
+/-- The selected query inherits group validity and the clock bound from its walk root. -/
+theorem State.selectionQuery_budget {m K : ℕ} (p : EstimatorParams) (rounds N : ℕ)
+    {root : Context m} (ready : root.ValidGroup) (k : State K) {q : KeptVisitInput}
+    (query : k.selectionQuery p rounds N root = some q) :
+    q.producingGroup < groups q.budget ∧ q.budget ≤ (root.query.getD ⟨0, 0, 0⟩).budget := by
+  obtain ⟨owner, replayed, row⟩ := Option.bind_eq_some_iff.mp query
+  exact k.selectionContext_budget p rounds N ready replayed row
+
 /-- The selected group's restoring ordinal reply supplies the retention test used
 by the walk scan. Only the decoded ordinal tag and restored state are needed. -/
 theorem WalkLookup.of_ordinalRetentionReply {m K : ℕ} {Q B C : Type}

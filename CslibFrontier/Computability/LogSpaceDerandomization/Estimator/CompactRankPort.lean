@@ -1156,6 +1156,41 @@ private theorem compactRankHost_body (a : α) (waiting : List (compactStack).Fra
   rw [emit] at step
   exact step
 
+/-- The compact wrapper pays for a forwarded suspension and its outgoing request
+by scaling the source charge, including the delimiter at each frame. -/
+theorem compactRankForwarded_charge {SourcePar SourceCall : Type}
+    {esP : SourcePar ↪ List Bool} {esQ : SourceCall ↪ List Bool}
+    {source : ProcSystem ea esP esQ eb (encPair encNat es)}
+    (lift : source.Forwarding P) (f : source.Frame) (child : SourceCall) :
+    let factor := (2 * Nat.card (rankStack).κ + 7) * lift.factor
+    let suspended := liftFrame (lift.frame f)
+    let fresh := liftFrame (lift.frame (child, none))
+    ((compactStack).encFrame suspended).length + 1 + 2 * (physical fresh.1).length ≤
+      factor * ((source.encFrame f).length + 1 + 2 * (esQ child).length + 2) := by
+  intro factor suspended fresh
+  have frameCharge (f : source.Frame) :
+      ((compactStack).encFrame (liftFrame (lift.frame f))).length + 1 ≤
+        factor * ((source.encFrame f).length + 1) := by
+    have outer := compactRankBaseFrame_charge e P protocol k cap hcap fallback (lift.frame f)
+    have inner := Nat.mul_le_mul_left (2 * Nat.card (rankStack).κ + 7) (lift.charge f)
+    exact outer.trans (inner.trans_eq (Nat.mul_assoc ..).symm)
+  have size : 2 * (physical fresh.1).length ≤ ((compactStack).encFrame fresh).length + 1 := by
+    let _ := (compactStack).finite
+    change 2 * (physical fresh.1).length ≤
+      (encPair physical (encOption (compactStack).encZ) fresh).length + 1
+    rw [length_encPair]
+    omega
+  have childCharge : 2 * (physical fresh.1).length ≤ factor * (2 * (esQ child).length + 2) := by
+    have paid := frameCharge (child, none)
+    have encoded : (source.encFrame (child, none)).length + 1 = 2 * (esQ child).length + 2 := by
+      simp only [ProcSystem.encFrame, length_encPair, encOption_none, List.length_nil]
+    rw [encoded] at paid
+    exact size.trans paid
+  calc
+    _ ≤ factor * ((source.encFrame f).length + 1) + factor * (2 * (esQ child).length + 2) :=
+      Nat.add_le_add (frameCharge f) childCharge
+    _ = _ := by rw [← Nat.mul_add, ← Nat.add_assoc]
+
 private theorem compactRankForwarded_leaf_calls {SourcePar SourceCall : Type}
     {esP : SourcePar ↪ List Bool} {esQ : SourceCall ↪ List Bool}
     {source : ProcSystem ea esP esQ eb (encPair encNat es)}
@@ -2063,15 +2098,17 @@ theorem nativeCompactWalkRank_selectorFrame_request (r : WalkRequest K)
 
 /-- The selected walk controller executes on the compact rank above its caller.
 Its arithmetic, exposure and product children use the actual physical frames. -/
-theorem nativeCompactWalkRank_selector_calls (r : WalkRequest K)
-    (waiting : List (compactRank).Frame) (a : α) (word cursor : ℕ) (memory : C)
-    (selected : walkNeedsSelection r = true)
-    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
-    (motion : PairedRowMotion m K)
-    (reply : Call (WalkTallyRequest e K) K → (ℕ × ℕ × C) →
-      StackReply (WalkTallyReply K ⊕ ScoreStack.BucketRank.ScoredReply K) K × ℕ × ℕ × C)
-    (oracle : WalkCall (WalkTallyRequest e K) K → (ℕ × ℕ × C) →
-      WalkTallyTopReply K × ℕ × ℕ × C) :
+theorem nativeCompactWalkRank_selector_calls :
+    ∃ B : ℕ, ∀
+      (r : WalkRequest K)
+      (waiting : List (compactRank).Frame) (a : α) (word cursor : ℕ) (memory : C)
+      (_selected : walkNeedsSelection r = true)
+      (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+      (motion : PairedRowMotion m K)
+      (reply : Call (WalkTallyRequest e K) K → (ℕ × ℕ × C) →
+        StackReply (WalkTallyReply K ⊕ ScoreStack.BucketRank.ScoredReply K) K × ℕ × ℕ × C)
+      (oracle : WalkCall (WalkTallyRequest e K) K → (ℕ × ℕ × C) →
+        WalkTallyTopReply K × ℕ × ℕ × C),
     let source := nativeSelectorBase
     let lift := nativeSelectorLift
     let history := lift.waiting (nativeSelectorHistory a waiting)
@@ -2089,6 +2126,10 @@ theorem nativeCompactWalkRank_selector_calls (r : WalkRequest K)
       numericCap numericCapSpace r z
     let fresh (child : Host) := nativeSelectorFrame (lift.frame (child, none))
     let out := walkGraphReply p rounds N root capacity keep exposed motion F a r cursor
+    let ranked := routedSystem nativePortProtocol nativePortEvaluator k cap hcap
+    let factor := (2 * Nat.card ranked.κ + 7) * lift.factor
+    let entryCredit := factor * (2 * (encWalkTallyTopCall e K entry).length)
+    root.ValidGroup →
     (∀ q live, oracle (.inl q) live = (reply q live).map Sum.inl id) →
     (∀ q live, reply (.inr (.inl q)) live =
       sourceStackOracle (Q := WalkTallyRequest e K)
@@ -2107,7 +2148,10 @@ theorem nativeCompactWalkRank_selector_calls (r : WalkRequest K)
       (∀ z child, proc.Saves params z child → ((compactRank).encFrame (frame z)).length ≤ W) →
       (∀ c s, Inv c s → (encMotionState ec s).length ≤ W) →
       (∀ c z child s, proc.view (params, c) = .inl (z, child) →
-        proc.Saves params z child → Inv c s →
+        proc.Saves params z child →
+        NativeWalkSelectorChild e p rounds capacity N precision root r child entryCredit B
+          (((compactRank).encFrame (frame z)).length + 1 + 2 * (physical (fresh child).1).length) →
+        Inv c s →
         Inv (z, some (oracle child s).1) (oracle child s).2 ∧
           ∃ remaining, ((compactRank).encFrame (frame z)).length + 1 + remaining ≤ budget ∧
             Calls (compactRank).body (compactRank).encFrame (encMotionState ec) a W
@@ -2117,8 +2161,14 @@ theorem nativeCompactWalkRank_selector_calls (r : WalkRequest K)
       Calls (compactRank).body (compactRank).encFrame (encMotionState ec) a W waiting
         ((fresh entry, none), word, cursor, memory) budget
         (wrap (.inr out.1), word, out.2, memory) AnswerOk := by
-  intro source lift history root entry tag proc params wrap frame fresh out answers moves
-    lookup exposure Inv AnswerOk W budget room savedRoom stateRoom children live accepted
+  obtain ⟨C, classifySaved⟩ := nativeWalkRankSelector_saves ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+  let ranked := routedSystem nativePortProtocol nativePortEvaluator k cap hcap
+  let factor := (2 * Nat.card ranked.κ + 7) * (nativeSelectorLift).factor
+  refine ⟨factor * (C + 2), ?_⟩
+  intro r waiting a word cursor memory selected keep exposed motion reply oracle source lift history
+    root entry tag proc params wrap frame fresh out ranked credit entryCredit rootValid answers
+    moves lookup exposure Inv AnswerOk W budget room savedRoom stateRoom children live accepted
   obtain ⟨kind, run⟩ := nativeWalkRankSelector_runsTo ec e F row replayRow hcontext forward
     p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
     r history a word cursor memory selected keep exposed motion reply oracle
@@ -2129,9 +2179,37 @@ theorem nativeCompactWalkRank_selector_calls (r : WalkRequest K)
   let erased := nativeRelativeWalkRank_erases_waiting ec e F row replayRow hcontext forward
     p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
     numericCap numericCapSpace a
-  exact compactRankForwarded_calls e nativePortEvaluator nativePortProtocol k cap hcap
+  have valid : ∀ q ∈ (walkSelectionState r).bind (State.selectionQuery p rounds N root),
+      q.producingGroup < groups q.budget := by
+    intro q found
+    obtain ⟨ready, _, chosen⟩ := Option.bind_eq_some_iff.mp (Option.mem_def.mp found)
+    exact (ready.selectionQuery_budget p rounds N rootValid chosen).1
+  refine compactRankForwarded_calls e nativePortEvaluator nativePortProtocol k cap hcap
     nativeLeafFallback lift a waiting (fun q l => (erased q l).1) (fun q l => (erased q l).2)
-    admitted.2 admitted.1 kind run room savedRoom stateRoom children live accepted
+    admitted.2 admitted.1 kind run room savedRoom stateRoom ?_ live accepted
+  intro c z child s step saves active
+  have sourceCase := classifySaved r history a selected valid saves
+  have fee := compactRankForwarded_charge e nativePortEvaluator nativePortProtocol k cap hcap
+    nativeLeafFallback lift (entry, some ⟨tag, z⟩) child
+  dsimp only at sourceCase
+  refine children c z child s step saves
+    (NativeWalkSelectorChild.translate_charge e p rounds capacity N precision sourceCase ?_) active
+  intro slack positive paid
+  let baseCharge := 2 * (encWalkTallyTopCall e K entry).length
+  let savedCharge := (source.encFrame (entry, some ⟨tag, z⟩)).length + 1 +
+    2 * (encWalkTallyTopCall e K child).length
+  change savedCharge ≤ baseCharge + C * slack at paid
+  have room : savedCharge + 2 ≤ baseCharge + (C + 2) * slack := by
+    rw [Nat.add_mul]
+    have allowance := Nat.mul_le_mul_left 2 (Nat.succ_le_of_lt positive)
+    rw [Nat.mul_one] at allowance
+    omega
+  change _ ≤ credit * baseCharge + credit * (C + 2) * slack
+  calc
+    _ ≤ credit * (savedCharge + 2) := fee
+    _ ≤ credit * (baseCharge + (C + 2) * slack) := Nat.mul_le_mul_left credit room
+    _ = _ := by rw [Nat.mul_add, Nat.mul_assoc credit (C + 2) slack]
+
 
 local notation "nativeAdapterLift" =>
   nativeRelativeWalkRankAdapterForwarding ec e F row replayRow hcontext forward p rounds capacity N
@@ -3336,6 +3414,51 @@ theorem nativeCompactWalkRank_shared_selector_ordinal_calls :
   rw [answerEq] at good ⊢
   exact run a X runs admit address group older (keep group.producingGroup) state word budget W
     inputEq fits room live good children
+
+/-- A saved port-exposure request executes an ordinary shared arithmetic route
+at the compact caller's row. The arithmetic meaning determines the digit and
+the restoring run at that route. -/
+theorem nativeCompactWalkRank_shared_exposure_operand_calls :
+    ∃ B D : ℕ, 0 < B ∧ 0 < D ∧ ∀ (a : α) (X : arithmetic.Meaning a),
+      (∀ r, X.Occurs r → ∀ tag, X.kind r = some tag → ∀ s, X.Inv s → ∃ t,
+        (arithmetic.proc tag).RunsTo r (fun q => X.value (X.step r q))
+          ((arithmetic.proc tag).start r, none) s t) →
+      ∀ {AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop},
+      (∀ r, X.Occurs r → ∀ s, X.Inv s →
+        AnswerOk (relativeRankRowReply (.inr (.inr (X.value r s).1)))) →
+      ∀ (source : RetainedScoreRequest) (waiting : List (compactRank).Frame)
+        (state : ℕ × VertexMemory) (word W fuel ordinal bound charge : ℕ) (digit : Dig),
+      let request : OrdinalStack.Request K := exposureRequest (retainedScoreRoute source)
+      let history := OrdinalStack.sharedWaiting m p.walk capacity K N init initSpace
+        arithmetic context contextSpace (ordinalHistory waiting a)
+      let ask := includePortRankRequest e (relativeRankOrdinalCall e request)
+      RetainedPortBound capacity precision false ordinal bound charge source →
+      X.Inv state → B * (D * (X.W + 1) + 1) + 2 * (encNat word).length + 1 ≤ W →
+      (∀ r, request = .inr (.inr r) →
+        let i := arithmetic.par ((r, history), a)
+        X.Legal i ∧ B * (D * X.need i) ≤ fuel ∧ X.value i state = (.inr digit, state)) →
+      Calls (compactRank).body (compactRank).encFrame (encMotionState encVertexMemory) a W waiting
+        (((ask, none), none), word, state) fuel
+        (relativeRankRowReply (.inr (.inr (.inr digit))), word, state) AnswerOk := by
+  obtain ⟨B, D, bpos, dpos, run⟩ := nativeCompactWalkRank_shared_arithmetic_calls e F arithmetic
+    context contextSpace init initSpace forward p rounds capacity N depth hN hdepth classify θ b
+    precision k cap hcap unitScore numericCap numericCapSpace
+  refine ⟨B, D, bpos, dpos, ?_⟩
+  intro a X runs AnswerOk admit source waiting state word W fuel ordinal bound charge digit
+    request history ask checked live width operands
+  have branch : ∃ r : Route K, request = .inr (.inr r) := by
+    cases source with
+    | idle => exact ⟨.inl (.inr none), rfl⟩
+    | retention _ => exact checked.elim
+    | digit _ => exact checked.elim
+    | exposure i r => exact ⟨exposureRoute i r, rfl⟩
+  obtain ⟨r, chosen⟩ := branch
+  obtain ⟨legal, budget, value⟩ := operands r chosen
+  have read := run a X runs admit r waiting state word W legal live width
+  rw [value] at read
+  unfold ask
+  rw [chosen]
+  exact read.weaken_budget budget
 
 /-- The neutral ordinal child of the native compact walk rank returns an absent
 ordinal and preserves the word, cursor and catalyst. It makes no arithmetic call. -/

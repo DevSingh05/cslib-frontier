@@ -7596,6 +7596,162 @@ theorem nativeWalkRankSelector_runsTo (r : WalkRequest K) (waiting : List (nativ
     p rounds capacity N depth F hN hdepth r (walkForwardRoute r) waiting a keep exposed motion
     reply oracle word cursor memory found answers moves lookup exposure⟩
 
+/-- A saved walk selector request with its geometric scope and frame allowance.
+The movement case leaves the charge to the selected product route. -/
+inductive NativeWalkSelectorChild (e : NumExpr RowOutputInput) {m K : ℕ}
+    (p : EstimatorParams) (rounds capacity N precision : ℕ) (root : Context m)
+    (request : WalkRequest K) (next : WalkCall (WalkTallyRequest e K) K)
+    (entryCharge coefficient charge : ℕ) : Prop
+  /-- A product or local motion request on the underlying row. -/
+  | motion (q : Query K) (call : next = .inl (.inr (.inl q)))
+  /-- The selector looks up a retained ordinal in an admitted producing group. -/
+  | ordinal (ready : State K) (owner : Context m) (q : KeptVisitInput)
+      (address : Option TerminalFrame.OrdinalRequest) (lag : ℕ)
+      (selected : walkSelectionState request = some ready)
+      (replayed : TerminalFrame.replay p rounds N root (ready.records.map SourceRecord.terminal) =
+        some owner)
+      (row : (ready.selectionContext owner).query = some q)
+      (call : next = .inl (.inl (walkTallyOrdinalCall e (.inr (.inl address)))))
+      (lagLe : lag ≤ q.producingGroup)
+      (valid : address = none ∨ ∃ i, address = some ⟨lag, i⟩ ∧
+        ((⟨lag, i⟩ : TerminalFrame.OrdinalRequest).replay q).validCandidate
+          m p.walk capacity N = true)
+      (paid : charge ≤ entryCharge + coefficient * Cslib.RowCompression.dyadicSlack
+        (groups q.budget) (q.producingGroup - lag))
+  /-- At a start port, the retained row's exposure check reads a bounded operand. -/
+  | exposure (source : RetainedScoreRequest) (lag : ℕ)
+      (call : next =
+        .inl (.inl (walkTallyOrdinalCall e (exposureRequest (retainedScoreRoute source)))))
+      (lagLe : ∀ q ∈ (walkSelectionState request).bind (State.selectionQuery p rounds N root),
+        lag ≤ q.producingGroup)
+      (start : ∃ ready, walkSelectionState request = some ready ∧ ready.records = [])
+      (paid :
+        let query := (walkSelectionState request).bind (State.selectionQuery p rounds N root)
+        RetainedPortBound capacity precision false (query.getD ⟨0, 0, 0⟩).ordinal
+          (entryCharge + coefficient * query.elim 1 (fun q =>
+            Cslib.RowCompression.dyadicSlack (groups q.budget) (q.producingGroup - lag)))
+          charge source)
+
+/-- Translating the frame encoding preserves the selected row and operand. It
+suffices to pay the translated charge at each positive group slack. -/
+theorem NativeWalkSelectorChild.translate_charge
+    {request : WalkRequest K} {next : WalkCall (WalkTallyRequest e K) K} {root : Context m}
+    {oldEntry oldCoefficient oldCharge entryCharge coefficient charge : ℕ}
+    (h : NativeWalkSelectorChild e p rounds capacity N precision root request next
+      oldEntry oldCoefficient oldCharge)
+    (pay : ∀ slack, 0 < slack → oldCharge ≤ oldEntry + oldCoefficient * slack →
+      charge ≤ entryCharge + coefficient * slack) :
+    NativeWalkSelectorChild e p rounds capacity N precision root request next
+      entryCharge coefficient charge := by
+  cases h with
+  | motion q call => exact .motion q call
+  | ordinal ready owner q address lag selected replayed row call lagLe valid paid =>
+    exact .ordinal ready owner q address lag selected replayed row call lagLe valid
+      (pay _ (Cslib.RowCompression.dyadicSlack_pos _ _) paid)
+  | exposure source lag call lagLe start paid =>
+    refine .exposure source lag call lagLe start (scoredPortBound_transport paid ?_)
+    apply pay
+    generalize (walkSelectionState request).bind (State.selectionQuery p rounds N root) = query
+    cases query
+    · exact Nat.zero_lt_one
+    · exact Cslib.RowCompression.dyadicSlack_pos _ _
+
+/-- A saved native selector sends a motion request, a retained-ordinal query in
+its replayed group, or an arithmetic operand of the exposure check. The scan's
+dyadic slack pays for its saved frame and child request. -/
+theorem nativeWalkRankSelector_saves :
+    let P := nativeWalkBase
+    ∃ B : ℕ, ∀ (request : WalkRequest K) (waiting : List P.Frame) (a : α)
+        (_selected : walkNeedsSelection request = true),
+      let root := nativeWalkRankSelectorRoot ec e F row replayRow hcontext forward
+        p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore waiting a
+      let entry : WalkCall (WalkTallyRequest e K) K := .inr (.inl request)
+      let direction := walkForwardRoute request
+      let kind := nativeWalkRankSelectorKind ec e F row replayRow hcontext forward
+        p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore direction
+      let params := P.par ((entry, waiting), a)
+      let query := (walkSelectionState request).bind (State.selectionQuery p rounds N root)
+      (∀ q ∈ query, q.producingGroup < groups q.budget) →
+      ∀ {z : (P.proc kind).Z} {next : WalkCall (WalkTallyRequest e K) K},
+      (P.proc kind).Saves params z next →
+      let encoded := encWalkTallyTopCall e K
+      let charge := (P.encFrame (entry, some ⟨kind, z⟩)).length + 1 + 2 * (encoded next).length
+      NativeWalkSelectorChild e p rounds capacity N precision root request next
+        (2 * (encoded entry).length) B charge := by
+  intro P
+  obtain ⟨B, bound⟩ := walkEvaluator_selector_ordinal_charge nativeWalkOrdinary nativeWalkContext
+    nativeWalkContextSpace nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e)
+    nativeOrdinalSpace walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure
+    p rounds capacity N depth F hN hdepth
+  obtain ⟨E, exposureBound⟩ :=
+    routedRetainedPortExposureProc_saves capacity K classify θ b precision
+  refine ⟨B * E + B, ?_⟩
+  intro request waiting a selected root entry direction kind params query valid z next saved
+    encoded charge
+  by_cases motion : ∃ q : Query K, next = .inl (.inr (.inl q))
+  · obtain ⟨q, call⟩ := motion
+    exact .motion q call
+  have found := walkEvaluator_selector_kind nativeWalkOrdinary nativeWalkContext
+    nativeWalkContextSpace nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e)
+    nativeOrdinalSpace walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure
+    p rounds capacity N depth F hN hdepth request selected
+  have lookup := walkEvaluator_selector_query nativeWalkOrdinary nativeWalkContext
+    nativeWalkContextSpace nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e)
+    nativeOrdinalSpace walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure
+    p rounds capacity N depth F hN hdepth request waiting a direction found
+  let internal := if direction then params.forwardSelector.bind WalkForward.query
+    else params.inverseSelector.bind WalkInverse.query
+  have selectedQuery : internal = query := lookup
+  have validInternal : ∀ q ∈ internal, q.producingGroup < groups q.budget := by
+    rw [selectedQuery]
+    exact valid
+  rcases bound direction saved (fun q eq => motion ⟨q, eq⟩) validInternal with
+    ⟨q, r, lag, queryEq, tag, lagLe, route, paid⟩ |
+    ⟨lag, localState, r, exposure, tag, lagLe, ⟨ready, readyEq, empty⟩, paid⟩
+  · have chosen : query = some q := selectedQuery.symm.trans queryEq
+    obtain ⟨ready, selection, hq⟩ := Option.bind_eq_some_iff.mp chosen
+    obtain ⟨owner, replayed, row⟩ := Option.bind_eq_some_iff.mp hq
+    refine .ordinal ready owner q r lag selection replayed row tag lagLe route ?_
+    exact paid.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_add_left ..)) _)
+  · change (nativeWalkExposure).Saves (readyPort internal) localState r at exposure
+    obtain ⟨source, rfl, portBound⟩ := exposureBound exposure
+    have readyLookup := walkEvaluator_selector_ready nativeWalkOrdinary nativeWalkContext
+      nativeWalkContextSpace nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e)
+      nativeOrdinalSpace walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure
+      p rounds capacity N depth F hN hdepth request waiting a direction found
+    have readySelected : walkSelectionState request = some ready := readyLookup.symm.trans readyEq
+    change ∀ q ∈ internal, lag ≤ q.producingGroup at lagLe
+    rw [selectedQuery] at lagLe
+    refine .exposure source lag tag lagLe ⟨ready, readySelected, empty⟩ ?_
+    change RetainedPortBound capacity precision false (internal.getD ⟨0, 0, 0⟩).ordinal _ _ _
+      at portBound
+    rw [selectedQuery] at portBound
+    apply scoredPortBound_transport portBound
+    intro small
+    let slack := query.elim 1 (fun row =>
+      Cslib.RowCompression.dyadicSlack (groups row.budget) (row.producingGroup - lag))
+    have positive : 0 < slack := by
+      unfold slack
+      cases query
+      · exact Nat.zero_lt_one
+      · exact Cslib.RowCompression.dyadicSlack_pos _ _
+    let req := exposureRequest (retainedScoreRoute (K := K) source)
+    let used := (nativeWalkExposure).enc localState |>.length
+    let exposureCharge := used + 2 * (OrdinalStack.encRequest K req).length + 1
+    change exposureCharge ≤ E at small
+    change charge ≤ 2 * (encoded entry).length + B * exposureCharge +
+      B * internal.elim 1 (fun row =>
+        Cslib.RowCompression.dyadicSlack (groups row.budget) (row.producingGroup - lag)) at paid
+    rw [selectedQuery] at paid
+    have payExposure : B * exposureCharge ≤ B * E * slack :=
+      (Nat.mul_le_mul_left B small).trans (Nat.le_mul_of_pos_right _ positive)
+    have pay : B * exposureCharge + B * slack ≤ (B * E + B) * slack := by
+      rw [Nat.add_mul]
+      exact Nat.add_le_add_right payExposure _
+    exact (by simpa only [Nat.add_assoc] using paid :
+      charge ≤ 2 * (encoded entry).length + (B * exposureCharge + B * slack)).trans
+      (Nat.add_le_add_left pay _)
+
 /-- The native walk tally runs beside the scored row system, with the input precision roof
 and the replayed row and precision recovered by the native rank parameters.
 Score rows read the scheduled unit-score node when supplied. -/
