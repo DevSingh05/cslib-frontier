@@ -4214,19 +4214,15 @@ private noncomputable def leafProc (n : (expr).ScheduledNode) :
   exact (Proc.ask _ Prod.snd route (snd _ eb)).guard (encode zeroDig)
     (budget_boolAnd matchNode (budget_optionIsSome candidate))
 
-private def controller (k : P.κ ⊕ (expr).ScheduledNode) :
+private def controller (n : (expr).ScheduledNode) :
     RawProc (encArgs ep m primary rounds) er eb eb :=
-  match k with
-  | .inl k => ((P.proc k).comap Prod.fst (fst ep registers)).mapAsk (Sum.inl ∘ Prod.snd)
-      (budget_sumInl (snd _ _))
-  | .inr n =>
-    if n.val.leaf?.isSome then
-      (leafProc (ep := ep) primary rounds idle encode lower lowerSpace n).raw
-    else
-      let p := (ScheduleContext.guardedRelativeProc n).raw.comap (nodeArgs primary rounds)
-        (nodeArgs_space primary rounds)
-      (p.mapAnswers decode encode decodeSpace encodeSpace).mapAsk (Sum.inr ∘ Prod.snd)
-        (budget_sumInr (snd _ _))
+  if n.val.leaf?.isSome then
+    (leafProc (ep := ep) primary rounds idle encode lower lowerSpace n).raw
+  else
+    let p := (ScheduleContext.guardedRelativeProc n).raw.comap (nodeArgs primary rounds)
+      (nodeArgs_space primary rounds)
+    (p.mapAnswers decode encode decodeSpace encodeSpace).mapAsk (Sum.inr ∘ Prod.snd)
+      (budget_sumInr (snd _ _))
 
 /-- A replayed numeric leaf forwards the host's lower call and its state.
 The match between the request tag and replayed node guards the call. -/
@@ -4237,8 +4233,8 @@ private theorem leaf_runsTo
     (address : (RowCallData m ⊕ ℕ) × ℕ)
     (selected : copyReadLeaf primary rounds args.2 = some address)
     (oracle : Req → S → B × S) (s : S) :
-    let k := controller primary rounds P idle decode decodeSpace encode encodeSpace
-      lower lowerSpace (.inr n)
+    let k := controller (ep := ep) primary rounds idle decode decodeSpace encode encodeSpace
+      lower lowerSpace n
     k.RunsTo args oracle (k.start args, none) s (oracle (.inl (lower (args.1, address))) s) := by
   intro k
   let proc := leafProc (ep := ep) (eb := eb) (eq := eq)
@@ -4295,7 +4291,7 @@ noncomputable def withSchedule
         x.1).length + (ea x.2).length.log2) :
     ProcSystem ea (encArgs ep m primary rounds) er eb es := by
   let _ := P.finite
-  let proc := controller primary rounds P idle decode decodeSpace encode encodeSpace
+  let proc := controller (ep := ep) primary rounds idle decode decodeSpace encode encodeSpace
     lower lowerSpace
   exact ScopedSchedule.system (encRelativeScheduledRequest expr) entry entrySpace P idle
     (encCopyReadRegisters m primary rounds) (kind primary rounds entry P)
@@ -4332,58 +4328,20 @@ theorem withSchedule_child_par (a : α) (waiting : List (installed).Frame) (q : 
   ScopedSchedule.system_child_par (encRelativeScheduledRequest expr) entry entrySpace P idle
     (encCopyReadRegisters m primary rounds) (kind primary rounds entry P)
     (kind_space primary rounds entry entrySpace P)
-    (controller primary rounds P idle decode decodeSpace encode encodeSpace lower lowerSpace)
-    (encode zeroDig) configure configureSpace a waiting q z r configured descend
+    (controller (ep := ep) primary rounds idle decode decodeSpace encode encodeSpace
+      lower lowerSpace)
+    (encode zeroDig) configure configureSpace a waiting q z r configured
+    (fun here => descend _ _ here)
 
 /-- A schedule forwards the host's ordinary requests and charges only the
 request and kind tags it adds to the suspended frame. -/
-noncomputable def withSchedule_forwarding : P.Forwarding (installed) := by
-  let tag : P.κ ↪ (installed).κ := ⟨Sum.inl, Sum.inl_injective⟩
-  let frame := P.forwardFrame (installed) Sum.inl tag (fun _ z => z)
-  let projection : List (installed).Frame → List P.Frame := ScopedSchedule.hostWaiting P idle
-  refine {
-    request := Sum.inl
-    frame := frame
-    frame_request := fun _ => rfl
-    waiting := projection
-    waiting_erase := ?_
-    push := fun _ _ => rfl
-    admits := fun q => entry q = false
-    step := ?_
-    factor := 2 * Nat.card (installed).κ + 3
-    charge := P.forwardFrame_charge (installed) Sum.inl tag (fun _ z => z) 1
-      (fun _ => le_rfl) (fun _ _ => le_rfl) }
-  · intro l
-    simp only [projection, ScopedSchedule.hostWaiting, ScopedSchedule.hostTrace, List.filterMap_map,
-      Function.comp_def]
-  · rintro a waiting ⟨⟨q, saved⟩, reply⟩ s openHost
-    have selected : (installed).kind (.inl q) = (P.kind q).map tag := by
-      change (if entry q then some (.inr (rootNode primary rounds)) else
-        (P.kind q).map Sum.inl) = _
-      have closed : entry q ≠ true := by simp [show entry q = false from openHost]
-      exact ite_eq_right closed
-    cases hk : P.kind q with
-    | none =>
-      rw [hk, Option.map_none] at selected
-      change (installed).body (((((.inl q, (frame (q, saved)).2), reply), waiting), s), a) = _
-      rw [(installed).body_leaf_of_kind selected, P.body_leaf_of_kind hk]
-      rfl
-    | some k =>
-      rw [hk, Option.map_some] at selected
-      apply P.body_forward_proc (installed) Sum.inl tag (fun _ z => z) a (projection waiting)
-        waiting q k hk selected
-      intro state answer
-      have args : ((installed).par ((.inl q, waiting), a)).1 =
-          P.par ((q, projection waiting), a) := by
-        change P.par ((if entry q then _ else (q, projection waiting)), a) = _
-        have closed : entry q ≠ true := by simp [show entry q = false from openHost]
-        exact congrArg (fun trace => P.par (trace, a)) (ite_eq_right closed)
-      change (controller primary rounds P idle decode decodeSpace encode encodeSpace
-        lower lowerSpace (.inl k)).again ((installed).par ((.inl q, waiting), a))
-        (state.map id) answer = _
-      cases state <;>
-        simp only [RawProc.again_eq, controller, RawProc.mapAsk, RawProc.comap, args,
-          Option.map_none, Option.map_some, id_eq, Option.elim_none, Option.elim_some] <;> rfl
+noncomputable def withSchedule_forwarding : P.Forwarding (installed) :=
+  ScopedSchedule.forwarding (encRelativeScheduledRequest expr) entry entrySpace P idle
+    (encCopyReadRegisters m primary rounds) (kind primary rounds entry P)
+    (kind_space primary rounds entry entrySpace P)
+    (controller (ep := ep) primary rounds idle decode decodeSpace encode encodeSpace
+      lower lowerSpace)
+    (encode zeroDig) configure configureSpace (fun q h => by simp [kind, h])
 
 /-- The kind of an installed copy arithmetic node. -/
 def numericKind (node : (expr).ScheduledNode) : (installed).κ := by
@@ -4477,7 +4435,8 @@ theorem withSchedule_node_calls
     RawProc.RunsTo.mapAsk (budget_sumInr (snd _ _)) answered
   have nonleaf : n.val.leaf?.isSome = false := by simp [internal]
   have procEq : T.proc tag = wideProc := by
-    simp only [T, withSchedule, ScopedSchedule.system, tag, numericKind, id_eq, controller, nonleaf,
+    simp only [T, withSchedule, ScopedSchedule.system, tag, numericKind, id_eq, Sum.elim_inr,
+      controller, nonleaf,
       Bool.false_eq_true, ↓reduceIte, wideProc, nodeProc, proc]
   have ran : (T.proc tag).RunsTo args wide ((T.proc tag).start args, none) s (encode digit, s) := by
     rw [procEq]
@@ -4574,7 +4533,7 @@ theorem withSchedule_leaf_calls
     rcases args with ⟨_, _ | ⟨_, _⟩⟩
     · simp at hnode
     · exact hnode
-  have run := leaf_runsTo primary rounds P idle decode decodeSpace encode encodeSpace
+  have run := leaf_runsTo (ep := ep) primary rounds idle decode decodeSpace encode encodeSpace
     lower lowerSpace n isLeaf args node address selected oracle s
   refine lift.calls_raw a waiting (Inv := (· = s)) admitted kind run room ?_ ?_ rfl good
   · intro _ live
@@ -4584,8 +4543,8 @@ theorem withSchedule_leaf_calls
     let proc := leafProc (ep := ep) (eb := eb) (eq := eq)
       primary rounds idle encode lower lowerSpace n
     have controllerEq : T.proc tag = proc.raw := by
-      simp only [T, tag, numericKind, withSchedule, ScopedSchedule.system, id_eq, controller,
-        isLeaf, ↓reduceIte, proc]
+      simp only [T, tag, numericKind, withSchedule, ScopedSchedule.system, id_eq, Sum.elim_inr,
+        controller, isLeaf, ↓reduceIte, proc]
     have shape (z : (T.proc tag).Z) (h : (T.proc tag).Saves args z request) :
         request = child ∧ ((T.proc tag).enc z).length = 0 := by
       revert z
@@ -4836,7 +4795,8 @@ theorem withSchedule_root_calls
       entry entrySpace P idle
       (encCopyReadRegisters m primary rounds) (CopySchedule.kind primary rounds entry P)
       (kind_space primary rounds entry entrySpace P)
-      (controller primary rounds P idle decode decodeSpace encode encodeSpace lower lowerSpace)
+      (controller (ep := ep) primary rounds idle decode decodeSpace encode encodeSpace
+      lower lowerSpace)
       (encode zeroDig) configure configureSpace a (lift.waiting waiting) hentry
     exact replay.trans (congrArg (hostArgs, ·) configured)
   have hnode : ctx.node = some root := rfl
@@ -4895,8 +4855,8 @@ theorem withSchedule_leaf_runsTo
   · intro r hr
     change some (Sum.inr r.node : P.κ ⊕ (expr).ScheduledNode) = some (Sum.inr n)
     rw [hr]
-  · exact leaf_runsTo primary rounds P idle decode decodeSpace encode encodeSpace lower lowerSpace
-      n isLeaf args node address selected oracle s
+  · exact leaf_runsTo (ep := ep) primary rounds idle decode decodeSpace encode encodeSpace
+      lower lowerSpace n isLeaf args node address selected oracle s
 
 end CopySchedule
 

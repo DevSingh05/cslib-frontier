@@ -198,7 +198,7 @@ and the controller receives the reconstructed host and numeric parameters. -/
     (kindSpace : let _ := P.finite
       ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ Tags)))
         fun q => (er q).length)
-    (proc : P.κ ⊕ Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
+    (numeric : Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
     (zero : B)
     (configure : (List P.Frame × List Operand) × α → Option Registers)
     (configureSpace :
@@ -209,6 +209,9 @@ and the controller receives the reconstructed host and numeric parameters. -/
           x.1).length + (ea x.2).length.log2) :
     ProcSystem ea (encPair ep (encOption encRegisters)) er eb es := by
   let _ := P.finite
+  let host k := ((P.proc k).comap Prod.fst (fst ep (encOption encRegisters))).mapAsk
+    (Sum.inl ∘ Prod.snd) (budget_sumInl (encC := encOperand) (snd _ _))
+  let proc := Sum.elim host numeric
   let saved := encOption
     (encSigma (encFinite (P.κ ⊕ Tags)) fun k => (proc k).enc)
   let trace := ProcSystem.encRequestStack er saved
@@ -264,7 +267,7 @@ theorem system_root_par {Registers Tags : Type} [Finite Tags] (encRegisters : Re
     (kindSpace : let _ := P.finite
       ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ Tags)))
         fun q => (er q).length)
-    (proc : P.κ ⊕ Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
+    (numeric : Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
     (zero : B)
     (configure : (List P.Frame × List Operand) × α → Option Registers)
     (configureSpace :
@@ -273,7 +276,7 @@ theorem system_root_par {Registers Tags : Type} [Finite Tags] (encRegisters : Re
         (encOption encRegisters)
         fun x => (encPair (encList P.encFrame) (encList encOperand)
           x.1).length + (ea x.2).length.log2) :
-    let T := system encOperand entry entrySpace P idle encRegisters kind kindSpace proc zero
+    let T := system encOperand entry entrySpace P idle encRegisters kind kindSpace numeric zero
       configure configureSpace
     ∀ (a : α) (waiting : List T.Frame) {q : Q}, entry q = true →
       let owners := hostWaiting P idle waiting
@@ -294,7 +297,7 @@ theorem system_child_par {Registers Tags : Type} [Finite Tags]
     (kindSpace : let _ := P.finite
       ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ Tags)))
         fun q => (er q).length)
-    (proc : P.κ ⊕ Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
+    (numeric : Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
     (zero : B)
     (configure : (List P.Frame × List Operand) × α → Option Registers)
     (configureSpace :
@@ -303,13 +306,14 @@ theorem system_child_par {Registers Tags : Type} [Finite Tags]
         (encOption encRegisters)
         fun x => (encPair (encList P.encFrame) (encList encOperand)
           x.1).length + (ea x.2).length.log2) :
-    let T := system encOperand entry entrySpace P idle encRegisters kind kindSpace proc zero
+    let T := system encOperand entry entrySpace P idle encRegisters kind kindSpace numeric zero
       configure configureSpace
     ∀ (a : α) (waiting : List T.Frame) (q : Req) (z : Option (Σ k, (T.proc k).Z)) (r : Operand)
       {current next : Registers},
       (T.par ((q, waiting), a)).2 = some current →
-      (∀ frames trail, configure ((frames, trail), a) = some current →
-        configure ((frames, r :: trail), a) = some next) →
+      (let scope := numericTrace entry P idle (q, waiting)
+       configure (scope.2, a) = some current →
+         configure ((scope.2.1, r :: scope.2.2), a) = some next) →
       T.par ((.inr r, (q, z) :: waiting), a) =
         ((T.par ((q, waiting), a)).1, some next) := by
   intro T a waiting q z r current next configured descend
@@ -330,8 +334,74 @@ theorem system_child_par {Registers Tags : Type} [Finite Tags]
     change replay (numericTrace entry P idle (.inr r, (q, z) :: waiting))
       (hostTrace P idle (.inr r, (q, z) :: waiting)) =
       ((replay scope (hostTrace P idle (q, waiting))).1, some next)
+    have nextEq : configure ((scope.2.1, r :: scope.2.2), a) = some next := descend here
     rw [extend]
-    simp only [replay, active, ↓reduceIte, descend scope.2.1 scope.2.2 here]
+    simp only [replay, active, ↓reduceIte, nextEq]
+
+/-- All host requests outside numeric entry forward through the scope with only the
+request and kind tags added to suspended frames. -/
+@[expose] noncomputable def forwarding {Registers Tags : Type} [Finite Tags]
+    (encRegisters : Registers ↪ List Bool)
+    (kind : Req → Option (P.κ ⊕ Tags))
+    (kindSpace : let _ := P.finite
+      ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ Tags)))
+        fun q => (er q).length)
+    (numeric : Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
+    (zero : B)
+    (configure : (List P.Frame × List Operand) × α → Option Registers)
+    (configureSpace :
+      ComputableInSpace configure
+        (encPair (encPair (encList P.encFrame) (encList encOperand)) ea)
+        (encOption encRegisters)
+        fun x => (encPair (encList P.encFrame) (encList encOperand)
+          x.1).length + (ea x.2).length.log2)
+    (select : ∀ q, entry q = false → kind (.inl q) = (P.kind q).map Sum.inl) :
+    P.Forwarding (system encOperand entry entrySpace P idle encRegisters kind kindSpace
+      numeric zero configure configureSpace) := by
+  let T := system encOperand entry entrySpace P idle encRegisters kind kindSpace
+    numeric zero configure configureSpace
+  let tag : P.κ ↪ T.κ := ⟨Sum.inl, Sum.inl_injective⟩
+  let frame := P.forwardFrame T Sum.inl tag (fun _ z => z)
+  let projection : List T.Frame → List P.Frame := hostWaiting P idle
+  change P.Forwarding T
+  refine {
+    request := Sum.inl
+    frame := frame
+    frame_request := fun _ => rfl
+    waiting := projection
+    waiting_erase := ?_
+    push := fun _ _ => rfl
+    admits := fun q => entry q = false
+    step := ?_
+    factor := 2 * Nat.card T.κ + 3
+    charge := P.forwardFrame_charge T Sum.inl tag (fun _ z => z) 1
+      (fun _ => le_rfl) (fun _ _ => le_rfl) }
+  · intro l
+    simp only [projection, hostWaiting, hostTrace, List.filterMap_map, Function.comp_def]
+  · rintro a waiting ⟨⟨q, saved⟩, reply⟩ s openHost
+    have allowed : entry q = false := openHost
+    have selected : T.kind (.inl q) = (P.kind q).map tag := select q allowed
+    cases hk : P.kind q with
+    | none =>
+      rw [hk, Option.map_none] at selected
+      change T.body (((((.inl q, (frame (q, saved)).2), reply), waiting), s), a) = _
+      rw [T.body_leaf_of_kind selected, P.body_leaf_of_kind hk]
+      rfl
+    | some k =>
+      rw [hk, Option.map_some] at selected
+      apply P.body_forward_proc T Sum.inl tag (fun _ z => z) a (projection waiting)
+        waiting q k hk selected
+      intro state answer
+      have args : (T.par ((.inl q, waiting), a)).1 = P.par ((q, projection waiting), a) := by
+        change P.par ((if entry q then _ else (q, projection waiting)), a) = _
+        rw [allowed]
+        rfl
+      let host := ((P.proc k).comap Prod.fst (fst ep (encOption encRegisters))).mapAsk
+        (Sum.inl ∘ Prod.snd) (budget_sumInl (encC := encOperand) (snd _ _))
+      change host.again (T.par ((.inl q, waiting), a)) (state.map id) answer = _
+      cases state <;>
+        simp only [RawProc.again_eq, host, RawProc.mapAsk, RawProc.comap, args,
+          Option.map_none, Option.map_some, id_eq, Option.elim_none, Option.elim_some] <;> rfl
 
 variable {e}
 
@@ -365,6 +435,25 @@ start in the same scope rejects the trace. -/
 @[expose] def rootedTrace (requests : List (e.ScheduledNode ⊕ Option e.RelativeOperandCall)) :
     Option (RootedTrace e) :=
   requests.foldr (fun q acc => rootedStep acc q) (some ⟨none, []⟩)
+
+/-- A relative operand extends a successfully decoded nonempty trace. -/
+theorem rootedTrace_cons_operand {q : e.ScheduledNode ⊕ Option e.RelativeOperandCall}
+    {qs : List (e.ScheduledNode ⊕ Option e.RelativeOperandCall)} {trace : RootedTrace e}
+    (found : rootedTrace (q :: qs) = some trace) (r : Option e.RelativeOperandCall) :
+    rootedTrace (.inr r :: q :: qs) = some { trace with operands := r :: trace.operands } := by
+  change rootedStep (rootedTrace (q :: qs)) (.inr r) = _
+  rw [found]
+  have active : trace.start.isSome = true := by
+    change rootedStep (rootedTrace qs) q = some trace at found
+    cases h : rootedTrace qs with
+    | none => simp [h, rootedStep] at found
+    | some old =>
+      rcases old with ⟨_ | root, path⟩ <;> rcases q with first | operand <;>
+        simp only [h, rootedStep, Option.bind_some, Option.isNone_none, Option.isNone_some,
+          Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte,
+          reduceCtorEq, Option.some.injEq] at found
+      all_goals subst trace; rfl
+  simp only [rootedStep, Option.bind_some, active, ↓reduceIte]
 
 private theorem rootedStep_space (e : NumExpr ι) :
     let ec := encOption (encRootedTrace e)

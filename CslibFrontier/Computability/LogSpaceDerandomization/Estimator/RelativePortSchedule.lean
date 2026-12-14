@@ -198,11 +198,9 @@ private def numericController (n : e.ScheduledNode) : RawProc argsEnc er eb eb :
   | some i => (leafController wire e n i).raw
   | none => internalController wire e n
 
-private def controller (limit : ℕ) : P.κ ⊕ Tag → RawProc argsEnc er eb eb
-  | .inl k => (((P.proc k).comap Prod.fst (fst ep regsEnc)).mapAsk (Sum.inl ∘ Prod.snd)
-      (budget_sumInl (snd _ _)))
-  | .inr (.inl ()) => rootController wire e limit
-  | .inr (.inr n) => numericController wire e n
+private def controller (limit : ℕ) : Tag → RawProc argsEnc er eb eb
+  | .inl () => rootController wire e limit
+  | .inr n => numericController wire e n
 
 private def configure (cap : α → ℕ) (owner : List P.Frame × α → Option (NumericEntry e))
     (x : (List P.Frame × List Operand) × α) : Option (RowOutputRegisters e) :=
@@ -249,7 +247,7 @@ def system (limit : ℕ) (cap : α → ℕ)
     ProcSystem ea argsEnc er eb es :=
   ScopedSchedule.system (ScopedSchedule.encRootedOperand e) (entry wire) (entry_space wire)
     P wire.idle (encRowOutputRegisters e) (kind P wire e) (kind_space P wire e)
-    (controller P wire e limit) (wire.encodeDigit zeroDig)
+    (controller (ep := ep) wire e limit) (wire.encodeDigit zeroDig)
     (configure P e cap owner) (configure_space P e cap hcap owner howner)
 
 section Certificates
@@ -262,6 +260,15 @@ variable (limit : ℕ) (cap : α → ℕ)
     fun x => (encList P.encFrame x.1).length + (ea x.2).length.log2)
 
 local notation "installed" => system P wire e limit cap hcap owner howner
+
+/-- Ordinary guard and leaf requests pass through the schedule to the host. -/
+noncomputable def forwarding : P.Forwarding (installed) :=
+  ScopedSchedule.forwarding (ScopedSchedule.encRootedOperand e) (entry wire) (entry_space wire)
+    P wire.idle (encRowOutputRegisters e) (kind P wire e) (kind_space P wire e)
+    (controller (ep := ep) wire e limit) (wire.encodeDigit zeroDig)
+    (configure P e cap owner) (configure_space P e cap hcap owner howner)
+    (fun q h => by simp [kind, h])
+
 /-- The guarded port reader's kind on the installed stack. -/
 def readKind : (installed).κ := by
   change P.κ ⊕ Tag
@@ -286,7 +293,7 @@ theorem read_parameters (waiting : List (installed).Frame) (a : α)
   have entered : entry wire wire.read = true := by simp [entry]
   have atRoot := ScopedSchedule.system_root_par (ScopedSchedule.encRootedOperand e)
     (entry wire) (entry_space wire) P wire.idle (encRowOutputRegisters e) (kind P wire e)
-    (kind_space P wire e) (controller P wire e limit) (wire.encodeDigit zeroDig)
+    (kind_space P wire e) (controller (ep := ep) wire e limit) (wire.encodeDigit zeroDig)
     (configure P e cap owner) (configure_space P e cap hcap owner howner) a waiting entered
   have configEq := congrArg Prod.snd atRoot
   change ((installed).par ((.inl wire.read, waiting), a)).2 =
@@ -294,6 +301,49 @@ theorem read_parameters (waiting : List (installed).Frame) (a : α)
   rw [configEq]
   simp only [configure, ScopedSchedule.rootedTrace, List.foldr_nil, Option.bind_some,
     configureNumeric, found, Option.map_some]
+
+/-- Starting the installed schedule keeps the reader's replayed registers. The
+finite start tag selects the node without recopying its address. -/
+theorem start_parameters (waiting : List (installed).Frame) (a : α)
+    (z : Option (Σ k, ((installed).proc k).Z)) (original : NumericEntry e)
+    (found : owner (ScopedSchedule.hostWaiting P wire.idle waiting, a) = some original) :
+    (installed).par ((.inr (.inl (entryNode original)), (.inl wire.read, z) :: waiting), a) =
+      (((installed).par ((.inl wire.read, waiting), a)).1,
+        some (replayNumeric (cap a) original [])) := by
+  exact ScopedSchedule.system_child_par (ScopedSchedule.encRootedOperand e)
+    (entry wire) (entry_space wire) P wire.idle (encRowOutputRegisters e) (kind P wire e)
+    (kind_space P wire e) (controller (ep := ep) wire e limit) (wire.encodeDigit zeroDig)
+    (configure P e cap owner) (configure_space P e cap hcap owner howner)
+    a waiting (.inl wire.read) z (.inl (entryNode original))
+    (read_parameters P wire e limit cap hcap owner howner waiting a original found)
+    (fun configured => configured)
+
+/-- An operand extends the arithmetic trail in the same scope. The host
+parameters and the retained ordinal stay at their original values. -/
+theorem operand_parameters (waiting : List (installed).Frame) (a : α) (q : Operand)
+    (z : Option (Σ k, ((installed).proc k).Z)) (r : Option e.RelativeOperandCall)
+    {regs : RowOutputRegisters e}
+    (configured : ((installed).par ((.inr q, waiting), a)).2 = some regs) :
+    (installed).par ((.inr (.inr r), (.inr q, z) :: waiting), a) =
+      (((installed).par ((.inr q, waiting), a)).1,
+        some { regs with numeric := regs.numeric.stepTagged r }) := by
+  apply ScopedSchedule.system_child_par (ScopedSchedule.encRootedOperand e)
+    (entry wire) (entry_space wire) P wire.idle (encRowOutputRegisters e) (kind P wire e)
+    (kind_space P wire e) (controller (ep := ep) wire e limit) (wire.encodeDigit zeroDig)
+    (configure P e cap owner) (configure_space P e cap hcap owner howner)
+    a waiting (.inr q) z (.inr r) configured
+  intro scope replay
+  let frames := (ScopedSchedule.hostTrace P wire.idle (.inr q, waiting)).2.tail
+  let trail := (ScopedSchedule.numericPrefix (entry wire) waiting).2
+  change configure P e cap owner ((frames, q :: trail), a) = some regs at replay
+  change configure P e cap owner ((frames, .inr r :: q :: trail), a) = _
+  unfold configure at replay ⊢
+  cases h : ScopedSchedule.rootedTrace (q :: trail) with
+  | none => simp [h] at replay
+  | some trace =>
+    rw [h, Option.bind_some] at replay
+    rw [ScopedSchedule.rootedTrace_cons_operand h r, Option.bind_some]
+    exact configureNumeric_cons cap owner frames trace.operands a r replay
 
 /-- The installed reader checks the host's guard and asks for a finite start
 node for an in-range port. Its digit agrees with the numeric result supplied
@@ -343,6 +393,56 @@ theorem read_saves (waiting : List (installed).Frame) (a : α) :
   obtain ⟨original, active, guard | start, size, _⟩ := compactPortReadProc_saves e K limit hs
   · exact ⟨original, active, .inl (guard ▸ rfl), size⟩
   · exact ⟨original, active, .inr ⟨start.1, start.2 ▸ rfl⟩, size⟩
+
+/-- A guarded compact read costs one bounded suspension above its guard or
+numeric start. Both children may share the same stack budget because the guard
+returns before the start is issued. -/
+theorem read_calls (a : α) (waiting : List (installed).Frame) (s : S)
+    (oracle : Request → S → B × S) (out : B) (W fuel : ℕ) (AnswerOk : B → Prop) :
+    let T := installed
+    let proc := T.proc readerKind
+    let args := T.par ((.inl wire.read, waiting), a)
+    let request := Sum.inl wire.read
+    let frame (z : proc.Z) : T.Frame := (request, some ⟨readerKind, z⟩)
+    let charge := 2 * (er request).length + 2 * Nat.card T.κ + 5
+    proc.RunsTo args oracle (proc.start args, none) s (out, s) →
+    charge ≤ W → (es s).length ≤ W → AnswerOk out →
+    (∀ z original q,
+      proc.Saves args z q → readEntry e args = some original →
+      (q = .inl wire.guard ∨
+        (original.position.ordinal < limit ∧ q = .inr (.inl (entryNode original)))) →
+      (oracle q s).2 = s ∧
+        Calls T.body T.encFrame es a W (frame z :: waiting)
+          (((q, none), none), s) fuel (oracle q s) AnswerOk) →
+    Calls T.body T.encFrame es a W waiting (((request, none), none), s) (charge + fuel)
+      (out, s) AnswerOk := by
+  intro T proc args request frame charge run room live accepted children
+  let _ := T.finite
+  have entryRoom : (T.encFrame (request, none)).length ≤ W := by
+    change (encPair er (encOption T.encZ) (request, none)).length ≤ W
+    simp only [length_encPair, encOption_none, List.length_nil]
+    dsimp only [charge] at room
+    omega
+  have saveRoom (z : proc.Z) (q : Request) (saved : proc.Saves args z q) :
+      (T.encFrame (frame z)).length + 1 ≤ charge := by
+    obtain ⟨_, _, _, size⟩ := read_saves P wire e limit cap hcap owner howner waiting a saved
+    have kindSize := length_encFinite_lt (α := T.κ) readerKind
+    change (proc.enc z).length ≤ 1 at size
+    dsimp only [frame, charge]
+    rw [T.length_encFrame_some]
+    change 2 * (er request).length + 2 * (encFinite T.κ readerKind).length +
+      (proc.enc z).length + 3 + 1 ≤ _
+    omega
+  refine T.calls_raw (Inv := fun state => state = s)
+    (read_kind P wire e limit cap hcap owner howner) rfl run entryRoom
+    (fun z q saved => (Nat.le_succ _).trans ((saveRoom z q saved).trans room))
+    (fun state same => same ▸ live) ?_ rfl accepted
+  intro z q state saved same
+  subst state
+  obtain ⟨original, active, selected, _⟩ :=
+    read_saves P wire e limit cap hcap owner howner waiting a saved
+  obtain ⟨restores, child⟩ := children z original q saved active selected
+  exact ⟨restores, fuel, Nat.add_le_add_right (saveRoom z q saved) _, child⟩
 
 end Certificates
 
