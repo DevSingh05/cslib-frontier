@@ -1146,17 +1146,16 @@ theorem walkTallyEvaluator_selector_host_owner {RPar RReq : Type} {erp : RPar �
   exact TerminalFrame.scopeRequests_replay K p rounds N root admitted
 
 /-- Space and reply certificates for the immediate children of an installed walk tally. -/
-structure WalkTallyChildCalls {PPar PReq : Type} {epp : PPar ↪ List Bool}
-    {epr : PReq ↪ List Bool}
-    (P : ProcSystem ea epp epr
-      (encWalkTallyTopReply K) (encMotionState ec))
+structure WalkTallyChildCalls {PPar PReq B : Type} {epp : PPar ↪ List Bool}
+    {epr : PReq ↪ List Bool} {epb : B ↪ List Bool}
+    (P : ProcSystem ea epp epr epb (encMotionState ec))
     (entry : P.Frame)
     (request : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → P.Frame)
     (params : TPar) (frame : raw.Z → P.Frame)
     (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
       ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
     (waiting : List P.Frame) (a : α) (W fuel : ℕ)
-    (Inv : ℕ × ℕ × C → Prop) (AnswerOk : WalkTallyTopReply K → Prop) : Prop where
+    (Inv : ℕ × ℕ × C → Prop) (embed : WalkTallyTopReply K → B) (AnswerOk : B → Prop) : Prop where
   /-- The tally's entry request fits. -/
   entryRoom : (P.encFrame entry).length ≤ W
   /-- Every suspended tally frame fits. -/
@@ -1168,9 +1167,10 @@ structure WalkTallyChildCalls {PPar PReq : Type} {epp : PPar ↪ List Bool}
     ∃ remaining, (P.encFrame (frame z)).length + 1 + remaining ≤ fuel ∧
       Calls P.body P.encFrame (encMotionState ec) a W (frame z :: waiting)
         ((request q, none), live) remaining
-        (walkTallyLift (reply q live).1, (reply q live).2) AnswerOk
+        (embed (walkTallyLift (reply q live).1), (reply q live).2) AnswerOk
 
-private theorem walkTallyEvaluator_entry_runsTo (waiting : List (evaluatorHere).Frame) (a : α)
+/-- The installed tally's controller runs the raw tally at the replayed parameters. -/
+theorem walkTallyEvaluator_entry_runsTo (waiting : List (evaluatorHere).Frame) (a : α)
     (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
       ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
     (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C)) :
@@ -1216,6 +1216,26 @@ private theorem walkTallyEvaluator_entry_runsTo (waiting : List (evaluatorHere).
     (walkTallyOracle (e := e) reply) s _ ordinaryRun (fun _ _ => rfl)
   exact RawProc.RunsTo.comap (snd _ _) walkRun
 
+/-- A suspended installed tally retains the raw state and issues its tagged score request. -/
+theorem walkTallyEvaluator_entry_saved (waiting : List (evaluatorHere).Frame) (a : α) :
+    let P := evaluatorHere
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore waiting a
+    let full := P.par ((walkTallyEntry e, waiting), a)
+    let kind := walkTallyKind e ec F base rowContext hcontext forward p rounds capacity N depth hN
+      hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+      scope unitScore
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+      scope unitScore
+    ∀ {z : (P.proc kind).Z} {request}, (P.proc kind).Saves full z request →
+      ∃ localState : raw.Z, ∃ q, raw.Saves params localState q ∧ request = walkTallyRequest e q ∧
+        ((walkTallyEntry e, some ⟨kind, z⟩) : P.Frame) = frame localState := by
+  intro P params full kind frame z request saved
+  obtain ⟨_, ⟨_, ⟨q, hq, rfl⟩, rfl⟩, rfl⟩ := saved
+  exact ⟨z, q, hq, rfl, rfl⟩
+
 /-- Run the walk tally through an ordinary forwarding layer, with its score
 children certified on the target stack. This lets a layer handle a digit
 probe while retaining the tally's controller and replay. -/
@@ -1239,7 +1259,7 @@ theorem walkTallyEvaluator_forwarded_entry_calls {TargetPar TargetReq : Type}
     raw.RunsTo params reply (raw.start params, none) s out →
     WalkTallyChildCalls (ec := ec) (raw := raw) target entry
       (fun q => lift.frame (walkTallyRequest e q, none)) params (lift.frame ∘ frame)
-      reply waiting a W n Inv AnswerOk →
+      reply waiting a W n Inv id AnswerOk →
     Inv s → AnswerOk (walkTallyLift out.1) →
     Calls target.body target.encFrame (encMotionState ec) a W waiting
       ((entry, none), s) n (walkTallyLift out.1, out.2) AnswerOk := by
@@ -1253,8 +1273,11 @@ theorem walkTallyEvaluator_forwarded_entry_calls {TargetPar TargetReq : Type}
   refine lift.calls_raw a waiting admitted kind topRun children.entryRoom children.stateRoom
     ?_ active accepted
   intro z q' live saved ready
-  obtain ⟨_, ⟨_, ⟨q, hq, rfl⟩, rfl⟩, rfl⟩ := saved
-  exact ⟨children.frameRoom z q hq, children.calls z q live hq ready⟩
+  obtain ⟨localState, q, hq, rfl, frameEq⟩ := walkTallyEvaluator_entry_saved e ec F base rowContext
+    hcontext forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit
+    select hselect place hplace hplaceBound scope unitScore (lift.waiting waiting) a saved
+  rw [frameEq]
+  exact ⟨children.frameRoom localState q hq, children.calls localState q live hq ready⟩
 
 /-- The non-motion score requests that need no probe use the guest's local score leaf
 at the tally's replayed place. Pushing the entry frame leaves the precision marker intact. -/
@@ -2294,7 +2317,7 @@ theorem relativeWalkTallyEvaluator_entry_calls (waiting : List (relativeInstalle
     raw.RunsTo params reply (raw.start params, none) s out →
     WalkTallyChildCalls (ec := ec) (raw := raw) T entry
       (fun q => (.inl (walkTallyRequest e q), none)) params (lift.frame ∘ frame)
-      reply waiting a W n Inv AnswerOk →
+      reply waiting a W n Inv id AnswerOk →
     Inv s → AnswerOk (walkTallyLift out.1) →
     Calls T.body T.encFrame (encMotionState ec) a W waiting
       ((entry, none), s) n (walkTallyLift out.1, out.2) AnswerOk := by

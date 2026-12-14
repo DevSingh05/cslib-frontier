@@ -8431,6 +8431,61 @@ local notation "nativeWalkFrame" =>
   nativeWalkRankFrame ec e F row replayRow hcontext forward p rounds
     capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
 
+/-- The native count controller on the scored walk host. -/
+noncomputable def nativeWalkRankTallyKind : (nativeWalkSystem).κ :=
+  walkTallyKind e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds
+    capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+
+/-- The native tally returns the saturated walk count and exposes its score
+children at the host controller's actual saved states. -/
+theorem nativeWalkRankTally_controller (waiting : List (nativeWalkSystem).Frame) (a : α)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig)
+    (word cursor : ℕ) (memory : C) :
+    let P := nativeWalkSystem
+    let params := nativeWalkParams waiting a
+    let owner := replayRoot rounds depth params.owner
+    let walk := walkGraph p rounds N owner capacity keep exposed moves F a
+    let move := walkGraphReply p rounds N owner capacity keep exposed moves F a
+    let reply := walkTallyReply (C := C) walk params.place read move
+    let count := nativeWalkBucketCount F a p rounds N owner capacity keep exposed moves read
+      cursor params.place word
+    let kind := nativeWalkRankTallyKind ec e F row replayRow hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision k cap hcap unitScore
+    let args := P.par ((walkTallyEntry e, waiting), a)
+    let proc := P.proc kind
+    P.kind (walkTallyEntry e) = some kind ∧
+      proc.RunsTo args (walkTallyOracle (e := e) reply) (proc.start args, none)
+        (word, cursor, memory) (walkTallyLift (some (.inl (min k count))), word, cursor, memory) ∧
+      ∀ {z : proc.Z} {request}, proc.Saves args z request →
+        ∃ localState : (nativeWalkRaw).Z, ∃ q, (nativeWalkRaw).Saves params localState q ∧
+          request = walkTallyRequest e q ∧
+          ((walkTallyEntry e, some ⟨kind, z⟩) : P.Frame) = nativeWalkFrame localState := by
+  intro P params owner walk move reply count kind args proc
+  have run := (nativeWalkRankTally_runsTo m F a p rounds N capacity K depth k hN hdepth
+    params keep exposed moves read word cursor memory).2
+  refine ⟨?_, ?_, ?_⟩
+  · exact walkTallyEvaluator_entry_kind e ec F nativeWalkRow nativeRoot nativeRootSpace forward p
+      rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+  · exact walkTallyEvaluator_entry_runsTo e ec F nativeWalkRow nativeRoot nativeRootSpace forward p
+      rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+      waiting a reply (word, cursor, memory) (some (.inl (min k count)), word, cursor, memory) run
+  · exact walkTallyEvaluator_entry_saved e ec F nativeWalkRow nativeRoot nativeRootSpace forward p
+      rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+      waiting a
+
 section RelativeTally
 
 variable (numericCap : α → ℕ)
@@ -8453,6 +8508,25 @@ noncomputable def nativeRelativeWalkRankForwarding :
 local notation "nativeRelativeLift" => nativeRelativeWalkRankForwarding ec e F row replayRow
   hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
   unitScore numericCap numericCapSpace
+
+/-- The relative port scheduler forwards the tally entry as an ordinary walk request. -/
+theorem nativeRelativeWalkRankForwarding_entry :
+    let lift := nativeRelativeLift
+    lift.admits (walkTallyEntry e) ∧ lift.request (walkTallyEntry e) = .inl (walkTallyEntry e) := by
+  refine ⟨?_, rfl⟩
+  refine (RowOutputStack.PortSchedule.forwarding_admits _ _ _ _ _ numericCapSpace _ ?_ _).2 ?_
+  · exact walkTallyNumericEntry_space e ec F nativeWalkRow nativeRoot nativeRootSpace forward
+      p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+  · intro eq
+    cases eq
+
+/-- A fresh walk request enters the relative port schedule on its ordinary route. -/
+theorem nativeRelativeWalkRankForwarding_fresh (q : WalkCall (WalkTallyRequest e K) K) :
+    (nativeRelativeLift).frame (q, none) = (.inl q, none) := by
+  rfl
 
 /-- Direct walk requests retain their controllers through the redirect
 and the relative port schedule. -/
@@ -8570,7 +8644,7 @@ noncomputable abbrev NativeRelativeWalkTallyChildren (waiting : List (relativeTe
   let reply := walkTallyReply (C := C) walk params.place read move
   WalkTallyChildCalls (ec := ec) (raw := nativeWalkRaw) relativeTerminal
     (.inl (walkTallyEntry e), none) (fun q => (.inl (walkTallyRequest e q), none))
-    params ((nativeRelativeLift).frame ∘ nativeWalkFrame) reply waiting a W fuel Inv AnswerOk
+    params ((nativeRelativeLift).frame ∘ nativeWalkFrame) reply waiting a W fuel Inv id AnswerOk
 
 /-- The native tally on the relative evaluator returns the saturated walk
 bucket count when its immediate score children have certified calls. -/

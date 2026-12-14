@@ -2194,8 +2194,15 @@ private theorem system_shared_calls (a : α) (q : OrdinalStack.Request K)
         (K := K) (N := N)
       init hinit P rowContext hcontext r stack live a
 
+/-- The shared row stack preserves agreement of arithmetic controller kinds. -/
+theorem system_shared_kind_retention_congr (x y : Route K) (same : P.kind x = P.kind y) :
+    (rowSys).kind (.inl (.inr (.inr x))) = (rowSys).kind (.inl (.inr (.inr y))) := by
+  change ((ordSys).kind (.inr (.inr x))).map Sum.inl =
+    ((ordSys).kind (.inr (.inr y))).map Sum.inl
+  rw [OrdinalStack.sharedSystem_kind_retention, OrdinalStack.sharedSystem_kind_retention, same]
+
 /-- Lift an ordinary arithmetic call through the ordinal and numeric frame encodings. -/
-private theorem system_baseArithmetic_calls :
+theorem system_baseArithmetic_calls :
     ∃ D : ℕ, ∀ (a : α) (X : P.Meaning a),
       (∀ i, X.Occurs i → ∀ k, X.kind i = some k → ∀ s, X.Inv s → ∃ t,
         (P.proc k).RunsTo i (fun q => X.value (X.step i q))

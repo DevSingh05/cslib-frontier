@@ -2206,6 +2206,93 @@ theorem nativeCompactWalkRank_portLeaf_calls :
   rw [fresh] at mapped
   exact mapped
 
+section CompactTally
+
+local notation "relative" => nativeRelativeWalkRankEvaluator ec e F row replayRow hcontext
+  forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+  unitScore numericCap numericCapSpace
+local notation "rankProtocol" =>
+  Protocol.liftRequests (walkTallyRankProtocol e K) (NumExpr.ScopedSchedule.encRootedOperand e)
+local notation "tallyLift" => nativeRelativeWalkRankForwarding ec e F row replayRow hcontext
+  forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+  unitScore numericCap numericCapSpace
+local notation "compactBase" =>
+  compactRankBaseFrame e relative rankProtocol k cap hcap (Sum.inl zeroDig)
+local notation "compactHistory" =>
+  compactRankHostHistory e relative rankProtocol k cap hcap (Sum.inl zeroDig)
+local notation "rawTally" => nativeWalkRankTally m p rounds N capacity K depth F.dIn k hN hdepth
+local notation "nativeFrame" => nativeWalkRankFrame ec e F row replayRow hcontext forward
+  p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+local notation "tallyParams" => nativeWalkRankParams ec e F row replayRow hcontext forward
+  p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+
+/-- The immediate score children of the native tally on the physical compact rank. -/
+noncomputable abbrev NativeCompactWalkTallyChildren (waiting : List (compactRank).Frame)
+    (a : α) (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig)
+    (W fuel : ℕ) (Inv : ℕ × ℕ × C → Prop) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop) :=
+  let params := tallyParams ((tallyLift).waiting (compactHistory a waiting)) a
+  let owner := replayRoot rounds depth params.owner
+  let walk := walkGraph p rounds N owner capacity keep exposed moves F a
+  let move := walkGraphReply p rounds N owner capacity keep exposed moves F a
+  let reply := walkTallyReply (C := C) walk params.place read move
+  WalkTallyChildCalls (ec := ec) (raw := rawTally) compactRank
+    (includePortRankRequest e (.inl (.inl (walkTallyEntry e))), none)
+    (fun q => (includePortRankRequest e (.inl (.inl (walkTallyRequest e q))), none))
+    params (compactBase ∘ (tallyLift).frame ∘ nativeFrame)
+    reply waiting a W fuel Inv (Sum.inr ∘ Sum.inr) AnswerOk
+
+/-- The native compact rank's tally computes the saturated walk bucket count
+with its score children certified above the physical saved tally frames. -/
+theorem nativeCompactWalkTally_entry_calls (waiting : List (compactRank).Frame) (a : α)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig)
+    (word cursor : ℕ) (memory : C) (W fuel : ℕ) (Inv : ℕ × ℕ × C → Prop)
+    (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop) :
+    let params := tallyParams ((tallyLift).waiting (compactHistory a waiting)) a
+    let owner := replayRoot rounds depth params.owner
+    let count := nativeWalkBucketCount F a p rounds N owner capacity keep exposed moves read
+      cursor params.place word
+    let entry : (compactRank).Frame :=
+      (includePortRankRequest e (.inl (.inl (walkTallyEntry e))), none)
+    let reply : RoutedReply (WalkTallyTopReply K) k :=
+      .inr (.inr (walkTallyLift (some (.inl (min k count)))))
+    NativeCompactWalkTallyChildren e ec F row replayRow hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace
+      waiting a keep exposed moves read W fuel Inv AnswerOk →
+    Inv (word, cursor, memory) → AnswerOk reply →
+    Calls (compactRank).body (compactRank).encFrame (encMotionState ec) a W waiting
+      ((entry, none), word, cursor, memory) fuel (reply, word, cursor, memory) AnswerOk := by
+  intro params owner count entry reply children active accepted
+  obtain ⟨selected, run, saves⟩ := nativeWalkRankTally_controller ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    ((tallyLift).waiting (compactHistory a waiting)) a keep exposed moves read word cursor memory
+  have erases := nativeRelativeWalkRank_erases_waiting ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a
+  have fresh := nativeRelativeWalkRankForwarding_fresh ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace
+  have entrance := nativeRelativeWalkRankForwarding_entry ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace
+  have actual := compactRankForwarded_calls e relative rankProtocol k cap hcap (.inl zeroDig)
+    tallyLift a waiting (fun q l => (erases q l).1) (fun q l => (erases q l).2)
+    (q := walkTallyEntry e) (host := walkTallyEntry e) (W := W) (budget := fuel)
+    (Inv := fun _ state => Inv state) (AnswerOk := AnswerOk) entrance.2 entrance.1 selected run
+  simp only [fresh, compactRankBaseFrame_fresh] at actual
+  refine actual children.entryRoom ?_ (fun _ _ h => children.stateRoom _ h) ?_ active accepted
+  · intro z r saved
+    obtain ⟨localState, q, hq, rfl, frame⟩ := saves saved
+    rw [frame]
+    exact children.frameRoom localState q hq
+  · intro _ z r live _ saved same
+    obtain ⟨localState, q, hq, rfl, frame⟩ := saves saved
+    rw [frame]
+    exact children.calls localState q live hq same
+
+end CompactTally
+
 end NativeRows
 
 /-- A change to a reconstructed port leaf's precision preserves the native
@@ -2527,6 +2614,96 @@ theorem nativeCompactWalkRank_shared_idleOrdinal_calls (a : α) (word cursor : �
     waiting AnswerOk entry live accepted
   intro l
   exact (baseLeaf l).2.trans (neutral _).2
+
+local notation "sharedLeafRows" =>
+  nativeCompactWalkRank_leafRowHistory e encVertexMemory F rowStack rowContext rowContextSpace
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace
+
+/-- The arithmetic requests visible to a row controller entered through a compact port leaf. -/
+noncomputable def nativeCompactWalkRank_sharedLeafHistory (waiting : List (compactRank).Frame)
+    (a : α) : List arithmetic.Frame :=
+  let ordinals := RowOutputStack.baseWaiting (e := e) ordinalStack numericCap numericCapSpace
+    (sharedLeafRows waiting a)
+  OrdinalStack.sharedWaiting m p.walk capacity K N init initSpace arithmetic context contextSpace
+    ordinals
+
+local notation "arithmeticHistory" =>
+  nativeCompactWalkRank_sharedLeafHistory e F arithmetic context contextSpace init initSpace
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace
+
+/-- Evaluate a compact port leaf with the shared ordinal and arithmetic controllers.
+The row meaning gives its result at the address recovered from the compact stack. -/
+theorem nativeCompactWalkRank_shared_portLeaf_calls :
+    ∃ B : ℕ, 0 < B ∧ ∀ (a : α) (word : ℕ) {state : ℕ × VertexMemory}
+      (waiting : List (compactRank).Frame) (leaf : PortLeafRequest) (regs : RowOutputRegisters e)
+      (node : e.ScheduledNode) (X : arithmetic.Meaning a) (W : ℕ)
+      (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop),
+      let route : Route K := rowOutputLeafRoute leaf.ordinal leaf.input regs.numeric.place
+      let i := arithmetic.par ((route, arithmeticHistory waiting a), a)
+      (∀ j, X.Occurs j → ∀ tag, X.kind j = some tag → ∀ s, X.Inv s → ∃ t,
+        (arithmetic.proc tag).RunsTo j (fun q => X.value (X.step j q))
+          ((arithmetic.proc tag).start j, none) s t) →
+      (∀ j, X.Occurs j → ∀ s, X.Inv s →
+        AnswerOk (relativeRankRowReply (.inr (.inr (X.value j s).1)))) →
+      replayWalkPortRegisters e (cap a)
+        (waiting.map fun f => (compactPortProtocol e cap hcap).representative f.1) = some regs →
+      regs.numeric.node = some node → node.val.leaf? = some leaf.input →
+      (leaf.signal.isSome → leaf.ordinal = regs.ordinal) → leaf.ordinal ≤ K →
+      arithmetic.kind (rowOutputLeafRoute leaf.ordinal leaf.input 0) = arithmetic.kind route →
+      X.Legal i → X.Inv state → B * (X.W + 1) + 2 * (encNat word).length + 1 ≤ W →
+      Calls (compactRank).body (compactRank).encFrame (encMotionState encVertexMemory) a W waiting
+        (((.inl (.inr leaf), none), none), word, state) (B * X.need i)
+        ((X.value i state).map (fun r => relativeRankRowReply (.inr (.inr r))) (word, ·))
+        AnswerOk := by
+  obtain ⟨H, positive, lift⟩ := nativeCompactWalkRank_portLeaf_calls e encVertexMemory F rowStack
+    rowContext rowContextSpace forward p rounds capacity N depth hN hdepth classify θ b precision k
+    cap hcap unitScore numericCap numericCapSpace
+  obtain ⟨D, read⟩ := RowOutputStack.system_baseArithmetic_calls (e := e) (m := m)
+    (walk := p.walk) (capacity := capacity) (K := K) (N := N) init initSpace
+    arithmetic context contextSpace numericCap numericCapSpace
+  let R := 2 * Nat.card (rowStack).κ + 3
+  let B := H * (R * (D + 1) + 1)
+  refine ⟨B, Nat.mul_pos positive (Nat.succ_pos _), ?_⟩
+  intro a word state waiting leaf regs node X W AnswerOk route i runs valid recovered selected
+    leafInput ordinal inRange stableKind legal live width
+  let inner := R * (D * (X.W + 1) + 1)
+  have arithRoom : D * (X.W + 1) + 1 ≤ (D + 1) * (X.W + 1) := by
+    rw [Nat.add_mul, Nat.one_mul]
+    omega
+  have work : inner + 1 ≤ (R * (D + 1) + 1) * (X.W + 1) := by
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
+    exact Nat.add_le_add (Nat.mul_le_mul_left R arithRoom) (Nat.succ_pos X.W)
+  have room : H * (inner + 1) + 2 * (encNat word).length + 1 ≤ W := by
+    have bound := Nat.mul_le_mul_left H work
+    rw [← Nat.mul_assoc] at bound
+    exact (Nat.add_le_add_right (Nat.add_le_add_right bound _) 1).trans width
+  have actual := read a X runs (AnswerOk := fun r => AnswerOk (relativeRankRowReply r)) valid
+    route (sharedLeafRows waiting a) state inner legal live le_rfl
+  have kind : (withNativeRelativeWalkRank encVertexMemory e F rowStack rowContext rowContextSpace
+      forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace).kind (portLeafRoute e leaf 0) =
+      (withNativeRelativeWalkRank encVertexMemory e F rowStack rowContext rowContextSpace
+        forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+        numericCap numericCapSpace).kind (portLeafRoute e leaf regs.numeric.place) := by
+    apply nativeRelativeWalkRank_kind_portLeaf e encVertexMemory F rowStack rowContext
+      rowContextSpace forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+      unitScore numericCap numericCapSpace leaf 0 regs.numeric.place
+    exact RowOutputStack.system_shared_kind_retention_congr (e := e) (m := m)
+      (walk := p.walk) (capacity := capacity) (K := K) (N := N) init initSpace
+      arithmetic context contextSpace numericCap numericCapSpace _ _ stableKind
+  have lifted := lift a word waiting leaf regs node
+    (fun q l => RowOutputStack.system_par_erase ordinalStack numericCap numericCapSpace q l a)
+    (fun q l s => RowOutputStack.system_leaf_erase ordinalStack numericCap numericCapSpace q l a s)
+    recovered selected leafInput ordinal inRange kind room (fun _ ok => ok) actual
+  have budget : H * (R * (D * X.need i)) ≤ B * X.need i := by
+    have h : R * D ≤ R * (D + 1) + 1 :=
+      (Nat.mul_le_mul_left R (Nat.le_succ D)).trans (Nat.le_succ _)
+    dsimp only [B]
+    rw [← Nat.mul_assoc R, ← Nat.mul_assoc H]
+    exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left H h)
+  exact lifted.weaken_budget budget
 
 end SharedOrdinal
 
