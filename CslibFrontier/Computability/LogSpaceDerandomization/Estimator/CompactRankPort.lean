@@ -1156,6 +1156,17 @@ private theorem compactRankHost_body (a : α) (waiting : List (compactStack).Fra
   rw [emit] at step
   exact step
 
+/-- A forwarded frame and its delimiter fit in a constant multiple of the source frame. -/
+theorem compactRankForwarded_frame_charge {SourcePar SourceCall : Type}
+    {esP : SourcePar ↪ List Bool} {esQ : SourceCall ↪ List Bool}
+    {source : ProcSystem ea esP esQ eb (encPair encNat es)}
+    (lift : source.Forwarding P) (f : source.Frame) :
+    ((compactStack).encFrame (liftFrame (lift.frame f))).length + 1 ≤
+      ((2 * Nat.card (rankStack).κ + 7) * lift.factor) * ((source.encFrame f).length + 1) := by
+  have outer := compactRankBaseFrame_charge e P protocol k cap hcap fallback (lift.frame f)
+  have inner := Nat.mul_le_mul_left (2 * Nat.card (rankStack).κ + 7) (lift.charge f)
+  exact outer.trans (inner.trans_eq (Nat.mul_assoc ..).symm)
+
 /-- The compact wrapper pays for a forwarded suspension and its outgoing request
 by scaling the source charge, including the delimiter at each frame. -/
 theorem compactRankForwarded_charge {SourcePar SourceCall : Type}
@@ -1168,12 +1179,7 @@ theorem compactRankForwarded_charge {SourcePar SourceCall : Type}
     ((compactStack).encFrame suspended).length + 1 + 2 * (physical fresh.1).length ≤
       factor * ((source.encFrame f).length + 1 + 2 * (esQ child).length + 2) := by
   intro factor suspended fresh
-  have frameCharge (f : source.Frame) :
-      ((compactStack).encFrame (liftFrame (lift.frame f))).length + 1 ≤
-        factor * ((source.encFrame f).length + 1) := by
-    have outer := compactRankBaseFrame_charge e P protocol k cap hcap fallback (lift.frame f)
-    have inner := Nat.mul_le_mul_left (2 * Nat.card (rankStack).κ + 7) (lift.charge f)
-    exact outer.trans (inner.trans_eq (Nat.mul_assoc ..).symm)
+  let frameCharge := compactRankForwarded_frame_charge e P protocol k cap hcap fallback lift
   have size : 2 * (physical fresh.1).length ≤ ((compactStack).encFrame fresh).length + 1 := by
     let _ := (compactStack).finite
     change 2 * (physical fresh.1).length ≤

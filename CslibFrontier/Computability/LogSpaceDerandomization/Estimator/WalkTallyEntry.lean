@@ -2334,6 +2334,12 @@ theorem walkPortScheduleProtocol_decode_word_guard (clear : Bool) :
       (.inl (.inl (.inr (.inl (.inr (.inl clear)))))) = some (.inl clear) := by
   rfl
 
+/-- The scheduled port read returns its digit under the walk probe's reply tag. -/
+theorem walkPortScheduleProtocol_encode_read (reply : Bool ⊕ Dig) :
+    (walkPortScheduleProtocol e (K := K)).encodeRead reply =
+      .inl (.inl (.inl (.inr reply))) := by
+  rfl
+
 /-- The guarded score read stays in the rank history while its operands run. -/
 theorem walkPortScheduleProtocol_keep_read :
     (walkTallyRankProtocol e K).keep (walkPortScheduleProtocol e).read = true := by

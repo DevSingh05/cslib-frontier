@@ -7308,6 +7308,15 @@ def walkTallyMotion {K : ℕ} (C : Type)
     pre := fun (state, node) i =>
       (walk.pre (state.1, node) i).map fun (target, prev) => ((target, state.2), prev) }
 
+/-- Carrying catalytic memory leaves the native walk's start-port marks intact. -/
+theorem walkTallyMotion_walkGraph_mark {α C : Type} {ea : α ↪ List Bool} {m K : ℕ}
+    (p : EstimatorParams) (rounds N : ℕ) (owner : Context m) (capacity : ℕ)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (moves : PairedRowMotion m K) (F : PairedTimeLayerFamily ea) (a : α) :
+    (walkTallyMotion C (walkGraph p rounds N owner capacity keep exposed moves F a)).mark =
+      walkMark :=
+  walkControl_mark p rounds N owner capacity F.dIn
+
 /-- Interpret the walk and digit requests of a scored walk tally by the walk reply `move`,
 carrying the catalytic register through each reply. -/
 noncomputable def walkTallyReply {C : Type} {K : ℕ}
@@ -8723,6 +8732,16 @@ theorem nativeWalkRankFrame_request (z : (nativeWalkRaw).Z) :
     (nativeWalkFrame z).1 = walkTallyEntry e := by
   rfl
 
+/-- The native tally adds only the fixed entry and controller tags to its raw state. -/
+theorem nativeWalkRankFrame_charge (z : (nativeWalkRaw).Z) :
+    ((nativeWalkSystem).encFrame (nativeWalkFrame z)).length + 1 ≤
+      ((nativeWalkRaw).enc z).length + 2 * Nat.card (nativeWalkSystem).κ + 12 :=
+  walkTallyFrame_charge e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds
+    capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore z
+
 /-- The native count or score probe controller on the scored walk host. -/
 noncomputable def nativeWalkRankTallyKind (probe : Bool := false) : (nativeWalkSystem).κ :=
   walkTallyKind e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds
@@ -8751,6 +8770,17 @@ theorem nativeWalkRankProbeFrame_request
     (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (phase : Bool) :
     (nativeProbeFrame q phase).1 = walkTallyRequest e q := by
   rfl
+
+/-- The native score probe saves its request and a phase bit. -/
+theorem nativeWalkRankProbeFrame_charge
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (phase : Bool) :
+    ((nativeWalkSystem).encFrame (nativeProbeFrame q phase)).length + 1 ≤
+      2 * (encScoredWalkQuery K q).length + 2 * Nat.card (nativeWalkSystem).κ + 15 :=
+  walkTallyProbeFrame_charge e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds
+    capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore q phase
 
 /-- Each typed state of the native probe is its guard or digit phase. -/
 theorem nativeWalkRankProbeFrame_cases
@@ -9246,11 +9276,8 @@ theorem nativeRelativeWalkTally_local_child_calls
   let querySize := (encScoredWalkQuery K q).length
   let work := tallySize + querySize + 2
   rcases localCall with ⟨noMotion, noProbe⟩ | ⟨r, decoded, isLocal⟩
-  · have tallyBill := walkTallyFrame_charge e ec F nativeWalkRow nativeRoot nativeRootSpace
-      forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
-      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
-      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore z
+  · have tallyBill := nativeWalkRankFrame_charge ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore z
     change ((nativeWalkSystem).encFrame tally).length + 1 ≤ tallySize + extra at tallyBill
     have tallyFits : tallySize + extra ≤ extra * work := by
       have positive : 0 < extra := by dsimp only [extra]; omega
