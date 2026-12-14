@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Aviv Bar Natan and Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Aviv Bar Natan, Christian Reitwiessner
 -/
 
 module
@@ -23,9 +23,11 @@ This is the finite-alphabet encoding step in [OpenAI][OpenAI2026MatrixExponentNi
 accompanying module `OAI.LinearAlgebra.MatrixExponent.Diagonal.Physical`, lines 509–646
 at commit `3344da59991ed94f9ba711217b29c1d760badfa6`. The construction works over
 commutative semirings, with finite dependent alphabets and processor-local exterior
-bits. The local view has `r * (n / (4 * r))` positions and fits in the source's `n / 4` width.
-The additional Boolean wires in `OAI.LinearAlgebra.MatrixExponent.Diagonal.Replay`, lines
-641–718 at the same commit, share the tape using the remaining half of the bandwidth.
+bits. The replay theorem supplies existential local evaluators using the source's named
+processor construction. The local view has `r * (n / (4 * r))` positions and fits in the
+source's `n / 4` width. The additional Boolean wires in
+`OAI.LinearAlgebra.MatrixExponent.Diagonal.Replay`, lines 641–720 at the same commit,
+share the tape using the remaining half of the bandwidth.
 -/
 
 public section
@@ -102,18 +104,11 @@ private theorem sum_prod_sharedProcessor {R : Type*} [CommSemiring R] [Fintype E
       rw [Fintype.sum_prod_type]
       refine Finset.sum_congr rfl fun bits _ => Finset.sum_congr rfl fun locals _ => ?_
       exact if_congr (coherent (bits, locals)) rfl rfl
-    _ = ∑ s ∈ Finset.univ.map load, weight s := by
+    _ = _ := by
       let : DecidablePred (fun s : State => s ∈ Set.range load) :=
         Fintype.decidableMemRangeFintype (⇑load)
-      have hs : Finset.univ.filter (fun s : State => s ∈ Set.range load) =
-          Finset.univ.map load := by
-        ext s
-        simp
-      exact (Finset.sum_filter (p := fun s : State => s ∈ Set.range load)
-        (s := Finset.univ) (f := weight)).symm.trans
-          (congrArg (fun set => ∑ s ∈ set, weight s) hs)
-    _ = _ := by
-      rw [Finset.sum_map]
+      rw [← Finset.sum_filter, Finset.univ_filter_mem_range, ← Finset.map_eq_image,
+        Finset.sum_map]
       rfl
 
 end
@@ -153,11 +148,12 @@ private theorem card_sharedChannelBits (u : Fin r) :
     ∑ e ∈ Finset.univ.filter (fun e => src e ≠ dst e ∧ (src e = u ∨ dst e = u)), width e := by
   let T := {e // src e ≠ dst e ∧ (src e = u ∨ dst e = u)}
   let eq : {b : SharedChannelBits src dst width // src b.1.val = u ∨ dst b.1.val = u} ≃
-      (Σ e : T, Fin (width e.val)) := {
-    toFun b := ⟨⟨b.val.1.val, b.val.1.property, b.property⟩, b.val.2⟩
-    invFun e := ⟨⟨⟨e.1.val, e.1.property.1⟩, e.2⟩, e.1.property.2⟩
-    left_inv _ := rfl
-    right_inv _ := rfl }
+      (Σ e : T, Fin (width e.val)) :=
+    (Equiv.subtypeSigmaEquiv (α := {e : E // src e ≠ dst e}) (fun e => Fin (width e.val))
+      (fun e => src e.val = u ∨ dst e.val = u)).trans
+      (Equiv.sigmaCongr
+        (Equiv.subtypeSubtypeEquivSubtypeInter (fun e => src e ≠ dst e)
+          (fun e => src e = u ∨ dst e = u)) fun _ => Equiv.refl _)
   rw [Fintype.card_congr eq, Fintype.card_sigma]
   simp only [Fintype.card_fin]
   exact (Finset.sum_subtype _ (by simp) width).symm
@@ -201,10 +197,9 @@ private def mixedWidth (e : Bool) : ℕ := if e then 5 else 2
 private instance (e : Bool) : Fintype (mixedAlphabet e) := by
   cases e <;> exact inferInstanceAs (Fintype (Fin _))
 
-private def mixedCode (e : Bool) : mixedAlphabet e ↪ BitString (mixedWidth e) := by
-  cases e
-  · exact (Fin.castLEEmb (by decide : 3 ≤ 2 ^ 2)).trans (BitString.equivFin 2).symm.toEmbedding
-  · exact (Fin.castLEEmb (by decide : 2 ≤ 2 ^ 5)).trans (BitString.equivFin 5).symm.toEmbedding
+private def mixedCode : (e : Bool) → mixedAlphabet e ↪ BitString (mixedWidth e)
+  | false => (Fin.castLEEmb (by decide : 3 ≤ 2 ^ 2)).trans (BitString.equivFin 2).symm.toEmbedding
+  | true => (Fin.castLEEmb (by decide : 2 ≤ 2 ^ 5)).trans (BitString.equivFin 5).symm.toEmbedding
 
 -- The shared ternary wire uses two bits. The five-bit private loop fits because
 -- it is summed locally, even though its encoding alone exceeds the four-bit budget.
@@ -311,7 +306,7 @@ theorem exists_encodedProcessorReplay_withBits {R I E T : Type*} [CommSemiring R
   let _ := combinedFintype (T := T) A
   let code (e : T ⊕ E) : alphabet e ↪ BitString (bits e) :=
     match e with
-    | .inl _ => ⟨fun b _ => b.down, fun _ _ h => ULift.ext (congrFun h (0 : Fin 1))⟩
+    | .inl _ => (Equiv.ulift.trans (Equiv.funUnique (Fin 1) Bool).symm).toEmbedding
     | .inr e => encode e
   let eval (u : Fin r) (z : ∀ e, alphabet e) (x : I → Bool) :=
     run u (fun t => (z (.inl t)).down) (fun e => z (.inr e)) x
