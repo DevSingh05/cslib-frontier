@@ -9,6 +9,7 @@ import CslibFrontier.Computability.StreamArithmetic.ScoreBucketProc
 import CslibFrontier.Computability.StreamArithmetic.ScoreWordTour
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnMultiplierDigits
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CandidateScan
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CompactRankPort
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CopyParentRead
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CopyPortDigit
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorPrefixStack
@@ -3874,7 +3875,7 @@ example :
       [.inr ⟨7, false⟩, .inl (), .inr ⟨19, true⟩, .inl ()] := rfl
 
 open ForwardTerminal.ContributionStack ForwardTerminal.SourceTour.GuardedMotion.Stack.ActiveTrail
-  ScoreStack.BucketRank in
+  ScoreStack.BucketRank Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
 -- A suspended port reader uses its own pass even with an older rank at a larger place.
 example :
     let e : NumExpr RowOutputInput := .leaf .first
@@ -3890,11 +3891,19 @@ example :
     let older := [pass false, rank 19]
     let pending := [.inl (.inl read), .inl (.inl (walkTallyRequest e q)),
       .inl (.inl entry), pass true, rank 7] ++ older
-    replayWalkPortRegisters e 5 (.inl (.inr (.inl n)) :: pending) =
-      some ⟨⟨0, some n, 6, 0⟩, 1⟩ ∧ replayWalkPortRegisters e 5 pending = none := by
-  intro e n entry read q rank pass older pending
-  constructor
-  · apply replayWalkPortRegisters_of_pass e 5 ⟨7, none⟩ true q older [.inl n] n [] ⟨1, 6⟩ rfl
+    let entered := .inl (.inr (.inl n)) :: pending
+    let roof : Unit → ℕ := fun _ => 5
+    let roofSpace : ComputableInSpace roof encUnit encUnary
+      (fun a => (encUnit a).length.log2) := budget_const 5
+    let protocol := compactPortProtocol (K := 2) e roof roofSpace
+    let embed := includePortRankRequest (K := 2) e
+    let leaf : PortLeafRequest := ⟨some 0, 1⟩
+    protocol.restore ((.inl (.inr leaf), entered.map embed), ()) =
+      (portLeafRoute e leaf 6, entered) ∧
+      protocol.enabled ((.inl (.inr leaf), pending.map embed), ()) = false := by
+  intro e n entry read q rank pass older pending entered roof roofSpace protocol embed leaf
+  have found : replayWalkPortRegisters e 5 entered = some ⟨⟨0, some n, 6, 0⟩, 1⟩ := by
+    apply replayWalkPortRegisters_of_pass e 5 ⟨7, none⟩ true q older [.inl n] n [] ⟨1, 6⟩ rfl
     rw [show (if true then min 7 5 - 1 else min 7 5) = 4 from rfl]
     have actual := ScoreTerminalTour.digitOffset_step_suffix (ι := WalkIndex 2) 4
       (WalkState.node (.select (.start (1 : Fin 2)))) 2 0 0
@@ -3902,7 +3911,24 @@ example :
         some (.node (.select (.start (1 : Fin 2))), 2) := by
       simpa [q, ScoreWordTour.sumCount] using actual
     exact RowOutputStack.replayedPortScorePosition_of_offset offset
-  · apply replayWalkPortRegisters_at_reader
+  have projected (l : List _) : (l.map embed).map protocol.representative = l := by
+    simp only [List.map_map, Function.comp_def, protocol, embed,
+      compactPortProtocol_representative_ordinary, List.map_id_fun', id_eq]
+  constructor
+  · have located : replayWalkPortRegisters e (roof ())
+        ((entered.map embed).map protocol.representative) = some ⟨⟨0, some n, 6, 0⟩, 1⟩ := by
+      rw [projected]
+      exact found
+    have given := compactPortProtocol_restore e roof roofSpace () leaf (entered.map embed)
+      ⟨⟨0, some n, 6, 0⟩, 1⟩ located
+    change protocol.restore _ =
+      (_, (entered.map embed).map protocol.representative) at given
+    simpa only [projected] using given
+  · apply compactPortProtocol_no_address
+    change replayWalkPortRegisters e (roof ())
+      ((pending.map embed).map protocol.representative) = _
+    rw [projected]
+    apply replayWalkPortRegisters_at_reader
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
   NumExpr ForwardTerminal.ContributionStack in

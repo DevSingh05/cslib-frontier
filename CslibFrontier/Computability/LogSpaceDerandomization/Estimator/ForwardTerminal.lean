@@ -20122,11 +20122,13 @@ private noncomputable def contributionController (m l capacity K N rate : ℕ) :
       (snd (encParameters m K) encDig))
 
 
-private def Route.rowRead : Route K → Option (RowReadTarget × RowSignalRead)
+/-- The arithmetic read carried by a row request. -/
+@[expose] def Route.rowRead : Route K → Option (RowReadTarget × RowSignalRead)
   | .inr (.inr q) => some q
   | _ => none
 
-private theorem rowRead_inSpace (K : ℕ) :
+/-- Recognizing a row read uses space linear in the encoded request. -/
+theorem rowRead_inSpace (K : ℕ) :
     ComputableInSpace (Route.rowRead (K := K)) (encRoute K) (encOption encRowReadCall)
       fun r => (encRoute K r).length :=
   (sumElim (budget_const none)
@@ -23167,6 +23169,58 @@ variable {read : (Parameters m K × ℕ × VertexMemory) × α → Reply K × �
   {hread : Spaced → ComputableInSpace read (encPair (encOperandRegisters m K) encA)
     (encPair (encReply K) encState)
     fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length}
+
+/-- The clamped-coordinate and padded-rank leaf routes enter the same row at every place. -/
+theorem rowOutputLeafRoute_replay_place (ordinal : ℕ) (input : RowOutputInput) (j₁ j₂ : ℕ) :
+    (rowOutputLeafRoute (K := K) ordinal input j₁).replay =
+      (rowOutputLeafRoute ordinal input j₂).replay := by
+  cases input <;> rfl
+
+private theorem replayRowPlace_rowOutputLeaf (ordinal : ℕ) (input : RowOutputInput)
+    (place : ℕ) (previous : Route K × Option ℕ) :
+    replayRowPlace (rowOutputLeafRoute ordinal input place) previous = none := by
+  cases input <;> rfl
+
+private theorem parameters_above_rowOutputLeaf (l capacity N rate : ℕ) (a : α) (q : Route K)
+    (newer older older' : List (Frame P l capacity N rate))
+    (ordinal : ℕ) (input : RowOutputInput) (place : ℕ)
+    (scope : older.filterMap (fun f => f.1.replay) = older'.filterMap (fun f => f.1.replay)) :
+    let leaf : Frame P l capacity N rate := (rowOutputLeafRoute ordinal input place, none)
+    parameters P l capacity N rate ((q, newer ++ leaf :: older), a) =
+      parameters P l capacity N rate ((q, newer ++ leaf :: older'), a) := by
+  intro leaf
+  have projectEq :
+      project P l capacity N rate (q, newer ++ leaf :: older) =
+        project P l capacity N rate (q, newer ++ leaf :: older') := by
+    unfold project
+    simp only [List.filterMap_append, List.filterMap_cons]
+    have history : older.filterMap (projectFrame P l capacity N rate) =
+        older'.filterMap (projectFrame P l capacity N rate) := by
+      unfold projectFrame
+      simpa only [List.map_filterMap] using
+        congrArg (List.map (fun q => ((q, none) : P.Frame))) scope
+    rw [history]
+  have arithmeticEq :
+      replayWaiting P l capacity N rate (newer ++ leaf :: older) =
+        replayWaiting P l capacity N rate (newer ++ leaf :: older') := by
+    simp only [replayWaiting, List.foldr_append, List.foldr_cons, leaf,
+      replayRowPlace_rowOutputLeaf]
+  unfold parameters
+  dsimp only
+  rw [projectEq, arithmeticEq]
+
+/-- A row output leaf replaces the previous arithmetic address. Older callers need only
+preserve their forward replay actions to preserve the parameters above that leaf. -/
+theorem system_par_above_rowOutputLeaf (l capacity N rate : ℕ) (a : α) (q : Route K)
+    (newer older older' : List (system P l capacity N rate read hread).Frame)
+    (ordinal : ℕ) (input : RowOutputInput) (place : ℕ)
+    (scope : older.filterMap (fun f => f.1.replay) = older'.filterMap (fun f => f.1.replay)) :
+    let leaf : (system P l capacity N rate read hread).Frame :=
+      (rowOutputLeafRoute ordinal input place, none)
+    (system P l capacity N rate read hread).par ((q, newer ++ leaf :: older), a) =
+      (system P l capacity N rate read hread).par ((q, newer ++ leaf :: older'), a) :=
+  parameters_above_rowOutputLeaf P l capacity N rate a q newer older older'
+    ordinal input place scope
 
 /-- The arithmetic no-op returns signed zero without reading a row or changing the state. -/
 theorem system_arithmeticIdle (l capacity N rate : ℕ) (a : α) :
