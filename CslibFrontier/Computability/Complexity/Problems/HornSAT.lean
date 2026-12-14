@@ -11,16 +11,13 @@ public import CslibFrontier.Logics.Propositional.CNF.Horn
 public import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import Mathlib.Data.Finset.Card
 
 /-!
 # Horn satisfiability by forward chaining
 
 The state lists forced variables in their input occurrence order. Each pass filters the input
 variable list, so even exponentially large binary variable labels require no dense array.
+The polynomial-time bounds hold for arbitrary encodings of variable names.
 After at most the number of distinct occurring variables plus one passes, the state is closed under
 all positive Horn implications. Evaluating the original formula under this least assignment
 also checks negative-only constraints, including the empty clause.
@@ -65,13 +62,10 @@ variable {V : Type*} [DecidableEq V]
 theorem enabled_eq_true_iff (s : List V) (c : Clause V) :
     enabled s c = true ↔ ∀ l ∈ c, l.2 = false → l.1 ∈ s := by
   simp only [enabled, List.all_eq_true, Bool.or_eq_true, List.contains_iff_mem]
-  constructor
-  · intro h l hl hn
-    simpa [hn] using h l hl
-  · intro h l hl
-    cases hs : l.2
-    · exact Or.inr (h l hl hs)
-    · exact Or.inl rfl
+  refine ⟨fun h l hl hn => by simpa [hn] using h l hl, fun h l hl => ?_⟩
+  cases hs : l.2
+  · exact Or.inr (h l hl hs)
+  · exact Or.inl rfl
 
 theorem mem_step (φ : CNF V) (s : List V) (v : V) :
     v ∈ step φ s ↔ v ∈ φ.vars ∧
@@ -112,12 +106,9 @@ theorem forced_le_model {φ : CNF V} (hφ : φ.IsHorn) {σ : V → Bool}
         ((CNF.eval_eq_true_iff _ _).mp hσ c hc)
       cases hs : l.2 with
       | false =>
-        have hmem := (enabled_eq_true_iff _ _).mp hen l hl hs
-        have ht := ih l.1 hmem
+        have ht := ih l.1 ((enabled_eq_true_iff _ _).mp hen l hl hs)
         simp_all
-      | true =>
-        have heq := (hφ c hc).positive_unique hl hvc hs rfl
-        simpa [heq] using hsl
+      | true => simpa [(hφ c hc).positive_unique hl hvc hs rfl] using hsl
 
 /-- The loop reaches a fixed point within the number of distinct occurring variables plus one
 passes. The bound is independent of their numerical labels and repeated occurrences. -/
@@ -125,69 +116,49 @@ theorem forced_fixed (φ : CNF V) :
     step φ (forced φ (φ.numVars + 1)) = forced φ (φ.numVars + 1) := by
   classical
   let s (n : ℕ) := (forced φ n).toFinset
-  have hincl (n : ℕ) : s n ⊆ s (n + 1) := by
-    intro v hv
-    exact List.mem_toFinset.mpr (forced_subset_succ φ n (List.mem_toFinset.mp hv))
-  have hmono : Monotone (fun n => (s n).card) :=
-    monotone_nat_of_le_succ fun n => Finset.card_le_card (hincl n)
-  have hbound (n : ℕ) : (s n).card ≤ φ.numVars := by
-    have hsub : s n ⊆ φ.vars.toFinset := by
-      intro v hv
-      exact List.mem_toFinset.mpr ((forced_sublist φ n).subset (List.mem_toFinset.mp hv))
-    exact Finset.card_le_card hsub
-  have heq (n : ℕ) (h : (s n).card = (s (n + 1)).card) : s n = s (n + 1) :=
-    Finset.eq_of_subset_of_card_le (hincl n) h.ge
-  have hnext (n : ℕ) (h : (s n).card = (s (n + 1)).card) :
-      forced φ (n + 1) = forced φ (n + 2) := by
-    have hm (v : V) : v ∈ forced φ n ↔ v ∈ forced φ (n + 1) := by
-      have hm := Finset.ext_iff.mp (heq n h) v
-      simpa only [s, List.mem_toFinset] using hm
+  have hincl (n) : s n ⊆ s (n + 1) := fun v hv =>
+    List.mem_toFinset.mpr (forced_subset_succ φ n (List.mem_toFinset.mp hv))
+  have hbound (n) : (s n).card ≤ φ.numVars := Finset.card_le_card fun v hv =>
+    List.mem_toFinset.mpr ((forced_sublist φ n).subset (List.mem_toFinset.mp hv))
+  have hnext (n) (h : (s n).card = (s (n + 1)).card) : forced φ (n + 1) = forced φ (n + 2) := by
+    have heq := Finset.eq_of_subset_of_card_le (hincl n) h.ge
+    have hm (v) : v ∈ forced φ n ↔ v ∈ forced φ (n + 1) := by
+      simpa only [s, List.mem_toFinset] using Finset.ext_iff.mp heq v
     simpa only [forced, Function.iterate_succ_apply'] using step_congr φ hm
-  have hstab (n : ℕ) (h : (s n).card = (s (n + 1)).card) :
-      (s (n + 1)).card = (s (n + 2)).card := by
-    simp only [s, hnext n h]
-  have hc := Nat.stabilises_of_monotone hmono hbound hstab
-    (n := φ.numVars + 1) (by omega)
-  have hl := hnext φ.numVars hc.symm
-  simpa only [forced, Function.iterate_succ_apply'] using hl.symm
+  have hc := Nat.stabilises_of_monotone
+    (monotone_nat_of_le_succ fun n => Finset.card_le_card (hincl n)) hbound
+    (fun n h => by simp only [s, hnext n h]) (n := φ.numVars + 1) (by omega)
+  simpa only [forced, Function.iterate_succ_apply'] using (hnext φ.numVars hc.symm).symm
 
 /-- If a model exists, the closed forced assignment satisfies every clause. -/
 theorem eval_assignment_of_satisfiable {φ : CNF V} (hφ : φ.IsHorn)
     (hsat : φ.Satisfiable) : φ.eval (assignment φ) = true := by
   obtain ⟨σ, hσ⟩ := hsat
-  apply (CNF.eval_eq_true_iff _ _).mpr
-  intro c hc
-  obtain ⟨l, hl, hsl⟩ := (Clause.eval_eq_true_iff _ _).mp
-    ((CNF.eval_eq_true_iff _ _).mp hσ c hc)
+  refine (CNF.eval_eq_true_iff _ _).mpr fun c hc => (Clause.eval_eq_true_iff _ _).mpr ?_
   by_cases hen : enabled (forced φ (φ.numVars + 1)) c = true
-  · have hs : l.2 = true := by
+  · obtain ⟨l, hl, hsl⟩ := (Clause.eval_eq_true_iff _ _).mp
+      ((CNF.eval_eq_true_iff _ _).mp hσ c hc)
+    have hs : l.2 = true := by
       cases hs : l.2
-      · have hm := (enabled_eq_true_iff _ _).mp hen l hl hs
-        have ht := forced_le_model hφ hσ _ l.1 hm
+      · have ht := forced_le_model hφ hσ _ l.1 ((enabled_eq_true_iff _ _).mp hen l hl hs)
         simp_all
       · rfl
     have hm : l.1 ∈ step φ (forced φ (φ.numVars + 1)) :=
       (mem_step φ _ _).mpr ⟨CNF.mem_vars.mpr ⟨c, hc, l.2, hl⟩,
         Or.inr ⟨c, hc, by simpa only [← hs, Prod.eta] using hl, hen⟩⟩
     rw [forced_fixed] at hm
-    exact (Clause.eval_eq_true_iff _ _).mpr
-      ⟨l, hl, by simpa [assignment, hs] using hm⟩
-  · have hn : ∃ l ∈ c, l.2 = false ∧ l.1 ∉ forced φ (φ.numVars + 1) := by
-      have hn := mt (enabled_eq_true_iff _ _).mpr hen
-      push Not at hn
-      exact hn
+    exact ⟨l, hl, by simpa [assignment, hs] using hm⟩
+  · have hn := mt (enabled_eq_true_iff _ _).mpr hen
+    push Not at hn
     obtain ⟨k, hk, hs, hm⟩ := hn
-    exact (Clause.eval_eq_true_iff _ _).mpr ⟨k, hk, by simp [assignment, hs, hm]⟩
+    exact ⟨k, hk, by simp [assignment, hs, hm]⟩
 
 /-- The forward-chaining candidate is pointwise at most every satisfying assignment. -/
 theorem assignment_le_of_eval {φ : CNF V} (hφ : φ.IsHorn) {σ : V → Bool}
     (hσ : φ.eval σ = true) (v : V) : assignment φ v ≤ σ v := by
-  by_cases h : assignment φ v = true
-  · have hm : v ∈ forced φ (φ.numVars + 1) := List.contains_iff_mem.mp h
-    rw [h, forced_le_model hφ hσ (φ.numVars + 1) v hm]
-  · simp only [Bool.not_eq_true] at h
-    rw [h]
-    exact Bool.false_le _
+  cases h : assignment φ v
+  · exact Bool.false_le _
+  · exact (forced_le_model hφ hσ _ v (List.contains_iff_mem.mp h)).ge
 
 /-- Among all satisfying assignments of a satisfiable Horn formula, `assignment φ` is the
 pointwise-least model. -/
@@ -203,41 +174,43 @@ theorem solve_eq_true_iff (φ : CNF V) : solve φ = true ↔ φ.IsHorn ∧ φ.Sa
   exact ⟨fun ⟨hφ, heval⟩ => ⟨hφ, assignment φ, heval⟩,
     fun ⟨hφ, hsat⟩ => ⟨hφ, eval_assignment_of_satisfiable hφ hsat⟩⟩
 
-/-- One pass is a native polynomial-time computation on binary variable labels. -/
+section
+
+variable {W : Type} [DecidableEq W] {enc : W ↪ List Bool}
+
+/-- A forward pass is polynomial-time for any encoding of the variable names. -/
 @[fun_prop]
 theorem computableInPolyTime_step :
-    ComputableInPolyTime (fun p : CNF ℕ × List ℕ => step p.1 p.2)
-      (encPair encCNF (encList encNat)) (encList encNat) := by
-  simp only [step, enabled, List.contains_eq_mem]
-  fun_prop
+    ComputableInPolyTime (fun p : CNF W × List W => step p.1 p.2)
+      (encProd (encCNFOver enc) (encList enc)) (encList enc) := by
+  fun_prop [step, enabled]
 
 /-- The entire forward-chaining loop is polynomial-time. Every state is a filtered copy of the
 occurring-variable list, whose encoding length is polynomially bounded by the input encoding. -/
 @[fun_prop]
 theorem computableInPolyTime_forced :
-    ComputableInPolyTime (fun φ : CNF ℕ => forced φ (φ.numVars + 1))
-      encCNF (encList encNat) := by
-  have hcount : ComputableInPolyTime (fun φ : CNF ℕ => φ.numVars + 1)
-      encCNF encUnary := by fun_prop
+    ComputableInPolyTime (fun φ : CNF W => forced φ (φ.numVars + 1))
+      (encCNFOver enc) (encList enc) := by
+  have hcount : ComputableInPolyTime (fun φ : CNF W => φ.numVars + 1)
+      (encCNFOver enc) encUnary := by fun_prop
   exact ComputableInPolyTime.iterateWith .id' hcount (.const [])
-    computableInPolyTime_step SAT.computableInPolyTime_vars.polyBounded_length
-    (fun φ n _ => length_encList_sublist encNat (forced_sublist φ n))
+    computableInPolyTime_step (CNF.computableInPolyTime_vars enc).polyBounded_length
+    (fun φ n _ => length_encList_sublist enc (forced_sublist φ n))
 
-/-- Reading a variable from the least-model candidate is polynomial-time, even for a label
-larger than every label occurring in the formula. -/
+/-- Reading the least-model candidate is polynomial-time, including names absent from the input. -/
 @[fun_prop]
 theorem computableInPolyTime_assignment :
-    ComputableInPolyTime (fun p : CNF ℕ × ℕ => assignment p.1 p.2)
-      (encPair encCNF encNat) encBool := by
-  simp only [assignment, List.contains_eq_mem]
-  exact ComputableInPolyTime.decide_mem
-    (computableInPolyTime_forced.comp (.fst encCNF encNat)) (.snd encCNF encNat)
+    ComputableInPolyTime (fun p : CNF W × W => assignment p.1 p.2)
+      (encProd (encCNFOver enc) enc) encBool :=
+  ComputableInPolyTime.contains (computableInPolyTime_forced.comp (.fst _ _)) (.snd _ _)
 
 /-- Native polynomial-time certificate for the total HornSAT decider. -/
 @[fun_prop]
 theorem computableInPolyTime_solve :
-    ComputableInPolyTime (solve (V := ℕ)) encCNF encBool := by
+    ComputableInPolyTime (solve (V := W)) (encCNFOver enc) encBool := by
   fun_prop [solve]
+
+end
 
 /-- Ordinary HornSAT is in native multi-tape polynomial time under `encCNF`. -/
 theorem mem_P : HornSAT ∈ P encCNF :=

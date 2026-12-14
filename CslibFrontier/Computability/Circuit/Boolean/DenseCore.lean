@@ -7,8 +7,17 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.HardSet
-import Mathlib.Tactic
+public import CslibFrontier.Computability.Circuit.Boolean.Formula
+public import CslibFrontier.Computability.Communication.DenseRestriction
+public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Computability.Circuit.Boolean.HardDistribution
+import CslibFrontier.Computability.Circuit.Boolean.HardSet
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.GCongr
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Push
 
 /-!
 # Constant-density cores for every function
@@ -63,6 +72,15 @@ open Formula Cslib.Communication Cslib.Probability.PMF
 
 variable {n : ℕ}
 
+/-- A `t`-hard set is nonempty: on the empty set, the strict inequality `0 < 0` fails for
+`.const false`. -/
+private theorem nonempty_of_hard {g : BitString n → Bool} {S : Finset (BitString n)} {t : ℕ}
+    (hS : ∀ F : Formula signature n, F.depthWith binaryCost ≤ t →
+      3 * (S.filter fun x => F.eval interpretation x = g x).card < 2 * S.card) :
+    S.Nonempty := by
+  have h0 := hS (.const false) (by simp)
+  exact Finset.card_pos.1 (by omega)
+
 /-- At relative density `ρ ≥ (1 + 2^{1-m})/3`, the accuracy bound of Lemma 6.2 is at least
 `2/3`: `1/2 + (2ᵐ ρ - 1)/(2 (2ᵐ - 1)) ≥ 1/2 + 1/6`, with equality at the threshold. -/
 theorem two_thirds_le_half_add {m : ℕ} (hm : 1 ≤ m) {ρ : ℝ}
@@ -98,7 +116,7 @@ theorem le_ecomplexity_composeKW_of_hard (g : BitString n → Bool) {S : Finset 
     (hX : (2 ^ (m - 1) + 1) * S.card ^ m ≤ 3 * 2 ^ (m - 1) * X.card) :
     (t : ℕ∞) ≤ Protocol.ecomplexity (composeKW g) (X : Set (Fin m → BitString n))
       (X : Set (Fin m → BitString n)) := by
-  have hSne : S.Nonempty := Finset.card_pos.1 (by have := hS (.const false) (by simp); omega)
+  have hSne : S.Nonempty := nonempty_of_hard hS
   have hS0 : (0 : ℝ) < S.card := by exact_mod_cast hSne.card_pos
   refine Protocol.le_ecomplexity_iff.2 fun p hp => ?_
   obtain ⟨h, hd, hacc⟩ := exists_accuracy_ge (g := g) (uniformOfFinset S hSne) hp hm
@@ -167,15 +185,64 @@ theorem exists_core (g : BooleanFunction n) :
   have hD := h63 _ (Nat.find_spec hex)
   rcases Nat.eq_zero_or_pos (Nat.find hex) with h0 | hpos
   · refine ⟨Finset.univ, Finset.univ_nonempty, fun m _ X _ _ => ?_⟩
-    calc (formulaDepth g : ℕ∞) ≤ ((coreLoss n : ℕ) : ℕ∞) := by
-          exact_mod_cast (show formulaDepth g ≤ coreLoss n by unfold coreLoss; omega)
+    have hle : formulaDepth g ≤ coreLoss n := by
+      unfold coreLoss
+      omega
+    calc (formulaDepth g : ℕ∞) ≤ ((coreLoss n : ℕ) : ℕ∞) := by exact_mod_cast hle
       _ ≤ _ := le_add_self
   · obtain ⟨S, hS⟩ : Hard (Nat.find hex - 1) := not_not.1 (Nat.find_min hex (by omega))
-    refine ⟨S, Finset.card_pos.1 (by have := hS (.const false) (by simp); omega),
-      fun m hm X hXS hX => ?_⟩
+    refine ⟨S, nonempty_of_hard hS, fun m hm X hXS hX => ?_⟩
+    have hle : formulaDepth g ≤ (Nat.find hex - 1) + coreLoss n := by
+      unfold coreLoss
+      omega
     calc (formulaDepth g : ℕ∞) ≤ ((Nat.find hex - 1 : ℕ) : ℕ∞) + (coreLoss n : ℕ) := by
-          exact_mod_cast (show formulaDepth g ≤ (Nat.find hex - 1) + coreLoss n by
-            unfold coreLoss; omega)
-      _ ≤ _ := by gcongr; exact le_ecomplexity_composeKW_of_hard g hS hm hXS hX
+          exact_mod_cast hle
+      _ ≤ _ := by
+          gcongr
+          exact le_ecomplexity_composeKW_of_hard g hS hm hXS hX
+
+-- Concrete threshold check: at `m = 2` and relative density `(1 + 2^{1-2})/3 = 1/2`, the Lemma 6.2
+-- accuracy bound is exactly `2/3`, so strict hardness is what excludes protocols of depth `< t`.
+private example :
+    (1 : ℝ) / 2 + (2 ^ 2 * ((1 + 2 / (2 : ℝ) ^ 2) / 3) - 1) / (2 * (2 ^ 2 - 1)) = 2 / 3 := by
+  norm_num
+
+-- Concrete nonvacuous instance at `n = 80`: `coreLoss 80 = 70`, some 80-bit function has
+-- `formulaDepth > 76`, and for its core `S` a half-density subset `X ⊆ S²` (rounded up) meets the
+-- threshold `3 |S|² ≤ 6 |X|` and requires communication complexity at least `7`.
+private example : ∃ g : BooleanFunction 80, ∃ S : Finset (BitString 80),
+    ∃ X : Finset (Fin 2 → BitString 80),
+    (∀ Z ∈ X, ∀ i, Z i ∈ S) ∧ X.card = (S.card ^ 2 + 1) / 2 ∧
+      (7 : ℕ∞) ≤ Protocol.ecomplexity (composeKW g) (X : Set (Fin 2 → BitString 80))
+        (X : Set (Fin 2 → BitString 80)) := by
+  have hbound : ∀ {a b c : ℕ}, a ≤ 2 ^ 9 → 9 * b ≤ c → a ^ b < 2 * 2 ^ c := fun ha hbc =>
+    ((Nat.pow_le_pow_left ha _).trans ((pow_mul 2 9 _).symm.le.trans
+      (Nat.pow_le_pow_right two_pos hbc))).trans_lt
+      (lt_mul_of_one_lt_left (pow_pos two_pos _) one_lt_two)
+  obtain ⟨g, hg⟩ := exists_lt_formulaDepth (n := 80) (t := 76) (hbound (by norm_num) (by norm_num))
+  obtain ⟨S, -, hcore⟩ := exists_core g
+  have hcard : (Fintype.piFinset fun _ : Fin 2 => S).card = S.card ^ 2 := by simp
+  obtain ⟨X, hXS, hX⟩ := Finset.exists_subset_card_eq
+    (s := Fintype.piFinset fun _ : Fin 2 => S) (n := (S.card ^ 2 + 1) / 2)
+    (by
+      rw [hcard]
+      omega)
+  have hsub : ∀ Z ∈ X, ∀ i, Z i ∈ S := fun Z hZ i => Fintype.mem_piFinset.1 (hXS hZ) i
+  have h80 : coreLoss 80 = 70 := by
+    simp only [coreLoss, show Nat.clog 2 80 = 7 by decide,
+      show Nat.clog 2 (4 * 80 + 4) = 9 by decide]
+  have hdens : (2 ^ (2 - 1) + 1) * S.card ^ 2 ≤ 3 * 2 ^ (2 - 1) * X.card := by
+    rw [hX]
+    omega
+  have h' := hcore 2 (by omega) X hsub hdens
+  rw [h80] at h'
+  refine ⟨g, S, X, hsub, hX, ?_⟩
+  generalize Protocol.ecomplexity (composeKW g) (X : Set (Fin 2 → BitString 80))
+    (X : Set (Fin 2 → BitString 80)) = c at h' ⊢
+  induction c using ENat.recTopCoe with
+  | top => exact le_top
+  | coe k =>
+    have : formulaDepth g ≤ k + 70 := by exact_mod_cast h'
+    exact_mod_cast (show 7 ≤ k by omega)
 
 end Cslib.Circuits.Boolean

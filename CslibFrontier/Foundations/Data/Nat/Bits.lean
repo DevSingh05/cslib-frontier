@@ -21,7 +21,6 @@ with initial value zero reconstructs the original number.
 
 ## Main results
 
-* `Nat.bits_eq_nil_iff`: a natural has no binary digits exactly when it is zero.
 * `Nat.foldr_bit_bits`: folding `Nat.bit` over the binary representation of `n` gives `n`.
 * `Nat.foldr_bit_lt`, `Nat.foldr_bit_testBit`: fixed-width little-endian reconstruction.
 * `Nat.foldr_bit_replicate_false`, `Nat.foldr_bit_append_replicate_false`: high-order zero digits
@@ -29,16 +28,13 @@ with initial value zero reconstructs the original number.
 * `Nat.foldr_bit_one_ne_zero`, `Nat.bits_foldr_bit_one`, `Nat.foldr_bit_one_lt`: reconstruction
   with base value `1`, producing a positive number whose binary digits end in `true`.
 * `Nat.foldr_bit_ofFn`: reconstruction is the sum of the digits' binary place values.
+* `Nat.bits_shiftRight`: a binary right shift drops least-significant digits.
 * `Nat.size_div_two_add_one`: halving a positive number removes one binary digit.
 -/
 
 public section
 
 open scoped BigOperators
-
-/-- The binary digit list of `n` is empty if and only if `n = 0`. -/
-theorem Nat.bits_eq_nil_iff {n : ℕ} : n.bits = [] ↔ n = 0 := by
-  rw [← List.length_eq_zero_iff, Nat.size_eq_bits_len, Nat.size_eq_zero]
 
 /-- Reconstructing a finite little-endian word sums the digits' binary place values. -/
 theorem Nat.foldr_bit_ofFn {w : ℕ} (bits : Fin w → Bool) :
@@ -116,6 +112,13 @@ theorem Nat.foldr_bit_testBit {n K : ℕ} (h : n.size ≤ K) :
     rw [List.range_succ_eq_map, List.map_cons, List.map_map, List.foldr_cons]
     have hmap : n.testBit ∘ Nat.succ = (n / 2).testBit := funext fun i => Nat.testBit_succ n i
     rw [hmap, ih hn, ← Nat.shiftRight_one, Nat.bit_testBit_zero_shiftRight_one]
+
+/-- Shifting a natural right drops its least-significant digits, including past the last digit. -/
+theorem Nat.bits_shiftRight (n k : ℕ) : (n >>> k).bits = n.bits.drop k := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [Nat.shiftRight_succ, ← Nat.div2_val, Nat.div2_bits_eq_tail, ih, List.tail_drop]
 
 /-- Halving a positive number removes one binary digit. -/
 theorem Nat.size_div_two_add_one {n : ℕ} (hn : n ≠ 0) : Nat.size (n / 2) + 1 = Nat.size n := by

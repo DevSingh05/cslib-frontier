@@ -12,6 +12,7 @@ public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Tactic.Module
+import Mathlib.LinearAlgebra.Matrix.SchurComplement
 
 /-!
 # Ellipsoids and the central-cut update
@@ -30,10 +31,9 @@ contains the half-ellipsoid and whose volume is smaller by the factor
 step of Khachiyan's ellipsoid method; the iteration with a separation oracle is
 `Cslib.Algorithms.Ellipsoid`.
 
-`centralCutShape` is written as `n² / (n² - 1) · (A - b bᵀ) + (n / (n + 1))² · b bᵀ`, which equals
-the formula above for `n ≥ 2` (`centralCutShape_of_two_le_card`). For `n = 1` the matrix
-`A - b bᵀ` vanishes, so the same expression is `A / 4` (`centralCutShape_of_card_eq_one`) and
-every statement below holds for all `n ≥ 1` without a case split in the definition.
+`centralCutShape` guards `n = 1` explicitly as `A / 4` (`centralCutShape_of_card_eq_one`) and uses
+the textbook formula `n² / (n² - 1) · (A - 2 / (n + 1) · b bᵀ)` for `n ≠ 1`
+(`centralCutShape_of_two_le_card`), avoiding division by `n² - 1 = 0` at `n = 1`.
 
 The proofs are direct: the inverse of `A'` is
 `(n² - 1) / n² · A⁻¹ + 2 (n + 1) / n² · a aᵀ / (aᵀ A a)` (`inv_centralCutShape`), containment
@@ -54,8 +54,9 @@ and the volume formula uses `CFC.sqrt A` and Mathlib's `addHaar_preimage_linearM
   `Matrix.volume_ellipsoid_one_zero` identifies `E(1, 0)` with the Euclidean unit ball.
 * `Matrix.PosDef.centralCutShape`: the updated shape is positive definite.
 * `Matrix.ellipsoid_inter_halfspace_subset`: `E(A, c) ∩ {x | a ⬝ᵥ x ≤ a ⬝ᵥ c} ⊆ E(A', c')`.
-* `Matrix.det_centralCutShape`:
-  `det A' = (n² / (n² - 1)) ^ (n - 1) · (n / (n + 1))² · det A`.
+* `Matrix.det_centralCutShape`, `Matrix.det_centralCutShape_of_card_eq_one`:
+  `det A' = (n² / (n² - 1)) ^ (n - 1) · (n / (n + 1))² · det A` for `n ≥ 2` and `det A / 4` for
+  `n = 1`.
 * `Matrix.volume_ellipsoid_centralCut_lt`: `vol E(A', c') < exp (-1 / (2 (n + 1))) · vol E(A, c)`.
 
 ## References
@@ -94,11 +95,13 @@ private lemma quadForm_combo_le {M : Matrix ι ι ℝ} (hM : M.PosSemidef) (u v 
   have hnn : 0 ≤ (u - v) ⬝ᵥ (M *ᵥ (u - v)) := by
     simpa using hM.dotProduct_mulVec_nonneg (u - v)
   have hsym : u ⬝ᵥ (M *ᵥ v) = v ⬝ᵥ (M *ᵥ u) := hM.isHermitian.isSymm.dotProduct_mulVec_comm
-  simp only [mulVec_add, mulVec_sub, mulVec_smul, dotProduct_add, dotProduct_sub, add_dotProduct,
-    sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul] at hnn ⊢
-  have hst' : t = 1 - s := by linarith
-  subst hst'
-  nlinarith [mul_nonneg hs ht]
+  have key : s * (u ⬝ᵥ (M *ᵥ u)) + t * (v ⬝ᵥ (M *ᵥ v)) -
+      (s • u + t • v) ⬝ᵥ (M *ᵥ (s • u + t • v)) = s * t * ((u - v) ⬝ᵥ (M *ᵥ (u - v))) := by
+    simp only [mulVec_add, mulVec_sub, mulVec_smul, dotProduct_add, dotProduct_sub, add_dotProduct,
+      sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul, hsym,
+      show t = 1 - s by linarith only [hst]]
+    ring
+  linarith only [key, mul_nonneg (mul_nonneg hs ht) hnn]
 
 /-- An ellipsoid with positive definite shape is convex. -/
 theorem convex_ellipsoid {A : Matrix ι ι ℝ} (hA : A.PosDef) (c : ι → ℝ) :
@@ -174,15 +177,15 @@ theorem volume_ellipsoid {A : Matrix ι ι ℝ} (hA : A.PosDef) (c : ι → ℝ)
   have hSdet : S.det = √A.det := by simpa using hA.posSemidef.det_sqrt
   have hSdet0 : S.det ≠ 0 := by rw [hSdet]; exact (Real.sqrt_pos.mpr hA.det_pos).ne'
   have hST : Sᵀ = S := hSherm.isSymm.eq
-  have hpre : ellipsoid A 0 = toLin' S⁻¹ ⁻¹' ellipsoid 1 0 := by
+  have hpre : ellipsoid A 0 = S⁻¹.mulVecLin ⁻¹' ellipsoid 1 0 := by
     ext x
-    simp only [mem_ellipsoid, Set.mem_preimage, sub_zero, inv_one, one_mulVec, toLin'_apply]
+    simp only [mem_ellipsoid, Set.mem_preimage, sub_zero, inv_one, one_mulVec, mulVecLin_apply]
     rw [dotProduct_mulVec (S⁻¹ *ᵥ x), ← mulVec_transpose, transpose_nonsing_inv, hST,
       mulVec_mulVec, ← Matrix.mul_inv_rev, hSS, dotProduct_comm]
   rw [hpre, Measure.addHaar_preimage_linearMap]
-  · rw [LinearMap.det_toLin', det_nonsing_inv, Ring.inverse_eq_inv', inv_inv, hSdet,
+  · rw [Matrix.det_mulVecLin, det_nonsing_inv, Ring.inverse_eq_inv', inv_inv, hSdet,
       abs_of_nonneg (Real.sqrt_nonneg _)]
-  · rw [LinearMap.det_toLin', det_nonsing_inv, Ring.inverse_eq_inv']
+  · rw [Matrix.det_mulVecLin, det_nonsing_inv, Ring.inverse_eq_inv']
     exact inv_ne_zero hSdet0
 
 theorem volume_ellipsoid_pos {A : Matrix ι ι ℝ} (hA : A.PosDef) (c : ι → ℝ) :
@@ -215,15 +218,23 @@ end Volume
 @[expose] noncomputable def centralCutCenter (A : Matrix ι ι ℝ) (c a : ι → ℝ) : ι → ℝ :=
   c - ((Fintype.card ι : ℝ) + 1)⁻¹ • centralCutDir A a
 
-/-- The shape `n² / (n² - 1) · (A - b bᵀ) + (n / (n + 1))² · b bᵀ` of the ellipsoid after a
-central cut with normal `a`, where `n = card ι` and `b = centralCutDir A a`. For `n ≥ 2` this is
-the textbook `n² / (n² - 1) · (A - 2 / (n + 1) · b bᵀ)` (`centralCutShape_of_two_le_card`); for
-`n = 1` it is `A / 4` (`centralCutShape_of_card_eq_one`). -/
+/-- The shape of the ellipsoid after a central cut with normal `a`, where `n = card ι` and
+`b = centralCutDir A a`: `A / 4` for `n = 1` (`centralCutShape_of_card_eq_one`), and
+`n² / (n² - 1) · (A - 2 / (n + 1) · b bᵀ)` for `n ≥ 2` (`centralCutShape_of_two_le_card`). -/
 noncomputable def centralCutShape (A : Matrix ι ι ℝ) (a : ι → ℝ) : Matrix ι ι ℝ :=
-  ((Fintype.card ι : ℝ) ^ 2 / ((Fintype.card ι : ℝ) ^ 2 - 1)) •
-      (A - vecMulVec (centralCutDir A a) (centralCutDir A a)) +
-    ((Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1)) ^ 2 •
-      vecMulVec (centralCutDir A a) (centralCutDir A a)
+  if Fintype.card ι = 1 then
+    (1 / 4 : ℝ) • A
+  else
+    ((Fintype.card ι : ℝ) ^ 2 / ((Fintype.card ι : ℝ) ^ 2 - 1)) •
+      (A - (2 / ((Fintype.card ι : ℝ) + 1)) •
+        vecMulVec (centralCutDir A a) (centralCutDir A a))
+
+omit [DecidableEq ι] in
+/-- In dimension one the central cut is bisection: the new shape is `A / 4`. -/
+theorem centralCutShape_of_card_eq_one (A : Matrix ι ι ℝ) (a : ι → ℝ)
+    (h : Fintype.card ι = 1) :
+    centralCutShape A a = (1 / 4 : ℝ) • A := by
+  simp [centralCutShape, h]
 
 omit [DecidableEq ι] in
 /-- For `n ≥ 2`, `centralCutShape` is the update of [GrotschelLovaszSchrijver1988, Section 3.1]
@@ -233,22 +244,16 @@ theorem centralCutShape_of_two_le_card (A : Matrix ι ι ℝ) (a : ι → ℝ)
     centralCutShape A a = ((Fintype.card ι : ℝ) ^ 2 / ((Fintype.card ι : ℝ) ^ 2 - 1)) •
       (A - (2 / ((Fintype.card ι : ℝ) + 1)) •
         vecMulVec (centralCutDir A a) (centralCutDir A a)) := by
-  have h2 : (2 : ℝ) ≤ Fintype.card ι := by exact_mod_cast h
-  have hnn : (Fintype.card ι : ℝ) ^ 2 - 1 ≠ 0 := by nlinarith
-  have hn1 : (Fintype.card ι : ℝ) + 1 ≠ 0 := by linarith
-  simp only [centralCutShape]
-  match_scalars <;> field_simp; ring
+  have hne : Fintype.card ι ≠ 1 := by omega
+  simp [centralCutShape, hne]
 
 section Cut
 
 variable {A : Matrix ι ι ℝ} {a : ι → ℝ}
 
 omit [DecidableEq ι] in
-private lemma card_pos_of_ne_zero (ha : a ≠ 0) : 0 < Fintype.card ι := by
-  rw [Fintype.card_pos_iff]
-  by_contra h
-  rw [not_nonempty_iff] at h
-  exact ha (Subsingleton.elim _ _)
+private lemma card_pos_of_ne_zero (ha : a ≠ 0) : 0 < Fintype.card ι :=
+  Fintype.card_pos_iff.2 (not_isEmpty_iff.1 fun _ => ha (Subsingleton.elim _ _))
 
 /-- The dual vector `a / √(aᵀ A a)`, with `A *ᵥ cutDual A a = centralCutDir A a`. -/
 private noncomputable def cutDual (A : Matrix ι ι ℝ) (a : ι → ℝ) : ι → ℝ :=
@@ -292,40 +297,38 @@ private noncomputable def cutInv (A : Matrix ι ι ℝ) (a : ι → ℝ) : Matri
 
 private lemma centralCutShape_mul_cutInv (hA : A.PosDef) (ha : a ≠ 0) :
     centralCutShape A a * cutInv A a = 1 := by
-  have hn1 : (1 : ℝ) ≤ Fintype.card ι := by exact_mod_cast card_pos_of_ne_zero ha
   have hba := centralCutDir_dotProduct_cutDual hA ha
-  have hAA : A * A⁻¹ = 1 := mul_nonsing_inv _ ((isUnit_iff_isUnit_det A).mp hA.isUnit)
-  have hBA := vecMulVec_centralCutDir_mul_inv (a := a) hA
   have hAW : A * vecMulVec (cutDual A a) (cutDual A a) =
       vecMulVec (centralCutDir A a) (cutDual A a) := by
     rw [mul_vecMulVec, mulVec_cutDual]
-  have hBW : vecMulVec (centralCutDir A a) (centralCutDir A a) *
-      vecMulVec (cutDual A a) (cutDual A a) = vecMulVec (centralCutDir A a) (cutDual A a) := by
-    rw [vecMulVec_mul_vecMulVec, hba, one_smul]
-  set n : ℝ := (Fintype.card ι : ℝ) with hn_def
-  have key : centralCutShape A a * cutInv A a =
-      (n ^ 2 / (n ^ 2 - 1) * ((n ^ 2 - 1) / n ^ 2)) • (1 : Matrix ι ι ℝ) +
-        ((n / (n + 1)) ^ 2 * ((n ^ 2 - 1) / n ^ 2) + (n / (n + 1)) ^ 2 * (2 * (n + 1) / n ^ 2) -
-          n ^ 2 / (n ^ 2 - 1) * ((n ^ 2 - 1) / n ^ 2)) •
-          vecMulVec (centralCutDir A a) (cutDual A a) := by
-    simp only [centralCutShape, cutInv, ← hn_def, Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul,
-      Matrix.mul_smul, Matrix.sub_mul, hAA, hBA, hAW, hBW]
-    module
-  have hβ : (n / (n + 1)) ^ 2 * ((n ^ 2 - 1) / n ^ 2) + (n / (n + 1)) ^ 2 * (2 * (n + 1) / n ^ 2)
-      = 1 := by
-    field_simp
-    ring
-  rw [key, hβ]
-  rcases hn1.eq_or_lt with h1 | h2
-  · have hc : Fintype.card ι = 1 := by
-      have : (Fintype.card ι : ℝ) = 1 := by rw [← hn_def]; exact h1.symm
-      exact_mod_cast this
-    rw [vecMulVec_eq_one_of_card_eq_one hc hba, ← h1]
+  rcases Nat.eq_or_lt_of_le (card_pos_of_ne_zero ha) with h1 | h2
+  · rw [centralCutShape_of_card_eq_one A a h1.symm, cutInv, ← h1]
+    simp only [Nat.cast_one, one_pow, sub_self, zero_div, zero_smul, zero_add, Matrix.smul_mul,
+      Matrix.mul_smul, smul_smul, hAW, vecMulVec_eq_one_of_card_eq_one h1.symm hba]
     norm_num
-  · have : n ^ 2 - 1 ≠ 0 := by nlinarith
-    have hαγ : n ^ 2 / (n ^ 2 - 1) * ((n ^ 2 - 1) / n ^ 2) = 1 := by
+  · have h2' : 2 ≤ Fintype.card ι := h2
+    have hAA : A * A⁻¹ = 1 := mul_nonsing_inv _ ((isUnit_iff_isUnit_det A).mp hA.isUnit)
+    have hBA := vecMulVec_centralCutDir_mul_inv (a := a) hA
+    have hBW : vecMulVec (centralCutDir A a) (centralCutDir A a) *
+        vecMulVec (cutDual A a) (cutDual A a) = vecMulVec (centralCutDir A a) (cutDual A a) := by
+      rw [vecMulVec_mul_vecMulVec, hba, one_smul]
+    set n : ℝ := (Fintype.card ι : ℝ) with hn_def
+    have hn1 : (1 : ℝ) < n := Nat.one_lt_cast.2 h2
+    have hnn : n ^ 2 - 1 ≠ 0 := ne_of_gt (sub_pos.2 (one_lt_pow₀ hn1 two_ne_zero))
+    have key : centralCutShape A a * cutInv A a =
+        (n ^ 2 / (n ^ 2 - 1) * ((n ^ 2 - 1) / n ^ 2)) • (1 : Matrix ι ι ℝ) +
+          (n ^ 2 / (n ^ 2 - 1) * (2 * (n + 1) / n ^ 2 - 2 / (n + 1) * ((n ^ 2 - 1) / n ^ 2) -
+            2 / (n + 1) * (2 * (n + 1) / n ^ 2))) •
+            vecMulVec (centralCutDir A a) (cutDual A a) := by
+      simp only [centralCutShape_of_two_le_card A a h2', cutInv, ← hn_def, Matrix.mul_add,
+        Matrix.smul_mul, Matrix.mul_smul, Matrix.sub_mul, hAA, hBA, hAW, hBW]
+      module
+    have hcoeff1 : n ^ 2 / (n ^ 2 - 1) * ((n ^ 2 - 1) / n ^ 2) = 1 := by field_simp
+    have hcoeff2 : n ^ 2 / (n ^ 2 - 1) * (2 * (n + 1) / n ^ 2 -
+        2 / (n + 1) * ((n ^ 2 - 1) / n ^ 2) - 2 / (n + 1) * (2 * (n + 1) / n ^ 2)) = 0 := by
       field_simp
-    rw [hαγ]
+      ring
+    rw [key, hcoeff1, hcoeff2]
     simp
 
 /-- The inverse of the updated shape is `(n² - 1) / n² · A⁻¹ + 2 (n + 1) / n² · a aᵀ / (aᵀ A a)`. -/
@@ -339,16 +342,14 @@ theorem inv_centralCutShape (hA : A.PosDef) (ha : a ≠ 0) :
     rw [cutDual, smul_vecMulVec, vecMulVec_smul, smul_smul, ← mul_inv,
       Real.mul_self_sqrt hs.le]
   rw [inv_eq_right_inv (centralCutShape_mul_cutInv hA ha), cutInv, hW, smul_smul]
-  congr 1
-  congr 1
-  field_simp
+  congr 1; congr 1; field_simp
 
 private lemma posSemidef_cutInv (hA : A.PosDef) (ha : a ≠ 0) : (cutInv A a).PosSemidef := by
-  have hn1 : (1 : ℝ) ≤ Fintype.card ι := by exact_mod_cast card_pos_of_ne_zero ha
-  refine PosSemidef.add (hA.inv.posSemidef.smul ?_) (PosSemidef.smul ?_ ?_)
-  · apply div_nonneg <;> nlinarith
-  · simpa using posSemidef_vecMulVec_self_star (cutDual A a)
-  · apply div_nonneg <;> nlinarith
+  have hn1 : (1 : ℝ) ≤ Fintype.card ι := Nat.one_le_cast.2 (card_pos_of_ne_zero ha)
+  refine PosSemidef.add (hA.inv.posSemidef.smul
+    (div_nonneg (sub_nonneg.2 (one_le_pow₀ hn1)) (sq_nonneg _)))
+    (PosSemidef.smul ?_ (by positivity))
+  simpa using posSemidef_vecMulVec_self_star (cutDual A a)
 
 omit [DecidableEq ι] in
 /-- The updated shape matrix is positive definite, so the update can be iterated. -/
@@ -358,20 +359,6 @@ theorem PosDef.centralCutShape (hA : A.PosDef) (ha : a ≠ 0) : (centralCutShape
     (isUnit_iff_isUnit_det _).mpr (isUnit_det_of_left_inverse (centralCutShape_mul_cutInv hA ha))
   have := ((posSemidef_cutInv hA ha).posDef_iff_isUnit.mpr hunit).inv
   rwa [inv_eq_left_inv (centralCutShape_mul_cutInv hA ha)] at this
-
-omit [DecidableEq ι] in
-/-- In dimension one the central cut is bisection: the new shape is `A / 4`. -/
-theorem centralCutShape_of_card_eq_one (hA : A.PosDef) (ha : a ≠ 0) (h : Fintype.card ι = 1) :
-    centralCutShape A a = (1 / 4 : ℝ) • A := by
-  classical
-  have hB : vecMulVec (centralCutDir A a) (centralCutDir A a) = A := by
-    have h1 : vecMulVec (centralCutDir A a) (centralCutDir A a) * A⁻¹ * A = A := by
-      rw [vecMulVec_centralCutDir_mul_inv hA,
-        vecMulVec_eq_one_of_card_eq_one h (centralCutDir_dotProduct_cutDual hA ha), Matrix.one_mul]
-    rwa [Matrix.mul_assoc, nonsing_inv_mul _ ((isUnit_iff_isUnit_det A).mp hA.isUnit),
-      Matrix.mul_one] at h1
-  simp only [centralCutShape, hB, h, sub_self, smul_zero, zero_add]
-  norm_num
 
 /-- **Half-ellipsoid containment**: the updated ellipsoid contains the half of `E(A, c)` on the side
 `a ⬝ᵥ x ≤ a ⬝ᵥ c` of the hyperplane through the center [GrotschelLovaszSchrijver1988, Section 3.1],
@@ -402,61 +389,57 @@ theorem ellipsoid_inter_halfspace_subset (hA : A.PosDef) (ha : a ≠ 0) (c : ι 
   have hyb : y ⬝ᵥ a' = t := dotProduct_comm _ _
   have ht0 : t ≤ 0 := by
     rw [ht, ha', cutDual, smul_dotProduct, hy, dotProduct_sub, smul_eq_mul]
-    exact mul_nonpos_of_nonneg_of_nonpos (by positivity) (by linarith)
+    exact mul_nonpos_of_nonneg_of_nonpos (by positivity) (sub_nonpos.2 hxH)
   -- Cauchy–Schwarz for `A⁻¹`: `(yᵀ A⁻¹ b)² ≤ (yᵀ A⁻¹ y)(bᵀ A⁻¹ b) = q`.
   have htq : t ^ 2 ≤ q := by
-    have := hA.inv.star_dotProduct_mulVec_mul_le y b
-    simp only [star_trivial, hAb, hyb, hba, mul_one] at this
-    nlinarith
+    simpa only [star_trivial, hAb, hyb, hba, mul_one, ← sq] using
+      hA.inv.star_dotProduct_mulVec_mul_le y b
   have hbAy : b ⬝ᵥ (A⁻¹ *ᵥ y) = t := by
     rw [hA.inv.isHermitian.isSymm.dotProduct_mulVec_comm, hAb, hyb]
   simp only [cutInv, ← hn_def, ← ha', add_mulVec, smul_mulVec, hW, mulVec_add, mulVec_smul, hAb,
     dotProduct_add, dotProduct_smul, add_dotProduct, smul_dotProduct, hba, hab, hyb, ← ht, ← hq,
     hbAy, smul_eq_mul]
   have hn0 : n ≠ 0 := by positivity
-  have hγ : 0 ≤ (n ^ 2 - 1) / n ^ 2 := by apply div_nonneg <;> nlinarith
+  have hγ : 0 ≤ (n ^ 2 - 1) / n ^ 2 := div_nonneg (sub_nonneg.2 (one_le_pow₀ hn1)) (sq_nonneg _)
   have hδ : 0 ≤ 2 * (n + 1) / n ^ 2 := by positivity
-  have ht1 : -1 ≤ t := by nlinarith
+  have ht1 : -1 ≤ t := (abs_le.1 ((sq_le_one_iff_abs_le_one t).1 (htq.trans hxE))).1
   calc _ = 1 + (n ^ 2 - 1) / n ^ 2 * (q - 1) + 2 * (n + 1) / n ^ 2 * (t * (t + 1)) := by
-        field_simp
-        ring
+        field_simp; ring
     _ ≤ 1 := by
-        have h1 := mul_nonpos_of_nonneg_of_nonpos hγ (show q - 1 ≤ 0 by linarith)
+        have h1 := mul_nonpos_of_nonneg_of_nonpos hγ (sub_nonpos.2 hxE)
         have h2 := mul_nonpos_of_nonneg_of_nonpos hδ
-          (mul_nonpos_of_nonpos_of_nonneg ht0 (show 0 ≤ t + 1 by linarith))
-        linarith
+          (mul_nonpos_of_nonpos_of_nonneg ht0 (show 0 ≤ t + 1 by linarith only [ht1]))
+        linarith only [h1, h2]
 
-/-- The determinant of the updated shape:
-`det A' = (n² / (n² - 1)) ^ (n - 1) · (n / (n + 1))² · det A`, for every `n ≥ 1` (for `n = 1` the
-first factor is `1`). -/
-theorem det_centralCutShape (hA : A.PosDef) (ha : a ≠ 0) :
+/-- In dimension one, the determinant of the updated shape is `det A / 4`. -/
+theorem det_centralCutShape_of_card_eq_one (A : Matrix ι ι ℝ) (a : ι → ℝ)
+    (h : Fintype.card ι = 1) :
+    (centralCutShape A a).det = (1 / 4 : ℝ) * A.det := by
+  rw [centralCutShape_of_card_eq_one A a h, det_smul, h, pow_one]
+
+/-- The determinant of the updated shape for `n ≥ 2`:
+`det A' = (n² / (n² - 1)) ^ (n - 1) · (n / (n + 1))² · det A`. -/
+theorem det_centralCutShape (hA : A.PosDef) (ha : a ≠ 0) (h : 2 ≤ Fintype.card ι) :
     (centralCutShape A a).det =
       ((Fintype.card ι : ℝ) ^ 2 / ((Fintype.card ι : ℝ) ^ 2 - 1)) ^ (Fintype.card ι - 1) *
         ((Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1)) ^ 2 * A.det := by
   have hba := centralCutDir_dotProduct_cutDual hA ha
-  obtain ⟨m, hm⟩ : ∃ m, Fintype.card ι = m + 1 :=
-    ⟨_, (Nat.sub_add_cancel (card_pos_of_ne_zero ha)).symm⟩
-  rcases Nat.eq_zero_or_pos m with rfl | hm0
-  · rw [centralCutShape_of_card_eq_one hA ha hm, det_smul, hm]
-    norm_num
+  obtain ⟨m, hm⟩ : ∃ m, Fintype.card ι = m + 1 := ⟨Fintype.card ι - 1, by omega⟩
+  have hm0 : 0 < m := by omega
   rw [hm, Nat.add_sub_cancel]
   push_cast
   set n : ℝ := (m : ℝ) + 1 with hn_def
-  have hn2 : (2 : ℝ) ≤ n := by
-    have : (1 : ℝ) ≤ m := by exact_mod_cast hm0
-    linarith
-  have hnn : n ^ 2 - 1 ≠ 0 := by nlinarith
+  have hn1 : (1 : ℝ) < n := by rw [hn_def]; linarith only [(Nat.one_le_cast.2 hm0 : (1 : ℝ) ≤ m)]
+  have hnn : n ^ 2 - 1 ≠ 0 := ne_of_gt (sub_pos.2 (one_lt_pow₀ hn1 two_ne_zero))
   have hshape : centralCutShape A a = (n ^ 2 / (n ^ 2 - 1)) •
       (A + vecMulVec (-(2 / (n + 1)) • centralCutDir A a) (cutDual A a) * A) := by
     have hAW : vecMulVec (-(2 / (n + 1)) • centralCutDir A a) (cutDual A a) * A =
         (-(2 / (n + 1))) • vecMulVec (centralCutDir A a) (centralCutDir A a) := by
       rw [vecMulVec_mul, ← mulVec_transpose, hA.isHermitian.isSymm.eq, mulVec_cutDual,
         smul_vecMulVec]
-    rw [hAW]
-    simp only [centralCutShape, hm]
+    rw [hAW, centralCutShape_of_two_le_card A a h, hm]
     push_cast
-    rw [← hn_def]
-    match_scalars <;> field_simp; ring
+    rw [← hn_def, neg_smul, ← sub_eq_add_neg]
   -- the matrix determinant lemma, with `bᵀ A⁻¹ b = 1`
   have hrank : (A + vecMulVec (-(2 / (n + 1)) • centralCutDir A a) (cutDual A a) * A).det =
       (1 - 2 / (n + 1)) * A.det := by
@@ -469,87 +452,78 @@ theorem det_centralCutShape (hA : A.PosDef) (ha : a ≠ 0) :
   field_simp
   ring
 
-private lemma cut_ratio_lt {k : ℕ} (hk : 1 ≤ k) :
+private lemma cut_ratio_lt {k : ℕ} (hk : 2 ≤ k) :
     ((k : ℝ) ^ 2 / ((k : ℝ) ^ 2 - 1)) ^ (k - 1) * ((k : ℝ) / ((k : ℝ) + 1)) ^ 2 <
       Real.exp (-1 / ((k : ℝ) + 1)) := by
-  obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, (Nat.sub_add_cancel hk).symm⟩
+  obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
+  have hm0 : 0 < m := by omega
   rw [Nat.add_sub_cancel]
   push_cast
   set n : ℝ := (m : ℝ) + 1 with hn_def
-  have hn1 : (1 : ℝ) ≤ n := by rw [hn_def]; linarith [(Nat.cast_nonneg m : (0 : ℝ) ≤ m)]
+  have hn1 : (1 : ℝ) < n := by
+    rw [hn_def]; linarith only [(Nat.one_le_cast.2 hm0 : (1 : ℝ) ≤ m)]
+  have hnn : 0 < n ^ 2 - 1 := sub_pos.2 (one_lt_pow₀ hn1 two_ne_zero)
   -- `(n² / (n² - 1)) ^ (n - 1) ≤ exp ((n - 1) / (n² - 1)) = exp (1 / (n + 1))`
   have h1 : (n ^ 2 / (n ^ 2 - 1)) ^ m ≤ Real.exp (1 / (n + 1)) := by
-    rcases Nat.eq_zero_or_pos m with rfl | hm0
-    · simp only [pow_zero]
-      exact Real.one_le_exp (div_nonneg zero_le_one (by linarith))
-    · have hn2 : (2 : ℝ) ≤ n := by
-        have : (1 : ℝ) ≤ m := by exact_mod_cast hm0
-        linarith
-      have hnn : 0 < n ^ 2 - 1 := by nlinarith
-      have hbase : n ^ 2 / (n ^ 2 - 1) ≤ Real.exp (1 / (n ^ 2 - 1)) := by
-        calc n ^ 2 / (n ^ 2 - 1) = 1 / (n ^ 2 - 1) + 1 := by field_simp; ring
-          _ ≤ _ := Real.add_one_le_exp _
-      calc (n ^ 2 / (n ^ 2 - 1)) ^ m ≤ Real.exp (1 / (n ^ 2 - 1)) ^ m :=
-            pow_le_pow_left₀ (div_nonneg (by positivity) hnn.le) hbase m
-        _ = Real.exp (m * (1 / (n ^ 2 - 1))) := (Real.exp_nat_mul _ _).symm
-        _ = Real.exp (1 / (n + 1)) := by
-            congr 1
-            have hm : (m : ℝ) = n - 1 := by rw [hn_def]; ring
-            have hn1' : n + 1 ≠ 0 := by linarith
-            rw [hm]
-            field_simp
-            ring
-  -- `(n / (n + 1))² < exp (-2 / (n + 1))`
+    have hbase : n ^ 2 / (n ^ 2 - 1) ≤ Real.exp (1 / (n ^ 2 - 1)) :=
+      (le_of_eq (by field_simp; ring)).trans (Real.add_one_le_exp _)
+    calc (n ^ 2 / (n ^ 2 - 1)) ^ m ≤ Real.exp (1 / (n ^ 2 - 1)) ^ m :=
+          pow_le_pow_left₀ (div_nonneg (by positivity) hnn.le) hbase m
+      _ = Real.exp (1 / (n + 1)) := by
+          rw [← Real.exp_natCast_mul, show (m : ℝ) = n - 1 by rw [hn_def]; ring]
+          congr 1
+          field_simp
+          ring
+  -- `(n / (n + 1))² < exp (-1 / (n + 1)) ^ 2 = exp (-2 / (n + 1))`
   have h2 : (n / (n + 1)) ^ 2 < Real.exp (-2 / (n + 1)) := by
     have hlt : n / (n + 1) < Real.exp (-1 / (n + 1)) := by
-      have h := Real.add_one_lt_exp (x := -1 / (n + 1)) (by
-        have : (0 : ℝ) < n + 1 := by positivity
-        exact div_ne_zero (by norm_num) this.ne')
       calc n / (n + 1) = -1 / (n + 1) + 1 := by field_simp; ring
-        _ < _ := h
+        _ < _ := Real.add_one_lt_exp (div_neg_of_neg_of_pos (by norm_num) (by positivity)).ne
     calc (n / (n + 1)) ^ 2 < Real.exp (-1 / (n + 1)) ^ 2 :=
           pow_lt_pow_left₀ hlt (by positivity) two_ne_zero
-      _ = Real.exp (-2 / (n + 1)) := by
-          rw [← Real.exp_nat_mul]
-          congr 1
-          push_cast
-          ring
+      _ = Real.exp (-2 / (n + 1)) := by rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
   calc (n ^ 2 / (n ^ 2 - 1)) ^ m * (n / (n + 1)) ^ 2
       < Real.exp (1 / (n + 1)) * Real.exp (-2 / (n + 1)) :=
         mul_lt_mul' h1 h2 (by positivity) (Real.exp_pos _)
-    _ = Real.exp (-1 / (n + 1)) := by
-        rw [← Real.exp_add]
-        congr 1
-        ring
+    _ = Real.exp (-1 / (n + 1)) := by rw [← Real.exp_add]; congr 1; ring
 
 /-- **Volume ratio** of a central cut: `vol E(A', c') < exp (-1 / (2 (n + 1))) · vol E(A, c)`
 [BertsimasTsitsiklis1997, Theorem 8.1(b)], [GrotschelLovaszSchrijver1988, Section 3.1]. Bertsimas
 and Tsitsiklis state it for `n ≥ 2`; it is proved here for every `n ≥ 1`, the case `n = 1`
-(bisection, ratio `1 / 2 < exp (-1 / 4)`) being added. The proof bounds the exact ratio
-`√(det A' / det A)` from `det_centralCutShape` using `1 + x ≤ exp x`. -/
+(bisection, ratio `1 / 2 < exp (-1 / 4)`) being handled via `det_centralCutShape_of_card_eq_one`
+and `n ≥ 2` via `det_centralCutShape` using `1 + x ≤ exp x`. -/
 theorem volume_ellipsoid_centralCut_lt (hA : A.PosDef) (ha : a ≠ 0) (c : ι → ℝ) :
     volume (ellipsoid (centralCutShape A a) (centralCutCenter A c a)) <
       ENNReal.ofReal (Real.exp (-1 / (2 * ((Fintype.card ι : ℝ) + 1)))) *
         volume (ellipsoid A c) := by
-  have hk := card_pos_of_ne_zero ha
   rw [volume_ellipsoid (hA.centralCutShape ha), volume_ellipsoid hA, ← mul_assoc,
     ← ENNReal.ofReal_mul (Real.exp_pos _).le]
   refine ENNReal.mul_lt_mul_left volume_ellipsoid_one_zero_pos.ne'
     volume_ellipsoid_one_zero_lt_top.ne ?_
   have hdet := hA.det_pos
-  rw [ENNReal.ofReal_lt_ofReal_iff (by positivity), det_centralCutShape hA ha]
-  have hρlt := cut_ratio_lt hk
-  have hρ0 : 0 ≤ ((Fintype.card ι : ℝ) ^ 2 / ((Fintype.card ι : ℝ) ^ 2 - 1)) ^
-      (Fintype.card ι - 1) * ((Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1)) ^ 2 := by
-    refine mul_nonneg (pow_nonneg ?_ _) (by positivity)
-    have : (1 : ℝ) ≤ Fintype.card ι := by exact_mod_cast hk
-    apply div_nonneg <;> nlinarith
-  rw [Real.sqrt_mul hρ0]
-  refine mul_lt_mul_of_pos_right ?_ (Real.sqrt_pos.mpr hdet)
-  rw [Real.sqrt_lt' (Real.exp_pos _), ← Real.exp_nat_mul]
-  convert hρlt using 2
-  push_cast
-  field_simp
+  rw [ENNReal.ofReal_lt_ofReal_iff (by positivity)]
+  rcases Nat.eq_or_lt_of_le (card_pos_of_ne_zero ha) with h1 | h2
+  · rw [det_centralCutShape_of_card_eq_one A a h1.symm, Real.sqrt_mul (by norm_num), ← h1]
+    refine mul_lt_mul_of_pos_right ?_ (Real.sqrt_pos.mpr hdet)
+    have hhalf : √(1 / 4 : ℝ) = 1 / 2 := by
+      rw [show (1 / 4 : ℝ) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+    have hexp : (-1 / 4 : ℝ) + 1 < Real.exp (-1 / 4) := Real.add_one_lt_exp (by norm_num)
+    rw [hhalf]
+    norm_num at hexp ⊢
+    linarith
+  · have h2' : 2 ≤ Fintype.card ι := h2
+    rw [det_centralCutShape hA ha h2']
+    have hρlt := cut_ratio_lt h2'
+    have hρ0 : 0 ≤ ((Fintype.card ι : ℝ) ^ 2 / ((Fintype.card ι : ℝ) ^ 2 - 1)) ^
+        (Fintype.card ι - 1) * ((Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1)) ^ 2 :=
+      mul_nonneg (pow_nonneg (div_nonneg (sq_nonneg _)
+        (sub_nonneg.2 (one_le_pow₀ (Nat.one_le_cast.2 (by omega))))) _) (by positivity)
+    rw [Real.sqrt_mul hρ0]
+    refine mul_lt_mul_of_pos_right ?_ (Real.sqrt_pos.mpr hdet)
+    rw [Real.sqrt_lt' (Real.exp_pos _), ← Real.exp_natCast_mul]
+    convert hρlt using 2
+    push_cast
+    field_simp
 
 end Cut
 
