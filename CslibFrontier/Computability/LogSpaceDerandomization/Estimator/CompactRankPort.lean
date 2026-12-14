@@ -1231,6 +1231,25 @@ private theorem emitFrame_leaf (q : Operand) (i : RowOutputInput) (ordinal place
   · exact compactRankChildFrame_portLeaf e (schedule) protocol k roof roofSpace (Sum.inl zeroDig)
       q none ordinal place
 
+/-- The lower row calls that supply the input digits for a compact port schedule. -/
+def CompactPortLeafCalls (a : α) (s : ℕ × C) (ordinal : ℕ) (read : RowOutputInput → ℕ → Dig)
+    (W reserve : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop)
+    (Stable : List (compact).Frame → Prop) (factor coefficient : ℕ) : Prop :=
+  ∀ q waiting ctx n i,
+    let request : PortCall := .inr q
+    let lower : PortCall := .inl ((wire).leaf i (ordinal, ctx.place))
+    let args := (schedule).par ((request, history a waiting), a)
+    args.2 = some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
+    ctx.Legal ctx.cap (NumExpr.gapBound e) → ctx.node = some n → n.val.leaf? = some i →
+    factor * (PortSchedule.arithmeticFuel (eq := encWalkTallyTopCall e K) e request ctx
+      coefficient + reserve) ≤ W → Stable waiting →
+    ∀ z, ((schedule).proc (tag n)).Saves args z lower →
+      Calls (compact).body (compact).encFrame (encPair encNat ec) a W
+        (liftFrame ((request, some ⟨tag n, z⟩) : (schedule).Frame) :: waiting)
+        (((.inl (.inr (PortLeafRequest.ofInput i ordinal)), none), none), s)
+        (factor * (256 * ctx.spaceClock + reserve))
+        (answer ((wire).encodeDigit (read i ctx.place)), s) AnswerOk
+
 /-- Relative numeric recursion on the compact rank. Arithmetic leaves call the
 row host with a finite signal and port ordinal, and preserve the live state. -/
 theorem compactRankPortSchedule_arithmetic_calls :
@@ -1241,20 +1260,8 @@ theorem compactRankPortSchedule_arithmetic_calls :
         (encPair encNat ec s).length ≤ W → (∀ d, AnswerOk (answer ((wire).encodeDigit d))) →
         (∀ (q : Operand) waiting n z, Stable waiting →
           Stable (liftFrame ((.inr q, some ⟨tag n, z⟩) : (schedule).Frame) :: waiting)) →
-        (∀ q waiting ctx n i,
-          let request : PortCall := .inr q
-          let lower : PortCall := .inl ((wire).leaf i (ordinal, ctx.place))
-          let args := (schedule).par ((request, history a waiting), a)
-          args.2 = some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
-          ctx.Legal ctx.cap (NumExpr.gapBound e) → ctx.node = some n → n.val.leaf? = some i →
-          factor * (PortSchedule.arithmeticFuel (eq := encWalkTallyTopCall e K) e request ctx
-            coefficient + reserve) ≤ W → Stable waiting →
-          ∀ z, ((schedule).proc (tag n)).Saves args z lower →
-            Calls (compact).body (compact).encFrame (encPair encNat ec) a W
-              (liftFrame ((request, some ⟨tag n, z⟩) : (schedule).Frame) :: waiting)
-              (((.inl (.inr (PortLeafRequest.ofInput i ordinal)), none), none), s)
-              (factor * (256 * ctx.spaceClock + reserve))
-              (answer ((wire).encodeDigit (read i ctx.place)), s) AnswerOk) →
+        CompactPortLeafCalls e ec base limit k roof roofSpace cap capSpace owner ownerSpace
+          a s ordinal read W reserve AnswerOk Stable factor coefficient →
         ∀ q waiting ctx n,
           let request : PortCall := .inr q
           let budget := factor * (PortSchedule.arithmeticFuel (eq := encWalkTallyTopCall e K) e
@@ -1309,6 +1316,216 @@ theorem compactRankPortSchedule_arithmetic_calls :
   change emitFrame (.inr q) (.inl ((wire).leaf i (ordinal, ctx.place)), none) = _ at encoded
   rw [show lower = .inl ((wire).leaf i (ordinal, ctx.place)) from rfl, encoded]
   exact leaf q waiting ctx n i configured legal selected input room stable z saved
+
+/-- The guarded port reader on the compact stack dispatches the same guard and
+finite start as the underlying schedule, with the physical reader frame charged. -/
+theorem compactRankPortSchedule_read_calls (a : α) (waiting : List (compact).Frame)
+    (s : ℕ × C) (original : NumericEntry e) (digit : Dig) (accepted : Bool)
+    (guardReply : WalkTallyTopReply K) (W fuel : ℕ)
+    (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop) :
+    let T := schedule
+    let reader := PortSchedule.readKind base wire e limit cap capSpace owner ownerSpace
+    let request : PortCall := .inl (wire).read
+    let args := T.par ((request, history a waiting), a)
+    let proc := T.proc reader
+    let suspended (z : proc.Z) := liftFrame ((request, some ⟨reader, z⟩) : T.Frame)
+    let guard : PortCall := .inl (wire).guard
+    let start : PortCall := .inr (.inl (entryNode original))
+    let factor := 2 * Nat.card (ranked).κ + 7
+    let charge := factor * (2 * (encRankPortCall e K request).length + 2 * Nat.card T.κ + 5)
+    let result : Bool ⊕ Dig := if accepted then
+      .inr (if original.position.ordinal < limit then digit else zeroDig)
+      else .inl false
+    owner (NumExpr.ScopedSchedule.hostWaiting base (wire).idle (history a waiting), a) =
+      some original →
+    original.position.place + e.height * NumExpr.gapBound e ≤ cap a →
+    (wire).decodeRead guardReply = some (.inl accepted) →
+    charge ≤ W → (encPair encNat ec s).length ≤ W →
+    AnswerOk (answer ((wire).encodeRead result)) →
+    (∀ z, proc.Saves args z guard →
+      Calls (compact).body (compact).encFrame (encPair encNat ec) a W (suspended z :: waiting)
+        ((liftFrame (guard, none), none), s) 0 (answer guardReply, s) AnswerOk) →
+    (∀ z, proc.Saves args z start → original.position.ordinal < limit →
+      Calls (compact).body (compact).encFrame (encPair encNat ec) a W (suspended z :: waiting)
+        ((liftFrame (start, none), none), s) fuel (answer ((wire).encodeDigit digit), s) AnswerOk) →
+    Calls (compact).body (compact).encFrame (encPair encNat ec) a W waiting
+      ((liftFrame (request, none), none), s) (charge + fuel)
+      (answer ((wire).encodeRead result), s) AnswerOk := by
+  intro T reader request args proc suspended guard start factor charge result found capRoom
+    decoded space stateRoom valid guardCalls startCalls
+  let oracle : PortCall → (ℕ × C) → WalkTallyTopReply K × ℕ × C :=
+    fun q live => (q.elim (fun _ => guardReply) (fun _ => (wire).encodeDigit digit), live)
+  obtain ⟨located, run⟩ := PortSchedule.configured_read_runsTo base wire e limit cap capSpace
+    owner ownerSpace a (history a waiting) s original digit accepted guardReply found capRoom
+    decoded
+  have erase := PortSchedule.erases_waiting base wire e limit cap capSpace owner ownerSpace
+  let lift := ProcSystem.Forwarding.erasing T (fun a l c s => by
+    rcases c with ⟨⟨q, z⟩, b⟩
+    obtain ⟨params, leaf⟩ := erase a q l
+    cases kind : T.kind q with
+    | none => rw [T.body_leaf_of_kind kind, T.body_leaf_of_kind kind, leaf]
+    | some chosen => rw [T.body_proc_of_kind kind, T.body_proc_of_kind kind, params])
+  have par (q : PortCall) (l : List T.Frame) := (erase a q l).1
+  have leaf (q : PortCall) (l : List T.Frame) := (erase a q l).2
+  have selected := PortSchedule.read_kind base wire e limit cap capSpace owner ownerSpace
+  have bounds := PortSchedule.readFrame_charge base wire e limit cap capSpace owner ownerSpace
+    a (history a waiting)
+  have fee (f : T.Frame) (h : (T.encFrame f).length + 1 ≤
+      2 * (encRankPortCall e K request).length + 2 * Nat.card T.κ + 5) :
+      ((compact).encFrame (liftFrame f)).length + 1 ≤ charge :=
+    (compactRankBaseFrame_charge e T protocol k roof roofSpace (Sum.inl zeroDig) f).trans
+      (Nat.mul_le_mul_left factor h)
+  have entry : ((compact).encFrame (liftFrame (request, none))).length ≤ W :=
+    (Nat.le_succ _).trans ((fee _ bounds.1).trans space)
+  have savedCharge (z : proc.Z) (q : PortCall) (saved : proc.Saves args z q) :
+      ((compact).encFrame (suspended z)).length + 1 ≤ charge := fee _ (bounds.2 saved)
+  have actual := compactRankForwarded_calls e T protocol k roof roofSpace (Sum.inl zeroDig)
+    lift a waiting par leaf (q := request) (host := (wire).read) (W := W) (budget := charge + fuel)
+    (oracle := oracle) (s := s) (out := ((wire).encodeRead result, s))
+    (Inv := fun _ state => state = s) (AnswerOk := AnswerOk) (by rfl) (by trivial) selected
+  dsimp only [lift, ProcSystem.Forwarding.erasing, id_eq] at actual
+  rw [par] at actual
+  refine actual run entry (fun z q saved => ?_) (fun _ _ same => same ▸ stateRoom)
+    ?_ rfl valid
+  · exact (Nat.le_succ _).trans (savedCharge z q saved |>.trans space)
+  · intro _ z q state _ saved same
+    subst state
+    refine ⟨rfl, ?_⟩
+    have allowance := savedCharge z q saved
+    obtain ⟨other, input, address, _⟩ := PortSchedule.read_saves base wire e limit cap capSpace
+      owner ownerSpace (history a waiting) a saved
+    have same := Option.some.inj (located.symm.trans input)
+    subst other
+    rcases address with eq | ⟨inRange, eq⟩
+    · subst q
+      exact ⟨0, Nat.add_zero _ ▸ allowance.trans (Nat.le_add_right _ _), guardCalls z saved⟩
+    · subst q
+      exact ⟨fuel, Nat.add_le_add_right allowance fuel, startCalls z saved inRange⟩
+
+/-- The finite start above the physical reader frame receives the original
+port's relative arithmetic registers. -/
+theorem compactRankPortSchedule_start_parameters (a : α) (waiting : List (compact).Frame)
+    (original : NumericEntry e) (z : Option (Σ k, ((schedule).proc k).Z))
+    (found : owner (NumExpr.ScopedSchedule.hostWaiting base (wire).idle (history a waiting), a) =
+      some original) :
+    let suspended := liftFrame ((.inl (wire).read, z) : (schedule).Frame)
+    ((schedule).par ((.inr (.inl (entryNode original)), history a (suspended :: waiting)), a)).2 =
+      some (replayNumeric (cap a) original []) := by
+  intro suspended
+  have keep : (protocol).keep (.inl (wire).read) = true :=
+    (Protocol.liftRequests_keep_inl _ _ _).trans (walkPortScheduleProtocol_keep_read e)
+  have visible := compactRankHostHistory_cons e (schedule) protocol k roof roofSpace
+    (Sum.inl zeroDig) a (.inl (wire).read, z) waiting keep
+  change history a (suspended :: waiting) = (.inl (wire).read, none) :: history a waiting at visible
+  rw [visible]
+  exact congrArg Prod.snd (PortSchedule.start_parameters base wire e limit cap capSpace
+    owner ownerSpace (history a waiting) a none original found)
+
+/-- An ordinary host leaf, including the port reader's guard, executes in the
+compact rank with the projected host requests. -/
+theorem compactRankPortSchedule_host_leaf_calls (a : α) (waiting : List (compact).Frame)
+    (q : Host) (s : ℕ × C) (out : WalkTallyTopReply K × ℕ × C) (W : ℕ)
+    (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop)
+    (ordinary : q ≠ (wire).read) (selected : base.kind q = none)
+    (value : base.leaf (((q, NumExpr.ScopedSchedule.hostWaiting base (wire).idle
+      (history a waiting)), s), a) = out)
+    (entry : ((compact).encFrame (liftFrame ((.inl q, none) : (schedule).Frame))).length ≤ W)
+    (live : (encPair encNat ec s).length ≤ W) (accepted : AnswerOk (answer out.1)) :
+    Calls (compact).body (compact).encFrame (encPair encNat ec) a W waiting
+      ((liftFrame ((.inl q, none) : (schedule).Frame), none), s)
+      0 (out.map answer id) AnswerOk := by
+  let lift := PortSchedule.forwarding base wire e limit cap capSpace owner ownerSpace
+  have erases := PortSchedule.erases_waiting base wire e limit cap capSpace owner ownerSpace a
+  have admits := (PortSchedule.forwarding_admits base wire e limit cap capSpace owner
+    ownerSpace q).2 ordinary
+  have route : lift.request q = .inl q :=
+    (lift.frame_request (q, none)).symm.trans
+      (congrArg Prod.fst (PortSchedule.forwarding_fresh base wire e limit cap capSpace
+        owner ownerSpace q))
+  have result := compactRankForwarded_leaf_calls e (schedule) protocol k roof roofSpace
+    (Sum.inl zeroDig) lift a waiting (fun q l => (erases q l).1)
+    (fun q l => (erases q l).2) route admits selected s
+    (out := out) (AnswerOk := AnswerOk) (W := W)
+  dsimp only at result
+  rw [PortSchedule.forwarding_waiting, PortSchedule.forwarding_fresh] at result
+  exact result value entry live accepted
+
+/-- The guarded reader enters the relative arithmetic over its recovered port.
+The row host answers arithmetic leaves and supplies the immediate guard reply. -/
+theorem compactRankPortSchedule_configured_calls :
+    ∃ factor coefficient : ℕ, 0 < factor ∧
+      ∀ (a : α) (waiting : List (compact).Frame) (s : ℕ × C) (original : NumericEntry e)
+        (read : RowOutputInput → ℕ → Dig) (accepted : Bool) (guardReply : WalkTallyTopReply K)
+        (W reserve : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop)
+        (Stable : List (compact).Frame → Prop),
+        let T := schedule
+        let reader := PortSchedule.readKind base wire e limit cap capSpace owner ownerSpace
+        let request : PortCall := .inl (wire).read
+        let args := T.par ((request, history a waiting), a)
+        let proc := T.proc reader
+        let suspended (z : proc.Z) := liftFrame ((request, some ⟨reader, z⟩) : T.Frame)
+        let root := replayNumeric (cap a) original []
+        let start : PortCall := .inr (.inl (entryNode original))
+        let charge := (2 * Nat.card (ranked).κ + 7) *
+          (2 * (encRankPortCall e K request).length + 2 * Nat.card T.κ + 5)
+        let fuel := factor * (PortSchedule.arithmeticFuel (eq := encWalkTallyTopCall e K) e
+          start root.numeric coefficient + reserve)
+        let result : Bool ⊕ Dig := if accepted then
+          .inr (if original.position.ordinal < limit then root.numeric.dig read else zeroDig)
+          else .inl false
+        owner (NumExpr.ScopedSchedule.hostWaiting base (wire).idle (history a waiting), a) =
+          some original →
+        original.position.place + e.height * NumExpr.gapBound e ≤ cap a →
+        (wire).decodeRead guardReply = some (.inl accepted) →
+        charge ≤ W → fuel ≤ W → (encPair encNat ec s).length ≤ W →
+        AnswerOk (answer ((wire).encodeRead result)) →
+        (∀ d, AnswerOk (answer ((wire).encodeDigit d))) →
+        (∀ z, proc.Saves args z (.inl (wire).guard) →
+          Calls (compact).body (compact).encFrame (encPair encNat ec) a W (suspended z :: waiting)
+            ((liftFrame ((.inl (wire).guard, none) : T.Frame), none), s)
+            0 (answer guardReply, s) AnswerOk) →
+        (∀ z, proc.Saves args z start → Stable (suspended z :: waiting)) →
+        (∀ (q : Operand) waiting n z, Stable waiting →
+          Stable (liftFrame ((.inr q, some ⟨tag n, z⟩) : T.Frame) :: waiting)) →
+        CompactPortLeafCalls e ec base limit k roof roofSpace cap capSpace owner ownerSpace
+          a s original.position.ordinal read W reserve AnswerOk Stable factor coefficient →
+        Calls (compact).body (compact).encFrame (encPair encNat ec) a W waiting
+          ((liftFrame (request, none), none), s) (charge + fuel)
+          (answer ((wire).encodeRead result), s) AnswerOk := by
+  obtain ⟨factor, coefficient, positive, arithmetic⟩ :=
+    compactRankPortSchedule_arithmetic_calls e ec base limit k roof roofSpace cap capSpace
+      owner ownerSpace
+  refine ⟨factor, coefficient, positive, ?_⟩
+  intro a waiting s original read accepted guardReply W reserve AnswerOk Stable T reader request
+    args proc suspended root start charge fuel result found room codec front budget live valid
+    digitOk guard stable keeps leaves
+  have config := replayNumeric_nil_of_room (cap a) original room
+  have legal : root.numeric.Legal root.numeric.cap (NumExpr.gapBound e) := by
+    change (replayNumeric (cap a) original []).numeric.Legal
+      (replayNumeric (cap a) original []).numeric.cap _
+    rw [config]
+    exact NumExpr.ScheduleContext.entry_legal (entryNode original) room
+  have selected : root.numeric.node = some (entryNode original) := by
+    change (replayNumeric (cap a) original []).numeric.node = _
+    rw [config]
+  have ordinal : root.ordinal = original.position.ordinal := by
+    change (replayNumeric (cap a) original []).ordinal = _
+    rw [config]
+  refine compactRankPortSchedule_read_calls e ec base limit k roof roofSpace cap capSpace owner
+    ownerSpace a waiting s original (root.numeric.dig read) accepted guardReply W fuel AnswerOk
+    found room codec front live valid guard ?_
+  intro z saved _
+  have startKind := PortSchedule.start_kind base wire e limit cap capSpace owner ownerSpace
+    (entryNode original)
+  have parameters := compactRankPortSchedule_start_parameters e ec base limit k roof roofSpace
+    cap capSpace owner ownerSpace a waiting original (some ⟨reader, z⟩) found
+  have configured : (T.par ((start, history a (suspended z :: waiting)), a)).2 =
+      some (⟨root.numeric, original.position.ordinal⟩ : RowOutputRegisters e) := by
+    change (T.par ((start, history a (suspended z :: waiting)), a)).2 = _ at parameters
+    rw [parameters, ← ordinal]
+  exact arithmetic a s original.position.ordinal read W reserve AnswerOk Stable live digitOk
+    keeps leaves (.inl (entryNode original)) (suspended z :: waiting) root.numeric
+    (entryNode original) startKind configured legal selected budget (stable z saved)
 
 end CompactArithmetic
 

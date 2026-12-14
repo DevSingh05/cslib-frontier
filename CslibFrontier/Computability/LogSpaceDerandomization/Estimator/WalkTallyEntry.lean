@@ -2192,6 +2192,11 @@ def walkPortScheduleProtocol : RowOutputStack.PortScheduleProtocol etq etb K whe
   decodeDigit_encode _ := rfl
   decodeRead_encodeDigit _ := rfl
 
+/-- The guarded score read stays in the rank history while its operands run. -/
+theorem walkPortScheduleProtocol_keep_read :
+    (walkTallyRankProtocol e K).keep (walkPortScheduleProtocol e).read = true := by
+  rfl
+
 /-- A scheduled input digit is a row read through the ordinary walk requests. -/
 theorem walkPortScheduleProtocol_leaf (i : RowOutputInput) (ordinal place : ℕ) :
     (walkPortScheduleProtocol e (K := K)).leaf i (ordinal, place) =

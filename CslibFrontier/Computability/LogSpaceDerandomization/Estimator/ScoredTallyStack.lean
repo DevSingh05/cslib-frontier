@@ -1321,6 +1321,12 @@ theorem Protocol.liftRequests_tally {Q B Q' : Type} {eq : Q ↪ List Bool} {eb :
     (protocol.liftRequests eq').tally = .inl protocol.tally := by
   rfl
 
+/-- The original request branch keeps its existing replay policy. -/
+theorem Protocol.liftRequests_keep_inl {Q B Q' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
+    (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) (q : Q) :
+    (protocol.liftRequests eq').keep (.inl q) = protocol.keep q := by
+  rfl
+
 /-- The added request branch retains its requests in the replayed rank history. -/
 theorem Protocol.liftRequests_keep_inr {Q B Q' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
     (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) (q : Q') :

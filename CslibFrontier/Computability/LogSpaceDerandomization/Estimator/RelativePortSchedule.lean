@@ -493,6 +493,32 @@ theorem read_saves (waiting : List (installed).Frame) (a : α) :
   · exact ⟨original, active, .inl (guard ▸ rfl), size⟩
   · exact ⟨original, active, .inr ⟨start.1, start.2 ▸ rfl⟩, size⟩
 
+/-- The guarded port reader keeps at most one bit in addition to its request and kind. -/
+theorem readFrame_charge (a : α) (waiting : List (installed).Frame) :
+    let T := installed
+    let request : Request := .inl wire.read
+    let proc := T.proc readerKind
+    let args := T.par ((request, waiting), a)
+    let charge := 2 * (er request).length + 2 * Nat.card T.κ + 5
+    (T.encFrame (request, none)).length + 1 ≤ charge ∧
+      ∀ {z q}, proc.Saves args z q →
+        (T.encFrame (request, some ⟨readerKind, z⟩)).length + 1 ≤ charge := by
+  intro T request proc args charge
+  constructor
+  · change (encPair er (encOption T.encZ) (request, none)).length + 1 ≤ _
+    simp only [length_encPair, encOption_none, List.length_nil, charge]
+    omega
+  · intro z q saved
+    obtain ⟨_, _, _, size⟩ := read_saves P wire e limit cap hcap owner howner waiting a saved
+    let _ := T.finite
+    have tagSize := length_encFinite_lt (α := T.κ) readerKind
+    change (proc.enc z).length ≤ 1 at size
+    rw [T.length_encFrame_some]
+    change 2 * (er request).length + 2 * (encFinite T.κ readerKind).length +
+      (proc.enc z).length + 3 + 1 ≤ _
+    dsimp only [charge]
+    omega
+
 /-- A guarded compact read costs one bounded suspension above its guard or
 numeric start. Both children may share the same stack budget because the guard
 returns before the start is issued. -/
@@ -516,22 +542,11 @@ theorem read_calls (a : α) (waiting : List (installed).Frame) (s : S)
     Calls T.body T.encFrame es a W waiting (((request, none), none), s) (charge + fuel)
       (out, s) AnswerOk := by
   intro T proc args request frame charge run room live accepted children
-  let _ := T.finite
-  have entryRoom : (T.encFrame (request, none)).length ≤ W := by
-    change (encPair er (encOption T.encZ) (request, none)).length ≤ W
-    simp only [length_encPair, encOption_none, List.length_nil]
-    dsimp only [charge] at room
-    omega
+  have bounds := readFrame_charge P wire e limit cap hcap owner howner a waiting
+  have entryRoom : (T.encFrame (request, none)).length ≤ W :=
+    (Nat.le_succ _).trans (bounds.1.trans room)
   have saveRoom (z : proc.Z) (q : Request) (saved : proc.Saves args z q) :
-      (T.encFrame (frame z)).length + 1 ≤ charge := by
-    obtain ⟨_, _, _, size⟩ := read_saves P wire e limit cap hcap owner howner waiting a saved
-    have kindSize := length_encFinite_lt (α := T.κ) readerKind
-    change (proc.enc z).length ≤ 1 at size
-    dsimp only [frame, charge]
-    rw [T.length_encFrame_some]
-    change 2 * (er request).length + 2 * (encFinite T.κ readerKind).length +
-      (proc.enc z).length + 3 + 1 ≤ _
-    omega
+      (T.encFrame (frame z)).length + 1 ≤ charge := bounds.2 saved
   refine T.calls_raw (Inv := fun state => state = s)
     (read_kind P wire e limit cap hcap owner howner) rfl run entryRoom
     (fun z q saved => (Nat.le_succ _).trans ((saveRoom z q saved).trans room))
@@ -1011,6 +1026,48 @@ theorem arithmetic_calls :
       (id : B → B) 1 step charge Nat.one_pos (fun _ _ => rfl)
       (fun _ _ _ z => ⟨z, rfl⟩)
 
+/-- The guarded reader at a recovered port normalizes its start node and sends
+only the guard and that finite start request. -/
+theorem configured_read_runsTo (a : α) (waiting : List (installed).Frame) (s : S)
+    (original : NumericEntry e) (digit : Dig) (accepted : Bool) (guardReply : B)
+    (found : owner (ScopedSchedule.hostWaiting P wire.idle waiting, a) = some original)
+    (room : original.position.place + e.height * gapBound e ≤ cap a)
+    (guardReply_eq : wire.decodeRead guardReply = some (.inl accepted)) :
+    let T := installed
+    let n := entryNode original
+    let request : Request := .inl wire.read
+    let proc := T.proc readerKind
+    let args := T.par ((request, waiting), a)
+    let oracle : Request → S → B × S :=
+      fun q live => (q.elim (fun _ => guardReply) (fun _ => wire.encodeDigit digit), live)
+    let result : Bool ⊕ Dig := if accepted then
+      .inr (if original.position.ordinal < limit then digit else zeroDig)
+      else .inl false
+    readEntry e args = some ⟨some n, original.position⟩ ∧
+      proc.RunsTo args oracle (proc.start args, none) s (wire.encodeRead result, s) := by
+  intro T n request proc args oracle result
+  have configured := read_parameters P wire e limit cap hcap owner howner waiting a original found
+  let normalized : NumericEntry e := ⟨some n, original.position⟩
+  have input : readEntry e args = some normalized := by
+    change (T.par ((.inl wire.read, waiting), a)).2.map _ = _
+    rw [configured, replayNumeric_nil_of_room _ _ room]
+    rfl
+  let narrow : Unit ⊕ e.ScheduledNode → S → (Bool ⊕ OrdinalStack.Reply K) × S :=
+    fun q live =>
+      (q.elim (fun _ => .inl accepted) (fun _ => .inr (.inr (.inr (.inr digit)))), live)
+  have run := read_runsTo P wire e limit cap hcap owner howner waiting a s accepted oracle narrow
+    (fun _ => digit) (by
+      rintro (check | _) _
+      · cases check
+        exact ⟨guardReply_eq, rfl⟩
+      · exact ⟨wire.decodeRead_encodeDigit digit, rfl⟩)
+    (fun _ => rfl) (fun _ _ _ _ => rfl)
+  change proc.RunsTo args oracle (proc.start args, none) s
+    (wire.encodeRead (if accepted then (readEntry e args).elim (.inl false) (fun p =>
+      .inr (if p.position.ordinal < limit then digit else zeroDig)) else .inl false), s) at run
+  rw [input] at run
+  exact ⟨input, run⟩
+
 /-- A configured guarded reader runs the relative arithmetic from its replayed
 port and place. Only the guard and lower host leaves are supplied by the caller. -/
 theorem configured_calls :
@@ -1060,12 +1117,6 @@ theorem configured_calls :
       (replayNumeric (cap a) original []).numeric.cap (gapBound e)
     rw [replayNumeric_nil_of_room _ _ capRoom]
     exact ScheduleContext.entry_legal n capRoom
-  have configured := read_parameters P wire e limit cap hcap owner howner waiting a original found
-  let normalized : NumericEntry e := ⟨some n, original.position⟩
-  have input : readEntry e args = some normalized := by
-    change (T.par ((.inl wire.read, waiting), a)).2.map _ = _
-    rw [configured, replayNumeric_nil_of_room _ _ capRoom]
-    rfl
   have ordinal : root.ordinal = original.position.ordinal := by
     change (replayNumeric (cap a) original []).ordinal = _
     rw [replayNumeric_nil_of_room _ _ capRoom]
@@ -1074,22 +1125,10 @@ theorem configured_calls :
   have node : ctx.node = some n := by
     change (replayNumeric (cap a) original []).numeric.node = some n
     rw [replayNumeric_nil_of_room _ _ capRoom]
-  let narrow : Unit ⊕ e.ScheduledNode → S → (Bool ⊕ OrdinalStack.Reply K) × S :=
-    fun q live =>
-      (q.elim (fun _ => .inl accepted) (fun _ => .inr (.inr (.inr (.inr digit)))), live)
   let oracle : Request → S → B × S :=
     fun q live => (q.elim (fun _ => guardReply) (fun _ => wire.encodeDigit digit), live)
-  have run := read_runsTo P wire e limit cap hcap owner howner waiting a s accepted oracle narrow
-    (fun _ => digit) (by
-      rintro (check | _) _
-      · cases check
-        exact ⟨codecGuard, rfl⟩
-      · exact ⟨wire.decodeRead_encodeDigit digit, rfl⟩)
-    (fun _ => rfl) (fun _ _ _ _ => rfl)
-  change proc.RunsTo args oracle (proc.start args, none) s
-    (wire.encodeRead (if accepted then (readEntry e args).elim (.inl false) (fun p =>
-      .inr (if p.position.ordinal < limit then digit else zeroDig)) else .inl false), s) at run
-  rw [input] at run
+  obtain ⟨input, run⟩ := configured_read_runsTo P wire e limit cap hcap owner howner a waiting
+    s original digit accepted guardReply found capRoom codecGuard
   refine read_calls P wire e limit cap hcap owner howner a waiting s oracle
     (wire.encodeRead result) W numericBudget AnswerOk run frameRoom stateRoom valid ?_
   intro z candidate q saved hinput routed
