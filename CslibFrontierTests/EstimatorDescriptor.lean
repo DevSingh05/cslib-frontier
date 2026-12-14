@@ -3926,12 +3926,16 @@ example :
     let idle : RoutedRequest (WalkCall (ScoreStack.StackRequest e 1) 1) :=
       .inl (.inr (.inr .tally))
     let sys := DetectorPrefix.system (A := copyActionParams.A) (walk := 1) (scale := 2)
-      (rounds := 3) encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
+      (rounds := 3) encUnit (encWalkReply (ScoreStack.encReply 1) 1)
+      (sourceDetectorScopeRouting e 1) host idle id (budget_id (.refl _))
+      (fun _ => 40) (budget_const 40)
     let invocation : Invocation 3 1 := ⟨owner, .row .enter, none, .test, [], 9⟩
     let arithmetic : Parameters 3 1 := ⟨invocation, operandRoute 9 true 7, none, none⟩
     let installed := DetectorPrefix.withCopiedDetectors (A := copyActionParams.A) (walk := 1)
-      (scale := 2) (rounds := 3) encUnit e host idle id (budget_id (.refl _))
+      (scale := 2) (rounds := 3) encUnit (encWalkReply (ScoreStack.encReply 1) 1)
+      (sourceDetectorScopeRouting e 1) host idle id (budget_id (.refl _))
       (fun _ => 40) (budget_const 40)
+      (DetectorPrefix.sourceCopyRouting encUnit e 1)
       copyActionParams 0 1 2 32 (fun _ => arithmetic) (budget_const arithmetic)
     let copies := installed.1
     let seed : DetectorPrefix.Entry := ⟨⟨true, 2⟩, 35⟩

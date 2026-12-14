@@ -244,25 +244,51 @@ private theorem checkWalk_space (m walk : ℕ) :
       cases hr : parent.row <;> by_cases hw : word = 0 <;>
     simp [checkWalk, isCheck, hcall, hp, hr, hw]
 
+/-- The ordinary terminal interface used by the detector's copy schedules. -/
+structure CopyRouting {Q B C : Type} (ec : C ↪ List Bool) (eq : Q ↪ List Bool)
+    (eb : B ↪ List Bool) (K : ℕ) where
+  /-- Read and replay the copied operand's ordinary row requests. -/
+  layout : RowOutputStack.ValueOperand.Layout eq eb K
+  /-- Decode the movement flag or the signed digit returned by a child. -/
+  decode : B → CopyParentRead.Answer Dig
+  /-- Decode within a linear bound in the child reply. -/
+  decode_space : ComputableInSpace decode eb (encFinite (CopyParentRead.Answer Dig))
+    fun r => (eb r).length
+  /-- Return a copied digit at the ordinary terminal's reply tag. -/
+  encode : Dig → B
+  /-- Encode the copied digit in constant space. -/
+  encode_space : ComputableInSpace encode encDig eb fun d => (encDig d).length
+  /-- Move the live cursor without changing the enclosing score word. -/
+  motion : RowOutputStack.ValueOperand.CopyMotion (encMotionState ec) eb
+
+/-- The copy routing of the retained-source terminal evaluator. -/
+def sourceCopyRouting {C : Type} (ec : C ↪ List Bool) (e : NumExpr RowOutputInput) (K : ℕ) :
+    CopyRouting ec (encWalkCall (ScoreStack.encRequest e K) K)
+      (encWalkReply (ScoreStack.encReply K) K) K where
+  layout := scoredOperandLayout e
+  decode := scoredCopyAnswer
+  decode_space := scoredCopyAnswer_space
+  encode := scoredCopyDigit
+  encode_space := scoredCopyDigit_space
+  motion := scoredCopyMotion ec
+
 section Evaluator
 
-variable {α RPar C : Type} {ea : α ↪ List Bool} {ep : RPar ↪ List Bool} (ec : C ↪ List Bool)
-  (e : NumExpr RowOutputInput) {K k : ℕ}
+variable {α RPar C Q B : Type} {ea : α ↪ List Bool} {ep : RPar ↪ List Bool}
+  {eq : Q ↪ List Bool} (ec : C ↪ List Bool) (eb : B ↪ List Bool)
+  (routing : DetectorScopeRouting eq) {K k : ℕ}
 
-local notation "baseQ" => RoutedRequest (WalkCall (ScoreStack.StackRequest e K) K)
-local notation "baseReq" =>
-  encRoutedRequest (encWalkCall (ScoreStack.encRequest e K) K)
-local notation "kindReply" =>
-  (StackReply ((ScoreTerminalTour.Answer (SourceTour.Node K) ⊕ (Bool ⊕ Dig)) ⊕
-      OrdinalStack.Reply K) K ⊕ Option (ℕ ⊕ WalkState K))
-local notation "answer" => encRoutedReply (encWalkReply (ScoreStack.encReply K) K) k
+local notation "baseQ" => RoutedRequest Q
+local notation "baseReq" => encRoutedRequest eq
+local notation "kindReply" => B
+local notation "answer" => encRoutedReply eb k
 local notation "cmd" => encRequest baseReq
 local notation "live" => encMotionState ec
 local notation "params" => encPair ep (RankTallyParams.encDetectorReplay m)
 
 variable (P : ProcSystem ea ep
-  (encRoutedRequest (encWalkCall (ScoreStack.encRequest e K) K))
-  (encRoutedReply (encWalkReply (ScoreStack.encReply K) K) k)
+  (encRoutedRequest eq)
+  (encRoutedReply eb k)
   (encMotionState ec))
 
 private def prefixKind : Entry ⊕ VectorPrefixRequest → Option (VectorPrefixProcKind ⊕ Unit)
@@ -293,7 +319,7 @@ private def kind : Request baseQ → Option kindType
 
 private theorem kind_space :
     let _ := P.finite
-    ComputableInSpace (kind ec e P) cmd (encOption (encFinite kindType))
+    ComputableInSpace (kind ec eb P) cmd (encOption (encFinite kindType))
       fun x => (cmd x).length := by
   intro _
   let out := encOption (encFinite kindType)
@@ -323,47 +349,42 @@ def digitGuardAccepted {B : Type} (r : RoutedReply B k) : Bool := (getDigit r).a
 private theorem passed_space :
     ComputableInSpace (digitGuardAccepted (k := k)) answer encBool fun x => (answer x).length :=
   (budget_comp_linear (optionElim (encA := encDig) (encE := encBool) false
-    (of_finite (· == toDig 1))) getDigit_space).of_enc_eq fun q => by
+    (of_finite (· == toDig 1))) (getDigit_space eb)).of_enc_eq fun q => by
       cases h : getDigit q <;> simp [digitGuardAccepted, h]
 
 private def checkRequest : VectorPrefixRequest := ⟨.check, none⟩
 
 private def digitBody (A walk scale rounds : ℕ) :
     Proc params cmd answer answer :=
-  let prepared := (detectorRankEntryProc (m := m) (sourceDetectorScopeRouting e K)
-      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k).comap
+  let prepared := (detectorRankEntryProc (m := m) routing eb A walk scale rounds k).comap
     Prod.snd (snd ep (RankTallyParams.encDetectorReplay m))
   prepared.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
 
 private def digitController (A walk scale rounds : ℕ) :
     Proc params cmd answer answer :=
-  (digitBody (m := m) e A walk scale rounds).askGuard (.inr (.inr checkRequest))
-    (.inl zeroDig) digitGuardAccepted (passed_space (K := K) (k := k))
+  (digitBody (m := m) eb routing A walk scale rounds).askGuard (.inr (.inr checkRequest))
+    (.inl zeroDig) digitGuardAccepted (passed_space (k := k) eb)
 
 private theorem digitController_saves (A walk scale rounds : ℕ)
     (base : RPar) (roof : ℕ) (owner : Context m) (site : DetectorSite)
     (waiting : VectorPrefixContext) :
-    let proc := digitController (m := m) (ep := ep) (K := K)
-      (k := k) e A walk scale rounds
+    let proc := digitController (m := m) (ep := ep) (k := k) eb routing A walk scale rounds
     ∀ {z : proc.Z} {q : Request baseQ}, proc.Saves (base, roof, owner, site, waiting) z q →
       (q = .inr (.inr checkRequest) ∧ (proc.enc z).length = 0) ∨
         ∃ entry, q = .inl (.inr (.inl entry)) ∧ (proc.enc z).length = 1 ∧
-          detectorRankEntry (sourceDetectorScopeRouting e K) A walk scale rounds
+          detectorRankEntry routing A walk scale rounds
             roof owner site waiting = some entry := by
   intro proc z q saved
-  rcases Proc.askGuard_saves (digitBody (m := m) e A walk scale rounds)
+  rcases Proc.askGuard_saves (digitBody (m := m) eb routing A walk scale rounds)
       (.inr (.inr checkRequest)) (.inl zeroDig) digitGuardAccepted
-      (passed_space (K := K) (k := k)) saved with h | ⟨f, hs, hlen⟩
+      (passed_space (k := k) eb) saved with h | ⟨f, hs, hlen⟩
   · exact .inl h
-  · let rank := detectorRankEntryProc (m := m) (sourceDetectorScopeRouting e K)
-      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k
+  · let rank := detectorRankEntryProc (m := m) routing eb A walk scale rounds k
     obtain ⟨r, hr, rfl⟩ : ∃ r, rank.Saves (roof, owner, site, waiting) f r ∧ q = .inl r := hs
     obtain ⟨empty, entry, found, rfl⟩ :=
-      detectorRankEntryProc_saves (sourceDetectorScopeRouting e K)
-      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k roof owner site waiting f r hr
+      detectorRankEntryProc_saves routing eb A walk scale rounds k roof owner site waiting f r hr
     change (proc.enc z).length =
-      ((detectorRankEntryProc (m := m) (sourceDetectorScopeRouting e K)
-      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k).enc f).length + 1 at hlen
+      ((detectorRankEntryProc (m := m) routing eb A walk scale rounds k).enc f).length + 1 at hlen
     exact .inr ⟨entry, rfl, hlen.trans (congrArg (· + 1) empty), found⟩
 
 private def controller (A walk scale rounds : ℕ) : kindType → RawProc params cmd answer answer
@@ -375,27 +396,27 @@ private def controller (A walk scale rounds : ℕ) : kindType → RawProc params
       (fun (_, _, _, _, waiting) => waiting)
       (snd ep (RankTallyParams.encDetectorReplay m)).snd'.snd'.snd'
     let replies := arithmetic.mapAnswers getDigit Sum.inl
-      (getDigit_space (K := K) (k := k))
+      (getDigit_space (k := k) eb)
       (budget_sumInl (budget_id (.refl _)))
     replies.mapAsk (Sum.inr ∘ Sum.inr ∘ Prod.snd)
       (budget_sumInr (budget_sumInr (snd _ _)))
-  | .inr (.inr _) => (digitController (m := m) e A walk scale rounds).raw
+  | .inr (.inr _) => (digitController (m := m) eb routing A walk scale rounds).raw
 
 private abbrev Saved (A walk scale rounds : ℕ) :=
-  Option (Σ k, (controller (m := m) ec e P A walk scale rounds k).Z)
+  Option (Σ k, (controller (m := m) ec eb routing P A walk scale rounds k).Z)
 
 private abbrev encSaved (A walk scale rounds : ℕ) :
-    Saved (m := m) ec e P A walk scale rounds ↪ List Bool :=
+    Saved (m := m) ec eb routing P A walk scale rounds ↪ List Bool :=
   let _ := P.finite
   encOption (encSigma (encFinite kindType) fun k =>
-    (controller (m := m) ec e P A walk scale rounds k).enc)
+    (controller (m := m) ec eb routing P A walk scale rounds k).enc)
 
 private abbrev Trace (A walk scale rounds : ℕ) :=
-  Request baseQ × List (Request baseQ × Saved (m := m) ec e P A walk scale rounds)
+  Request baseQ × List (Request baseQ × Saved (m := m) ec eb routing P A walk scale rounds)
 
 private abbrev encTrace (A walk scale rounds : ℕ) :
-    Trace (m := m) ec e P A walk scale rounds ↪ List Bool :=
-  ProcSystem.encRequestStack cmd (encSaved (m := m) ec e P A walk scale rounds)
+    Trace (m := m) ec eb routing P A walk scale rounds ↪ List Bool :=
+  ProcSystem.encRequestStack cmd (encSaved (m := m) ec eb routing P A walk scale rounds)
 
 private def baseRequest {Q : Type} : Request Q → Option Q
   | .inl q => some q
@@ -408,51 +429,51 @@ private theorem baseRequest_space {Q : Type} (eq : Q ↪ List Bool) :
     (by rintro (r | r) <;> rfl)
 
 -- A prefix runs under a neutral ordinary entry and the whole waiting scope.
-private def baseTrace (idle : baseQ) (x : Trace (m := m) ec e P A walk scale rounds) :
+private def baseTrace (idle : baseQ) (x : Trace (m := m) ec eb routing P A walk scale rounds) :
     baseQ × List P.Frame :=
   ((baseRequest x.1).getD idle, x.2.filterMap fun f => (baseRequest f.1).map (·, none))
 
 private theorem baseTrace_erase (idle : baseQ) (q : Request baseQ)
-    (waiting : List (Request baseQ × Saved (m := m) ec e P A walk scale rounds)) :
+    (waiting : List (Request baseQ × Saved (m := m) ec eb routing P A walk scale rounds)) :
     baseTrace (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle (q, waiting.map fun f => (f.1, none)) =
-      baseTrace ec e P idle (q, waiting) := by
+      ec eb routing P idle (q, waiting.map fun f => (f.1, none)) =
+      baseTrace ec eb routing P idle (q, waiting) := by
   simp only [baseTrace, List.filterMap_map]
   rfl
 
 private theorem baseTrace_space (idle : baseQ) :
-    ComputableInSpace (baseTrace (m := m) ec e P (walk := walk) (scale := scale)
+    ComputableInSpace (baseTrace (m := m) ec eb routing P (walk := walk) (scale := scale)
       (rounds := rounds) idle)
-      (encTrace (m := m) ec e P A walk scale rounds)
+      (encTrace (m := m) ec eb routing P A walk scale rounds)
       (ProcSystem.encRequestStack baseReq (encOption P.encZ))
-      fun x => (encTrace (m := m) ec e P A walk scale rounds x).length :=
+      fun x => (encTrace (m := m) ec eb routing P A walk scale rounds x).length :=
   ProcSystem.projectRequests_space baseRequest idle none (baseRequest_space baseReq)
 
-variable (idle : RoutedRequest (WalkCall (ScoreStack.StackRequest e K) K))
+variable (idle : RoutedRequest Q)
   (owner : RPar → Context m)
   (ownerSpace : ComputableInSpace owner ep encContext fun x => (ep x).length)
   (roof : α → ℕ) (roofSpace : ComputableInSpace roof ea encUnary fun a => (ea a).length.log2)
 
-local notation "trace" => Trace (m := m) ec e P A walk scale rounds
-local notation "traceEnc" => encTrace (m := m) ec e P A walk scale rounds
+local notation "trace" => Trace (m := m) ec eb routing P A walk scale rounds
+local notation "traceEnc" => encTrace (m := m) ec eb routing P A walk scale rounds
 
 private def parameters (x : trace × α) :
     RPar × ℕ × Context m × DetectorSite × VectorPrefixContext :=
-  let p := P.par (baseTrace ec e P idle x.1, x.2)
+  let p := P.par (baseTrace ec eb routing P idle x.1, x.2)
   let parent := owner p
   let (site, waiting) := vectorParameters parent (vectorTrace x.1)
   (p, roof x.2, parent, site, waiting)
 
 private theorem parameters_erase (q : Request baseQ)
-    (waiting : List (Request baseQ × Saved (m := m) ec e P A walk scale rounds)) (a : α) :
+    (waiting : List (Request baseQ × Saved (m := m) ec eb routing P A walk scale rounds)) (a : α) :
     parameters (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner roof ((q, waiting.map fun f => (f.1, none)), a) =
-      parameters ec e P idle owner roof ((q, waiting), a) := by
+      ec eb routing P idle owner roof ((q, waiting.map fun f => (f.1, none)), a) =
+      parameters ec eb routing P idle owner roof ((q, waiting), a) := by
   simp only [parameters, baseTrace_erase, vectorTrace_erase]
 
 include ownerSpace roofSpace in
 private theorem parameters_space :
-    ComputableInSpace (parameters ec e P idle owner roof) (encPair traceEnc ea) params
+    ComputableInSpace (parameters ec eb routing P idle owner roof) (encPair traceEnc ea) params
       fun x => (traceEnc x.1).length + (ea x.2).length.log2 := by
   let B (x : trace × α) := (traceEnc x.1).length + (ea x.2).length.log2
   have ctx : CoversContext traceEnc ea B := .refl _
@@ -460,11 +481,11 @@ private theorem parameters_space :
     .of_le fun _ => Nat.le_add_left _ _
   let regs := budget_registers ctx
   let base := budget_comp_linear (baseTrace_space (m := m) (A := A) (walk := walk)
-    (scale := scale) (rounds := rounds) ec e P idle) regs
+    (scale := scale) (rounds := rounds) ec eb routing P idle) regs
   let par := budget_let (S := fun a => (ea a).length.log2) base P.par_space ctx logBound
   let parent := budget_comp_linear ownerSpace par
   let active := budget_comp_linear (vectorTrace_space baseReq
-    (encSaved (m := m) ec e P A walk scale rounds)) regs
+    (encSaved (m := m) ec eb routing P A walk scale rounds)) regs
   let vector := budget_comp_linear (vectorParameters_space m) (budget_prod parent active)
   let capped := budget_ofInput roofSpace ctx logBound
   exact budget_prod par (budget_prod capped (budget_prod parent vector))
@@ -472,16 +493,16 @@ private theorem parameters_space :
 private def leaf (x : (trace × (ℕ × ℕ × C)) × α) : RoutedReply kindReply k × (ℕ × ℕ × C) :=
   let ((tr, state), a) := x
   match tr.1 with
-  | .inl _ => P.leaf (((baseTrace ec e P idle tr), state), a)
+  | .inl _ => P.leaf (((baseTrace ec eb routing P idle tr), state), a)
   | .inr _ =>
-    let (_, _, parent, site, waiting) := parameters ec e P idle owner roof (tr, a)
+    let (_, _, parent, site, waiting) := parameters ec eb routing P idle owner roof (tr, a)
     let (word, cursor, _) := state
     (.inl (checkWalk walk parent site waiting word cursor), state)
 
 include ownerSpace roofSpace in
 private theorem leaf_space : P.Spaced →
     let er := encPair traceEnc live
-    ComputableInSpace (leaf ec e P idle owner roof) (encPair er ea) (encPair answer live)
+    ComputableInSpace (leaf ec eb routing P idle owner roof) (encPair er ea) (encPair answer live)
       fun x => (er x.1).length + (ea x.2).length.log2 := by
   intro spaced er
   let B (x : (trace × (ℕ × ℕ × C)) × α) := (er x.1).length + (ea x.2).length.log2
@@ -491,18 +512,18 @@ private theorem leaf_space : P.Spaced →
   let regs := budget_registers ctx
   let state := regs.snd'
   let base := budget_comp_linear (baseTrace_space (m := m) (A := A) (walk := walk)
-    (scale := scale) (rounds := rounds) ec e P idle) regs.fst'
+    (scale := scale) (rounds := rounds) ec eb routing P idle) regs.fst'
   let delegate := budget_let (S := fun a => (ea a).length.log2)
     (budget_prod base state) (P.leaf_space spaced) ctx logBound
   let par := budget_let (S := fun a => (ea a).length.log2) regs.fst'
     (parameters_space (m := m) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace) ctx logBound
+      ec eb routing P idle owner ownerSpace roof roofSpace) ctx logBound
   let liveCheck := budget_prod state.fst' state.snd'.fst'
   let args := budget_prod par.snd'.snd'.fst'
     (budget_prod par.snd'.snd'.snd'.fst' (budget_prod par.snd'.snd'.snd'.snd' liveCheck))
   let check := budget_comp_linear (checkWalk_space m walk) args
   let other := encSum (encFinite (ScoreBucketProc.Answer k))
-    (encWalkReply (ScoreStack.encReply K) K)
+    eb
   let vector := budget_prod (budget_sumInl (encC := other) check) state
   let baseTag := budget_optionIsSome (budget_comp_linear (baseRequest_space baseReq) regs.fst'.fst')
   refine (budget_ite baseTag delegate vector).of_enc_eq ?_
@@ -516,28 +537,28 @@ noncomputable def system :
     ProcSystem ea params cmd answer live where
   κ := kindType
   finite := let _ := P.finite; inferInstance
-  kind := kind ec e P
-  proc := controller (m := m) ec e P A walk scale rounds
-  leaf := leaf ec e P idle owner roof
-  par := parameters ec e P idle owner roof
-  kind_space := kind_space ec e P
+  kind := kind ec eb P
+  proc := controller (m := m) ec eb routing P A walk scale rounds
+  leaf := leaf ec eb routing P idle owner roof
+  par := parameters ec eb routing P idle owner roof
+  kind_space := kind_space ec eb P
   Spaced := P.Spaced
-  leaf_space := leaf_space ec e P idle owner ownerSpace roof roofSpace
-  par_space := parameters_space ec e P idle owner ownerSpace roof roofSpace
+  leaf_space := leaf_space ec eb routing P idle owner ownerSpace roof roofSpace
+  par_space := parameters_space ec eb routing P idle owner ownerSpace roof roofSpace
 
 local notation "detectorStack" =>
   system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-    ec e P idle owner ownerSpace roof roofSpace
+    ec eb routing P idle owner ownerSpace roof roofSpace
 
-local notation "terminalEnc" => encWalkCall (ScoreStack.encRequest e K) K
-local notation "terminalReplyEnc" => encWalkReply (ScoreStack.encReply K) K
+local notation "terminalEnc" => eq
+local notation "terminalReplyEnc" => eb
 local notation "portLayout" => RowOutputStack.ValueOperand.Layout
 
 /-- Use the same descriptor replay steps for both a copied value and its source detector.
 The latter starts a prefix in the replayed row at the recovered digit place. -/
 def copyLayout (layout : portLayout terminalEnc terminalReplyEnc K) :
     portLayout cmd answer K := by
-  let tag (q : WalkCall (ScoreStack.StackRequest e K) K) : Request baseQ :=
+  let tag (q : Q) : Request baseQ :=
     .inl (.inl q)
   let embed : ComputableInSpace tag terminalEnc cmd
       fun q => (terminalEnc q).length :=
@@ -574,18 +595,18 @@ def copyLayout (layout : portLayout terminalEnc terminalReplyEnc K) :
 /-- Run both copy schedules on the detector evaluator. A detector callback saves its
 relative copy address and enters the child scope through the same replay as a row value. -/
 noncomputable def withCopiedDetectors
+    (copy : CopyRouting ec eq eb K)
     (p : EstimatorParams) (l capacity N rate : ℕ)
     (arithmetic : RPar → ContributionStack.Parameters m K)
     (hArithmetic : ComputableInSpace arithmetic ep (ContributionStack.encParameters m K)
       fun x => (ep x).length) :=
-  let layout := scoredOperandLayout e (K := K)
-  let layout' := copyLayout (e := e) (k := k) layout
+  let layout' := copyLayout eb (k := k) copy.layout
   let liftedDecode : RoutedReply kindReply k → CopyParentRead.Answer Dig :=
-    Sum.elim Sum.inr (Sum.elim (fun _ => .inl false) scoredCopyAnswer)
+    Sum.elim Sum.inr (Sum.elim (fun _ => .inl false) copy.decode)
   let liftedDecodeSpace : ComputableInSpace liftedDecode answer
       (encFinite (CopyParentRead.Answer Dig)) fun x => (answer x).length :=
     sumElim (of_finite Sum.inr)
-      (sumElim (budget_const (.inl false : CopyParentRead.Answer Dig)) scoredCopyAnswer_space)
+      (sumElim (budget_const (.inl false : CopyParentRead.Answer Dig)) copy.decode_space)
   let digit : CopyParentRead.Answer Dig → Option Dig := Sum.elim (fun _ => none) some
   let digitSpace : ComputableInSpace digit (encFinite (CopyParentRead.Answer Dig))
       (encOption encDig) fun x => (encFinite (CopyParentRead.Answer Dig) x).length :=
@@ -605,30 +626,8 @@ noncomputable def withCopiedDetectors
   RowOutputStack.ValueOperand.withCopySchedules
     (detectorStack) layout' p rounds l capacity N rate (arithmetic ∘ Prod.fst) arithmeticSpace
     roof roofSpace (digit ∘ liftedDecode) readSpace
-    (fun d => .inr (.inr (scoredCopyDigit d))) (budget_sumInr (budget_sumInr scoredCopyDigit_space))
-    liftedDecode liftedDecodeSpace request requestSpace (liftCopyMotion ec k (scoredCopyMotion ec))
-
-/-- The scored copy parent decodes movement flags and restores the digit tag
-used by its arithmetic child. -/
-theorem copiedDetector_parent_codec
-    (p : EstimatorParams) (l capacity N rate : ℕ)
-    (arithmetic : RPar → ContributionStack.Parameters m K)
-    (hArithmetic : ComputableInSpace arithmetic ep (ContributionStack.encParameters m K)
-      fun x => (ep x).length) :
-    let installed := withCopiedDetectors (m := m) (A := A) (walk := walk) (scale := scale)
-      (rounds := rounds) ec e P idle owner ownerSpace roof roofSpace
-      p l capacity N rate arithmetic hArithmetic
-    (∀ accepted : Bool, installed.2.parent.decode (.inr (.inr (.inl (.inr (.inl accepted))))) =
-      .inl accepted) ∧
-    (∀ d : Dig, installed.2.parent.decode (.inr (.inr (scoredCopyDigit d))) = .inr d) ∧
-    (∀ d : Dig, installed.2.parent.encode d = .inr (.inr (scoredCopyDigit d))) := by
-  intro installed
-  obtain ⟨decodeEq, encodeEq⟩ := installed.2.parentCodec
-  refine ⟨fun accepted => ?_, fun digit => ?_, fun digit => congrFun encodeEq digit⟩
-  · rw [decodeEq]
-    exact scoredCopyAnswer_flag accepted
-  · rw [decodeEq]
-    exact scoredCopyAnswer_digit digit
+    (fun d => .inr (.inr (copy.encode d))) (budget_sumInr (budget_sumInr copy.encode_space))
+    liftedDecode liftedDecodeSpace request requestSpace (liftCopyMotion ec k copy.motion)
 
 /-- Project the ordinary requests visible to the scored evaluator.
 Vector frames and the local state of suspended ordinary frames do not enter replay. -/
@@ -637,7 +636,7 @@ def ordinaryWaiting (waiting : List (detectorStack).Frame) : List P.Frame :=
 
 local notation "ordinaryFrames" =>
   ordinaryWaiting (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-    ec e P idle owner ownerSpace roof roofSpace
+    ec eb routing P idle owner ownerSpace roof roofSpace
 
 /-- The projected frames contain only the ordinary requests. -/
 theorem ordinaryWaiting_erase (waiting : List (detectorStack).Frame) :
@@ -652,22 +651,22 @@ theorem ordinaryWaiting_erase (waiting : List (detectorStack).Frame) :
 selected lower row, including its clock and environment. Its concrete prefix
 site uses the decoded callback place. -/
 theorem copiedDetector_copyCallback_replay
+    (routeCopy : CopyRouting ec eq eb K)
     (p : EstimatorParams) (l capacity N rate : ℕ)
     (arithmetic : RPar → ContributionStack.Parameters m K)
     (hArithmetic : ComputableInSpace arithmetic ep (ContributionStack.encParameters m K)
       fun x => (ep x).length)
     (replay : Context.ScopeReplay p rounds N
       (fun frames input => owner (P.par ((idle, frames), input)))
-      (fun r => (.inl ((scoredOperandLayout e (K := K)).scope r), none)))
+      (fun r => (.inl (routeCopy.layout.scope r), none)))
     (a : α) :
     let installed := withCopiedDetectors (m := m) (A := A) (walk := walk) (scale := scale)
-      (rounds := rounds) ec e P idle owner ownerSpace roof roofSpace
-      p l capacity N rate arithmetic hArithmetic
+      (rounds := rounds) ec eb routing P idle owner ownerSpace roof roofSpace
+      routeCopy p l capacity N rate arithmetic hArithmetic
     let copy := installed.2
     let outer := copy.outer
-    let layout := copyLayout (e := e) (k := k)
-      (scoredOperandLayout e (K := K))
-    let motion := liftCopyMotion ec k (scoredCopyMotion ec)
+    let layout := copyLayout eb (k := k) routeCopy.layout
+    let motion := liftCopyMotion ec k routeCopy.motion
     let args := fst ep (RankTallyParams.encDetectorReplay m)
     let liftArithmetic := budget_comp_linear (g := arithmetic) hArithmetic args
     let base := RowOutputStack.ValueOperand.dispatchSystem
@@ -743,18 +742,18 @@ private def ordinaryKind : P.κ ↪ (detectorStack).κ :=
 private def ordinaryFrame (frame : P.Frame) : (detectorStack).Frame :=
   P.forwardFrame (detectorStack) Sum.inl
     (ordinaryKind (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace) (fun _ z => z) frame
+      ec eb routing P idle owner ownerSpace roof roofSpace) (fun _ z => z) frame
 
 local notation "liftOrdinary" =>
   ordinaryFrame (m := m) (walk := walk) (scale := scale) (rounds := rounds)
-    ec e P idle owner ownerSpace roof roofSpace
+    ec eb routing P idle owner ownerSpace roof roofSpace
 
 private theorem ordinaryFrame_charge (f : P.Frame) :
     ((detectorStack).encFrame (liftOrdinary f)).length + 1 ≤
       (2 * Nat.card (detectorStack).κ + 3) * ((P.encFrame f).length + 1) :=
   P.forwardFrame_charge (detectorStack) Sum.inl
     (ordinaryKind (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace) (fun _ z => z) 1
+      ec eb routing P idle owner ownerSpace roof roofSpace) (fun _ z => z) 1
     (fun _ => le_rfl) (fun _ _ => le_rfl) f
 
 private theorem ordinary_body_map (a : α)
@@ -769,7 +768,7 @@ private theorem ordinary_body_map (a : α)
       (P.body (((control, l), s), a)).map (Sum.map (Prod.map liftOrdinary liftOrdinary) id) id := by
   rcases control with ⟨⟨q, stored⟩, returned⟩
   let tag := ordinaryKind (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-    ec e P idle owner ownerSpace roof roofSpace
+    ec eb routing P idle owner ownerSpace roof roofSpace
   have selected : (detectorStack).kind (.inl q) = (P.kind q).map tag := rfl
   change (detectorStack).body ((((liftOrdinary (q, stored), returned.map id), waiting), s), a) = _
   rw [show returned.map id = returned by cases returned <;> rfl]
@@ -789,7 +788,7 @@ private theorem ordinary_body_map (a : α)
     have parentArgs : ((detectorStack).par ((.inl q, waiting), a)).1 = P.par ((q, l), a) := by
       change P.par ((q, ordinaryFrames waiting), a) = _
       rw [hwaiting, hpar]
-    change (controller (m := m) ec e P A walk scale rounds (.inl controlTag)).again
+    change (controller (m := m) ec eb routing P A walk scale rounds (.inl controlTag)).again
       ((detectorStack).par ((.inl q, waiting), a)) (saved.map id) reply = _
     cases saved <;>
       simp only [RawProc.again_eq, controller, RawProc.mapAsk, RawProc.comap, parentArgs,
@@ -819,20 +818,21 @@ theorem system_ordinary_calls (a : α)
     (fun {_ _ _ _ frame _ _} h _ => by
       change (frame.1, none) :: ordinaryFrames _ = _
       rw [h, List.map_cons])
-    (fun {_ _} h => ordinary_body_map ec e P idle owner ownerSpace roof roofSpace a hpar hleaf h)
-    (ordinaryFrame_charge ec e P idle owner ownerSpace roof roofSpace) hsize stateFits
+    (fun {_ _} h =>
+      ordinary_body_map ec eb routing P idle owner ownerSpace roof roofSpace a hpar hleaf h)
+    (ordinaryFrame_charge ec eb routing P idle owner ownerSpace roof roofSpace) hsize stateFits
         (fun _ h => h) hwaiting
   simpa [Prod.map, ordinaryFrame, ProcSystem.forwardFrame] using lift
 
 /-- The arithmetic controller's tag on the detector stack. -/
 def vectorKind (op : VectorPrefixProcKind) :
     (system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace).κ := by
+      ec eb routing P idle owner ownerSpace roof roofSpace).κ := by
   exact Sum.inr (Sum.inl op)
 
 local notation "arithmeticKind" =>
   vectorKind (m := m) (walk := walk) (scale := scale) (rounds := rounds)
-    ec e P idle owner ownerSpace roof roofSpace
+    ec eb routing P idle owner ownerSpace roof roofSpace
 
 /-- The arithmetic controller on the detector stack runs the vector-prefix
 specification with the same reconstructed child requests and shared state. -/
@@ -865,7 +865,7 @@ theorem system_vector_runsTo (a : α) (q : Request baseQ)
   let routed (r : VectorPrefixRequest) (s : ℕ × ℕ × C) :=
     oracle (.inr (.inr r)) s
   have tagged := RawProc.RunsTo.mapAnswers (encR' := answer) (decode := getDigit)
-    (hdecode := getDigit_space (K := K) (k := k))
+    (hdecode := getDigit_space (k := k) eb)
     (encode := Sum.inl) (hencode := budget_sumInl (budget_id (.refl _)))
     (oracle' := routed) (c := ((digit.raw.comap project projectSpace).start args, none)) lifted
     (fun r s => by
@@ -881,7 +881,7 @@ place and pending operand. With a matching controller the child descends in
 the prefix rank and releases the producing group's slack. -/
 theorem system_vector_saved_charge :
     let S := system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace
+      ec eb routing P idle owner ownerSpace roof roofSpace
     ∃ B : ℕ, ∀ (waiting : List S.Frame) (a : α) (q : Request baseQ)
       (op : VectorPrefixProcKind) (z : (S.proc (arithmeticKind op)).Z) (child : Request baseQ),
       (S.proc (arithmeticKind op)).Saves (S.par ((q, waiting), a)) z child →
@@ -904,7 +904,7 @@ theorem system_vector_saved_charge :
   refine ⟨6 * D + fixed, ?_⟩
   intro waiting a q op z child saved
   rcases hpar : S.par ((q, waiting), a) with ⟨base, cap, parent, site, current⟩
-  change (controller (m := m) ec e P A walk scale rounds (.inr (.inl op))).Saves
+  change (controller (m := m) ec eb routing P A walk scale rounds (.inr (.inl op))).Saves
     (S.par ((q, waiting), a)) z child at saved
   rw [hpar] at saved
   obtain ⟨r, hr, rfl⟩ : ∃ r, (VectorPrefixProcKind.proc 1 walk op).Saves current z r ∧
@@ -933,20 +933,20 @@ include ownerSpace roofSpace in
 private theorem system_par_erase
     (q : Request baseQ)
     (waiting : List (system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace).Frame) (a : α) :
+      ec eb routing P idle owner ownerSpace roof roofSpace).Frame) (a : α) :
     let S := system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace
+      ec eb routing P idle owner ownerSpace roof roofSpace
     S.par ((q, waiting.map fun f => (f.1, none)), a) = S.par ((q, waiting), a) :=
-  parameters_erase ec e P idle owner roof q waiting a
+  parameters_erase ec eb routing P idle owner roof q waiting a
 
 include ownerSpace roofSpace in
 private theorem system_leaf_erase
     (q : Request baseQ) (waiting : List (detectorStack).Frame) (a : α) (s : ℕ × ℕ × C) :
     (detectorStack).leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
       (detectorStack).leaf (((q, waiting), s), a) := by
-  change List (Request baseQ × Saved (m := m) ec e P A walk scale rounds) at waiting
-  change leaf ec e P idle owner roof (((q, waiting.map fun f => (f.1, none)), s), a) =
-    leaf ec e P idle owner roof (((q, waiting), s), a)
+  change List (Request baseQ × Saved (m := m) ec eb routing P A walk scale rounds) at waiting
+  change leaf ec eb routing P idle owner roof (((q, waiting.map fun f => (f.1, none)), s), a) =
+    leaf ec eb routing P idle owner roof (((q, waiting), s), a)
   cases q with
   | inl req => dsimp only [leaf]; rw [baseTrace_erase]
   | inr req => dsimp only [leaf]; rw [parameters_erase]
@@ -960,22 +960,23 @@ private theorem system_body_erase (a : α) (waiting : List (detectorStack).Frame
   cases h : (detectorStack).kind q with
   | none =>
     rw [(detectorStack).body_leaf_of_kind h, (detectorStack).body_leaf_of_kind h,
-      system_leaf_erase ec e P idle owner ownerSpace roof roofSpace q waiting a s]
+      system_leaf_erase ec eb routing P idle owner ownerSpace roof roofSpace q waiting a s]
   | some kind =>
     rw [(detectorStack).body_proc_of_kind h, (detectorStack).body_proc_of_kind h,
-      system_par_erase ec e P idle owner ownerSpace roof roofSpace q waiting a]
+      system_par_erase ec eb routing P idle owner ownerSpace roof roofSpace q waiting a]
 
 /-- Lift a detector run through the value dispatcher and all three copy controllers.
 Only intercepted leaf requests require a restoring replacement run on the combined
 stack. The frame factor covers all translated frames and their delimiters. -/
-theorem system_copied_calls (p : EstimatorParams) (l capacity N rate : ℕ)
+theorem system_copied_calls
+    (copy : CopyRouting ec eq eb K) (p : EstimatorParams) (l capacity N rate : ℕ)
     (arithmetic : RPar → ContributionStack.Parameters m K)
     (hArithmetic : ComputableInSpace arithmetic ep (ContributionStack.encParameters m K)
       fun x => (ep x).length) (a : α) :
     let S := (detectorStack)
     let installed := withCopiedDetectors (m := m) (A := A) (walk := walk) (scale := scale)
-      (rounds := rounds) ec e P idle owner ownerSpace roof roofSpace
-      p l capacity N rate arithmetic hArithmetic
+      (rounds := rounds) ec eb routing P idle owner ownerSpace roof roofSpace
+      copy p l capacity N rate arithmetic hArithmetic
     let T := installed.1
     let certified := installed.2
     let lift := certified.native
@@ -1007,26 +1008,27 @@ theorem system_copied_calls (p : EstimatorParams) (l capacity N rate : ℕ)
     rw [S.body_leaf_of_kind rejected] at step
     cases step
   exact lift.calls_of_return a
-    (system_body_erase ec e P idle owner ownerSpace roof roofSpace a)
+    (system_body_erase ec eb routing P idle owner ownerSpace roof roofSpace a)
     (fun step => admitted step) room (fun rel => restore rel) projection run
 
 /-- The guarded detector stack has a recursive parameter replay law on every
 request history, including histories without an enclosing ordinary caller. -/
 theorem system_replay_cons (a : α) (q : Request baseQ) :
     let S := system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace
+      ec eb routing P idle owner ownerSpace roof roofSpace
     ∀ (f : S.Frame) (waiting : List S.Frame),
       S.withRequestTrace.par ((q, f :: waiting), a) =
         S.replayRequest a (S.withRequestTrace.par ((f.1, waiting), a)) q := by
   intro S f waiting
   exact S.withRequestTrace_par_cons a
-    (fun q waiting => system_par_erase ec e P idle owner ownerSpace roof roofSpace q waiting a)
+    (fun q waiting =>
+      system_par_erase ec eb routing P idle owner ownerSpace roof roofSpace q waiting a)
     q f waiting
 
 /-- The leaf reply and state update can be recovered from the request history. -/
 theorem system_replay_leaf (a : α) (q : Request baseQ) (s : ℕ × ℕ × C) :
     let S := system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace
+      ec eb routing P idle owner ownerSpace roof roofSpace
     ∀ (waiting : List S.Frame),
       let (_, active, callers) := S.withRequestTrace.par ((q, waiting), a)
       S.withRequestTrace.leaf (((q, waiting), s), a) =
@@ -1034,27 +1036,27 @@ theorem system_replay_leaf (a : α) (q : Request baseQ) (s : ℕ × ℕ × C) :
   intro S waiting
   apply S.withRequestTrace_leaf a
   intro req waiting state
-  exact system_leaf_erase ec e P idle owner ownerSpace roof roofSpace req waiting a state
+  exact system_leaf_erase ec eb routing P idle owner ownerSpace roof roofSpace req waiting a state
 
 /-- A relative vector child inherits its ordinary owner and advances the same
 prefix context. A caller in an active phase has an enclosing prefix seed. -/
 theorem system_vector_child (a : α) (r : VectorPrefixRequest) :
     let S := system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace
+      ec eb routing P idle owner ownerSpace roof roofSpace
     ∀ (f : S.Frame) (waiting : List S.Frame),
       let (base, cap, parent, site, current) := S.par ((f.1, waiting), a)
       current.call ≠ .noop →
       S.par ((.inr (.inr r), f :: waiting), a) = (base, cap, parent, site, current.step 1 r) := by
   intro S f waiting active
-  change Request baseQ × Saved (m := m) ec e P A walk scale rounds at f
-  change List (Request baseQ × Saved (m := m) ec e P A walk scale rounds) at waiting
+  change Request baseQ × Saved (m := m) ec eb routing P A walk scale rounds at f
+  change List (Request baseQ × Saved (m := m) ec eb routing P A walk scale rounds) at waiting
   obtain ⟨entry | parent, saved⟩ := f
   · exact (active rfl).elim
   · have step : vectorTrace (.inr (.inr r), (.inr parent, saved) :: waiting) =
         collect (.inr (.inr r)) (vectorTrace (.inr parent, waiting)) := rfl
     dsimp only [S, system, parameters] at active ⊢
-    rw [show baseTrace ec e P idle (.inr (.inr r), (.inr parent, saved) :: waiting) =
-      baseTrace ec e P idle (.inr parent, waiting) from rfl, step]
+    rw [show baseTrace ec eb routing P idle (.inr (.inr r), (.inr parent, saved) :: waiting) =
+      baseTrace ec eb routing P idle (.inr parent, waiting) from rfl, step]
     cases h : vectorTrace (.inr parent, waiting) with
     | none =>
       rw [h] at active
@@ -1083,7 +1085,7 @@ theorem system_check_child_body (a : α) (frame : (detectorStack).Frame)
   have unfoldArgs : S.par ((frame.1, waiting), a) = (base, cap, parent, site, current) := hr
   rw [unfoldArgs]
   intro active
-  have child := system_vector_child ec e P idle owner ownerSpace roof roofSpace a
+  have child := system_vector_child ec eb routing P idle owner ownerSpace roof roofSpace a
     ⟨.check, none⟩ frame waiting
   rw [unfoldArgs] at child
   specialize child active
@@ -1113,38 +1115,34 @@ theorem system_digit_runsTo
     (oracle : Request baseQ → (ℕ × ℕ × C) → RoutedReply kindReply k × ℕ × ℕ × C) :
     let S := (detectorStack)
     let args := S.par ((.inr (.inr r), waiting), a)
-    let proc := S.proc (digitKind ec e P idle owner ownerSpace roof roofSpace)
+    let proc := S.proc (digitKind ec eb routing P idle owner ownerSpace roof roofSpace)
     let guard := oracle (.inr (.inr ⟨.check, none⟩)) state
     let out :=
       if digitGuardAccepted guard.1 then
         match args with
         | (_, cap, parent, site, current) =>
-          (detectorRankEntry (sourceDetectorScopeRouting e K) A walk scale rounds
+          (detectorRankEntry routing A walk scale rounds
             cap parent site current).elim
             (.inl zeroDig, guard.2) (fun entry => oracle (.inl (.inr (.inl entry))) guard.2)
       else (.inl zeroDig, guard.2)
     proc.RunsTo args oracle (proc.start args, none) state out := by
   intro S args proc guard out
-  let digit := digitController (m := m) (ep := ep) (K := K)
-    (k := k) e A walk scale rounds
+  let digit := digitController (m := m) (ep := ep) (k := k) eb routing A walk scale rounds
   have ran := digit.runsTo_raw args oracle state
   have result : (digit.script args).run oracle state = out := by
-    change (((digitBody (m := m) e A walk scale rounds).askGuard _
+    change (((digitBody (m := m) eb routing A walk scale rounds).askGuard _
       (.inl zeroDig) digitGuardAccepted _).script args).run oracle state = out
     rw [Proc.askGuard_script, Script.run_ask]
-    let body := digitBody (m := m) (ep := ep) (K := K)
-      (k := k) e A walk scale rounds
+    let body := digitBody (m := m) (ep := ep) (k := k) eb routing A walk scale rounds
     change (if digitGuardAccepted guard.1 then body.script args
       else .ret (.inl zeroDig)).run oracle guard.2 = out
     by_cases ok : digitGuardAccepted guard.1 = true
     · simp only [out, ok, ↓reduceIte]
       rcases split : args with ⟨base, cap, parent, site, current⟩
-      change (((detectorRankEntryProc (m := m) (sourceDetectorScopeRouting e K)
-      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k).script
+      change (((detectorRankEntryProc (m := m) routing eb A walk scale rounds k).script
         (cap, parent, site, current)).mapAsk Sum.inl).run oracle guard.2 = _
       rw [Proc.run_mapAsk Sum.inl _ (fun _ _ => rfl)]
-      exact detectorRankEntryProc_run (sourceDetectorScopeRouting e K)
-        (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k cap parent site current
+      exact detectorRankEntryProc_run routing eb A walk scale rounds k cap parent site current
         (fun q => oracle (.inl q)) guard.2
     · simp [out, ok, Script.run_ret]
   exact result ▸ ran
@@ -1155,13 +1153,13 @@ parameter replay selects a rank entry. -/
 theorem system_digit_calls
     (a : α) (r : VectorPrefixRequest) (waiting : List (detectorStack).Frame)
     (word cursor : ℕ) (memory : C) (W budget : ℕ)
-    (rankReply : RankEntry (WalkCall (ScoreStack.StackRequest e K) K) →
+    (rankReply : RankEntry Q →
       RoutedReply kindReply k) (AnswerOk : RoutedReply kindReply k → Prop) :
     let S := (detectorStack)
     let q : Request baseQ := .inr (.inr r)
     let check : Request baseQ := .inr (.inr ⟨.check, none⟩)
     let args := S.par ((q, waiting), a)
-    let tag := digitKind ec e P idle owner ownerSpace roof roofSpace
+    let tag := digitKind ec eb routing P idle owner ownerSpace roof roofSpace
     let proc := S.proc tag
     let saved := fun z => (q, some ⟨tag, z⟩)
     let (_, cap, parent, site, current) := args
@@ -1170,7 +1168,7 @@ theorem system_digit_calls
       parent.row.any fun row =>
         (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
     let guard : RoutedReply kindReply k := .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
-    let entry := detectorRankEntry (sourceDetectorScopeRouting e K) A walk scale rounds
+    let entry := detectorRankEntry routing A walk scale rounds
       cap parent site current
     let reply := if digitGuardAccepted guard then entry.elim (.inl zeroDig) rankReply
       else .inl zeroDig
@@ -1197,7 +1195,7 @@ theorem system_digit_calls
     parent.row.any fun row =>
       (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
   let guard : RoutedReply kindReply k := .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
-  let entry := detectorRankEntry (sourceDetectorScopeRouting e K) A walk scale rounds
+  let entry := detectorRankEntry routing A walk scale rounds
     cap parent site current
   let reply := if digitGuardAccepted guard then entry.elim (.inl zeroDig) rankReply
     else .inl zeroDig
@@ -1214,7 +1212,7 @@ theorem system_digit_calls
     rfl
   have raw := system_digit_runsTo (m := m) (A := A) (walk := walk)
     (scale := scale) (rounds := rounds)
-    ec e P idle owner ownerSpace roof roofSpace a r waiting state oracle
+    ec eb routing P idle owner ownerSpace roof roofSpace a r waiting state oracle
   change proc.RunsTo args oracle (proc.start args, none) state _ at raw
   have run : proc.RunsTo replay oracle (proc.start replay, none) state (reply, state) := by
     rw [split, parReplay] at raw
@@ -1234,10 +1232,9 @@ theorem system_digit_calls
     (fun _ s inv => inv.1 ▸ stateRoom) ?_ ⟨rfl, .inr ⟨rfl, .inl rfl⟩⟩ replyOk
   intro c z child s view saves inv
   obtain ⟨rfl, control⟩ := inv
-  let body := digitBody (m := m) (ep := ep) (K := K)
-    (k := k) e A walk scale rounds
+  let body := digitBody (m := m) (ep := ep) (k := k) eb routing A walk scale rounds
   have initial : proc.view (replay, proc.start replay, none) = .inl (proc.start replay, check) :=
-    Proc.askGuard_initial body check (.inl zeroDig) digitGuardAccepted passed_space replay
+    Proc.askGuard_initial body check (.inl zeroDig) digitGuardAccepted (passed_space eb) replay
   have guardCall (same : child = check) :
       ∃ remaining, (S.encFrame (saved z)).length + 1 + remaining ≤ budget ∧
         Calls S.body S.encFrame live a W (saved z :: waiting)
@@ -1245,13 +1242,13 @@ theorem system_digit_calls
     subst child
     refine ⟨0, by simpa only [Nat.add_zero] using frameRoom z check saves, ?_⟩
     have test := system_check_child_body (m := m) (A := A) (walk := walk) (scale := scale)
-      (rounds := rounds) ec e P idle owner ownerSpace roof roofSpace a (saved z)
+      (rounds := rounds) ec eb routing P idle owner ownerSpace roof roofSpace a (saved z)
       waiting word cursor memory
     simp only [saved, q, parReplay] at test
     exact .ret (test active) checkRoom stateRoom guardOk
   by_cases accept : digitGuardAccepted guard = true
-  · rcases digitController_saves (ep := ep) (K := K)
-      (k := k) e A walk scale rounds base cap parent site current saves with
+  · rcases digitController_saves (ep := ep) (k := k) eb routing A walk scale rounds
+      base cap parent site current saves with
       ⟨same, _⟩ | ⟨rank, rfl, _, found⟩
     · subst child
       exact ⟨⟨rfl, .inl accept⟩, guardCall rfl⟩
@@ -1272,7 +1269,7 @@ theorem system_digit_calls
     · have rejected : proc.view (replay, proc.start replay, some guard) =
           .inr (.inl zeroDig) :=
         Proc.askGuard_rejected body check (.inl zeroDig)
-          digitGuardAccepted passed_space replay guard (Bool.eq_false_iff.mpr accept)
+          digitGuardAccepted (passed_space eb) replay guard (Bool.eq_false_iff.mpr accept)
       change proc.view (replay, c) = .inl (z, child) at view
       rw [show c = (proc.start replay, some guard) from Prod.ext start returned, rejected] at view
       contradiction
@@ -1282,7 +1279,7 @@ In the rank branch the charge includes the actual suspended frame, the binary pl
 and relative operand, and a term linear in the drop from the parent row clock. -/
 theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
     let S := system (m := m) (A := p.A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace
+      ec eb routing P idle owner ownerSpace roof roofSpace
     ∃ B : ℕ, ∀ (waiting : List S.Frame) (a : α) (r : VectorPrefixRequest)
       (tag : S.κ) (z : (S.proc tag).Z) (child : Request baseQ),
       let q : Request baseQ := .inr (.inr r)
@@ -1294,7 +1291,7 @@ theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
       (child = .inr (.inr ⟨.check, none⟩) ∧ cost ≤ 2 * (cmd q).length + B) ∨
         ∃ lower entry,
           RankTallyParams.replayDetector walk scale rounds cap parent site current = some lower ∧
-          detectorRankEntry (sourceDetectorScopeRouting e K) p.A walk scale rounds
+          detectorRankEntry routing p.A walk scale rounds
             cap parent site current =
             some entry ∧
           child = .inl (.inr (.inl entry)) ∧
@@ -1304,8 +1301,8 @@ theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
             B * (parent.rowBudget - lower.owner.rowBudget + 1) := by
   intro S
   let _ := S.finite
-  obtain ⟨D, bound⟩ := detectorRankEntry_length_le (m := m) (sourceDetectorScopeRouting e K)
-    p K walk scale rounds N
+  obtain ⟨D, bound⟩ := detectorRankEntry_length_le (m := m) routing
+    p 0 walk scale rounds N
   let fixed := 2 * Nat.card S.κ + 16 + 2 * (cmd (.inr (.inr checkRequest))).length
   refine ⟨2 * D + fixed, ?_⟩
   intro waiting a r tag z child q hd hk saved
@@ -1316,26 +1313,26 @@ theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
   obtain rfl := Option.some.inj (hk.symm.trans found)
   rcases hpar : S.par ((q, waiting), a) with ⟨base, cap, parent, site, current⟩
   -- The procedure uses exactly the reconstructed parameter values on this frame.
-  change (digitController (m := m) e p.A walk scale rounds).Saves
+  change (digitController (m := m) eb routing p.A walk scale rounds).Saves
     (S.par ((q, waiting), a)) z child at saved
   rw [hpar] at saved
   have tagBits := (length_encFinite_lt (α := S.κ) (.inr (.inr ()))).le
   rw [S.length_encFrame_some q (.inr (.inr ())) z]
-  rcases digitController_saves (ep := ep) (k := k) e p.A walk scale rounds
+  rcases digitController_saves (ep := ep) (k := k) eb routing p.A walk scale rounds
       base cap parent site current saved with ⟨rfl, hz⟩ | ⟨entry, rfl, hz, he⟩
   · refine .inl ⟨rfl, ?_⟩
     change ((S.proc (.inr (.inr ()))).enc z).length = 0 at hz
     unfold fixed
     omega
   · obtain ⟨lower, actual, replayed, found, _, _, _, _, clock, drop⟩ :=
-      detectorRankEntry_scope (sourceDetectorScopeRouting e K) p K walk scale rounds N cap he
+      detectorRankEntry_scope routing p 0 walk scale rounds N cap he
     obtain ⟨plan, hp, hsize⟩ := bound he
     have same := Option.some.inj (found.symm.trans hp)
     subst plan
     refine .inr ⟨lower, entry, replayed, he, rfl, drop, ?_⟩
     rw [clock]
     change ((S.proc (.inr (.inr ()))).enc z).length = 1 at hz
-    change (encRankEntry (encWalkCall (ScoreStack.encRequest e K) K) entry).length ≤
+    change (encRankEntry eq entry).length ≤
       _ at hsize
     simp only [encRequest, encRoutedRequest, encSum_inl, encSum_inr, List.length_cons]
     have room : fixed ≤ fixed * (parent.rowBudget - actual.digit.walk.clock + 1) :=
@@ -1349,10 +1346,10 @@ theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
 /-- The state-reading check rejects an occupied word without changing any register. -/
 theorem system_check_occupied
     (waiting : List (system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace).Frame)
+      ec eb routing P idle owner ownerSpace roof roofSpace).Frame)
     (a : α) (word cursor : ℕ) (memory : C) (hword : word ≠ 0) :
     let S := system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e P idle owner ownerSpace roof roofSpace
+      ec eb routing P idle owner ownerSpace roof roofSpace
     S.leaf (((.inr (.inr ⟨.check, none⟩), waiting), word, cursor, memory), a) =
       (.inl zeroDig, word, cursor, memory) := by
   intro S
@@ -1363,22 +1360,17 @@ end Evaluator
 
 section RankedEvaluator
 
-variable {α RPar C : Type} {ea : α ↪ List Bool} {ep : RPar ↪ List Bool}
-  (ec : C ↪ List Bool) (e : NumExpr RowOutputInput) {K k : ℕ}
+variable {α RPar C Q Reply : Type} {ea : α ↪ List Bool} {ep : RPar ↪ List Bool}
+  {eq : Q ↪ List Bool} (ec : C ↪ List Bool) (eb : Reply ↪ List Bool)
+  (routing : DetectorScopeRouting eq) {K k : ℕ}
 
-local notation "scoreTerminalReply" =>
-  (StackReply ((ScoreTerminalTour.Answer (SourceTour.Node K) ⊕ (Bool ⊕ Dig)) ⊕
-      OrdinalStack.Reply K) K ⊕ Option (ℕ ⊕ WalkState K))
-
-variable (terminal : ProcSystem ea ep
-  (encWalkCall (ScoreStack.encRequest e K) K)
-  (encWalkReply (ScoreStack.encReply K) K) (encMotionState ec))
+variable (protocol : Protocol eq eb)
+  (terminal : ProcSystem ea ep eq eb (encMotionState ec))
   (cap : α → ℕ) (capSpace : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
 
-local notation "protocol" => scoredTerminalRankProtocol e K
 local notation "ranked" => routedSystem protocol terminal k cap capSpace
 
-variable (idle : RoutedRequest (WalkCall (ScoreStack.StackRequest e K) K))
+variable (idle : RoutedRequest Q)
   (owner : RPar × ℕ → Context m)
   (ownerSpace : ComputableInSpace owner (encStackPar ep) encContext
     fun x => (encStackPar ep x).length)
@@ -1387,31 +1379,32 @@ variable (idle : RoutedRequest (WalkCall (ScoreStack.StackRequest e K) K))
 the ordinary requests projected from the combined history, and the lift preserves
 its reply, score word, cursor and catalytic state. -/
 theorem system_rank_calls (a : α)
-    (rank : RankEntry (WalkCall (ScoreStack.StackRequest e K) K)) :
+    (rank : RankEntry Q) :
     let S := system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e ranked idle owner ownerSpace cap capSpace
+      ec eb routing ranked idle owner ownerSpace cap capSpace
     ∀ (waiting : List S.Frame) {state : ℕ × ℕ × C}
-      {out : RoutedReply scoreTerminalReply k × ℕ × ℕ × C}
+      {out : RoutedReply Reply k × ℕ × ℕ × C}
       {W W' n : ℕ},
       let projected := ordinaryWaiting (m := m) (A := A) (walk := walk) (scale := scale)
-        (rounds := rounds) ec e ranked idle owner ownerSpace cap capSpace waiting
+        (rounds := rounds) ec eb routing ranked idle owner ownerSpace cap capSpace waiting
       let q := .inr (.inl rank)
       let D := 2 * Nat.card S.κ + 3
       D * (W + 1) ≤ W' →
-      ∀ {AnswerOk : RoutedReply scoreTerminalReply k → Prop},
+      ∀ {AnswerOk : RoutedReply Reply k → Prop},
         Calls (ranked).body (ranked).encFrame (encMotionState ec) a W projected
           (((q, none), none), state) n out AnswerOk →
         Calls S.body S.encFrame (encMotionState ec) a W' waiting
           (((.inl q, none), none), state) (D * n) out AnswerOk := by
   intro S waiting state out W W' n projected q D hsize AnswerOk run
-  exact system_ordinary_calls ec e ranked idle owner ownerSpace cap capSpace a
+  exact system_ordinary_calls ec eb routing ranked idle owner ownerSpace cap capSpace a
     (routedSystem_par_erase protocol terminal k cap capSpace a)
     (routedSystem_leaf_erase protocol terminal k cap capSpace a) q waiting
-    (ordinaryWaiting_erase ec e ranked idle owner ownerSpace cap capSpace waiting).symm hsize run
+    (ordinaryWaiting_erase ec eb routing ranked idle owner ownerSpace cap capSpace waiting).symm
+    hsize run
 
-local notation "rankedReq" => RoutedRequest (WalkCall (ScoreStack.StackRequest e K) K)
+local notation "rankedReq" => RoutedRequest Q
 local notation "rankedReqEnc" =>
-  encRoutedRequest (encWalkCall (ScoreStack.encRequest e K) K)
+  encRoutedRequest eq
 local notation "detectorReqEnc" => encRequest rankedReqEnc
 
 /-- Execute a guarded detector digit using restoring runs of the ranked
@@ -1420,12 +1413,12 @@ clock decrease pays the digit frame and the ranked request, while the
 additional workspace reserve passes through to the lower call. -/
 theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
     let S := system (m := m) (A := p.A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e ranked idle owner ownerSpace cap capSpace
+      ec eb routing ranked idle owner ownerSpace cap capSpace
     let D := 2 * Nat.card S.κ + 3
     ∃ B : ℕ, ∀ (a : α) (r : VectorPrefixRequest) (waiting : List S.Frame)
       (word cursor : ℕ) (memory : C) (W W' coefficient reserve : ℕ)
-      (rankDigit : RankEntry (WalkCall (ScoreStack.StackRequest e K) K) → Dig)
-      (AnswerOk : RoutedReply scoreTerminalReply k → Prop),
+      (rankDigit : RankEntry Q → Dig)
+      (AnswerOk : RoutedReply Reply k → Prop),
       let q : Request rankedReq := .inr (.inr r)
       let check : Request rankedReq := .inr (.inr ⟨.check, none⟩)
       let (_, roof, parent, site, current) := S.par ((q, waiting), a)
@@ -1433,9 +1426,9 @@ theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
       let fits := (current.operandPlan walk).any fun plan =>
         parent.row.any fun row =>
           (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
-      let guard : RoutedReply scoreTerminalReply k :=
+      let guard : RoutedReply Reply k :=
         .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
-      let entry := detectorRankEntry (sourceDetectorScopeRouting e K) p.A walk scale rounds
+      let entry := detectorRankEntry routing p.A walk scale rounds
         roof parent site current
       let reply := if digitGuardAccepted guard then
         entry.elim (.inl zeroDig) fun rank => .inl (rankDigit rank)
@@ -1444,7 +1437,7 @@ theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
         4 * (encOption encIndexedDigitOffset current.pending).length +
         coefficient * (parent.rowBudget + 1) + reserve
       let history := ordinaryWaiting (m := m) (A := p.A) (walk := walk) (scale := scale)
-        (rounds := rounds) ec e ranked idle owner ownerSpace cap capSpace waiting
+        (rounds := rounds) ec eb routing ranked idle owner ownerSpace cap capSpace waiting
       2 * B ≤ coefficient → D * (W + 1) ≤ W' → D * allowance ≤ W' →
       r.call = .digit → current.call ≠ .noop →
       ((encMotionState ec) state).length ≤ W' →
@@ -1464,7 +1457,7 @@ theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
         (((q, none), none), state) (D * allowance) (reply, state) AnswerOk := by
   intro S D
   obtain ⟨B, charges⟩ := system_digit_saved_charge (m := m) (walk := walk) (scale := scale)
-    (rounds := rounds) ec e ranked idle owner ownerSpace cap capSpace p N
+    (rounds := rounds) ec eb routing ranked idle owner ownerSpace cap capSpace p N
   refine ⟨B, ?_⟩
   intro a r waiting word cursor memory W W' coefficient reserve rankDigit AnswerOk q check
   let args := S.par ((q, waiting), a)
@@ -1474,7 +1467,7 @@ theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
   intro coefficientRoom liftRoom width digit active stateRoom firstRoom checkRoom
     guardOk replyOk lowerRun
   let tag := digitKind (m := m) (A := p.A) (walk := walk) (scale := scale) (rounds := rounds)
-    ec e ranked idle owner ownerSpace cap capSpace
+    ec eb routing ranked idle owner ownerSpace cap capSpace
   let proc := S.proc tag
   let saved (z : proc.Z) : S.Frame := (q, some ⟨tag, z⟩)
   let allowance := 2 * (detectorReqEnc q).length + 4 * (encNat current.place).length +
@@ -1528,10 +1521,10 @@ theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
       omega
   have digitRun := system_digit_calls (m := m) (A := p.A) (walk := walk)
     (scale := scale) (rounds := rounds)
-    ec e ranked idle owner ownerSpace cap capSpace a r waiting word cursor memory W'
+    ec eb routing ranked idle owner ownerSpace cap capSpace a r waiting word cursor memory W'
     (D * allowance) (fun rank => .inl (rankDigit rank)) AnswerOk
   have parReplay : (system (m := m) (A := p.A) (walk := walk) (scale := scale) (rounds := rounds)
-      ec e ranked idle owner ownerSpace cap capSpace).par ((.inr (.inr r), waiting), a) =
+      ec eb routing ranked idle owner ownerSpace cap capSpace).par ((.inr (.inr r), waiting), a) =
       (base, roof, parent, site, current) := replay
   simp only [parReplay] at digitRun
   refine digitRun digit active width stateRoom firstRoom checkRoom frameRoom guardOk replyOk ?_
@@ -1562,14 +1555,16 @@ theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
     rw [Nat.mul_add] at scaled
     exact (Nat.add_le_add_right (Nat.le_mul_of_pos_left _ Dpos) _).trans scaled
   have ownerReplay : owner ((ranked).par ((idle, ordinaryWaiting (m := m) (A := p.A) (walk := walk)
-      (scale := scale) (rounds := rounds) ec e ranked idle owner ownerSpace cap capSpace waiting),
+      (scale := scale) (rounds := rounds) ec eb routing ranked idle owner ownerSpace
+      cap capSpace waiting),
       a)) = parent := by
     have stampedOwner := congrArg (fun (_, _, parent, _, _) => parent) replay
     exact stampedOwner
   have native := lowerRun lower rank clear fits found ownerReplay hread drop
   have run := system_rank_calls (m := m) (A := p.A) (walk := walk)
     (scale := scale) (rounds := rounds)
-    ec e terminal cap capSpace idle owner ownerSpace a rank (saved z :: waiting) liftRoom native
+    ec eb routing protocol terminal cap capSpace idle owner ownerSpace a rank (saved z :: waiting)
+    liftRoom native
   exact ⟨D * fuel, paidChild, by simpa only [clear] using run⟩
 
 end RankedEvaluator
@@ -1592,6 +1587,189 @@ variable {α RPar C : Type} {ea : α ↪ List Bool} {encRPar : RPar ↪ List Boo
       (hdepth : 20 + 8 * rounds ≤ depth)
   (classify : RowAccessClass) (θ : ℝ) (b precision k : ℕ)
   (cap : α → ℕ) (hcap : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
+
+/-- The guarded detector delegates successful digit reads to the two-pass walk rank. -/
+noncomputable abbrev withNativeWalkDetectors (scale : ℕ)
+    (unitScore : Option e.ScheduledNode := none) :=
+  let ranked := withNativeWalkRank ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+  system (m := m) (A := p.A) (walk := p.walk) (scale := scale) (rounds := rounds)
+    ec (encWalkReply (encWalkTallyStackReply K) K) (walkDetectorScopeRouting e K)
+    ranked (nativeWalkRankIdle e K) nativeWalkRankParent (nativeWalkRankParent_space _ _)
+    cap hcap
+
+section WalkDigit
+
+variable (unitScore : Option e.ScheduledNode)
+
+local notation "walkTerminal" => nativeWalkRankEvaluator ec e F row replayRow hcontext forward
+  p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+local notation "walkRanked" => withNativeWalkRank ec e F row replayRow hcontext forward
+  p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+local notation "walkRankProtocol" => walkTallyRankProtocol e K
+local notation "encWalkRankCall" => encWalkCall (encWalkTallyRequest e K) K
+local notation "encWalkRankReply" => encWalkReply (encWalkTallyStackReply K) K
+
+/-- A detector digit on the walk evaluator is a saturated walk bucket-rank digit.
+A failed guard or absent rank entry returns zero. An accepted entry uses the supplied
+restoring tally runs at the two replayed precisions. -/
+theorem nativeWalkDetector_digit_calls_of_tallies
+    (replyBudget : α → ℕ) (scale : ℕ)
+    (replay : Context.ScopeReplay p rounds N
+      (fun frames a =>
+        let P := nativeScoredRow ec e F row replayRow hcontext p rounds capacity N depth
+          hN hdepth classify θ b precision k cap hcap unitScore
+        replayRow ((P.par ((scoredOrdinalCall (.inr (.inl none)), frames), a)).2.1))
+      (fun r => (scoredOrdinalCall (.inr (.inr (.inl (.inl r)))), none))) :
+    let S := withNativeWalkDetectors ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap scale unitScore
+    let encRank := encRoutedRequest encWalkRankCall
+    let detectorEnc := encRequest encRank
+    let factor := 2 * Nat.card S.κ + 3
+    ∃ B R L : ℕ, ∀ (a : α) (r : VectorPrefixRequest) (waiting : List S.Frame)
+      (word cursor : ℕ) (memory : C) (W W' coefficient reserve : ℕ)
+      (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+      (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig),
+      let q := .inr (.inr r)
+      let check := .inr (.inr ⟨.check, none⟩)
+      let (_, roof, parent, site, current) := S.par ((q, waiting), a)
+      let state := (word, cursor, memory)
+      let fits := (current.operandPlan p.walk).any fun plan =>
+        parent.row.any fun row =>
+          (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
+      let guard : RoutedReply (WalkTallyTopReply K) k :=
+        .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
+      let entry := detectorRankEntry (walkDetectorScopeRouting e K) p.A p.walk scale rounds
+        roof parent site current
+      let lower := RankTallyParams.replayDetector p.walk scale rounds roof parent site current
+      let count (params : RankTallyParams m) := nativeWalkBucketCount F a p rounds N
+        (replayRoot rounds depth params.owner) capacity keep exposed moves read cursor
+      let digit (rank : RankEntry (WalkCall (WalkTallyRequest e K) K)) :=
+        lower.elim zeroDig (fun params =>
+          scoreBucketRankDigit (fun t w => min k (count params t w)) k (min rank.place (cap a)))
+      let reply := if digitGuardAccepted guard then
+        entry.elim (.inl zeroDig) fun rank => .inl (digit rank)
+        else .inl zeroDig
+      let allowance := 2 * (detectorEnc q).length + 4 * (encNat current.place).length +
+        4 * (encOption encIndexedDigitOffset current.pending).length +
+        coefficient * (parent.rowBudget + 1) + reserve
+      let history := ordinaryWaiting (m := m) (A := p.A) (walk := p.walk) (scale := scale)
+        (rounds := rounds) ec encWalkRankReply (walkDetectorScopeRouting e K) walkRanked
+        (nativeWalkRankIdle e K) nativeWalkRankParent (nativeWalkRankParent_space _ _)
+        cap hcap waiting
+      let valid (r : RoutedReply (WalkTallyTopReply K) k) :=
+        (encRoutedReply encWalkRankReply k r).length ≤ replyBudget a + L
+      2 * B ≤ coefficient → factor * (W + 1) ≤ W' → factor * allowance ≤ W' →
+      r.call = .digit → current.call ≠ .noop →
+      (encMotionState ec state).length ≤ W' →
+      (S.encFrame (q, none)).length ≤ W' → (S.encFrame (check, none)).length ≤ W' →
+      valid guard → valid reply →
+      (∀ params rank, word = 0 → fits = true → entry = some rank → lower = some params →
+        params.owner.rowBudget + current.slack ≤ parent.rowBudget →
+        let u := min rank.place (cap a)
+        let request := Sum.inr (Sum.inl rank)
+        let rankFactor := 2 * Nat.card (walkRanked).κ + 5
+        let pass := routedPassFrame walkRankProtocol walkTerminal k cap hcap
+        let passCharge := max ((walkRanked).encFrame (pass false)).length
+          ((walkRanked).encFrame (pass true)).length
+        ∃ tallySpace tallyFuel,
+          rankFactor * (tallySpace + 1) ≤ W ∧ passCharge ≤ W ∧
+          2 * (encRank request).length + R + 1 ≤ W ∧
+          R + (passCharge + 1 + rankFactor * tallyFuel) ≤
+            coefficient * (params.owner.rowBudget + 1) + reserve ∧
+          (encMotionState ec (2 ^ u, cursor, memory)).length ≤ W ∧
+          ∀ previous w, w ≤ 2 ^ u →
+            let caller := routedPassHistory walkRankProtocol walkTerminal k cap hcap
+              rank previous a history
+            let actual := nativeWalkRankParams ec e F row replayRow hcontext forward
+              p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+              unitScore caller a
+            let t := if previous then u - 1 else u
+            Calls (walkTerminal).body (walkTerminal).encFrame (encMotionState ec)
+              a tallySpace caller ((((walkRankProtocol).tally, none), none), w, cursor, memory)
+              tallyFuel (walkTallyLift (some (.inl (min k (count actual t w)))), w, cursor, memory)
+              (fun v => (encWalkRankReply v).length ≤ replyBudget a)) →
+      Calls S.body S.encFrame (encMotionState ec) a W' waiting
+        (((q, none), none), state) (factor * allowance) (reply, state) valid := by
+  intro S encRank detectorEnc factor
+  obtain ⟨B, driveDigit⟩ := system_digit_calls_of_rank (m := m) (walk := p.walk)
+    (scale := scale) (rounds := rounds) ec encWalkRankReply (walkDetectorScopeRouting e K)
+    walkRankProtocol walkTerminal cap hcap (nativeWalkRankIdle e K) nativeWalkRankParent
+    (nativeWalkRankParent_space _ _) p N
+  obtain ⟨R, L, driveRank⟩ := nativeWalkRank_calls_of_tallies ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    replyBudget
+  refine ⟨B, R, L, ?_⟩
+  intro a r waiting word cursor memory W W' coefficient reserve keep exposed moves read q check
+    coefficientRoom liftRoom width active notNoop stateRoom entryRoom checkRoom guardOk replyOk runs
+  let args := S.par ((q, waiting), a)
+  let roof := args.2.1
+  let parent := args.2.2.1
+  let site := args.2.2.2.1
+  let current := args.2.2.2.2
+  let lower := RankTallyParams.replayDetector p.walk scale rounds roof parent site current
+  let count (params : RankTallyParams m) := nativeWalkBucketCount F a p rounds N
+    (replayRoot rounds depth params.owner) capacity keep exposed moves read cursor
+  let digit (rank : RankEntry (WalkCall (WalkTallyRequest e K) K)) :=
+    lower.elim zeroDig (fun params =>
+      scoreBucketRankDigit (fun t w => min k (count params t w)) k (min rank.place (cap a)))
+  let history := ordinaryWaiting (m := m) (A := p.A) (walk := p.walk) (scale := scale)
+    (rounds := rounds) ec encWalkRankReply (walkDetectorScopeRouting e K) walkRanked
+    (nativeWalkRankIdle e K) nativeWalkRankParent (nativeWalkRankParent_space _ _)
+    cap hcap waiting
+  let valid (r : RoutedReply (WalkTallyTopReply K) k) :=
+    (encRoutedReply encWalkRankReply k r).length ≤ replyBudget a + L
+  have dispatch := driveDigit a r waiting word cursor memory W W' coefficient reserve digit valid
+  refine dispatch coefficientRoom liftRoom width active notNoop stateRoom entryRoom checkRoom
+    guardOk replyOk ?_
+  intro params rank clear walked found ownerReplay selected drop request fuel
+  obtain ⟨space, work, fitsSpace, fitsPass, fitsEntry, fitsBudget, fitsLive, tallies⟩ :=
+    runs params rank clear walked found selected drop
+  have parentEq := (nativeWalkRank_parent ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    a history).symm.trans ownerReplay
+  obtain ⟨detector, recovered, _, scopes⟩ := nativeWalkRankPassParams_detector ec e F row
+    replayRow hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k
+    cap hcap unitScore scale roof parent site current a history replay parentEq found
+  have ran := driveRank rank a history (count params) (cursor, memory) space W work fuel
+    fitsSpace fitsPass fitsEntry (by
+      change _ ≤ 2 * (encRank request).length + coefficient * (params.owner.rowBudget + 1) + reserve
+      simpa only [Nat.add_assoc] using
+        Nat.add_le_add_left fitsBudget (2 * (encRank request).length))
+    fitsLive (fun previous w hw => by
+        obtain ⟨owner, place⟩ := scopes previous
+        rw [place]
+        let caller := routedPassHistory walkRankProtocol walkTerminal k cap hcap
+          rank previous a history
+        let actual := nativeWalkRankParams ec e F row replayRow hcontext forward
+          p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+          unitScore caller a
+        have recoveredEq := Option.some.inj (recovered.symm.trans selected)
+        have ownerEq : actual.owner = params.owner :=
+          owner.trans (congrArg RankTallyParams.owner recoveredEq)
+        have agrees : count actual = count params := by
+          unfold count
+          rw [ownerEq]
+        let u := min rank.place (cap a)
+        let t := if previous then u - 1 else u
+        have child := tallies previous w hw
+        change Calls (walkTerminal).body (walkTerminal).encFrame (encMotionState ec)
+          a space caller ((((walkRankProtocol).tally, none), none), w, cursor, memory)
+          work (walkTallyLift (some (.inl (min k (count actual t w)))), w, cursor, memory)
+          (fun v => (encWalkRankReply v).length ≤ replyBudget a) at child
+        rwa [agrees] at child)
+  change Calls (walkRanked).body (walkRanked).encFrame (encMotionState ec) a W history
+    (((request, none), none), 0, cursor, memory) fuel (.inl (digit rank), 0, cursor, memory) valid
+  have picked : lower = some params := selected
+  have digitEq : digit rank =
+      scoreBucketRankDigit (fun t w => min k (count params t w)) k (min rank.place (cap a)) := by
+    unfold digit
+    rw [picked]
+    rfl
+  rw [digitEq]
+  exact ran
+
+end WalkDigit
 
 local notation "nativeTerminalWith" node:max =>
   nativeScoredTerminal ec e F row replayRow hcontext forward
@@ -1659,7 +1837,8 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
     (replyBudget : α → ℕ) (scale : ℕ) (unitScore : Option e.ScheduledNode := none) :
     let idle := nativeRankIdle e K
     let S := system (m := m) (A := p.A) (walk := p.walk) (scale := scale) (rounds := rounds)
-      ec e (nativeRankedWith unitScore) idle nativeRankParent (nativeRankParent_space _) cap hcap
+      ec (encWalkReply (ScoreStack.encReply K) K) (sourceDetectorScopeRouting e K)
+        (nativeRankedWith unitScore) idle nativeRankParent (nativeRankParent_space _) cap hcap
     let D := 2 * Nat.card S.κ + 3
     let encReply := encWalkReply (ScoreStack.encReply K) K
     let rankEnc := encRoutedRequest (encWalkCall (ScoreStack.encRequest e K) K)
@@ -1698,7 +1877,9 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
         4 * (encOption encIndexedDigitOffset current.pending).length +
         digitCoefficient * (parent.rowBudget + 1) + reserve
       let history := ordinaryWaiting (m := m) (A := p.A) (walk := p.walk) (scale := scale)
-        (rounds := rounds) ec e (nativeRankedWith unitScore) idle nativeRankParent
+        (rounds := rounds) ec (encWalkReply (ScoreStack.encReply K) K)
+        (sourceDetectorScopeRouting e K)
+        (nativeRankedWith unitScore) idle nativeRankParent
         (nativeRankParent_space _)
         cap hcap waiting
       let validReply (v : RoutedReply scoreTerminalReply k) :=
@@ -1723,7 +1904,9 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
         (((q, none), none), state) (D * allowance) (reply, state) validReply := by
   intro idle S D encReply rankEnc request
   obtain ⟨B, runDigit⟩ := system_digit_calls_of_rank (m := m) (walk := p.walk)
-    (scale := scale) (rounds := rounds) ec e (nativeTerminalWith unitScore) cap hcap idle
+    (scale := scale) (rounds := rounds) ec (encWalkReply (ScoreStack.encReply K) K)
+    (sourceDetectorScopeRouting e K)
+      (scoredTerminalRankProtocol e K) (nativeTerminalWith unitScore) cap hcap idle
     nativeRankParent (nativeRankParent_space _) p N
   obtain ⟨R, L, rowFactor, frameFactor, digitCredit, guardCharge, motionBase, minCoeff,
     rowFactorPos, frameFactorPos, runRank⟩ :=
@@ -1740,7 +1923,8 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
   let rankDigit (rank : RankEntry (WalkCall (ScoreStack.StackRequest e K) K)) :=
     retainedRankDigit F p rounds N k cap a lower moves read cursor rank.place
   let history := ordinaryWaiting (m := m) (A := p.A) (walk := p.walk) (scale := scale)
-    (rounds := rounds) ec e (nativeRankedWith unitScore) idle nativeRankParent
+    (rounds := rounds) ec (encWalkReply (ScoreStack.encReply K) K) (sourceDetectorScopeRouting e K)
+        (nativeRankedWith unitScore) idle nativeRankParent
         (nativeRankParent_space _)
     cap hcap waiting
   let validReply (v : RoutedReply scoreTerminalReply k) :=
@@ -1748,7 +1932,8 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
   have certified := runDigit a r waiting word cursor memory W W' digitCoefficient reserve rankDigit
     validReply
   have parReplay : (system (m := m) (A := p.A) (walk := p.walk) (scale := scale) (rounds := rounds)
-      ec e (routedSystem (scoredTerminalRankProtocol e K)
+      ec (encWalkReply (ScoreStack.encReply K) K) (sourceDetectorScopeRouting e K)
+        (routedSystem (scoredTerminalRankProtocol e K)
         (nativeTerminalWith unitScore) k cap hcap)
       idle nativeRankParent (nativeRankParent_space _) cap hcap).par ((.inr (.inr r), waiting), a) =
       (base, roof, parent, site, current) := parEq

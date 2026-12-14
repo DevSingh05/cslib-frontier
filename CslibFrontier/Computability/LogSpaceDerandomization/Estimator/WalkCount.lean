@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedMotion
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTally
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorLineDigits
 -- Reads the private `clampedStreams` of the retained score rows.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedHistory
 -- Unfolds the marks of `walkGraph` to its root port selections.
@@ -34,8 +35,8 @@ ports, with no record guard.
 * `nativeWalkRetainedBucketCount_eq_card`: with the finite exposure test
   `retainedPortExposure` at each port, the walk count of a retained row is the number of sources
   in a positive bucket.
-* `nativeWalkDetectorBucketCount_eq_card`: the same for a detector's score row, whose start
-  ports read the port score digits `RowOutputStack.portEntryDigit`.
+* `nativeWalkDetectorRank_spec`: the counts for a detector's score row give a prefix
+  approximation of the detector line when its start ports read the scheduled score digits.
 -/
 
 public section
@@ -339,11 +340,11 @@ theorem nativeWalkRetainedBucketCount_eq_card
       hdigit x hx _ exposedAt hpos j (hj.trans (Nat.add_le_add_right ht 4))
 
 open Classical in
-/-- **The walk contour counts the sources in a positive bucket of a detector's score row**, as
-`nativeWalkRetainedBucketCount_eq_card` with the score test. The source stream is the detector
-score of the final clamped row, and it represents the row estimate. An exposed start port reads
-the port score digits `RowOutputStack.portEntryDigit` of its ordinal. -/
-theorem nativeWalkDetectorBucketCount_eq_card
+/-- The walk counts in the detector's score row agree with the positive bucket sizes.
+An exposed start port reads the scheduled digit at its retained ordinal. The source
+streams represent the score row estimates, so the saturated counts give the detector
+line's prefix approximation whenever the vector task is that detector. -/
+theorem nativeWalkDetectorRank_spec
     (v : VecTask P) (detector M : ℕ) (hM : M ≤ bound)
     (hkind : ((10 + 6 * detector : ℕ) : ℕ∞) ≤ depth) (σ : Environment P 3) (y : ZMod P)
     (hopen : Open p.A M (v.score (HP := concreteParams) detector).rank
@@ -368,6 +369,8 @@ theorem nativeWalkDetectorBucketCount_eq_card
     let read (x : ZMod P) := (streams x).rowOutputDigits (unitRowExpr (b + 3) .score)
       (pos x) concreteParams.K cap (some y)
     let sources : Finset (ZMod P) := {x | τ.frame.X (copyBase P concreteParams) σ x}
+    let count := nativeWalkBucketCount F a p concreteParams.k N root concreteParams.K
+      keep exposed motion readPort y.val
     let U : ℝ := 2 ^ (b + 3)
     let state (x : ZMod P) := taskClampedState p (F.hierarchyBase concreteParams a) E M b τ σ x
     (∀ x ∈ sources, ∀ j < groups M, (X x).Tests n (fun _ => concreteParams.K)
@@ -388,11 +391,15 @@ theorem nativeWalkDetectorBucketCount_eq_card
         (some unit)) →
     (∀ x ∈ sources, streamVal (fun j => (read x j).val) =
       rowEst p (F.hierarchyBase concreteParams a) E M τ σ x y) ∧
-    ∀ t ≤ T, ∀ word, 0 < word →
-      nativeWalkBucketCount F a p concreteParams.k N root concreteParams.K keep exposed motion
-          readPort y.val t word =
-        (sources.filter fun x => scoreWord (read x) t = word).card := by
-  intro τ task expr unit call owner root n cap X pos read sources U state htests hpositions
+    (∀ t ≤ T, ∀ word, 0 < word →
+      count t word = (sources.filter fun x => scoreWord (read x) t = word).card) ∧
+    (v.kind = .detector detector → ∀ q : Bool × Fin (concreteParams.m + 1),
+      |streamPrefix
+        (fun t => (scoreBucketRankDigit (fun j w => min concreteParams.J (count j w))
+          concreteParams.J t).val) T -
+        v.line (rowEst p (F.hierarchyBase concreteParams a) E M) (E M).vec
+          (v.weights (E M).vec) q σ y| < 2 / (2 : ℝ) ^ T) := by
+  intro τ task expr unit call owner root n cap X pos read sources count U state htests hpositions
     hprecision hrow hdefault hexposed hdigit
   have readValue (x : ZMod P) (hx : x ∈ sources) :
       streamVal (fun j => (read x j).val) =
@@ -404,22 +411,29 @@ theorem nativeWalkDetectorBucketCount_eq_card
     exact (streams x).unitRowDigits_value b .score listed
       (NormalizedRow.rank_pos concreteParams) dz normEntry (hrow x hx)
       normDefault (hdefault x hx) y
-  refine ⟨readValue, nativeWalkRetainedBucketCount_eq_card Q hP hbase p b bound hcover keep
-    lookup motion hleft depth hroom hlookup hrows τ M hM hkind σ y streams precision T .score
-    read readPort exposed hcapK htests hpositions hprecision hrow hdefault hexposed ?_ ?_⟩
-  · intro x hx nonzero entry rank he hr
-    exact detectorScore_admits _ p E M detector b v σ x y entry rank hb hζ0 hζ1 hE he hr
-      (readValue x hx ▸ nonzero)
-  · intro x hx i isExposed endpoint j hj
-    have pass : SourceTour.retainedPortExposure concreteParams.K i.val .score concreteParams.θ b
-        precision (streams x) (pos x) = true := by
-      rw [hexposed, ZMod.natCast_zmod_val] at isExposed
-      exact isExposed
-    rw [hdigit x hx i isExposed j hj]
-    have hi := ((SourceTour.retainedPortExposure_eq_true_iff concreteParams.K i.val .score
-      concreteParams.θ_pos.le b precision (streams x) (pos x)).mp pass).1
-    exact RowOutputStack.portEntryDigit_eq_unitScoreDigit task rfl concreteParams.K b c ζBits
-      concreteParams.k i.val (streams x) hi endpoint j
+  have countValue : ∀ t ≤ T, ∀ word, 0 < word →
+      count t word = (sources.filter fun x => scoreWord (read x) t = word).card := by
+    refine nativeWalkRetainedBucketCount_eq_card Q hP hbase p b bound hcover keep
+      lookup motion hleft depth hroom hlookup hrows τ M hM hkind σ y streams precision T .score
+      read readPort exposed hcapK htests hpositions hprecision hrow hdefault hexposed ?_ ?_
+    · intro x hx nonzero entry rank he hr
+      exact detectorScore_admits _ p E M detector b v σ x y entry rank hb hζ0 hζ1 hE he hr
+        (readValue x hx ▸ nonzero)
+    · intro x hx i isExposed endpoint j hj
+      have pass : SourceTour.retainedPortExposure concreteParams.K i.val .score concreteParams.θ b
+          precision (streams x) (pos x) = true := by
+        rw [hexposed, ZMod.natCast_zmod_val] at isExposed
+        exact isExposed
+      rw [hdigit x hx i isExposed j hj]
+      have hi := ((SourceTour.retainedPortExposure_eq_true_iff concreteParams.K i.val .score
+        concreteParams.θ_pos.le b precision (streams x) (pos x)).mp pass).1
+      exact RowOutputStack.portEntryDigit_eq_unitScoreDigit task rfl concreteParams.K b c ζBits
+        concreteParams.k i.val (streams x) hi endpoint j
+  refine ⟨readValue, countValue, fun selected q => ?_⟩
+  exact abs_detectorBucketRankPrefix_sub_lt (F.hierarchyBase concreteParams a) p E M detector T
+    v σ y selected read (fun t w => min concreteParams.J (count t w)) q
+    (fun t ht word positive _ => congrArg (min concreteParams.J) (countValue t ht word positive))
+    readValue
 
 end WalkLookup
 
