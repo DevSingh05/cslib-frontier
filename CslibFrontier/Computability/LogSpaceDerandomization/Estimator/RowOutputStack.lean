@@ -73,7 +73,8 @@ abbrev encRequest (e : NumExpr RowOutputInput) (K : ℕ) : Request e K ↪ List 
 @[expose] def entryNode (entry : NumericEntry e) : e.ScheduledNode :=
   entry.node.getD ⟨.main e, e.main_mem_nodes⟩
 
-private theorem entryNode_space (e : NumExpr RowOutputInput) :
+/-- The selected node uses workspace linear in the numeric entry. -/
+theorem entryNode_space (e : NumExpr RowOutputInput) :
     ComputableInSpace (entryNode (e := e)) (encNumericEntry e) (encFinite e.ScheduledNode)
       fun x => (encNumericEntry e x).length :=
   budget_optionGetD (⟨.main e, e.main_mem_nodes⟩ : e.ScheduledNode)
@@ -94,17 +95,71 @@ private theorem numericEntryAnswer_space (K : ℕ) :
       (sumElim (budget_const zeroDig) (budget_id (.refl _))))).of_enc_eq
         fun r => by rcases r with _ | _ | _ | _ <;> rfl
 
-/-- Request the digit of a scheduled entry in the current row. The entry may address
-a hole. An ordinal outside the given range returns zero without a call. -/
-def numericEntryProc (e : NumExpr RowOutputInput) (K limit : ℕ) :
-    Proc (encNumericEntry e) (encRequest e K) (OrdinalStack.encReply K) encDig :=
-  (Proc.ask numericEntryRequest (fun x => numericEntryAnswer x.2)
-    (budget_sumInr (budget_sumInl (budget_id (.refl _))))
+/-- Request the digit at an in-range retained ordinal. The route chooses the physical
+request from the entry kept in scratch. -/
+def numericEntryWithRoute {Q : Type} {eq : Q ↪ List Bool}
+    (e : NumExpr RowOutputInput) (K limit : ℕ) (route : NumericEntry e → Q)
+    (routeSpace : ComputableInSpace route (encNumericEntry e) eq
+      fun x => (encNumericEntry e x).length) :
+    Proc (encNumericEntry e) eq (OrdinalStack.encReply K) encDig :=
+  (Proc.ask route (fun x => numericEntryAnswer x.2)
+    routeSpace
     (budget_comp_linear (numericEntryAnswer_space K)
       (snd (encNumericEntry e) (OrdinalStack.encReply K)))).guard zeroDig
     (budget_natLt
       (encEntry_ordinal_budget (encNumericEntry_position_budget e (budget_id (.refl _))))
       (budget_const limit))
+
+/-- The routed numeric entry makes one request in range and preserves the state.
+An out-of-range ordinal returns zero directly. -/
+theorem numericEntryWithRoute_runsTo {Q S : Type} {eq : Q ↪ List Bool}
+    (e : NumExpr RowOutputInput) (K limit : ℕ) (route : NumericEntry e → Q)
+    (routeSpace : ComputableInSpace route (encNumericEntry e) eq
+      fun x => (encNumericEntry e x).length)
+    (entry : NumericEntry e) (oracle : Q → S → OrdinalStack.Reply K × S)
+    (s : S) (d : Dig) (hd : entry.position.ordinal < limit →
+      oracle (route entry) s = (.inr (.inr (.inr d)), s)) :
+    let k := numericEntryWithRoute e K limit route routeSpace
+    k.raw.RunsTo entry oracle (k.start entry, none) s
+      (if entry.position.ordinal < limit then d else zeroDig, s) := by
+  intro k
+  have run := k.runsTo_raw entry oracle s
+  suffices he : (k.script entry).run oracle s =
+      (if entry.position.ordinal < limit then d else zeroDig, s) by
+    rwa [he] at run
+  dsimp only [k, numericEntryWithRoute]
+  rw [Proc.run_guard]
+  by_cases h : entry.position.ordinal < limit
+  · simp only [h, decide_true, ↓reduceIte, Proc.ask, Script.run_ask, hd h]
+    rfl
+  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]
+
+/-- A suspended entry contains the routed request and no local payload. -/
+theorem numericEntryWithRoute_saves {Q : Type} {eq : Q ↪ List Bool}
+    (e : NumExpr RowOutputInput) (K limit : ℕ) (route : NumericEntry e → Q)
+    (routeSpace : ComputableInSpace route (encNumericEntry e) eq
+      fun x => (encNumericEntry e x).length)
+    {entry : NumericEntry e} {z : (numericEntryWithRoute e K limit route routeSpace).Z}
+    {req : Q} (h : (numericEntryWithRoute e K limit route routeSpace).Saves entry z req) :
+    entry.position.ordinal < limit ∧ req = route entry ∧
+      ((numericEntryWithRoute e K limit route routeSpace).enc z).length = 0 := by
+  by_cases hi : entry.position.ordinal < limit
+  · have hs : req = route entry := by
+      simpa only [numericEntryWithRoute, Proc.guard, hi, decide_true, ↓reduceIte, Proc.ask] using h
+    exact ⟨hi, hs, rfl⟩
+  · simp only [numericEntryWithRoute, Proc.guard, hi, decide_false, Bool.false_eq_true,
+      ↓reduceIte] at h
+
+private theorem numericEntryRequest_space (e : NumExpr RowOutputInput) (K : ℕ) :
+    ComputableInSpace numericEntryRequest (encNumericEntry e) (encRequest e K)
+      fun x => (encNumericEntry e x).length :=
+  budget_sumInr (budget_sumInl (budget_id (.refl _)))
+
+/-- Request the digit of a scheduled entry in the current row. The entry may address
+a hole. An ordinal outside the given range returns zero without a call. -/
+def numericEntryProc (e : NumExpr RowOutputInput) (K limit : ℕ) :
+    Proc (encNumericEntry e) (encRequest e K) (OrdinalStack.encReply K) encDig :=
+  numericEntryWithRoute e K limit numericEntryRequest (numericEntryRequest_space e K)
 
 /-- The entry issues a single numeric request when the ordinal is in range. -/
 theorem numericEntryProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K limit : ℕ)
@@ -114,18 +169,9 @@ theorem numericEntryProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K limit
       oracle (.inr (.inl entry)) s = (.inr (.inr (.inr d)), s)) :
     let k := numericEntryProc e K limit
     k.raw.RunsTo entry oracle (k.start entry, none) s
-      (if entry.position.ordinal < limit then d else zeroDig, s) := by
-  intro k
-  have run := k.runsTo_raw entry oracle s
-  suffices he : (k.script entry).run oracle s =
-      (if entry.position.ordinal < limit then d else zeroDig, s) by
-    rwa [he] at run
-  dsimp only [k, numericEntryProc]
-  rw [Proc.run_guard]
-  by_cases h : entry.position.ordinal < limit
-  · simp only [h, decide_true, ↓reduceIte, Proc.ask, Script.run_ask, numericEntryRequest, hd h]
-    rfl
-  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]
+      (if entry.position.ordinal < limit then d else zeroDig, s) :=
+  numericEntryWithRoute_runsTo e K limit numericEntryRequest (numericEntryRequest_space e K)
+    entry oracle s d hd
 
 /-- Only an in-range numeric entry can suspend. Its local frame is empty. -/
 theorem numericEntryProc_saves (e : NumExpr RowOutputInput) (K limit : ℕ)
@@ -133,14 +179,7 @@ theorem numericEntryProc_saves (e : NumExpr RowOutputInput) (K limit : ℕ)
     (h : (numericEntryProc e K limit).Saves entry z req) :
     entry.position.ordinal < limit ∧ req = .inr (.inl entry) ∧
       ((numericEntryProc e K limit).enc z).length = 0 :=
-by
-  by_cases hi : entry.position.ordinal < limit
-  · have hs : req = .inr (.inl entry) := by
-      simpa only [numericEntryProc, Proc.guard, hi, decide_true, ↓reduceIte, Proc.ask,
-        numericEntryRequest] using h
-    exact ⟨hi, hs, rfl⟩
-  · simp only [numericEntryProc, Proc.guard, hi, decide_false, Bool.false_eq_true,
-      ↓reduceIte] at h
+  numericEntryWithRoute_saves e K limit numericEntryRequest (numericEntryRequest_space e K) h
 
 /-- Start the row-output expression at the selected child port and the requested
 place. The surrounding evaluator replays `SinglePortOperand.scope` for this call. -/

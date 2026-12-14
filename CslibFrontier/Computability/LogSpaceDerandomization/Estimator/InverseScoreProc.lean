@@ -191,9 +191,9 @@ private abbrev scoreAnswer : Bool ⊕ OrdinalStack.Reply K → OrdinalStack.Repl
 private def admitsRead (answer : Bool ⊕ OrdinalStack.Reply K) : Bool :=
   answer.elim id (fun _ => false)
 
-private def inverseBody {I : Type} {input : I ↪ List Bool}
-    (reader : Proc input (encRequest e K) (OrdinalStack.encReply K) encDig) :
-    Proc input (encInverseScoreRequest e K) (encInverseScoreAnswer K)
+private def inverseBody {I Q : Type} {eq : Q ↪ List Bool} {input : I ↪ List Bool}
+    (reader : Proc input eq (OrdinalStack.encReply K) encDig) :
+    Proc input (encSum encUnit eq) (encInverseScoreAnswer K)
       ScoreTerminalTour.encProbeReply :=
   let call := reader.mapAsk (Sum.inr ∘ Prod.snd) (budget_sumInr (snd _ _))
   let reply := call.mapAns scoreAnswer
@@ -203,15 +203,15 @@ private def inverseBody {I : Type} {input : I ↪ List Bool}
 private def emptyScoreInput (K : ℕ) : (KeptVisitInput × SourceTour.Node K) × ℕ :=
   ((⟨0, 0, 0⟩, .motion (.complete [])), 0)
 
-private def inverseWith {I : Type} {input : I ↪ List Bool}
-    (reader : Proc input (encRequest e K) (OrdinalStack.encReply K) encDig) (empty : I) :
-    Proc (encOption input) (encInverseScoreRequest e K)
+private def inverseWith {I Q : Type} {eq : Q ↪ List Bool} {input : I ↪ List Bool}
+    (reader : Proc input eq (OrdinalStack.encReply K) encDig) (empty : I) :
+    Proc (encOption input) (encSum encUnit eq)
       (encInverseScoreAnswer K) ScoreTerminalTour.encProbeReply :=
   let k := inverseBody reader
   let guarded := k.askGuard (.inl ()) (.inl false) admitsRead
     (sumElim (budget_id (.refl _)) (budget_const false))
   let hp := budget_id (enc := encOption (input)) (.refl _)
-  let lifted : Proc (encOption (input)) (encInverseScoreRequest e K)
+  let lifted : Proc (encOption (input)) (encSum encUnit eq)
       (encInverseScoreAnswer K) ScoreTerminalTour.encProbeReply :=
     guarded.comap (fun q => q.getD empty)
       (budget_optionGetD empty hp)
@@ -231,10 +231,10 @@ def inversePortScoreProc (e : NumExpr RowOutputInput) (K limit : ℕ) :
       (encInverseScoreAnswer K) ScoreTerminalTour.encProbeReply :=
   inverseWith (numericEntryProc e K limit) ⟨none, ⟨0, 0⟩⟩
 
-private theorem inverseWith_runsTo {S I : Type} {ei : I ↪ List Bool}
-    (reader : Proc ei (encRequest e K) (OrdinalStack.encReply K) encDig) (empty : I)
+private theorem inverseWith_runsTo {S I Q : Type} {eq : Q ↪ List Bool} {ei : I ↪ List Bool}
+    (reader : Proc ei eq (OrdinalStack.encReply K) encDig) (empty : I)
     (input : Option I) (s : ℕ × S)
-    (oracle : Unit ⊕ Request e K → ℕ × S →
+    (oracle : Unit ⊕ Q → ℕ × S →
       (Bool ⊕ OrdinalStack.Reply K) × (ℕ × S))
     (hguard : input.isSome → oracle (.inl ()) s = (.inl (decide (s.1 = 0)), s))
     (read : I → Dig)
@@ -368,16 +368,16 @@ theorem inverseProbe_runsTo_with_score {S φ β : Type}
       simpa only [hw, ↓reduceIte, Option.elim_some] using
         (score.runsTo_raw (some ((q, a), t + 4 - j)) oracle s).unique h)).1
 
-private theorem inverseWith_saves {I : Type} {ei : I ↪ List Bool}
-    (body : Proc ei (encRequest e K) (OrdinalStack.encReply K) encDig) (empty : I) :
+private theorem inverseWith_saves {I Q : Type} {eq : Q ↪ List Bool} {ei : I ↪ List Bool}
+    (body : Proc ei eq (OrdinalStack.encReply K) encDig) (empty : I) :
     let k := inverseWith body empty
     ∀ {input : Option I} {z : k.Z}
-      {req : Unit ⊕ Request e K}, k.Saves input z req →
+      {req : Unit ⊕ Q}, k.Saves input z req →
       ∃ params, input = some params ∧
         ((req = .inl () ∧ (k.enc z).length = 0) ∨
           ∃ source frame, req = .inr source ∧ body.Saves params frame source ∧
-            (k.enc z).length + 2 * (encInverseScoreRequest e K req).length + 1 =
-              (body.enc frame).length + 2 * (encRequest e K source).length + 4) := by
+            (k.enc z).length + 2 * (encSum encUnit eq req).length + 1 =
+              (body.enc frame).length + 2 * (eq source).length + 4) := by
   intro k input z req hs
   cases input with
   | none => exact False.elim hs
@@ -393,7 +393,7 @@ private theorem inverseWith_saves {I : Type} {ei : I ↪ List Bool}
       refine .inr ⟨source, frame, rfl, hsource, ?_⟩
       change (k.enc z).length = (body.enc frame).length + 1 at hlen
       rw [hlen]
-      simp only [encInverseScoreRequest, encSum_inr, List.length_cons]
+      simp only [encSum_inr, List.length_cons]
       omega
 
 /-- A guarded digit read saves an empty guard frame. A recursive call carries the
@@ -431,6 +431,67 @@ theorem inversePortScoreProc_saves (e : NumExpr RowOutputInput) (K limit : ℕ) 
     rw [show (encInverseScoreRequest e K (.inr r)).length = (encRequest e K r).length + 1
       by simp only [encInverseScoreRequest, length_encSum, Sum.elim_inr], hf] at size
     exact ⟨entry, he, .inr ⟨hi, rfl⟩, by omega⟩
+
+/-- A guard request or the finite node that starts the port's relative schedule.
+The port ordinal and digit place are supplied by replay. -/
+abbrev encCompactPortRead (e : NumExpr RowOutputInput) :=
+  encSum encUnit (encFinite e.ScheduledNode)
+
+/-- The guarded score reader sends only the selected finite node to its numeric
+callee. The full entry is used to decide the ordinal guard in scratch. -/
+def compactPortReadProc (e : NumExpr RowOutputInput) (K limit : ℕ) :
+    Proc (encOption (encNumericEntry e)) (encCompactPortRead e)
+      (encInverseScoreAnswer K) ScoreTerminalTour.encProbeReply :=
+  inverseWith (numericEntryWithRoute e K limit entryNode (entryNode_space e)) ⟨none, ⟨0, 0⟩⟩
+
+/-- A compact score reader returns the scheduled port digit after the live-word and
+ordinal checks, preserving the shared state. -/
+theorem compactPortReadProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K limit : ℕ)
+    (input : Option (NumericEntry e)) (s : ℕ × S)
+    (oracle : Unit ⊕ e.ScheduledNode → ℕ × S →
+      (Bool ⊕ OrdinalStack.Reply K) × (ℕ × S))
+    (hguard : input.isSome → oracle (.inl ()) s = (.inl (decide (s.1 = 0)), s))
+    (read : NumericEntry e → Dig)
+    (hread : ∀ entry, input = some entry → s.1 = 0 → entry.position.ordinal < limit →
+      oracle (.inr (entryNode entry)) s = (.inr (.inr (.inr (.inr (read entry)))), s)) :
+    let k := compactPortReadProc e K limit
+    k.raw.RunsTo input oracle (k.start input, none) s
+      (if s.1 = 0 then
+        input.elim (.inl false) (fun p =>
+          .inr (if p.position.ordinal < limit then read p else zeroDig))
+        else .inl false, s) := by
+  apply inverseWith_runsTo _ _ input s oracle hguard
+  intro entry he hz
+  apply numericEntryWithRoute_runsTo
+  intro hi
+  rw [hread entry he hz hi]
+  rfl
+
+/-- The guard and finite node requests occupy a fixed number of bits.
+A waiting reader saves at most one bit in addition to the request tag. -/
+theorem compactPortReadProc_saves (e : NumExpr RowOutputInput) (K limit : ℕ) :
+    let k := compactPortReadProc e K limit
+    ∀ {input : Option (NumericEntry e)} {z : k.Z}
+      {req : Unit ⊕ e.ScheduledNode}, k.Saves input z req →
+      ∃ entry, input = some entry ∧
+        (req = .inl () ∨ (entry.position.ordinal < limit ∧ req = .inr (entryNode entry))) ∧
+        (k.enc z).length ≤ 1 ∧
+        (encCompactPortRead e req).length ≤ Nat.card e.ScheduledNode + 1 := by
+  intro k input z req saved
+  obtain ⟨entry, he, guard | ⟨source, frame, rfl, hs, size⟩⟩ :=
+    inverseWith_saves (numericEntryWithRoute e K limit entryNode (entryNode_space e))
+      ⟨none, ⟨0, 0⟩⟩ saved
+  · obtain ⟨rfl, size⟩ := guard
+    exact ⟨entry, he, .inl rfl, size.le.trans (by decide), Nat.le_add_left ..⟩
+  · obtain ⟨hi, rfl, length⟩ := numericEntryWithRoute_saves e K limit entryNode
+      (entryNode_space e) hs
+    change (k.enc z).length + 2 * (encCompactPortRead e (.inr (entryNode entry))).length + 1 =
+      ((numericEntryWithRoute e K limit entryNode (entryNode_space e)).enc frame).length +
+        2 * (encFinite e.ScheduledNode (entryNode entry)).length + 4 at size
+    rw [length] at size
+    simp only [encCompactPortRead, length_encSum, Sum.elim_inr] at size
+    have request := (length_encFinite_lt (entryNode entry)).le
+    exact ⟨entry, he, .inr ⟨hi, rfl⟩, by omega, Nat.add_le_add_right request _⟩
 
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.ContributionStack.RowOutputStack
 
