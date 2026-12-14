@@ -10941,6 +10941,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Compression
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeFiberSeparation
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.PackedCount
+public import CslibFrontier.Computability.WordRAM.FittedExec
 public import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 public import CslibFrontier.Foundations.Combinatorics.Bregman
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis
@@ -10994,6 +10995,7 @@ public import CslibFrontier.Foundations.Analysis.LpNorm
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.LowerBound
 public import CslibFrontier.Foundations.Geometry.Polyhedra.InequalitySystem
 public import CslibFrontier.GameTheory.Congestion.WardropNoRegret
+public import CslibFrontier.Computability.WordRAM.Randomized.FittedExec
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Affine
 public import CslibFrontier.Crypto.Protocols.HessIBS
 public import CslibFrontier.Probability.BitString.Rademacher.Tail
