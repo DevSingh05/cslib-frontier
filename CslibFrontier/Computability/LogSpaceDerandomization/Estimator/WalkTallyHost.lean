@@ -35,7 +35,8 @@ may read the host parameters (`couple`), for example to read the replayed row of
 
 * `withGuest_guest_kind`, `withGuest_digit_kind`, `withGuest_host_kind`: the dispatch.
 * `withGuest_par`: the parameters read the projected host and guest histories.
-* `withGuest_host_par_guest`: a waiting guest request does not change the host parameters.
+* `guestHostTrace_cons_guest`: a waiting guest request is absent from the host replay.
+* `withGuest_host_body`: a host step lifts with tagged frames and replies.
 * `withGuest_guest_runsTo`, `withGuest_digit_runsTo`: runs of the guest and digit procedures
   are runs of their kinds in the combined system.
 -/
@@ -418,6 +419,120 @@ theorem guestTrace_erase {Z : Type} (q : Call (WQ ⊕ Q) K)
       guestTrace guest guestIdle (q, waiting) := by
   simp only [guestTrace, List.filterMap_map]
   rfl
+
+/-- Include a host frame in the combined system with the same controller state. -/
+@[expose] def guestHostFrame (f : host.Frame) : (combined).Frame :=
+  (guestHostEmbed f.1, f.2.map fun ⟨k, z⟩ => ⟨.inl k, z⟩)
+
+local notation "hostFrame" => guestHostFrame host guest digit isDigit hisDigit couple hcouple
+  digitInput hdigitInput hostIdle guestIdle
+
+/-- A host frame and its delimiter pay a uniform factor for the extra tags. -/
+theorem guestHostFrame_charge (f : host.Frame) :
+    let P := combined
+    let _ := P.finite
+    (P.encFrame (hostFrame f)).length + 1 ≤
+      (2 * Nat.card P.κ + 3) * ((host.encFrame f).length + 1) := by
+  intro P inst
+  let _ := host.finite
+  let frame := hostFrame
+  let tag : host.κ ↪ P.κ := ⟨Sum.inl, fun _ _ h => Sum.inl.inj h⟩
+  obtain ⟨r, saved⟩ := f
+  have requestLength : (eq' (guestHostEmbed r)).length ≤ ((encCall eq K) r).length + 1 := by
+    cases r <;> simp only [guestHostEmbed, encCall, encSum_inl, encSum_inr, List.length_cons] <;>
+      omega
+  have tagBudget : 2 * Nat.card P.κ + 2 ≤
+      (2 * Nat.card P.κ + 2) * ((host.encFrame (r, saved)).length + 1) :=
+    Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  change (P.encFrame (frame (r, saved))).length + 1 ≤
+    (2 * Nat.card P.κ + 2 + 1) * ((host.encFrame (r, saved)).length + 1)
+  rw [Nat.add_mul, Nat.one_mul]
+  cases saved with
+  | none =>
+    change (P.encFrame (guestHostEmbed r, none)).length + 1 ≤ _
+    simp only [ProcSystem.encFrame, length_encPair, encOption_none, List.length_nil,
+      Nat.add_zero] at tagBudget ⊢
+    omega
+  | some stored =>
+    obtain ⟨k, z⟩ := stored
+    have tagLength := (length_encFinite_lt (α := P.κ) (tag k)).le
+    change (P.encFrame (guestHostEmbed r, some ⟨tag k, z⟩)).length + 1 ≤ _
+    have encoded := P.length_encFrame_some (guestHostEmbed r) (tag k)
+      (show (P.proc (tag k)).Z from z)
+    change (P.encFrame (guestHostEmbed r, some ⟨tag k, z⟩)).length =
+      2 * (eq' (guestHostEmbed r)).length + 2 * (encFinite P.κ (tag k)).length +
+        ((host.proc k).enc z).length + 3 at encoded
+    rw [encoded, host.length_encFrame_some]
+    rw [host.length_encFrame_some] at tagBudget
+    omega
+/-- A host step reads the projected callers and retains the host controller's state.
+Both outgoing frames and returned answers acquire the combined system's tags. -/
+theorem withGuest_host_body (a : α) (l : List (combined).Frame)
+    (control : host.Frame × Option (StackReply B K)) (live : S) :
+    let P := combined
+    let frame := hostFrame
+    let replay := (guestHostTrace host hostIdle (.inl (.inl guestIdle), l)).2
+    let wrap : StackReply B K → StackReply (WB ⊕ B) K := Sum.map Sum.inr id
+    P.body ((((frame control.1, control.2.map wrap), l), live), a) =
+      (host.body (((control, replay), live), a)).map
+        (Sum.map (Prod.map frame frame) wrap) id := by
+  intro P frame replay wrap
+  let tag : host.κ ↪ P.κ := ⟨Sum.inl, fun _ _ h => Sum.inl.inj h⟩
+  let save : (Σ k, (host.proc k).Z) → Σ j, (P.proc j).Z := fun ⟨k, z⟩ => ⟨tag k, z⟩
+  obtain ⟨⟨r, stored⟩, answer⟩ := control
+  have projected : guestHostTrace host hostIdle (guestHostEmbed (WQ := WQ) r, l) =
+      (r, replay) := by
+    change ((guestHostPart (guestHostEmbed (WQ := WQ) r)).getD hostIdle, replay) = _
+    cases r <;> rfl
+  have selected : P.kind (guestHostEmbed r) = (host.kind r).map tag :=
+    withGuest_host_kind host guest digit isDigit hisDigit couple hcouple digitInput hdigitInput
+      hostIdle guestIdle r
+  change P.body (((((guestHostEmbed r, stored.map save), answer.map wrap), l), live), a) = _
+  cases hk : host.kind r with
+  | none =>
+    rw [hk, Option.map_none] at selected
+    rw [P.body_leaf_of_kind selected, host.body_leaf_of_kind hk]
+    have leaf : P.leaf (((guestHostEmbed r, l), live), a) =
+        (host.leaf (((r, replay), live), a)).map wrap id := by
+      cases r with
+      | inl r =>
+        change (host.leaf ((guestHostTrace host hostIdle (guestHostEmbed (.inl r), l), live),
+          a)).map wrap id = _
+        rw [projected]
+      | inr r =>
+        change (host.leaf ((guestHostTrace host hostIdle (guestHostEmbed (.inr r), l), live),
+          a)).map wrap id = _
+        rw [projected]
+    rw [leaf]
+    cases host.leaf (((r, replay), live), a)
+    rfl
+  | some k =>
+    rw [hk, Option.map_some] at selected
+    rw [P.body_proc_of_kind selected, host.body_proc_of_kind hk]
+    have untagged : (stored.map save).bind (untag (Z := fun j => (P.proc j).Z) (tag k)) =
+        stored.bind (untag k) := by
+      have h := untag_map (Z' := fun j => (P.proc j).Z) tag (fun _ z => z) k stored
+      rwa [Option.map_id_fun'] at h
+    rw [untagged]
+    have decode : (answer.map wrap).bind guestHostReply = answer := by
+      rcases answer with _ | (_ | _) <;> rfl
+    let params := P.par ((guestHostEmbed r, l), a)
+    have hostParams : params.1 = host.par ((r, replay), a) := by
+      change host.par (guestHostTrace host hostIdle (guestHostEmbed r, l), a) = _
+      rw [projected]
+    have again : (P.proc (tag k)).again params (stored.bind (untag k)) (answer.map wrap) =
+        ((host.proc k).again (host.par ((r, replay), a)) (stored.bind (untag k)) answer).map
+          (Prod.map id guestHostEmbed) wrap := by
+      change (guestHostController host k).again _ _ _ = _
+      have route := budget_comp_linear (guestHostEmbed_space (ewq := ewq))
+        (snd ep' (encCall eq K))
+      refine (RawProc.again_routed (host.proc k) (fst epH _) guestHostReply_space
+        guestLiftHostReply_space route params _ _).trans ?_
+      rw [hostParams, decode]
+      rfl
+    erw [again]
+    cases (host.proc k).again (host.par ((r, replay), a)) (stored.bind (untag k)) answer <;>
+      rfl
 
 /-- A run of a guest procedure with guest replies is a run of its kind in the combined system. -/
 theorem withGuest_guest_runsTo (k : guest.κ) (params : ParH × (ParG × ParD))

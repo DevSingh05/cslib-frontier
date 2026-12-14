@@ -4097,6 +4097,273 @@ local notation "baseRows" =>
   ScoreStack.rowWaiting (tourScope := tourScope) tally row p.walk capacity N classify θ b precision
     replayRow place replayRowSpace hplace
 
+section WalkRowCalls
+
+variable {WPar : Type} {ewp : WPar ↪ List Bool}
+  (raw : RawProc ewp (encScoredWalkQuery K) (encScoredWalkAnswer K) (encScoredWalkAnswer K))
+  (init : α → WPar) (hinit : ComputableInSpace init ea ewp fun a => (ea a).length.log2)
+  (select : WPar × Option ℕ → WPar)
+  (hselect : ComputableInSpace select (ScoreTerminalTour.RoutedTally.encPrecisionSelection ewp)
+    ewp fun x => (ScoreTerminalTour.RoutedTally.encPrecisionSelection ewp x).length)
+  (walkPlace : WPar → ℕ)
+  (hwalkPlace : ComputableInSpace walkPlace ewp encNat fun x => (ewp x).length)
+  (hwalkBound : walkPlace ≼ fun x => (ewp x).length) (walkScope : ScoreStack.TourScope ewp m)
+  (unitScore : Option e.ScheduledNode)
+
+local notation "walkRowBase" => rowBaseWith unitScore
+local notation "walkRowSystem" => walkTallyEvaluator e ec F walkRowBase rootContext rootSpace
+  forward p rounds capacity N depth hN hdepth classify θ b precision
+  raw init hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+
+local notation "rowHost" => withScoredEvaluator ec e F walkRowBase rootContext rootSpace forward
+  p rounds capacity N depth hN hdepth
+local notation "rowCall" => scoredOrdinalCall (e := e) (K := K)
+local notation "rowCallSpace" => scoredOrdinalCall_space e K
+local notation "rowReplySpace" => scoredOrdinalReply_space K
+local notation "rowIdle" => rowCall (Sum.inr (Sum.inl none))
+local notation "rowGuard" => Proc.raw (nativeChildGuard (m := m) (K := K)
+  rowCall rowCallSpace scoredOrdinalReply rowReplySpace p rounds capacity N depth hN hdepth)
+local notation "rowBackward" => backwardPortProc rowCall rowCallSpace scoredOrdinalReply
+  rowReplySpace p.walk capacity N (backwardOnStack (eq := ScoreStack.encRequest e K)
+    (eb := ScoreStack.encReply K) p m K rounds N F.dIn depth hN hdepth)
+local notation "rowMotion" => scoredBackend ec (productDirectionProc forward rowBackward)
+  F p rounds N depth hN hdepth
+local notation "guardedRowFrame" => guardedBaseFrame walkRowBase rowIdle rootContext rootSpace
+  rowCall rowCallSpace rowMotion rowGuard
+local notation "guardedRowWaiting" => baseWaiting walkRowBase rowIdle rootContext rootSpace
+  rowCall rowCallSpace rowMotion rowGuard
+local notation "walkRowHostWaiting" =>
+  walkTallyHostWaiting e ec F walkRowBase rootContext rootSpace forward
+    p rounds capacity N depth hN hdepth classify θ b precision
+    raw init hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+local notation "walkRowHostFrame" =>
+  walkTallyHostFrame e ec F walkRowBase rootContext rootSpace forward
+    p rounds capacity N depth hN hdepth classify θ b precision
+    raw init hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+
+/-- The arithmetic row history seen by an ordinary row request on the walk evaluator. -/
+noncomputable def scoredWalkRowWaiting (waiting : List (walkRowSystem).Frame) : List row.Frame :=
+  baseRows (guardedRowWaiting (walkRowHostWaiting waiting))
+
+local notation "walkRows" => scoredWalkRowWaiting ec e F tally row replayRow place replayRowSpace
+  hplace forward p rounds capacity N depth hN hdepth classify θ b precision tourScope raw init
+  hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+
+/-- Run a certified row call on the scored walk evaluator. Ordinary row requests pass
+through each dispatcher, keep the tally word live and use the projected row history. -/
+theorem scoredWalkRow_calls :
+    ∃ B, 0 < B ∧ ∀ (a : α) (waiting : List (walkRowSystem).Frame)
+      (q : RowOutputStack.Request e K) (word : ℕ)
+      {l : List row.Frame} {s : ℕ × C} {out : OrdinalStack.Reply K × ℕ × C} {W W' n : ℕ}
+      {Ok : OrdinalStack.Reply K → Prop},
+      (∀ r history, row.par ((r, history.map fun f => (f.1, none)), a) =
+        row.par ((r, history), a)) →
+      (∀ r history live, row.leaf (((r, history.map fun f => (f.1, none)), live), a) =
+        row.leaf (((r, history), live), a)) →
+      walkRows waiting = l.map (fun f => (f.1, none)) →
+      B * (W + 1) + 2 * (encNat word).length + 1 ≤ W' →
+      Calls row.body row.encFrame (encPair encNat ec) a W l (((q, none), none), s) n out Ok →
+      Calls (walkRowSystem).body (walkRowSystem).encFrame (encMotionState ec) a W' waiting
+        (((.inl (.inl (.inr (.inr (.inr q)))), none), none), (word, s)) (B * n)
+        (out.map (fun r => .inl (.inl (.inr (.inr r)))) (word, ·)) := by
+  let P := walkRowSystem
+  let host := rowHost
+  let _ := host.finite
+  let _ := (rowBase).finite
+  obtain ⟨D, D_pos, hostCharge⟩ :=
+    walkTallyHostFrame_charge e ec F walkRowBase rootContext rootSpace forward
+      p rounds capacity N depth hN hdepth classify θ b precision
+      raw init hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+  let E := 2 * Nat.card host.κ + 3
+  let F' := 2 * Nat.card (rowBase).κ + 5
+  let factor := D * (E * F')
+  have positive : 0 < factor := by
+    refine Nat.mul_pos D_pos (Nat.mul_pos ?_ ?_) <;> (dsimp only [E, F']; omega)
+  refine ⟨factor, positive, ?_⟩
+  intro a waiting q word l s out W W' n Ok hpar hleaf replay room run
+  let lift (f : row.Frame) : P.Frame := walkRowHostFrame (guardedRowFrame (baseLift f))
+  let wrap (r : OrdinalStack.Reply K) : WalkTallyTopReply K := .inl (.inl (.inr (.inr r)))
+  let Related (l : List row.Frame) (waiting : List P.Frame) :=
+    walkRows waiting = l.map (fun f => (f.1, none))
+  have liftCost (f : row.Frame) :
+      (P.encFrame (lift f)).length + 1 ≤ factor * ((row.encFrame f).length + 1) := by
+    have guarded := guardedBaseFrame_charge walkRowBase rowIdle rootContext rootSpace
+      rowCall rowCallSpace rowMotion rowGuard (baseLift f)
+    have rowCost := ScoreStack.rowFrame_cost (tourScope := tourScope)
+      tally row p.walk capacity N classify θ b precision replayRow place replayRowSpace hplace f
+    change (P.encFrame (walkRowHostFrame (guardedRowFrame (baseLift f)))).length + 1 ≤ _
+    exact (hostCharge _).trans ((Nat.mul_le_mul_left D
+      (guarded.trans (Nat.mul_le_mul_left E rowCost))).trans (by
+        simp only [factor, F', Nat.mul_assoc, le_refl]))
+  have stateBound (live : ℕ × C) (h : ((encPair encNat ec) live).length ≤ W) :
+      (encMotionState ec (word, live)).length ≤ W' := by
+    change (encPair encNat (encPair encNat ec) (word, live)).length ≤ W'
+    rw [length_encPair]
+    change 2 * (encNat word).length + 1 + ((encPair encNat ec) live).length ≤ W'
+    have scaled := Nat.le_mul_of_pos_left (W + 1) positive
+    omega
+  have request (f : row.Frame) : (baseLift f).1 = .inr (.inr f.1) :=
+    ScoreStack.rowFrame_request (tourScope := tourScope)
+      tally row p.walk capacity N classify θ b precision replayRow place replayRowSpace hplace f
+  have push {l waiting} (h : Related l waiting) (f : row.Frame) :
+      Related (f :: l) (lift f :: waiting) := by
+    change baseRows (guardedRowWaiting (walkRowHostWaiting (lift f :: waiting))) = _
+    have cons := walkTallyHostWaiting_cons e ec F walkRowBase rootContext rootSpace forward
+      p rounds capacity N depth hN hdepth classify θ b precision
+      raw init hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+      (baseLift f).1 (guardedRowFrame (baseLift f)).2 waiting
+    change walkRowHostWaiting (lift f :: waiting) =
+      (.inl (baseLift f).1, none) :: walkRowHostWaiting waiting at cons
+    rw [cons]
+    change baseRows (((baseLift f).1, none) :: guardedRowWaiting (walkRowHostWaiting waiting)) = _
+    rw [request f]
+    exact congrArg ((f.1, none) :: ·) h
+  have step {l waiting} (h : Related l waiting) (control : row.Frame × Option _) (live : ℕ × C) :
+      P.body ((((lift control.1, control.2.map wrap), waiting), (word, live)), a) =
+        (row.body (((control, l), live), a)).map (Sum.map (Prod.map lift lift) wrap) (word, ·) := by
+    obtain ⟨f, answer⟩ := control
+    let frame := baseLift f
+    let req : ScoreStack.StackRequest e K := .inr (.inr f.1)
+    have frameEq : frame = (req, frame.2) := Prod.ext (request f) rfl
+    let upper := walkRowHostWaiting waiting
+    let baseReplay := guardedRowWaiting upper
+    let guarded := guardedRowFrame frame
+    have guardedEq : guarded = (.inl req, guarded.2) :=
+      Prod.ext (congrArg Sum.inl (request f)) rfl
+    let hostAnswer : Option (StackReply (ScoreStack.BucketRank.ScoredReply K) K) :=
+      (answer.map Sum.inr).map Sum.inl
+    have outer := walkTallyEvaluator_host_body e ec F walkRowBase rootContext rootSpace forward
+      p rounds capacity N depth hN hdepth classify θ b precision
+      raw init hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+      req guarded.2 hostAnswer waiting a (word, live)
+    dsimp only at outer
+    erw [← guardedEq] at outer
+    have middle := guardedBase_body walkRowBase rowIdle rootContext rootSpace rowCall rowCallSpace
+      rowMotion rowGuard a req rfl upper baseReplay rfl frame.2 (answer.map Sum.inr) (word, live)
+    dsimp only at middle
+    erw [← frameEq] at middle
+    have bottom := ScoreStack.unitScore_rowBody_map (tourScope := tourScope)
+      tally row p.walk capacity N classify θ b precision replayRow place replayRowSpace hplace
+      unitScore a hpar hleaf h (f, answer) live word
+    have answers : hostAnswer.map (Sum.inl ∘ Sum.map Sum.inr id) = answer.map wrap := by
+      cases answer <;> rfl
+    change P.body ((((walkRowHostFrame guarded, answer.map wrap), waiting), (word, live)), a) = _
+    rw [← answers]
+    refine outer.trans ?_
+    erw [middle, bottom]
+    rcases row.body (((((f, answer), l), live)), a) with ⟨(_ | _), _⟩ <;> rfl
+  have liftRun := run.map lift wrap (word, ·) Related push step liftCost (by omega) stateBound
+    (AnswerOk' := fun _ => True) (fun _ _ => trivial) replay
+  change Calls P.body P.encFrame (encMotionState ec) a W' waiting
+    (((lift (q, none), none), (word, s))) (factor * n) (out.map wrap (word, ·)) at liftRun
+  have fresh : lift (q, none) = (.inl (.inl (.inr (.inr (.inr q)))), none) := by
+    change walkRowHostFrame (guardedRowFrame (baseLift (q, none))) = _
+    rw [ScoreStack.rowFrame_fresh (tourScope := tourScope)]
+    exact walkTallyHostFrame_fresh e ec F walkRowBase rootContext rootSpace forward
+      p rounds capacity N depth hN hdepth classify θ b precision
+      raw init hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+      (.inr (.inr q))
+  rwa [fresh] at liftRun
+
+open ScoreTerminalTour in
+/-- The digit reader executes its one numeric callback through the row evaluator.
+The suspended tally and probe determine the scheduled node, ordinal and place.
+The row call sees the enclosing row history. An out-of-range ordinal returns zero. -/
+theorem scoredWalkRow_digit_calls :
+    ∃ B, 0 < B ∧ ∀ (a : α) (waiting : List (walkRowSystem).Frame)
+      (z : raw.Z) (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+      (port : Fin K) (offset : ℕ) (visit : KeptVisitInput)
+      (out : Dig) (live : ℕ × C) (W W' n : ℕ),
+      let P := walkRowSystem
+      let tally := walkTallyFrame e ec F walkRowBase rootContext rootSpace forward
+        p rounds capacity N depth hN hdepth classify θ b precision
+        raw init hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore z
+      let probe := walkTallyProbeFrame e ec F walkRowBase rootContext rootSpace forward
+        p rounds capacity N depth hN hdepth classify θ b precision
+        raw init hinit select hselect walkPlace hwalkPlace hwalkBound walkScope unitScore q true
+      let history := probe :: tally :: waiting
+      let params := (P.par ((walkTallyEntry e, waiting), a)).2.ordinary
+      let owner := rootContext params.1.1
+      let t := walkPlace params.2.1.1
+      let numeric : RowOutputStack.NumericEntry e :=
+        ⟨if ScoreStack.scoreOwner owner then unitScore else none, ⟨port.val, t + 4 - offset⟩⟩
+      let req : WalkTallyCall K := .inr (.inr .digit)
+      let ask : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl req))
+      let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inr (.inr (.inl ()))))
+      let _ := P.finite
+      let credit := 2 * (encWalkCall (encWalkTallyRequest e K) K ask).length +
+        2 * Nat.card P.κ + 5
+      (∀ params root, walkPlace (walkScope.update (params, root)) = walkPlace params) →
+      owner.query = some visit →
+      digitOffset t q 0 = some (.node (.select (.start port)), offset) →
+      (∀ r history, row.par ((r, history.map fun f => (f.1, none)), a) =
+        row.par ((r, history), a)) →
+      (∀ r history s, row.leaf (((r, history.map fun f => (f.1, none)), s), a) =
+        row.leaf (((r, history), s), a)) →
+      max credit (P.encFrame (guard, none)).length ≤ W' →
+      (encMotionState ec (0, live)).length ≤ W' →
+      B * (W + 1) + 2 * (encNat 0).length + 1 ≤ W' →
+      (numeric.position.ordinal < NormalizedMoments.compatibleCapacity capacity 1 0 →
+        Calls row.body row.encFrame (encPair encNat ec) a W (walkRows waiting)
+          (((.inr (.inl numeric), none), none), live) n (.inr (.inr (.inr out)), live)) →
+      Calls P.body P.encFrame (encMotionState ec) a W' history
+        (((ask, none), none), (0, live)) (credit + B * n)
+        (.inl (.inl (.inl (.inr (.inr (if numeric.position.ordinal <
+          NormalizedMoments.compatibleCapacity capacity 1 0 then out else zeroDig))))),
+          0, live) := by
+  obtain ⟨B, positive, drive⟩ :=
+    scoredWalkRow_calls ec e F tally row replayRow place replayRowSpace hplace forward
+      p rounds capacity N depth hN hdepth classify θ b precision tourScope raw init hinit select
+      hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+  refine ⟨B, positive, ?_⟩
+  intro a waiting z q port offset visit out live W W' n
+    P tallyFrame probe history params owner t numeric req ask guard inst credit
+    placeEq active offsetEq hpar hleaf room stateRoom liftRoom child
+  have input : (P.par ((ask, history), a)).2.ordinary.2.2 = some numeric :=
+    walkTallyEvaluator_digit_parameters e ec F walkRowBase rootContext rootSpace forward
+      p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
+      hselect walkPlace hwalkPlace hwalkBound walkScope unitScore waiting z a q placeEq
+      port 0 offset active offsetEq true
+  have guardKind : (walkRowBase).kind (.inr (.inl ())) = none := by
+    cases unitScore <;> rfl
+  have guardReply (history : List (walkRowBase).Frame) :
+      (walkRowBase).leaf ((((.inr (.inl ()), history), (0, live)), a)) =
+        (.inl (.inr (.inl (decide (0 = (0 : ℕ))))), 0, live) := by
+    cases unitScore <;> rfl
+  have run := walkTallyEvaluator_digit_calls e ec F walkRowBase rootContext rootSpace forward
+    p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
+    walkPlace hwalkPlace hwalkBound walkScope unitScore history a (0, live) W' (B * n)
+    (fun _ => out) room guardKind guardReply stateRoom
+  have ran := run (by
+    intro dz entry chosen inRange saved
+    have eq := Option.some.inj (chosen.symm.trans input)
+    subst entry
+    have eraseGuest := walkTallyHostWaiting_cons_guest e ec F walkRowBase rootContext rootSpace
+      forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
+      hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
+    refine drive a _ (.inr (.inl numeric)) 0 hpar hleaf ?_ liftRoom (child inRange)
+    unfold scoredWalkRowWaiting
+    have erased (localState : Option (Σ k, (P.proc k).Z)) :
+        walkRowHostWaiting ((ask, localState) :: history) = walkRowHostWaiting waiting := by
+      change walkRowHostWaiting ((ask, localState) :: probe :: tallyFrame :: waiting) = _
+      rw [eraseGuest req _ (probe :: tallyFrame :: waiting)]
+      exact walkTallyHostWaiting_probe e ec F walkRowBase rootContext rootSpace forward
+        p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
+        hselect walkPlace hwalkPlace hwalkBound walkScope unitScore waiting z q true
+    rw [erased]
+    exact (ScoreStack.rowWaiting_erase (tourScope := tourScope)
+      tally row p.walk capacity N classify θ b precision replayRow place replayRowSpace hplace
+      (guardedRowWaiting (walkRowHostWaiting waiting))).symm)
+  change Calls P.body P.encFrame (encMotionState ec) a W' history
+    (((ask, none), none), (0, live)) (credit + B * n)
+    (.inl (.inl (.inl (.inr (if 0 = (0 : ℕ) then
+      ((P.par ((ask, history), a)).2.ordinary.2.2).elim (.inl false) (fun entry =>
+        .inr (if entry.position.ordinal < _ then out else zeroDig)) else .inl false)))), 0, live)
+    at ran
+  rwa [ite_eq_left (show 0 = (0 : ℕ) from rfl), input, Option.elim_some] at ran
+
+end WalkRowCalls
+
 /-- An ordinal or arithmetic row call executes natively inside the terminal score
 evaluator. It reads the scoped row from the waiting requests and keeps the score
 word live. The total charge includes all three frame translations. -/
@@ -7134,27 +7401,35 @@ local notation "nativeRootSpace" =>
 local notation "nativeWalkRaw" =>
   nativeWalkRankTally m p rounds N capacity K depth F.dIn k hN hdepth
 
+section WalkRank
+
+variable (unitScore : Option e.ScheduledNode)
+
+local notation "nativeWalkRow" => nativeRowWith unitScore
+
 /-- The native walk tally runs beside the scored row system, with the input precision roof
-and the replayed row and precision recovered by the native rank parameters. -/
+and the replayed row and precision recovered by the native rank parameters.
+Score rows read the scheduled unit-score node when supplied. -/
 noncomputable def nativeWalkRankEvaluator :=
-  walkTallyEvaluator e ec F nativeRow nativeRoot nativeRootSpace forward
+  walkTallyEvaluator e ec F nativeWalkRow nativeRoot nativeRootSpace forward
     p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
     (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
 
 local notation "nativeWalkSystem" =>
   nativeWalkRankEvaluator ec e F row replayRow hcontext forward p rounds capacity N depth
-    hN hdepth classify θ b precision k cap hcap
+    hN hdepth classify θ b precision k cap hcap unitScore
 
 /-- The native tally reads its replayed row and bounded precision from the installed entry. -/
 noncomputable def nativeWalkRankParams (waiting : List (nativeWalkSystem).Frame)
     (a : α) : RankTallyParams m :=
-  walkTallyParams e ec F nativeRow nativeRoot nativeRootSpace forward p rounds capacity N depth
+  walkTallyParams e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds capacity N depth
     hN hdepth classify θ b precision nativeWalkRaw
     (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope waiting a
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope
+    unitScore waiting a
 
 /-- The immediate rank marker selects the native walk tally's digit place, capped by the
 precision roof of the input. -/
@@ -7162,14 +7437,14 @@ theorem nativeWalkRankParams_place_of_marker (waiting : List (nativeWalkSystem).
     (a : α) (t : ℕ) :
     let marker : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inl (some t))))
     (nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity N depth
-      hN hdepth classify θ b precision k cap hcap ((marker, none) :: waiting) a).place =
+      hN hdepth classify θ b precision k cap hcap unitScore ((marker, none) :: waiting) a).place =
       min t (cap a) := by
-  exact walkTallyParams_place_of_marker e ec F nativeRow nativeRoot nativeRootSpace forward p
+  exact walkTallyParams_place_of_marker e ec F nativeWalkRow nativeRoot nativeRootSpace forward p
     rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
     (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope waiting a t
-    RankTallyParams.scope_place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope
+    unitScore waiting a t RankTallyParams.scope_place
 
 /-- The shared rank controller with a walk tally in each of its two passes. -/
 noncomputable abbrev withNativeWalkRank :=
@@ -7177,7 +7452,7 @@ noncomputable abbrev withNativeWalkRank :=
 
 local notation "nativeWalkRanked" =>
   withNativeWalkRank ec e F row replayRow hcontext forward p rounds capacity N depth hN hdepth
-    classify θ b precision k cap hcap
+    classify θ b precision k cap hcap unitScore
 
 open ScoreStack.BucketRank in
 /-- Each rank pass obtains its precision from the marker appended to the projected history.
@@ -7189,7 +7464,7 @@ theorem nativeWalkRankPass_place
     let history := routedPassHistory protocol nativeWalkSystem k cap hcap entry previous a waiting
     let t := min entry.place (cap a)
     (nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity N depth
-      hN hdepth classify θ b precision k cap hcap history a).place =
+      hN hdepth classify θ b precision k cap hcap unitScore history a).place =
       if previous then t - 1 else t := by
   intro protocol history t
   let callers := (.inr (.inl entry), none) :: waiting
@@ -7200,13 +7475,13 @@ theorem nativeWalkRankPass_place
     · exact Nat.min_le_right ..
     · exact (Nat.sub_le ..).trans (Nat.min_le_right ..)
   change (nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity N depth
-    hN hdepth classify θ b precision k cap hcap (base ++ [(walkPassMarker e K place', none)])
-      a).place = place'
-  have replay := walkTallyParams_place_of_appended_marker e ec F nativeRow nativeRoot
+    hN hdepth classify θ b precision k cap hcap unitScore
+      (base ++ [(walkPassMarker e K place', none)]) a).place = place'
+  have replay := walkTallyParams_place_of_appended_marker e ec F nativeWalkRow nativeRoot
     nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision
     nativeWalkRaw (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
     base a place' RankTallyParams.scope_place
     (fun f mem u => routedWaiting_avoids protocol nativeWalkSystem k cap hcap callers
       (walkPassMarker e K u) rfl f mem)
@@ -7235,7 +7510,7 @@ theorem nativeWalkRank_calls_of_tallies (replyBudget : α → ℕ) :
         routedPassHistory protocol terminal k cap hcap rank previous a waiting
       let tallyParams (previous : Bool) :=
         nativeWalkRankParams ec e F row replayRow hcontext forward
-          p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+          p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
           (history previous) a
       factor * (W + 1) ≤ W' →
       passCharge ≤ W' →
@@ -7286,17 +7561,17 @@ theorem nativeWalkRank_calls_of_tallies (replyBudget : α → ℕ) :
   intro previous q hq
   have placeEq : (tallyParams previous).place = if previous then u - 1 else u :=
     nativeWalkRankPass_place ec e F row replayRow hcontext forward p rounds capacity N
-      depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
+      depth hN hdepth classify θ b precision k cap hcap unitScore rank previous a waiting
   have child := runs previous q hq
   rwa [placeEq] at child
 
 /-- The state saved by the native walk tally above its score request. -/
 noncomputable def nativeWalkRankFrame (z : (nativeWalkRaw).Z) : (nativeWalkSystem).Frame :=
-  walkTallyFrame e ec F nativeRow nativeRoot nativeRootSpace forward p rounds
+  walkTallyFrame e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds
     capacity N depth hN hdepth classify θ b precision nativeWalkRaw
     (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope z
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore z
 
 /-- The installed native walk tally returns the saturated walk bucket count when its
 saved score requests are answered by the scored walk oracle. -/
@@ -7306,7 +7581,7 @@ theorem nativeWalkTally_entry_calls (waiting : List (nativeWalkSystem).Frame) (a
     (word cursor : ℕ) (memory : C) (W fuel : ℕ) (Inv : ℕ × ℕ × C → Prop) :
     let P := nativeWalkSystem
     let params := nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity
-      N depth hN hdepth classify θ b precision k cap hcap waiting a
+      N depth hN hdepth classify θ b precision k cap hcap unitScore waiting a
     let owner := replayRoot rounds depth params.owner
     let walk := walkGraph p rounds N owner capacity keep exposed moves F a
     let move := walkGraphReply p rounds N owner capacity keep exposed moves F a
@@ -7314,7 +7589,7 @@ theorem nativeWalkTally_entry_calls (waiting : List (nativeWalkSystem).Frame) (a
     let count := nativeWalkBucketCount F a p rounds N owner capacity keep exposed moves read
       cursor params.place word
     let frame := nativeWalkRankFrame ec e F row replayRow hcontext forward p rounds
-      capacity N depth hN hdepth classify θ b precision k cap hcap
+      capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
     (P.encFrame (walkTallyEntry e, none)).length ≤ W →
     (∀ z q, (nativeWalkRaw).Saves params z q → (P.encFrame (frame z)).length ≤ W) →
     (∀ s, Inv s → (encMotionState ec s).length ≤ W) →
@@ -7330,13 +7605,16 @@ theorem nativeWalkTally_entry_calls (waiting : List (nativeWalkSystem).Frame) (a
   intro P params owner walk move reply count frame entryRoom frameRoom stateRoom children active
   have run := (nativeWalkRankTally_runsTo m F a p rounds N capacity K depth k hN hdepth
     params keep exposed moves read word cursor memory).2
-  exact walkTallyEvaluator_entry_calls e ec F nativeRow nativeRoot nativeRootSpace forward p
+  exact walkTallyEvaluator_entry_calls e ec F nativeWalkRow nativeRoot nativeRootSpace forward p
     rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
     (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope waiting a
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope
+    unitScore waiting a
     reply (word, cursor, memory) (some (.inl (min k count)), word, cursor, memory)
     W fuel Inv run entryRoom frameRoom stateRoom children active
+
+end WalkRank
 
 /-- The scored terminal evaluator below the native rank controller. -/
 noncomputable abbrev nativeScoredTerminal (unitScore : Option e.ScheduledNode := none) :=

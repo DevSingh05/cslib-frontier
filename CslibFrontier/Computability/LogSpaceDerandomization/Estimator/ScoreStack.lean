@@ -425,12 +425,13 @@ theorem system_leafVariant
   obtain ⟨_, _, _, rfl⟩ := hrow
   exact ⟨_, _, _, rfl⟩
 
-private def scoreOwner (c : Context m) : Bool :=
+/-- Whether the replayed row calls for the unit-score expression. -/
+@[expose] def scoreOwner (c : Context m) : Bool :=
   c.row.any fun r => match r.task.kind with
     | .score _ => true
     | _ => false
 
-private theorem scoreOwner_space :
+theorem scoreOwner_space :
     ComputableInSpace (scoreOwner (m := m)) encContext encBool
       fun c => (encContext c).length := by
   let e := encFinite (Fin 3)
