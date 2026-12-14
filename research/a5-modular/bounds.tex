@@ -4056,6 +4056,83 @@ to the scores in the second experiment. The exclusion of the empty
 selection matters for constant targets. Restricting reuse also matters:
 two copies of the same corrected gate can cancel identically.
 
+\subsection*{Arbitrary linear combinations from a random space}
+
+Instead of selecting entries, allow a gate to combine any number of
+them. Draw $D$ independent random quadratic scores $Q_1,\ldots,Q_D$
+as above. After viewing them, choose a matrix $A\in\F_3^{s\times D}$.
+Use as scores
+\[
+       \sum_{i=1}^D A_{ji}Q_i(x)+\ell_j(x)+e_j(x)
+              \qquad(1\le j\le s),
+\]
+with arbitrary affine $\ell_j$. Each additive error $e_j$ can be
+chosen from a common list of functions fixed before the draw.
+The tests and final flip are as in Corollary~\ref{pools}.
+Every generator may now be used in every row.
+
+\begin{cor}\label{mixpool}
+For some absolute $\eta,\epsilon>0$, take either of the following
+pairs of parameters:
+\[
+        (b,\Delta_s)=(1,\epsilon/s)
+         \quad\text{or}\quad
+        (b,\Delta_s)=(1/\log_2 n,\epsilon).
+\]
+Suppose $D\le\eta b n^2$ and the list has at most $2^{\eta b n^2}$
+entries. For any fixed Boolean target, with probability tending
+to one, every such representation of distance at most $\Delta_s$
+with $s\ge1$ satisfies
+\[
+                    s-\rank_{\F_3} A>\eta b s.                 \tag{45}
+\]
+This holds also for $W_n$ on valid words with constants depending
+on the encoding length. In the first regime the list can include
+all changes of up to $\rho n^2$ pair coefficients, or all sums of
+up to $\rho n$ arbitrarily wide weighted parities, for sufficiently
+small $\rho>0$.
+\end{cor}
+
+\begin{proof}
+Fix $A$ of rank $r$ violating (45). Thus $s\le 2D$ for small $\eta$.
+Put $L=\binom n2$ and write $Q$ for the $D\times L$ matrix of
+pair coefficients. Each column of $AQ$ is independent and
+uniform on the image of $A$. Equivalently, start with $s$ fully
+independent scores and condition every column to lie in that
+image. This conditioning costs a factor of at most
+$3^{L(s-r)}$ in the probability of \emph{any} event, including
+one quantified over all affine corrections.
+
+For a fixed list choice at each gate, the proof of
+Corollary~\ref{pools} bounds the probability of a successful
+choice of affine terms, tests and flip for independent scores by
+$2^{-c b n^2s}$ for some $c>0$. Indeed $s\le 2D=O(n^2)$, so
+$k=\lceil\log_2 s\rceil+16$ gives $\theta=\Omega(1/\log n)$
+for constant error. Use $k=2\lceil\log_2 s\rceil+16$ otherwise.
+The affine and test choices cost only $2^{O(ns)}$ in either case.
+
+Count at most $3^{sD}$ matrices, including those chosen after the
+draw. For each $s$ the total failure probability is at most
+\[
+   3^{sD}\,2^{\eta b n^2s}\,3^{L\eta b s}\,2^{-c b n^2s}
+           \le 2^{-c b n^2s/2}
+\]
+for sufficiently small $\eta$. Sum over $s$. For words, apply the
+conditioning argument to the raw encoded scores with $L=O(n^2)$
+and use the independent-score estimate including the mask union
+bound. The list sizes for pair changes and parities follow from
+the same counts as before.
+\end{proof}
+
+Thus even allowing all the combinations in a random space of
+dimension proportional to $n^2$, an exact solution must use a
+linear number of independent relations among its rows. These
+relations concern the combinations \emph{before} adding the
+corrections. The generators themselves are independent with high
+probability, by the bound $(3^D-1)3^{-L}$ on a nonzero relation.
+The conclusion leaves open lists of strongly dependent scores and
+spaces chosen specifically for the target.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}

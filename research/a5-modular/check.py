@@ -1469,6 +1469,26 @@ def check_weight_lifts():
     print(f"Weight lifts passed for 1016 flip matrices and {bases} translated bases")
 
 
+def check_score_combinations():
+    from collections import Counter
+    # Mix two generators into three gates. Enumerate two independent
+    # coefficient columns, including all deficient mixing matrices.
+    pairs = list(product(range(3), repeat=2))
+    triples = list(product(range(3), repeat=3))
+    ranks = Counter()
+    for matrix in product(pairs, repeat=3):
+        rank = 2 if full_column_rank(matrix, 3, 2) else int(any(any(row) for row in matrix))
+        ranks[rank] += 1
+        columns = [tuple(dot(row, v) for row in matrix) for v in pairs]
+        counts = Counter(product(columns, repeat=2))
+        assert len(counts) == 3**(2*rank)
+        # Compare point masses to two unrestricted uniform columns.
+        assert all(m*len(triples)**2 == 3**(2*(3-rank))*len(pairs)**2
+                   for m in counts.values())
+    assert ranks == {0: 1, 1: 104, 2: 624}
+    print(f"Score conditioning passed for {sum(ranks.values())} mixing matrices")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1503,3 +1523,4 @@ if __name__ == "__main__":
     check_ternary_freezing()
     check_weight_counting()
     check_weight_lifts()
+    check_score_combinations()

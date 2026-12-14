@@ -22,6 +22,13 @@ are independent of the tensor price theorem.
   selected score can be given arbitrary linear terms, bias and a
   nonconstant residue test after the pool is known. Each index can be
   used once. Corollary 41 treats larger pools and sparse edits as well.
+* **Reusing the scores.** Corollary 42 allows every gate to take any
+  ternary linear combination of the same random generators, chosen after
+  seeing them. For a sufficiently small constant η and at most ηn²
+  generators, with high probability every exact solution with `s ≥ 1`
+  gates needs more than ηs independent linear relations among its
+  combinations. This holds even with arbitrary affine corrections and a
+  small fraction of pair coefficients edited separately at each gate.
 
 This rules out repairing the random example at the end of Section 17
 by tuning the gates or selecting a subfamily. It leaves open whether
