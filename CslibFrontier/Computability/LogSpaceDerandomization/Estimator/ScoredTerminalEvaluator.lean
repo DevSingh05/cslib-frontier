@@ -8465,6 +8465,45 @@ theorem nativeRelativeWalkRankWalkForwarding_movement (r : WalkRequest K) :
   change (nativeRelativeLift).admits ((nativeWalkForwarding).request (.inr (.inl r)))
   rwa [visible.2]
 
+/-- The scored adapter remains an ordinary controller in the port schedule. -/
+noncomputable def nativeRelativeWalkRankAdapterForwarding :
+    ((nativeWalkBase).redirect (scoredWalkRedirect (m := m) walkTallyScored walkTallyScored_space
+      walkTallyEmbed walkTallyEmbed_space)).Forwarding relativeTerminal :=
+  nativeRelativeLift
+
+/-- The port schedule admits a scored motion request and keeps its ordinary tag. -/
+theorem nativeRelativeWalkRankAdapterForwarding_score
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) :
+    let lift := nativeRelativeWalkRankAdapterForwarding ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    lift.admits (walkTallyRequest e q) ∧
+      lift.request (walkTallyRequest e q) = .inl (walkTallyRequest e q) := by
+  intro lift
+  refine ⟨?_, rfl⟩
+  exact relativeWalkTallyEvaluator_admits_score e ec F nativeWalkRow nativeRoot nativeRootSpace
+    forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+    numericCap numericCapSpace q
+
+/-- A new redirected call starts with an empty saved state. -/
+theorem nativeRelativeWalkRankAdapterForwarding_fresh (q : WalkCall (WalkTallyRequest e K) K) :
+    let lift := nativeRelativeWalkRankAdapterForwarding ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    lift.frame (q, none) = (.inl q, none) := by
+  rfl
+
+/-- A new direct walk request has the same physical entry as its redirected call. -/
+theorem nativeRelativeWalkRankWalkForwarding_fresh (q : WalkCall (WalkTallyRequest e K) K) :
+    let lift := nativeRelativeWalkRankWalkForwarding ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    lift.frame (q, none) = (.inl q, none) := by
+  rfl
+
 /-- The native relative evaluator reads waiting requests without their local states. -/
 theorem nativeRelativeWalkRank_erases_waiting (a : α)
     (q : WalkCall (WalkTallyRequest e K) K ⊕ (e.ScheduledNode ⊕ Option e.RelativeOperandCall))

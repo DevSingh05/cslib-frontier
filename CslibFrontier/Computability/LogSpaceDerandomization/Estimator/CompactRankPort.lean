@@ -877,6 +877,36 @@ private theorem compactRankHost_body (a : α) (waiting : List (compactStack).Fra
     rw [requestEq]
   · rfl
 
+private theorem compactRankForwarded_body_proc {SourcePar SourceCall : Type}
+    {esP : SourcePar ↪ List Bool} {esQ : SourceCall ↪ List Bool}
+    {source : ProcSystem ea esP esQ eb (encPair encNat es)}
+    (lift : source.Forwarding P) (a : α) (waiting : List (compactStack).Frame)
+    (hpar : ∀ q waiting, P.par ((q, waiting.map fun f => (f.1, none)), a) =
+      P.par ((q, waiting), a))
+    (hleaf : ∀ q waiting s, P.leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+      P.leaf (((q, waiting), s), a))
+    {q : SourceCall} {host : Host} (route : lift.request q = .inl host)
+    {tag : source.κ} (allowed : lift.admits q) (kind : source.kind q = some tag)
+    (stored : Option (Σ k, (source.proc k).Z)) (answer : Option B) (s : ℕ × S) :
+    let proc := source.proc tag
+    let args := source.par ((q, lift.waiting (hostHistory a waiting)), a)
+    let wrap := (Sum.inr ∘ Sum.inr : B → RoutedReply B k)
+    let frame (z : proc.Z) := liftFrame (lift.frame (q, some ⟨tag, z⟩))
+    let fresh (child : SourceCall) := liftFrame (lift.frame (child, none))
+    let asking := liftFrame (lift.frame (q, stored))
+    (compactStack).body ((((asking, answer.map wrap), waiting), s), a) =
+      (((proc.again args (stored.bind (untag tag)) answer).map
+        (fun (localState, child) => (frame localState, fresh child)) wrap), s) := by
+  intro proc args wrap frame fresh asking
+  let f := lift.frame (q, stored)
+  have aligned : f = (.inl host, f.2) := Prod.ext ((lift.frame_request _).trans route) rfl
+  have forwarded := compactRankHost_body e P protocol k cap hcap fallback a waiting hpar hleaf
+    host f.2 answer s
+  rw [← aligned] at forwarded
+  change (compactStack).body ((((liftFrame f, answer.map wrap), waiting), s), a) = _
+  rw [forwarded, lift.body_proc a (hostHistory a waiting) allowed kind]
+  rcases proc.again args (stored.bind (untag tag)) answer with _ | _ <;> rfl
+
 /-- Execute a forwarded walk controller on the compact rank. Its immediate
 children use the physical stack and return replies tagged by the rank layer. -/
 theorem compactRankForwarded_calls {SourcePar SourceCall : Type}
@@ -911,20 +941,8 @@ theorem compactRankForwarded_calls {SourcePar SourceCall : Type}
     Calls (compactStack).body (compactStack).encFrame (encPair encNat es) a W waiting
       ((fresh q, none), s) budget (out.map wrap id) AnswerOk := by
   intro proc args wrap frame fresh run entry savedRoom stateRoom children live accepted
-  have step (stored : Option (Σ k, (source.proc k).Z)) (answer : Option B) (s : ℕ × S) :
-      let asking := liftFrame (lift.frame (q, stored))
-      (compactStack).body ((((asking, answer.map wrap), waiting), s), a) =
-        (((proc.again args (stored.bind (untag tag)) answer).map
-          (fun (localState, child) => (frame localState, fresh child)) wrap), s) := by
-    intro asking
-    let f := lift.frame (q, stored)
-    have aligned : f = (.inl host, f.2) := Prod.ext ((lift.frame_request _).trans route) rfl
-    have forwarded := compactRankHost_body e P protocol k cap hcap fallback a waiting hpar hleaf
-      host f.2 answer s
-    rw [← aligned] at forwarded
-    change (compactStack).body ((((liftFrame f, answer.map wrap), waiting), s), a) = _
-    rw [forwarded, lift.body_proc a (hostHistory a waiting) allowed kind]
-    rcases proc.again args (stored.bind (untag tag)) answer with _ | _ <;> rfl
+  let step := compactRankForwarded_body_proc e P protocol k cap hcap fallback lift a waiting
+    hpar hleaf route allowed kind
   refine run.calls_of_control_map wrap (body := (compactStack).body) (frame := frame)
     (child := fresh) (c₀ := (fresh q, none)) ?_ ?_ entry savedRoom stateRoom AnswerOk
     children live accepted
@@ -938,6 +956,53 @@ theorem compactRankForwarded_calls {SourcePar SourceCall : Type}
     dsimp only at current
     rw [Option.bind_some, untag_mk, RawProc.again_eq, Option.elim_some] at current
     exact current
+
+/-- A one-call redirect runs on the compact rank. The child returns on the rank's
+ordinary reply route, and the adapter keeps the child's final state. -/
+theorem compactRankForwarded_redirect_ask {SourcePar SourceCall : Type}
+    {esP : SourcePar ↪ List Bool} {esQ : SourceCall ↪ List Bool}
+    (source : ProcSystem ea esP esQ eb (encPair encNat es))
+    {sel : SourceCall → Bool} {target : SourceCall × SourcePar → SourceCall}
+    {post : (SourceCall × SourcePar) × B → B} {selSpace targetSpace postSpace}
+    (lift : (source.redirect (.ask sel target post selSpace targetSpace postSpace)).Forwarding P)
+    (a : α) (waiting : List (compactStack).Frame)
+    (hpar : ∀ q waiting, P.par ((q, waiting.map fun f => (f.1, none)), a) =
+      P.par ((q, waiting), a))
+    (hleaf : ∀ q waiting s, P.leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+      P.leaf (((q, waiting), s), a))
+    {q : SourceCall} {host : Host} (route : lift.request q = .inl host)
+    (selected : sel q = true) (allowed : lift.admits q)
+    (s : ℕ × S) (out : B × ℕ × S) (W fuel : ℕ) (AnswerOk : RoutedReply B k → Prop) :
+    let history := source.eraseFrames (lift.waiting (hostHistory a waiting))
+    let args := (q, source.par ((q, history), a))
+    let frame := liftFrame (lift.frame (q, some ⟨.inr (), ()⟩))
+    let fresh (child : SourceCall) := liftFrame (lift.frame (child, none))
+    let wrap := (Sum.inr ∘ Sum.inr : B → RoutedReply B k)
+    ((compactStack).encFrame (fresh q)).length ≤ W →
+    ((compactStack).encFrame frame).length ≤ W →
+    (encPair encNat es s).length ≤ W → (encPair encNat es out.2).length ≤ W →
+    AnswerOk (wrap (post (args, out.1))) →
+    Calls (compactStack).body (compactStack).encFrame (encPair encNat es) a W (frame :: waiting)
+      ((fresh (target args), none), s) fuel (out.map wrap id) AnswerOk →
+    Calls (compactStack).body (compactStack).encFrame (encPair encNat es) a W waiting
+      ((fresh q, none), s) (((compactStack).encFrame frame).length + 1 + fuel)
+      (wrap (post (args, out.1)), out.2) AnswerOk := by
+  intro history args frame fresh wrap entry savedRoom stateRoom finalRoom accepted child
+  let D : ProcSystem.Redirect esP esQ eb := .ask sel target post selSpace targetSpace postSpace
+  have kind := ProcSystem.kind_redirect_of_sel (T := source) (D := D) (q := q) selected
+  let step := compactRankForwarded_body_proc e P protocol k cap hcap fallback lift a waiting
+    hpar hleaf route allowed kind
+  refine .call ?_ entry stateRoom child (.ret ?_ savedRoom finalRoom accepted) le_rfl le_rfl
+  · have enter := step none none s
+    dsimp only at enter
+    rw [Option.bind_none, RawProc.again_eq, Option.elim_none] at enter
+    exact enter
+  · have returned := step (some ⟨.inr (), ()⟩) (some out.1) out.2
+    dsimp only at returned
+    have localState : untag (Z := fun k => ((source.redirect D).proc k).Z)
+        (show (source.redirect D).κ from .inr ()) ⟨.inr (), ()⟩ = some () := untag_mk _ _
+    rw [Option.bind_some, localState] at returned
+    exact returned
 
 end HostController
 
@@ -1253,6 +1318,77 @@ theorem nativeCompactWalkRank_selector_calls (r : WalkRequest K)
   exact compactRankForwarded_calls e nativePortEvaluator nativePortProtocol k cap hcap
     nativeLeafFallback lift a waiting (fun q l => (erased q l).1) (fun q l => (erased q l).2)
     admitted.2 admitted.1 kind run room savedRoom stateRoom children live accepted
+
+local notation "nativeAdapterLift" =>
+  nativeRelativeWalkRankAdapterForwarding ec e F row replayRow hcontext forward p rounds capacity N
+    depth hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace
+
+/-- The scored motion adapter's frame on the compact rank. -/
+def nativeCompactWalkRank_adapterFrame
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) : (compactRank).Frame :=
+  nativeSelectorFrame ((nativeAdapterLift).frame (walkTallyRequest e q, some ⟨.inr (), ()⟩))
+
+/-- A decoded scored move calls its walk request on the compact rank and returns
+the scored answer. The suspended adapter pays for its actual compact frame. -/
+theorem nativeCompactWalkRank_scored_move_calls
+    {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K}
+    (decoded : scoredWalkQuery q = some r) (waiting : List (compactRank).Frame)
+    (a : α) (s t : ℕ × ℕ × C) (out : Option (ℕ ⊕ WalkState K))
+    (W fuel : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop) :
+    let T := compactRank
+    let frame := nativeCompactWalkRank_adapterFrame e ec F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace q
+    let ask := includePortRankRequest e (.inl (.inl (walkTallyRequest e q)))
+    let child := includePortRankRequest e (.inl (.inl (.inr (.inl r))))
+    let wrap := (Sum.inr ∘ Sum.inr : WalkTallyTopReply K → RoutedReply (WalkTallyTopReply K) k)
+    let answer := wrap (.inl (.inl (walkTallyEmbed (scoredWalkAnswer out))))
+    (T.encFrame (ask, none)).length ≤ W → (T.encFrame frame).length ≤ W →
+    (encMotionState ec s).length ≤ W → (encMotionState ec t).length ≤ W → AnswerOk answer →
+    Calls T.body T.encFrame (encMotionState ec) a W (frame :: waiting) (((child, none), none), s)
+      fuel (wrap (.inr out), t) AnswerOk →
+    Calls T.body T.encFrame (encMotionState ec) a W waiting (((ask, none), none), s)
+      ((T.encFrame frame).length + 1 + fuel) (answer, t) AnswerOk := by
+  intro T frame ask child wrap answer entry savedRoom width finalRoom accepted run
+  let erased := nativeRelativeWalkRank_erases_waiting ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a
+  let lift := nativeAdapterLift
+  let scored : Host := walkTallyRequest e q
+  have found : scoredWalkCall walkTallyScored scored = some r := decoded
+  have selected : (scoredWalkCall walkTallyScored scored).isSome = true := by rw [found]; rfl
+  have routes := nativeRelativeWalkRankAdapterForwarding_score ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace q
+  have fresh (q : Host) : nativeSelectorFrame (lift.frame (q, none)) =
+      (includePortRankRequest e (.inl (.inl q)), none) := by
+    have ordinary := nativeRelativeWalkRankAdapterForwarding_fresh ec e F row replayRow hcontext
+      forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace q
+    change nativeSelectorFrame ((nativeAdapterLift).frame (q, none)) = _
+    rw [ordinary]
+    exact compactRankBaseFrame_fresh e nativePortEvaluator nativePortProtocol k cap hcap
+      nativeLeafFallback (.inl q)
+  have launch := compactRankForwarded_redirect_ask e nativePortEvaluator nativePortProtocol
+    k cap hcap nativeLeafFallback nativeSelectorBase lift a waiting
+    (fun q l => (erased q l).1) (fun q l => (erased q l).2) routes.2 selected routes.1
+    s (.inr out, t) W fuel AnswerOk
+  have active : (scoredWalkCall walkTallyScored scored).getD .idle = r := by rw [found]; rfl
+  have enter : (T.encFrame (nativeSelectorFrame (lift.frame (scored, none)))).length ≤ W := by
+    rw [fresh scored]
+    exact entry
+  have subcall :
+      Calls T.body T.encFrame (encMotionState ec) a W (frame :: waiting)
+        ((nativeSelectorFrame (lift.frame (.inr (.inl ((scoredWalkCall walkTallyScored
+          scored).getD .idle)), none)), none), s) fuel (wrap (.inr out), t) AnswerOk := by
+    rw [active, fresh (.inr (.inl r))]
+    exact run
+  have executed := launch enter savedRoom width finalRoom accepted subcall
+  change Calls T.body T.encFrame (encMotionState ec) a W waiting
+    ((nativeSelectorFrame (lift.frame (scored, none)), none), s)
+    ((T.encFrame frame).length + 1 + fuel) (answer, t) AnswerOk at executed
+  rw [fresh scored] at executed
+  exact executed
 
 end NativeRows
 
