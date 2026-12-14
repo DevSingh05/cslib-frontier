@@ -77,38 +77,6 @@ abbrev encWalkCall {Q : Type} (eq : Q ↪ List Bool) (K : ℕ) :=
 abbrev encWalkReply {B : Type} (eb : B ↪ List Bool) (K : ℕ) :=
   encSum (encStackReply eb K) (encWalkAnswer K)
 
-/-- A scored motion callback issues one elementary walk request. A returned state is tagged
-as a scored node, and an ordinary reply is rejected. -/
-def scoredWalkMotionProc {Q B : Type} (eq : Q ↪ List Bool) (eb : B ↪ List Bool) (K : ℕ) :
-    Proc (encWalkRequest K) (encWalkCall eq K) (encWalkReply eb K) (encScoredWalkAnswer K) :=
-  let reply := sumElim
-    (budget_const (encIn := encStackReply eb K) (encB := encScoredWalkAnswer K) none)
-    (scoredWalkAnswer_inSpace K)
-  Proc.ask (fun q => .inr (.inl q)) (fun x => x.2.elim (fun _ => none) scoredWalkAnswer)
-    (budget_sumInr (budget_sumInl (budget_id (.refl _))))
-    (budget_comp_linear reply (snd (encWalkRequest K) (encWalkReply eb K)))
-
-/-- The scored motion adapter sends the request to the walk evaluator's ordinary walk route
-and returns with the registers supplied by that move. -/
-theorem scoredWalkMotionProc_runsTo {Q B S : Type} (eq : Q ↪ List Bool)
-    (eb : B ↪ List Bool) (q : WalkRequest K)
-    (oracle : WalkCall Q K → S → (StackReply B K ⊕ Option (ℕ ⊕ WalkState K)) × S)
-    (s t : S) (answer : Option (ℕ ⊕ WalkState K))
-    (move : oracle (.inr (.inl q)) s = (.inr answer, t)) :
-    let k := scoredWalkMotionProc eq eb K
-    k.raw.RunsTo q oracle (k.start q, none) s (scoredWalkAnswer answer, t) := by
-  intro k
-  have run := k.runsTo_raw q oracle s
-  simpa only [k, scoredWalkMotionProc, Proc.run_ask, move, Sum.elim_inr] using run
-
-/-- The scored motion adapter saves an empty frame and issues its walk request with the
-walk route tags. -/
-theorem scoredWalkMotionProc_saves {Q B : Type} (eq : Q ↪ List Bool) (eb : B ↪ List Bool)
-    {q : WalkRequest K} {z : (scoredWalkMotionProc eq eb K).Z} {req : WalkCall Q K}
-    (saved : (scoredWalkMotionProc eq eb K).Saves q z req) :
-    req = .inr (.inl q) ∧ ((scoredWalkMotionProc eq eb K).enc z).length = 0 :=
-  ⟨saved, rfl⟩
-
 /-- The ready state whose selected row a walk selector reads: the walked state of a forward
 request, or the proposed ready state of a backward probe. Its entered records determine the
 scope of the selector's ordinal subcalls. -/
