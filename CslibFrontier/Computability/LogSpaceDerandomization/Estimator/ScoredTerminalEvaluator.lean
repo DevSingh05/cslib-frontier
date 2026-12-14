@@ -7550,31 +7550,63 @@ abbrev relativeRankOrdinalCall (e : NumExpr RowOutputInput) (q : OrdinalStack.Re
       (WalkCall (WalkTallyRequest e K) K ⊕ (e.ScheduledNode ⊕ Option e.RelativeOperandCall)) :=
   .inl (.inl (.inl (.inl (walkTallyOrdinalCall e q))))
 
+private def relativeRankOrdinalKind (u : Option row.κ) : Option (relativeRanked).κ :=
+  ((((((u.map (fun k => Sum.inr (Sum.inr k))).map Sum.inl).map Sum.inl).map Sum.inl).map
+    Sum.inl).map Sum.inl).map Sum.inl
+
+private theorem relativeRankOrdinal_kind (q : OrdinalStack.Request K) :
+    (relativeRanked).kind (relativeRankOrdinalCall e q) =
+      relativeRankOrdinalKind ec e F row replayRow hcontext forward p rounds capacity N depth hN
+        hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace
+        (row.kind (.inl q)) := by
+  let w : WalkCall (WalkTallyRequest e K) K := .inl (.inl (walkTallyOrdinalCall e q))
+  have neq : w ≠ (walkPortScheduleProtocol e).read := by
+    simp [w, walkPortScheduleProtocol, walkTallyOrdinalCall]
+  have regular : RowOutputStack.PortSchedule.entry (walkPortScheduleProtocol e) w = false := by
+    unfold RowOutputStack.PortSchedule.entry
+    exact decide_eq_false_iff_not.mpr neq
+  simp only [relativeRankOrdinalCall, ScoreStack.BucketRank.routedSystem,
+    ScoreStack.BucketRank.routedKind, nativeRelativeWalkRankEvaluator, relativeWalkTallyEvaluator,
+    RowOutputStack.PortSchedule.system, NumExpr.ScopedSchedule.system,
+    RowOutputStack.PortSchedule.kind]
+  erw [regular]
+  cases unitScore <;> rfl
+
 /-- The native relative rank dispatches two ordinal calls to the same controller
 whenever their ordinary row requests have the same kind. -/
 theorem nativeRelativeWalkRank_kind_ordinal_congr (first second : OrdinalStack.Request K)
     (aligned : row.kind (.inl first) = row.kind (.inl second)) :
     (relativeRanked).kind (relativeRankOrdinalCall e first) =
       (relativeRanked).kind (relativeRankOrdinalCall e second) := by
-  let lift (u : Option row.κ) : Option (relativeRanked).κ :=
-    ((((((u.map (fun k => Sum.inr (Sum.inr k))).map Sum.inl).map Sum.inl).map Sum.inl).map
-      Sum.inl).map Sum.inl).map Sum.inl
-  have lowered (q : OrdinalStack.Request K) :
-      (relativeRanked).kind (relativeRankOrdinalCall e q) = lift (row.kind (.inl q)) := by
-    let w : WalkCall (WalkTallyRequest e K) K := .inl (.inl (walkTallyOrdinalCall e q))
-    have neq : w ≠ (walkPortScheduleProtocol e).read := by
-      simp [w, walkPortScheduleProtocol, walkTallyOrdinalCall]
-    have regular : RowOutputStack.PortSchedule.entry (walkPortScheduleProtocol e) w = false := by
-      unfold RowOutputStack.PortSchedule.entry
-      exact decide_eq_false_iff_not.mpr neq
-    simp only [relativeRankOrdinalCall, ScoreStack.BucketRank.routedSystem,
-      ScoreStack.BucketRank.routedKind, nativeRelativeWalkRankEvaluator, relativeWalkTallyEvaluator,
-      RowOutputStack.PortSchedule.system, NumExpr.ScopedSchedule.system,
-      RowOutputStack.PortSchedule.kind]
-    erw [regular]
-    cases unitScore <;> rfl
-  rw [lowered, lowered]
-  exact congrArg lift aligned
+  rw [relativeRankOrdinal_kind, relativeRankOrdinal_kind, aligned]
+
+open ScoreStack.BucketRank in
+/-- The idle ordinal reply crosses the walk and rank wrappers without a subcall. -/
+theorem nativeRelativeWalkRank_idleOrdinal (a : α) (word cursor : ℕ) (memory : C)
+    (rowKind : row.kind (.inl (.inr (.inl none))) = none)
+    (rowLeaf : ∀ l, row.leaf ((((.inl (.inr (.inl none)), l), cursor, memory), a)) =
+      (.inr (.inl none), cursor, memory)) :
+    let ask := relativeRankOrdinalCall e (K := K) (.inr (.inl none))
+    let reply : RoutedReply (WalkTallyTopReply K) k :=
+      .inr (.inr (.inl (.inl (.inr (.inr (.inr (.inl none)))))))
+    (relativeRanked).kind ask = none ∧
+      ∀ waiting : List (relativeRanked).Frame,
+        (relativeRanked).leaf (((ask, waiting), word, cursor, memory), a) =
+          (reply, word, cursor, memory) := by
+  intro ask reply
+  let ordinal : OrdinalStack.Request K := .inr (.inl none)
+  constructor
+  · change (relativeRanked).kind (relativeRankOrdinalCall e ordinal) = none
+    rw [relativeRankOrdinal_kind, rowKind]
+    rfl
+  · intro waiting
+    simp only [ask, relativeRankOrdinalCall, routedSystem, nativeRelativeWalkRankEvaluator,
+      relativeWalkTallyEvaluator, RowOutputStack.PortSchedule.system, NumExpr.ScopedSchedule.system]
+    change (((row.leaf ((((.inl ordinal, _), cursor, memory), a))).map
+      (fun r => .inr (.inr (.inl (.inl (.inr (.inr r)))))) (fun s => (word, s))) :
+      RoutedReply (WalkTallyTopReply K) k × ℕ × ℕ × C) = _
+    rw [rowLeaf]
+    rfl
 
 open ScoreStack.BucketRank in
 /-- The projected pass history includes its capped marker after the ordinary scope. -/

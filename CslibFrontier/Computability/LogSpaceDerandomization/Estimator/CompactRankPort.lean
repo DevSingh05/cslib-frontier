@@ -645,6 +645,49 @@ theorem compactPortProtocol_representative_ordinary (q : Ranked) :
   rw [unpackEvent_ordinary]
   rfl
 
+/-- The active ordinary request survives replay independently of the waiting leaf tags. -/
+theorem compactPortProtocol_restore_ordinary (a : α) (q : Ranked) (waiting : List Compact) :
+    ((compactPortProtocol e roof roofSpace).restore
+      ((includePortRankRequest e q, waiting), a)).1 = q := by
+  let rest := waiting.map (unpackEvent e)
+  change (recoverPortTrace e roof ((unpackEvent e (includePortRankRequest e q), rest), a)).1 = q
+  rw [unpackEvent_ordinary]
+  unfold recoverPortTrace repairNewest
+  simp only [List.span_eq_takeWhile_dropWhile, List.takeWhile_cons, List.dropWhile_cons,
+    isOrdinary, Sum.elim_inl, ↓reduceIte, List.map_cons, List.cons_append, List.headD_cons]
+  rfl
+
+/-- An ordinary leaf that gives the same answer at every waiting scope remains a leaf
+on the compact rank stack. -/
+theorem compactPortEvaluator_ordinary_leaf {Par Reply State : Type} {ep : Par ↪ List Bool}
+    {eb : Reply ↪ List Bool} {es : State ↪ List Bool}
+    (P : ProcSystem ea ep encRanked eb es) (fallback : Reply) (a : α) (q : Ranked)
+    (state : State) (out : Reply × State) (hostKind : P.kind q = none)
+    (hostLeaf : ∀ l, P.leaf (((q, l), state), a) = out) :
+    let T := compactPortEvaluator e roof roofSpace P fallback
+    let ask := includePortRankRequest e q
+    T.kind ask = none ∧ ∀ l : List T.Frame, T.leaf (((ask, l), state), a) = out := by
+  intro T ask
+  let r := compactPortProtocol (K := K) e roof roofSpace
+  constructor
+  · change P.kind (r.representative ask) = none
+    have ordinary : r.representative ask = q :=
+      compactPortProtocol_representative_ordinary e roof roofSpace q
+    rw [ordinary, hostKind]
+  · intro l
+    let requests := l.map Prod.fst
+    have active : (r.restore ((ask, requests), a)).1 = q :=
+      compactPortProtocol_restore_ordinary e roof roofSpace a q requests
+    have accepts : r.enabled ((ask, requests), a) = true := by
+      change portValid e roof ((unpackEvent e ask, requests.map (unpackEvent e)), a) = true
+      rw [show unpackEvent e ask = .inl q from unpackEvent_ordinary e q]
+      rfl
+    let decoded := (r.restore ((ask, requests), a)).2.map (fun q' => ((q', none) : P.Frame))
+    change (if r.enabled ((ask, requests), a) then
+      P.leaf ((((r.restore ((ask, requests), a)).1, decoded), state), a)
+      else (fallback, state)) = out
+    rw [ite_eq_left accepts, active, hostLeaf]
+
 /-- A compact request without a recovered numeric origin is rejected. -/
 theorem compactPortProtocol_no_address (a : α) (leaf : PortLeafRequest) (older : List Compact)
     (missing : replayWalkPortRegisters e (roof a)
@@ -717,7 +760,105 @@ theorem nativeRelativeWalkRank_kind_portLeaf (unitScore : Option e.ScheduledNode
     p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
     numericCap numericCapSpace _ _ aligned
 
+
+/-- An empty ordinal probe on the compact rank stack restores the shared word and
+row state. The ordinary row supplies the neutral ordinal reply. -/
+theorem nativeCompactWalkRank_idleOrdinal_calls (unitScore : Option e.ScheduledNode)
+    (numericCap : α → ℕ)
+    (numericCapSpace : ComputableInSpace numericCap ea encUnary fun a => (ea a).length.log2)
+    (a : α) (word cursor : ℕ) (memory : C) (W : ℕ)
+    (rowKind : row.kind (.inl (.inr (.inl none))) = none)
+    (rowLeaf : ∀ l, row.leaf ((((.inl (.inr (.inl none)), l), cursor, memory), a)) =
+      (.inr (.inl none), cursor, memory)) :
+    let T := withNativeCompactWalkRank e ec F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    let ask := includePortRankRequest e (relativeRankOrdinalCall e (K := K) (.inr (.inl none)))
+    let reply : RoutedReply (WalkTallyTopReply K) k :=
+      .inr (.inr (.inl (.inl (.inr (.inr (.inr (.inl none)))))))
+    let state := (word, cursor, memory)
+    ∀ (waiting : List T.Frame) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop),
+      (T.encFrame (ask, none)).length ≤ W → (encMotionState ec state).length ≤ W →
+      AnswerOk reply →
+      Calls T.body T.encFrame (encMotionState ec) a W waiting (((ask, none), none), state)
+        0 (reply, state) AnswerOk := by
+  intro T ask reply state waiting AnswerOk entry live accepted
+  let ranked := withNativeRelativeWalkRank ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace
+  have idle := nativeRelativeWalkRank_idleOrdinal ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a word cursor memory rowKind rowLeaf
+  obtain ⟨selected, returned⟩ := compactPortEvaluator_ordinary_leaf e cap hcap ranked (.inl zeroDig)
+    a (relativeRankOrdinalCall e (.inr (.inl none))) state (reply, state) idle.1 idle.2
+  exact .ret ((T.body_leaf_of_kind selected none none waiting state a).trans
+    (congrArg (Prod.map Sum.inr id) (returned waiting))) entry live accepted
+
 end NativeEvaluator
+
+
+section SharedOrdinal
+
+open Cslib.Catalytic Cslib.Complexity
+
+variable {α Par : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
+  {m : ℕ} (F : PairedTimeLayerFamily ea)
+  (arithmetic : ProcSystem ea ep (ContributionStack.encRoute K) (ForwardTerminal.encReply K)
+    ContributionStack.encState)
+  (context : Par → Context m)
+  (contextSpace : ComputableInSpace context ep encContext fun x => (ep x).length)
+  (init : α → Bool ⊕ TerminalFrame × Context m)
+  (initSpace : ComputableInSpace init ea (encChildOrdinalCheck m) fun a => (ea a).length.log2)
+  (forward : ProductRowProc (ScoreStack.encRequest e K) (ScoreStack.encReply K) m K)
+  (p : EstimatorParams) (rounds capacity N depth : ℕ) (hN : 0 < N)
+  (hdepth : 20 + 8 * rounds ≤ depth)
+  (classify : RowAccessClass) (θ : ℝ) (b precision k : ℕ)
+  (cap : α → ℕ) (hcap : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
+  (unitScore : Option e.ScheduledNode) (numericCap : α → ℕ)
+  (numericCapSpace : ComputableInSpace numericCap ea encUnary fun a => (ea a).length.log2)
+
+local notation "ordinalStack" =>
+  OrdinalStack.sharedSystem m p.walk capacity K N init initSpace arithmetic context contextSpace
+local notation "rowStack" =>
+  RowOutputStack.system (e := e) ordinalStack numericCap numericCapSpace
+local notation "rowContext" => (context ∘ Prod.snd ∘ Prod.snd)
+local notation "rowContextSpace" => rowOrdinalContext_space e (context ∘ Prod.snd)
+  (sharedOrdinalContext_space context contextSpace)
+local notation "compactRank" =>
+  withNativeCompactWalkRank e encVertexMemory F rowStack rowContext rowContextSpace forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace
+
+/-- The neutral ordinal child of the native compact walk rank returns an absent
+ordinal and preserves the word, cursor and catalyst. It makes no arithmetic call. -/
+theorem nativeCompactWalkRank_shared_idleOrdinal_calls (a : α) (word cursor : ℕ)
+    (memory : VertexMemory) (W : ℕ) :
+    let T := compactRank
+    let ask := includePortRankRequest e (relativeRankOrdinalCall e (K := K) (.inr (.inl none)))
+    let reply : RoutedReply (WalkTallyTopReply K) k :=
+      .inr (.inr (.inl (.inl (.inr (.inr (.inr (.inl none)))))))
+    let state := (word, cursor, memory)
+    ∀ (waiting : List T.Frame) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop),
+      (T.encFrame (ask, none)).length ≤ W → (encMotionState encVertexMemory state).length ≤ W →
+      AnswerOk reply →
+      Calls T.body T.encFrame (encMotionState encVertexMemory) a W waiting
+        (((ask, none), none), state) 0 (reply, state) AnswerOk := by
+  intro T ask reply state waiting AnswerOk entry live accepted
+  let ordinal : OrdinalStack.Request K := .inr (.inl none)
+  have neutral (l : List (ordinalStack).Frame) :=
+    OrdinalStack.sharedSystem_idle_leaf m p.walk capacity K N init initSpace arithmetic
+      context contextSpace a l (cursor, memory)
+  have baseLeaf (l : List (rowStack).Frame) :=
+    RowOutputStack.system_base_leaf (e := e) ordinalStack numericCap numericCapSpace a ordinal l
+      (cursor, memory) (neutral []).1
+  refine nativeCompactWalkRank_idleOrdinal_calls e encVertexMemory F rowStack rowContext
+    rowContextSpace forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+    unitScore numericCap numericCapSpace a word cursor memory W (baseLeaf []).1 ?_
+    waiting AnswerOk entry live accepted
+  intro l
+  exact (baseLeaf l).2.trans (neutral _).2
+
+end SharedOrdinal
 
 end ActiveTrail
 

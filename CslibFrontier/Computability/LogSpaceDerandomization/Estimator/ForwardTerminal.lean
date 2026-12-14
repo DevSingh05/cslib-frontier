@@ -34366,6 +34366,13 @@ theorem sharedSystem_idle_parameters (a : α) (waiting : List (shared).Frame) :
   unfold sharedSystem project sharedWaiting
   rfl
 
+/-- The neutral ordinal request answers immediately on every waiting scope. -/
+theorem sharedSystem_idle_leaf (a : α) (waiting : List (shared).Frame)
+    (state : ℕ × VertexMemory) :
+    (shared).kind (.inr (.inl none)) = none ∧
+      (shared).leaf ((((.inr (.inl none), waiting), state), a)) = (.inr (.inl none), state) :=
+  ⟨rfl, rfl⟩
+
 /-- An empty ordinal probe returns no ordinal and leaves both registers in place. -/
 theorem sharedSystem_idle_calls (a : α) (waiting : List (shared).Frame)
     (state : ℕ × VertexMemory) (W : ℕ) {AnswerOk : Reply K → Prop}
@@ -34373,7 +34380,8 @@ theorem sharedSystem_idle_calls (a : α) (waiting : List (shared).Frame)
     (live : (encState state).length ≤ W) (ok : AnswerOk (.inr (.inl none))) :
     Calls (shared).body (shared).encFrame encState a W waiting
       (((.inr (.inl none), none), none), state) 0 (.inr (.inl none), state) AnswerOk := by
-  have kind : (shared).kind (.inr (.inl none)) = none := rfl
+  have kind := (sharedSystem_idle_leaf m walk capacity K N init hinit P rowContext hcontext
+    a waiting state).1
   exact (shared).calls_leaf kind entry live AnswerOk ok
 
 /-- Ordinal and ordinary parameters replay waiting requests independently of saved states. -/

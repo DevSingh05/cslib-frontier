@@ -1533,6 +1533,17 @@ private theorem baseBody_map (a : α)
     erw [hview]
     cases (P.proc k).view (p, input) <;> rfl
 
+/-- A base leaf keeps the base reply and state update on the row-output stack. -/
+theorem system_base_leaf (a : α) (q : OrdinalStack.Request K) (waiting : List (sys).Frame)
+    (s : σ) (selected : P.kind q = none) :
+    (sys).kind (.inl q) = none ∧
+      (sys).leaf ((((.inl q, waiting), s), a)) =
+        P.leaf ((((q, baseWaiting P cap hcap waiting), s), a)) := by
+  refine ⟨?_, rfl⟩
+  change (P.kind q).map Sum.inl = none
+  rw [selected]
+  rfl
+
 /-- Run a certified ordinal or row call on the row-output stack. Numeric
 waiting frames have no effect on the underlying evaluator's replay. -/
 theorem system_base_calls (a : α)
