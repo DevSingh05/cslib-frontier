@@ -309,6 +309,38 @@ theorem body_proc (lift : Forwarding P T) (a : α) (l : List T.Frame)
   rw [step, P.body_proc_of_kind kind]
   cases (P.proc k).again (P.par ((q, lift.waiting l), a)) (z.bind (untag k)) answer <;> rfl
 
+/-- A forwarded controller may justify a call using its current view and
+the reply it has already received. Its children run on the target stack. -/
+theorem calls_raw_of_control (lift : Forwarding P T) (a : α) (l : List T.Frame)
+    {q : Req} {k : P.κ} (allowed : lift.admits q) (kind : P.kind q = some k)
+    {oracle : Req → σ → β × σ} {s : σ} {out : β × σ} {W budget : ℕ}
+    {Inv : ((P.proc k).Z × Option β) → σ → Prop} {AnswerOk : β → Prop} :
+    let args := P.par ((q, lift.waiting l), a)
+    let proc := P.proc k
+    let frame (z : proc.Z) := lift.frame (q, some ⟨k, z⟩)
+    proc.RunsTo args oracle (proc.start args, none) s out →
+    (T.encFrame (lift.frame (q, none))).length ≤ W →
+    (∀ z child, proc.Saves args z child → (T.encFrame (frame z)).length ≤ W) →
+    (∀ c state, Inv c state → (encS state).length ≤ W) →
+    (∀ c z child state, proc.view (args, c) = .inl (z, child) →
+      proc.Saves args z child → Inv c state →
+      Inv (z, some (oracle child state).1) (oracle child state).2 ∧
+        ∃ remaining, (T.encFrame (frame z)).length + 1 + remaining ≤ budget ∧
+          Calls T.body T.encFrame encS a W (frame z :: l)
+            ((lift.frame (child, none), none), state) remaining (oracle child state) AnswerOk) →
+    Inv (proc.start args, none) s → AnswerOk out.1 →
+    Calls T.body T.encFrame encS a W l ((lift.frame (q, none), none), s) budget out AnswerOk := by
+  intro args proc frame run entry savedRoom stateRoom children active good
+  refine run.calls_of_control (body := T.body) (encF := T.encFrame) (encS := encS)
+    (frame := frame) (child := fun c => lift.frame (c, none))
+    (c₀ := (lift.frame (q, none), none)) ?_ ?_ entry savedRoom stateRoom AnswerOk
+    children active good
+  · intro state _
+    rw [lift.body_proc a l allowed kind, RawProc.again_eq, Option.bind_none, Option.elim_none]
+  · rintro ⟨z, reply⟩ state _
+    rw [lift.body_proc a l allowed kind, RawProc.again_eq, Option.bind_some, untag_mk,
+      Option.elim_some]
+
 /-- Run one forwarded controller on the target stack. Its subcalls are certified
 on the target stack and pay the actual translated frame and delimiter. -/
 theorem calls_raw (lift : Forwarding P T) (a : α) (l : List T.Frame)
@@ -329,18 +361,9 @@ theorem calls_raw (lift : Forwarding P T) (a : α) (l : List T.Frame)
     Inv s → AnswerOk out.1 →
     Calls T.body T.encFrame encS a W l ((lift.frame (q, none), none), s) budget out AnswerOk := by
   intro args proc run entry stateRoom subcalls live good
-  refine run.calls (body := T.body) (encF := T.encFrame) (encS := encS) (Inv := Inv)
-    (frame := fun z => lift.frame (q, some ⟨k, z⟩)) (child := fun c => lift.frame (c, none))
-    (c₀ := (lift.frame (q, none), none)) ?_ ?_ entry ?_ stateRoom AnswerOk ?_ live good
-  · intro state _
-    rw [lift.body_proc a l allowed kind, RawProc.again_eq, Option.bind_none, Option.elim_none]
-  · rintro ⟨z, reply⟩ state _
-    rw [lift.body_proc a l allowed kind, RawProc.again_eq, Option.bind_some, untag_mk,
-      Option.elim_some]
-  · intro z child saved
-    exact (subcalls z child s saved live).1
-  · intro z child state saved ready
-    exact (subcalls z child state saved ready).2
+  refine lift.calls_raw_of_control a l (Inv := fun _ => Inv) allowed kind run entry
+    (fun z child saved => (subcalls z child s saved live).1) (fun _ => stateRoom)
+    (fun _ z child state _ saved ready => (subcalls z child state saved ready).2) live good
 
 /-- Realize a forwarded call tree. A non-forwarded return has a certified replacement on the
 final stack, with the same reply and live state, which may use the whole budget remaining at its
