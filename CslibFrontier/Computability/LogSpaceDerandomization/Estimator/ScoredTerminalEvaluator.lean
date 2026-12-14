@@ -4155,7 +4155,8 @@ theorem scoredWalkRow_calls :
     ∃ B, 0 < B ∧ ∀ (a : α) (waiting : List (walkRowSystem).Frame)
       (q : RowOutputStack.Request e K) (word : ℕ)
       {l : List row.Frame} {s : ℕ × C} {out : OrdinalStack.Reply K × ℕ × C} {W W' n : ℕ}
-      {Ok : OrdinalStack.Reply K → Prop},
+      {Ok : OrdinalStack.Reply K → Prop} {AnswerOk : WalkTallyTopReply K → Prop},
+      (∀ r, Ok r → AnswerOk (.inl (.inl (.inr (.inr r))))) →
       (∀ r history, row.par ((r, history.map fun f => (f.1, none)), a) =
         row.par ((r, history), a)) →
       (∀ r history live, row.leaf (((r, history.map fun f => (f.1, none)), live), a) =
@@ -4165,7 +4166,7 @@ theorem scoredWalkRow_calls :
       Calls row.body row.encFrame (encPair encNat ec) a W l (((q, none), none), s) n out Ok →
       Calls (walkRowSystem).body (walkRowSystem).encFrame (encMotionState ec) a W' waiting
         (((.inl (.inl (.inr (.inr (.inr q)))), none), none), (word, s)) (B * n)
-        (out.map (fun r => .inl (.inl (.inr (.inr r)))) (word, ·)) := by
+        (out.map (fun r => .inl (.inl (.inr (.inr r)))) (word, ·)) AnswerOk := by
   let P := walkRowSystem
   let host := rowHost
   let _ := host.finite
@@ -4180,7 +4181,7 @@ theorem scoredWalkRow_calls :
   have positive : 0 < factor := by
     refine Nat.mul_pos D_pos (Nat.mul_pos ?_ ?_) <;> (dsimp only [E, F']; omega)
   refine ⟨factor, positive, ?_⟩
-  intro a waiting q word l s out W W' n Ok hpar hleaf replay room run
+  intro a waiting q word l s out W W' n Ok AnswerOk answerOk hpar hleaf replay room run
   let lift (f : row.Frame) : P.Frame := walkRowHostFrame (guardedRowFrame (baseLift f))
   let wrap (r : OrdinalStack.Reply K) : WalkTallyTopReply K := .inl (.inl (.inr (.inr r)))
   let Related (l : List row.Frame) (waiting : List P.Frame) :=
@@ -4253,9 +4254,9 @@ theorem scoredWalkRow_calls :
     erw [middle, bottom]
     rcases row.body (((((f, answer), l), live)), a) with ⟨(_ | _), _⟩ <;> rfl
   have liftRun := run.map lift wrap (word, ·) Related push step liftCost (by omega) stateBound
-    (AnswerOk' := fun _ => True) (fun _ _ => trivial) replay
+    (AnswerOk' := AnswerOk) answerOk replay
   change Calls P.body P.encFrame (encMotionState ec) a W' waiting
-    (((lift (q, none), none), (word, s))) (factor * n) (out.map wrap (word, ·)) at liftRun
+    (((lift (q, none), none), (word, s))) (factor * n) (out.map wrap (word, ·)) AnswerOk at liftRun
   have fresh : lift (q, none) = (.inl (.inl (.inr (.inr (.inr q)))), none) := by
     change walkRowHostFrame (guardedRowFrame (baseLift (q, none))) = _
     rw [ScoreStack.rowFrame_fresh (tourScope := tourScope)]
@@ -4273,7 +4274,7 @@ theorem scoredWalkRow_digit_calls :
     ∃ B, 0 < B ∧ ∀ (a : α) (waiting : List (walkRowSystem).Frame)
       (z : raw.Z) (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
       (port : Fin K) (offset : ℕ) (visit : KeptVisitInput)
-      (out : Dig) (live : ℕ × C) (W W' n : ℕ),
+      (out : Dig) (live : ℕ × C) (W W' n : ℕ) (AnswerOk : WalkTallyTopReply K → Prop),
       let P := walkRowSystem
       let tally := walkTallyFrame e ec F walkRowBase rootContext rootSpace forward
         p rounds capacity N depth hN hdepth classify θ b precision
@@ -4303,22 +4304,25 @@ theorem scoredWalkRow_digit_calls :
       max credit (P.encFrame (guard, none)).length ≤ W' →
       (encMotionState ec (0, live)).length ≤ W' →
       B * (W + 1) + 2 * (encNat 0).length + 1 ≤ W' →
-      (numeric.position.ordinal < NormalizedMoments.compatibleCapacity capacity 1 0 →
+      let limit := NormalizedMoments.compatibleCapacity capacity 1 0
+      let digit := if numeric.position.ordinal < limit then out else zeroDig
+      AnswerOk (.inl (.inl (.inr (.inl (.inr (.inl true)))))) →
+      AnswerOk (.inl (.inl (.inl (.inr (.inr digit))))) →
+      (numeric.position.ordinal < limit →
         Calls row.body row.encFrame (encPair encNat ec) a W (walkRows waiting)
-          (((.inr (.inl numeric), none), none), live) n (.inr (.inr (.inr out)), live)) →
+          (((.inr (.inl numeric), none), none), live) n (.inr (.inr (.inr out)), live)
+          (fun r => AnswerOk (.inl (.inl (.inr (.inr r)))))) →
       Calls P.body P.encFrame (encMotionState ec) a W' history
         (((ask, none), none), (0, live)) (credit + B * n)
-        (.inl (.inl (.inl (.inr (.inr (if numeric.position.ordinal <
-          NormalizedMoments.compatibleCapacity capacity 1 0 then out else zeroDig))))),
-          0, live) := by
+        (.inl (.inl (.inl (.inr (.inr digit)))), 0, live) AnswerOk := by
   obtain ⟨B, positive, drive⟩ :=
     scoredWalkRow_calls ec e F tally row replayRow place replayRowSpace hplace forward
       p rounds capacity N depth hN hdepth classify θ b precision tourScope raw init hinit select
       hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
   refine ⟨B, positive, ?_⟩
-  intro a waiting z q port offset visit out live W W' n
+  intro a waiting z q port offset visit out live W W' n AnswerOk
     P tallyFrame probe history params owner t numeric req ask guard inst credit
-    placeEq active offsetEq hpar hleaf room stateRoom liftRoom child
+    placeEq active offsetEq hpar hleaf room stateRoom liftRoom limit digit guardOk digitOk child
   have input : (P.par ((ask, history), a)).2.ordinary.2.2 = some numeric :=
     walkTallyEvaluator_digit_parameters e ec F walkRowBase rootContext rootSpace forward
       p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
@@ -4333,7 +4337,12 @@ theorem scoredWalkRow_digit_calls :
   have run := walkTallyEvaluator_digit_calls e ec F walkRowBase rootContext rootSpace forward
     p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
     walkPlace hwalkPlace hwalkBound walkScope unitScore history a (0, live) W' (B * n)
-    (fun _ => out) room guardKind guardReply stateRoom
+    (fun _ => out) AnswerOk room guardKind guardReply stateRoom guardOk (by
+      change AnswerOk (.inl (.inl (.inl (.inr (if 0 = (0 : ℕ) then
+        ((P.par ((ask, history), a)).2.ordinary.2.2).elim (.inl false) (fun entry =>
+          .inr (if entry.position.ordinal < limit then out else zeroDig)) else .inl false)))))
+      rw [ite_eq_left (show 0 = (0 : ℕ) from rfl), input, Option.elim_some]
+      exact digitOk)
   have ran := run (by
     intro dz entry chosen inRange saved
     have eq := Option.some.inj (chosen.symm.trans input)
@@ -4341,7 +4350,7 @@ theorem scoredWalkRow_digit_calls :
     have eraseGuest := walkTallyHostWaiting_cons_guest e ec F walkRowBase rootContext rootSpace
       forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
       hselect walkPlace hwalkPlace hwalkBound walkScope unitScore
-    refine drive a _ (.inr (.inl numeric)) 0 hpar hleaf ?_ liftRoom (child inRange)
+    refine drive a _ (.inr (.inl numeric)) 0 (fun _ h => h) hpar hleaf ?_ liftRoom (child inRange)
     unfold scoredWalkRowWaiting
     have erased (localState : Option (Σ k, (P.proc k).Z)) :
         walkRowHostWaiting ((ask, localState) :: history) = walkRowHostWaiting waiting := by
@@ -4359,7 +4368,7 @@ theorem scoredWalkRow_digit_calls :
     (.inl (.inl (.inl (.inr (if 0 = (0 : ℕ) then
       ((P.par ((ask, history), a)).2.ordinary.2.2).elim (.inl false) (fun entry =>
         .inr (if entry.position.ordinal < _ then out else zeroDig)) else .inl false)))), 0, live)
-    at ran
+    AnswerOk at ran
   rwa [ite_eq_left (show 0 = (0 : ℕ) from rfl), input, Option.elim_some] at ran
 
 end WalkRowCalls

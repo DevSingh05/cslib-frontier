@@ -44,7 +44,7 @@ answered by the local score interpreter.
   of the redirect.
 * `walkTallyEvaluator_entry_calls`: a run of the walk tally at the entry's replayed parameters
   is a run of the entry, given runs of its saved requests on the walk evaluator.
-* `walkTallyEvaluator_local_score_calls`: a local score request uses the tally's replayed place.
+* `walkTallyEvaluator_score_calls`: score requests use the replayed place and digit callback.
 * `walkTallyEvaluator_digit_parameters`: the reader reconstructs the scheduled entry.
 * `walkTallyEvaluator_host_body`: ordinary host steps keep the projected host history.
 * `walkTallyEvaluator_local_move_calls`: a local motion request of the walk tally is answered by
@@ -942,14 +942,15 @@ theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a
 
 /-- The non-motion score requests that need no probe use the guest's local score leaf
 at the tally's replayed place. Pushing the entry frame leaves the precision marker intact. -/
-theorem walkTallyEvaluator_local_score_calls {M R : Type}
+private theorem walkTallyEvaluator_local_score_calls {M R : Type}
     (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
     (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
     (waiting : List (evaluatorHere).Frame)
     (z : raw.Z) (a : α) (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
     (live : ℕ × ℕ × C) (W : ℕ) (noProbe : ScoreTerminalTour.usesProbe q = false)
     (noMotion : scoredWalkQuery q = none)
-    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params) :
+    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params)
+    (AnswerOk : WalkTallyTopReply K → Prop) :
     let P := evaluatorHere
     let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
@@ -959,11 +960,11 @@ theorem walkTallyEvaluator_local_score_calls {M R : Type}
       hplaceBound scope unitScore waiting a
     let out := ScoreTerminalTour.reply motion (place params) read move q live
     (P.encFrame (walkTallyRequest e q, none)).length ≤ W →
-    (encMotionState ec live).length ≤ W →
+    (encMotionState ec live).length ≤ W → AnswerOk (walkTallyLift out.1) →
     Calls P.body P.encFrame (encMotionState ec) a W (frame :: waiting)
       (((walkTallyRequest e q, none), none), live) 0 (walkTallyLift out.1, out.2)
-      (fun _ => True) := by
-  intro P frame params out requestRoom liveRoom
+      AnswerOk := by
+  intro P frame params out requestRoom liveRoom accepted
   have leafKind : P.kind (walkTallyRequest e q) = none := by
     change (if (scoredWalkQuery q).isSome then some (Sum.inr () : P.κ) else _) = none
     rw [noMotion]
@@ -971,8 +972,6 @@ theorem walkTallyEvaluator_local_score_calls {M R : Type}
       (fun k => Sum.inr (Sum.inl k))).map Sum.inl).map Sum.inl = none
     rw [noProbe]
     rfl
-  have run := P.calls_leaf (a := a) (l := frame :: waiting) (n := 0)
-    leafKind requestRoom liveRoom (fun _ => True) trivial
   have localEq : walkLocalReply params q live = out := by
     change ScoreTerminalTour.localReply walkMark (place params) zeroDig q live =
       ScoreTerminalTour.reply motion (place params) read move q live
@@ -1015,6 +1014,8 @@ theorem walkTallyEvaluator_local_score_calls {M R : Type}
       live).map walkTallyLift id = _
     rw [← precisionEq]
     rfl
+  have run := P.calls_leaf (a := a) (l := frame :: waiting) (n := 0)
+    leafKind requestRoom liveRoom AnswerOk (by rw [answer]; exact accepted)
   rwa [answer] at run
 
 /-- The guard of a pending score probe uses the same precision as its tally. Forward
@@ -1070,7 +1071,8 @@ admitted. The guard uses the host’s live-word leaf and the only recursive cert
 is for the host’s numeric request. The entry and its one-bit waiting frame
 fit in a fixed additional budget. -/
 theorem walkTallyEvaluator_digit_calls (waiting : List (evaluatorHere).Frame)
-    (a : α) (s : ℕ × ℕ × C) (W numericFuel : ℕ) (read : RowOutputStack.NumericEntry e → Dig) :
+    (a : α) (s : ℕ × ℕ × C) (W numericFuel : ℕ) (read : RowOutputStack.NumericEntry e → Dig)
+    (AnswerOk : WalkTallyTopReply K → Prop) :
     let P := evaluatorHere
     let ask : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .digit))))
     let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inr (.inr (.inl ()))))
@@ -1097,16 +1099,18 @@ theorem walkTallyEvaluator_digit_calls (waiting : List (evaluatorHere).Frame)
     (∀ callers, base.leaf ((((.inr (.inl ()), callers), s), a)) =
       (.inl (.inr (.inl (decide (s.1 = 0)))), s)) →
     (encMotionState ec s).length ≤ W →
+    AnswerOk (.inl (.inl (.inr (.inl (.inr (.inl (decide (s.1 = 0)))))))) →
+    AnswerOk (.inl (.inl (.inl (.inr out)))) →
     (∀ z entry, input = some entry → entry.position.ordinal < limit →
       (P.proc tag).Saves params z (numeric entry) →
       Calls P.body P.encFrame (encMotionState ec) a W
         ((ask, some ⟨tag, z⟩) :: waiting) (((numeric entry, none), none), s) numericFuel
-        (.inl (.inl (.inr (.inr (.inr (.inr (.inr (read entry))))))), s)) →
+        (.inl (.inl (.inr (.inr (.inr (.inr (.inr (read entry))))))), s) AnswerOk) →
     Calls P.body P.encFrame (encMotionState ec) a W waiting (((ask, none), none), s)
       (charge + numericFuel)
-      (.inl (.inl (.inl (.inr out))), s) := by
+      (.inl (.inl (.inl (.inr out))), s) AnswerOk := by
   intro P ask guard tag params input limit numeric out charge room guardKind guardReply
-    stateRoom numericCalls
+    stateRoom guardOk outOk numericCalls
   let _ := P.finite
   have guardRoom := (Nat.le_max_right ..).trans room
   have chargeRoom := (Nat.le_max_left ..).trans room
@@ -1187,9 +1191,9 @@ theorem walkTallyEvaluator_digit_calls (waiting : List (evaluatorHere).Frame)
       (fun r => (.inl (.inl (.inr r)) : WalkTallyTopReply K)) id = _
     rw [guardReply]
     rfl
-  apply P.calls_raw (Inv := (· = s)) (oracle := oracle) (AnswerOk := fun _ => True)
+  apply P.calls_raw (Inv := (· = s)) (oracle := oracle) (AnswerOk := AnswerOk)
     (show P.kind ask = some tag from rfl) rfl topRun entryRoom frameRoom
-    (fun _ hs => hs.symm ▸ stateRoom) ?_ rfl trivial
+    (fun _ hs => hs.symm ▸ stateRoom) ?_ rfl outOk
   intro z r live saved hlive
   subst live
   have pay := frameCost z (savedSize saved)
@@ -1200,7 +1204,7 @@ theorem walkTallyEvaluator_digit_calls (waiting : List (evaluatorHere).Frame)
   · subst source
     refine ⟨rfl, 0, by omega, ?_⟩
     have h := P.calls_leaf (q := guard) (a := a) (l := (ask, some ⟨tag, z⟩) :: waiting)
-      (n := 0) topGuardKind guardRoom stateRoom
+      (n := 0) topGuardKind guardRoom stateRoom AnswerOk (by rw [topGuardReply]; exact guardOk)
     rw [topGuardReply] at h
     exact h
   · exact ⟨rfl, numericFuel, Nat.add_le_add_right pay _,
@@ -1299,14 +1303,15 @@ theorem walkTallyProbeFrame_charge (q : ScoreTerminalTour.Request (WalkState K) 
 open ScoreTerminalTour in
 /-- A score probe executes its native guard and asks for a digit only when that guard
 selects a live offset. The forward guard may itself return the clipped word. -/
-theorem walkTallyEvaluator_probe_calls {M R : Type}
+private theorem walkTallyEvaluator_probe_calls {M R : Type}
     (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
     (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
     (waiting : List (evaluatorHere).Frame) (z : raw.Z) (a : α)
     (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
     (live : ℕ × ℕ × C) (W fuel : ℕ)
     (used : usesProbe q)
-    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params) :
+    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params)
+    (AnswerOk : WalkTallyTopReply K → Prop) :
     let P := evaluatorHere
     let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
@@ -1329,16 +1334,19 @@ theorem walkTallyEvaluator_probe_calls {M R : Type}
     (∀ b, (P.encFrame (saved b)).length ≤ W) →
     (encMotionState ec live).length ≤ W → (encMotionState ec out.2).length ≤ W →
     (P.encFrame (saved false)).length + 1 ≤ fuel →
+    AnswerOk (walkTallyLift out.1) →
+    AnswerOk (.inl (.inl (.inl ((ScoreTerminalTour.RoutedTally.scoreProbeCallback place
+      (fun _ _ _ _ => zeroDig) walkLocalReply params q .guard live).1)))) →
     (∀ origin offset, digitOffset (place params) q live.1 = some (origin, offset) →
       ∃ remaining, (P.encFrame (saved true)).length + 1 + remaining ≤ fuel ∧
         Calls P.body P.encFrame (encMotionState ec) a W
           (saved true :: frame :: waiting) (((digit, none), none), live) remaining
           (.inl (.inl (.inl (.inr (.inr (read origin live.2 (place params + 4 - offset)))))),
-            live)) →
+            live) AnswerOk) →
     Calls P.body P.encFrame (encMotionState ec) a W (frame :: waiting)
-      (((ask, none), none), live) fuel (walkTallyLift out.1, out.2) := by
+      (((ask, none), none), live) fuel (walkTallyLift out.1, out.2) AnswerOk := by
   intro P frame params ask guard digit kind saved out requestRoom guardRoom savedRoom
-    liveRoom outRoom guardCost digits
+    liveRoom outRoom guardCost outputOk guardOk digits
   have noMotion : scoredWalkQuery q = none := by
     rcases Bool.or_eq_true_iff.mp used with h | h
     · obtain ⟨_, _, _, rfl⟩ := isForwardRead_iff.mp h
@@ -1356,12 +1364,13 @@ theorem walkTallyEvaluator_probe_calls {M R : Type}
     hcontext forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit
     select hselect place hplace hplaceBound scope unitScore waiting z a q live scopePlace
     (saved false).2
-  have guardRun := P.calls_leaf (q := guard) (a := a)
-    (l := saved false :: frame :: waiting) (n := 0) guardKind guardRoom liveRoom
   change P.leaf (((guard, saved false :: frame :: waiting), live), a) =
     (ScoreTerminalTour.RoutedTally.scoreProbeCallback place (fun _ _ _ _ => zeroDig)
       walkLocalReply params q .guard live).map
         (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id at guardEq
+  have guardRun := P.calls_leaf (q := guard) (a := a)
+    (l := saved false :: frame :: waiting) (n := 0) guardKind guardRoom liveRoom AnswerOk
+    (by rw [guardEq]; exact guardOk)
   rw [guardEq] at guardRun
   have step := P.body_proc_of_kind (a := a) dispatched none none (frame :: waiting) live
   refine .call (saved := saved false) (child := (guard, none)) (n₂ := fuel)
@@ -1398,7 +1407,7 @@ theorem walkTallyEvaluator_probe_calls {M R : Type}
           simp only [kind, Option.bind_some, RawProc.again_eq]
           erw [untag_mk]
           rfl)
-          (savedRoom false) fits
+          (savedRoom false) fits (by simpa only [hout] using outputOk)
     · have inv : isInverseRead q := (Bool.or_eq_true_iff.mp used).resolve_left hf
       obtain ⟨origin, i, w, d, rfl⟩ := isInverseRead_iff.mp inv
       have eq := reply_inverseProbe_eq (encK := encWalkState K) (encI := encWalkIndex K)
@@ -1420,7 +1429,7 @@ theorem walkTallyEvaluator_probe_calls {M R : Type}
           simp only [kind, Option.bind_some, RawProc.again_eq]
           erw [untag_mk]
           rfl)
-        (savedRoom false) liveRoom
+        (savedRoom false) liveRoom (by simpa only [eq] using outputOk)
   | some addr =>
     obtain ⟨origin, i⟩ := addr
     have found : digitOffset (place params) q live.1 = some (origin, i) := h
@@ -1449,7 +1458,80 @@ theorem walkTallyEvaluator_probe_calls {M R : Type}
       simp only [kind, Option.bind_some, RawProc.again_eq]
       erw [untag_mk]
       rfl)
-      (savedRoom true) liveRoom
+      (savedRoom true) liveRoom (by simpa only [eq] using outputOk)
+
+open ScoreTerminalTour in
+/-- Answer a non-motion score request over a suspended tally. The guard and both
+probe frames fit under the same charge. Only a digit selected by the guard
+requires a child call, with the probe charge subtracted from its fuel. -/
+theorem walkTallyEvaluator_score_calls {M R : Type}
+    (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
+    (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
+    (waiting : List (evaluatorHere).Frame) (z : raw.Z) (a : α)
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (live : ℕ × ℕ × C) (W fuel : ℕ) (noMotion : scoredWalkQuery q = none)
+    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params)
+    (AnswerOk : WalkTallyTopReply K → Prop) :
+    let P := evaluatorHere
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore z
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore waiting a
+    let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .guard))))
+    let digit : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .digit))))
+    let saved := walkTallyProbeFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore q
+    let out := reply motion (place params) read move q live
+    let credit := 2 * (encScoredWalkQuery K q).length + 2 * Nat.card P.κ + 15
+    max credit (P.encFrame (guard, none)).length ≤ W →
+    (encMotionState ec live).length ≤ W → (encMotionState ec out.2).length ≤ W →
+    AnswerOk (walkTallyLift out.1) →
+    (usesProbe q → credit ≤ fuel ∧
+      AnswerOk (.inl (.inl (.inl ((RoutedTally.scoreProbeCallback place
+        (fun _ _ _ _ => zeroDig) walkLocalReply params q .guard live).1))))) →
+    (∀ origin offset, digitOffset (place params) q live.1 = some (origin, offset) →
+      Calls P.body P.encFrame (encMotionState ec) a W
+        (saved true :: frame :: waiting) (((digit, none), none), live) (fuel - credit)
+        (.inl (.inl (.inl (.inr (.inr (read origin live.2 (place params + 4 - offset)))))),
+          live) AnswerOk) →
+    Calls P.body P.encFrame (encMotionState ec) a W (frame :: waiting)
+      (((walkTallyRequest e q, none), none), live) fuel (walkTallyLift out.1, out.2)
+      AnswerOk := by
+  intro P frame params guard digit saved out credit room liveRoom outRoom outputOk guardFacts
+    digits
+  let _ := P.finite
+  have fit (phase : Bool) : (P.encFrame (saved phase)).length + 1 ≤ credit :=
+    walkTallyProbeFrame_charge e ec F base rowContext hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+      scope unitScore q phase
+  have entryRoom : (P.encFrame (walkTallyRequest e q, none)).length ≤ W := by
+    refine le_trans ?_ ((Nat.le_max_left ..).trans room)
+    change (P.encFrame (walkTallyRequest e q, none)).length ≤ credit
+    simp only [ProcSystem.encFrame, length_encPair, encOption_none, List.length_nil]
+    change 2 * ((encScoredWalkQuery K q).length + 5) + 1 + 0 ≤
+      2 * (encScoredWalkQuery K q).length + 2 * Nat.card P.κ + 15
+    omega
+  cases probe : usesProbe q with
+  | false =>
+    exact (walkTallyEvaluator_local_score_calls e ec F base rowContext hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore motion marks read move waiting z a q live W probe noMotion
+      scopePlace AnswerOk entryRoom liveRoom outputOk).weaken_budget (Nat.zero_le _)
+  | true =>
+    obtain ⟨fuelRoom, guardOk⟩ := guardFacts probe
+    exact walkTallyEvaluator_probe_calls e ec F base rowContext hcontext forward p rounds capacity
+      N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore motion marks read move waiting z a q live W fuel probe scopePlace
+      AnswerOk entryRoom ((Nat.le_max_right ..).trans room)
+      (fun phase => ((Nat.le_add_right ..).trans (fit phase)).trans
+        ((Nat.le_max_left ..).trans room))
+      liveRoom outRoom ((fit false).trans fuelRoom) outputOk guardOk
+      (fun origin offset found => ⟨fuel - credit, by
+        change (P.encFrame (saved true)).length + 1 + (fuel - credit) ≤ fuel
+        exact (Nat.add_le_add_right (fit true) _).trans (by omega), digits origin offset found⟩)
 
 /-- **A local move of the walk tally.** A motion request of the walk tally whose walk request
 needs no selection is answered above the suspended entry by the walk evaluator's leaf at the
@@ -1460,7 +1542,8 @@ theorem walkTallyEvaluator_local_move_calls (keep : Context m → ℕ → ℕ �
     (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K) (z : raw.Z)
     {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K}
     (decoded : scoredWalkQuery q = some r) (isLocal : walkNeedsSelection r = false)
-    (waiting : List (evaluatorHere).Frame) (a : α) (word x : ℕ) (memory : C) (W : ℕ) :
+    (waiting : List (evaluatorHere).Frame) (a : α) (word x : ℕ) (memory : C) (W : ℕ)
+    (AnswerOk : WalkTallyTopReply K → Prop) :
     let P := evaluatorHere
     let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
@@ -1492,10 +1575,11 @@ theorem walkTallyEvaluator_local_move_calls (keep : Context m → ℕ → ℕ �
     (P.encFrame (.inr (.inl r), none)).length ≤ W →
     (encMotionState ec (word, x, memory)).length ≤ W →
     (encMotionState ec (word, reply.2, memory)).length ≤ W →
+    AnswerOk (.inr reply.1) → AnswerOk (walkTallyLift (scoredWalkAnswer reply.1)) →
     Calls P.body P.encFrame (encMotionState ec) a W (frame :: waiting)
       (((walkTallyRequest e q, none), none), (word, x, memory))
       ((P.encFrame adapter).length + 1)
-      (walkTallyLift (scoredWalkAnswer reply.1), (word, reply.2, memory)) := by
+      (walkTallyLift (scoredWalkAnswer reply.1), (word, reply.2, memory)) AnswerOk := by
   intro P frame T root reply adapter
   exact scoredWalkEvaluator_local_calls ordinaryHere
     (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
@@ -1506,7 +1590,7 @@ theorem walkTallyEvaluator_local_move_calls (keep : Context m → ℕ → ℕ �
     p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space walkTallyEmbed
     walkTallyEmbed_space keep exposed motion (q := .inl (.inr (.inl q)))
     (caller := .inl (.inl none))
-    decoded isLocal frame.2 waiting a word x memory W (fun _ => rfl)
+    decoded isLocal frame.2 waiting a word x memory W (fun _ => rfl) AnswerOk
 
 end WalkTallyEntry
 
