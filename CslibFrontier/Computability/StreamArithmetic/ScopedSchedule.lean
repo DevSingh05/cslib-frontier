@@ -124,6 +124,12 @@ theorem hostTrace_space {Z : Type} (ez : Z ↪ List Bool) :
 @[expose] def hostWaiting {Z : Type} (waiting : List (Req × Z)) : List P.Frame :=
   (hostTrace P idle (.inl idle, waiting)).2
 
+/-- An appended host request contributes its request to the projected history. -/
+theorem hostWaiting_append_host {Z : Type} (waiting : List (Req × Z)) (q : Q) (z : Z) :
+    hostWaiting P idle (waiting ++ [(.inl q, z)]) = hostWaiting P idle waiting ++ [(q, none)] := by
+  simp only [hostWaiting, hostTrace, List.filterMap_append, List.filterMap_cons, Sum.elim_inl,
+    Option.map_some, List.filterMap_nil]
+
 /-- Projection of the waiting history uses linear space. -/
 theorem hostWaiting_space {Z : Type} (ez : Z ↪ List Bool) :
     let _ := P.finite
@@ -259,6 +265,53 @@ and the controller receives the reconstructed host and numeric parameters. -/
     have host := budget_let (S := fun a => (ea a).length.log2) trace P.par_space cover input
     have num := budget_let (S := fun a => (ea a).length.log2) scope.snd' configureSpace cover input
     exact budget_prod host (budget_ite scope.fst' num (budget_const none))
+
+private theorem hostTrace_erase_waiting {Z : Type}
+    (q : Req) (waiting : List (Req × Option Z)) :
+    hostTrace P idle (q, waiting.map fun f => ((f.1, none) : Req × Option Z)) =
+      hostTrace P idle (q, waiting) := by
+  simp only [hostTrace, List.filterMap_map, Function.comp_def]
+
+private theorem numericTrace_erase_waiting {Z : Type}
+    (q : Req) (waiting : List (Req × Option Z)) :
+    numericTrace entry P idle (q, waiting.map fun f => ((f.1, none) : Req × Option Z)) =
+      numericTrace entry P idle (q, waiting) := by
+  cases q <;>
+    simp only [numericTrace, hostTrace_erase_waiting, numericPrefix, List.foldr_map]
+
+/-- Saved locals in the waiting stack do not affect the replay of host or
+arithmetic parameters, or the choice of a host leaf's answer. -/
+theorem system_erases_waiting {Registers Tags : Type} [Finite Tags]
+    (encRegisters : Registers ↪ List Bool)
+    (kind : Req → Option (P.κ ⊕ Tags))
+    (kindSpace : let _ := P.finite
+      ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ Tags)))
+        fun q => (er q).length)
+    (numeric : Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
+    (zero : B)
+    (configure : (List P.Frame × List Operand) × α → Option Registers)
+    (configureSpace :
+      ComputableInSpace configure
+        (encPair (encPair (encList P.encFrame) (encList encOperand)) ea)
+        (encOption encRegisters)
+        fun x => (encPair (encList P.encFrame) (encList encOperand)
+          x.1).length + (ea x.2).length.log2) :
+    let T := system encOperand entry entrySpace P idle encRegisters kind kindSpace numeric zero
+      configure configureSpace
+    ∀ (a : α) (q : Req) (waiting : List T.Frame),
+      T.par ((q, waiting.map fun f => (f.1, none)), a) = T.par ((q, waiting), a) ∧
+        ∀ s, T.leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+          T.leaf (((q, waiting), s), a) := by
+  intro T a q waiting
+  dsimp only [T, system] at waiting ⊢
+  have host := hostTrace_erase_waiting P idle q waiting
+  have num := numericTrace_erase_waiting entry P idle q waiting
+  constructor
+  · rw [num, host]
+  · intro s
+    cases q with
+    | inl r => rw [host]
+    | inr r => rfl
 
 /-- At a recognized root, the host replays the caller just below it. The numeric
 configuration starts with an empty relative trail. -/

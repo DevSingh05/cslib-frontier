@@ -297,6 +297,36 @@ noncomputable def forwarding : P.Forwarding (installed) :=
     (configure P e cap owner) (configure_space P e cap hcap owner howner)
     (fun q h => by simp [kind, h])
 
+/-- Saved local states do not contribute to host or arithmetic replay. -/
+theorem erases_waiting :
+    let T := installed
+    ∀ (a : α) (q : Request) (waiting : List T.Frame),
+      T.par ((q, waiting.map fun f => (f.1, none)), a) = T.par ((q, waiting), a) ∧
+        ∀ s, T.leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+          T.leaf (((q, waiting), s), a) :=
+  ScopedSchedule.system_erases_waiting (ScopedSchedule.encRootedOperand e)
+    (entry wire) (entry_space wire) P wire.idle (encRowOutputRegisters e) (kind P wire e)
+    (kind_space P wire e) (controller (ep := ep) wire e limit) (wire.encodeDigit zeroDig)
+    (configure P e cap owner) (configure_space P e cap hcap owner howner)
+
+/-- An ordinary request reads host parameters from the projected history. -/
+theorem host_parameters (a : α) (q : Q) (waiting : List (installed).Frame)
+    (ordinary : q ≠ wire.read) :
+    (installed).par ((.inl q, waiting), a) =
+      (P.par ((q, ScopedSchedule.hostWaiting P wire.idle waiting), a), none) := by
+  have inactive : entry wire q = false := by simp [entry, ordinary]
+  simp only [system, ScopedSchedule.system, ScopedSchedule.numericTrace, inactive,
+    Bool.false_eq_true, ↓reduceIte]
+  rfl
+
+/-- A host leaf outside the intercepted reader remains a leaf. -/
+theorem host_kind_none (q : Q) (ordinary : q ≠ wire.read) (leaf : P.kind q = none) :
+    (installed).kind (.inl q) = none := by
+  have inactive : entry wire q = false := by simp [entry, ordinary]
+  change (if entry wire q then _ else (P.kind q).map _) = _
+  rw [inactive, leaf]
+  rfl
+
 /-- A host request forwards precisely when it is different from the port read. -/
 theorem forwarding_admits (q : Q) :
     (forwarding P wire e limit cap hcap owner howner).admits q ↔ q ≠ wire.read := by

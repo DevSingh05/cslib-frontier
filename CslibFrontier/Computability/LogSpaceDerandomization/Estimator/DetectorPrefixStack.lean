@@ -1588,16 +1588,6 @@ variable {α RPar C : Type} {ea : α ↪ List Bool} {encRPar : RPar ↪ List Boo
   (classify : RowAccessClass) (θ : ℝ) (b precision k : ℕ)
   (cap : α → ℕ) (hcap : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
 
-/-- The guarded detector delegates successful digit reads to the two-pass walk rank. -/
-noncomputable abbrev withNativeWalkDetectors (scale : ℕ)
-    (unitScore : Option e.ScheduledNode := none) :=
-  let ranked := withNativeWalkRank ec e F row replayRow hcontext forward
-    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-  system (m := m) (A := p.A) (walk := p.walk) (scale := scale) (rounds := rounds)
-    ec (encWalkReply (encWalkTallyStackReply K) K) (walkDetectorScopeRouting e K)
-    ranked (nativeWalkRankIdle e K) nativeWalkRankParent (nativeWalkRankParent_space _ _)
-    cap hcap
-
 /-- The guarded detector above the walk rank with the compact port reader installed.
 Its detector scopes use the ordinary request of the relative evaluator. -/
 noncomputable abbrev withNativeRelativeWalkDetectors (scale : ℕ)
@@ -1616,16 +1606,27 @@ noncomputable abbrev withNativeRelativeWalkDetectors (scale : ℕ)
 
 section WalkDigit
 
-variable (unitScore : Option e.ScheduledNode)
+variable (unitScore : Option e.ScheduledNode) (numericCap : α → ℕ)
+  (numericCapSpace : ComputableInSpace numericCap ea encUnary fun a => (ea a).length.log2)
 
-local notation "walkTerminal" => nativeWalkRankEvaluator ec e F row replayRow hcontext forward
+local notation "walkTerminal" => nativeRelativeWalkRankEvaluator ec e F row replayRow hcontext
+  forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+  numericCap numericCapSpace
+local notation "walkRanked" => withNativeRelativeWalkRank ec e F row replayRow hcontext forward
   p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-local notation "walkRanked" => withNativeWalkRank ec e F row replayRow hcontext forward
-  p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-local notation "walkRankProtocol" => walkTallyRankProtocol e K
-local notation "encWalkRankCall" => encWalkCall (encWalkTallyRequest e K) K
+  numericCap numericCapSpace
+local notation "walkRankProtocol" => ScoreStack.BucketRank.Protocol.liftRequests
+  (walkTallyRankProtocol e K) (NumExpr.ScopedSchedule.encRootedOperand e)
+local notation "encWalkRankCall" =>
+  RowOutputStack.encPortScheduleRequest (encWalkCall (encWalkTallyRequest e K) K) e
+local notation "walkRankScope" => DetectorScopeRouting.liftRequests (walkDetectorScopeRouting e K)
+  (NumExpr.ScopedSchedule.encRootedOperand e)
+local notation "walkRankIdle" => (Sum.inl (Sum.inl (walkTallyEntry e)) :
+  ScoreStack.BucketRank.RoutedRequest
+    (WalkCall (WalkTallyRequest e K) K ⊕ (e.ScheduledNode ⊕ Option e.RelativeOperandCall)))
 local notation "encWalkRankReply" => encWalkReply (encWalkTallyStackReply K) K
 
+open ScoreStack.BucketRank in
 /-- A detector digit on the walk evaluator is a saturated walk bucket-rank digit.
 A failed guard or absent rank entry returns zero. An accepted entry runs the two tallies
 at their replayed precisions using the supplied certificates for their immediate children. -/
@@ -1637,8 +1638,9 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
           hN hdepth classify θ b precision k cap hcap unitScore
         replayRow ((P.par ((scoredOrdinalCall (.inr (.inl none)), frames), a)).2.1))
       (fun r => (scoredOrdinalCall (.inr (.inr (.inl (.inl r)))), none))) :
-    let S := withNativeWalkDetectors ec e F row replayRow hcontext forward
-      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap scale unitScore
+    let S := withNativeRelativeWalkDetectors ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap scale numericCap
+      numericCapSpace unitScore
     let encRank := encRoutedRequest encWalkRankCall
     let detectorEnc := encRequest encRank
     let factor := 2 * Nat.card S.κ + 3
@@ -1655,12 +1657,13 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
           (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
       let guard : RoutedReply (WalkTallyTopReply K) k :=
         .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
-      let entry := detectorRankEntry (walkDetectorScopeRouting e K) p.A p.walk scale rounds
+      let entry := detectorRankEntry walkRankScope p.A p.walk scale rounds
         roof parent site current
       let lower := RankTallyParams.replayDetector p.walk scale rounds roof parent site current
       let count (params : RankTallyParams m) := nativeWalkBucketCount F a p rounds N
         (replayRoot rounds depth params.owner) capacity keep exposed moves read cursor
-      let digit (rank : RankEntry (WalkCall (WalkTallyRequest e K) K)) :=
+      let digit (rank : RankEntry (WalkCall (WalkTallyRequest e K) K ⊕
+          (e.ScheduledNode ⊕ Option e.RelativeOperandCall))) :=
         lower.elim zeroDig (fun params =>
           scoreBucketRankDigit (fun t w => min k (count params t w)) k (min rank.place (cap a)))
       let reply := if digitGuardAccepted guard then
@@ -1670,8 +1673,8 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
         4 * (encOption encIndexedDigitOffset current.pending).length +
         coefficient * (parent.rowBudget + 1) + reserve
       let history := ordinaryWaiting (m := m) (A := p.A) (walk := p.walk) (scale := scale)
-        (rounds := rounds) ec encWalkRankReply (walkDetectorScopeRouting e K) walkRanked
-        (nativeWalkRankIdle e K) nativeWalkRankParent (nativeWalkRankParent_space _ _)
+        (rounds := rounds) ec encWalkRankReply walkRankScope walkRanked
+        walkRankIdle nativeRelativeWalkRankParent (nativeRelativeWalkRankParent_space _ _)
         cap hcap waiting
       let valid (r : RoutedReply (WalkTallyTopReply K) k) :=
         (encRoutedReply encWalkRankReply k r).length ≤ replyBudget a + L
@@ -1697,15 +1700,16 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
           ∀ previous w, w ≤ 2 ^ u →
             let caller := routedPassHistory walkRankProtocol walkTerminal k cap hcap
               rank previous a history
-            let actual := nativeWalkRankParams ec e F row replayRow hcontext forward
+            let actual := nativeRelativeWalkRankParams ec e F row replayRow hcontext forward
               p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
-              unitScore caller a
+              unitScore numericCap numericCapSpace caller a
             let t := if previous then u - 1 else u
             let fitsReply (v : WalkTallyTopReply K) :=
               (encWalkRankReply v).length ≤ replyBudget a
             ∃ Inv : ℕ × ℕ × C → Prop,
-              NativeWalkTallyChildren ec e F row replayRow hcontext forward p rounds
-                capacity N depth hN hdepth classify θ b precision k cap hcap unitScore caller a
+              NativeRelativeWalkTallyChildren ec e F row replayRow hcontext forward p rounds
+                capacity N depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
+                numericCapSpace caller a
                 keep exposed moves read tallySpace tallyFuel Inv fitsReply ∧
               Inv (w, cursor, memory) ∧
               fitsReply (walkTallyLift (some (.inl (min k (count actual t w)))))) →
@@ -1713,12 +1717,12 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
         (((q, none), none), state) (factor * allowance) (reply, state) valid := by
   intro S encRank detectorEnc factor
   obtain ⟨B, driveDigit⟩ := system_digit_calls_of_rank (m := m) (walk := p.walk)
-    (scale := scale) (rounds := rounds) ec encWalkRankReply (walkDetectorScopeRouting e K)
-    walkRankProtocol walkTerminal cap hcap (nativeWalkRankIdle e K) nativeWalkRankParent
-    (nativeWalkRankParent_space _ _) p N
-  obtain ⟨R, L, driveRank⟩ := nativeWalkRank_calls_of_tallies ec e F row replayRow hcontext
+    (scale := scale) (rounds := rounds) ec encWalkRankReply walkRankScope
+    walkRankProtocol walkTerminal cap hcap walkRankIdle nativeRelativeWalkRankParent
+    (nativeRelativeWalkRankParent_space _ _) p N
+  obtain ⟨R, L, driveRank⟩ := nativeRelativeWalkRank_calls_of_tallies ec e F row replayRow hcontext
     forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-    replyBudget
+    numericCap numericCapSpace replyBudget
   refine ⟨B, R, L, ?_⟩
   intro a r waiting word cursor memory W W' coefficient reserve keep exposed moves read q check
     coefficientRoom liftRoom width active notNoop stateRoom entryRoom checkRoom guardOk replyOk runs
@@ -1730,12 +1734,13 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
   let lower := RankTallyParams.replayDetector p.walk scale rounds roof parent site current
   let count (params : RankTallyParams m) := nativeWalkBucketCount F a p rounds N
     (replayRoot rounds depth params.owner) capacity keep exposed moves read cursor
-  let digit (rank : RankEntry (WalkCall (WalkTallyRequest e K) K)) :=
+  let digit (rank : RankEntry (WalkCall (WalkTallyRequest e K) K ⊕
+      (e.ScheduledNode ⊕ Option e.RelativeOperandCall))) :=
     lower.elim zeroDig (fun params =>
       scoreBucketRankDigit (fun t w => min k (count params t w)) k (min rank.place (cap a)))
   let history := ordinaryWaiting (m := m) (A := p.A) (walk := p.walk) (scale := scale)
-    (rounds := rounds) ec encWalkRankReply (walkDetectorScopeRouting e K) walkRanked
-    (nativeWalkRankIdle e K) nativeWalkRankParent (nativeWalkRankParent_space _ _)
+    (rounds := rounds) ec encWalkRankReply walkRankScope walkRanked
+    walkRankIdle nativeRelativeWalkRankParent (nativeRelativeWalkRankParent_space _ _)
     cap hcap waiting
   let valid (r : RoutedReply (WalkTallyTopReply K) k) :=
     (encRoutedReply encWalkRankReply k r).length ≤ replyBudget a + L
@@ -1745,12 +1750,13 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
   intro params rank clear walked found ownerReplay selected drop request fuel
   obtain ⟨space, work, fitsSpace, fitsPass, fitsEntry, fitsBudget, fitsLive, tallies⟩ :=
     runs params rank clear walked found selected drop
-  have parentEq := (nativeWalkRank_parent ec e F row replayRow hcontext forward
+  have parentEq := (nativeRelativeWalkRank_parent ec e F row replayRow hcontext forward
     p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-    a history).symm.trans ownerReplay
-  obtain ⟨detector, recovered, _, scopes⟩ := nativeWalkRankPassParams_detector ec e F row
+    numericCap numericCapSpace a history).symm.trans ownerReplay
+  obtain ⟨detector, recovered, _, scopes⟩ := nativeRelativeWalkRankPassParams_detector ec e F row
     replayRow hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k
-    cap hcap unitScore scale roof parent site current a history replay parentEq found
+    cap hcap unitScore numericCap numericCapSpace scale roof parent site current a history
+    replay parentEq found
   have ran := driveRank rank a history (count params) (cursor, memory) space W work fuel
     fitsSpace fitsPass fitsEntry (by
       change _ ≤ 2 * (encRank request).length + coefficient * (params.owner.rowBudget + 1) + reserve
@@ -1758,15 +1764,19 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
         Nat.add_le_add_left fitsBudget (2 * (encRank request).length))
     fitsLive (fun previous w hw => by
         obtain ⟨owner, place⟩ := scopes previous
-        rw [place, walkTallyRankProtocol_tally]
+        rw [place, Protocol.liftRequests_tally, walkTallyRankProtocol_tally]
         let caller := routedPassHistory walkRankProtocol walkTerminal k cap hcap
           rank previous a history
-        let actual := nativeWalkRankParams ec e F row replayRow hcontext forward
+        let actual := nativeRelativeWalkRankParams ec e F row replayRow hcontext forward
           p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
-          unitScore caller a
+          unitScore numericCap numericCapSpace caller a
         have recoveredEq := Option.some.inj (recovered.symm.trans selected)
+        have project := nativeRelativeWalkRankParams_project ec e F row replayRow hcontext
+          forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+          numericCap numericCapSpace caller a
         have ownerEq : actual.owner = params.owner :=
-          owner.trans (congrArg RankTallyParams.owner recoveredEq)
+          (congrArg RankTallyParams.owner project).trans
+            (owner.trans (congrArg RankTallyParams.owner recoveredEq))
         have agrees : count actual = count params := by
           unfold count
           rw [ownerEq]
@@ -1776,20 +1786,19 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
         have outputFits : (encWalkRankReply
             (walkTallyLift (some (.inl (min k (count actual actual.place w)))))).length ≤
             replyBudget a := by
-          change actual.place = t at place
-          rw [place]
+          rw [show actual.place = t from (congrArg RankTallyParams.place project).trans place]
           exact accepted
-        have child := nativeWalkTally_entry_calls ec e F row replayRow hcontext forward
+        have child := nativeRelativeWalkTally_entry_calls ec e F row replayRow hcontext forward
           p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-          caller a keep exposed moves read w cursor memory space work Inv
+          numericCap numericCapSpace caller a keep exposed moves read w cursor memory space work Inv
           (fun v => (encWalkRankReply v).length ≤ replyBudget a) children live outputFits
         change Calls (walkTerminal).body (walkTerminal).encFrame (encMotionState ec)
-          a space caller (((walkTallyEntry e, none), none), w, cursor, memory)
+          a space caller (((.inl (walkTallyEntry e), none), none), w, cursor, memory)
           work (walkTallyLift (some (.inl (min k (count actual actual.place w)))),
             w, cursor, memory)
           (fun v => (encWalkRankReply v).length ≤ replyBudget a) at child
-        change actual.place = t at place
-        rwa [place, agrees] at child)
+        rwa [show actual.place = t from (congrArg RankTallyParams.place project).trans place,
+          agrees] at child)
   change Calls (walkRanked).body (walkRanked).encFrame (encMotionState ec) a W history
     (((request, none), none), 0, cursor, memory) fuel (.inl (digit rank), 0, cursor, memory) valid
   have picked : lower = some params := selected

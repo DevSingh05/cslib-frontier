@@ -42,8 +42,8 @@ answered by the local score interpreter.
 * `walkTallyEvaluator_entry_kind`: the entry runs the walk tally controller.
 * `walkTallyEvaluator_scored_call`: a motion request of the walk tally is a scored walk request
   of the redirect.
-* `walkTallyEvaluator_entry_calls`: a run of the walk tally at the entry's replayed parameters
-  is a run of the entry, given runs of its saved requests on the walk evaluator.
+* `relativeWalkTallyEvaluator_entry_calls`: a run of the tally at the entry's replayed parameters
+  is a run of the compact evaluator, given runs of its saved requests.
 * `walkTallyEvaluator_score_calls`: score requests use the replayed place and digit callback.
 * `walkTallyEvaluator_digit_parameters`: the reader reconstructs the scheduled entry.
 * `walkTallyEvaluator_host_body`: ordinary host steps keep the projected host history.
@@ -1104,44 +1104,6 @@ private theorem walkTallyEvaluator_entry_runsTo (waiting : List (evaluatorHere).
     (walkTallyOracle (e := e) reply) s _ ordinaryRun (fun _ _ => rfl)
   exact RawProc.RunsTo.comap (snd _ _) walkRun
 
-/-- **The walk tally entry on the walk evaluator.** A run of the walk tally at the parameters
-replayed for the entry, whose score requests are answered by `reply`, is a run of the entry,
-when each saved score request is answered on the walk evaluator above the suspended entry with
-the reply of `reply`. The entry returns the walk tally's result. -/
-theorem walkTallyEvaluator_entry_calls (waiting : List (evaluatorHere).Frame) (a : α)
-    (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
-      ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
-    (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
-    (W n : ℕ)
-    (Inv : ℕ × ℕ × C → Prop) (AnswerOk : WalkTallyTopReply K → Prop) :
-    let P := evaluatorHere
-    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
-      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
-      hplaceBound scope unitScore waiting a
-    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
-      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
-      hplaceBound scope unitScore
-    raw.RunsTo params reply (raw.start params, none) s out →
-    WalkTallyChildCalls (ec := ec) (raw := raw) P (walkTallyEntry e, none)
-      (fun q => (walkTallyRequest e q, none)) params frame reply waiting a W n Inv AnswerOk →
-    Inv s → AnswerOk (walkTallyLift out.1) →
-    Calls P.body P.encFrame (encMotionState ec) a W waiting
-      (((walkTallyEntry e, none), none), s) n (walkTallyLift out.1, out.2) AnswerOk := by
-  intro P params frame run children hs accepted
-  have topRun := walkTallyEvaluator_entry_runsTo e ec F base rowContext hcontext forward p rounds
-    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
-    hplaceBound scope unitScore waiting a reply s out run
-  refine ProcSystem.calls_raw (walkTallyEvaluator_entry_kind e ec F base rowContext hcontext
-    forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
-    hselect place hplace hplaceBound scope unitScore) rfl topRun
-    children.entryRoom ?_ children.stateRoom ?_ hs accepted
-  · intro z q' saved
-    obtain ⟨_, ⟨_, ⟨q, hq, rfl⟩, rfl⟩, rfl⟩ := saved
-    exact children.frameRoom z q hq
-  · intro z q' s' saved hs'
-    obtain ⟨_, ⟨_, ⟨q, hq, rfl⟩, rfl⟩, rfl⟩ := saved
-    exact children.calls z q s' hq hs'
-
 /-- Run the walk tally through an ordinary forwarding layer, with its score
 children certified on the target stack. This lets a layer handle a digit
 probe while retaining the tally's controller and replay. -/
@@ -2089,7 +2051,7 @@ def walkPortScheduleProtocol : RowOutputStack.PortScheduleProtocol etq etb K whe
 
 /-- The scored walk evaluator with its guard and row leaves feeding the compact
 port schedule. Numeric roots and operands use the relative schedule's requests. -/
-def relativeWalkTallyEvaluator (cap : α → ℕ)
+@[expose] def relativeWalkTallyEvaluator (cap : α → ℕ)
     (hcap : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2) :=
   RowOutputStack.PortSchedule.system (evaluatorHere) (walkPortScheduleProtocol e (K := K)) e
     (NormalizedMoments.compatibleCapacity capacity 1 0) cap hcap
@@ -2114,6 +2076,10 @@ local notation "portOwnerSpace" => walkTallyNumericEntry_space e ec F base rowCo
 local notation "relativeHere" => RowOutputStack.PortSchedule.system (evaluatorHere) portWire e
   portLimit numericCap numericCapSpace portOwner portOwnerSpace
 
+local notation "relativeInstalled" => relativeWalkTallyEvaluator e ec F base rowContext hcontext
+  forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
+  place hplace hplaceBound scope unitScore numericCap numericCapSpace
+
 /-- The scored walk evaluator's ordinary calls continue through the relative
 schedule. The distinguished port read is handled by the schedule itself. -/
 noncomputable def relativeWalkTallyEvaluator_forwarding :
@@ -2125,15 +2091,22 @@ local notation "relativeLift" => relativeWalkTallyEvaluator_forwarding e ec F ba
   hcontext forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit
   select hselect place hplace hplaceBound scope unitScore numericCap numericCapSpace
 
+/-- Project the relative evaluator’s ordinary waiting requests to its walk host. -/
+theorem relativeWalkTallyEvaluator_forwarding_waiting (waiting : List (relativeInstalled).Frame) :
+    (relativeLift).waiting waiting =
+      NumExpr.ScopedSchedule.hostWaiting (evaluatorHere) (portWire).idle waiting :=
+  RowOutputStack.PortSchedule.forwarding_waiting (evaluatorHere) portWire e
+    portLimit numericCap numericCapSpace portOwner portOwnerSpace waiting
+
 open RowOutputStack in
 /-- The installed relative evaluator runs the original walk tally with certificates
 for the score children on its compact stack. -/
-theorem relativeWalkTallyEvaluator_entry_calls (waiting : List (relativeHere).Frame) (a : α)
+theorem relativeWalkTallyEvaluator_entry_calls (waiting : List (relativeInstalled).Frame) (a : α)
     (reply : ScoreTerminalTour.Request (WalkState K) (WalkIndex K) → ℕ × ℕ × C →
       ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
     (s : ℕ × ℕ × C) (out : ScoreTerminalTour.Answer (WalkState K) × (ℕ × ℕ × C))
     (W n : ℕ) (Inv : ℕ × ℕ × C → Prop) (AnswerOk : WalkTallyTopReply K → Prop) :
-    let T := relativeHere
+    let T := relativeInstalled
     let lift := relativeLift
     let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
@@ -2164,6 +2137,37 @@ theorem relativeWalkTallyEvaluator_entry_calls (waiting : List (relativeHere).Fr
     hplace hplaceBound scope unitScore lift waiting a reply s out W n Inv AnswerOk allowed run
   simp only [fresh] at drive
   exact drive children active accepted
+
+/-- For the walk tally entry the relative evaluator reconstructs the original
+walk parameters from its ordinary history. -/
+theorem relativeWalkTallyEvaluator_tally_parameters (a : α)
+    (waiting : List (relativeInstalled).Frame) :
+    ((relativeInstalled).par ((.inl (walkTallyEntry e), waiting), a)).1 =
+      (evaluatorHere).par ((walkTallyEntry e, NumExpr.ScopedSchedule.hostWaiting
+        (evaluatorHere) (portWire).idle waiting), a) := by
+  apply congrArg Prod.fst
+    (RowOutputStack.PortSchedule.host_parameters (evaluatorHere) portWire e
+      portLimit numericCap numericCapSpace portOwner portOwnerSpace a (walkTallyEntry e)
+      waiting ?_)
+  simp [walkTallyEntry, walkPortScheduleProtocol]
+
+/-- Neither the ordinary replay nor the numeric scope reads saved local data
+from its waiting frames. -/
+theorem relativeWalkTallyEvaluator_erases_waiting :
+    let T := relativeInstalled
+    ∀ a q (waiting : List T.Frame),
+      T.par ((q, waiting.map fun f => (f.1, none)), a) = T.par ((q, waiting), a) ∧
+        ∀ s, T.leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+          T.leaf (((q, waiting), s), a) :=
+  RowOutputStack.PortSchedule.erases_waiting (evaluatorHere) portWire e
+    portLimit numericCap numericCapSpace portOwner portOwnerSpace
+
+/-- A precision marker is used only in replay and never invokes the port scheduler. -/
+theorem relativeWalkTallyEvaluator_marker_kind (t : ℕ) :
+    (relativeInstalled).kind (.inl (walkPassMarker e K t)) = none := by
+  exact RowOutputStack.PortSchedule.host_kind_none (evaluatorHere) portWire e
+    portLimit numericCap numericCapSpace portOwner portOwnerSpace (walkPassMarker e K t)
+    (by simp [walkPassMarker, walkPortScheduleProtocol]) rfl
 
 open ScoreTerminalTour in
 /-- A live probe on the relative stack supplies the same selected port, score

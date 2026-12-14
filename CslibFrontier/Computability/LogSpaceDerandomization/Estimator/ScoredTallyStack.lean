@@ -1186,6 +1186,12 @@ def Protocol.liftRequests {Q B Q' : Type} {eq : Q ↪ List Bool} {eb : B ↪ Lis
   count := protocol.count
   count_space := protocol.count_space
 
+/-- The added request tag preserves the distinguished tally request. -/
+theorem Protocol.liftRequests_tally {Q B Q' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
+    (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) :
+    (protocol.liftRequests eq').tally = .inl protocol.tally := by
+  rfl
+
 /-- Lift a rank protocol through a layer that embeds ordinary calls and replies
 as the left alternatives. The added requests stay in the projected history. -/
 def Protocol.liftLeft {Q B Q' B' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
