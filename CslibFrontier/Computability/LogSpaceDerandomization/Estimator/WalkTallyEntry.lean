@@ -1919,59 +1919,57 @@ needs no selection is answered above the suspended entry by the walk evaluator's
 walk root of the entry: the redirect's adapter returns the scored reply of the walk-graph
 transition, and the word and catalytic state are unchanged. The walk tally's history does not
 change the host's replayed row, so the root is that of the entry's caller history. -/
-theorem walkTallyEvaluator_local_move_calls (keep : Context m → ℕ → ℕ → ℕ → Bool)
-    (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K) (z : raw.Z)
+theorem walkTallyEvaluator_local_move_calls {RPar RReq : Type} {erp : RPar ↪ List Bool}
+    {erq : RReq ↪ List Bool}
+    {U : ProcSystem ea erp erq (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec)}
+    (lift : (evaluatorHere).Forwarding U) (keep : Context m → ℕ → ℕ → ℕ → Bool)
+    (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K)
+    (owner : TPar → Context m)
+    (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) (z : raw.Z)
     {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K}
     (decoded : scoredWalkQuery q = some r) (isLocal : walkNeedsSelection r = false)
-    (waiting : List (evaluatorHere).Frame) (a : α) (word x : ℕ) (memory : C) (W : ℕ)
+    (waiting : List U.Frame) (a : α) (word x : ℕ) (memory : C) (W : ℕ)
     (AnswerOk : WalkTallyTopReply K → Prop) :
-    let P := evaluatorHere
     let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
       hplaceBound scope unitScore z
-    let T := withWalkEvaluator ordinaryHere
-      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
-      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
-      (walkTallyOrdinalCall e)
-      (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
-      (routedRetainedPortExposureProc capacity K classify θ b precision)
-      p rounds capacity N depth F hN hdepth
-    let root := walkEvaluatorRoot ordinaryHere
-      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
-      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
-      (walkTallyOrdinalCall e)
-      (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
-      (routedRetainedPortExposureProc capacity K classify θ b precision)
-      p rounds capacity N depth F hN hdepth (T.eraseFrames (frame :: waiting)) a
-    let reply := walkGraphReply p rounds N root capacity keep exposed motion F a r x
-    let adapter := scoredWalkFrame ordinaryHere
-      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
-      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
-      (walkTallyOrdinalCall e)
-      (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
-      (routedRetainedPortExposureProc capacity K classify θ b precision)
-      p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space walkTallyEmbed
-      walkTallyEmbed_space (walkTallyRequest e q)
-    (P.encFrame (walkTallyRequest e q, none)).length ≤ W → (P.encFrame adapter).length ≤ W →
-    (P.encFrame (.inr (.inl r), none)).length ≤ W →
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore (lift.waiting waiting) a
+    let reply := walkGraphReply p rounds N (replayRoot rounds depth (owner params))
+      capacity keep exposed motion F a r x
+    let adapter := walkAdapter (walkTallyRequest e q)
+    lift.admits (walkTallyRequest e q) → lift.admits (.inr (.inl r)) →
+    (U.encFrame (lift.frame (walkTallyRequest e q, none))).length ≤ W →
+    (U.encFrame (lift.frame adapter)).length ≤ W →
+    (U.encFrame (lift.frame (.inr (.inl r), none))).length ≤ W →
     (encMotionState ec (word, x, memory)).length ≤ W →
     (encMotionState ec (word, reply.2, memory)).length ≤ W →
     AnswerOk (.inr reply.1) → AnswerOk (walkTallyLift (scoredWalkAnswer reply.1)) →
-    Calls P.body P.encFrame (encMotionState ec) a W (frame :: waiting)
-      (((walkTallyRequest e q, none), none), (word, x, memory))
-      ((P.encFrame adapter).length + 1)
+    Calls U.body U.encFrame (encMotionState ec) a W (lift.frame frame :: waiting)
+      ((lift.frame (walkTallyRequest e q, none), none), (word, x, memory))
+      ((U.encFrame (lift.frame adapter)).length + 1)
       (walkTallyLift (scoredWalkAnswer reply.1), (word, reply.2, memory)) AnswerOk := by
-  intro P frame T root reply adapter
-  exact scoredWalkEvaluator_local_calls ordinaryHere
-    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
-    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
-      (walkTallyOrdinalCall e)
+  intro frame params reply adapter
+  have root := (walkTallyEvaluator_root e ec F base rowContext hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
+    hplace hplaceBound scope unitScore (lift.waiting waiting) z a owner scopeOwner).1
+  have run := scoredWalkEvaluator_local_calls ordinaryHere
+    (rowContext ∘ Prod.fst ∘ Prod.fst) (walkTallyReplayContext_space e rowContext hcontext)
+    (Prod.snd ∘ Prod.snd ∘ Prod.fst) (walkTallyMotionSite_space e)
+    (walkTallyOrdinalCall e)
     (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
     (routedRetainedPortExposureProc capacity K classify θ b precision)
     p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space walkTallyEmbed
-    walkTallyEmbed_space keep exposed motion (q := .inl (.inr (.inl q)))
+    walkTallyEmbed_space lift keep exposed motion (q := .inl (.inr (.inl q)))
     (caller := .inl (.inl none))
     decoded isLocal frame.2 waiting a word x memory W (fun _ => rfl) AnswerOk
+  change lift.admits (walkTallyRequest e q) → lift.admits (.inr (.inl r)) → _ at run
+  change replayRoot rounds depth (owner params) =
+    walkRoot ((walkBase).eraseFrames
+      ((.inl (.inl (.inl (.inl none))), frame.2) :: lift.waiting waiting)) a at root
+  rw [← root] at run
+  exact run
 
 section RelativePortRead
 
@@ -2168,6 +2166,104 @@ theorem relativeWalkTallyEvaluator_marker_kind (t : ℕ) :
   exact RowOutputStack.PortSchedule.host_kind_none (evaluatorHere) portWire e
     portLimit numericCap numericCapSpace portOwner portOwnerSpace (walkPassMarker e K t)
     (by simp [walkPassMarker, walkPortScheduleProtocol]) rfl
+
+open RowOutputStack in
+/-- The compact evaluator answers a local walk move beneath a suspended tally.
+The charge covers the fresh requests and both saved frames. -/
+theorem relativeWalkTallyEvaluator_local_move_calls
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (motion : PairedRowMotion m K) (owner : TPar → Context m)
+    (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) :
+    let T := relativeHere
+    let lift := relativeLift
+    ∃ B : ℕ, ∀ (waiting : List T.Frame) (z : raw.Z) (a : α)
+      {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K},
+      scoredWalkQuery q = some r → walkNeedsSelection r = false →
+      ∀ (word x : ℕ) (memory : C) (W fuel : ℕ) (AnswerOk : WalkTallyTopReply K → Prop),
+      let source := lift.waiting waiting
+      let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+        depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+        hplaceBound scope unitScore source a
+      let reply := walkGraphReply p rounds N (replayRoot rounds depth (owner params))
+        capacity keep exposed motion F a r x
+      let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+        depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+        hplaceBound scope unitScore z
+      let charge := B * ((raw.enc z).length + (encScoredWalkQuery K q).length + 2)
+      charge ≤ W → charge ≤ fuel →
+      (encMotionState ec (word, x, memory)).length ≤ W →
+      (encMotionState ec (word, reply.2, memory)).length ≤ W →
+      AnswerOk (.inr reply.1) → AnswerOk (walkTallyLift (scoredWalkAnswer reply.1)) →
+      ∃ remaining, (T.encFrame (lift.frame frame)).length + 1 + remaining ≤ fuel ∧
+        Calls T.body T.encFrame (encMotionState ec) a W (lift.frame frame :: waiting)
+          (((.inl (walkTallyRequest e q), none), none), (word, x, memory)) remaining
+          (walkTallyLift (scoredWalkAnswer reply.1), (word, reply.2, memory)) AnswerOk := by
+  intro T lift
+  let P := evaluatorHere
+  obtain ⟨A, bounds⟩ := walkTallyEvaluator_motion_charge e ec F base rowContext hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
+    place hplace hplaceBound scope unitScore
+  refine ⟨lift.factor * (A + 3), ?_⟩
+  intro waiting z a q r decoded isLocal word x memory W fuel AnswerOk source params reply frame
+    charge width enough live out walkOk scoredOk
+  let budget := (raw.enc z).length + (encScoredWalkQuery K q).length + 1
+  let ask := walkTallyRequest e q
+  let target : WalkCall (WalkTallyRequest e K) K := .inr (.inl r)
+  let adapter := walkAdapter ask
+  have room := bounds z budget decoded le_rfl
+  change (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
+    2 * (etq target).length ≤ A * (budget + 1) at room
+  have freshSize (req : WalkCall (WalkTallyRequest e K) K) :
+      (P.encFrame (req, none)).length = 2 * (etq req).length + 1 := by
+    change (encPair etq (encOption P.encZ) (req, none)).length = _
+    rw [length_encPair, encOption_none]
+    rfl
+  have adapterSize := length_scoredWalkFrame ordinaryHere (rowContext ∘ Prod.fst ∘ Prod.fst)
+    (walkTallyReplayContext_space e rowContext hcontext) (Prod.snd ∘ Prod.snd ∘ Prod.fst)
+    (walkTallyMotionSite_space e) (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space walkExposure p rounds capacity N depth F
+    hN hdepth walkTallyScored walkTallyScored_space walkTallyEmbed walkTallyEmbed_space ask
+  have askFit : (P.encFrame (ask, none)).length + 1 ≤ A * (budget + 1) := by
+    rw [freshSize]
+    change (P.encFrame adapter).length = 2 * (etq ask).length + _ + 3 at adapterSize
+    omega
+  have targetFit : (P.encFrame (target, none)).length + 1 ≤ (A + 3) * (budget + 1) := by
+    rw [freshSize, Nat.add_mul]
+    have overhead := Nat.le_mul_of_pos_right 3 (Nat.succ_pos budget)
+    omega
+  have paid : lift.factor * (A * (budget + 1)) ≤ charge := by
+    change lift.factor * (A * (budget + 1)) ≤ (lift.factor * (A + 3)) * (budget + 1)
+    rw [Nat.mul_assoc]
+    exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.le_add_right ..))
+  have asks : (T.encFrame (lift.frame (ask, none))).length ≤ W :=
+    (Nat.le_succ _).trans ((lift.charge _).trans ((Nat.mul_le_mul_left _ askFit).trans
+      (paid.trans width)))
+  have child : (T.encFrame (lift.frame (target, none))).length ≤ W := by
+    exact (Nat.le_succ _).trans ((lift.charge _).trans ((Nat.mul_le_mul_left _ targetFit).trans
+      (by rw [← Nat.mul_assoc]; exact width)))
+  have saved : (T.encFrame (lift.frame frame)).length + 1 +
+      ((T.encFrame (lift.frame adapter)).length + 1) ≤ charge := by
+    refine (Nat.add_le_add (lift.charge _) (lift.charge _)).trans ?_
+    rw [← Nat.mul_add]
+    exact (Nat.mul_le_mul_left _ ((Nat.le_add_right ..).trans room)).trans paid
+  have adapterRoom : (T.encFrame (lift.frame adapter)).length ≤ W := by omega
+  have admitted (req : WalkCall (WalkTallyRequest e K) K) (different : req ≠ (portWire).read) :
+      lift.admits req :=
+    (PortSchedule.forwarding_admits P portWire e portLimit numericCap numericCapSpace
+      portOwner portOwnerSpace req).2 different
+  have askAllowed := admitted ask (by simp [ask, walkTallyRequest, walkPortScheduleProtocol])
+  have targetAllowed := admitted target (by simp [target, walkPortScheduleProtocol])
+  have run := walkTallyEvaluator_local_move_calls e ec F base rowContext hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope unitScore lift keep exposed motion owner scopeOwner z decoded isLocal
+    waiting a word x memory W AnswerOk askAllowed targetAllowed asks adapterRoom child live out
+    walkOk scoredOk
+  refine ⟨(T.encFrame (lift.frame adapter)).length + 1, saved.trans enough, ?_⟩
+  have fresh := PortSchedule.forwarding_fresh P portWire e portLimit numericCap numericCapSpace
+    portOwner portOwnerSpace ask
+  change lift.frame (ask, none) = (.inl ask, none) at fresh
+  rw [← fresh]
+  exact run
 
 open ScoreTerminalTour in
 /-- A live probe on the relative stack supplies the same selected port, score

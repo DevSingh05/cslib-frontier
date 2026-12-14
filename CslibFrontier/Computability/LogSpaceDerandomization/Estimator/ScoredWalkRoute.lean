@@ -214,27 +214,29 @@ theorem scoredWalkEvaluator_frame_charge :
   rw [frame, child, Nat.add_mul, Nat.add_mul, Nat.mul_assoc 2]
   omega
 
-/-- **A scored request returns the translated reply of its walk call.** The adapter suspends
-above the waiting frames, sends the decoded walk request with the walk tag, and returns the
-scored reply of the walk answer under the ordinary reply tag, in the final state of the walk
-call. -/
-theorem scoredWalkEvaluator_calls {q : WalkCall Q K} {r : WalkRequest K}
-    (decoded : scoredWalkCall scored q = some r) (waiting : List (scoredSystem).Frame) (a : α)
-    (s t : ℕ × ℕ × C) (answer : Option (ℕ ⊕ WalkState K)) (W fuel : ℕ)
+/-- Realize a scored adapter on a forwarding layer. The decoded walk call
+runs above the actual translated adapter frame. -/
+theorem scoredWalkEvaluator_calls {RPar RReq : Type} {erp : RPar ↪ List Bool}
+    {erq : RReq ↪ List Bool}
+    {U : ProcSystem ea erp erq etb (encMotionState em)}
+    (lift : (scoredSystem).Forwarding U) {q : WalkCall Q K} {r : WalkRequest K}
+    (admitted : lift.admits q) (decoded : scoredWalkCall scored q = some r)
+    (waiting : List U.Frame) (a : α) (s t : ℕ × ℕ × C)
+    (answer : Option (ℕ ⊕ WalkState K)) (W fuel : ℕ)
     (AnswerOk : StackReply B K ⊕ Option (ℕ ⊕ WalkState K) → Prop) :
-    let P := scoredSystem
     let frame := scoredWalkFrame ordinary replayContext hreplayContext motionSite hmotionSite
       ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
       scored hscored embed hembed q
     let result : StackReply B K ⊕ Option (ℕ ⊕ WalkState K) :=
       .inl (.inl (embed (scoredWalkAnswer answer)))
-    (P.encFrame (q, none)).length ≤ W → (P.encFrame frame).length ≤ W →
+    (U.encFrame (lift.frame (q, none))).length ≤ W →
+    (U.encFrame (lift.frame frame)).length ≤ W →
     (encMotionState em s).length ≤ W → (encMotionState em t).length ≤ W → AnswerOk result →
-    Calls P.body P.encFrame (encMotionState em) a W (frame :: waiting)
-      (((.inr (.inl r), none), none), s) fuel (.inr answer, t) AnswerOk →
-    Calls P.body P.encFrame (encMotionState em) a W waiting (((q, none), none), s)
-      ((P.encFrame frame).length + 1 + fuel) (result, t) AnswerOk := by
-  intro P frame result hentry hframe hs ht hok hchild
+    Calls U.body U.encFrame (encMotionState em) a W (lift.frame frame :: waiting)
+      ((lift.frame (.inr (.inl r), none), none), s) fuel (.inr answer, t) AnswerOk →
+    Calls U.body U.encFrame (encMotionState em) a W waiting ((lift.frame (q, none), none), s)
+      ((U.encFrame (lift.frame frame)).length + 1 + fuel) (result, t) AnswerOk := by
+  intro frame result hentry hframe hs ht hok hchild
   have selected : (redirection).sel q = true := by
     change (scoredWalkCall scored q).isSome = true
     rw [decoded]
@@ -242,15 +244,15 @@ theorem scoredWalkEvaluator_calls {q : WalkCall Q K} {r : WalkRequest K}
   have target : (scoredWalkCall scored q).getD .idle = r := by
     rw [decoded]
     rfl
-  have run := ProcSystem.calls_redirect_ask (T := terminalSystem) (D := redirection)
-    (l := waiting) (a := a) (q := q) (o := none) (n₁ := fuel)
-    (t := (.inr answer, t)) (AnswerOk := AnswerOk) rfl selected hentry hframe hs ht le_rfl
-  apply run _ hok
-  change Calls P.body P.encFrame (encMotionState em) a W (frame :: waiting)
-    (((.inr (.inl ((scoredWalkCall scored q).getD .idle)), none), none), s)
+  have run := lift.calls_redirect_ask (T := terminalSystem) (D := redirection)
+    rfl a waiting q selected admitted none s (.inr answer, t) W fuel AnswerOk
+  apply run hentry hframe hs ht hok
+  change Calls U.body U.encFrame (encMotionState em) a W (lift.frame frame :: waiting)
+    ((lift.frame (.inr (.inl ((scoredWalkCall scored q).getD .idle)), none), none), s)
     fuel (.inr answer, t) AnswerOk
   rw [target]
   exact hchild
+
 
 /-- **A waiting scored request is neutral in the walk root.** Above an ordinary caller, the
 scored request only adds its own ordinary request to the replayed history, so the walk root of
@@ -272,57 +274,85 @@ theorem scoredWalkEvaluator_root_neutral (q caller : Q)
     walkProjection, List.foldr_cons, walkReplayStep, List.nil_append]
   exact congrArg (replayRoot rounds depth) (ignore _)
 
-/-- **A local scored move on the walk evaluator.** A scored request above an ordinary caller
-whose walk request needs no selection is answered by the walk evaluator's leaf at the walk root
-of its caller: the adapter returns the scored reply of the walk-graph transition, and the word
-and catalytic state are unchanged. -/
-theorem scoredWalkEvaluator_local_calls (keep : Context m → ℕ → ℕ → ℕ → Bool)
+/-- A scored request whose walk move needs no selection executes the local
+walk leaf on the forwarded stack and restores the word and catalytic state. -/
+theorem scoredWalkEvaluator_local_calls {RPar RReq : Type} {erp : RPar ↪ List Bool}
+    {erq : RReq ↪ List Bool}
+    {U : ProcSystem ea erp erq etb (encMotionState em)}
+    (lift : (scoredSystem).Forwarding U) (keep : Context m → ℕ → ℕ → ℕ → Bool)
     (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K) {q caller : Q}
     {r : WalkRequest K} (decoded : (scored q).bind scoredWalkQuery = some r)
     (isLocal : walkNeedsSelection r = false) (zc : Option (Σ k, ((scoredSystem).proc k).Z))
-    (waiting : List (scoredSystem).Frame) (a : α) (word x : ℕ) (memory : C) (W : ℕ)
+    (waiting : List U.Frame) (a : α) (word x : ℕ) (memory : C) (W : ℕ)
     (ignore : ∀ frames : List ordinary.Frame,
       replayContext (ordinary.par ((.inr (.inl .nop), (.inl q, none) :: frames), a)) =
         replayContext (ordinary.par ((.inr (.inl .nop), frames), a)))
     (AnswerOk : (StackReply B K ⊕ Option (ℕ ⊕ WalkState K)) → Prop) :
     let P := scoredSystem
     let entry : WalkCall Q K := .inl (.inl q)
+    let target : WalkCall Q K := .inr (.inl r)
+    let callerFrame : P.Frame := (.inl (.inl caller), zc)
     let frame := scoredWalkFrame ordinary replayContext hreplayContext motionSite hmotionSite
       ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
       scored hscored embed hembed entry
     let root := walkEvaluatorRoot ordinary replayContext hreplayContext motionSite hmotionSite
       ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
-      ((terminalSystem).eraseFrames ((.inl (.inl caller), zc) :: waiting)) a
+      ((terminalSystem).eraseFrames (callerFrame :: lift.waiting waiting)) a
     let reply := walkGraphReply p rounds N root capacity keep exposed motion F a r x
-    (P.encFrame (entry, none)).length ≤ W → (P.encFrame frame).length ≤ W →
-    (P.encFrame (.inr (.inl r), none)).length ≤ W →
+    lift.admits entry → lift.admits target →
+    (U.encFrame (lift.frame (entry, none))).length ≤ W →
+    (U.encFrame (lift.frame frame)).length ≤ W →
+    (U.encFrame (lift.frame (target, none))).length ≤ W →
     (encMotionState em (word, x, memory)).length ≤ W →
     (encMotionState em (word, reply.2, memory)).length ≤ W →
     AnswerOk (.inr reply.1) → AnswerOk (.inl (.inl (embed (scoredWalkAnswer reply.1)))) →
-    Calls P.body P.encFrame (encMotionState em) a W ((.inl (.inl caller), zc) :: waiting)
-      (((entry, none), none), (word, x, memory)) ((P.encFrame frame).length + 1)
+    Calls U.body U.encFrame (encMotionState em) a W (lift.frame callerFrame :: waiting)
+      ((lift.frame (entry, none), none), (word, x, memory))
+      ((U.encFrame (lift.frame frame)).length + 1)
       (.inl (.inl (embed (scoredWalkAnswer reply.1))), (word, reply.2, memory)) AnswerOk := by
-  intro P entry frame root reply hentry hframe hchild hs ht childOk outOk
-  let above := frame :: (.inl (.inl caller), zc) :: waiting
+  intro P entry target callerFrame frame root reply admitted childAdmitted
+    hentry hframe hchild hs ht childOk outOk
+  let sourceAbove := frame :: callerFrame :: lift.waiting waiting
+  let above := lift.frame frame :: lift.frame callerFrame :: waiting
   obtain ⟨leafKind, leaf⟩ := walkEvaluator_local ordinary replayContext hreplayContext
     motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N
-    depth F hN hdepth keep exposed motion r ((terminalSystem).eraseFrames above) a word x memory
-    isLocal
+    depth F hN hdepth keep exposed motion r ((terminalSystem).eraseFrames sourceAbove) a
+    word x memory isLocal
   have neutral := scoredWalkEvaluator_root_neutral ordinary replayContext hreplayContext
     motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N
-    depth F hN hdepth scored hscored embed hembed q caller frame.2 zc waiting a ignore
+    depth F hN hdepth scored hscored embed hembed q caller frame.2 zc
+    (lift.waiting waiting) a ignore
   rw [neutral] at leaf
-  have walkCall : Calls P.body P.encFrame (encMotionState em) a W above
-      (((.inr (.inl r), none), none), (word, x, memory)) 0 (.inr reply.1, word, reply.2, memory)
-      AnswerOk := by
-    have run := ProcSystem.calls_redirect_leaf (T := terminalSystem) (D := redirection)
-      (l := above)
-      (a := a) (n := 0) rfl leafKind hchild hs AnswerOk (by rw [leaf]; exact childOk)
-    rwa [leaf] at run
-  exact scoredWalkEvaluator_calls ordinary replayContext hreplayContext motionSite hmotionSite
-    ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
-    scored hscored embed hembed (show scoredWalkCall scored entry = some r from decoded)
-    _ a _ _ reply.1 W 0 AnswerOk hentry hframe hs ht outOk walkCall
+  have closed : P.kind target = none := by
+    rw [ProcSystem.kind_redirect_of_not_sel (q := target) (T := terminalSystem)
+      (D := redirection) rfl, leafKind]
+    rfl
+  have projection : (terminalSystem).eraseFrames (lift.waiting above) =
+      (terminalSystem).eraseFrames sourceAbove := by
+    change (terminalSystem).eraseFrames (lift.waiting
+      (lift.frame frame :: lift.frame callerFrame :: waiting)) = _
+    rw [lift.push, lift.push]
+    rfl
+  have leafAt : P.leaf (((target, lift.waiting above), word, x, memory), a) =
+      (.inr reply.1, word, reply.2, memory) := by
+    change (terminalSystem).leaf (((target, (terminalSystem).eraseFrames
+      (lift.waiting above)), word, x, memory), a) = _
+    rw [projection]
+    exact leaf
+  have step := lift.step a above ((target, none), none) (word, x, memory) childAdmitted
+  rw [P.body_leaf_of_kind closed, leafAt] at step
+  have walkCall : Calls U.body U.encFrame (encMotionState em) a W above
+      ((lift.frame (target, none), none), (word, x, memory)) 0
+      (.inr reply.1, word, reply.2, memory) AnswerOk := .ret step hchild hs childOk
+  have routed := scoredWalkEvaluator_calls ordinary replayContext hreplayContext
+    motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N
+    depth F hN hdepth scored hscored embed hembed lift admitted
+    (show scoredWalkCall scored entry = some r from decoded)
+    (lift.frame callerFrame :: waiting) a _ _ reply.1 W 0 AnswerOk
+    hentry hframe hs ht outOk walkCall
+  rw [Nat.add_zero] at routed
+  exact routed
+
 
 /-- The scored selector's suspension and its product callback fit in the slack released
 by the selected child. The bound also covers the encoded walk request so the tally can
@@ -401,22 +431,23 @@ theorem scoredWalkEvaluator_selector_motion_charge (cap : ℕ) :
 
 /-- A scored move that requires selection runs the walk selector above its suspended
 adapter. The selector's row and motion requests are certified on the redirected stack. -/
-theorem scoredWalkEvaluator_selector_calls (keep : Context m → ℕ → ℕ → ℕ → Bool)
+theorem scoredWalkEvaluator_selector_calls {RPar RReq : Type} {erp : RPar ↪ List Bool}
+    {erq : RReq ↪ List Bool} {U : ProcSystem ea erp erq etb (encMotionState em)}
+    (lift : (scoredSystem).Forwarding U) (keep : Context m → ℕ → ℕ → ℕ → Bool)
     (exposed : ℕ → Fin K → Bool) (motion : PairedRowMotion m K)
     {q : WalkCall Q K} {r : WalkRequest K}
     (decoded : scoredWalkCall scored q = some r) (selected : walkNeedsSelection r = true)
-    (waiting : List (scoredSystem).Frame) (a : α) (word x : ℕ) (memory : C) (W fuel : ℕ)
+    (waiting : List U.Frame) (a : α) (word x : ℕ) (memory : C) (W fuel : ℕ)
     (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
     (oracle : WalkCall Q K → (ℕ × ℕ × C) →
       (StackReply B K ⊕ Option (ℕ ⊕ WalkState K)) × ℕ × ℕ × C)
     (Inv : ℕ × ℕ × C → Prop)
     (AnswerOk : StackReply B K ⊕ Option (ℕ ⊕ WalkState K) → Prop) :
-    let P := scoredSystem
     let adapter := scoredWalkFrame ordinary replayContext hreplayContext motionSite hmotionSite
       ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
       scored hscored embed hembed q
-    let above := adapter :: waiting
-    let redirect := (terminalSystem).redirectForwarding redirection
+    let above := lift.frame adapter :: waiting
+    let redirect := lift.comp ((terminalSystem).redirectForwarding redirection)
     let projected := redirect.waiting above
     let root := walkEvaluatorRoot ordinary replayContext hreplayContext motionSite hmotionSite
       ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
@@ -439,22 +470,26 @@ theorem scoredWalkEvaluator_selector_calls (keep : Context m → ℕ → ℕ →
     (∀ k', walkSelectionState r = some k' → ∀ cursor,
       WalkExposure p rounds N root exposed ordinalCall ordinalReply expose reply k' word
         cursor memory) →
-    (P.encFrame (q, none)).length ≤ W → (P.encFrame adapter).length ≤ W →
-    (P.encFrame (entry, none)).length ≤ W →
+    lift.admits q → redirect.admits entry →
+    (U.encFrame (lift.frame (q, none))).length ≤ W →
+    (U.encFrame (lift.frame adapter)).length ≤ W →
+    (U.encFrame (redirect.frame (entry, none))).length ≤ W →
     (∀ s, Inv s → (encMotionState em s).length ≤ W) →
     Inv (word, x, memory) → Inv (word, out.2, memory) →
     AnswerOk (.inr out.1) → AnswerOk (.inl (.inl (embed (scoredWalkAnswer out.1)))) →
     (∀ z child live, proc.Saves params z child → Inv live →
       let saved := redirect.frame (entry, some ⟨k, z⟩)
-      (P.encFrame saved).length ≤ W ∧ Inv (oracle child live).2 ∧
-        ∃ remaining, (P.encFrame saved).length + 1 + remaining ≤ fuel ∧
-          Calls P.body P.encFrame (encMotionState em) a W (saved :: above)
-            (((child, none), none), live) remaining (oracle child live) AnswerOk) →
-    Calls P.body P.encFrame (encMotionState em) a W waiting
-      (((q, none), none), (word, x, memory)) ((P.encFrame adapter).length + 1 + fuel)
+      (U.encFrame saved).length ≤ W ∧ Inv (oracle child live).2 ∧
+        ∃ remaining, (U.encFrame saved).length + 1 + remaining ≤ fuel ∧
+          Calls U.body U.encFrame (encMotionState em) a W (saved :: above)
+            ((redirect.frame (child, none), none), live) remaining (oracle child live) AnswerOk) →
+    Calls U.body U.encFrame (encMotionState em) a W waiting
+      ((lift.frame (q, none), none), (word, x, memory))
+      ((U.encFrame (lift.frame adapter)).length + 1 + fuel)
       (.inl (.inl (embed (scoredWalkAnswer out.1))), word, out.2, memory) AnswerOk := by
-  intro P adapter above redirect projected root entry k proc params out answers moves lookup
-    exposure hentry hadapter hwalk room live restored answerOk scoredOk children
+  intro adapter above redirect projected root entry k proc params out answers moves lookup
+    exposure admitted selectedAdmitted hentry hadapter hwalk room live restored answerOk scoredOk
+    children
   have kind := walkEvaluator_selector_kind ordinary replayContext hreplayContext motionSite
     hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F
     hN hdepth r selected
@@ -463,17 +498,13 @@ theorem scoredWalkEvaluator_selector_calls (keep : Context m → ℕ → ℕ →
     hN hdepth r (walkForwardRoute r) projected a keep exposed motion reply oracle word x memory
     kind answers moves lookup exposure
   have forwarded := redirect.calls_raw a above (q := entry) (k := k)
-    (Inv := Inv) (AnswerOk := AnswerOk) (by rfl) kind run
-    (by simpa only [redirect, ProcSystem.redirectForwarding_frame_none] using hwalk) room
-    (by
-      intro z child state save ready
-      simpa only [redirect, ProcSystem.redirectForwarding_frame_none] using
-        children z child state save ready) live answerOk
+    (Inv := Inv) (AnswerOk := AnswerOk) selectedAdmitted kind run hwalk room children live answerOk
   apply scoredWalkEvaluator_calls ordinary replayContext hreplayContext motionSite hmotionSite
     ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
-    scored hscored embed hembed decoded waiting a _ _ out.1 W fuel AnswerOk
+    scored hscored embed hembed lift admitted decoded waiting a _ _ out.1 W fuel AnswerOk
     hentry hadapter (room _ live) (room _ restored) scoredOk
-  simpa only [redirect, ProcSystem.redirectForwarding_frame_none] using forwarded
+  simpa only [redirect, ProcSystem.Forwarding.comp, Function.comp_apply,
+    ProcSystem.redirectForwarding_frame_none] using forwarded
 
 end ScoredWalkRoute
 

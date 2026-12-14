@@ -8012,6 +8012,51 @@ theorem nativeRelativeWalkTally_entry_calls (waiting : List (relativeTerminal).F
     (some (.inl (min k count)), word, cursor, memory) W fuel Inv AnswerOk
     run children active accepted
 
+/-- A local motion child of the native tally returns the walk reply at the tally's
+replayed owner. A bound on the raw suspension and query pays for both frames. -/
+theorem nativeRelativeWalkTally_local_child_calls
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig) :
+    let T := relativeTerminal
+    let lift := nativeRelativeLift
+    ∃ B : ℕ, ∀ (waiting : List T.Frame) (z : (nativeWalkRaw).Z) (a : α)
+      {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K},
+      scoredWalkQuery q = some r → walkNeedsSelection r = false →
+      ∀ (word cursor : ℕ) (memory : C) (W fuel : ℕ) (AnswerOk : WalkTallyTopReply K → Prop),
+      let params := nativeRelativeParams waiting a
+      let root := replayRoot rounds depth params.owner
+      let graph := walkGraph p rounds N root capacity keep exposed moves F a
+      let move := walkGraphReply p rounds N root capacity keep exposed moves F a
+      let out := walkTallyReply graph params.place read move q (word, cursor, memory)
+      let charge := B * (((nativeWalkRaw).enc z).length + (encScoredWalkQuery K q).length + 2)
+      charge ≤ W → charge ≤ fuel →
+      (encMotionState ec (word, cursor, memory)).length ≤ W →
+      (encMotionState ec out.2).length ≤ W →
+      AnswerOk (.inr (move r cursor).1) → AnswerOk (walkTallyLift out.1) →
+      ∃ remaining, (T.encFrame (lift.frame (nativeWalkFrame z))).length + 1 + remaining ≤ fuel ∧
+        Calls T.body T.encFrame (encMotionState ec) a W
+          (lift.frame (nativeWalkFrame z) :: waiting)
+          (((.inl (walkTallyRequest e q), none), none), (word, cursor, memory)) remaining
+          (walkTallyLift out.1, out.2) AnswerOk := by
+  intro T lift
+  obtain ⟨B, localCalls⟩ := relativeWalkTallyEvaluator_local_move_calls e ec F nativeWalkRow
+    nativeRoot nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision
+    nativeWalkRaw (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+    numericCap numericCapSpace keep exposed moves RankTallyParams.owner (fun _ _ => rfl)
+  refine ⟨B, ?_⟩
+  intro waiting z a q r decoded isLocal word cursor memory W fuel AnswerOk params root graph move
+    out charge width enough live outRoom walkOk scoreOk
+  have answer : out = (scoredWalkAnswer (move r cursor).1, word, (move r cursor).2, memory) :=
+    scoredWalk_reply p rounds N root capacity F.dIn (walkTallyMotion C graph) rfl
+      params.place (fun node state => read node state.1)
+      (fun r state => (move r state.1).map id (fun x => (x, state.2))) q word (cursor, memory)
+      decoded
+  rw [answer] at outRoom scoreOk ⊢
+  exact localCalls waiting z a decoded isLocal word cursor memory W fuel AnswerOk width enough
+    live outRoom walkOk scoreOk
+
 end RelativeTally
 
 end WalkRank

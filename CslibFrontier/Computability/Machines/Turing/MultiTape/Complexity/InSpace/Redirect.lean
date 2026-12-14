@@ -238,6 +238,53 @@ theorem calls_redirect (hq : D.sel q = true) {Inv : σ → Prop} {AnswerOk : β 
       AnswerOk :=
   (T.redirect D).calls_raw (kind_redirect_of_sel hq) rfl hrun hlen₀ hlen hS hchild hs hanswer
 
+/-- An ordinary forwarding layer can run a redirected one-call controller.
+Its child runs above the translated frame, with the same final state. -/
+theorem Forwarding.calls_redirect_ask {Par' Req' : Type}
+    {ep' : Par' ↪ List Bool} {eq' : Req' ↪ List Bool}
+    {U : ProcSystem encA ep' eq' encB encS} (lift : (T.redirect D).Forwarding U)
+    {sel : Req → Bool} {target : Req × Par → Req} {post : (Req × Par) × β → β}
+    {selSpace targetSpace postSpace}
+    (redirect : D = .ask sel target post selSpace targetSpace postSpace)
+    (input : α) (waiting : List U.Frame) (request : Req) (selected : sel request = true)
+    (admitted : lift.admits request) (reply : Option β) (s : σ) (out : β × σ) (width budget : ℕ)
+    (AnswerOk : β → Prop) :
+    let args := (request, T.par ((request, T.eraseFrames (lift.waiting waiting)), input))
+    let frame := lift.frame (request, some ⟨.inr (), redirect ▸ ()⟩)
+    (U.encFrame (lift.frame (request, none))).length ≤ width → (U.encFrame frame).length ≤ width →
+    (encS s).length ≤ width → (encS out.2).length ≤ width → AnswerOk (post (args, out.1)) →
+    Calls U.body U.encFrame encS input width (frame :: waiting)
+      ((lift.frame (target args, none), none), s) budget out AnswerOk →
+    Calls U.body U.encFrame encS input width waiting ((lift.frame (request, none), reply), s)
+      ((U.encFrame frame).length + 1 + budget) (post (args, out.1), out.2) AnswerOk := by
+  subst D
+  intro args frame headRoom frameRoom stateRoom finalRoom ok child
+  have kind := kind_redirect_of_sel (T := T) (q := request)
+    (D := .ask sel target post selSpace targetSpace postSpace) selected
+  refine .call ?_ headRoom stateRoom child (.ret ?_ frameRoom finalRoom ok) le_rfl le_rfl
+  · rw [lift.body_proc input waiting admitted kind, RawProc.again_eq, Option.bind_none,
+      Option.elim_none]
+    rfl
+  · let D' : Redirect encPar encReq encB := .ask sel target post selSpace targetSpace postSpace
+    have hu : untag (Z := fun k => ((T.redirect D').proc k).Z)
+        (show (T.redirect D').κ from .inr ()) ⟨.inr (), ()⟩ = some () := untag_mk _ _
+    rw [lift.body_proc input waiting admitted kind, RawProc.again_eq, Option.bind_some, hu]
+    rfl
+
+private theorem redirect_body_erased (input : α) (waiting : List (T.redirect D).Frame)
+    (control : (T.redirect D).Frame × Option β) (state : σ) :
+    (T.redirect D).body (((control, waiting.map fun f => (f.1, none)), state), input) =
+      (T.redirect D).body (((control, waiting), state), input) := by
+  have same : T.eraseFrames (waiting.map fun f => (⟨f.1, none⟩ : (T.redirect D).Frame)) =
+      T.eraseFrames waiting := by
+    simp only [eraseFrames, List.map_map]; rfl
+  obtain ⟨⟨request, saved⟩, answer⟩ := control
+  cases kind : (T.redirect D).kind request with
+  | none => rw [body_leaf_of_kind _ kind, body_leaf_of_kind _ kind, leaf_redirect, leaf_redirect,
+      same]
+  | some k => rw [body_proc_of_kind _ kind, body_proc_of_kind _ kind, par_redirect, par_redirect,
+      same]
+
 /-- **A request selected by `Redirect.ask` runs its subcall** `target (q, p)` above its frame, where
 `p` are the parameters of `T`, and answers `post` of the answer of the subcall, in the final state
 of the subcall. A reply `o` in the frame that has not started is ignored. -/
@@ -255,17 +302,13 @@ theorem calls_redirect_ask {sel : Req → Bool} {target : Req × Par → Req}
     (hok : AnswerOk (post ((q, T.par ((q, T.eraseFrames l), a)), t.1))) :
     Calls (T.redirect D).body (T.redirect D).encFrame encS a W l (((q, none), o), s) n
       (post ((q, T.par ((q, T.eraseFrames l), a)), t.1), t.2) AnswerOk := by
-  subst hD
-  have hk := kind_redirect_of_sel (T := T) (q := q)
-    (D := .ask sel target post sel_space target_space post_space) hq
-  refine .call ?_ hlen₀ hs hrun (.ret ?_ hlen ht hok) hn le_rfl
-  · rw [(T.redirect _).body_proc_of_kind hk]
-    rfl
-  · let D : Redirect encPar encReq encB := .ask sel target post sel_space target_space post_space
-    have hu : untag (Z := fun k => ((T.redirect D).proc k).Z)
-        (show (T.redirect D).κ from .inr ()) ⟨.inr (), ()⟩ = some () := untag_mk _ _
-    rw [(T.redirect D).body_proc_of_kind hk, Option.bind_some, hu]
-    rfl
+  let lift := Forwarding.erasing (T.redirect D) redirect_body_erased
+  have same : T.eraseFrames (l.map fun f => (⟨f.1, none⟩ : (T.redirect D).Frame)) =
+      T.eraseFrames l := by
+    simp only [eraseFrames, List.map_map]; rfl
+  have run := lift.calls_redirect_ask hD a l q hq trivial o s t W n₁ AnswerOk
+  simp only [lift, Forwarding.erasing, id_eq, same] at run
+  exact (run hlen₀ hlen hs ht hok hrun).weaken_budget hn
 
 /-- **A leaf of `T` that is not selected** answers like the leaf, on the erased waiting frames. -/
 theorem calls_redirect_leaf (hq : D.sel q = false) (hk : T.kind q = none) {s : σ}

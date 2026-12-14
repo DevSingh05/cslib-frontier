@@ -295,6 +295,26 @@ An ordinary request must be admitted by both wrappers at its respective tags. -/
     (outer.charge (inner.frame f)).trans
       ((Nat.mul_le_mul_left _ (inner.charge f)).trans (Nat.mul_assoc ..).ge)
 
+/-- If a system's body only reads the requests in its waiting frames, it forwards to
+itself with no encoding overhead and with all requests admitted. -/
+@[expose] def erasing (P : ProcSystem encA encPar encReq encB encS)
+    (erased : ∀ a l c s, P.body (((c, l.map fun f => (f.1, none)), s), a) =
+      P.body (((c, l), s), a)) : Forwarding P P where
+  request := id
+  frame := id
+  frame_request _ := rfl
+  waiting := List.map fun f => (f.1, none)
+  waiting_erase l := by simp only [List.map_map]; rfl
+  push _ _ := rfl
+  admits _ := True
+  step a l c s _ := by
+    change P.body (((c, l), s), a) = _
+    rw [erased]
+    obtain ⟨step, state⟩ := P.body (((c, l), s), a)
+    cases step <;> rfl
+  factor := 1
+  charge f := by rw [id_eq, Nat.one_mul]
+
 /-- A forwarded procedure step decodes the host control and translates only
 the two frames of an outgoing call. -/
 theorem body_proc (lift : Forwarding P T) (a : α) (l : List T.Frame)
