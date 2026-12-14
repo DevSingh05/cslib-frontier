@@ -1017,6 +1017,25 @@ theorem compactRankHostHistory_cons (a : α) (f : P.Frame) (waiting : List (comp
   rw [routedBaseFrame_fresh] at keepRequest
   exact keepRequest
 
+/-- A kept forwarded suspension contributes its request to the source controller's
+waiting history even though the compact replay erases waiting local states. -/
+theorem compactRankForwarded_history_cons {SourcePar SourceCall : Type}
+    {esP : SourcePar ↪ List Bool} {esQ : SourceCall ↪ List Bool}
+    {source : ProcSystem ea esP esQ eb (encPair encNat es)}
+    (lift : source.Forwarding P) (a : α) (f : source.Frame) (waiting : List (compactStack).Frame)
+    (keep : protocol.keep (lift.request f.1)) :
+    lift.waiting (hostHistory a (liftFrame (lift.frame f) :: waiting)) =
+      (f.1, none) :: lift.waiting (hostHistory a waiting) := by
+  have kept : protocol.keep (lift.frame f).1 = true := by
+    rwa [lift.frame_request]
+  rw [compactRankHostHistory_cons e P protocol k cap hcap fallback a (lift.frame f) waiting kept]
+  have erased : lift.waiting (((lift.frame f).1, none) :: hostHistory a waiting) =
+      lift.waiting (lift.frame f :: hostHistory a waiting) := by
+    rw [← lift.waiting_erase (((lift.frame f).1, none) :: hostHistory a waiting),
+      ← lift.waiting_erase (lift.frame f :: hostHistory a waiting)]
+    rfl
+  rw [erased, lift.push]
+
 /-- An ordinary call starts on the compact rank at its included request. -/
 theorem compactRankBaseFrame_fresh (q : PortCall) :
     liftFrame (q, none) = (includePortRankRequest e (.inl q), none) := by
@@ -2019,6 +2038,29 @@ local notation "nativeSelectorFrame" =>
 local notation "nativeSelectorHistory" =>
   compactRankHostHistory e nativePortEvaluator nativePortProtocol k cap hcap nativeLeafFallback
 
+local notation "nativeSelectorKind" => nativeWalkRankSelectorKind ec e F row replayRow hcontext
+  forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+
+/-- The frame suspended by a native compact walk selector. -/
+def nativeCompactWalkRank_selectorFrame (r : WalkRequest K)
+    (z : ((nativeSelectorBase).proc (nativeSelectorKind (walkForwardRoute r))).Z) :
+    (compactRank).Frame :=
+  nativeSelectorFrame ((nativeSelectorLift).frame
+    (.inr (.inl r), some ⟨nativeSelectorKind (walkForwardRoute r), z⟩))
+
+/-- The compact selector frame carries its actual movement request for scope replay. -/
+theorem nativeCompactWalkRank_selectorFrame_request (r : WalkRequest K)
+    (z : ((nativeSelectorBase).proc (nativeSelectorKind (walkForwardRoute r))).Z) :
+    (nativeCompactWalkRank_selectorFrame e ec F row replayRow hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
+      numericCapSpace r z).1 =
+      includePortRankRequest e (.inl (.inl (.inr (.inl r)))) := by
+  have visible := nativeRelativeWalkRankWalkForwarding_movement ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace r
+  unfold nativeCompactWalkRank_selectorFrame
+  rw [compactRankBaseFrame_request, (nativeSelectorLift).frame_request, visible.2]
+
 /-- The selected walk controller executes on the compact rank above its caller.
 Its arithmetic, exposure and product children use the actual physical frames. -/
 theorem nativeCompactWalkRank_selector_calls (r : WalkRequest K)
@@ -2042,7 +2084,9 @@ theorem nativeCompactWalkRank_selector_calls (r : WalkRequest K)
     let proc := source.proc tag
     let params := source.par ((entry, history), a)
     let wrap := (Sum.inr ∘ Sum.inr : WalkTallyTopReply K → RoutedReply (WalkTallyTopReply K) k)
-    let frame (z : proc.Z) := nativeSelectorFrame (lift.frame (entry, some ⟨tag, z⟩))
+    let frame (z : proc.Z) := nativeCompactWalkRank_selectorFrame e ec F row replayRow hcontext
+      forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace r z
     let fresh (child : Host) := nativeSelectorFrame (lift.frame (child, none))
     let out := walkGraphReply p rounds N root capacity keep exposed motion F a r cursor
     (∀ q live, oracle (.inl q) live = (reply q live).map Sum.inl id) →
@@ -2097,6 +2141,18 @@ local notation "nativeAdapterLift" =>
 def nativeCompactWalkRank_adapterFrame
     (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) : (compactRank).Frame :=
   nativeSelectorFrame ((nativeAdapterLift).frame (walkTallyRequest e q, some ⟨.inr (), ()⟩))
+
+/-- The compact adapter preserves the score request used to replay its selector. -/
+theorem nativeCompactWalkRank_adapterFrame_request
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) :
+    (nativeCompactWalkRank_adapterFrame e ec F row replayRow hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace q).1 =
+      includePortRankRequest e (.inl (.inl (walkTallyRequest e q))) := by
+  have visible := nativeRelativeWalkRankAdapterForwarding_score ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace q
+  unfold nativeCompactWalkRank_adapterFrame
+  rw [compactRankBaseFrame_request, (nativeAdapterLift).frame_request, visible.2]
 
 /-- A decoded scored move calls its walk request on the compact rank and returns
 the scored answer. The suspended adapter pays for its actual compact frame. -/
@@ -2538,17 +2594,11 @@ private theorem nativeCompactWalkRank_score_history (a : α) (f : (scoreSource).
       numericCapSpace f.1
     exact (L.frame_request f).trans ((L.frame_request (f.1, none)).symm.trans
       (congrArg Prod.fst fresh))
-  have keep : (rankProtocol).keep (L.frame f).1 = true := by
-    rw [tag, Protocol.liftRequests_keep_inl]
+  have keep : (rankProtocol).keep (L.request f.1) = true := by
+    rw [← L.frame_request f, tag, Protocol.liftRequests_keep_inl]
     exact kept
-  rw [compactRankHostHistory_cons e relative rankProtocol k cap hcap (Sum.inl zeroDig)
-    a (L.frame f) waiting keep]
-  have erased : L.waiting (((L.frame f).1, none) :: compactHistory a waiting) =
-      L.waiting (L.frame f :: compactHistory a waiting) := by
-    rw [← L.waiting_erase (((L.frame f).1, none) :: compactHistory a waiting),
-      ← L.waiting_erase (L.frame f :: compactHistory a waiting)]
-    rfl
-  rw [erased, L.push]
+  exact compactRankForwarded_history_cons e relative rankProtocol k cap hcap (.inl zeroDig)
+    L a f waiting keep
 
 /-- The guarded score's two suspended frames insert only their requests into the
 parameters of the next port arithmetic call. -/
@@ -3116,6 +3166,41 @@ theorem nativeCompactWalkRank_shared_ordinal_calls :
     exact Nat.mul_le_mul_left B (Nat.mul_le_mul_right n (Nat.le_succ R))
   exact ran.weaken_budget budget
 
+/-- A direct arithmetic request runs on the compact stack's shared arithmetic
+history. The ordinal and rank wrappers preserve both its result and the score word. -/
+theorem nativeCompactWalkRank_shared_arithmetic_calls :
+    ∃ B D : ℕ, 0 < B ∧ 0 < D ∧ ∀ (a : α) (X : arithmetic.Meaning a),
+      (∀ r, X.Occurs r → ∀ tag, X.kind r = some tag → ∀ s, X.Inv s → ∃ t,
+        (arithmetic.proc tag).RunsTo r (fun q => X.value (X.step r q))
+          ((arithmetic.proc tag).start r, none) s t) →
+      ∀ {AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop},
+      (∀ r, X.Occurs r → ∀ s, X.Inv s →
+        AnswerOk (relativeRankRowReply (.inr (.inr (X.value r s).1)))) →
+      ∀ (route : Route K) (waiting : List (compactRank).Frame) (state : ℕ × VertexMemory)
+        (word W : ℕ),
+      let request : OrdinalStack.Request K := .inr (.inr route)
+      let history := OrdinalStack.sharedWaiting m p.walk capacity K N init initSpace
+        arithmetic context contextSpace (ordinalHistory waiting a)
+      let i := arithmetic.par ((route, history), a)
+      let ask := includePortRankRequest e (relativeRankOrdinalCall e request)
+      X.Legal i → X.Inv state →
+      B * (D * (X.W + 1) + 1) + 2 * (encNat word).length + 1 ≤ W →
+      Calls (compactRank).body (compactRank).encFrame (encMotionState encVertexMemory) a W waiting
+        (((ask, none), none), word, state) (B * (D * X.need i))
+        ((X.value i state).map (fun r => relativeRankRowReply (.inr (.inr r))) (word, ·))
+        AnswerOk := by
+  obtain ⟨B, bpos, lift⟩ := nativeCompactWalkRank_shared_ordinal_calls e F arithmetic context
+    contextSpace init initSpace forward p rounds capacity N depth hN hdepth classify θ b precision k
+    cap hcap unitScore numericCap numericCapSpace
+  obtain ⟨D, dpos, base⟩ := OrdinalStack.sharedSystem_calls_of_base m p.walk capacity K N init
+    initSpace arithmetic context contextSpace
+  refine ⟨B, D, bpos, dpos, ?_⟩
+  intro a X runs AnswerOk admit route waiting state word W request history i ask legal live room
+  have ordinal := base a X runs (AnswerOk := fun r => AnswerOk (relativeRankRowReply r))
+    admit route (ordinalHistory waiting a) state legal live
+  have run := lift a word waiting request room ordinal
+  exact run
+
 /-- The selected-group scan executes on the compact rank using its replayed row.
 The arithmetic meaning supplies the retention calls at the candidate ordinals. -/
 theorem nativeCompactWalkRank_shared_group_calls :
@@ -3163,6 +3248,94 @@ theorem nativeCompactWalkRank_shared_group_calls :
   have run := scan a X runs (AnswerOk := Ok) admit request group history keep state budget
     recovered fits live accepted children
   exact lift a word waiting route room run
+
+/-- A nonempty ordinal request of a compact walk selector scans the retained
+candidates in the producing group selected by its walk trail. The arithmetic
+meaning supplies the candidate probes on the selector's projected history. -/
+theorem nativeCompactWalkRank_shared_selector_ordinal_calls :
+    ∃ G D B : ℕ, 0 < D ∧ 0 < B ∧ ∀ (a : α) (X : arithmetic.Meaning a),
+      (∀ r, X.Occurs r → ∀ tag, X.kind r = some tag → ∀ s, X.Inv s → ∃ t,
+        (arithmetic.proc tag).RunsTo r (fun q => X.value (X.step r q))
+          ((arithmetic.proc tag).start r, none) s t) →
+      ∀ {AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop},
+      (∀ r, X.Occurs r → ∀ s, X.Inv s →
+        AnswerOk (relativeRankRowReply (.inr (.inr (X.value r s).1)))) →
+      (∀ address : TerminalFrame.OrdinalRequest, ∀ frames : List arithmetic.Frame,
+        context (arithmetic.par ((.inl (.inl (.ordinalGroup address)), frames), a)) =
+          address.groupContext
+            (context (arithmetic.par ((.inl (.inl (.row .enter)), frames), a)))) →
+      Context.ScopeReplay p rounds N
+        (fun frames a => context (arithmetic.par ((.inl (.inl (.row .enter)), frames), a)))
+        (fun r => (.inl (.inl r), none)) →
+      ∀ (request : WalkRequest K) (ready : State K)
+        (score : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+        (selector adapter : (compactRank).Frame) (waiting : List (compactRank).Frame)
+        (address : TerminalFrame.OrdinalRequest) {owner : Context m} {row : KeptVisitInput}
+        (keep : ℕ → ℕ → Bool) (state : ℕ × VertexMemory) (word budget W : ℕ),
+      let idle : OrdinalStack.Request K := .inr (.inl none)
+      let older := selector :: adapter :: waiting
+      let parentHistory := ordinalHistory (adapter :: waiting) a
+      let parent := context ((ordinalStack).par ((idle, parentHistory), a)).2
+      let history := ordinalHistory older a
+      let probeHistory := (.inl (.inl (.ordinalGroup address)), none) ::
+        OrdinalStack.sharedWaiting m p.walk capacity K N init initSpace arithmetic
+          context contextSpace history
+      let route : OrdinalStack.Request K := .inr (.inl (some address))
+      let group := address.replay row
+      let charge := 2 * (OrdinalStack.encRequest K route).length + G * group.slack + D * budget
+      let width := D * (X.W + 1)
+      let answer := TerminalFrame.ordinalRetentionReply m p.walk capacity N row
+        (fun req i live => (i.elim false (keep (row.producingGroup - req.lag)), live))
+        (some address) state
+      let result : OrdinalStack.Reply K := .inr (.inl answer.1)
+      let ask := includePortRankRequest e (relativeRankOrdinalCall e route)
+      selector.1 = includePortRankRequest e (.inl (.inl (.inr (.inl request)))) →
+      adapter.1 = includePortRankRequest e (.inl (.inl (walkTallyRequest e score))) →
+      walkSelectionState request = some ready →
+      TerminalFrame.replay p rounds N parent (ready.records.map SourceRecord.terminal) =
+        some owner →
+      (ready.selectionContext owner).query = some row → address.lag ≤ row.producingGroup →
+      charge + 1 ≤ width → B * (width + 1) + 2 * (encNat word).length + 1 ≤ W →
+      X.Inv state → AnswerOk (relativeRankRowReply result) →
+      (∀ i : Option ℕ, (i.elim True fun i =>
+          i < descriptorCandidateCount m p.walk capacity N (groups group.budget)
+            group.producingGroup) →
+        let par := arithmetic.par ((keepProbe i, probeHistory), a)
+        X.Legal par ∧ X.need par ≤ budget ∧
+          X.value par state = (.inl (.inr (.inr (i.elim false (keep group.producingGroup)))),
+            state)) →
+      Calls (compactRank).body (compactRank).encFrame (encMotionState encVertexMemory) a W older
+        (((ask, none), none), word, state) (B * charge)
+        (relativeRankRowReply result, word, state) AnswerOk := by
+  obtain ⟨G, D, B, dpos, bpos, run⟩ := nativeCompactWalkRank_shared_group_calls e F arithmetic
+    context contextSpace init initSpace forward p rounds capacity N depth hN hdepth classify θ b
+    precision k cap hcap unitScore numericCap numericCapSpace
+  refine ⟨G, D, B, dpos, bpos, ?_⟩
+  intro a X runs AnswerOk admit activeGroup replay request ready score selector adapter waiting
+    address owner row keep state word budget W idle older parentHistory parent history probeHistory
+    route group
+    charge width answer result ask tagged adapted selected recovered query lag fits room live good
+    children
+  obtain ⟨actual, found, clockEq, groupEq⟩ := ready.selectionContext_query query
+  have input := nativeCompactWalkRank_shared_selector_group e F arithmetic context contextSpace
+    init initSpace forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+    unitScore numericCap numericCapSpace a request ready score selector adapter waiting address
+    tagged adapted selected replay (activeGroup address) found (groupEq ▸ lag) recovered
+  have sameGroup := TerminalFrame.OrdinalRequest.replay_congr address clockEq groupEq
+  have inputEq : ((ordinalStack).par ((route, history), a)).1.2 = some group := by
+    change ((ordinalStack).par ((route, history), a)).1.2 =
+      some (address.replay actual.query) at input
+    rw [← sameGroup] at input
+    exact input
+  have answerEq : answer = (if group.validCandidate m p.walk capacity N then
+      Proc.trueOrdinal (keep group.producingGroup) group.ordinal else none, state) :=
+    TerminalFrame.run_ordinalRetentionReply_some m p.walk capacity N row address state keep
+      (fun r i live => (i.elim false (keep (row.producingGroup - r.lag)), live)) rfl
+      (fun _ _ => rfl)
+  unfold result at good ⊢
+  rw [answerEq] at good ⊢
+  exact run a X runs admit address group older (keep group.producingGroup) state word budget W
+    inputEq fits room live good children
 
 /-- The neutral ordinal child of the native compact walk rank returns an absent
 ordinal and preserves the word, cursor and catalyst. It makes no arithmetic call. -/
