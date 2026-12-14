@@ -18,6 +18,8 @@ import all CslibFrontier.Computability.StreamArithmetic.ScoreWordTour
 import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
 
 /-! # Clamped row replay at the first producing group -/
+-- This module contains only test examples.
+set_option linter.privateModule false
 
 open Matrix.HierarchyParams.H4RankEnvironment
 open ForwardTerminal ForwardTerminal.ContributionStack Cslib.LogSpaceEstimation

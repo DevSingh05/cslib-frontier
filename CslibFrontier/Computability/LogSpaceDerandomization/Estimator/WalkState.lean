@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 public import CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 
 /-!
 # States and encodings of the terminal walk
@@ -23,7 +24,7 @@ noncomputable section
 
 namespace Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.SourceTour.GuardedMotion.Stack
 
-open Turing.MultiTapeTM Cslib.StreamArithmetic
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace Cslib.StreamArithmetic
 
 /-- List framing for the entered source records that still need to be undone. -/
 abbrev encPendingSource (K : ℕ) := encList (encSourceRecord (K := K))
@@ -136,6 +137,88 @@ abbrev encScoredWalkQuery (K : ℕ) :=
 
 /-- A scored walk reply is rejection, a binary count, or the next scored walk node. -/
 abbrev encScoredWalkAnswer (K : ℕ) := ScoreTerminalTour.encAnswer (encWalkState K)
+
+/-- The marked states of the walk contour: its root port selections. -/
+@[expose] def walkMark : WalkState K → Bool
+  | .node (.select (.start _)) => true
+  | _ => false
+
+/-- The walk mark is decided in linear space. -/
+theorem walkMark_inSpace (K : ℕ) :
+    ComputableInSpace (walkMark (K := K)) (encWalkState K) encBool
+      fun x => (encWalkState K x).length := by
+  refine (budget_comp_linear (optionElim false (budget_comp_linear
+    (optionElim false (encState_start_matches_inSpace K))
+    (encTerminalState_select_field0?_inSpace K))) (encWalkState_node_field0?_inSpace K)
+    ).of_enc_eq ?_
+  rintro (_ | (k | _ | _ | _))
+  · rfl
+  · cases k <;> rfl
+  all_goals rfl
+
+/-- The walk request of the motion branches of a scored request. A marked state takes the
+score-attachment branch instead. -/
+@[expose] def scoredWalkQuery (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) :
+    Option (WalkRequest K) :=
+  match ScoreTerminalTour.route walkMark q with
+  | .motionStep k => some (.step k)
+  | .motionPre k i => some (.back k i)
+  | _ => none
+
+/-- Decide whether a scored request enters walk motion, and recover its walk request, in
+linear space. The mark test is the one of the walk contour's view. -/
+theorem scoredWalkQuery_inSpace (K : ℕ) :
+    ComputableInSpace scoredWalkQuery (encScoredWalkQuery K) (encOption (encWalkRequest K))
+      fun q => (encScoredWalkQuery K q).length := by
+  let en := encWalkState K
+  let ei := encWalkIndex K
+  let el := ScoreTerminalTour.encLeaf (WalkState K) (WalkIndex K) en ei
+  let out := encOption (encWalkRequest K)
+  let step := ScoreTerminalTour.encLeaf_motionStep_field0?_inSpace (WalkState K) (WalkIndex K)
+    en ei
+  let node := ScoreTerminalTour.encLeaf_motionPre_field0?_inSpace (WalkState K) (WalkIndex K)
+    en ei
+  let index := ScoreTerminalTour.encLeaf_motionPre_field1?_inSpace (WalkState K) (WalkIndex K)
+    en ei
+  have next : ComputableInSpace (fun x => some (WalkRequest.step x)) en out
+      (fun x => (en x).length) :=
+    (budget_optionSome (encWalkRequest_step_inSpace K (budget_id (.refl _)))).weaken
+      ⟨4, fun _ => by dsimp only [en]; omega⟩
+  let fromStep := budget_comp_linear (optionElim (encE := out) none next) step
+  let k := budget_optionGetD (.node (.complete [])) node
+  let i := budget_optionGetD (.walk none 0) index
+  have backBudget := (encWalkRequest_back_inSpace K k i).weaken
+    (show _ ≼ (fun x => (el x).length) from ⟨5, fun _ => by dsimp only [el]; omega⟩)
+  let fromBack := budget_optionSome backBudget
+  have pick : ComputableInSpace
+      (fun x => match x with
+        | ScoreTerminalTour.Leaf.motionStep k => some (.step k)
+        | .motionPre k i => some (.back k i)
+        | _ => none) el out (fun x => (el x).length) :=
+    (budget_ite (budget_optionIsSome node) fromBack fromStep).of_enc_eq
+      fun x => by cases x <;> rfl
+  exact (budget_comp_linear pick
+    (ScoreTerminalTour.route_inSpace (encI := ei) (walkMark_inSpace K))).of_enc_eq fun _ => rfl
+
+/-- Embed a returned walk state in a scored reply. A rejection or a count carries no state,
+just as in the tour's control. -/
+@[expose] def scoredWalkAnswer (answer : Option (ℕ ⊕ WalkState K)) :
+    ScoreTerminalTour.Answer (WalkState K) :=
+  (Tour.answerNode (some answer)).map (fun n => .inr (.motion n))
+
+/-- Translate the walk reply with workspace linear in the returned state. -/
+theorem scoredWalkAnswer_inSpace (K : ℕ) :
+    ComputableInSpace scoredWalkAnswer (encWalkAnswer K) (encScoredWalkAnswer K)
+      fun x => (encWalkAnswer K x).length := by
+  let en := encWalkState K
+  have node := budget_comp_linear (Tour.answerNode_inSpace en)
+    (budget_optionSome (budget_id (enc := encWalkAnswer K) (.refl _)))
+  have motion := (ScoreTerminalTour.encNode_motion_inSpace (WalkState K) en
+    (budget_id (enc := en) (.refl _))).weaken
+      (show _ ≼ (fun x => (en x).length) from ⟨3, fun _ => by dsimp only [en]; omega⟩)
+  refine (budget_comp_linear (optionElim none (budget_optionSome
+    (budget_sumInr (encB := encNat) motion))) node).of_enc_eq ?_
+  rintro (_ | (_ | _)) <;> rfl
 
 end ActiveTrail
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.SourceTour.GuardedMotion.Stack
