@@ -1302,7 +1302,7 @@ theorem walkTallyEvaluator_forwarded_entry_calls {TargetPar TargetReq : Type}
 
 /-- The non-motion score requests that need no probe use the guest's local score leaf
 at the tally's replayed place. Pushing the entry frame leaves the precision marker intact. -/
-private theorem walkTallyEvaluator_local_score_leaf {M R : Type}
+theorem walkTallyEvaluator_local_score_leaf {M R : Type}
     (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
     (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
     (waiting : List (evaluatorHere).Frame)
@@ -1421,7 +1421,8 @@ theorem walkTallyEvaluator_probe_guard_leaf (waiting : List (evaluatorHere).Fram
     ScoreTerminalTour.RoutedTally.probeOffset, ScoreTerminalTour.RoutedTally.callback, hp]
   rfl
 
-private theorem walkTallyEvaluator_live_guard (waiting : List (evaluatorHere).Frame)
+/-- The guarded score read tests the live word through the host's read-only guard. -/
+theorem walkTallyEvaluator_live_guard (waiting : List (evaluatorHere).Frame)
     (a : α) (s : ℕ × ℕ × C)
     (kind : base.kind (.inr (.inl ())) = none)
     (reply : ∀ callers, base.leaf ((((.inr (.inl ()), callers), s), a)) =
@@ -2314,6 +2315,18 @@ def walkPortScheduleProtocol : RowOutputStack.PortScheduleProtocol etq etb K whe
 theorem walkPortScheduleProtocol_read :
     (walkPortScheduleProtocol e (K := K)).read =
       .inl (.inl (.inl (.inr (.inr .digit)))) := by
+  rfl
+
+/-- The compact port schedule checks the host word through its live-word leaf. -/
+theorem walkPortScheduleProtocol_guard :
+    (walkPortScheduleProtocol e (K := K)).guard =
+      .inl (.inl (.inr (.inr (.inl ())))) := by
+  rfl
+
+/-- Read the live-word guard's Boolean reply through the scheduled score protocol. -/
+theorem walkPortScheduleProtocol_decode_word_guard (clear : Bool) :
+    (walkPortScheduleProtocol e (K := K)).decodeRead
+      (.inl (.inl (.inr (.inl (.inr (.inl clear)))))) = some (.inl clear) := by
   rfl
 
 /-- The guarded score read stays in the rank history while its operands run. -/

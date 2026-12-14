@@ -399,7 +399,7 @@ structure PortScheduleScope (e : NumExpr RowOutputInput) (K : ℕ) where
 
 /-- The waiting requests through the currently active arithmetic node, in
 newest-first order. The active node appears first because it is about to suspend. -/
-def PortScheduleScope.requests (scope : PortScheduleScope e K)
+@[expose] def PortScheduleScope.requests (scope : PortScheduleScope e K)
     (path : List (Option e.RelativeOperandCall)) : List (RoutedRequest PortCall) :=
   let trail : List (e.ScheduledNode ⊕ Option e.RelativeOperandCall) :=
     path.map Sum.inr ++ [.inl scope.root]

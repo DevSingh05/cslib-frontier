@@ -2550,6 +2550,125 @@ private theorem nativeCompactWalkRank_score_history (a : α) (f : (scoreSource).
     rfl
   rw [erased, L.push]
 
+/-- The guarded score's two suspended frames insert only their requests into the
+parameters of the next port arithmetic call. -/
+theorem nativeCompactWalkRank_probe_history (a : α) (waiting : List (compactRank).Frame)
+    (z : (rawTally).Z) (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (phase : Bool) :
+    let lift := tallyLift
+    let physicalFrame := compactBase ∘ lift.frame
+    let callers := physicalFrame (probeFrame q phase) :: physicalFrame (nativeFrame z) :: waiting
+    lift.waiting (compactHistory a callers) =
+      (walkTallyRequest e q, none) :: (walkTallyEntry e, none) ::
+        lift.waiting (compactHistory a waiting) := by
+  intro lift physicalFrame callers
+  have entry := nativeWalkRankFrame_request ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore z
+  have score := nativeWalkRankProbeFrame_request ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore q phase
+  have keptEntry : (walkTallyRankProtocol e K).keep (nativeFrame z).1 = true := by
+    rw [entry]
+    exact walkTallyRankProtocol_keep_entry e
+  have keptScore : (walkTallyRankProtocol e K).keep (probeFrame q phase).1 = true := by
+    rw [score]
+    exact walkTallyRankProtocol_keep_score e q
+  let bodyWaiting := physicalFrame (nativeFrame z) :: waiting
+  have push := nativeCompactWalkRank_score_history e ec F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a
+  have afterEntry := push (nativeFrame z) waiting keptEntry
+  change lift.waiting (compactHistory a bodyWaiting) =
+    ((nativeFrame z).1, none) :: lift.waiting (compactHistory a waiting) at afterEntry
+  have afterProbe := push (probeFrame q phase) bodyWaiting keptScore
+  change lift.waiting (compactHistory a callers) =
+    ((probeFrame q phase).1, none) :: lift.waiting (compactHistory a bodyWaiting) at afterProbe
+  rwa [afterEntry, entry, score] at afterProbe
+
+local notation "scoreNumericEntry" => nativeWalkRankNumericEntry ec e F row replayRow hcontext
+  forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+local notation "scoreNumericSpace" => nativeWalkRankNumericEntry_space ec e F row replayRow
+  hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+local notation "scoreLimit" => NormalizedMoments.compatibleCapacity capacity 1 0
+
+open ScoreTerminalTour in
+/-- The numeric reader on the physical compact probe uses the selected score
+port and the digit offset reconstructed at the tally's capped precision. -/
+theorem nativeCompactWalkRank_probe_numeric_entry (a : α) (waiting : List (compactRank).Frame)
+    (z : (rawTally).Z) (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (port : Fin K) (word offset : ℕ) {visit : KeptVisitInput} :
+    let lift := tallyLift
+    let physicalFrame := compactBase ∘ lift.frame
+    let older := lift.waiting (compactHistory a waiting)
+    let params := tallyParams older a
+    let node := if ScoreStack.scoreOwner params.owner then unitScore else none
+    let callers := physicalFrame (probeFrame q true) :: physicalFrame (nativeFrame z) :: waiting
+    params.owner.query = some visit →
+    digitOffset params.place q word = some (.node (.select (.start port)), offset) →
+    scoreNumericEntry (NumExpr.ScopedSchedule.hostWaiting (scoreSource) (walkTallyEntry e)
+      (compactHistory a callers), a) = some ⟨node, ⟨port.val, params.place + 4 - offset⟩⟩ := by
+  intro lift physicalFrame older params node callers owner found
+  have projection := nativeRelativeWalkRankForwarding_waiting ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace (compactHistory a callers)
+  have seen := nativeCompactWalkRank_probe_history e ec F row replayRow hcontext forward p
+    rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a waiting z q true
+  change lift.waiting (compactHistory a callers) = _ at seen
+  have address := nativeWalkRankProbe_digit_entry ec e F row replayRow hcontext forward p
+    rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    older a q port word offset owner found
+  rw [← projection, seen]
+  exact address
+
+open ScoreTerminalTour in
+/-- A local score request is answered directly above the physical tally frame. -/
+theorem nativeCompactWalkRank_local_score_calls {M R : Type}
+    (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
+    (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
+    (waiting : List (compactRank).Frame) (z : (rawTally).Z) (a : α)
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (s : ℕ × ℕ × C)
+    (noProbe : usesProbe q = false) (noMotion : scoredWalkQuery q = none)
+    (W : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop) :
+    let T := compactRank
+    let lift := tallyLift
+    let physicalFrame := compactBase ∘ lift.frame
+    let ask := walkTallyRequest e q
+    let params := tallyParams (lift.waiting (compactHistory a waiting)) a
+    let out := ScoreTerminalTour.reply motion params.place read move q s
+    (T.encFrame (physicalFrame (ask, none))).length ≤ W →
+    (encMotionState ec s).length ≤ W → AnswerOk (.inr (.inr (walkTallyLift out.1))) →
+    Calls T.body T.encFrame (encMotionState ec) a W
+      (physicalFrame (nativeFrame z) :: waiting) ((physicalFrame (ask, none), none), s)
+      0 (.inr (.inr (walkTallyLift out.1)), out.2) AnswerOk := by
+  intro T lift physicalFrame ask params out room live accepted
+  let bodyWaiting := physicalFrame (nativeFrame z) :: waiting
+  let erased := nativeRelativeWalkRank_erases_waiting ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a
+  obtain ⟨allowed, route⟩ := nativeRelativeWalkRankForwarding_ordinary ec e F row replayRow
+    hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+    unitScore numericCap numericCapSpace ask
+    (by simp [ask, walkTallyRequest, walkPortScheduleProtocol_read])
+  obtain ⟨kind, value⟩ := nativeWalkRankScore_leaf ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    motion marks read move (lift.waiting (compactHistory a waiting)) a q s noProbe noMotion
+  have entry := nativeWalkRankFrame_request ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore z
+  have keep : (walkTallyRankProtocol e K).keep (nativeFrame z).1 = true := by
+    rw [entry]
+    exact walkTallyRankProtocol_keep_entry e
+  have replay := nativeCompactWalkRank_score_history e ec F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a (nativeFrame z) waiting keep
+  change lift.waiting (compactHistory a bodyWaiting) =
+    ((nativeFrame z).1, none) :: lift.waiting (compactHistory a waiting) at replay
+  have leaf := compactRankForwarded_leaf_calls e relative rankProtocol k cap hcap (.inl zeroDig)
+    lift a bodyWaiting (fun q l => (erased q l).1) (fun q l => (erased q l).2)
+    route allowed kind s (AnswerOk := AnswerOk) (W := W)
+    (out := (walkTallyLift out.1, out.2))
+  dsimp only at leaf
+  rw [replay, entry] at leaf
+  exact leaf value room live accepted
+
 open ScoreTerminalTour in
 /-- The guarded score probe executes above the physical tally frame. Its guard is
 a real leaf, and an admitted digit request uses the compact probe's saved phase. -/
@@ -2612,20 +2731,10 @@ theorem nativeCompactWalkRank_probe_calls {M R : Type}
       ((nativeFrame z).1, none) :: lift.waiting (compactHistory a waiting) at replay
     rwa [frameRequest] at replay
   have guardProjected : lift.waiting (compactHistory a (saved false :: bodyWaiting)) =
-      guardHistory := by
-    have probeRequest := nativeWalkRankProbeFrame_request ec e F row replayRow hcontext
-      forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-      q false
-    have keep : (walkTallyRankProtocol e K).keep (probeFrame q false).1 = true := by
-      rw [probeRequest]
-      exact walkTallyRankProtocol_keep_score e q
-    have replay := nativeCompactWalkRank_score_history e ec F row replayRow hcontext forward
-      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-      numericCap numericCapSpace a (probeFrame q false) bodyWaiting keep
-    change lift.waiting (compactHistory a (saved false :: bodyWaiting)) =
-      ((probeFrame q false).1, none) :: lift.waiting (compactHistory a bodyWaiting) at replay
-    rw [probeRequest, projected] at replay
-    exact replay
+      guardHistory :=
+    nativeCompactWalkRank_probe_history e ec F row replayRow hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
+      numericCapSpace a waiting z q false
   let ChildOk (f : P.Frame) (child : Host) (live : ℕ × ℕ × C)
       (answer : WalkTallyTopReply K × ℕ × ℕ × C) :=
     ∃ remaining, (T.encFrame (physicalFrame f)).length + 1 + remaining ≤ fuel ∧
@@ -2667,6 +2776,98 @@ theorem nativeCompactWalkRank_probe_calls {M R : Type}
     exact savedRoom flag
   · intro c phase child live step _ ready
     exact advance c phase child live step ready
+
+local notation "scoreWire" => walkPortScheduleProtocol e (K := K)
+local notation "scoreSchedule" => PortSchedule.system (scoreSource) scoreWire e scoreLimit
+  numericCap numericCapSpace scoreNumericEntry scoreNumericSpace
+local notation "scoreRanked" => routedSystem rankProtocol (scoreSchedule) k cap hcap
+local notation "scoreFrame" => compactRankBaseFrame e (scoreSchedule) rankProtocol k cap hcap
+  (Sum.inl zeroDig)
+local notation "scoreHistory" => compactRankHostHistory e (scoreSchedule) rankProtocol k cap hcap
+  (Sum.inl zeroDig)
+/-- An admitted native digit runs the actual live-word guard and the relative
+arithmetic. Each arithmetic child retains the scope recovered from the compact
+rank trace. Only the arithmetic leaves still require row call certificates. -/
+theorem nativeCompactWalkRank_port_digit_calls :
+    let T := compactRank
+    ∃ factor coefficient : ℕ, 0 < factor ∧
+      ∀ (a : α) (waiting : List T.Frame) (s : ℕ × ℕ × C) (original : NumericEntry e)
+        (scope : PortScheduleScope e K) (older : List Ranked) (read : RowOutputInput → ℕ → Dig)
+        (W reserve : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop),
+        let request : PortCall := .inl (scoreWire).read
+        let numeric := (replayNumeric (numericCap a) original []).numeric
+        let u := min scope.rank.place (cap a)
+        let start : PortCall := .inr (.inl (entryNode original))
+        let charge := (2 * Nat.card (scoreRanked).κ + 7) *
+          (2 * (encRankPortCall e K request).length + 2 * Nat.card (scoreSchedule).κ + 5)
+        let fuel := factor * (PortSchedule.arithmeticFuel (eq := encWalkTallyTopCall e K) e
+          start numeric coefficient + reserve)
+        let result := if original.position.ordinal < scoreLimit then numeric.dig read else zeroDig
+        let guardFrame := scoreFrame ((.inl (scoreWire).guard, none) : (scoreSchedule).Frame)
+        let guardReply : WalkTallyTopReply K := .inl (.inl (.inr (.inl (.inr (.inl true)))))
+        let wrap := (Sum.inr ∘ Sum.inr : WalkTallyTopReply K → RoutedReply (WalkTallyTopReply K) k)
+        let Stable (q : e.ScheduledNode ⊕ Option e.RelativeOperandCall)
+            (frames : List T.Frame) (ctx : e.ScheduleContext) :=
+          compactPortArithmeticReplayed e cap hcap scope older q (frames.map Prod.fst) ctx
+        scoreNumericEntry (NumExpr.ScopedSchedule.hostWaiting (scoreSource) (walkTallyEntry e)
+          (scoreHistory a waiting), a) = some original →
+        original.position.place + e.height * NumExpr.gapBound e ≤ numericCap a →
+        entryNode original = scope.root → original.position = scope.position →
+        replayedPortScorePosition (if scope.previous then u - 1 else u)
+          scope.query = some scope.position →
+        ((.inl (.inr (.inl scope.root))) : Ranked) :: .inl (.inl (scoreWire).read) ::
+          (waiting.map fun f => (compactPortProtocol e cap hcap).representative f.1) =
+            scope.requests e [] ++ older →
+        s.1 = 0 →
+        charge ≤ W → fuel ≤ W → (encMotionState ec s).length ≤ W →
+        (T.encFrame guardFrame).length ≤ W →
+        AnswerOk (wrap guardReply) → AnswerOk (wrap ((scoreWire).encodeRead (.inr result))) →
+        (∀ d, AnswerOk (wrap ((scoreWire).encodeDigit d))) →
+        CompactPortLeafCalls e (encPair encNat ec) (scoreSource) scoreLimit k cap hcap numericCap
+          numericCapSpace scoreNumericEntry scoreNumericSpace a s original.position.ordinal read
+          W reserve AnswerOk Stable factor coefficient →
+        Calls T.body T.encFrame (encMotionState ec) a W waiting
+          ((scoreFrame ((request, none) : (scoreSchedule).Frame), none), s)
+          (charge + fuel) (wrap ((scoreWire).encodeRead (.inr result)), s) AnswerOk := by
+  intro T
+  obtain ⟨factor, coefficient, positive, drive⟩ := compactRankPortSchedule_configured_calls
+    e (encPair encNat ec) (scoreSource) scoreLimit k cap hcap numericCap numericCapSpace
+    scoreNumericEntry scoreNumericSpace
+  refine ⟨factor, coefficient, positive, ?_⟩
+  intro a waiting s original scope older read W reserve AnswerOk request numeric u start charge
+    fuel result guardFrame guardReply wrap Stable found room root position origin trace clear
+    front budget live guardRoom guardOk readOk digitOk leaves
+  obtain ⟨stable, keeps, _⟩ := compactRankPortSchedule_replay_scope e (encPair encNat ec)
+    (scoreSource) scoreLimit k cap hcap numericCap numericCapSpace scoreNumericEntry
+    scoreNumericSpace a waiting scope older original root position room origin trace
+  have codec : (scoreWire).decodeRead guardReply = some (.inl true) :=
+    walkPortScheduleProtocol_decode_word_guard e true
+  have run := drive a waiting s original read true guardReply W reserve AnswerOk Stable found
+    room codec front budget live readOk digitOk ?_ (fun z _ => stable z)
+    (fun q frames ctx n z r _ same => keeps q frames ctx n z r same) leaves
+  · exact run
+  · intro z _
+    let tag := PortSchedule.readKind (scoreSource) scoreWire e scoreLimit numericCap
+      numericCapSpace scoreNumericEntry scoreNumericSpace
+    let suspended : T.Frame := scoreFrame ((request, some ⟨tag, z⟩) : (scoreSchedule).Frame)
+    let above := suspended :: waiting
+    obtain ⟨selected, reply⟩ := nativeWalkRank_word_guard_leaf ec e F row replayRow hcontext
+      forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      (NumExpr.ScopedSchedule.hostWaiting (scoreSource) (walkTallyEntry e)
+        (scoreHistory a above)) a s
+    have valueMatches : (scoreSource).leaf ((((scoreWire).guard,
+        NumExpr.ScopedSchedule.hostWaiting (scoreSource) (walkTallyEntry e)
+          (scoreHistory a above)), s), a) = (guardReply, s) := by
+      rw [reply, clear]
+      rfl
+    have ordinary : (scoreWire).guard ≠ (scoreWire).read := by
+      rw [walkPortScheduleProtocol_read, walkPortScheduleProtocol_guard]
+      intro different
+      cases different
+    exact compactRankPortSchedule_host_leaf_calls e (encPair encNat ec) (scoreSource)
+      scoreLimit k cap hcap numericCap numericCapSpace scoreNumericEntry scoreNumericSpace a above
+      (scoreWire).guard s
+      (guardReply, s) W AnswerOk ordinary selected valueMatches guardRoom live guardOk
 
 end CompactTally
 
