@@ -383,6 +383,90 @@ theorem replayWalkPortRegisters_of_pass (roof : ℕ)
   exact archivedRegisters_of_scope e roof ⟨entry.place, previous⟩ q _
     requests n path position found located
 
+/-- The rank pass and score probe that start a relative port schedule. -/
+structure PortScheduleScope (e : NumExpr RowOutputInput) (K : ℕ) where
+  /-- The enclosing rank entry, which supplies the precision roof. -/
+  rank : RankEntry (WalkCall (WalkTallyRequest e K) K ⊕
+    (e.ScheduledNode ⊕ Option e.RelativeOperandCall))
+  /-- The selected pass of the rank controller. -/
+  previous : Bool
+  /-- The saved score request that identifies the port and its displacement. -/
+  query : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)
+  /-- The finite start node selected by the port reader. -/
+  root : e.ScheduledNode
+  /-- The reconstructed ordinal and binary starting place. -/
+  position : Entry
+
+/-- The waiting requests through the currently active arithmetic node, in
+newest-first order. The active node appears first because it is about to suspend. -/
+def PortScheduleScope.requests (scope : PortScheduleScope e K)
+    (path : List (Option e.RelativeOperandCall)) : List (RoutedRequest PortCall) :=
+  let trail : List (e.ScheduledNode ⊕ Option e.RelativeOperandCall) :=
+    path.map Sum.inr ++ [.inl scope.root]
+  trail.map (Sum.inl ∘ Sum.inr) ++
+    [.inl (.inl readTag), .inl (.inl (walkTallyRequest e scope.query)),
+      .inl (.inl (walkTallyEntry e)), .inr (.inr (scope.previous, .inr (.inl (walkTallyEntry e)))),
+      .inr (.inl scope.rank)]
+
+/-- The physical operand trail and the live numeric registers have the same
+node and binary address. The unary cap is supplied by the active controller. -/
+def PortScheduleScope.Replayed (scope : PortScheduleScope e K)
+    (older active : List (RoutedRequest PortCall)) (ctx : e.ScheduleContext) : Prop :=
+  ∃ path, active = scope.requests e path ++ older ∧
+    { ctx with cap := 0 } =
+      (⟨0, some scope.root, scope.position.place, 0⟩ : e.ScheduleContext).replayResolved path
+
+/-- The reader's finite start agrees with the reconstructed origin. -/
+theorem PortScheduleScope.replayed_start (scope : PortScheduleScope e K)
+    (older : List (RoutedRequest PortCall)) (cap : ℕ) :
+    scope.Replayed e older (scope.requests e [] ++ older)
+      ⟨cap, some scope.root, scope.position.place, 0⟩ :=
+  ⟨[], rfl, rfl⟩
+
+/-- Suspending a numeric caller and switching to its relative operand keeps
+the physical replay in sync with the live numeric registers. -/
+theorem PortScheduleScope.Replayed.operand {scope : PortScheduleScope e K}
+    {older active : List (RoutedRequest PortCall)} {ctx : e.ScheduleContext}
+    (same : scope.Replayed e older active ctx) (child : Option e.RelativeOperandCall) :
+    scope.Replayed e older (.inl (.inr (.inr child)) :: active)
+      (ctx.step (ctx.resolveTagged child)) := by
+  obtain ⟨path, trace, registers⟩ := same
+  refine ⟨child :: path, ?_, ?_⟩
+  · rw [trace]
+    rfl
+  · have step := NumExpr.ScheduleContext.stepResolved_setCap ctx 0 child
+    change ({ ctx with cap := 0 } : e.ScheduleContext).stepResolved child = _ at step
+    change { ctx.stepResolved child with cap := 0 } = _
+    rw [← step, registers]
+    rfl
+
+/-- At a compact arithmetic leaf, the stack replay recovers the active node
+and address certified by the relative schedule's trail. -/
+theorem PortScheduleScope.Replayed.registers {scope : PortScheduleScope e K}
+    {older active : List (RoutedRequest PortCall)} {ctx : e.ScheduleContext} (roof : ℕ)
+    (same : scope.Replayed e older active ctx)
+    (located : replayedPortScorePosition
+      (if scope.previous then min scope.rank.place roof - 1 else min scope.rank.place roof)
+        scope.query = some scope.position) :
+    replayWalkPortRegisters e roof active =
+      some ⟨{ ctx with cap := 0 }, scope.position.ordinal⟩ := by
+  obtain ⟨path, trace, registers⟩ := same
+  have found (path : List (Option e.RelativeOperandCall)) :
+      NumExpr.ScopedSchedule.rootedTrace (path.map Sum.inr ++ [.inl scope.root]) =
+        some ⟨some scope.root, path⟩ := by
+    induction path with
+    | nil => rfl
+    | cons child rest ih =>
+      change NumExpr.ScopedSchedule.rootedStep
+        (NumExpr.ScopedSchedule.rootedTrace (rest.map Sum.inr ++ [.inl scope.root]))
+        (.inr child) = _
+      rw [ih]
+      rfl
+  rw [trace, registers]
+  simpa only [PortScheduleScope.requests, List.append_assoc] using
+    replayWalkPortRegisters_of_pass e roof scope.rank scope.previous scope.query older
+      (path.map Sum.inr ++ [.inl scope.root]) scope.root path scope.position (found path) located
+
 end ActiveTrail
 
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.SourceTour.GuardedMotion.Stack

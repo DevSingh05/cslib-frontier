@@ -872,10 +872,13 @@ theorem arithmetic_calls_map
     let T := installed
     let tag := arithmeticKind P wire e limit cap hcap owner howner
     ∃ coefficient : ℕ, ∀ (a : α) (s : S) (ordinal : ℕ) (read : RowOutputInput → ℕ → Dig)
-      (W reserve : ℕ) (AnswerOk : TargetReply → Prop) (Stable : List Frame → Prop),
+      (W reserve : ℕ) (AnswerOk : TargetReply → Prop)
+      (Stable : Operand → List Frame → e.ScheduleContext → Prop),
       (es s).length ≤ W → (∀ d, AnswerOk (answer (wire.encodeDigit d))) →
-      (∀ q waiting n z, Stable waiting →
-        Stable (includeFrame ((.inr q, some ⟨tag n, z⟩) : T.Frame) :: waiting)) →
+      (∀ q waiting ctx n z r,
+        let next := ctx.step (ctx.resolveTagged r)
+        next.Legal ctx.cap (gapBound e) → Stable q waiting ctx →
+        Stable (.inr r) (includeFrame ((.inr q, some ⟨tag n, z⟩) : T.Frame) :: waiting) next) →
       (∀ q waiting ctx n i,
         let request : Request := .inr q
         let lower : Request := .inl (wire.leaf i (ordinal, ctx.place))
@@ -883,7 +886,7 @@ theorem arithmetic_calls_map
         args.2 = some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
         ctx.Legal ctx.cap (gapBound e) → ctx.node = some n → n.val.leaf? = some i →
         factor * (arithmeticFuel (eq := eq) e request ctx coefficient + reserve) ≤ W →
-        Stable waiting →
+        Stable q waiting ctx →
         ∀ z, (T.proc (tag n)).Saves args z lower →
           Calls body ef es a W (includeFrame ((request, some ⟨tag n, z⟩) : T.Frame) :: waiting)
             ((child q (lower, none), none), s) (factor * (256 * ctx.spaceClock + reserve))
@@ -894,7 +897,7 @@ theorem arithmetic_calls_map
         T.kind request = some (tag n) →
         (T.par ((request, projectHistory a waiting), a)).2 =
           some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
-        ctx.Legal ctx.cap (gapBound e) → ctx.node = some n → budget ≤ W → Stable waiting →
+        ctx.Legal ctx.cap (gapBound e) → ctx.node = some n → budget ≤ W → Stable q waiting ctx →
         Calls body ef es a W waiting ((includeFrame (request, none), none), s)
           budget (answer (wire.encodeDigit (ctx.dig read)), s) AnswerOk := by
   intro T tag
@@ -968,7 +971,8 @@ theorem arithmetic_calls_map
         have kind := operand_kind P wire e limit cap hcap owner howner (some r)
         exact ih next.rank (drop.trans_eq measured) (.inr (some r))
           (includeFrame suspended :: waiting) next r.node rfl kind childConfig
-          (nextLegal.1.symm ▸ nextLegal) destination fits (keeps q waiting n z stable)
+          (nextLegal.1.symm ▸ nextLegal) destination fits
+          (keeps q waiting ctx n z (some r) nextLegal stable)
 
 end Transport
 
@@ -1020,11 +1024,16 @@ theorem arithmetic_calls :
     cases step <;> rfl
   have charge (f : T.Frame) : (T.encFrame (id f)).length ≤ 1 * (T.encFrame f).length := by
     rw [id_eq, Nat.one_mul]
-  simpa only [id_eq, Nat.one_mul, LeafCalls] using
-    arithmetic_calls_map P wire e limit cap hcap owner howner T.body
-      (id : T.Frame → T.Frame) (fun _ => id) (fun _ => (id : List T.Frame → List T.Frame))
-      (id : B → B) 1 step charge Nat.one_pos (fun _ _ => rfl)
-      (fun _ _ _ z => ⟨z, rfl⟩)
+  obtain ⟨coefficient, run⟩ := arithmetic_calls_map P wire e limit cap hcap owner howner T.body
+    (id : T.Frame → T.Frame) (fun _ => id) (fun _ => (id : List T.Frame → List T.Frame))
+    (id : B → B) 1 step charge Nat.one_pos (fun _ _ => rfl)
+    (fun _ _ _ z => ⟨z, rfl⟩)
+  refine ⟨coefficient, ?_⟩
+  intro a s ordinal read W reserve AnswerOk Stable live ok keeps leaf
+  have mapped := run a s ordinal read W reserve AnswerOk (fun _ waiting _ => Stable waiting)
+    live ok (fun q waiting _ n z _ _ => keeps q waiting n z)
+  have lifted := mapped (by simpa only [id_eq, Nat.one_mul, LeafCalls] using leaf)
+  simpa only [id_eq, Nat.one_mul] using lifted
 
 /-- The guarded reader at a recovered port normalizes its start node and sends
 only the guard and that finite start request. -/

@@ -687,6 +687,42 @@ theorem compactPortHistory_cons_leaf (a : α) (leaf : PortLeafRequest) (waiting 
   rw [representatives, recovered] at replay
   exact replay
 
+/-- The active compact numeric registers agree with scratch replay of the current trail. -/
+def compactPortArithmeticReplayed (scope : PortScheduleScope e K) (older : List Ranked)
+    (q : e.ScheduledNode ⊕ Option e.RelativeOperandCall) (waiting : List Compact)
+    (ctx : e.ScheduleContext) : Prop :=
+  scope.Replayed e older
+    (.inl (.inr q) :: waiting.map (compactPortProtocol e roof roofSpace).representative) ctx
+
+/-- The compact arithmetic scope is preserved when a numeric request suspends
+and its relative operand becomes active. -/
+theorem compactPortArithmeticReplayed_operand {scope : PortScheduleScope e K} {older : List Ranked}
+    {q : e.ScheduledNode ⊕ Option e.RelativeOperandCall} {waiting : List Compact}
+    {ctx : e.ScheduleContext} (operand : Option e.RelativeOperandCall)
+    (same : compactPortArithmeticReplayed e roof roofSpace scope older q waiting ctx) :
+    compactPortArithmeticReplayed e roof roofSpace scope older (.inr operand)
+      (includePortRankRequest e (.inl (.inr q)) :: waiting)
+      (ctx.step (ctx.resolveTagged operand)) := by
+  unfold compactPortArithmeticReplayed at same ⊢
+  rw [List.map_cons, compactPortProtocol_representative_ordinary]
+  exact same.operand e operand
+
+/-- A compact row leaf sees the same registers as the scheduled operand it serves. -/
+theorem compactPortArithmeticReplayed_registers {scope : PortScheduleScope e K}
+    {older : List Ranked}
+    {q : e.ScheduledNode ⊕ Option e.RelativeOperandCall} {waiting : List Compact}
+    {ctx : e.ScheduleContext} (a : α)
+    (located : replayedPortScorePosition
+      (if scope.previous then min scope.rank.place (roof a) - 1 else min scope.rank.place (roof a))
+        scope.query = some scope.position)
+    (same : compactPortArithmeticReplayed e roof roofSpace scope older q waiting ctx) :
+    replayWalkPortRegisters e (roof a)
+      ((includePortRankRequest e (.inl (.inr q)) :: waiting).map
+        (compactPortProtocol e roof roofSpace).representative) =
+      some ⟨{ ctx with cap := 0 }, scope.position.ordinal⟩ := by
+  rw [List.map_cons, compactPortProtocol_representative_ordinary]
+  exact PortScheduleScope.Replayed.registers e (roof a) same located
+
 /-- An ordinary request is retained verbatim and uses the ordinary history. -/
 theorem compactPortProtocol_restore_ordinary (a : α) (q : Ranked) (waiting : List Compact) :
     (compactPortProtocol e roof roofSpace).restore
@@ -939,6 +975,12 @@ theorem compactRankHostHistory_project (a : α) (waiting : List (compactStack).F
 local notation "liftFrame" => compactRankBaseFrame e P protocol k cap hcap fallback
 local notation "hostHistory" => compactRankHostHistory e P protocol k cap hcap fallback
 
+/-- The saved ordinary frame retains its original request inside both wrappers. -/
+theorem compactRankBaseFrame_request (f : P.Frame) :
+    (liftFrame f).1 = includePortRankRequest e (.inl f.1) := by
+  change includePortRankRequest e (rankFrame f).1 = _
+  rw [routedBaseFrame_request]
+
 /-- A kept ordinary suspension adds its request to the compact rank's replay. -/
 theorem compactRankHostHistory_cons (a : α) (f : P.Frame) (waiting : List (compactStack).Frame)
     (keep : protocol.keep f.1) :
@@ -946,11 +988,8 @@ theorem compactRankHostHistory_cons (a : α) (f : P.Frame) (waiting : List (comp
   let rest : List (rankStack).Frame :=
     (compactPortHistory e cap a (waiting.map Prod.fst)).map (·, none)
   have replay := compactPortHistory_cons_ordinary e cap a (.inl f.1) (waiting.map Prod.fst)
-  have saved : (liftFrame f).1 = includePortRankRequest e (.inl f.1) := by
-    change includePortRankRequest e (rankFrame f).1 = _
-    rw [routedBaseFrame_request]
   unfold compactRankHostHistory compactPortFrameHistory
-  rw [List.map_cons, saved, replay, List.map_cons]
+  rw [List.map_cons, compactRankBaseFrame_request, replay, List.map_cons]
   have keepRequest := routedHistory_cons protocol P k cap hcap a (f.1, none) rest keep
   rw [routedBaseFrame_fresh] at keepRequest
   exact keepRequest
@@ -1355,7 +1394,8 @@ private theorem emitFrame_leaf (q : Operand) (i : RowOutputInput) (ordinal place
 /-- The lower row calls that supply the input digits for a compact port schedule. -/
 def CompactPortLeafCalls (a : α) (s : ℕ × C) (ordinal : ℕ) (read : RowOutputInput → ℕ → Dig)
     (W reserve : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop)
-    (Stable : List (compact).Frame → Prop) (factor coefficient : ℕ) : Prop :=
+    (Stable : Operand → List (compact).Frame → e.ScheduleContext → Prop)
+    (factor coefficient : ℕ) : Prop :=
   ∀ q waiting ctx n i,
     let request : PortCall := .inr q
     let lower : PortCall := .inl ((wire).leaf i (ordinal, ctx.place))
@@ -1363,7 +1403,7 @@ def CompactPortLeafCalls (a : α) (s : ℕ × C) (ordinal : ℕ) (read : RowOutp
     args.2 = some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
     ctx.Legal ctx.cap (NumExpr.gapBound e) → ctx.node = some n → n.val.leaf? = some i →
     factor * (PortSchedule.arithmeticFuel (eq := encWalkTallyTopCall e K) e request ctx
-      coefficient + reserve) ≤ W → Stable waiting →
+      coefficient + reserve) ≤ W → Stable q waiting ctx →
     ∀ z, ((schedule).proc (tag n)).Saves args z lower →
       Calls (compact).body (compact).encFrame (encPair encNat ec) a W
         (liftFrame ((request, some ⟨tag n, z⟩) : (schedule).Frame) :: waiting)
@@ -1377,10 +1417,13 @@ theorem compactRankPortSchedule_arithmetic_calls :
     ∃ factor coefficient : ℕ, 0 < factor ∧
       ∀ (a : α) (s : ℕ × C) (ordinal : ℕ) (read : RowOutputInput → ℕ → Dig)
         (W reserve : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop)
-        (Stable : List (compact).Frame → Prop),
+        (Stable : Operand → List (compact).Frame → e.ScheduleContext → Prop),
         (encPair encNat ec s).length ≤ W → (∀ d, AnswerOk (answer ((wire).encodeDigit d))) →
-        (∀ (q : Operand) waiting n z, Stable waiting →
-          Stable (liftFrame ((.inr q, some ⟨tag n, z⟩) : (schedule).Frame) :: waiting)) →
+        (∀ q waiting ctx n z r,
+          let next := ctx.step (ctx.resolveTagged r)
+          next.Legal ctx.cap (NumExpr.gapBound e) → Stable q waiting ctx →
+          Stable (.inr r) (liftFrame ((.inr q, some ⟨tag n, z⟩) : (schedule).Frame) :: waiting)
+            next) →
         CompactPortLeafCalls e ec base limit k roof roofSpace cap capSpace owner ownerSpace
           a s ordinal read W reserve AnswerOk Stable factor coefficient →
         ∀ q waiting ctx n,
@@ -1390,7 +1433,8 @@ theorem compactRankPortSchedule_arithmetic_calls :
           (schedule).kind request = some (tag n) →
           ((schedule).par ((request, history a waiting), a)).2 =
             some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
-          ctx.Legal ctx.cap (NumExpr.gapBound e) → ctx.node = some n → budget ≤ W → Stable waiting →
+          ctx.Legal ctx.cap (NumExpr.gapBound e) → ctx.node = some n → budget ≤ W →
+          Stable q waiting ctx →
           Calls (compact).body (compact).encFrame (encPair encNat ec) a W waiting
             ((liftFrame (request, none), none), s) budget
             (answer ((wire).encodeDigit (ctx.dig read)), s) AnswerOk := by
@@ -1578,7 +1622,7 @@ theorem compactRankPortSchedule_configured_calls :
       ∀ (a : α) (waiting : List (compact).Frame) (s : ℕ × C) (original : NumericEntry e)
         (read : RowOutputInput → ℕ → Dig) (accepted : Bool) (guardReply : WalkTallyTopReply K)
         (W reserve : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop)
-        (Stable : List (compact).Frame → Prop),
+        (Stable : Operand → List (compact).Frame → e.ScheduleContext → Prop),
         let T := schedule
         let reader := PortSchedule.readKind base wire e limit cap capSpace owner ownerSpace
         let request : PortCall := .inl (wire).read
@@ -1605,9 +1649,12 @@ theorem compactRankPortSchedule_configured_calls :
           Calls (compact).body (compact).encFrame (encPair encNat ec) a W (suspended z :: waiting)
             ((liftFrame ((.inl (wire).guard, none) : T.Frame), none), s)
             0 (answer guardReply, s) AnswerOk) →
-        (∀ z, proc.Saves args z start → Stable (suspended z :: waiting)) →
-        (∀ (q : Operand) waiting n z, Stable waiting →
-          Stable (liftFrame ((.inr q, some ⟨tag n, z⟩) : T.Frame) :: waiting)) →
+        (∀ z, proc.Saves args z start →
+          Stable (.inl (entryNode original)) (suspended z :: waiting) root.numeric) →
+        (∀ q waiting ctx n z r,
+          let next := ctx.step (ctx.resolveTagged r)
+          next.Legal ctx.cap (NumExpr.gapBound e) → Stable q waiting ctx →
+          Stable (.inr r) (liftFrame ((.inr q, some ⟨tag n, z⟩) : T.Frame) :: waiting) next) →
         CompactPortLeafCalls e ec base limit k roof roofSpace cap capSpace owner ownerSpace
           a s original.position.ordinal read W reserve AnswerOk Stable factor coefficient →
         Calls (compact).body (compact).encFrame (encPair encNat ec) a W waiting
@@ -1647,6 +1694,62 @@ theorem compactRankPortSchedule_configured_calls :
   exact arithmetic a s original.position.ordinal read W reserve AnswerOk Stable live digitOk
     keeps leaves (.inl (entryNode original)) (suspended z :: waiting) root.numeric
     (entryNode original) startKind configured legal selected budget (stable z saved)
+
+/-- The arithmetic scope begins above the saved port reader and remains valid
+as relative operands suspend each other. At a row read it recovers the same
+node and binary address as the live arithmetic registers. -/
+theorem compactRankPortSchedule_replay_scope (a : α) (waiting : List (compact).Frame)
+    (scope : PortScheduleScope e K) (older : List Ranked) (original : NumericEntry e)
+    (startNode : entryNode original = scope.root) (position : original.position = scope.position)
+    (room : original.position.place + e.height * NumExpr.gapBound e ≤ cap a)
+    (origin : replayedPortScorePosition
+      (if scope.previous then min scope.rank.place (roof a) - 1 else min scope.rank.place (roof a))
+        scope.query = some scope.position)
+    (trace : (.inl (.inr (.inl scope.root)) : Ranked) :: .inl (.inl (wire).read) ::
+      (waiting.map fun f => (compactPortProtocol e roof roofSpace).representative f.1) =
+        scope.requests e [] ++ older) :
+    let reader := PortSchedule.readKind base wire e limit cap capSpace owner ownerSpace
+    let Stable (q : Operand) (frames : List (compact).Frame) (ctx : e.ScheduleContext) :=
+      compactPortArithmeticReplayed e roof roofSpace scope older q (frames.map Prod.fst) ctx
+    (∀ z : ((schedule).proc reader).Z,
+      Stable (.inl (entryNode original))
+        (liftFrame ((.inl (wire).read, some ⟨reader, z⟩) : (schedule).Frame) :: waiting)
+        (replayNumeric (cap a) original []).numeric) ∧
+    (∀ q frames ctx n (z : ((schedule).proc (tag n)).Z) operand,
+      Stable q frames ctx →
+      Stable (.inr operand) (liftFrame ((.inr q, some ⟨tag n, z⟩) : (schedule).Frame) :: frames)
+        (ctx.step (ctx.resolveTagged operand))) ∧
+    ∀ q frames ctx n (z : ((schedule).proc (tag n)).Z), Stable q frames ctx →
+      replayWalkPortRegisters e (roof a)
+        ((liftFrame ((.inr q, some ⟨tag n, z⟩) : (schedule).Frame) :: frames).map
+          fun f => (compactPortProtocol e roof roofSpace).representative f.1) =
+        some ⟨{ ctx with cap := 0 }, original.position.ordinal⟩ := by
+  intro reader Stable
+  refine ⟨?_, ?_, ?_⟩
+  · intro z
+    unfold Stable compactPortArithmeticReplayed
+    rw [List.map_cons, List.map_cons, compactRankBaseFrame_request,
+      compactPortProtocol_representative_ordinary, startNode, List.map_map]
+    change scope.Replayed e older
+      ((.inl (.inr (.inl scope.root)) : Ranked) :: .inl (.inl (wire).read) ::
+        (waiting.map fun f => (compactPortProtocol e roof roofSpace).representative f.1)) _
+    rw [trace, replayNumeric_nil_of_room _ _ room, position]
+    change scope.Replayed e older (scope.requests e [] ++ older)
+      ⟨cap a, some (entryNode original), scope.position.place, 0⟩
+    rw [startNode]
+    exact scope.replayed_start e older (cap a)
+  · intro q frames ctx n z operand same
+    unfold Stable at same ⊢
+    rw [List.map_cons, compactRankBaseFrame_request]
+    exact compactPortArithmeticReplayed_operand e roof roofSpace operand same
+  · intro q frames ctx n z same
+    have replay := compactPortArithmeticReplayed_registers e roof roofSpace a origin same
+    change replayWalkPortRegisters e (roof a)
+      ((includePortRankRequest e (.inl (.inr q)) :: frames.map Prod.fst).map
+        (compactPortProtocol e roof roofSpace).representative) = _ at replay
+    rw [List.map_cons, List.map_map] at replay
+    rw [List.map_cons, compactRankBaseFrame_request, position]
+    exact replay
 
 end CompactArithmetic
 
