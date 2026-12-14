@@ -1252,6 +1252,27 @@ theorem walkTallyEvaluator_probe_guard_leaf (waiting : List (evaluatorHere).Fram
     ScoreTerminalTour.RoutedTally.probeOffset, ScoreTerminalTour.RoutedTally.callback, hp]
   rfl
 
+private theorem walkTallyEvaluator_live_guard (waiting : List (evaluatorHere).Frame)
+    (a : α) (s : ℕ × ℕ × C)
+    (kind : base.kind (.inr (.inl ())) = none)
+    (reply : ∀ callers, base.leaf ((((.inr (.inl ()), callers), s), a)) =
+      (.inl (.inr (.inl (decide (s.1 = 0)))), s)) :
+    let P := evaluatorHere
+    let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inr (.inr (.inl ()))))
+    P.kind guard = none ∧
+      P.leaf (((guard, waiting), s), a) =
+        (.inl (.inl (.inr (.inl (.inr (.inl (decide (s.1 = 0))))))), s) := by
+  intro P guard
+  constructor
+  · change ((((base.kind (.inr (.inl ()))).map _).map _).map Sum.inl).map Sum.inl =
+        (none : Option P.κ)
+    rw [kind]
+    rfl
+  · change (base.leaf ((((.inr (.inl ()), _), s), a))).map
+      (fun r => (.inl (.inl (.inr r)) : WalkTallyTopReply K)) id = _
+    rw [reply]
+    rfl
+
 /-- The walk probe's digit entry checks the live word and reads one numeric entry when
 admitted. The guard uses the host’s live-word leaf and the only recursive certificate
 is for the host’s numeric request. The entry and its one-bit waiting frame
@@ -1366,17 +1387,11 @@ theorem walkTallyEvaluator_digit_calls (waiting : List (evaluatorHere).Frame)
     (fun _ _ => rfl)
   have topRun : (P.proc tag).RunsTo params oracle ((P.proc tag).start params, none) s
       (.inl (.inl (.inl (.inr out))), s) := walkRun.comap (snd _ _)
-  have topGuardKind : P.kind guard = none := by
-    change ((((base.kind (.inr (.inl ()))).map _).map _).map Sum.inl).map Sum.inl =
-      (none : Option P.κ)
-    rw [guardKind]
-    rfl
   have topGuardReply (z : (P.proc tag).Z) :
-      P.leaf (((guard, (ask, some ⟨tag, z⟩) :: waiting), s), a) = oracle guard s := by
-    change (base.leaf ((((.inr (.inl ()), _), s), a))).map
-      (fun r => (.inl (.inl (.inr r)) : WalkTallyTopReply K)) id = _
-    rw [guardReply]
-    rfl
+      P.leaf (((guard, (ask, some ⟨tag, z⟩) :: waiting), s), a) = oracle guard s :=
+    (walkTallyEvaluator_live_guard e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+      scope unitScore ((ask, some ⟨tag, z⟩) :: waiting) a s guardKind guardReply).2
   apply P.calls_raw (Inv := (· = s)) (oracle := oracle) (AnswerOk := AnswerOk)
     (show P.kind ask = some tag from rfl) rfl topRun entryRoom frameRoom
     (fun _ hs => hs.symm ▸ stateRoom) ?_ rfl outOk
@@ -1389,6 +1404,10 @@ theorem walkTallyEvaluator_digit_calls (waiting : List (evaluatorHere).Frame)
     RowOutputStack.inversePortScoreProc_saves e K limit hsource
   · subst source
     refine ⟨rfl, 0, by omega, ?_⟩
+    have topGuardKind :=
+      (walkTallyEvaluator_live_guard e ec F base rowContext hcontext forward p rounds capacity N
+        depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+        hplaceBound scope unitScore waiting a s guardKind guardReply).1
     have h := P.calls_leaf (q := guard) (a := a) (l := (ask, some ⟨tag, z⟩) :: waiting)
       (n := 0) topGuardKind guardRoom stateRoom AnswerOk (by rw [topGuardReply]; exact guardOk)
     rw [topGuardReply] at h
@@ -1853,6 +1872,7 @@ def walkPortScheduleProtocol : RowOutputStack.PortScheduleProtocol etq etb K whe
   decodeDigit := walkPortNumericAnswer
   decodeDigitSpace := walkPortNumericAnswer_space
   decodeDigit_encode _ := rfl
+  decodeRead_encodeDigit _ := rfl
 
 /-- The scored walk evaluator with its guard and row leaves feeding the compact
 port schedule. Numeric roots and operands use the relative schedule's requests. -/
@@ -1866,6 +1886,89 @@ def relativeWalkTallyEvaluator (cap : α → ℕ)
     (walkTallyNumericEntry_space e ec F base rowContext hcontext forward p rounds capacity N depth
       hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
       scope unitScore)
+
+variable (numericCap : α → ℕ)
+  (numericCapSpace : ComputableInSpace numericCap ea encUnary fun a => (ea a).length.log2)
+
+local notation "portLimit" => NormalizedMoments.compatibleCapacity capacity 1 0
+local notation "portWire" => walkPortScheduleProtocol e (K := K)
+local notation "portOwner" => walkTallyNumericEntry e ec F base rowContext hcontext forward
+  p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
+  hplace hplaceBound scope unitScore
+local notation "portOwnerSpace" => walkTallyNumericEntry_space e ec F base rowContext hcontext
+  forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
+  place hplace hplaceBound scope unitScore
+local notation "relativeHere" => RowOutputStack.PortSchedule.system (evaluatorHere) portWire e
+  portLimit numericCap numericCapSpace portOwner portOwnerSpace
+
+open RowOutputStack in
+/-- The scored walk's compact reader executes the live-word guard and the
+relative arithmetic at its replayed port. Lower row reads run above the same
+projected host history as the original numeric start. -/
+theorem relativeWalkTallyEvaluator_digit_calls :
+    let T := relativeHere
+    let history (waiting : List T.Frame) :=
+      NumExpr.ScopedSchedule.hostWaiting (evaluatorHere) (portWire).idle waiting
+    ∃ coefficient : ℕ, ∀ (waiting : List T.Frame) (a : α) (s : ℕ × ℕ × C)
+      (original : NumericEntry e) (read : RowOutputInput → ℕ → Dig)
+      (W reserve : ℕ) (AnswerOk : WalkTallyTopReply K → Prop),
+      let ctx := (replayNumeric (numericCap a) original []).numeric
+      let request : WalkCall (WalkTallyRequest e K) K ⊕
+          (e.ScheduledNode ⊕ Option e.RelativeOperandCall) := .inl (portWire).read
+      let enc := encPortScheduleRequest etq e
+      let charge := 2 * (enc request).length + 2 * Nat.card T.κ + 5
+      let start := Sum.inr (Sum.inl (entryNode original))
+      let budget := PortSchedule.arithmeticFuel (eq := etq) e start ctx coefficient + reserve
+      let result : Bool ⊕ Dig := if s.1 = 0 then
+        .inr (if original.position.ordinal < portLimit then ctx.dig read else zeroDig)
+        else .inl false
+      let Stable (fs : List T.Frame) := history fs = ((portWire).read, none) :: history waiting
+      portOwner (history waiting, a) = some original →
+      original.position.place + e.height * NumExpr.gapBound e ≤ numericCap a →
+      ctx.Legal ctx.cap (NumExpr.gapBound e) →
+      base.kind (.inr (.inl ())) = none →
+      (∀ callers, base.leaf ((((.inr (.inl ()), callers), s), a)) =
+        (.inl (.inr (.inl (decide (s.1 = 0)))), s)) →
+      charge ≤ W → budget ≤ W →
+      (T.encFrame (.inl (portWire).guard, none)).length ≤ W →
+      (encMotionState ec s).length ≤ W →
+      AnswerOk (.inl (.inl (.inr (.inl (.inr (.inl (decide (s.1 = 0)))))))) →
+      AnswerOk ((portWire).encodeRead result) → (∀ d, AnswerOk ((portWire).encodeDigit d)) →
+      PortSchedule.LeafCalls (evaluatorHere) portWire e portLimit numericCap numericCapSpace
+        portOwner portOwnerSpace a s original.position.ordinal read W reserve coefficient
+        AnswerOk Stable →
+      Calls T.body T.encFrame (encMotionState ec) a W waiting (((request, none), none), s)
+        (charge + budget) ((portWire).encodeRead result, s) AnswerOk := by
+  intro T history
+  obtain ⟨coefficient, captures⟩ := PortSchedule.configured_calls (evaluatorHere) portWire e
+    portLimit numericCap numericCapSpace portOwner portOwnerSpace
+  refine ⟨coefficient, ?_⟩
+  intro waiting a s original read W reserve AnswerOk ctx request enc charge start budget result
+    Stable found room legal guardKind guardReply chargeRoom budgetRoom guardRoom stateRoom
+    guardOk outputOk digitOk leaves
+  let reply : WalkTallyTopReply K :=
+    .inl (.inl (.inr (.inl (.inr (.inl (decide (s.1 = 0)))))))
+  have codec : (portWire).decodeRead reply = some (.inl (decide (s.1 = 0))) := rfl
+  have resultEq : (if decide (s.1 = 0) then
+      Sum.inr (if original.position.ordinal < portLimit then ctx.dig read else zeroDig)
+      else Sum.inl false) = result := by
+    simp only [decide_eq_true_eq, result]
+  have call := captures a waiting s original read (decide (s.1 = 0)) reply W reserve AnswerOk Stable
+    found room legal chargeRoom budgetRoom stateRoom codec
+    (by rw [resultEq]; exact outputOk) digitOk ?_ (fun _ _ => rfl) (fun _ _ _ _ h => h) leaves
+  · rw [resultEq] at call
+    exact call
+  · intro z _
+    let P := evaluatorHere
+    let readTag := PortSchedule.readKind P portWire e portLimit numericCap numericCapSpace
+      portOwner portOwnerSpace
+    let above : List T.Frame := (request, some ⟨readTag, z⟩) :: waiting
+    obtain ⟨selected, leaf⟩ := walkTallyEvaluator_live_guard e ec F base rowContext hcontext
+      forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
+      hselect place hplace hplaceBound scope unitScore (history above) a s guardKind guardReply
+    exact PortSchedule.host_leaf_calls P portWire e portLimit numericCap numericCapSpace
+      portOwner portOwnerSpace a above (portWire).guard s (reply, s) W AnswerOk
+      (by intro eq; cases eq) selected leaf guardRoom stateRoom guardOk
 
 end RelativePortRead
 

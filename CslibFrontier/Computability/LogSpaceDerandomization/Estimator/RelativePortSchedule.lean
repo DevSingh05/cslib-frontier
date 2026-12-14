@@ -67,6 +67,8 @@ structure PortScheduleProtocol {Q B : Type} (eq : Q ↪ List Bool) (eb : B ↪ L
   decodeDigitSpace : ComputableInSpace decodeDigit eb (encOption encDig) fun r => (eb r).length
   /-- Operands decode digits produced by the same numeric schedule. -/
   decodeDigit_encode : ∀ d, decodeDigit (encodeDigit d) = some d
+  /-- The guarded reader recognizes the numeric schedule's digit reply. -/
+  decodeRead_encodeDigit : ∀ d, decodeRead (encodeDigit d) = some (.inr (.inr (.inr (.inr d))))
 
 namespace PortSchedule
 
@@ -294,6 +296,29 @@ noncomputable def forwarding : P.Forwarding (installed) :=
     (controller (ep := ep) wire e limit) (wire.encodeDigit zeroDig)
     (configure P e cap owner) (configure_space P e cap hcap owner howner)
     (fun q h => by simp [kind, h])
+
+/-- An ordinary host leaf executes on the installed stack with the projected
+host history. Only the distinguished read request is intercepted. -/
+theorem host_leaf_calls (a : α) (waiting : List (installed).Frame) (q : Q) (s : S)
+    (out : B × S) (W : ℕ) (AnswerOk : B → Prop) :
+    let T := installed
+    q ≠ wire.read → P.kind q = none →
+    P.leaf (((q, ScopedSchedule.hostWaiting P wire.idle waiting), s), a) = out →
+    (T.encFrame (.inl q, none)).length ≤ W → (es s).length ≤ W → AnswerOk out.1 →
+    Calls T.body T.encFrame es a W waiting (((.inl q, none), none), s) 0 out AnswerOk := by
+  intro T ordinary selected reply frameRoom stateRoom valid
+  let lift := forwarding P wire e limit cap hcap owner howner
+  have allowed : lift.admits q := by
+    change entry wire q = false
+    simp [entry, ordinary]
+  have step := lift.step a waiting ((q, none), none) s allowed
+  rw [P.body_leaf_of_kind selected] at step
+  change T.body (((((.inl q, none), none), waiting), s), a) =
+    ((.inr (P.leaf (((q, ScopedSchedule.hostWaiting P wire.idle waiting), s), a)).1),
+      (P.leaf (((q, ScopedSchedule.hostWaiting P wire.idle waiting), s), a)).2) at step
+  rw [reply] at step
+  exact .ret step frameRoom stateRoom valid
+
 
 /-- The guarded port reader's kind on the installed stack. -/
 def readKind : (installed).κ := by
@@ -683,6 +708,24 @@ theorem leaf_calls (a : α) (waiting : List (installed).Frame) (q : Operand)
     obtain ⟨rfl, empty⟩ := shape z r saved
     exact ⟨rfl, _, paid z empty, callback z saved⟩
 
+/-- The lower host calls that provide the input digits for one relative schedule. -/
+def LeafCalls (a : α) (s : S) (ordinal : ℕ) (read : RowOutputInput → ℕ → Dig)
+    (W reserve coefficient : ℕ) (AnswerOk : B → Prop) (Stable : List (installed).Frame → Prop) :
+    Prop :=
+  let T := installed
+  let tag := arithmeticKind P wire e limit cap hcap owner howner
+  ∀ q waiting ctx n i,
+    let request : Request := .inr q
+    let child : Request := .inl (wire.leaf i (ordinal, ctx.place))
+    let args := T.par ((request, waiting), a)
+    args.2 = some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
+    ctx.Legal ctx.cap (gapBound e) → ctx.node = some n → n.val.leaf? = some i →
+    arithmeticFuel (eq := eq) e request ctx coefficient + reserve ≤ W → Stable waiting →
+    ∀ z, (T.proc (tag n)).Saves args z child →
+      Calls T.body T.encFrame es a W ((request, some ⟨tag n, z⟩) :: waiting)
+        (((child, none), none), s) (256 * ctx.spaceClock + reserve)
+        (wire.encodeDigit (read i ctx.place), s) AnswerOk
+
 /-- Evaluate the relative arithmetic above an installed port read. Only the
 lower host calls at arithmetic leaves require certificates from the caller. -/
 theorem arithmetic_calls :
@@ -692,17 +735,8 @@ theorem arithmetic_calls :
       (W reserve : ℕ) (AnswerOk : B → Prop) (Stable : List T.Frame → Prop),
       (es s).length ≤ W → (∀ d, AnswerOk (wire.encodeDigit d)) →
       (∀ q waiting n z, Stable waiting → Stable ((.inr q, some ⟨tag n, z⟩) :: waiting)) →
-      (∀ q waiting ctx n i,
-        let request : Request := .inr q
-        let child : Request := .inl (wire.leaf i (ordinal, ctx.place))
-        let args := T.par ((request, waiting), a)
-        args.2 = some (⟨ctx, ordinal⟩ : RowOutputRegisters e) →
-        ctx.Legal ctx.cap (gapBound e) → ctx.node = some n → n.val.leaf? = some i →
-        arithmeticFuel (eq := eq) e request ctx coefficient + reserve ≤ W → Stable waiting →
-        ∀ z, (T.proc (tag n)).Saves args z child →
-          Calls T.body T.encFrame es a W ((request, some ⟨tag n, z⟩) :: waiting)
-            (((child, none), none), s) (256 * ctx.spaceClock + reserve)
-            (wire.encodeDigit (read i ctx.place), s) AnswerOk) →
+      LeafCalls P wire e limit cap hcap owner howner a s ordinal read W reserve coefficient
+        AnswerOk Stable →
       ∀ q waiting ctx n,
         let request : Request := .inr q
         let budget := arithmeticFuel (eq := eq) e request ctx coefficient + reserve
@@ -770,6 +804,98 @@ theorem arithmetic_calls :
           (suspended :: waiting) child r.node rfl kind childConfig
           (childLegal.1.symm ▸ childLegal) destination fits
           (keeps q waiting n z stable)
+
+/-- A configured guarded reader runs the relative arithmetic from its replayed
+port and place. Only the guard and lower host leaves are supplied by the caller. -/
+theorem configured_calls :
+    let T := installed
+    let tag := arithmeticKind P wire e limit cap hcap owner howner
+    ∃ coefficient : ℕ, ∀ (a : α) (waiting : List T.Frame) (s : S)
+      (original : NumericEntry e) (read : RowOutputInput → ℕ → Dig)
+      (accepted : Bool) (guardReply : B) (W reserve : ℕ) (AnswerOk : B → Prop)
+      (Stable : List T.Frame → Prop),
+      let n := entryNode original
+      let root := replayNumeric (cap a) original []
+      let ctx := root.numeric
+      let request : Request := .inl wire.read
+      let reader := readerKind
+      let args := T.par ((request, waiting), a)
+      let proc := T.proc reader
+      let start : Request := .inr (.inl n)
+      let frame (z : proc.Z) : T.Frame := (request, some ⟨reader, z⟩)
+      let charge := 2 * (er request).length + 2 * Nat.card T.κ + 5
+      let numericBudget := arithmeticFuel (eq := eq) e start ctx coefficient + reserve
+      let digit := ctx.dig read
+      let result : Bool ⊕ Dig := if accepted then
+        .inr (if original.position.ordinal < limit then digit else zeroDig)
+        else .inl false
+      owner (ScopedSchedule.hostWaiting P wire.idle waiting, a) = some original →
+      original.position.place + e.height * gapBound e ≤ cap a →
+      ctx.Legal ctx.cap (gapBound e) →
+      charge ≤ W → numericBudget ≤ W → (es s).length ≤ W →
+      wire.decodeRead guardReply = some (.inl accepted) →
+      AnswerOk (wire.encodeRead result) → (∀ d, AnswerOk (wire.encodeDigit d)) →
+      (∀ z, proc.Saves args z (.inl wire.guard) →
+        Calls T.body T.encFrame es a W (frame z :: waiting)
+          (((.inl wire.guard, none), none), s) 0 (guardReply, s) AnswerOk) →
+      (∀ z, proc.Saves args z start → Stable (frame z :: waiting)) →
+      (∀ q waiting n z, Stable waiting → Stable ((.inr q, some ⟨tag n, z⟩) :: waiting)) →
+      LeafCalls P wire e limit cap hcap owner howner a s original.position.ordinal read
+        W reserve coefficient AnswerOk Stable →
+      Calls T.body T.encFrame es a W waiting (((request, none), none), s)
+        (charge + numericBudget) (wire.encodeRead result, s) AnswerOk := by
+  intro T tag
+  obtain ⟨coefficient, arithmetic⟩ := arithmetic_calls P wire e limit cap hcap owner howner
+  refine ⟨coefficient, ?_⟩
+  intro a waiting s original read accepted guardReply W reserve AnswerOk Stable n root ctx request
+    reader args proc start frame charge numericBudget digit result found capRoom legal frameRoom
+    numericRoom stateRoom codecGuard valid validDigit guard ready stable leaves
+  have configured := read_parameters P wire e limit cap hcap owner howner waiting a original found
+  let normalized : NumericEntry e := ⟨some n, original.position⟩
+  have input : readEntry e args = some normalized := by
+    change (T.par ((.inl wire.read, waiting), a)).2.map _ = _
+    rw [configured, replayNumeric_nil_of_room _ _ capRoom]
+    rfl
+  have ordinal : root.ordinal = original.position.ordinal := by
+    change (replayNumeric (cap a) original []).ordinal = _
+    rw [replayNumeric_nil_of_room _ _ capRoom]
+  have registers : root = ⟨ctx, original.position.ordinal⟩ :=
+    congrArg (RowOutputRegisters.mk ctx) ordinal
+  have node : ctx.node = some n := by
+    change (replayNumeric (cap a) original []).numeric.node = some n
+    rw [replayNumeric_nil_of_room _ _ capRoom]
+  let narrow : Unit ⊕ e.ScheduledNode → S → (Bool ⊕ OrdinalStack.Reply K) × S :=
+    fun q live =>
+      (q.elim (fun _ => .inl accepted) (fun _ => .inr (.inr (.inr (.inr digit)))), live)
+  let oracle : Request → S → B × S :=
+    fun q live => (q.elim (fun _ => guardReply) (fun _ => wire.encodeDigit digit), live)
+  have run := read_runsTo P wire e limit cap hcap owner howner waiting a s accepted oracle narrow
+    (fun _ => digit) (by
+      rintro (check | _) _
+      · cases check
+        exact ⟨codecGuard, rfl⟩
+      · exact ⟨wire.decodeRead_encodeDigit digit, rfl⟩)
+    (fun _ => rfl) (fun _ _ _ _ => rfl)
+  change proc.RunsTo args oracle (proc.start args, none) s
+    (wire.encodeRead (if accepted then (readEntry e args).elim (.inl false) (fun p =>
+      .inr (if p.position.ordinal < limit then digit else zeroDig)) else .inl false), s) at run
+  rw [input] at run
+  refine read_calls P wire e limit cap hcap owner howner a waiting s oracle
+    (wire.encodeRead result) W numericBudget AnswerOk run frameRoom stateRoom valid ?_
+  intro z candidate q saved hinput routed
+  have same := Option.some.inj (hinput.symm.trans input)
+  subst candidate
+  rcases routed with rfl | ⟨_, rfl⟩
+  · exact ⟨rfl, (guard z saved).weaken_budget (Nat.zero_le _)⟩
+  · have params := congrArg Prod.snd
+      (start_parameters P wire e limit cap hcap owner howner waiting a (frame z).2 original found)
+    have enough : (T.par ((start, frame z :: waiting), a)).2 =
+        some ⟨ctx, original.position.ordinal⟩ :=
+      params.trans (congrArg some registers)
+    have selected := start_kind P wire e limit cap hcap owner howner n
+    exact ⟨rfl, arithmetic a s original.position.ordinal read W reserve AnswerOk Stable stateRoom
+      validDigit stable leaves (.inl n) (frame z :: waiting) ctx n selected enough legal node
+      numericRoom (ready z saved)⟩
 
 end Certificates
 
