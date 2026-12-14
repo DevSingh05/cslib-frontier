@@ -155,6 +155,17 @@ theorem replayedPortScorePosition_space (K : ℕ) :
     obtain ⟨origin, offset⟩ := found
     cases hs : scoreStartOrdinal origin <;> simp [hoff, hs]
 
+/-- The scored port position is the origin's port and the requested precision
+minus the offset, including the score word's four leading places. -/
+theorem replayedPortScorePosition_of_offset {t word offset : ℕ} {port : Fin K}
+    {waiting : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)}
+    (hoff : ScoreTerminalTour.digitOffset t waiting word =
+      some (.node (.select (.start port)), offset)) :
+    replayedPortScorePosition t waiting = some ⟨port.val, t + 4 - offset⟩ := by
+  have hw := ScoreTerminalTour.digitOffset_zero hoff
+  subst word
+  simp [replayedPortScorePosition, hoff, scoreStartOrdinal]
+
 /-- Replay the scheduled entry of a scored walk digit request. Only a start port in an active
 row supplies an entry. The live word is checked by the procedure. -/
 def replayedPortScoreInput (e : NumExpr RowOutputInput) (c : Context m) (t : ℕ)
@@ -189,9 +200,7 @@ theorem replayedPortScoreInput_of_offset (e : NumExpr RowOutputInput)
       some (.node (.select (.start port)), offset)) :
     replayedPortScoreInput e c t waiting node =
       some ⟨node, ⟨port.val, t + 4 - offset⟩⟩ := by
-  have hw := ScoreTerminalTour.digitOffset_zero hoff
-  subst word
-  simp [replayedPortScoreInput, replayedPortScorePosition, hq, hoff, scoreStartOrdinal]
+  simp [replayedPortScoreInput, hq, replayedPortScorePosition_of_offset hoff]
 
 /-- The guard tag has no payload. Recursive requests carry their existing row routes. -/
 abbrev encInverseScoreRequest (e : NumExpr RowOutputInput) (K : ℕ) :=

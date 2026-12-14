@@ -972,6 +972,26 @@ Requests are in waiting-stack order, with the most recent request first. -/
     (requests : List (Option e.RelativeOperandCall)) : e.ScheduleContext :=
   requests.foldr (fun q ctx => ctx.stepResolved q) p
 
+/-- Changing the cap of the start changes only the cap of the binary replay. -/
+theorem replayResolved_setCap (p : e.ScheduleContext) (bound : ℕ)
+    (requests : List (Option e.RelativeOperandCall)) :
+    ({p with cap := bound} : e.ScheduleContext).replayResolved requests =
+      {p.replayResolved requests with cap := bound} := by
+  induction requests with
+  | nil => rfl
+  | cons q qs ih =>
+    change (({p with cap := bound} : e.ScheduleContext).replayResolved qs).stepResolved q = _
+    rw [ih, stepResolved_setCap]
+    rfl
+
+private theorem replayResolved_cap (p : e.ScheduleContext)
+    (requests : List (Option e.RelativeOperandCall)) : (p.replayResolved requests).cap = p.cap := by
+  induction requests with
+  | nil => rfl
+  | cons q qs ih =>
+    change ((p.replayResolved qs).stepResolved q).cap = p.cap
+    rw [stepResolved, step_cap, ih]
+
 /-- An uncapped address replay uses space linear in the encoded start and trail. -/
 theorem replayResolved_space (e : NumExpr ι) :
     ComputableInSpace (fun x : e.ScheduleContext × List (Option e.RelativeOperandCall) =>
@@ -1026,15 +1046,9 @@ theorem replayTagged_eq_replayResolved (p : e.ScheduleContext)
     have tail : qs <:+ q :: qs := ⟨[q], rfl⟩
     have reached := room (q :: qs) (show q :: qs <:+ q :: qs from ⟨[], rfl⟩)
     rw [replayTagged_cons, ih (fun l h => room l (h.trans tail))]
-    have cap (l : List (Option e.RelativeOperandCall)) : (p.replayResolved l).cap = p.cap := by
-      induction l with
-      | nil => rfl
-      | cons q qs ih =>
-        change ((p.replayResolved qs).stepResolved q).cap = p.cap
-        rw [stepResolved, step_cap, ih]
     change ((p.replayResolved qs).stepResolved q).place ≤ p.cap ∧
       ((p.replayResolved qs).stepResolved q).outer ≤ p.cap at reached
-    rw [← cap qs] at reached
+    rw [← p.replayResolved_cap qs] at reached
     change (p.replayResolved qs).stepTagged q = (p.replayResolved qs).stepResolved q
     rw [stepTagged, ite_eq_left reached]
 

@@ -60,7 +60,8 @@ local notation "prefixStep" =>
     Sum.elim (fun host => (entry host, []))
       (fun relative => (Prod.fst p, relative :: Prod.snd p)) q)
 
-private noncomputable abbrev encPrefix :=
+/-- Frame the numeric-entry flag before its waiting operands in stack order. -/
+noncomputable abbrev encPrefix :=
   encPair encBool (encList encOperand)
 
 include entrySpace in
@@ -83,7 +84,8 @@ The flag records whether that frame started a numeric schedule. -/
   waiting.foldr (fun f p => prefixStep f.1 p) (false, [])
 
 include entrySpace in
-private theorem numericPrefix_space {Z : Type} (ez : Z ↪ List Bool) :
+/-- The numeric prefix is extracted in space linear in the full waiting history. -/
+theorem numericPrefix_space {Z : Type} (ez : Z ↪ List Bool) :
     ComputableInSpace (numericPrefix entry (Z := Z))
       (encList (encPair er ez)) (encPrefix encOperand)
       fun x => (encList (encPair er ez) x).length := by

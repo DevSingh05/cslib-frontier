@@ -422,6 +422,37 @@ def replayNumeric (cap : ℕ) (entry : NumericEntry e)
   let root := step (initial e cap) (.inr (.inl entry) : Request e 0)
   { root with numeric := root.numeric.replayTagged trail }
 
+/-- When all addresses fit, the checked row replay recovers the same registers as
+binary address replay from the original entry. -/
+theorem replayNumeric_eq_replayResolved (cap : ℕ) (n : e.ScheduledNode) (position : Entry)
+    (trail : List (Option e.RelativeOperandCall))
+    (initialRoom : position.place + e.height * gapBound e ≤ cap)
+    (room : ∀ tail, tail <:+ trail →
+      let reached := (⟨0, some n, position.place, 0⟩ : e.ScheduleContext).replayResolved tail
+      reached.place ≤ cap ∧ reached.outer ≤ cap) :
+    let regs := (⟨0, some n, position.place, 0⟩ : e.ScheduleContext).replayResolved trail
+    replayNumeric cap ⟨some n, position⟩ trail = ⟨{ regs with cap := cap }, position.ordinal⟩ := by
+  intro regs
+  have start : (step (initial e cap) (.inr (.inl ⟨some n, position⟩) : Request e 0)).numeric =
+      ⟨cap, some n, position.place, 0⟩ := by
+    change (⟨cap, some n, min position.place (cap - e.height * gapBound e), 0⟩ :
+      e.ScheduleContext) = _
+    rw [min_eq_left (by omega)]
+  unfold replayNumeric
+  dsimp only
+  rw [start, ScheduleContext.replayTagged_eq_replayResolved]
+  · congr 1
+    exact ScheduleContext.replayResolved_setCap
+      (⟨0, some n, position.place, 0⟩ : e.ScheduleContext) cap trail
+  · intro l hl
+    have bound := room l hl
+    change ((⟨cap, some n, position.place, 0⟩ : e.ScheduleContext).replayResolved l).place ≤ cap ∧
+      ((⟨cap, some n, position.place, 0⟩ : e.ScheduleContext).replayResolved l).outer ≤ cap
+    rw [show (⟨cap, some n, position.place, 0⟩ : e.ScheduleContext) =
+      { (⟨0, some n, position.place, 0⟩ : e.ScheduleContext) with cap := cap } from rfl,
+      ScheduleContext.replayResolved_setCap]
+    exact bound
+
 /-- Recover the numeric registers from the original entry and relative operands within
 the budget used to recover the cap, address and relative trace. -/
 theorem budget_replayNumeric (e : NumExpr RowOutputInput) {α : Type} {ea : α ↪ List Bool}

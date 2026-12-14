@@ -22,6 +22,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.GuardedSour
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MidpointRewardDigits
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ParentRewardDigits
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ProductPortDigit
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RankPortReplay
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RecursiveVisit
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedScoreProc
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowEstimateDigits
@@ -3871,6 +3872,37 @@ example :
     let rank (t : ℕ) : RoutedRequest Unit := .inr (.inl ⟨t, some ()⟩)
     rankScopeTrace [pass true, pass false, rank 7, pass true, rank 19] =
       [.inr ⟨7, false⟩, .inl (), .inr ⟨19, true⟩, .inl ()] := rfl
+
+open ForwardTerminal.ContributionStack ForwardTerminal.SourceTour.GuardedMotion.Stack.ActiveTrail
+  ScoreStack.BucketRank in
+-- A suspended port reader uses its own pass even with an older rank at a larger place.
+example :
+    let e : NumExpr RowOutputInput := .leaf .first
+    let n : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
+    let entry := walkTallyEntry (K := 2) e
+    let read : WalkCall (WalkTallyRequest e 2) 2 :=
+      .inl (.inl (.inl (.inr (.inr .digit))))
+    let q : ScoreTerminalTour.Request (WalkState 2) (WalkIndex 2) :=
+      .step (.score (.node (.select (.start 1))) (.suffix 2 0))
+    let rank (place : ℕ) := Sum.inr (.inl (⟨place, none⟩ : RankEntry
+      (WalkCall (WalkTallyRequest e 2) 2 ⊕ (e.ScheduledNode ⊕ Option e.RelativeOperandCall))))
+    let pass (previous : Bool) := Sum.inr (.inr (previous, .inr (.inl entry)))
+    let older := [pass false, rank 19]
+    let pending := [.inl (.inl read), .inl (.inl (walkTallyRequest e q)),
+      .inl (.inl entry), pass true, rank 7] ++ older
+    replayWalkPortRegisters e 5 (.inl (.inr (.inl n)) :: pending) =
+      some ⟨⟨0, some n, 6, 0⟩, 1⟩ ∧ replayWalkPortRegisters e 5 pending = none := by
+  intro e n entry read q rank pass older pending
+  constructor
+  · apply replayWalkPortRegisters_of_pass e 5 ⟨7, none⟩ true q older [.inl n] n [] ⟨1, 6⟩ rfl
+    rw [show (if true then min 7 5 - 1 else min 7 5) = 4 from rfl]
+    have actual := ScoreTerminalTour.digitOffset_step_suffix (ι := WalkIndex 2) 4
+      (WalkState.node (.select (.start (1 : Fin 2)))) 2 0 0
+    have offset : ScoreTerminalTour.digitOffset 4 q 0 =
+        some (.node (.select (.start (1 : Fin 2))), 2) := by
+      simpa [q, ScoreWordTour.sumCount] using actual
+    exact RowOutputStack.replayedPortScorePosition_of_offset offset
+  · apply replayWalkPortRegisters_at_reader
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
   NumExpr ForwardTerminal.ContributionStack in
