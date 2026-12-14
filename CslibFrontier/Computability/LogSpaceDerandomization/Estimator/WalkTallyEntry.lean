@@ -417,6 +417,9 @@ local notation "walkBase" =>
     (walkTallyMotionSite_space e) (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
     walkTallyOrdinalReply walkTallyOrdinalReply_space walkExposure p rounds capacity N depth
     F hN hdepth
+/-- The undispatched walk evaluator used by the scored tally. -/
+abbrev walkTallyBase := walkBase
+
 local notation "walkOrdinaryLift" =>
   walkOrdinaryFrame ordinaryHere (rowContext ∘ Prod.fst ∘ Prod.fst)
     (walkTallyReplayContext_space e rowContext hcontext) (Prod.snd ∘ Prod.snd ∘ Prod.fst)
@@ -434,6 +437,18 @@ local notation "walkRedirect" =>
   ProcSystem.redirectForwarding walkBase
     (scoredWalkRedirect (ep := epO) (m := m) walkTallyScored walkTallyScored_space
       walkTallyEmbed walkTallyEmbed_space)
+
+/-- Ordinary walk movement continues through the scored-motion redirect. -/
+noncomputable def walkTallyEvaluator_walkForwarding : (walkBase).Forwarding (evaluatorHere) :=
+  walkRedirect
+
+/-- A direct walk request bypasses the scored-motion redirect. -/
+theorem walkTallyEvaluator_walkForwarding_movement (r : WalkRequest K) :
+    let lift := walkTallyEvaluator_walkForwarding e ec F base rowContext hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
+      hplace hplaceBound scope unitScore
+    lift.admits (.inr (.inl r)) ∧ lift.request (.inr (.inl r)) = .inr (.inl r) := by
+  exact ⟨rfl, rfl⟩
 
 local notation "walkRoot" =>
   walkEvaluatorRoot ordinaryHere
@@ -2234,6 +2249,13 @@ theorem relativeWalkTallyEvaluator_admits_score
   (RowOutputStack.PortSchedule.forwarding_admits (evaluatorHere) portWire e portLimit numericCap
     numericCapSpace portOwner portOwnerSpace (walkTallyRequest e q)).2
       (by simp [walkTallyRequest, walkPortScheduleProtocol])
+
+/-- A walk movement is an ordinary request of the port schedule. -/
+theorem relativeWalkTallyEvaluator_admits_movement (r : WalkRequest K) :
+    (relativeLift).admits (.inr (.inl r)) :=
+  (RowOutputStack.PortSchedule.forwarding_admits (evaluatorHere) portWire e portLimit numericCap
+    numericCapSpace portOwner portOwnerSpace (.inr (.inl r))).2
+      (by simp [walkPortScheduleProtocol])
 
 /-- A forwarded request starts with its ordinary tag and no saved local state. -/
 theorem relativeWalkTallyEvaluator_fresh (q : WalkCall (WalkTallyRequest e K) K) :
