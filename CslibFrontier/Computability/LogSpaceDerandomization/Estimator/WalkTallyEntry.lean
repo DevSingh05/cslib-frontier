@@ -211,6 +211,11 @@ abbrev walkTallyRankProtocol (e : NumExpr RowOutputInput) (K : ℕ) :
       (encSum encBool (encMotionPayload K))).liftLeft
         (encSum (encWalkRequest K) (encFinite (ContourCommand K))) (encWalkAnswer K)
 
+/-- The walk protocol recognizes its own tally entry. -/
+theorem walkTallyRankProtocol_isTally (e : NumExpr RowOutputInput) (K : ℕ) :
+    (walkTallyRankProtocol e K).isTally (walkTallyRankProtocol e K).tally = true := by
+  rfl
+
 /-- The marker reconstructed from the first or previous rank pass. -/
 abbrev walkPassMarker (e : NumExpr RowOutputInput) (K t : ℕ) :
     WalkCall (WalkTallyRequest e K) K :=
@@ -718,6 +723,11 @@ abbrev WalkTallyTopReply (K : ℕ) :=
     WalkCall (WalkTallyRequest e K) K → σ → WalkTallyTopReply K × σ
   | .inl c, s => (walkTallyOrdinaryOracle (e := e) reply c s).map Sum.inl id
   | .inr _, s => (.inr none, s)
+
+/-- The walk protocol decodes the native tally's saturated count reply. -/
+theorem walkTallyRankProtocol_count (n : ℕ) :
+    (walkTallyRankProtocol e K).count (walkTallyLift (some (.inl n))) = some n := by
+  rfl
 
 /-- The kinds of the walk tally and score probe on the walk evaluator. -/
 def walkTallyKind (probe : Bool := false) : (evaluatorHere).κ :=

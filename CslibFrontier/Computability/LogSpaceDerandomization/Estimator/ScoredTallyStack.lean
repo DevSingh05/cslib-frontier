@@ -1321,6 +1321,19 @@ theorem Protocol.liftRequests_tally {Q B Q' : Type} {eq : Q ↪ List Bool} {eb :
     (protocol.liftRequests eq').tally = .inl protocol.tally := by
   rfl
 
+/-- The lifted protocol recognizes the original tally at its lifted entry. -/
+theorem Protocol.liftRequests_isTally_tally {Q B Q' : Type} {eq : Q ↪ List Bool}
+    {eb : B ↪ List Bool} (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) :
+    (protocol.liftRequests eq').isTally (protocol.liftRequests eq').tally =
+      protocol.isTally protocol.tally := by
+  rfl
+
+/-- Lifting a protocol's requests preserves its count decoder. -/
+theorem Protocol.liftRequests_count {Q B Q' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
+    (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) :
+    (protocol.liftRequests eq').count = protocol.count := by
+  rfl
+
 /-- The original request branch keeps its existing replay policy. -/
 theorem Protocol.liftRequests_keep_inl {Q B Q' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
     (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) (q : Q) :

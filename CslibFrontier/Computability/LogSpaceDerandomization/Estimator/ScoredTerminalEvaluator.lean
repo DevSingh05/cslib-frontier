@@ -8619,6 +8619,11 @@ local notation "nativeRelativeParams" => nativeRelativeWalkRankParams ec e F row
   hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
   unitScore numericCap numericCapSpace
 
+/-- The relative stack passes its projected host requests to the native tally. -/
+theorem nativeRelativeWalkRankParams_waiting (waiting : List (relativeTerminal).Frame) (a : α) :
+    nativeRelativeParams waiting a = nativeWalkParams ((nativeRelativeLift).waiting waiting) a := by
+  rfl
+
 /-- The native tally reads the host request projection of its waiting frames. -/
 theorem nativeRelativeWalkRankParams_project (waiting : List (relativeTerminal).Frame) (a : α) :
     nativeRelativeParams waiting a =

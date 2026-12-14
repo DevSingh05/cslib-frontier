@@ -926,8 +926,15 @@ def compactRankChildFrame (parent : PortCall) (f : P.Frame) : (compactStack).Fra
 
 /-- The history used by an ordinary controller on the compact rank. -/
 def compactRankHostHistory (a : α) (waiting : List (compactStack).Frame) : List P.Frame :=
-  let restored := (compactPortHistory e cap a (waiting.map Prod.fst)).map (·, none)
-  routedHistory protocol P k cap hcap a restored
+  routedHistory protocol P k cap hcap a
+    (compactPortFrameHistory e cap hcap (rankStack) fallback a waiting)
+
+/-- The compact rank's host reads the rank projection of its rebuilt waiting frames. -/
+theorem compactRankHostHistory_project (a : α) (waiting : List (compactStack).Frame) :
+    compactRankHostHistory e P protocol k cap hcap fallback a waiting =
+      routedHistory protocol P k cap hcap a
+        (compactPortFrameHistory e cap hcap (rankStack) fallback a waiting) := by
+  rfl
 
 local notation "liftFrame" => compactRankBaseFrame e P protocol k cap hcap fallback
 local notation "hostHistory" => compactRankHostHistory e P protocol k cap hcap fallback
@@ -942,7 +949,7 @@ theorem compactRankHostHistory_cons (a : α) (f : P.Frame) (waiting : List (comp
   have saved : (liftFrame f).1 = includePortRankRequest e (.inl f.1) := by
     change includePortRankRequest e (rankFrame f).1 = _
     rw [routedBaseFrame_request]
-  unfold compactRankHostHistory
+  unfold compactRankHostHistory compactPortFrameHistory
   rw [List.map_cons, saved, replay, List.map_cons]
   have keepRequest := routedHistory_cons protocol P k cap hcap a (f.1, none) rest keep
   rw [routedBaseFrame_fresh] at keepRequest
