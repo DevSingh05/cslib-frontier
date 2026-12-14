@@ -562,13 +562,13 @@ private theorem nativeCompactWalkRank_score_frame_bounds :
     omega
 
 open ScoreTerminalTour in
-/-- Run a non-motion score request above a native compact rank pass. The live
-digit offset of a saved tally request identifies a start port, so only that
-port's restoring digit callback is needed by the probe. One bound in the raw
-state and request lengths pays both the saved tally and the active probe phase.
-For a digit child only the relative offset and fixed parameters enter this charge. -/
+/-- Run a non-motion score request above a native compact rank pass. A live
+digit offset identifies the start port and the compact schedule runs its arithmetic.
+The caller supplies the lower row reads, the value they should produce, and the budget.
+For a digit child the saved tally and probe are charged to the relative offset. -/
 theorem nativeCompactWalkRankPass_score_calls :
-    ∃ B : ℕ, ∀ (rank : RankEntry PortCall) (previous : Bool) (a : α)
+    ∃ B factor coefficient : ℕ, 0 < factor ∧
+    ∀ (rank : RankEntry PortCall) (previous : Bool) (a : α)
     (waiting : List (compactRank).Frame)
     (saved : Option (Σ k, ((nativeRank).proc k).Z)) (z : (walkRaw).Z)
     (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (s : ℕ × ℕ × C)
@@ -583,12 +583,10 @@ theorem nativeCompactWalkRankPass_score_calls :
     let passWaiting := frame (rankPass previous) :: frame root :: waiting
     let tallyWaiting := scoreFrame (lift.frame (walkFrame z)) :: passWaiting
     let physicalFrame := scoreFrame ∘ lift.frame
-    let phaseFrame (phase : Bool) := physicalFrame (probeFrame q phase)
     let ask := walkTallyRequest e q
     let tallyFee := (T.encFrame (physicalFrame (walkFrame z))).length + 1
     let credit := B * (((walkRaw).enc z).length + (encScoredWalkQuery K q).length + 1)
     let guard : Host := .inl (.inl (.inl (.inr (.inr .guard))))
-    let digit : Host := .inl (.inl (.inl (.inr (.inr .digit))))
     let guardHistory : List P.Frame := (ask, none) :: (walkTallyEntry e, none) ::
       lift.waiting (compactRankHostHistory e relative protocol k cap hcap (.inl zeroDig)
         a passWaiting)
@@ -608,13 +606,37 @@ theorem nativeCompactWalkRankPass_score_calls :
       AnswerOk (wrap guardOut.1)) →
     (∀ port offset, digitOffset params.place q s.1 = some (.node (.select (.start port)), offset) →
       offset ≤ params.place + 4 →
-      let value := read (.node (.select (.start port))) s.2.1 (params.place + 4 - offset)
-      let digitCharge := B * (330 * (offset + 1) + 24 * (8 * K + 30) + 18 * Nat.card Dig +
-        4 * (encNat (k + 1)).length)
-      ∃ remaining, digitCharge + remaining ≤ fuel ∧
-        Calls T.body T.encFrame (encMotionState ec) a W
-          (phaseFrame true :: tallyWaiting) ((physicalFrame (digit, none), none), s)
-          remaining (wrap (.inl (.inl (.inl (.inr (.inr value))))), s) AnswerOk) →
+      ∃ (reserve : ℕ) (readRow : RowOutputInput → ℕ → Dig),
+        let node := if ScoreStack.scoreOwner params.owner then unitScore else none
+        let position : RowOutputStack.Entry := ⟨port.val, params.place + 4 - offset⟩
+        let original : NumericEntry e := ⟨node, position⟩
+        let scope : PortScheduleScope e K := ⟨rank, previous, q, entryNode original, position⟩
+        let older := waiting.map fun f => (scoreReplay).representative f.1
+        let numeric := (replayNumeric (numericCap a) original []).numeric
+        let request : PortCall := .inl (scoreWire).read
+        let start : PortCall := .inr (.inl (entryNode original))
+        let readerCharge := (2 * Nat.card (nativeRank).κ + 7) *
+          (2 * (encRankPortCall e K request).length + 2 * Nat.card (relative).κ + 5)
+        let arithmeticFuel := factor * (PortSchedule.arithmeticFuel (eq := encWalkTallyTopCall e K)
+          e start numeric coefficient + reserve)
+        let frameCharge := B * (330 * (offset + 1) + 24 * (8 * K + 30) + 18 * Nat.card Dig +
+          4 * (encNat (k + 1)).length)
+        let result := if port.val < scoreLimit then numeric.dig readRow else zeroDig
+        let Stable (r : e.ScheduledNode ⊕ Option e.RelativeOperandCall)
+            (frames : List T.Frame) (ctx : e.ScheduleContext) :=
+          compactPortArithmeticReplayed e cap hcap scope older r (frames.map Prod.fst) ctx
+        params.owner.query.isSome = true ∧
+        position.place + e.height * NumExpr.gapBound e ≤ numericCap a ∧
+        readerCharge ≤ W ∧ arithmeticFuel ≤ W ∧
+        (T.encFrame (scoreFrame (.inl (scoreWire).guard, none))).length ≤ W ∧
+        frameCharge + (readerCharge + arithmeticFuel) ≤ fuel ∧
+        result = read (.node (.select (.start port))) s.2.1 position.place ∧
+        AnswerOk (wrap (.inl (.inl (.inr (.inl (.inr (.inl true))))))) ∧
+        AnswerOk (wrap (.inl (.inl (.inl (.inr (.inr result)))))) ∧
+        (∀ d, AnswerOk (wrap ((scoreWire).encodeDigit d))) ∧
+        CompactPortLeafCalls e (encPair encNat ec) (walkHost) scoreLimit k cap hcap numericCap
+          numericCapSpace scoreNumericEntry scoreNumericSpace a s port.val readRow W reserve
+          AnswerOk Stable factor coefficient) →
     ∃ remaining, tallyFee + remaining ≤ fuel ∧
       Calls T.body T.encFrame (encMotionState ec) a W tallyWaiting
         ((physicalFrame (ask, none), none), s) remaining (wrap (walkTallyLift out.1), out.2)
@@ -622,11 +644,15 @@ theorem nativeCompactWalkRankPass_score_calls :
   obtain ⟨B, bounds⟩ := nativeCompactWalkRank_score_frame_bounds e ec F row replayRow hcontext
     forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
     numericCap numericCapSpace
-  refine ⟨B, ?_⟩
+  obtain ⟨factor, coefficient, positive, driveDigit⟩ := nativeCompactWalkRankPass_port_digit_calls
+    e ec F row replayRow hcontext forward p rounds capacity N depth hN hdepth classify θ b precision
+    k cap hcap unitScore numericCap numericCapSpace
+  refine ⟨B, factor, coefficient, positive, ?_⟩
   intro rank previous a waiting saved z q s keep exposed moves read W fuel AnswerOk T P lift
-    params root passWaiting tallyWaiting physicalFrame phaseFrame ask tallyFee credit guard digit
+    params root passWaiting tallyWaiting physicalFrame ask tallyFee credit guard
     guardHistory guardOut owner graph step motion out wrap suspends noMotion width budget live
     accepted probeRoom children
+  let phaseFrame (phase : Bool) := physicalFrame (probeFrame q phase)
   obtain ⟨scoreCost, guardCost, phaseCost⟩ := bounds z q
   change tallyFee + ((T.encFrame (physicalFrame (ask, none))).length + 1) ≤ credit at scoreCost
   have tallyFits : tallyFee ≤ fuel := (Nat.le_add_right ..).trans (scoreCost.trans budget)
@@ -664,9 +690,9 @@ theorem nativeCompactWalkRankPass_score_calls :
       have charge := paid false
       dsimp only [remaining]
       omega
-    obtain ⟨_, saved⟩ := nativeWalkRankTally_saved_bounds m F p rounds N capacity K depth
+    obtain ⟨_, savedBounds⟩ := nativeWalkRankTally_saved_bounds m F p rounds N capacity K depth
       k hN hdepth
-    have savedBounds := (saved params).2 a keep exposed moves read suspends s.1 s.2.1
+    have savedBounds := (savedBounds params).2 a keep exposed moves read suspends s.1 s.2.1
     have run := nativeCompactWalkRank_probe_calls e ec F row replayRow hcontext forward p
       rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
       numericCapSpace motion marks reads movesAt passWaiting z a q s W remaining probe AnswerOk
@@ -675,10 +701,21 @@ theorem nativeCompactWalkRankPass_score_calls :
     apply run room guardRoom phases live outRoom cost guardOk accepted
     intro origin offset located
     obtain ⟨_, ⟨port, rfl⟩, offsetBound, rawCost⟩ := savedBounds.2.2.2 located
-    obtain ⟨digitFuel, digitCost, runDigit⟩ := children port offset located offsetBound
+    obtain ⟨reserve, readRow, active, capRoom, readRoom, arithmeticRoom, wordRoom, digitCost,
+      value, wordOk, readOk, digitOk, leaves⟩ := children port offset located offsetBound
+    have runDigit := driveDigit rank previous a waiting saved z q s port offset readRow W reserve
+      AnswerOk active located capRoom readRoom arithmeticRoom live wordRoom wordOk readOk digitOk
+      leaves
+    let digit := read (.node (.select (.start port))) s.2.1 (params.place + 4 - offset)
+    change _ = digit at value
+    rw [value, walkPortScheduleProtocol_read] at runDigit
     have charge := (paid true).trans (Nat.mul_le_mul_left B rawCost)
-    refine ⟨digitFuel, ?_, runDigit⟩
-    change (T.encFrame (phaseFrame true)).length + 1 + digitFuel ≤ fuel - tallyFee
+    refine ⟨_, ?_, runDigit⟩
+    have total := (Nat.add_le_add_right charge _).trans digitCost
+    have hp : params = passParams rank previous a waiting := rfl
+    rw [walkPortScheduleProtocol_read] at digitCost
+    change (T.encFrame (phaseFrame true)).length + 1 + (_ + _) ≤ fuel - tallyFee
+    rw [← hp]
     omega
 
 end NativeRankPortDigit
