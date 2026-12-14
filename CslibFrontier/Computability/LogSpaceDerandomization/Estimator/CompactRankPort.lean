@@ -75,10 +75,13 @@ private def compactLeafInput : Option (Fin 2) → RowOutputInput
   | none => .rank
   | some i => if i = 0 then .first else .second
 
+/-- The arithmetic input selected by a compact row leaf tag. -/
+def PortLeafRequest.input (leaf : PortLeafRequest) : RowOutputInput :=
+  compactLeafInput leaf.signal
+
 /-- Rebuild the ordinary ranked row leaf at its replayed binary digit place. -/
 def portLeafRoute (leaf : PortLeafRequest) (place : ℕ) : Ranked :=
-  .inl (.inl (.inl (.inl (.inr (.inr (.inr (.inl (.inr (.inr
-    (rowOutputLeafRoute leaf.ordinal (compactLeafInput leaf.signal) place))))))))))
+  relativeRankOrdinalCall e (.inr (.inr (rowOutputLeafRoute leaf.ordinal leaf.input place)))
 
 private theorem portLeafRoute_space :
     let enc := encPair encPortLeafRequest encNat
@@ -103,7 +106,8 @@ private theorem portLeafRoute_space :
   refine tagged.of_enc_eq ?_
   rintro ⟨⟨_ | n, i⟩, t⟩
   · rfl
-  · by_cases h : n = 0 <;> simp [portLeafRoute, compactLeafInput, h]
+  · by_cases h : n = 0 <;> simp [portLeafRoute, relativeRankOrdinalCall, walkTallyOrdinalCall,
+      PortLeafRequest.input, compactLeafInput, h]
 
 private def representative (q : Packed) : Ranked :=
   q.elim id fun leaf => portLeafRoute e leaf 0
@@ -530,13 +534,84 @@ theorem compactPortProtocol_restore (a : α) (leaf : PortLeafRequest) (older : L
   rfl
 
 
+/-- A recovered leaf has the requested arithmetic input and port ordinal. The
+padded rank has no ordinal because it is common to the whole row. -/
+theorem compactPortProtocol_accept_leaf (a : α) (leaf : PortLeafRequest) (older : List Compact)
+    (regs : RowOutputRegisters e) (n : e.ScheduledNode)
+    (recovered : replayWalkPortRegisters e (roof a)
+      (older.map (compactPortProtocol e roof roofSpace).representative) = some regs)
+    (selected : regs.numeric.node = some n) (input : n.val.leaf? = some leaf.input)
+    (ordinal : leaf.signal.isSome → leaf.ordinal = regs.ordinal) :
+    (compactPortProtocol e roof roofSpace).enabled ((.inl (.inr leaf), older), a) = true := by
+  let waiting := (older.map (unpackEvent e)).map (representative e)
+  have exactWaiting : waiting = older.map (compactPortProtocol e roof roofSpace).representative :=
+    List.map_map ..
+  have found : replayWalkPortRegisters e (roof a) waiting = some regs := exactWaiting ▸ recovered
+  change (replayWalkPortRegisters e (roof a) waiting).elim false _ = true
+  rw [found]
+  change checkPortFrame e (leaf, regs) = true
+  unfold checkPortFrame
+  dsimp only
+  rw [selected]
+  change (decide (n.val.leaf? = some leaf.input) &&
+    (!leaf.signal.isSome || decide (leaf.ordinal = regs.ordinal))) = true
+  simp only [input, decide_true, Bool.true_and]
+  cases signal : leaf.signal with
+  | none => rfl
+  | some i => simp [ordinal (by rw [signal]; rfl)]
+
 /-- Install the compact row leaf requests on a rank system. -/
-def compactPortEvaluator {Par Reply State : Type} {ep : Par ↪ List Bool}
+@[expose] def compactPortEvaluator {Par Reply State : Type} {ep : Par ↪ List Bool}
     {eb : Reply ↪ List Bool} {es : State ↪ List Bool}
     (P : ProcSystem ea ep encRanked eb es) (fallback : Reply) :=
   P.replayRequests (compactPortProtocol e roof roofSpace) fallback
 
 
+
+/-- An admitted compact port leaf executes the reconstructed ordinary row request.
+The host's local state is saved with the compact coordinate and ordinal tag. -/
+theorem compactPortEvaluator_leaf_body {Par Reply State : Type} {ep : Par ↪ List Bool}
+    {eb : Reply ↪ List Bool} {es : State ↪ List Bool}
+    (P : ProcSystem ea ep encRanked eb es) (fallback : Reply) (a : α) (leaf : PortLeafRequest)
+    (waiting : List (compactPortEvaluator e roof roofSpace P fallback).Frame)
+    (saved : Option (Σ k, (P.proc k).Z)) (answer : Option Reply) (state : State)
+    (regs : RowOutputRegisters e) (n : e.ScheduledNode)
+    (recovered : replayWalkPortRegisters e (roof a)
+      (waiting.map fun f => (compactPortProtocol e roof roofSpace).representative f.1) = some regs)
+    (selected : regs.numeric.node = some n) (input : n.val.leaf? = some leaf.input)
+    (ordinal : leaf.signal.isSome → leaf.ordinal = regs.ordinal)
+    (kind : P.kind (portLeafRoute e leaf 0) = P.kind (portLeafRoute e leaf regs.numeric.place)) :
+    let r := compactPortProtocol e roof roofSpace
+    let T := compactPortEvaluator e roof roofSpace P fallback
+    let q : Compact := .inl (.inr leaf)
+    let history : List P.Frame := waiting.map fun f => (r.representative f.1, none)
+    T.body (((((q, saved), answer), waiting), state), a) =
+      (P.body
+        (((((portLeafRoute e leaf regs.numeric.place, saved), answer), history), state), a)).map
+          (Sum.map (Prod.map (fun f => (q, f.2)) (fun f => (r.emit (q, f.1), f.2))) id) id := by
+  intro r T q history
+  have found : replayWalkPortRegisters e (roof a) (List.map r.representative
+      (waiting.map Prod.fst)) = some regs := by
+    rw [List.map_map]
+    exact recovered
+  have replay := compactPortProtocol_restore e roof roofSpace a leaf (waiting.map Prod.fst)
+    regs found
+  have admits := compactPortProtocol_accept_leaf e roof roofSpace a leaf (waiting.map Prod.fst)
+    regs n found selected input ordinal
+  have tag : P.kind (r.representative q) = P.kind (r.restore ((q, waiting.map Prod.fst), a)).1 := by
+    change P.kind (portLeafRoute e leaf 0) = P.kind (r.restore ((q, waiting.map Prod.fst), a)).1
+    rw [show r.restore ((q, waiting.map Prod.fst), a) = _ from replay]
+    exact kind
+  have body := P.replayRequests_body r fallback a q waiting saved answer state admits tag
+  have trace : ProcSystem.restoreFrames P r ((q, waiting), a) =
+      (portLeafRoute e leaf regs.numeric.place, history) := by
+    change ((r.restore ((q, waiting.map Prod.fst), a)).1,
+      (r.restore ((q, waiting.map Prod.fst), a)).2.map (·, none)) = _
+    rw [show r.restore ((q, waiting.map Prod.fst), a) = _ from replay]
+    simp only [history, List.map_map]
+    rfl
+  erw [trace] at body
+  exact body
 
 /-- The selected numeric leaf asks for a coordinate and ordinal without its digit place. -/
 theorem compactPortProtocol_emit_leaf (q : e.ScheduledNode ⊕ Option e.RelativeOperandCall)
@@ -587,7 +662,7 @@ section NativeEvaluator
 open Cslib.Complexity
 
 variable {α RPar C : Type} {ea : α ↪ List Bool} {encRPar : RPar ↪ List Bool}
-  (ec : C ↪ List Bool) {m K : ℕ}
+  (ec : C ↪ List Bool) {m : ℕ}
   (F : PairedTimeLayerFamily ea)
   (row : ProcSystem ea encRPar (RowOutputStack.encRequest e K)
     (OrdinalStack.encReply K) (encPair encNat ec))
@@ -624,6 +699,23 @@ def withNativeCompactWalkDetectors (scale : ℕ) (unitScore : Option e.Scheduled
     ec (encWalkTallyTopReply K) scope ranked (.inl (.inl (.inl (walkTallyEntry e))))
     (fun p => nativeRelativeWalkRankParent p.1.1)
     (budget_comp_linear (nativeRelativeWalkRankParent_space _ _) (fst _ _).fst') cap hcap
+
+
+/-- A change to a reconstructed port leaf's precision preserves the native
+rank controller whenever the underlying row retains its kind. -/
+theorem nativeRelativeWalkRank_kind_portLeaf (unitScore : Option e.ScheduledNode)
+    (numericCap : α → ℕ)
+    (numericCapSpace : ComputableInSpace numericCap ea encUnary fun a => (ea a).length.log2)
+    (leaf : PortLeafRequest) (first second : ℕ)
+    (aligned : row.kind (.inl (.inr (.inr (rowOutputLeafRoute leaf.ordinal leaf.input first)))) =
+      row.kind (.inl (.inr (.inr (rowOutputLeafRoute leaf.ordinal leaf.input second))))) :
+    let ranked := withNativeRelativeWalkRank ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    ranked.kind (portLeafRoute e leaf first) = ranked.kind (portLeafRoute e leaf second) :=
+  nativeRelativeWalkRank_kind_ordinal_congr ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace _ _ aligned
 
 end NativeEvaluator
 

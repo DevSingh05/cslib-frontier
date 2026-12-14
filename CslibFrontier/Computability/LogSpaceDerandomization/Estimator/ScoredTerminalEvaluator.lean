@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTerminalEvaluator
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTally
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTallyEntry
+-- The ordinal dispatch proof unfolds the native schedule and the reader tag.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RelativePortSchedule
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTallyEntry
 -- The scored evaluator reuses the private product contour helpers and waiting-step lemma.
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TerminalEvaluator
 -- The scored evaluator unfolds the private walk routes and their charges.
@@ -7540,6 +7543,38 @@ local notation "relativeProtocol" =>
 
 local notation "relativeRanked" =>
   ScoreStack.BucketRank.routedSystem relativeProtocol relativeTerminal k cap hcap
+
+/-- Include an ordinal call of the native rank's ordinary row evaluator. -/
+abbrev relativeRankOrdinalCall (e : NumExpr RowOutputInput) (q : OrdinalStack.Request K) :
+    ScoreStack.BucketRank.RoutedRequest
+      (WalkCall (WalkTallyRequest e K) K ⊕ (e.ScheduledNode ⊕ Option e.RelativeOperandCall)) :=
+  .inl (.inl (.inl (.inl (walkTallyOrdinalCall e q))))
+
+/-- The native relative rank dispatches two ordinal calls to the same controller
+whenever their ordinary row requests have the same kind. -/
+theorem nativeRelativeWalkRank_kind_ordinal_congr (first second : OrdinalStack.Request K)
+    (aligned : row.kind (.inl first) = row.kind (.inl second)) :
+    (relativeRanked).kind (relativeRankOrdinalCall e first) =
+      (relativeRanked).kind (relativeRankOrdinalCall e second) := by
+  let lift (u : Option row.κ) : Option (relativeRanked).κ :=
+    ((((((u.map (fun k => Sum.inr (Sum.inr k))).map Sum.inl).map Sum.inl).map Sum.inl).map
+      Sum.inl).map Sum.inl).map Sum.inl
+  have lowered (q : OrdinalStack.Request K) :
+      (relativeRanked).kind (relativeRankOrdinalCall e q) = lift (row.kind (.inl q)) := by
+    let w : WalkCall (WalkTallyRequest e K) K := .inl (.inl (walkTallyOrdinalCall e q))
+    have neq : w ≠ (walkPortScheduleProtocol e).read := by
+      simp [w, walkPortScheduleProtocol, walkTallyOrdinalCall]
+    have regular : RowOutputStack.PortSchedule.entry (walkPortScheduleProtocol e) w = false := by
+      unfold RowOutputStack.PortSchedule.entry
+      exact decide_eq_false_iff_not.mpr neq
+    simp only [relativeRankOrdinalCall, ScoreStack.BucketRank.routedSystem,
+      ScoreStack.BucketRank.routedKind, nativeRelativeWalkRankEvaluator, relativeWalkTallyEvaluator,
+      RowOutputStack.PortSchedule.system, NumExpr.ScopedSchedule.system,
+      RowOutputStack.PortSchedule.kind]
+    erw [regular]
+    cases unitScore <;> rfl
+  rw [lowered, lowered]
+  exact congrArg lift aligned
 
 open ScoreStack.BucketRank in
 /-- The projected pass history includes its capped marker after the ordinary scope. -/
