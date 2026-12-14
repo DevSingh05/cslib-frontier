@@ -1923,6 +1923,47 @@ private theorem walkTallyEvaluator_forwarded_probe_calls {M R TargetPar TargetRe
       cases view
 
 open ScoreTerminalTour in
+/-- A non-motion score request without a probe is a leaf on the forwarded stack.
+It is evaluated at the suspended tally's replayed precision. -/
+theorem walkTallyEvaluator_local_score_calls {M R TargetPar TargetReq : Type}
+    {etp : TargetPar ↪ List Bool} {etr : TargetReq ↪ List Bool}
+    {target : ProcSystem ea etp etr (encWalkTallyTopReply K) (encMotionState ec)}
+    (lift : (evaluatorHere).Forwarding target) (waiting : List target.Frame)
+    (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
+    (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
+    (z : raw.Z) (a : α) (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (live : ℕ × ℕ × C) (W : ℕ) (noProbe : usesProbe q = false) (noMotion : scoredWalkQuery q = none)
+    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params)
+    (AnswerOk : WalkTallyTopReply K → Prop) :
+    let history := lift.waiting waiting
+    let ask := walkTallyRequest e q
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore z
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore history a
+    let out := reply motion (place params) read move q live
+    let above := lift.frame frame :: waiting
+    lift.admits ask → (target.encFrame (lift.frame (ask, none))).length ≤ W →
+    (encMotionState ec live).length ≤ W → AnswerOk (walkTallyLift out.1) →
+    Calls target.body target.encFrame (encMotionState ec) a W above
+      ((lift.frame (ask, none), none), live) 0 (walkTallyLift out.1, out.2) AnswerOk := by
+  intro history ask frame params out above admitted entryRoom liveRoom outputOk
+  obtain ⟨leafKind, answer⟩ := walkTallyEvaluator_local_score_leaf e ec F base rowContext
+    hcontext forward p rounds capacity N depth hN hdepth classify θ b precision raw init
+    hinit select hselect place hplace hplaceBound scope unitScore motion marks read move history
+    z a q live noProbe noMotion scopePlace
+  have readout : (evaluatorHere).leaf (((ask, lift.waiting above), live), a) =
+      (walkTallyLift out.1, out.2) := by
+    change (evaluatorHere).leaf (((ask, lift.waiting (lift.frame frame :: waiting)), live), a) = _
+    rw [lift.push]
+    exact answer
+  have step := lift.step a above ((ask, none), none) live admitted
+  rw [(evaluatorHere).body_leaf_of_kind leafKind, readout] at step
+  exact .ret step entryRoom liveRoom outputOk
+
+open ScoreTerminalTour in
 /-- Answer a non-motion score request on a forwarded walk stack. The probe
 uses its own guard and asks for a digit only at a live read offset. -/
 theorem walkTallyEvaluator_score_calls {M R TargetPar TargetReq : Type}
@@ -1987,18 +2028,10 @@ theorem walkTallyEvaluator_score_calls {M R TargetPar TargetReq : Type}
       ((Nat.mul_le_mul_left lift.factor rawEntry).trans ((Nat.le_max_left ..).trans room)))
   cases probe : usesProbe q with
   | false =>
-    obtain ⟨leafKind, answer⟩ := walkTallyEvaluator_local_score_leaf e ec F base rowContext
-      hcontext forward p rounds capacity N depth hN hdepth classify θ b precision raw init
-      hinit select hselect place hplace hplaceBound scope unitScore motion marks read move history
-      z a q live probe noMotion scopePlace
-    have readout : P.leaf (((ask, lift.waiting bodyWaiting), live), a) =
-        (walkTallyLift out.1, out.2) := by
-      change P.leaf (((ask, lift.waiting (lift.frame frame :: waiting)), live), a) = _
-      rw [lift.push]
-      exact answer
-    have step := lift.step a bodyWaiting ((ask, none), none) live admitted
-    rw [P.body_leaf_of_kind leafKind, readout] at step
-    exact .ret step entryRoom liveRoom outputOk
+    exact (walkTallyEvaluator_local_score_calls e ec F base rowContext hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore lift waiting motion marks read move z a q live W probe noMotion
+      scopePlace AnswerOk admitted entryRoom liveRoom outputOk).weaken_budget (Nat.zero_le _)
   | true =>
     obtain ⟨guardAdmitted, fuelRoom, guardOk⟩ := guardFacts probe
     exact walkTallyEvaluator_forwarded_probe_calls e ec F base rowContext hcontext forward p
@@ -2192,6 +2225,21 @@ theorem relativeWalkTallyEvaluator_forwarding_waiting (waiting : List (relativeI
       NumExpr.ScopedSchedule.hostWaiting (evaluatorHere) (portWire).idle waiting :=
   RowOutputStack.PortSchedule.forwarding_waiting (evaluatorHere) portWire e
     portLimit numericCap numericCapSpace portOwner portOwnerSpace waiting
+
+/-- Score requests are forwarded. The relative scheduler handles the separate
+port-read request. -/
+theorem relativeWalkTallyEvaluator_admits_score
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) :
+    (relativeLift).admits (walkTallyRequest e q) :=
+  (RowOutputStack.PortSchedule.forwarding_admits (evaluatorHere) portWire e portLimit numericCap
+    numericCapSpace portOwner portOwnerSpace (walkTallyRequest e q)).2
+      (by simp [walkTallyRequest, walkPortScheduleProtocol])
+
+/-- A forwarded request starts with its ordinary tag and no saved local state. -/
+theorem relativeWalkTallyEvaluator_fresh (q : WalkCall (WalkTallyRequest e K) K) :
+    (relativeLift).frame (q, none) = (.inl q, none) :=
+  RowOutputStack.PortSchedule.forwarding_fresh (evaluatorHere) portWire e portLimit numericCap
+    numericCapSpace portOwner portOwnerSpace q
 
 open RowOutputStack in
 /-- The installed relative evaluator runs the original walk tally with certificates

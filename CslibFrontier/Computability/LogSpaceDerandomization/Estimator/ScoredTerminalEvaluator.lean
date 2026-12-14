@@ -8052,16 +8052,18 @@ theorem nativeRelativeWalkTally_selector_owner
     (lift.waiting (lift.frame selector :: lift.frame adapter ::
       lift.frame (nativeWalkFrame z) :: waiting)) a).trans target
 
-/-- A local motion child of the native tally returns the walk reply at the tally's
-replayed owner. A bound on the raw suspension and query pays for both frames. -/
+/-- A local child of the native tally runs its score leaf or its local walk move
+at the replayed owner. A bound on the raw suspension and query pays for the
+saved tally and any adapter. -/
 theorem nativeRelativeWalkTally_local_child_calls
     (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
     (moves : PairedRowMotion m K) (read : WalkState K → ℕ → ℕ → Dig) :
     let T := relativeTerminal
     let lift := nativeRelativeLift
     ∃ B : ℕ, ∀ (waiting : List T.Frame) (z : (nativeWalkRaw).Z) (a : α)
-      {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K},
-      scoredWalkQuery q = some r → walkNeedsSelection r = false →
+      {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)},
+      (scoredWalkQuery q = none ∧ ScoreTerminalTour.usesProbe q = false ∨
+        ∃ r, scoredWalkQuery q = some r ∧ walkNeedsSelection r = false) →
       ∀ (word cursor : ℕ) (memory : C) (W fuel : ℕ) (AnswerOk : WalkTallyTopReply K → Prop),
       let params := nativeRelativeParams waiting a
       let root := replayRoot rounds depth params.owner
@@ -8072,7 +8074,8 @@ theorem nativeRelativeWalkTally_local_child_calls
       charge ≤ W → charge ≤ fuel →
       (encMotionState ec (word, cursor, memory)).length ≤ W →
       (encMotionState ec out.2).length ≤ W →
-      AnswerOk (.inr (move r cursor).1) → AnswerOk (walkTallyLift out.1) →
+      (∀ r, scoredWalkQuery q = some r → AnswerOk (.inr (move r cursor).1)) →
+      AnswerOk (walkTallyLift out.1) →
       ∃ remaining, (T.encFrame (lift.frame (nativeWalkFrame z))).length + 1 + remaining ≤ fuel ∧
         Calls T.body T.encFrame (encMotionState ec) a W
           (lift.frame (nativeWalkFrame z) :: waiting)
@@ -8085,17 +8088,80 @@ theorem nativeRelativeWalkTally_local_child_calls
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
     RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
     numericCap numericCapSpace keep exposed moves RankTallyParams.owner (fun _ _ => rfl)
-  refine ⟨B, ?_⟩
-  intro waiting z a q r decoded isLocal word cursor memory W fuel AnswerOk params root graph move
+  let extra := 2 * Nat.card (nativeWalkSystem).κ + 12
+  refine ⟨B + lift.factor * extra, ?_⟩
+  intro waiting z a q localCall word cursor memory W fuel AnswerOk params root graph move
     out charge width enough live outRoom walkOk scoreOk
-  have answer : out = (scoredWalkAnswer (move r cursor).1, word, (move r cursor).2, memory) :=
-    scoredWalk_reply p rounds N root capacity F.dIn (walkTallyMotion C graph) rfl
-      params.place (fun node state => read node state.1)
-      (fun r state => (move r state.1).map id (fun x => (x, state.2))) q word (cursor, memory)
-      decoded
-  rw [answer] at outRoom scoreOk ⊢
-  exact localCalls waiting z a decoded isLocal word cursor memory W fuel AnswerOk width enough
-    live outRoom walkOk scoreOk
+  let tally := nativeWalkFrame z
+  let ask := walkTallyRequest e q
+  let tallySize := ((nativeWalkRaw).enc z).length
+  let querySize := (encScoredWalkQuery K q).length
+  let work := tallySize + querySize + 2
+  rcases localCall with ⟨noMotion, noProbe⟩ | ⟨r, decoded, isLocal⟩
+  · have tallyBill := walkTallyFrame_charge e ec F nativeWalkRow nativeRoot nativeRootSpace
+      forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore z
+    change ((nativeWalkSystem).encFrame tally).length + 1 ≤ tallySize + extra at tallyBill
+    have tallyFits : tallySize + extra ≤ extra * work := by
+      have positive : 0 < extra := by dsimp only [extra]; omega
+      have product := Nat.le_mul_of_pos_left tallySize positive
+      change _ ≤ extra * (tallySize + querySize + 2)
+      simp only [Nat.mul_add]
+      omega
+    have askFits : ((nativeWalkSystem).encFrame (ask, none)).length + 1 ≤ extra * work := by
+      simp only [ProcSystem.encFrame, length_encPair, encOption_none, List.length_nil]
+      change 2 * (querySize + 5) + 1 + 0 + 1 ≤ _
+      have coefficient : 2 ≤ extra := by dsimp only [extra]; omega
+      have overhead : 12 ≤ extra * 2 := by dsimp only [extra]; omega
+      have product := Nat.mul_le_mul_right querySize coefficient
+      change _ ≤ extra * (tallySize + querySize + 2)
+      simp only [Nat.mul_add]
+      omega
+    have paid : lift.factor * (extra * work) ≤ charge :=
+      (Nat.mul_assoc ..).ge.trans (Nat.mul_le_mul_right _ (Nat.le_add_left ..))
+    have frameRoom : (T.encFrame (lift.frame (ask, none))).length ≤ W :=
+      (Nat.le_succ _).trans ((lift.charge _).trans
+        ((Nat.mul_le_mul_left _ askFits).trans (paid.trans width)))
+    have admitted := relativeWalkTallyEvaluator_admits_score e ec F nativeWalkRow nativeRoot
+      nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision
+      nativeWalkRaw
+      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+      numericCap numericCapSpace q
+    have fresh := relativeWalkTallyEvaluator_fresh e ec F nativeWalkRow nativeRoot nativeRootSpace
+      forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+      numericCap numericCapSpace ask
+    have marks : (walkTallyMotion C graph).mark = walkMark := walkControl_mark ..
+    have run := walkTallyEvaluator_local_score_calls e ec F nativeWalkRow nativeRoot nativeRootSpace
+      forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+      lift waiting (walkTallyMotion C graph) marks (fun node (state : ℕ × C) => read node state.1)
+      (fun r state => (move r state.1).map id (fun x => (x, state.2))) z a q
+      (word, cursor, memory) W noProbe noMotion RankTallyParams.scope_place AnswerOk
+      admitted frameRoom live scoreOk
+    have room := (lift.charge tally).trans
+      ((Nat.mul_le_mul_left _ (tallyBill.trans tallyFits)).trans (paid.trans enough))
+    change lift.frame (ask, none) = (.inl ask, none) at fresh
+    refine ⟨0, by simpa only [Nat.add_zero] using room, ?_⟩
+    rw [← fresh]
+    exact run
+  · have smaller : B * work ≤ charge := Nat.mul_le_mul_right _ (Nat.le_add_right ..)
+    have answer : out = (scoredWalkAnswer (move r cursor).1, word, (move r cursor).2, memory) :=
+      scoredWalk_reply p rounds N root capacity F.dIn (walkTallyMotion C graph) rfl
+        params.place (fun node state => read node state.1)
+        (fun r state => (move r state.1).map id (fun x => (x, state.2))) q word (cursor, memory)
+        decoded
+    rw [answer] at outRoom scoreOk ⊢
+    exact localCalls waiting z a decoded isLocal word cursor memory W fuel AnswerOk
+      (smaller.trans width) (smaller.trans enough) live outRoom (walkOk r decoded) scoreOk
 
 end RelativeTally
 
