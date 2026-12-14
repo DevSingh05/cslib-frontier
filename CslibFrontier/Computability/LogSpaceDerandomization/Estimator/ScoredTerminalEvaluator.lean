@@ -3113,6 +3113,20 @@ preserves the base history for score, ordinal and arithmetic calls. -/
 private def scoredOrdinaryBaseWaiting (waiting : List (scoreOrdinary).Frame) : List base.Frame :=
   scoreBaseWaiting waiting
 
+private theorem scoredOrdinaryBaseWaiting_prepend (requests : List (ScoreStack.StackRequest e K))
+    (waiting : List (scoreOrdinary).Frame) :
+    let project := scoredOrdinaryBaseWaiting ec e F base rowContext hcontext forward
+      p rounds capacity N depth hN hdepth
+    project (requests.map (fun q => (.inl q, none)) ++ waiting) =
+      requests.map (fun q => (q, none)) ++ project waiting := by
+  intro project
+  induction requests with
+  | nil => rfl
+  | cons q qs ih =>
+    change (q, none) :: project (qs.map (fun q => (.inl q, none)) ++ waiting) = _
+    rw [ih]
+    rfl
+
 /-- Replay the row requests at a scored terminal call, including any scopes
 installed by the enclosing source and ordinal controllers. -/
 def scoredTerminalRowWaiting (waiting : List (scoreTerminal).Frame) : List base.Frame :=
@@ -7562,12 +7576,21 @@ abbrev relativeRankOrdinalCall (e : NumExpr RowOutputInput) (q : OrdinalStack.Re
       (WalkCall (WalkTallyRequest e K) K ⊕ (e.ScheduledNode ⊕ Option e.RelativeOperandCall)) :=
   relativeRankRowCall e (.inl q)
 
-/-- The native rank projects its waiting scopes onto the shared arithmetic row. -/
-noncomputable def nativeRelativeWalkRank_rowHistory (waiting : List (relativeRanked).Frame)
-    (a : α) : List row.Frame :=
+private def nativeRankWalkHistory (waiting : List (relativeRanked).Frame) (a : α) :
+    List (nativeWalkSystem).Frame :=
   let raw := ScoreStack.BucketRank.routedHistory relativeProtocol relativeTerminal k cap hcap
     a waiting
-  let walk := NumExpr.ScopedSchedule.hostWaiting nativeWalkSystem (walkTallyEntry e) raw
+  NumExpr.ScopedSchedule.hostWaiting nativeWalkSystem (walkTallyEntry e) raw
+
+local notation "rankWalkHistory" =>
+  nativeRankWalkHistory ec e F row replayRow hcontext forward p rounds capacity N depth hN hdepth
+    classify θ b precision k cap hcap unitScore numericCap numericCapSpace
+local notation "rankScoreOrdinary" =>
+  withScoredEvaluator ec e F nativeWalkRow nativeRoot nativeRootSpace forward
+    p rounds capacity N depth hN hdepth
+
+private def nativeRankHostHistory (waiting : List (nativeWalkSystem).Frame) :
+    List (rankScoreOrdinary).Frame :=
   let ordinary := walkTallyOrdinary e ec F nativeWalkRow nativeRoot nativeRootSpace forward
     p rounds capacity N depth hN hdepth nativeWalkRaw
     (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
@@ -7581,13 +7604,84 @@ noncomputable def nativeRelativeWalkRank_rowHistory (waiting : List (relativeRan
     p rounds capacity N depth F hN hdepth
   let idle := walkTallyOrdinalCall e (K := K) (.inr (.inl none))
   let projected := (walkLiftedProjection (m := m) ordinary (walkTallyOrdinalCall e)
-    (.inl (.inl idle), base.eraseFrames walk)).2
-  let scoreOrdinary := withScoredEvaluator ec e F nativeWalkRow nativeRoot nativeRootSpace forward
-    p rounds capacity N depth hN hdepth
-  let host := (guestHostTrace scoreOrdinary (.inr (.inl .nop)) (.inl idle, projected)).2
+    (.inl (.inl idle), base.eraseFrames waiting)).2
+  (guestHostTrace rankScoreOrdinary (.inr (.inl .nop)) (.inl idle, projected)).2
+
+local notation "rankHostHistory" =>
+  nativeRankHostHistory ec e F row replayRow hcontext forward p rounds capacity N depth hN hdepth
+    classify θ b precision k cap hcap unitScore
+
+/-- The native rank projects its waiting scopes onto the shared arithmetic row. -/
+noncomputable def nativeRelativeWalkRank_rowHistory (waiting : List (relativeRanked).Frame)
+    (a : α) : List row.Frame :=
+  let host := rankHostHistory (rankWalkHistory waiting a)
   let score := scoredOrdinaryBaseWaiting ec e F nativeWalkRow nativeRoot nativeRootSpace forward
     p rounds capacity N depth hN hdepth host
   score.filterMap fun f => (ScoreStack.rowPart f.1).map (·, none)
+
+private theorem nativeRankHostHistory_selected (request : WalkRequest K) (ready : State K)
+    (score : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (waiting : List (nativeWalkSystem).Frame)
+    (selected : walkSelectionState request = some ready) :
+    let adapter : (nativeWalkSystem).Frame := (walkTallyRequest e score, none)
+    let scope := TerminalFrame.scopeRequests K m (ready.records.map SourceRecord.terminal)
+    let includeScope (r : ForwardTerminal.Request K) : (rankScoreOrdinary).Frame :=
+      (.inl (scoredOrdinalCall (.inr (.inr (.inl (.inl r))))), none)
+    rankHostHistory ((.inr (.inl request), none) :: adapter :: waiting) =
+      scope.map includeScope ++ rankHostHistory (adapter :: waiting) := by
+  intro adapter scope includeScope
+  unfold nativeRankHostHistory
+  simp only [walkLiftedProjection, ProcSystem.eraseFrames, List.map_cons]
+  rw [walkProjection_selection _ _ request ready _ _ selected]
+  simp only [guestHostTrace, List.filterMap_append, List.filterMap_map]
+  change List.filterMap (some ∘ includeScope) scope ++ _ = _
+  rw [List.filterMap_eq_map]
+  rfl
+
+/-- Above a waiting scored motion, the selector adds the terminal scopes of its
+ready state to the ordinary row history. -/
+theorem nativeRelativeWalkRank_rowHistory_selector (a : α) (request : WalkRequest K)
+    (ready : State K) (score : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (waiting : List (relativeRanked).Frame) (selected : walkSelectionState request = some ready) :
+    let selector : (relativeRanked).Frame := (.inl (.inl (.inr (.inl request))), none)
+    let adapter : (relativeRanked).Frame := (.inl (.inl (walkTallyRequest e score)), none)
+    let scopes := TerminalFrame.scopeRequests K m (ready.records.map SourceRecord.terminal)
+    let toRow (r : ForwardTerminal.Request K) : row.Frame :=
+      (.inl (.inr (.inr (.inl (.inl r)))), none)
+    let history l := nativeRelativeWalkRank_rowHistory ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace l a
+    history (selector :: adapter :: waiting) =
+      scopes.map toRow ++ history (adapter :: waiting) := by
+  intro selector adapter scopes toRow history
+  let rest := rankWalkHistory waiting a
+  have older : rankWalkHistory (adapter :: waiting) a =
+      (walkTallyRequest e score, none) :: rest := rfl
+  have newer : rankWalkHistory (selector :: adapter :: waiting) a =
+      (.inr (.inl request), none) :: (walkTallyRequest e score, none) :: rest := rfl
+  let toBase (r : ForwardTerminal.Request K) : ScoreStack.StackRequest e K :=
+    scoredOrdinalCall (.inr (.inr (.inl (.inl r))))
+  let project := scoredOrdinaryBaseWaiting ec e F nativeWalkRow nativeRoot nativeRootSpace forward
+    p rounds capacity N depth hN hdepth
+  have scopeExpanded := nativeRankHostHistory_selected ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    request ready score rest selected
+  unfold history nativeRelativeWalkRank_rowHistory
+  rw [newer, older, scopeExpanded]
+  have framed : (scopes.map (fun r => ((.inl (toBase r), none) : (rankScoreOrdinary).Frame))) =
+      (scopes.map toBase).map (fun q => (.inl q, none)) := by
+    rw [List.map_map]
+    rfl
+  rw [framed]
+  let older := rankHostHistory ((walkTallyRequest e score, none) :: rest)
+  have rows : project ((scopes.map toBase).map (fun q => (.inl q, none)) ++ older) =
+      (scopes.map toBase).map (fun q => (q, none)) ++ project older :=
+    scoredOrdinaryBaseWaiting_prepend ec e F nativeWalkRow nativeRoot nativeRootSpace forward
+      p rounds capacity N depth hN hdepth (scopes.map toBase) older
+  change (project ((scopes.map toBase).map (fun q => (.inl q, none)) ++ older)).filterMap _ = _
+  rw [rows, List.filterMap_append, List.filterMap_map, List.filterMap_map]
+  change scopes.filterMap (some ∘ toRow) ++ _ = _
+  rw [List.filterMap_eq_map]
 
 /-- The arithmetic replay retains requests and erases saved local states. -/
 theorem nativeRelativeWalkRank_rowHistory_erase (waiting : List (relativeRanked).Frame) (a : α) :
@@ -7597,7 +7691,7 @@ theorem nativeRelativeWalkRank_rowHistory_erase (waiting : List (relativeRanked)
     history.map (fun f => (f.1, none)) = history := by
   intro history
   unfold history nativeRelativeWalkRank_rowHistory
-  simp only [List.map_filterMap, Option.map_map, Function.comp_apply]
+  simp only [List.map_filterMap, Option.map_map]
   rfl
 
 private def relativeRankRowTag (tag : row.κ) : (relativeRanked).κ :=

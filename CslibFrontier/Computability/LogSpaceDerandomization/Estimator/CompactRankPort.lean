@@ -1120,6 +1120,99 @@ local notation "ordinalHistory" =>
     forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
     numericCap numericCapSpace
 
+local notation "sharedRows" =>
+  nativeCompactWalkRank_rowHistory e encVertexMemory F rowStack rowContext rowContextSpace
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace
+
+/-- The selected walk scopes determine the arithmetic owner visible from a compact
+selector's ordinal child. The older compact port leaves are replayed in the parent. -/
+theorem nativeCompactWalkRank_shared_selector_owner (a : α) (request : WalkRequest K)
+    (ready : State K) (score : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (selector adapter : (compactRank).Frame) (waiting : List (compactRank).Frame)
+    (tag : selector.1 = includePortRankRequest e (.inl (.inl (.inr (.inl request)))))
+    (adapted : adapter.1 = includePortRankRequest e (.inl (.inl (walkTallyRequest e score))))
+    (selected : walkSelectionState request = some ready)
+    (replay : Context.ScopeReplay p rounds N
+      (fun waiting a => context (arithmetic.par ((.inl (.inl (.row .enter)), waiting), a)))
+      (fun r => (.inl (.inl r), none)))
+    {owner : Context m} :
+    let idle := (.inr (.inl none) : OrdinalStack.Request K)
+    let parent := context ((ordinalStack).par ((idle, ordinalHistory (adapter :: waiting) a), a)).2
+    let history := ordinalHistory (selector :: adapter :: waiting) a
+    TerminalFrame.replay p rounds N parent (ready.records.map SourceRecord.terminal) = some owner →
+      context (arithmetic.par ((.inl (.inl (.row .enter)),
+        OrdinalStack.sharedWaiting m p.walk capacity K N init initSpace arithmetic
+          context contextSpace history), a)) = owner := by
+  intro idle parent history recovered
+  let records := ready.records.map SourceRecord.terminal
+  let scopes := TerminalFrame.scopeRequests K m records
+  let toRow (r : ForwardTerminal.Request K) : (rowStack).Frame :=
+    (.inl (.inr (.inr (.inl (.inl r)))), none)
+  have rows : sharedRows (selector :: adapter :: waiting) a =
+      scopes.map toRow ++ sharedRows (adapter :: waiting) a := by
+    unfold nativeCompactWalkRank_rowHistory
+    rw [List.map_cons, tag, compactPortHistory_cons_ordinary, List.map_cons,
+      List.map_cons, adapted, compactPortHistory_cons_ordinary, List.map_cons]
+    exact nativeRelativeWalkRank_rowHistory_selector encVertexMemory e F rowStack rowContext
+      rowContextSpace forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+      unitScore numericCap numericCapSpace a request ready score
+      ((compactPortHistory e cap a (waiting.map Prod.fst)).map (·, none)) selected
+  have ordinalReplay := OrdinalStack.sharedSystem_scopeReplay m p.walk capacity K N init initSpace
+    arithmetic context contextSpace p rounds replay
+  have rowReplay := RowOutputStack.system_scopeReplay (e := e) ordinalStack numericCap
+    numericCapSpace p rounds N (context ∘ Prod.snd) ordinalReplay
+  let read (w : List (rowStack).Frame) := rowContext ((rowStack).par ((.inl idle, w), a))
+  have base (w : List (compactRank).Frame) :
+      read (sharedRows w a) = context ((ordinalStack).par ((idle, ordinalHistory w a), a)).2 := by
+    exact congrArg (context ∘ Prod.snd)
+      (RowOutputStack.system_base_context (e := e) ordinalStack numericCap numericCapSpace
+        idle (sharedRows w a) a)
+  have result : read (sharedRows (selector :: adapter :: waiting) a) = owner := by
+    rw [rows]
+    change (context ∘ Prod.snd) ((rowStack).par
+      ((.inl idle, scopes.map toRow ++ sharedRows (adapter :: waiting) a), a)).2 = owner
+    rw [rowReplay.prepend a scopes (sharedRows (adapter :: waiting) a)]
+    change scopes.foldr (fun q c => c.step p rounds N q)
+      (read (sharedRows (adapter :: waiting) a)) = _
+    rw [base]
+    exact TerminalFrame.scopeRequests_replay K p rounds N parent recovered
+  have lookup := (base (selector :: adapter :: waiting)).symm.trans result
+  rwa [OrdinalStack.sharedSystem_idle_parameters m p.walk capacity K N init initSpace
+    arithmetic context contextSpace a history] at lookup
+
+/-- The selected ordinal controller sees its candidate group in the walk selector's
+replayed owner. Here `ordinalGroup` is the arithmetic controller's group route. -/
+theorem nativeCompactWalkRank_shared_selector_group (a : α) (request : WalkRequest K)
+    (ready : State K) (score : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (selector adapter : (compactRank).Frame) (waiting : List (compactRank).Frame)
+    (address : TerminalFrame.OrdinalRequest)
+    (tag : selector.1 = includePortRankRequest e (.inl (.inl (.inr (.inl request)))))
+    (adapted : adapter.1 = includePortRankRequest e (.inl (.inl (walkTallyRequest e score))))
+    (selected : walkSelectionState request = some ready)
+    (replay : Context.ScopeReplay p rounds N
+      (fun waiting a => context (arithmetic.par ((.inl (.inl (.row .enter)), waiting), a)))
+      (fun r => (.inl (.inl r), none)))
+    (activeGroup : ∀ l, context (arithmetic.par ((.inl (.inl (.ordinalGroup address)), l), a)) =
+      address.groupContext (context (arithmetic.par ((.inl (.inl (.row .enter)), l), a))))
+    {owner : Context m} {row : Row m} (found : owner.row = some row)
+    (lag : address.lag ≤ row.query.producingGroup) :
+    let idle := (.inr (.inl none) : OrdinalStack.Request K)
+    let parent := context ((ordinalStack).par ((idle, ordinalHistory (adapter :: waiting) a), a)).2
+    let history := ordinalHistory (selector :: adapter :: waiting) a
+    let route : OrdinalStack.Request K := .inr (.inl (some address))
+    TerminalFrame.replay p rounds N parent (ready.records.map SourceRecord.terminal) = some owner →
+      ((ordinalStack).par ((route, history), a)).1.2 = some (address.replay row.query) := by
+  intro idle parent history route recovered
+  have visible := nativeCompactWalkRank_shared_selector_owner e F arithmetic context contextSpace
+    init initSpace forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+    unitScore numericCap numericCapSpace a request ready score selector adapter waiting
+    tag adapted selected replay recovered
+  refine (OrdinalStack.sharedSystem_group_query m p.walk capacity K N init initSpace arithmetic
+    context contextSpace a address history).trans ?_
+  rw [activeGroup, visible]
+  exact Context.query_of_row (TerminalFrame.OrdinalRequest.groupContext_row found lag)
+
 /-- Execute a certified shared ordinal scan through the compact rank's replayed
 arithmetic scope. The native ordinal and row controllers keep their original result. -/
 theorem nativeCompactWalkRank_shared_ordinal_calls :
