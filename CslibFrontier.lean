@@ -3748,6 +3748,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Select.LowerBound.Certificate
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Caller
 public import CslibFrontier.Computability.Automata.MPDA.Holes
 public import CslibFrontier.Foundations.Data.BitString.ParityTestBounds
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTallyEntry
 public import CslibFrontier.GameTheory.Congestion.WeightedPolynomial
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.AuxClock
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
@@ -8300,6 +8301,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204NTT
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.BoxRecordWitness.Width
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Graph
 public import CslibFrontier.Computability.Circuit.Boolean.NonconstantCost
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTallyHost
 public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Drawing
