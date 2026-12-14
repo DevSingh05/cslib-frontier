@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.AddressSpace.LiftReadOnly
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.ResizeWord
 import CslibFrontier.Tactic.Fits
+import Mathlib.Tactic.FinCases
 
 /-!
 # Growing word-size simulation for address-space word RAMs (`w₁ ≤ w₂`)
