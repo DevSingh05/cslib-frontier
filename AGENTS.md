@@ -173,7 +173,8 @@ Deviate only when a rule worsens the case (explain in PR and propose amending it
 - New `.lean` files ≤2000 lines; no new `Foundations/` → downstream imports.
 - `set_option maxHeartbeats` / `maxRecDepth` need a comment; >200000 / 512 or 0 also need
   `scripts/heartbeat_allowlist.txt` / `scripts/rec_depth_allowlist.txt` (`check_hygiene.py`).
-- No `[simp]` on machine step functions or transition tables.
+- No `[simp]` on machine step functions/transition tables; ship `simp`/`scoped grind` APIs
+  ([guide](policy/taste.md#simp-and-grind-interfaces)).
 - Non-terminal `simp` only as `simp only`; terminal with `omega`/`linarith`/`nlinarith`/
   `norm_num`/`ring`/`grind`/`tauto` (`linter.flexible`; `check_hygiene.py` allows `lrat_tauto`).
 - Term-mode defs over `by` blocks where possible.

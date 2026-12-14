@@ -183,3 +183,35 @@ the same argument and factoring makes the proof clearer, parameterize once over 
 direction (or use `wlog`) instead of copying them (leave branches that only look alike alone),
 and factor repeated wiring, induction or builder machinery into a shared module when a second
 module needs it.
+
+## `simp` and `grind` interfaces
+
+When a module defines layouts, encodings, records, or domain operators that sibling files reason
+about, ship a small, namespace-scoped automation interface instead of forcing callers to repeat
+`unfold …; omega` or `erw` chains. Follow upstream `cslib`'s four-tier split (full recipe and
+pitfalls in
+[automation.md](../manual/design-and-assurance/automation.md#designing-simp-and-grind-apis)):
+
+1. **`@[simp, scoped grind =]`** for confluent, strictly simplifying normal-form equations:
+   encode/decode round-trips, `length_*`, `mem_*`, constructor/zero-succ equations, and concrete
+   field projections. Check new `@[simp]` lemmas with `#lint only simpNF in <Module>`.
+2. **`@[scoped grind =]` (without `simp`)** for linear parameter/offset `def`s and conditional
+   slice/indexing lemmas (`getD_*`, piecewise bit-field reads). This keeps `simp` normal forms
+   abstract while letting `grind` (E-graph + `lia`) discharge offset and bounds side goals.
+3. **`scoped grind_pattern lem => f x`** for inequality and range-bound lemmas (such as positivity
+   or upper bounds on variable indices). Prefer an explicit term trigger over `@[scoped grind .]`,
+   which indexes the whole inequality and misses derived goals such as `0 < n` from `2 ≤ n`.
+4. **Named sets (`register_simp_attr` / `register_grind_attr`)** for cross-file domain
+   normalization (mirroring upstream `Cslib/Tactic/GrindAttrs.lean`, invoked via `grind [attr]`),
+   rather than global `@[grind]` tags that pollute unrelated importers. Reuse existing domain
+   `simp` sets (`uc_norm`, `wram_simps`, `pmf_norm`, `runWith_norm`, `client_simps`, etc.) before
+   writing `erw` or adding a new set.
+
+Keep nonlinear or exponential definitions (such as `2 ^ τ` or multi-factor products) untagged and
+expose linear bridge equations (`@[scoped grind =_]`) instead. Do not tag `abbrev`-headed `∀`
+predicates with `@[simp]` or `@[grind =]`, and never add `@[simp]` to machine step functions or
+transition tables. When retrofitting an existing area, batch one cohesive subsystem (base module
+plus its related sibling consumers) into one atomic, net-negative PR rather than single-file
+micro-PRs. Every added interface lemma still obeys
+[A declaration has a caller](#a-declaration-has-a-caller): it is exercised by a real client
+(directly or via `simp`/`grind`) and shrinks or clarifies proofs.
