@@ -2272,6 +2272,124 @@ theorem relativeWalkTallyEvaluator_digit_calls :
       portOwner portOwnerSpace a above (portWire).guard s (reply, s) W AnswerOk
       (by intro eq; cases eq) selected leaf guardRoom stateRoom guardOk
 
+open ScoreTerminalTour RowOutputStack in
+/-- Non-motion score requests on the relative walk evaluator. A live port probe
+uses the configured relative reader. The remaining call certificates are for
+the lower host reads at the selected arithmetic leaves. -/
+theorem relativeWalkTallyEvaluator_score_calls {M R : Type}
+    (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
+    (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
+    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params) :
+    let P := evaluatorHere
+    let T := relativeHere
+    let lift := relativeLift
+    let enc := encPortScheduleRequest etq e
+    ∃ coefficient : ℕ, ∀ (waiting : List T.Frame) (z : raw.Z) (a : α)
+      (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (s : ℕ × ℕ × C)
+      (W fuel : ℕ) (AnswerOk : WalkTallyTopReply K → Prop) (visit : KeptVisitInput),
+      let history := lift.waiting waiting
+      let tally := P.par ((walkTallyEntry e, history), a)
+      let params := tally.2.ordinary.2.1.1
+      let owner := rowContext tally.2.ordinary.1.1
+      let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+        depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+        hplaceBound scope unitScore z
+      let saved := walkTallyProbeFrame e ec F base rowContext hcontext forward p rounds capacity N
+        depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+        hplaceBound scope unitScore q true
+      let ask := walkTallyRequest e q
+      let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .guard))))
+      let digitWaiting := lift.frame saved :: lift.frame frame :: waiting
+      let out := ScoreTerminalTour.reply motion (place params) read move q s
+      let credit := lift.factor * (2 * (encScoredWalkQuery K q).length + 2 * Nat.card P.κ + 15)
+      let wordGuard : WalkTallyTopReply K := .inl (.inl (.inr (.inl (.inr (.inl true)))))
+      let readCharge := 2 * (enc (.inl (portWire).read)).length + 2 * Nat.card T.κ + 5
+      let portHistory (fs : List T.Frame) :=
+        NumExpr.ScopedSchedule.hostWaiting P (portWire).idle fs
+      let Stable (fs : List T.Frame) := portHistory fs = ((portWire).read, none) ::
+        portHistory digitWaiting
+      owner.query = some visit → scoredWalkQuery q = none →
+      base.kind (.inr (.inl ())) = none →
+      (∀ callers, base.leaf ((((.inr (.inl ()), callers), s), a)) =
+        (.inl (.inr (.inl (decide (s.1 = 0)))), s)) →
+      max credit (T.encFrame (lift.frame (guard, none))).length ≤ W →
+      (T.encFrame (.inl (portWire).guard, none)).length ≤ W →
+      (encMotionState ec s).length ≤ W → (encMotionState ec out.2).length ≤ W →
+      AnswerOk wordGuard → AnswerOk (walkTallyLift out.1) →
+      (∀ d, AnswerOk ((portWire).encodeDigit d) ∧ AnswerOk ((portWire).encodeRead (.inr d))) →
+      (usesProbe q → credit ≤ fuel ∧
+        AnswerOk (.inl (.inl (.inl ((RoutedTally.scoreProbeCallback place
+          (fun _ _ _ _ => zeroDig) walkLocalReply params q .guard s).1))))) →
+      (∀ origin offset, digitOffset (place params) q s.1 = some (origin, offset) →
+        ∃ (port : Fin K) (input : RowOutputInput → ℕ → Dig) (reserve : ℕ),
+          origin = .node (.select (.start port)) ∧
+          let node := if ScoreStack.scoreOwner owner then unitScore else none
+          let entry : NumericEntry e := ⟨node, ⟨port.val, place params + 4 - offset⟩⟩
+          let ctx := (replayNumeric (numericCap a) entry []).numeric
+          let budget := PortSchedule.arithmeticFuel (eq := etq) e
+            (.inr (.inl (entryNode entry))) ctx coefficient + reserve
+          entry.position.place + e.height * NumExpr.gapBound e ≤ numericCap a ∧
+          ctx.Legal ctx.cap (NumExpr.gapBound e) ∧ readCharge ≤ W ∧ budget ≤ W ∧
+          readCharge + budget ≤ fuel - credit ∧
+          (if port.val < portLimit then ctx.dig input else zeroDig) =
+            read origin s.2 (place params + 4 - offset) ∧
+          PortSchedule.LeafCalls P portWire e portLimit numericCap numericCapSpace portOwner
+            portOwnerSpace a s port.val input W reserve coefficient AnswerOk Stable) →
+      Calls T.body T.encFrame (encMotionState ec) a W (lift.frame frame :: waiting)
+        ((lift.frame (ask, none), none), s) fuel (walkTallyLift out.1, out.2) AnswerOk := by
+  intro P T lift enc
+  obtain ⟨coefficient, digitCalls⟩ := relativeWalkTallyEvaluator_digit_calls e ec F base rowContext
+    hcontext forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit
+    select hselect place hplace hplaceBound scope unitScore numericCap numericCapSpace
+  refine ⟨coefficient, ?_⟩
+  intro waiting z a q s W fuel AnswerOk visit history tally params owner frame saved ask guard
+    digitWaiting out credit wordGuard readCharge portHistory Stable active noMotion guardKind
+    guardReply room portGuardRoom stateRoom outRoom wordOk outputOk digOk probeOk children
+  have admitted (r : WalkCall (WalkTallyRequest e K) K) (ne : r ≠ (portWire).read) :
+      lift.admits r :=
+    (PortSchedule.forwarding_admits P portWire e portLimit numericCap numericCapSpace
+      portOwner portOwnerSpace r).2 ne
+  have score := walkTallyEvaluator_score_calls e ec F base rowContext hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
+    hplace hplaceBound scope unitScore lift waiting motion marks read move z a q s W fuel noMotion
+    scopePlace AnswerOk
+  apply score (admitted ask (by simp [ask, walkTallyRequest, walkPortScheduleProtocol]))
+    room stateRoom outRoom outputOk
+    (fun pr => ⟨admitted guard (by simp [guard, walkPortScheduleProtocol]), probeOk pr⟩)
+  intro origin offset found
+  obtain ⟨port, input, reserve, rfl, capRoom, legal, frameRoom, numericRoom, pay, value, leaves⟩ :=
+    children origin offset found
+  let node := if ScoreStack.scoreOwner owner then unitScore else none
+  let entry : NumericEntry e := ⟨node, ⟨port.val, place params + 4 - offset⟩⟩
+  have selected := relativeWalkTallyEvaluator_digit_parameters e ec F base rowContext hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
+    hselect place hplace hplaceBound scope unitScore numericCap numericCapSpace waiting z a q
+    scopePlace port s.1 offset active found true
+  have clear := digitOffset_zero found
+  have guardOk : AnswerOk (.inl (.inl (.inr (.inl (.inr (.inl (decide (s.1 = 0)))))))) := by
+    simpa only [clear, decide_true] using wordOk
+  have resultOk : AnswerOk ((portWire).encodeRead (if s.1 = 0 then
+      .inr (if port.val < portLimit then (replayNumeric (numericCap a) entry []).numeric.dig input
+        else zeroDig) else .inl false)) := by
+    rw [ite_eq_left clear]
+    exact (digOk _).2
+  have ran := digitCalls digitWaiting a s entry input W reserve AnswerOk selected capRoom legal
+    guardKind guardReply frameRoom numericRoom portGuardRoom stateRoom guardOk resultOk
+    (fun d => (digOk d).1) leaves
+  have fresh := PortSchedule.forwarding_fresh P portWire e portLimit numericCap numericCapSpace
+    portOwner portOwnerSpace (portWire).read
+  change lift.frame ((portWire).read, none) = (.inl (portWire).read, none) at fresh
+  let expected := read (.node (.select (.start port))) s.2 (place params + 4 - offset)
+  change (if entry.position.ordinal < portLimit then
+      (replayNumeric (numericCap a) entry []).numeric.dig input else zeroDig) = expected at value
+  change Calls T.body T.encFrame (encMotionState ec) a W digitWaiting
+    ((lift.frame ((portWire).read, none), none), s) (fuel - credit)
+    ((portWire).encodeRead (.inr expected), s) AnswerOk
+  rw [fresh]
+  have result := ran.weaken_budget pay
+  rw [ite_eq_left clear, value] at result
+  exact result
+
 end RelativePortRead
 
 end WalkTallyEntry
