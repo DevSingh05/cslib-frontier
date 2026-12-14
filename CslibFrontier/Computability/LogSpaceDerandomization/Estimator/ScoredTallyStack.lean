@@ -2331,7 +2331,7 @@ private theorem saved_routed_request (a : α)
     {s s' : ℕ × S} {saved child : P.Frame}
     (call : P.body (((c, l), s), a) = (.inl (saved, child), s')) :
     protocol.keep saved.1 := by
-  obtain ⟨request, kind⟩ := P.body_saved_request call
+  obtain ⟨request, kind, _⟩ := P.body_call_frames call
   rw [request]
   exact keep c.1.1 kind
 

@@ -160,11 +160,11 @@ theorem body_proc_of_kind {q : Req} {k : P.κ} (h : P.kind q = some k)
   simp only [body, ans, h, Option.elim_some]
   rfl
 
-/-- A suspension retains the running controller's request, and the request has a kind. -/
-theorem body_saved_request {a : α} {l : List P.Frame} {c : P.Frame × Option β}
+/-- A call retains the parent's request and kind and starts its child with no local state. -/
+theorem body_call_frames {a : α} {l : List P.Frame} {c : P.Frame × Option β}
     {s s' : σ} {saved child : P.Frame}
     (step : P.body (((c, l), s), a) = (.inl (saved, child), s')) :
-    saved.1 = c.1.1 ∧ P.kind c.1.1 ≠ none := by
+    saved.1 = c.1.1 ∧ P.kind c.1.1 ≠ none ∧ child.2 = none := by
   rcases c with ⟨⟨q, z⟩, answer⟩
   cases kind : P.kind q with
   | none =>
@@ -177,9 +177,9 @@ theorem body_saved_request {a : α} {l : List P.Frame} {c : P.Frame × Option β
     | inr b => rw [view] at step; cases step
     | inl pair =>
       rw [view] at step
-      refine ⟨(congrArg (fun p : P.Frame × P.Frame => p.1.1)
-        (Sum.inl.inj (congrArg Prod.fst step))).symm, ?_⟩
-      exact Option.some_ne_none _
+      have frames := (Sum.inl.inj (congrArg Prod.fst step)).symm
+      exact ⟨congrArg (fun p => p.1.1) frames, Option.some_ne_none _,
+        congrArg (fun p => p.2.2) frames⟩
 
 section Forward
 

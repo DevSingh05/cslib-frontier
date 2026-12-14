@@ -669,6 +669,24 @@ theorem compactPortHistory_cons_ordinary (a : α) (q : Ranked) (waiting : List C
   unfold compactPortHistory
   rw [List.map_cons, unpackEvent_ordinary, repairNewest_cons_ordinary]
 
+/-- The newest saved compact leaf recovers its place. Earlier compact leaves
+contribute their representative requests to this replay. -/
+theorem compactPortHistory_cons_leaf (a : α) (leaf : PortLeafRequest) (waiting : List Compact)
+    (regs : RowOutputRegisters e)
+    (recovered : replayWalkPortRegisters e (roof a)
+      (waiting.map (compactPortProtocol e roof roofSpace).representative) = some regs) :
+    compactPortHistory e roof a (.inl (.inr leaf) :: waiting) =
+      portLeafRoute e leaf regs.numeric.place ::
+        waiting.map (compactPortProtocol e roof roofSpace).representative := by
+  have replay := repairNewest_port e (roof a) [] leaf (waiting.map (unpackEvent e))
+  dsimp only [List.map_nil, List.nil_append] at replay
+  have representatives : (waiting.map (unpackEvent e)).map (representative e) =
+      waiting.map (compactPortProtocol e roof roofSpace).representative := by
+    rw [List.map_map]
+    rfl
+  rw [representatives, recovered] at replay
+  exact replay
+
 /-- An ordinary request is retained verbatim and uses the ordinary history. -/
 theorem compactPortProtocol_restore_ordinary (a : α) (q : Ranked) (waiting : List Compact) :
     (compactPortProtocol e roof roofSpace).restore
@@ -920,7 +938,7 @@ private theorem compactRankBase_body (a : α) (waiting : List (compactStack).Fra
   change ((P.body (((((q, z), answer), hostHistory a waiting), s), a)).map _ _).map _ _ = _
   rcases stepped : P.body (((((q, z), answer), hostHistory a waiting), s), a) with
     ⟨(⟨saved, child⟩ | reply), live⟩
-  · have retained := (P.body_saved_request stepped).1
+  · have retained := (P.body_call_frames stepped).1
     rw [← request]
     let emit := compactRankChildFrame e P protocol k cap hcap fallback q
     let tag := (Sum.inl : (compactStack).Frame × (compactStack).Frame →
@@ -1657,7 +1675,7 @@ private theorem compactRowBody (a : α) (word : ℕ) (s : ℕ × C) (waiting : L
   rw [host, ← show compactRows waiting a = rankRowHistory history a from rfl]
   rcases run : row.body ((((frame, answer), compactRows waiting a), s), a) with
     ⟨(⟨saved, child⟩ | reply), s'⟩
-  · have eq := (row.body_saved_request run).1
+  · have eq := (row.body_call_frames run).1
     let ask := includePortRankRequest e (relativeRankRowCall e frame.1)
     let tag := (Sum.inl : (compactRank).Frame × (compactRank).Frame →
       (compactRank).Frame × (compactRank).Frame ⊕ RoutedReply (WalkTallyTopReply K) k)
@@ -1975,6 +1993,218 @@ theorem nativeCompactWalkRank_scored_local_move_calls
     hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
     unitScore numericCap numericCapSpace decoded waiting a (word, cursor, memory)
     (word, move.2, memory) move.1 W 0 AnswerOk entry adRoom width finalRoom accepted childRun
+
+local notation "protocolReplay" => compactPortProtocol (K := K) e cap hcap
+
+/-- The row history beneath an active compact leaf uses the representative
+requests, so replay can allocate the recovered address to the active read. -/
+noncomputable def nativeCompactWalkRank_leafRowHistory (waiting : List (compactRank).Frame)
+    (a : α) : List row.Frame :=
+  rankRowHistory (waiting.map fun f => ((protocolReplay).representative f.1, none)) a
+
+private noncomputable def compactPortLeafRowFrame (leaf : PortLeafRequest) (f : row.Frame) :
+    (compactRank).Frame :=
+  (.inl (.inr leaf), (rankRowFrame f).2)
+
+local notation "leafHistory" =>
+  nativeCompactWalkRank_leafRowHistory e ec F row replayRow hcontext forward p rounds capacity N
+    depth hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace
+local notation "leafFrame" =>
+  compactPortLeafRowFrame e ec F row replayRow hcontext forward p rounds capacity N depth hN hdepth
+    classify θ b precision k cap hcap unitScore numericCap numericCapSpace
+
+private theorem compactRows_push_leaf (a : α) (waiting : List (compactRank).Frame)
+    (leaf : PortLeafRequest) (f : row.Frame) (regs : RowOutputRegisters e)
+    (recovered : replayWalkPortRegisters e (cap a)
+      (waiting.map fun f => (protocolReplay).representative f.1) = some regs) :
+    let q : RowOutputStack.Request e K := .inl (.inr (.inr
+      (rowOutputLeafRoute leaf.ordinal leaf.input regs.numeric.place)))
+    compactRows (leafFrame leaf f :: waiting) a = (q, none) :: leafHistory waiting a := by
+  intro q
+  have trace : replayWalkPortRegisters e (cap a)
+      ((waiting.map Prod.fst).map (protocolReplay).representative) = some regs := by
+    rw [List.map_map]
+    exact recovered
+  have replay := compactPortHistory_cons_leaf e cap hcap a leaf (waiting.map Prod.fst) regs trace
+  have request : portLeafRoute e leaf regs.numeric.place = relativeRankRowCall e q := rfl
+  change rankRowHistory ((compactPortHistory e cap a (.inl (.inr leaf) :: waiting.map Prod.fst)).map
+    (·, none)) a = _
+  rw [replay, request, List.map_cons]
+  simp only [List.map_map]
+  change rankRowHistory ((relativeRankRowCall e q, none) ::
+      waiting.map fun f => ((protocolReplay).representative f.1, none)) a =
+    (q, none) :: rankRowHistory (waiting.map fun f => ((protocolReplay).representative f.1, none)) a
+  simpa only [rankRowFresh] using nativeRelativeWalkRank_rowHistory_cons ec e F row replayRow
+    hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+    unitScore numericCap numericCapSpace a (q, none)
+    (waiting.map fun f => ((protocolReplay).representative f.1, none))
+
+private theorem compactRowLeafBody (a : α) (word : ℕ) (s : ℕ × C)
+    (waiting : List (compactRank).Frame) (leaf : PortLeafRequest) (frame : row.Frame)
+    (answer : Option (OrdinalStack.Reply K)) (regs : RowOutputRegisters e) (n : e.ScheduledNode)
+    (recovered : replayWalkPortRegisters e (cap a)
+      (waiting.map fun f => (protocolReplay).representative f.1) = some regs)
+    (selected : regs.numeric.node = some n) (input : n.val.leaf? = some leaf.input)
+    (ordinal : leaf.signal.isSome → leaf.ordinal = regs.ordinal)
+    (kind : (nativeRank).kind (portLeafRoute e leaf 0) =
+      (nativeRank).kind (portLeafRoute e leaf regs.numeric.place))
+    (active : frame.1 = .inl (.inr (.inr
+      (rowOutputLeafRoute leaf.ordinal leaf.input regs.numeric.place)))) :
+    (compactRank).body ((((leafFrame leaf frame, answer.map relativeRankRowReply), waiting),
+      word, s), a) =
+      (row.body ((((frame, answer), leafHistory waiting a), s), a)).map
+        (Sum.map (Prod.map (leafFrame leaf) compactFrame) relativeRankRowReply)
+        (fun live => (word, live)) := by
+  let rest : List (nativeRank).Frame :=
+    waiting.map fun f => ((protocolReplay).representative f.1, none)
+  let original := rankRowFrame frame
+  have request : portLeafRoute e leaf regs.numeric.place = original.1 := by
+    rw [rankRowRequest, active]
+    rfl
+  have compact := compactPortEvaluator_leaf_body e cap hcap nativeRank (.inl zeroDig) a leaf
+    waiting original.2 (answer.map relativeRankRowReply) (word, s) regs n recovered
+    selected input ordinal kind
+  dsimp only at compact
+  rw [request] at compact
+  refine compact.trans ?_
+  have host := nativeRelativeWalkRank_rowBody ec e F row replayRow hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
+    numericCapSpace a word s rest frame answer
+  change ((nativeRank).body ((((original, answer.map relativeRankRowReply), rest), word, s), a)).map
+    _ id = _
+  rw [host, ← show leafHistory waiting a = rankRowHistory rest a from rfl]
+  rcases row.body ((((frame, answer), leafHistory waiting a), s), a) with
+    ⟨(⟨saved, child⟩ | reply), live⟩
+  · rfl
+  · rfl
+
+/-- The selected row controller runs at the address recovered from the compact
+arithmetic scope. Its root keeps its compact request through each suspension,
+and its ordinary subcalls reuse the projected row evaluator. -/
+theorem nativeCompactWalkRank_portLeaf_calls :
+    ∃ B : ℕ, 0 < B ∧ ∀ (a : α) (word : ℕ) {s : ℕ × C}
+      (waiting : List (compactRank).Frame) (leaf : PortLeafRequest) (regs : RowOutputRegisters e)
+      (node : e.ScheduledNode) {W W' n : ℕ} {out : OrdinalStack.Reply K × ℕ × C}
+      {RowOk : OrdinalStack.Reply K → Prop} {AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop},
+      let q : RowOutputStack.Request e K := .inl (.inr (.inr
+        (rowOutputLeafRoute leaf.ordinal leaf.input regs.numeric.place)))
+      (∀ q l, row.par ((q, l.map fun f => (f.1, none)), a) = row.par ((q, l), a)) →
+      (∀ q l s, row.leaf (((q, l.map fun f => (f.1, none)), s), a) = row.leaf (((q, l), s), a)) →
+      replayWalkPortRegisters e (cap a)
+        (waiting.map fun f => (protocolReplay).representative f.1) = some regs →
+      regs.numeric.node = some node → node.val.leaf? = some leaf.input →
+      (leaf.signal.isSome → leaf.ordinal = regs.ordinal) → leaf.ordinal ≤ K →
+      (nativeRank).kind (portLeafRoute e leaf 0) =
+        (nativeRank).kind (portLeafRoute e leaf regs.numeric.place) →
+      B * (W + 1) + 2 * (encNat word).length + 1 ≤ W' →
+      (∀ r, RowOk r → AnswerOk (relativeRankRowReply r)) →
+      Calls row.body row.encFrame (encPair encNat ec) a W (leafHistory waiting a)
+        (((q, none), none), s) n out RowOk →
+      Calls (compactRank).body (compactRank).encFrame (encMotionState ec) a W' waiting
+        ((((.inl (.inr leaf), none), none), word, s)) (B * n)
+        (out.map relativeRankRowReply (word, ·)) AnswerOk := by
+  obtain ⟨D, _, lower⟩ := nativeCompactWalkRank_row_calls e ec F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace
+  let E := 2 * Nat.card (nativeRank).κ + 15
+  let address := 2 * (8 + (encNat K).length)
+  let B := D + E + address
+  have pos : 0 < B := by dsimp only [B, E]; omega
+  refine ⟨B, pos, ?_⟩
+  intro a word s waiting leaf regs node W W' n out RowOk AnswerOk q par leafValue recovered
+    selected input ordinal inRange sameKind width accepted run
+  let root := leafFrame leaf
+  let Active (f : row.Frame) := f.1 = q
+  have widthFrames : B * (W + 1) ≤ W' := by omega
+  have state (s : ℕ × C) (small : (encPair encNat ec s).length ≤ W) :
+      (encMotionState ec (word, s)).length ≤ W' := by
+    change (encPair encNat (encPair encNat ec) (word, s)).length ≤ W'
+    rw [length_encPair]
+    change 2 * (encNat word).length + 1 + (encPair encNat ec s).length ≤ W'
+    have base := Nat.le_mul_of_pos_left (W + 1) pos
+    omega
+  have step (c : row.Frame × Option (OrdinalStack.Reply K)) (s : ℕ × C)
+      (active : Active c.1) := compactRowLeafBody e ec F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
+    numericCapSpace a word s waiting leaf c.1 c.2 regs node recovered selected input ordinal
+    sameKind active
+  have closer : D ≤ B := by dsimp only [B]; omega
+  have lowerWidth : D * (W + 1) + 2 * (encNat word).length + 1 ≤ W' := by
+    have bound := Nat.mul_le_mul_right (W + 1) closer
+    omega
+  have execute {c : row.Frame × Option (OrdinalStack.Reply K)} {s s' : ℕ × C}
+      {saved sub : row.Frame} {fuel : ℕ} {out : OrdinalStack.Reply K × ℕ × C}
+      (active : Active c.1)
+      (call : row.body (((c, leafHistory waiting a), s), a) = (.inl (saved, sub), s'))
+      (subrun : Calls row.body row.encFrame (encPair encNat ec) a W
+        (saved :: leafHistory waiting a) ((sub, none), s') fuel out RowOk) :
+      Calls (compactRank).body (compactRank).encFrame (encMotionState ec) a W'
+        (root saved :: waiting)
+        ((compactFrame sub, none), word, s') (B * fuel)
+        (out.map relativeRankRowReply (word, ·)) AnswerOk := by
+    have erased := nativeRelativeWalkRank_rowHistory_erase ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
+      numericCapSpace (waiting.map fun f => ((protocolReplay).representative f.1, none)) a
+    have request : saved.1 = q := (row.body_call_frames call).1.trans active
+    have projected : compactRows (root saved :: waiting) a =
+        (saved :: leafHistory waiting a).map (fun f => (f.1, none)) := by
+      rw [compactRows_push_leaf e ec F row replayRow hcontext forward p rounds capacity N depth
+        hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace a
+        waiting leaf saved regs recovered, List.map_cons, request]
+      change _ = (q, none) :: _
+      exact congrArg ((q, none) :: ·) erased.symm
+    obtain ⟨childReq, localState⟩ := sub
+    have fresh := (row.body_call_frames call).2.2
+    change localState = none at fresh
+    subst localState
+    have lifted := lower a word (root saved :: waiting) childReq par leafValue projected lowerWidth
+      accepted subrun
+    have frame : compactFrame (childReq, none) =
+        (includePortRankRequest e (relativeRankRowCall e childReq), none) := by
+      change (includePortRankRequest e (rankRowFrame (childReq, none)).1,
+        (rankRowFrame (childReq, none)).2) = _
+      rw [rankRowFresh]
+      rfl
+    rw [← frame] at lifted
+    exact lifted.weaken_budget (Nat.mul_le_mul_right _ closer)
+  have charge (f : row.Frame) : ((compactRank).encFrame (root f)).length + 1 ≤
+      B * ((row.encFrame f).length + 1) := by
+    let original := rankRowFrame f
+    have frameLen := (nativeRank).replayRequests_frame_length protocolReplay (.inl zeroDig)
+      original.1 (.inl (.inr leaf)) original.2
+    change ((compactRank).encFrame (root f)).length + 2 * (encRanked original.1).length =
+      ((nativeRank).encFrame original).length + 2 * (physical (.inl (.inr leaf))).length at frameLen
+    have tag : (physical (.inl (.inr leaf))).length = (encPortLeafRequest leaf).length + 2 := rfl
+    have port := encPortLeafRequest_length_le leaf inRange
+    have charge := nativeRelativeWalkRank_rowFrame_charge ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
+      numericCapSpace f
+    change ((nativeRank).encFrame original).length + 1 ≤ E * ((row.encFrame f).length + 1) at charge
+    have addressBound : 2 * (physical (.inl (.inr leaf))).length ≤ address := by
+      rw [tag]
+      dsimp only [address]
+      omega
+    have extra := addressBound.trans (Nat.le_mul_of_pos_right address
+      (Nat.succ_pos ((row.encFrame f).length)))
+    calc
+      _ ≤ ((nativeRank).encFrame original).length + 1 + 2 * (physical (.inl (.inr leaf))).length :=
+        by omega
+      _ ≤ E * ((row.encFrame f).length + 1) + address * ((row.encFrame f).length + 1) :=
+        Nat.add_le_add charge extra
+      _ = (E + address) * ((row.encFrame f).length + 1) := (Nat.add_mul ..).symm
+      _ ≤ B * ((row.encFrame f).length + 1) :=
+        Nat.mul_le_mul_right _ (show E + address ≤ B by dsimp only [B]; omega)
+  have mapped := run.map_root_frame root compactFrame relativeRankRowReply (word, ·)
+    waiting Active step (fun active step => (row.body_call_frames step).1.trans active)
+    (fun active step sub => execute active step sub) (fun f _ => charge f) widthFrames state
+    accepted (by rfl)
+  have fresh : root (q, none) = (.inl (.inr leaf), none) := by
+    change (Sum.inl (Sum.inr leaf), (rankRowFrame (q, none)).2) = _
+    rw [rankRowFresh]
+    rfl
+  dsimp only at mapped
+  rw [fresh] at mapped
+  exact mapped
 
 end NativeRows
 

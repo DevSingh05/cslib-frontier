@@ -78,6 +78,54 @@ theorem weaken_budget (h : Calls body encF encS a W l c n r AnswerOk) {n' : ℕ}
   | call hb hf hs hchild hnext h₁ h₂ =>
     exact .call hb hf hs hchild hnext (h₁.trans hn) (h₂.trans hn)
 
+/-- Translate a controller's current frame and its resumptions, with a different
+translation for the calls it makes. The caller supplies the translated runs of
+its immediate children. -/
+theorem map_root_frame {φ' β' σ' : Type}
+    {body' : (((φ' × Option β') × List φ') × σ') × α → ((φ' × φ') ⊕ β') × σ'}
+    {encF' : φ' ↪ List Bool} {encS' : σ' ↪ List Bool} {W' D : ℕ}
+    (root child : φ → φ') (answer : β → β') (state : σ → σ')
+    (waiting : List φ') (Active : φ → Prop) {AnswerOk' : β' → Prop}
+    (step : ∀ (c : φ × Option β) s, Active c.1 →
+      body' ((((root c.1, c.2.map answer), waiting), state s), a) =
+        (body (((c, l), s), a)).map (Sum.map (Prod.map root child) answer) state)
+    (resume : ∀ {c s saved sub s'}, Active c.1 →
+      body (((c, l), s), a) = (.inl (saved, sub), s') → Active saved)
+    (execute : ∀ {c s saved sub s' fuel out}, Active c.1 →
+      body (((c, l), s), a) = (.inl (saved, sub), s') →
+      Calls body encF encS a W (saved :: l) ((sub, none), s') fuel out AnswerOk →
+      Calls body' encF' encS' a W' (root saved :: waiting) ((child sub, none), state s')
+        (D * fuel) (out.map answer state) AnswerOk')
+    (size : ∀ f, Active f → (encF' (root f)).length + 1 ≤ D * ((encF f).length + 1))
+    (width : D * (W + 1) ≤ W')
+    (stateWidth : ∀ s, (encS s).length ≤ W → (encS' (state s)).length ≤ W')
+    (valid : ∀ b, AnswerOk b → AnswerOk' (answer b))
+    (run : Calls body encF encS a W l c n r AnswerOk) (active : Active c.1.1) :
+    Calls body' encF' encS' a W' waiting ((root c.1.1, c.1.2.map answer), state c.2)
+      (D * n) (r.map answer state) AnswerOk' := by
+  have fits (f : φ) (ok : Active f) (small : (encF f).length ≤ W) :
+      (encF' (root f)).length ≤ W' :=
+    (Nat.le_succ _).trans ((size f ok).trans ((Nat.mul_le_mul_left _ (Nat.succ_le_succ small)).trans
+      width))
+  induction run with
+  | ret hb hf hs hv =>
+    exact .ret ((step _ _ active).trans (congrArg
+      (fun r => r.map (Sum.map (Prod.map root child) answer) state) hb))
+      (fits _ active hf) (stateWidth _ hs) (valid _ hv)
+  | @call l c s s' saved sub n n₁ n₂ r₁ r₂ ok hb hf hs hsub hrest h₁ h₂ ihSub ihRest =>
+    have savedActive := resume active hb
+    have paid : (encF' (root saved)).length + 1 + D * n₁ ≤ D * n := by
+      calc
+        _ ≤ D * ((encF saved).length + 1) + D * n₁ :=
+          Nat.add_le_add_right (size saved savedActive) _
+        _ = D * ((encF saved).length + 1 + n₁) := (Nat.mul_add ..).symm
+        _ ≤ D * n := Nat.mul_le_mul_left _ h₁
+    refine .call ((step c s active).trans (congrArg
+      (fun r => r.map (Sum.map (Prod.map root child) answer) state) hb))
+      (fits _ active hf) (stateWidth _ hs) (execute active hb hsub) ?_ paid
+      (Nat.mul_le_mul_left _ h₂)
+    exact ihRest step resume execute valid savedActive
+
 /-- Translate a run while allowing the target to implement a source return by a
 subroutine that receives the remaining budget. Above the waiting frames `l`, the translated run
 has the budget `D * (N - cost encF l) + H`: the frames that wait above the start are charged from
