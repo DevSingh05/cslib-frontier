@@ -29,7 +29,9 @@ with `u v ≠ v u`, the `2^j` words obtained by reading `j` blocks, each `u v` o
 leading to `q` and before a word accepted from `q`, are distinct and accepted. Otherwise each
 useful state has at most one letter leading back into its strongly connected component, and the
 number of accepted words of length `n` from a state with `m` reachable states is at most
-`((|Σ| + 1) (n + 1))^m`, by induction on `m`.
+`((|Σ| + 1) (n + 1))^(m - 1)`, by induction on `m`. Since `2^j` eventually exceeds every
+polynomial, the two cases exclude each other, so a DFA with `m` states whose language has
+polynomial density has density `O(n^(m - 1))` [Yu1997, §3.5, Theorem 3.7].
 
 ## Main definitions
 
@@ -39,6 +41,9 @@ number of accepted words of length `n` from a state with `m` reachable states is
 
 * `Language.IsRegular.density_polynomial_or_exponential`: a regular language over a finite alphabet
   has density `O(n^k)` for some `k`, or density at least `2^j` at the lengths `c + j m`.
+* `Language.not_density_polynomial_and_exponential`: the two alternatives exclude each other.
+* `DFA.density_accepts_le_of_polynomial`: a DFA with `m` states whose language has polynomial
+  density has density `O(n^(m - 1))`.
 
 ## Implementation notes
 
@@ -186,19 +191,20 @@ private theorem bound_step (A m n : ℕ) :
     _ = ((A + 1) * (n + 2)) ^ (m + 1) := by ring
 
 /-- If all loops at useful states commute, the number of words of length `n` accepted from a
-reachable state `q` is at most `((|Σ| + 1) (n + 1))^m`, where `m` is the number of states reachable
-from `q`. -/
+reachable state `q` is at most `((|Σ| + 1) (n + 1))^(m - 1)`, where `m` is the number of states
+reachable from `q`. -/
 private theorem density_acceptsFrom_le [Fintype α] [Finite σ]
     (H : ∀ q, (∃ p, M.eval p = q) → (∃ s, M.evalFrom q s ∈ M.accept) →
       ∀ u v, M.evalFrom q u = q → M.evalFrom q v = q → u ++ v = v ++ u) (k : ℕ) :
     ∀ q, (∃ p, M.eval p = q) → (M.reach q).ncard = k → ∀ n,
-      (M.acceptsFrom q).density n ≤ ((Fintype.card α + 1) * (n + 1)) ^ k := by
+      (M.acceptsFrom q).density n ≤ ((Fintype.card α + 1) * (n + 1)) ^ (k - 1) := by
   classical
   induction k using Nat.strong_induction_on with
   | _ k ihk =>
   intro q hq hk n
   have hk1 : 0 < k := hk ▸ (Set.ncard_pos).mpr ⟨q, M.mem_reach_self q⟩
   obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+  simp only [Nat.add_sub_cancel]
   induction n generalizing q with
   | zero => exact (M.density_acceptsFrom_zero_le q).trans (Nat.one_le_pow _ _ (by positivity))
   | succ n ihn =>
@@ -211,17 +217,16 @@ private theorem density_acceptsFrom_le [Fintype α] [Finite σ]
       exact ⟨fun hw => hco w hw.1, fun h => h.elim⟩
     omega
   obtain ⟨p, rfl⟩ := hq
+  set X := (Fintype.card α + 1) * (n + 1)
   let same : Finset α := Finset.univ.filter fun a => M.eval p ∈ M.reach (M.step (M.eval p) a)
   have hsame : same.card ≤ 1 := by
     refine Finset.card_le_one.mpr fun a ha b hb => ?_
     simp only [same, Finset.mem_filter, Finset.mem_univ, true_and] at ha hb
     obtain ⟨u, hu⟩ := ha
     obtain ⟨v, hv⟩ := hb
-    have := H _ ⟨p, rfl⟩ hco (a :: u) (b :: v) hu hv
-    simpa using congrArg List.head? this
+    simpa using congrArg List.head? (H _ ⟨p, rfl⟩ hco (a :: u) (b :: v) hu hv)
   have hle : ∀ a, (M.acceptsFrom (M.step (M.eval p) a)).density n ≤
-      (if a ∈ same then ((Fintype.card α + 1) * (n + 1)) ^ (k + 1) else 0) +
-        ((Fintype.card α + 1) * (n + 1)) ^ k := by
+      (if a ∈ same then X ^ k else 0) + (if k = 0 then 0 else X ^ (k - 1)) := by
     intro a
     have hreach : ∃ p', M.eval p' = M.step (M.eval p) a :=
       ⟨p ++ [a], by rw [eval, evalFrom_of_append]; rfl⟩
@@ -231,27 +236,93 @@ private theorem density_acceptsFrom_le [Fintype α] [Finite σ]
       omega
     · have hlt := M.ncard_reach_step_lt ha
       rw [hk] at hlt
-      have := ihk _ hlt _ hreach rfl n
-      simp only [same, Finset.mem_filter, Finset.mem_univ, true_and, ha, ↓reduceIte, zero_add]
-      exact this.trans (Nat.pow_le_pow_right (by positivity) (by omega))
+      have hpos : 0 < (M.reach (M.step (M.eval p) a)).ncard :=
+        (Set.ncard_pos).mpr ⟨_, M.mem_reach_self _⟩
+      have hk0 : k ≠ 0 := by omega
+      simp only [same, Finset.mem_filter, Finset.mem_univ, true_and, ha, ↓reduceIte, zero_add,
+        hk0]
+      exact (ihk _ hlt _ hreach rfl n).trans (Nat.pow_le_pow_right (by positivity) (by omega))
   calc (M.acceptsFrom (M.eval p)).density (n + 1)
       ≤ ∑ a, (M.acceptsFrom (M.step (M.eval p) a)).density n :=
         M.density_acceptsFrom_succ_le _ n
-    _ ≤ ∑ a, ((if a ∈ same then ((Fintype.card α + 1) * (n + 1)) ^ (k + 1) else 0) +
-          ((Fintype.card α + 1) * (n + 1)) ^ k) := Finset.sum_le_sum fun a _ => hle a
-    _ = same.card * ((Fintype.card α + 1) * (n + 1)) ^ (k + 1) +
-          Fintype.card α * ((Fintype.card α + 1) * (n + 1)) ^ k := by
+    _ ≤ ∑ a, ((if a ∈ same then X ^ k else 0) + (if k = 0 then 0 else X ^ (k - 1))) :=
+        Finset.sum_le_sum fun a _ => hle a
+    _ ≤ X ^ k + Fintype.card α * (if k = 0 then 0 else X ^ (k - 1)) := by
         rw [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter]
-        simp
-    _ ≤ ((Fintype.card α + 1) * (n + 1)) ^ (k + 1) +
-          Fintype.card α * ((Fintype.card α + 1) * (n + 1)) ^ k := by
-        have := Nat.mul_le_mul_right (((Fintype.card α + 1) * (n + 1)) ^ (k + 1)) hsame
-        omega
-    _ ≤ ((Fintype.card α + 1) * (n + 1 + 1)) ^ (k + 1) := bound_step _ k n
+        simp only [Finset.sum_const, smul_eq_mul, Finset.card_univ]
+        exact Nat.add_le_add_right (Nat.le_trans (Nat.mul_le_mul_right _ hsame) (by simp)) _
+    _ ≤ ((Fintype.card α + 1) * (n + 1 + 1)) ^ k := by
+        rcases k with _ | k
+        · simp
+        · simpa using bound_step _ k n
+
+/-- The dichotomy for a DFA with `m` states: density at most `(|Σ| + 1)^(m - 1) (n + 1)^(m - 1)`,
+or at least `2^j` at the lengths `c + j l` for some `c` and `l > 0`. -/
+private theorem density_accepts_dichotomy [Fintype α] [Fintype σ] :
+    (∀ n, M.accepts.density n ≤
+        (Fintype.card α + 1) ^ (Fintype.card σ - 1) * (n + 1) ^ (Fintype.card σ - 1)) ∨
+      ∃ c l : ℕ, 0 < l ∧ ∀ j, 2 ^ j ≤ M.accepts.density (c + j * l) := by
+  classical
+  by_cases H : ∀ q, (∃ p, M.eval p = q) → (∃ s, M.evalFrom q s ∈ M.accept) →
+      ∀ u v, M.evalFrom q u = q → M.evalFrom q v = q → u ++ v = v ++ u
+  · refine Or.inl fun n => ?_
+    have := M.density_acceptsFrom_le H _ M.start ⟨[], rfl⟩ rfl n
+    rw [← mul_pow]
+    refine this.trans (Nat.pow_le_pow_right (by positivity) ?_)
+    have := (Set.ncard_le_card (M.reach M.start)).trans (Nat.card_eq_fintype_card (α := σ)).le
+    omega
+  · push Not at H
+    obtain ⟨q, ⟨p, hp⟩, ⟨s, hs⟩, u, v, hu, hv, huv⟩ := H
+    refine Or.inr ⟨p.length + s.length, u.length + v.length, ?_, M.two_pow_le_density hp hs hu hv
+      huv⟩
+    rcases Nat.eq_zero_or_pos (u.length + v.length) with h0 | h0
+    · simp_all
+    · exact h0
+
+/-- `2^j` eventually exceeds `C (B (j + 1))^k`. -/
+private theorem exists_lt_two_pow (C B k : ℕ) : ∃ j, C * (B * (j + 1)) ^ k < 2 ^ j := by
+  set D := C * (2 * B * (k + 1)) ^ k
+  refine ⟨(D + 1) * (k + 1), ?_⟩
+  have hN : D + 1 < 2 ^ (D + 1) := Nat.lt_two_pow_self
+  have h1 : B * ((D + 1) * (k + 1) + 1) ≤ 2 * B * (k + 1) * (D + 1) := by
+    have : (D + 1) * (k + 1) + 1 ≤ 2 * (k + 1) * (D + 1) := by nlinarith
+    calc B * ((D + 1) * (k + 1) + 1) ≤ B * (2 * (k + 1) * (D + 1)) := Nat.mul_le_mul_left _ this
+      _ = 2 * B * (k + 1) * (D + 1) := by ring
+  calc C * (B * ((D + 1) * (k + 1) + 1)) ^ k ≤ C * (2 * B * (k + 1) * (D + 1)) ^ k :=
+        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h1 _)
+    _ = D * (D + 1) ^ k := by rw [mul_pow]; ring
+    _ < 2 ^ (D + 1) * (2 ^ (D + 1)) ^ k :=
+        Nat.mul_lt_mul_of_lt_of_le (by omega) (Nat.pow_le_pow_left hN.le _) (by positivity)
+    _ = 2 ^ ((D + 1) * (k + 1)) := by rw [← pow_succ', ← pow_mul]
+
+/-- No density bounded by `c (n + 1)^k` is at least `2^j` at the lengths `c' + j l`. -/
+private theorem not_poly_and_exp {f : ℕ → ℕ} {c k : ℕ} (hf : ∀ n, f n ≤ c * (n + 1) ^ k)
+    {c' l : ℕ} (hexp : ∀ j, 2 ^ j ≤ f (c' + j * l)) : False := by
+  obtain ⟨j, hj⟩ := exists_lt_two_pow c (c' + l + 1) k
+  have h1 : c' + j * l + 1 ≤ (c' + l + 1) * (j + 1) := by nlinarith
+  have := (hexp j).trans ((hf _).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left h1 k)))
+  omega
 
 end DFA
 
 public section
+
+namespace DFA
+
+variable {α σ : Type*}
+
+/-- **Polynomial densities and the number of states** [Yu1997, §3.5, Theorem 3.7]: if the
+language of a DFA with `m` states over a finite alphabet has polynomial density, its density is
+`O(n^(m - 1))`. -/
+theorem density_accepts_le_of_polynomial [Finite α] [Fintype σ] (M : DFA α σ) {c k : ℕ}
+    (h : ∀ n, M.accepts.density n ≤ c * (n + 1) ^ k) :
+    ∃ c' : ℕ, ∀ n, M.accepts.density n ≤ c' * (n + 1) ^ (Fintype.card σ - 1) := by
+  have := Fintype.ofFinite α
+  rcases M.density_accepts_dichotomy with hpoly | ⟨c', l, -, hexp⟩
+  · exact ⟨_, hpoly⟩
+  · exact (not_poly_and_exp h hexp).elim
+
+end DFA
 
 namespace Language
 
@@ -265,22 +336,16 @@ theorem IsRegular.density_polynomial_or_exponential [Finite α] {L : Language α
     (h : L.IsRegular) :
     (∃ c k : ℕ, ∀ n, L.density n ≤ c * (n + 1) ^ k) ∨
       ∃ c m : ℕ, 0 < m ∧ ∀ j, 2 ^ j ≤ L.density (c + j * m) := by
-  classical
   have := Fintype.ofFinite α
   obtain ⟨σ, _, M, rfl⟩ := h
-  by_cases H : ∀ q, (∃ p, M.eval p = q) → (∃ s, M.evalFrom q s ∈ M.accept) →
-      ∀ u v, M.evalFrom q u = q → M.evalFrom q v = q → u ++ v = v ++ u
-  · refine Or.inl ⟨(Fintype.card α + 1) ^ Fintype.card σ, Fintype.card σ, fun n => ?_⟩
-    have := M.density_acceptsFrom_le H _ M.start ⟨[], rfl⟩ rfl n
-    rw [← mul_pow]
-    refine this.trans (Nat.pow_le_pow_right (by positivity) ?_)
-    exact (Set.ncard_le_card _).trans (Nat.card_eq_fintype_card (α := σ)).le
-  · push Not at H
-    obtain ⟨q, ⟨p, hp⟩, ⟨s, hs⟩, u, v, hu, hv, huv⟩ := H
-    refine Or.inr ⟨p.length + s.length, u.length + v.length, ?_, M.two_pow_le_density hp hs hu hv
-      huv⟩
-    rcases Nat.eq_zero_or_pos (u.length + v.length) with h0 | h0
-    · simp_all
-    · exact h0
+  rcases M.density_accepts_dichotomy with hpoly | hexp
+  · exact Or.inl ⟨_, _, hpoly⟩
+  · exact Or.inr hexp
+
+/-- The two alternatives of `IsRegular.density_polynomial_or_exponential` exclude each other. -/
+theorem not_density_polynomial_and_exponential {L : Language α} {c k c' m : ℕ}
+    (hpoly : ∀ n, L.density n ≤ c * (n + 1) ^ k) (hexp : ∀ j, 2 ^ j ≤ L.density (c' + j * m)) :
+    False :=
+  DFA.not_poly_and_exp hpoly hexp
 
 end Language
