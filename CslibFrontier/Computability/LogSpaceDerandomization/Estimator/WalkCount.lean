@@ -35,7 +35,7 @@ ports, with no record guard.
   `retainedPortExposure` at each port, the walk count of a retained row is the number of sources
   in a positive bucket.
 * `nativeWalkDetectorBucketCount_eq_card`: the same for a detector's score row, whose start
-  ports read the port score digits `scorePortDigit`.
+  ports read the port score digits `RowOutputStack.scorePortDigit`.
 -/
 
 public section
@@ -48,33 +48,6 @@ namespace ActiveTrail
 open Cslib Cslib.Complexity Cslib.Probability Cslib.RowCompression NormalizedMoments
 open Turing.MultiTapeTM Matrix.FourthRootHierarchyParams ContributionStack
 open Cslib.SignedDigitStream Cslib.StreamArithmetic Finset
-
-/-- The score digit of an exposed port: zero off the finite exposure test or at a hole, and
-otherwise the scheduled digit of the row output at the port's ordinal. -/
-@[expose] def scorePortDigit {ι : Type} (e : NumExpr RowOutputInput) (capacity : ℕ)
-    (c : RowAccessClass) (θ : ℝ) (b precision i place : ℕ) (x : RetentionInputDigits ι)
-    (pos : ℕ → Option ι) (numericNode : Option e.ScheduledNode := none) : Dig :=
-  if retainedPortExposure capacity i c θ b precision x pos then
-    (pos i).elim zeroDig fun _ => RowOutputStack.numericEntryDigit x pos capacity
-      (compatibleCapacity capacity 1 0) ⟨numericNode, ⟨i, place⟩⟩
-  else zeroDig
-
-/-- At an exposed detector port with an endpoint, the port score digit is the canonical
-unit-score digit of that endpoint. -/
-theorem scorePortDigit_eq_unitScoreDigit {ι : Type} {m : ℕ} (τ : RowTaskData m) {detector : ℕ}
-    (hscore : τ.kind = .score detector) (capacity b c ζBits rounds precision i : ℕ)
-    (x : RetentionInputDigits ι) {pos : ℕ → Option ι} {y : ι}
-    (pass : retainedPortExposure capacity i .score concreteParams.θ b precision x pos = true)
-    (endpoint : pos i = some y) (place : ℕ) :
-    let expr := τ.outputExpr (b + 3) c ζBits rounds
-    let node := τ.unitScoreNode (b + 3) c ζBits rounds detector hscore
-    scorePortDigit expr capacity .score concreteParams.θ b precision i place x pos (some node) =
-      x.rowOutputDigits (unitRowExpr (b + 3) .score) pos capacity
-        (compatibleCapacity capacity 1 0) (some y) place := by
-  intro expr node
-  simp only [scorePortDigit, pass, ite_true, endpoint, Option.elim_some,
-    RowOutputStack.numericEntryDigit, RowOutputStack.entryNode, Option.getD_some, node,
-    RowTaskData.unitScoreNode_val, RetentionInputDigits.rowOutputDigits]
 
 section Ports
 
@@ -350,7 +323,7 @@ open Classical in
 /-- **The walk contour counts the sources in a positive bucket of a detector's score row**, as
 `nativeWalkRetainedBucketCount_eq_card` with the score test. The source stream is the detector
 score of the final clamped row, and it represents the row estimate. An exposed start port reads
-the port score digits `scorePortDigit` of its ordinal. -/
+the port score digits `RowOutputStack.scorePortDigit` of its ordinal. -/
 theorem nativeWalkDetectorBucketCount_eq_card
     (v : VecTask P) (detector M : ℕ) (hM : M ≤ bound)
     (hkind : ((10 + 6 * detector : ℕ) : ℕ∞) ≤ depth) (σ : Environment P 3) (y : ZMod P)
@@ -391,8 +364,9 @@ theorem nativeWalkDetectorBucketCount_eq_card
     (∀ (s : ℕ) (i : Fin K), exposed s i = SourceTour.retainedPortExposure concreteParams.K
       i.val .score concreteParams.θ b precision (streams (s : ZMod P)) (pos (s : ZMod P))) →
     (∀ x ∈ sources, ∀ i : Fin K, exposed x.val i = true → ∀ j ≤ T + 4,
-      readPort (.node (.select (.start i))) x.val j = scorePortDigit expr concreteParams.K
-        .score concreteParams.θ b precision i.val j (streams x) (pos x) (some unit)) →
+      readPort (.node (.select (.start i))) x.val j = RowOutputStack.scorePortDigit expr
+        concreteParams.K .score concreteParams.θ b precision i.val j (streams x) (pos x)
+        (some unit)) →
     (∀ x ∈ sources, streamVal (fun j => (read x j).val) =
       rowEst p (F.hierarchyBase concreteParams a) E M τ σ x y) ∧
     ∀ t ≤ T, ∀ word, 0 < word →
@@ -423,8 +397,8 @@ theorem nativeWalkDetectorBucketCount_eq_card
       rw [hexposed, ZMod.natCast_zmod_val] at isExposed
       exact isExposed
     rw [hdigit x hx i isExposed j hj]
-    exact scorePortDigit_eq_unitScoreDigit task rfl concreteParams.K b c ζBits concreteParams.k
-      precision i.val (streams x) pass endpoint j
+    exact RowOutputStack.scorePortDigit_eq_unitScoreDigit task rfl concreteParams.K b c ζBits
+      concreteParams.k precision i.val (streams x) pass endpoint j
 
 end WalkLookup
 
