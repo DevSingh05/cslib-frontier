@@ -949,6 +949,136 @@ theorem length_saves_some_le {n : NumNode ι} {t k : ℕ} {z : n.proc.Z} {q : Bo
     · change max j j ≤ j + _
       exact (max_self j).le.trans (Nat.le_add_right j _)
 
+private theorem linear_displacement_charge {frame slack t j credit gap : ℕ}
+    (caller : t ≤ credit) (place : j ≤ t + gap)
+    (bound : frame + 64 * j ≤ slack + 64 * credit) :
+    frame + 2 * ((t - j) + (j - t)) + 256 * j ≤ slack + 256 * credit + 512 * gap := by
+  by_cases h : t ≤ j <;> omega
+
+private theorem short_displacement_charge {frame slack t j credit next gap : ℕ}
+    (place : j ≤ t + 8) (close : t ≤ j + 8) (length : frame ≤ slack)
+    (look : next ≤ credit + gap) (positiveGap : 20 ≤ gap) :
+    frame + 2 * ((t - j) + (j - t)) + 256 * next ≤ slack + 256 * credit + 512 * gap := by
+  by_cases h : t ≤ j <;> omega
+
+private theorem coefficient_displacement_charge {frame slack t k j : ℕ}
+    (length : frame ≤ 6 * (k / 2 + 7) + 40) (place : j ≤ k / 2 + 7) :
+    frame + 2 * ((t - j) + (j - t)) + 256 * j ≤
+      slack + 256 * max t (k / 2 + 7 + k / 8) + 512 * 20 := by
+  have clock := Nat.le_max_right t (k / 2 + 7 + k / 8)
+  have caller := Nat.le_max_left t (k / 2 + 7 + k / 8)
+  by_cases h : t ≤ j <;> omega
+
+/-- The caller's larger place or clock pays for its saved frame, the operand's relative
+displacement and the same allowance at the child. This includes the auxiliary nodes used
+by reciprocals, whose clock can differ from their requested place. -/
+theorem length_saves_some_displacement {ι : Type} {n : NumNode ι} {t k : ℕ}
+    {z : n.proc.Z} {b : Bool} {j : ℕ} (h : n.proc.Saves (t, k) z (some (b, j))) :
+    ∃ c' : NumCtx ι, (⟨n, t, k⟩ : NumCtx ι).step (b, j) = some c' ∧
+      (n.proc.enc z).length + 2 * ((t - j) + (j - t)) + 256 * max c'.place c'.clock ≤
+        n.slack + 256 * max t (n.clock t k) + 512 * n.gap := by
+  obtain ⟨child, step, len, look⟩ := length_saves_some_le h
+  refine ⟨child, step, ?_⟩
+  have gap := n.le_gap
+  have room := n.frameConst_le_slack
+  have fixed := le_frameConst.1
+  have atMain (x : NumExpr ι) (localState : (NumNode.main x).proc.Z)
+      {child : NumCtx ι} (hchild : child.place = j) (clock : child.clock = j)
+      (billed : ((NumNode.main x).proc.enc localState).length + 64 * child.clock ≤
+        (NumNode.main x).slack + 64 * t)
+      (childRoom : max j child.clock ≤ t + (NumNode.main x).gap) :
+      ((NumNode.main x).proc.enc localState).length + 2 * ((t - j) + (j - t)) +
+        256 * max child.place child.clock ≤
+          (NumNode.main x).slack + 256 * max t ((NumNode.main x).clock t k) +
+            512 * (NumNode.main x).gap := by
+    rw [hchild, clock, max_self]
+    rw [clock] at billed
+    exact linear_displacement_charge (Nat.le_max_left ..) ((Nat.le_max_left ..).trans childRoom)
+      (billed.trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.le_max_left ..)) _))
+  have childPlace : child.place = j := by
+    obtain ⟨node, tag, rfl⟩ := Option.map_eq_some_iff.mp step
+    rfl
+  cases n with
+  | main x =>
+    cases x
+    case recip x =>
+      obtain ⟨saved, q, hs, rfl, frame⟩ := saves_slotProc_some
+        (p := recipProc encDig reqB_space) (hg := place_space) (hf := budget_id (.refl _)) h
+      obtain ⟨size, ahead, behind⟩ := length_recipProc_le encDig reqB_space hs
+      rw [childPlace]
+      exact short_displacement_charge ahead (behind.trans (by omega))
+        (frame.trans_le (size.trans (by omega)))
+        (look.trans (Nat.add_le_add_right (Nat.le_max_right ..) _)) gap
+    all_goals obtain ⟨node, hnode, rfl⟩ := Option.map_eq_some_iff.mp step
+    case leaf => cases hnode
+    case const => cases hnode
+    all_goals
+      have eq := Option.some.inj hnode
+      subst node
+      exact atMain _ z rfl rfl len look
+  | half x =>
+    obtain ⟨saved, ⟨i, j'⟩, hs, route, frame⟩ := saves_slotProc_some
+      (p := halfProc encDig req2_space) (hg := place_space) (hf := slot2_space) h
+    simp only [slot2, Prod.mk.injEq] at route
+    obtain ⟨-, rfl⟩ := route
+    obtain ⟨size, ahead, behind⟩ := length_halfProc_le encDig req2_space hs
+    rw [childPlace]
+    exact short_displacement_charge (ahead.trans (by omega)) (behind.trans (by omega))
+      (frame.trans_le (size.trans (by omega)))
+      (look.trans (Nat.add_le_add_right (Nat.le_max_right ..) _)) gap
+  | prod x =>
+    obtain ⟨place, frame⟩ := saves_prodProc_some h
+    have current := Nat.le_max_left t k
+    have outer := Nat.le_max_right t k
+    cases b
+    · obtain rfl : child = ⟨.beta x, j, k⟩ := (Option.some.inj step).symm
+      change ((NumNode.prod x).proc.enc z).length + 2 * ((t - j) + (j - t)) +
+        256 * max j (k / 2 + 7 + k / 8) ≤
+          (NumNode.prod x).slack + 256 * max t (max t k) + 512 * 20
+      rw [← max_assoc, max_self]
+      rcases le_total j (k / 2 + 7 + k / 8) with hclock | hplace
+      · rw [max_eq_right hclock]
+        change ((NumNode.prod x).proc.enc z).length ≤ _ at frame
+        change frameConst ≤ (NumNode.prod x).slack at room
+        by_cases hforward : t ≤ j <;> omega
+      · rw [max_eq_left hplace]
+        change ((NumNode.prod x).proc.enc z).length ≤ _ at frame
+        change frameConst ≤ (NumNode.prod x).slack at room
+        refine linear_displacement_charge current (place.trans (by omega)) ?_
+        omega
+    · obtain rfl : child = ⟨.suffix x, j, k⟩ := (Option.some.inj step).symm
+      change (prodProc.enc z).length + 2 * ((t - j) + (j - t)) + 256 * max j j ≤
+        (NumNode.prod x).slack + 256 * max t (max t k) + 512 * (NumNode.prod x).gap
+      rw [max_self, ← max_assoc, max_self]
+      exact linear_displacement_charge current (place.trans (by omega)) len
+  | alpha x =>
+    obtain ⟨saved, hs, frame⟩ := saves_coeffProc_some h
+    obtain rfl : child = ⟨.main x, j, 0⟩ := (Option.some.inj step).symm
+    change ((NumNode.alpha x).proc.enc z).length = _ at frame
+    simp only [frame, NumCtx.clock, NumNode.clock, max_self]
+    have place := place_le_of_saves_alphaProc encDig some_space hs
+    have size := length_alphaProc_le encDig some_space hs
+    exact coefficient_displacement_charge
+      (size.trans (Nat.add_le_add_right (Nat.mul_le_mul_left 6 place) 40)) place
+  | beta x =>
+    obtain ⟨saved, hs, frame⟩ := saves_coeffProc_some h
+    obtain rfl : child = ⟨.main x, j, 0⟩ := (Option.some.inj step).symm
+    change ((NumNode.beta x).proc.enc z).length = _ at frame
+    simp only [frame, NumCtx.clock, NumNode.clock, max_self]
+    have place := place_le_of_saves_betaProc encDig some_space hs
+    have size := length_betaProc_le encDig some_space hs
+    exact coefficient_displacement_charge
+      (size.trans (Nat.add_le_add_right (Nat.mul_le_mul_left 6 place) 40)) place
+  | suffix x =>
+    obtain rfl : child = ⟨.main x, j, 0⟩ := (Option.some.inj step).symm
+    change _ + 64 * j ≤ _ + 64 * t at len
+    change max j j ≤ t + (NumNode.suffix x).gap at look
+    change _ + 2 * ((t - j) + (j - t)) + 256 * max j j ≤
+      _ + 256 * max t t + 512 * (NumNode.suffix x).gap
+    rw [max_self, max_self]
+    exact linear_displacement_charge le_rfl ((Nat.le_max_left ..).trans look) len
+
+
 /-- **The frame that is saved at an empty request** is short compared to the clock. -/
 theorem length_saves_none_le {n : NumNode ι} {t k : ℕ} {z : n.proc.Z}
     (h : n.proc.Saves (t, k) z none) : (n.proc.enc z).length ≤ n.slack + 64 * n.clock t k := by

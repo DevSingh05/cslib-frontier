@@ -144,16 +144,12 @@ theorem run_proc {S : Type} (n : e.ScheduledNode) (hleaf : n.val.leaf? = none)
   · rfl
   · cases h : n.val.child b <;> simp [route, child, answer, NumCtx.step, OperandCall.context, h]
 
-/-- Every present request saved by the scheduled node goes to a shallower operand. Its frame
-is paid by the decrease from the caller's clock. Both the requested place and the child clock
-are bounded by the caller's clock plus the node's gap. -/
-theorem saves_some {n : e.ScheduledNode} {t k : ℕ} {z : (proc n).Z} {r : e.OperandCall}
-    (h : (proc n).Saves (t, k) z (some r)) :
+-- Recover the raw request and its child context once, for both frame charges.
+private theorem saves_operand {n : e.ScheduledNode} {t k : ℕ} {z : (proc n).Z}
+    {r : e.OperandCall} (h : (proc n).Saves (t, k) z (some r)) :
     let c : NumCtx ι := ⟨n.val, t, k⟩
-    let next := r.context c
-    next.node.depth < c.node.depth ∧
-      ((proc n).enc z).length + 64 * next.clock ≤ n.val.slack + 64 * c.clock ∧
-      max next.place next.clock ≤ c.clock + n.val.gap := by
+    (n.val.proc.Saves (t, k) z (some (r.slot, r.place))) ∧
+      c.step (r.slot, r.place) = some (r.context c) := by
   obtain ⟨q, hq, hr⟩ := h
   obtain _ | ⟨b, j⟩ := q
   · simp [route] at hr
@@ -167,10 +163,23 @@ theorem saves_some {n : e.ScheduledNode} {t k : ℕ} {z : (proc n).Z} {r : e.Ope
     have hstep : (⟨n.val, t, k⟩ : NumCtx ι).step (b, j) =
         some ((⟨⟨m, child_mem_nodes n.property he⟩, b, j⟩ : e.OperandCall).context ⟨n.val, t, k⟩) :=
       by simp [NumCtx.step, OperandCall.context, he]
-    obtain ⟨next, hnext, hlength, hclock⟩ := NumNode.length_saves_some_le hq
-    rw [hstep] at hnext
-    cases Option.some.inj hnext
-    exact ⟨NumCtx.depth_step_lt hstep, hlength, hclock⟩
+    exact ⟨hq, hstep⟩
+
+/-- Every present request saved by the scheduled node goes to a shallower operand. Its frame
+is paid by the decrease from the caller's clock. Both the requested place and the child clock
+are bounded by the caller's clock plus the node's gap. -/
+theorem saves_some {n : e.ScheduledNode} {t k : ℕ} {z : (proc n).Z} {r : e.OperandCall}
+    (h : (proc n).Saves (t, k) z (some r)) :
+    let c : NumCtx ι := ⟨n.val, t, k⟩
+    let next := r.context c
+    next.node.depth < c.node.depth ∧
+      ((proc n).enc z).length + 64 * next.clock ≤ n.val.slack + 64 * c.clock ∧
+      max next.place next.clock ≤ c.clock + n.val.gap := by
+  obtain ⟨localSave, hstep⟩ := saves_operand h
+  obtain ⟨next, hnext, hlength, hclock⟩ := NumNode.length_saves_some_le localSave
+  rw [hstep] at hnext
+  cases Option.some.inj hnext
+  exact ⟨NumCtx.depth_step_lt hstep, hlength, hclock⟩
 
 /-- An empty request is a local no-op. Its frame fits in the caller's clock and allowance. -/
 theorem saves_none {n : e.ScheduledNode} {t k : ℕ} {z : (proc n).Z}
@@ -1030,6 +1039,86 @@ theorem relativeProc_saved_charge (he : e.NoReciprocal)
     have hlook := (le_max_left r.place r.place).trans gap
     dsimp only [B] at hrequest
     by_cases h : r.place ≤ p.place <;> omega
+
+/-- The arithmetic space charge accounts for the digit place as well as the node's
+clock. They can differ inside a reciprocal. -/
+@[expose] def spaceClock (p : e.ScheduleContext) : ℕ :=
+  max p.place (p.node.elim 0 fun n => n.val.clock p.place p.outer)
+
+/-- At a selected node, the space charge uses that node's clock. -/
+theorem spaceClock_of_node {p : e.ScheduleContext} {n : e.ScheduledNode}
+    (hn : p.node = some n) : p.spaceClock = max p.place (n.val.clock p.place p.outer) := by
+  simp only [spaceClock, hn, Option.elim_some]
+
+/-- Every saved relative request fits the caller's arithmetic space charge plus a
+fixed allowance, including in the auxiliary nodes of reciprocal expressions. -/
+theorem relativeProc_saved_spaceClock {p : e.ScheduleContext} {n : e.ScheduledNode}
+    {req : Option e.RelativeOperandCall} {z : (relativeProc n).Z}
+    (legal : p.Legal p.cap (gapBound e)) (hn : p.node = some n)
+    (saved : (relativeProc n).Saves p z req) :
+    let child := p.step (p.resolveTagged req)
+    child.Legal p.cap (gapBound e) ∧ child.rank < p.rank ∧
+      ((relativeProc n).enc z).length + 2 * (encRelativeScheduledRequest e req).length +
+        256 * child.spaceClock ≤
+          256 * p.spaceClock + n.val.slack + 512 * n.val.gap +
+            4 * Nat.card e.ScheduledNode + 16 := by
+  obtain ⟨absolute, encoded⟩ := relativeProc_saved hn saved
+  let q := p.resolveTagged req
+  change (proc n).Saves p z q at absolute
+  obtain ⟨childLegal, childRank, _⟩ := saved_context legal hn (gap_le n) absolute
+  refine ⟨childLegal, childRank, ?_⟩
+  have tagLength : (encRelativeScheduledRequest e req).length ≤
+      (encOption encIndexedDigitOffset (p.relativeRequest q)).length +
+        2 * Nat.card e.ScheduledNode + 1 := encoded.symm ▸ taggedRequest_length_le p q
+  change ((relativeProc n).enc z).length + 2 * (encRelativeScheduledRequest e req).length +
+    256 * (p.step q).spaceClock ≤ _
+  refine (Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_left 2 tagLength) _)
+    _).trans ?_
+  change ((proc n).enc z).length + 2 *
+    ((encOption encIndexedDigitOffset (p.relativeRequest q)).length +
+      2 * Nat.card e.ScheduledNode + 1) + 256 * (p.step q).spaceClock ≤ _
+  rw [spaceClock_of_node hn]
+  generalize q = outgoing at absolute ⊢
+  cases outgoing with
+  | none =>
+    have bits := saved_idle_clock legal.2.1 legal.2.2.1 absolute
+    simp only [spaceClock, step, relativeRequest, IndexedDigitOffset.ofRequest, Option.map_none,
+      encOption_none, List.length_nil, Option.elim_none, max_self]
+    have clock : n.val.clock p.place p.outer ≤ max p.place (n.val.clock p.place p.outer) :=
+      Nat.le_max_right ..
+    omega
+  | some r =>
+    change (ScheduledNode.proc n).Saves (parameters p) z (some r) at absolute
+    rw [parameters, min_eq_left legal.2.1, min_eq_left legal.2.2.1] at absolute
+    obtain ⟨raw, stepEq⟩ := ScheduledNode.saves_operand absolute
+    obtain ⟨next, route, size⟩ := NumNode.length_saves_some_displacement raw
+    change (⟨n.val, p.place, p.outer⟩ : NumCtx ι).step (r.slot, r.place) =
+      some (r.context ⟨n.val, p.place, p.outer⟩) at stepEq
+    rw [stepEq] at route
+    obtain rfl := Option.some.inj route.symm
+    let B := (p.place - r.place) + (r.place - p.place)
+    let slot := if r.slot then 1 else 0
+    have length := IndexedDigitOffset.length_ofRequest p.place slot r.place B
+      (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+    have hslot : slot.size ≤ 1 := by by_cases h : r.slot = true <;> simp [slot, h]
+    have hB : B.size ≤ B := by rw [← length_encNat_eq_size]; exact length_encNat_le_self _
+    have hrequest : (encOption encIndexedDigitOffset
+        (IndexedDigitOffset.ofRequest p.place (some (slot, r.place)))).length ≤ B + 7 := by omega
+    have same : (p.step (some r)).spaceClock =
+        max (r.context ⟨n.val, p.place, p.outer⟩).place
+          (r.context ⟨n.val, p.place, p.outer⟩).clock := by
+      simp only [spaceClock, step, Option.elim_some, outerFor, hn,
+        OperandCall.context, NumCtx.clock]
+    rw [same]
+    change ((proc n).enc z).length + 2 * ((p.place - r.place) + (r.place - p.place)) +
+        256 * max (r.context ⟨n.val, p.place, p.outer⟩).place
+          (r.context ⟨n.val, p.place, p.outer⟩).clock ≤
+      n.val.slack + 256 * max p.place (n.val.clock p.place p.outer) + 512 * n.val.gap at size
+    change _ + 2 * ((encOption encIndexedDigitOffset
+      (IndexedDigitOffset.ofRequest p.place (some (slot, r.place)))).length +
+        2 * Nat.card e.ScheduledNode + 1) + _ ≤ _
+    dsimp only [B] at hrequest
+    omega
 
 /-- Evaluate a node with compact operand requests when its schedule is enabled and
 replays to that node. A missing or mismatched schedule returns the signed zero digit. -/
