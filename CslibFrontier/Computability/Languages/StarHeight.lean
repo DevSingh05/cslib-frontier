@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Cslib.Computability.Languages.RegularLanguage
+public import Mathlib.Computability.DFA
+public import Mathlib.Computability.RegularExpressions
+import Cslib.Computability.Languages.RegularLanguage
 
 /-!
 # Star height of regular expressions and languages
