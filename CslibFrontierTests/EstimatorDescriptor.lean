@@ -3973,3 +3973,15 @@ example :
       decode (.inl (.inl (.pre (.motion sink) (.motion probe)))) = some (.back sink probe) ∧
       decode (.inr (.inl (.step root))) = none :=
   ⟨rfl, rfl, rfl, rfl⟩
+
+open ForwardTerminal.SourceTour.GuardedMotion.Stack.ActiveTrail in
+-- A rank pass discards the obsolete walk precision marker, preserves the real
+-- tally request, and appends the preceding place for its second scan.
+example :
+    let e : NumExpr RowOutputInput := .leaf .first
+    let protocol := walkTallyRankProtocol e 3
+    let calls := [walkPassMarker e 3 19, walkTallyEntry e]
+    calls.filter protocol.keep ++ [protocol.marker (8, true)] =
+      [walkTallyEntry e, walkPassMarker e 3 7] ∧
+    protocol.count (walkTallyLift (some (.inl 2))) = some 2 :=
+  ⟨rfl, rfl⟩

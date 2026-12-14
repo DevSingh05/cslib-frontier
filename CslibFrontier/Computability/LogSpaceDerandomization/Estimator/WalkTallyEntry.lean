@@ -190,6 +190,22 @@ theorem walkDigitProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K limit : 
       rcases reply q live with ⟨b | r, state⟩ <;> exact ⟨rfl, rfl⟩)
   exact RawProc.RunsTo.mapAsk (budget_sumInr (snd _ _)) mapped
 
+/-- Use the shared two-pass rank controller with the walk tally. The marker appears
+only in the reconstructed history, and older walk precision markers are filtered. -/
+abbrev walkTallyRankProtocol (e : NumExpr RowOutputInput) (K : ℕ) :
+    ScoreStack.BucketRank.Protocol (encWalkCall (encWalkTallyRequest e K) K)
+      (encWalkReply (encWalkTallyStackReply K) K) :=
+  (((ScoreStack.BucketRank.tourProtocol (encWalkState K) (encWalkIndex K)).liftLeft
+    (ScoreStack.encRequest e K) (ScoreStack.encReply K)).liftLeft
+      (encSum (encQuery K) (encFinite (Callback K)))
+      (encSum encBool (encMotionPayload K))).liftLeft
+        (encSum (encWalkRequest K) (encFinite (ContourCommand K))) (encWalkAnswer K)
+
+/-- The marker reconstructed from the first or previous rank pass. -/
+abbrev walkPassMarker (e : NumExpr RowOutputInput) (K t : ℕ) :
+    WalkCall (WalkTallyRequest e K) K :=
+  .inl (.inl (.inl (.inl (some t))))
+
 variable {α Par TPar C : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
   {encTPar : TPar ↪ List Bool} (ec : C ↪ List Bool) (e) {m : ℕ}
   (F : PairedTimeLayerFamily ea)
@@ -437,6 +453,68 @@ theorem walkTallyParams_place_of_marker (waiting : List (evaluatorHere).Frame) (
   intro marker
   change place (scope.update (select (init a, some t), _)) = _
   exact scopePlace _ _
+
+/-- An appended precision marker determines the tally place once the callers have
+been filtered by the rank protocol. Selector replay inserts host requests only. -/
+theorem walkTallyParams_place_of_appended_marker (waiting : List (evaluatorHere).Frame)
+    (a : α) (t : ℕ)
+    (scopePlace : ∀ params root, place (scope.update (params, root)) = place params)
+    (clean : ∀ f ∈ waiting, ∀ u, f.1 ≠ walkPassMarker e K u) :
+    place (walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope (waiting ++ [(walkPassMarker e K t, none)]) a) =
+        place (select (init a, some t)) := by
+  let guest := walkTallyGuest ec raw init hinit select hselect place hplace hplaceBound
+  let ward := waiting.map Prod.fst
+  let project := walkProjection (m := m) ordinaryHere (walkTallyOrdinalCall e) (walkTallyEntry e)
+  let history := (guestTrace guest (.inl none) (project ward)).2
+  let T := withWalkEvaluator ordinaryHere
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+    (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space
+    (routedRetainedPortExposureProc capacity K classify θ b precision)
+    p rounds capacity N depth F hN hdepth
+  change place (scope.update (select (init a, ScoreTerminalTour.RoutedTally.replayPrecision
+    (guestTrace guest (.inl none) (project ((T.eraseFrames
+      (waiting ++ [(walkPassMarker e K t, none)])).map Prod.fst))).2), _)) = _
+  rw [scopePlace]
+  simp only [ProcSystem.eraseFrames, List.map_map]
+  change place (select (init a, ScoreTerminalTour.RoutedTally.replayPrecision
+    (guestTrace guest (.inl none) (project ((waiting ++ [(walkPassMarker e K t, none)]).map
+      Prod.fst))).2)) = _
+  rw [List.map_append]
+  change place (select (init a, ScoreTerminalTour.RoutedTally.replayPrecision
+    (guestTrace guest (.inl none) (project (ward ++ [walkPassMarker e K t]))).2)) = _
+  have split := walkProjection_append_ordinary (m := m) ordinaryHere (walkTallyOrdinalCall e)
+    (walkTallyEntry e) ward (.inl (.inl (some t)))
+  change project (ward ++ [walkPassMarker e K t]) =
+    (project ward).map id (· ++ [(.inl (.inl (.inl (some t))), none)]) at split
+  rw [split]
+  let marker : (ordinaryHere).Frame := (.inl (.inl (.inl (some t))), none)
+  change place (select (init a, ScoreTerminalTour.RoutedTally.replayPrecision
+    (((project ward).2 ++ [marker]).filterMap
+      (fun f => (guestPart f.1).map (fun q => (q, (none : Option (Σ k, (guest.proc k).Z)))))))) = _
+  rw [List.filterMap_append]
+  change place (select (init a, ScoreTerminalTour.RoutedTally.replayPrecision
+    (history ++ [(.inl (some t), none)]))) = _
+  rw [ScoreTerminalTour.RoutedTally.replayPrecision_append_of_no_marker]
+  · rfl
+  · intro f member u hf
+    obtain ⟨parent, hp, chosen⟩ := List.mem_filterMap.mp member
+    have blocked := walkProjection_avoids (m := m) ordinaryHere (walkTallyOrdinalCall e)
+      (.inl (.inl (some u))) (by intro r; exact Sum.inr_ne_inl) (walkTallyEntry e) ward
+      (by
+        intro req hr
+        obtain ⟨parent, hp, rfl⟩ := List.mem_map.mp hr
+        exact clean parent hp u)
+    apply blocked parent hp
+    have wanted := congrArg (Option.map Prod.fst) chosen
+    simp only [Option.map_map, Option.map_some, hf] at wanted
+    rcases parent with ⟨(g | r) | request, saved⟩
+    · exact congrArg (Sum.inl ∘ Sum.inl) (Option.some.inj wanted)
+    · cases wanted
+    · cases wanted
 
 /-- The suspended walk tally entry. -/
 def walkTallyFrame (z : raw.Z) : (evaluatorHere).Frame :=

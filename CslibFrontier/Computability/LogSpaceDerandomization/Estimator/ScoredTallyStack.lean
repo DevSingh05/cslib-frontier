@@ -1110,52 +1110,66 @@ theorem passScope_length (e : NumExpr RowOutputInput) (K t : ℕ) (previous : Bo
   change (encNat (if previous then t - 1 else t)).length + 3 ≤ _
   exact Nat.add_le_add_right (Turing.MultiTapeTM.length_encNat_mono (by split <;> omega)) 3
 
-private def scoredCount : ScoredReply K → Option ℕ
-  | .inl (.inl (some (.inl n))) => some n
+section TourProtocol
+
+variable {κ ι : Type} (en : κ ↪ List Bool) (ei : ι ↪ List Bool)
+
+private def tourCount : ScoreTerminalTour.Answer κ ⊕ (Bool ⊕ Dig) → Option ℕ
+  | .inl (some (.inl n)) => some n
   | _ => none
 
-private theorem scoredCount_space (K : ℕ) :
-    ComputableInSpace (scoredCount (K := K))
-      (ScoreStack.encReply K) (encOption encNat)
-      fun r => (ScoreStack.encReply K r).length := by
-  let node := ScoreTerminalTour.encNode (SourceTour.Node K) (SourceTour.encNode K)
+private theorem tourCount_space :
+    ComputableInSpace (tourCount (κ := κ)) (ScoreTerminalTour.RoutedTally.encReply en)
+      (encOption encNat) fun r => (ScoreTerminalTour.RoutedTally.encReply en r).length := by
+  let node := ScoreTerminalTour.encNode κ en
   let number := budget_optionSome (budget_id (enc := encNat) (.refl _))
   let score := optionElim (encA := encSum encNat node) none (sumElim number (budget_const none))
-  refine (sumElim (sumElim score (budget_const none)) (budget_const none)).of_enc_eq ?_
-  rintro ((answer | probe) | rowReply)
+  refine (sumElim score (budget_const none)).of_enc_eq ?_
+  rintro (answer | probe)
   · rcases answer with _ | (count | next) <;> rfl
   · rfl
-  · rfl
 
-private def scoredTally : StackRequest e K → Bool
-  | .inl (.inl none) => true
+private def tourTally : ScoreTerminalTour.RoutedTally.Call κ ι → Bool
+  | .inl none => true
   | _ => false
 
-private theorem scoredTally_space (e : NumExpr RowOutputInput) (K : ℕ) :
-    ComputableInSpace (scoredTally (e := e) (K := K))
-      (encRequest e K) encBool fun r => (encRequest e K r).length := by
-  let other := encSum (SourceTour.encScoredQuery K) (encFinite ProbeRequest)
-  have tour := sumElim
-    (optionElim (encA := encNat) (encE := encBool) true (budget_const false))
-    (budget_const (encIn := other) false)
-  refine (sumElim tour
-    (budget_const (encIn := RowOutputStack.encInverseScoreRequest e K) false)).of_enc_eq ?_
-  rintro (((_ | _) | _) | _) <;> rfl
+private theorem tourTally_space :
+    ComputableInSpace (tourTally (κ := κ) (ι := ι))
+      (ScoreTerminalTour.RoutedTally.encCall en ei) encBool
+      fun r => (ScoreTerminalTour.RoutedTally.encCall en ei r).length :=
+  (sumElim (optionElim (encA := encNat) (encE := encBool) true (budget_const false))
+    (budget_const false)).of_enc_eq (by rintro ((_ | _) | _) <;> rfl)
 
-private def scoredKeep : StackRequest e K → Bool
-  | .inl (.inl (some _)) => false
+private def tourKeep : ScoreTerminalTour.RoutedTally.Call κ ι → Bool
+  | .inl (some _) => false
   | _ => true
 
-private theorem scoredKeep_space (e : NumExpr RowOutputInput) (K : ℕ) :
-    ComputableInSpace (scoredKeep (e := e) (K := K))
-      (encRequest e K) encBool fun r => (encRequest e K r).length := by
-  let other := encSum (SourceTour.encScoredQuery K) (encFinite ProbeRequest)
-  have tour := sumElim
-    (optionElim (encA := encNat) (encE := encBool) true (budget_const false))
-    (budget_const (encIn := other) true)
-  refine (sumElim tour
-    (budget_const (encIn := RowOutputStack.encInverseScoreRequest e K) true)).of_enc_eq ?_
-  rintro (((_ | _) | _) | _) <;> rfl
+private theorem tourKeep_space :
+    ComputableInSpace (tourKeep (κ := κ) (ι := ι))
+      (ScoreTerminalTour.RoutedTally.encCall en ei) encBool
+      fun r => (ScoreTerminalTour.RoutedTally.encCall en ei r).length :=
+  (sumElim (optionElim (encA := encNat) (encE := encBool) true (budget_const false))
+    (budget_const true)).of_enc_eq (by rintro ((_ | _) | _) <;> rfl)
+
+/-- The two bucket passes can use any scored tour. The protocol recognizes the tag-only tally,
+replaces stale precision markers and reads the count from the score reply. -/
+def tourProtocol :
+    Protocol (ScoreTerminalTour.RoutedTally.encCall en ei)
+      (ScoreTerminalTour.RoutedTally.encReply en) where
+  tally := .inl none
+  isTally := tourTally
+  isTally_space := tourTally_space en ei
+  marker := fun (t, previous) => .inl (some (if previous then t - 1 else t))
+  marker_space :=
+    let t := fst encNat encBool
+    budget_sumInl (budget_optionSome
+      (budget_ite (snd encNat encBool) (budget_natSub t (budget_const 1)) t))
+  keep := tourKeep
+  keep_space := tourKeep_space en ei
+  count := tourCount
+  count_space := tourCount_space en
+
+end TourProtocol
 
 /-- Lift a rank protocol through a layer that embeds ordinary calls and replies
 as the left alternatives. The added requests stay in the projected history. -/
@@ -1174,16 +1188,9 @@ def Protocol.liftLeft {Q B Q' B' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List
 
 /-- The bucket-rank protocol for tour queries on the scored row evaluator. -/
 def scoredProtocol (e : NumExpr RowOutputInput) (K : ℕ) :
-    Protocol (encRequest e K) (ScoreStack.encReply K) where
-  tally := .inl (.inl none)
-  isTally := scoredTally
-  isTally_space := scoredTally_space e K
-  marker := fun (t, previous) => passScope e K t previous
-  marker_space := passScope_space e K
-  keep := scoredKeep
-  keep_space := scoredKeep_space e K
-  count := scoredCount
-  count_space := scoredCount_space K
+    Protocol (encRequest e K) (ScoreStack.encReply K) :=
+  (tourProtocol (SourceTour.encNode K) (SourceTour.encCandidate K)).liftLeft
+    (RowOutputStack.encInverseScoreRequest e K) (OrdinalStack.encReply K)
 
 private abbrev route (q : ScoreBucketProc.RankRequest) : Call e K :=
   routedPass (scoredProtocol e K).tally q
@@ -1200,7 +1207,8 @@ private theorem route_length (e : NumExpr RowOutputInput) (K : ℕ)
   rw [length_encPair]
   cases command with
   | count =>
-    simp only [route, routedPass, scoredProtocol, ScoreStack.encRequest, encTourCall,
+    simp only [route, routedPass, scoredProtocol, Protocol.liftLeft, tourProtocol,
+      ScoreStack.encRequest, encTourCall,
       ScoreTerminalTour.RoutedTally.encCall,
       encSum_inl, encSum_inr, encOption_none, List.length_cons, List.length_nil]
     omega

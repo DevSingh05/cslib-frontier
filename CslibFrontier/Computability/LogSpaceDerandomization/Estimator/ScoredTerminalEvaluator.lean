@@ -7182,6 +7182,47 @@ theorem nativeWalkRankParams_place_of_marker (waiting : List (nativeWalkSystem).
     RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope waiting a t
     RankTallyParams.scope_place
 
+/-- The shared rank controller with a walk tally in each of its two passes. -/
+noncomputable abbrev withNativeWalkRank :=
+  ScoreStack.BucketRank.routedSystem (walkTallyRankProtocol e K) nativeWalkSystem k cap hcap
+
+local notation "nativeWalkRanked" =>
+  withNativeWalkRank ec e F row replayRow hcontext forward p rounds capacity N depth hN hdepth
+    classify θ b precision k cap hcap
+
+open ScoreStack.BucketRank in
+/-- Each rank pass obtains its precision from the marker appended to the projected history.
+Earlier rank markers have been filtered out at the physical call boundary. -/
+theorem nativeWalkRankPass_place
+    (entry : RankEntry (WalkCall (WalkTallyRequest e K) K)) (previous : Bool) (a : α)
+    (waiting : List (nativeWalkRanked).Frame) :
+    let protocol := walkTallyRankProtocol e K
+    let history := routedPassHistory protocol nativeWalkSystem k cap hcap entry previous a waiting
+    let t := min entry.place (cap a)
+    (nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision k cap hcap history a).place =
+      if previous then t - 1 else t := by
+  intro protocol history t
+  let callers := (.inr (.inl entry), none) :: waiting
+  let base := routedWaiting protocol nativeWalkSystem k cap hcap callers
+  let place' := if previous then t - 1 else t
+  have limit : place' ≤ cap a := by
+    cases previous
+    · exact Nat.min_le_right ..
+    · exact (Nat.sub_le ..).trans (Nat.min_le_right ..)
+  change (nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity N depth
+    hN hdepth classify θ b precision k cap hcap (base ++ [(walkPassMarker e K place', none)])
+      a).place = place'
+  have replay := walkTallyParams_place_of_appended_marker e ec F nativeRow nativeRoot
+    nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision
+    nativeWalkRaw (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope
+    base a place' RankTallyParams.scope_place
+    (fun f mem u => routedWaiting_avoids protocol nativeWalkSystem k cap hcap callers
+      (walkPassMarker e K u) rfl f mem)
+  exact replay.trans (RankTallyParams.place_select_initial _ _ limit)
+
 /-- The state saved by the native walk tally above its score request. -/
 noncomputable def nativeWalkRankFrame (z : (nativeWalkRaw).Z) : (nativeWalkSystem).Frame :=
   walkTallyFrame e ec F nativeRow nativeRoot nativeRootSpace forward p rounds
