@@ -3170,7 +3170,6 @@ public import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore.HashPuzzle
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.One9992
 public import CslibFrontier.Foundations.Data.Code.MacWilliams
 public import CslibFrontier.Crypto.Protocols.ProxySignature.Concrete
-public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.CertifiedSources
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.PropFair
 public import CslibFrontier.Computability.PCP.AffineWordComparison
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Boundary
@@ -8470,7 +8469,6 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Runtime
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.IncidenceRoute
 public import CslibFrontier.Foundations.Combinatorics.KahnLovasz
 public import CslibFrontier.Crypto.Computational.CramerShoup.Concrete
-public import CslibFrontier.Foundations.Geometry.PointwiseCertificate
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.InvPol
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Identification
 public import CslibFrontier.Crypto.Computational.WordAggregateSignature.AppendHash
