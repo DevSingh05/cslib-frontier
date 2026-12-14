@@ -20,7 +20,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 A scored walk tally (`scoredWalkTallyProc`) poses its motion requests as scored requests over
 walk states. This file answers such a request on the walk evaluator `withWalkEvaluator`: an
 ordinary request that decodes (`scoredWalkCall`) to the motion branch of a scored walk request
-is redirected to a one-call adapter (`scoredWalkMotionProc`). The adapter sends the decoded
+is redirected to a one-call adapter. The adapter sends the decoded
 elementary walk request with the walk evaluator's own walk tag, so the walk selectors and the
 local leaf answer it unchanged, and it returns the translated reply through the ordinary reply
 tag. Every other request keeps its kind in the walk evaluator. The ordinary requests that carry
@@ -29,7 +29,6 @@ parameters of the route.
 
 ## Main definitions
 
-* `scoredWalkMotionProc`: the one-call adapter of a scored motion request.
 * `scoredWalkCall`: the walk request of an ordinary request in a scored motion branch.
 * `withScoredWalkEvaluator`: the walk evaluator with scored walk requests redirected to the
   adapter.
@@ -60,18 +59,6 @@ open ContributionStack
 variable {m K : ℕ}
 
 namespace ActiveTrail
-
-/-- A scored motion callback issues one elementary walk request. A returned state is tagged
-as a scored node, and an ordinary reply is rejected. -/
-@[expose] def scoredWalkMotionProc {Q B : Type} (eq : Q ↪ List Bool) (eb : B ↪ List Bool)
-    (K : ℕ) :
-    Proc (encWalkRequest K) (encWalkCall eq K) (encWalkReply eb K) (encScoredWalkAnswer K) :=
-  let reply := sumElim
-    (budget_const (encIn := encStackReply eb K) (encB := encScoredWalkAnswer K) none)
-    (scoredWalkAnswer_inSpace K)
-  Proc.ask (fun q => .inr (.inl q)) (fun x => x.2.elim (fun _ => none) scoredWalkAnswer)
-    (budget_sumInr (budget_sumInl (budget_id (.refl _))))
-    (budget_comp_linear reply (snd (encWalkRequest K) (encWalkReply eb K)))
 
 section ScoredWalkRoute
 
@@ -127,23 +114,26 @@ theorem scoredWalkCall_space :
 include hscored hembed in
 /-- Redirect the decoded scored requests to the one-call adapter. The adapter receives the
 decoded walk request and returns the translated reply under the ordinary reply tag. -/
-@[expose] def scoredWalkRedirect : ProcSystem.Redirect etp etq etb where
-  sel q := (scoredWalkCall scored q).isSome
-  proc :=
-    let post := budget_sumInl (encC := encWalkAnswer K)
-      (budget_sumInl (encC := encSum encBool (encMotionPayload K))
-        (budget_comp_linear hembed (snd (encWalkRequest K) (encScoredWalkAnswer K))))
-    let pick := budget_optionGetD .idle
-      (budget_comp_linear (scoredWalkCall_space scored hscored) (fst etq etp))
-    (((scoredWalkMotionProc eq eb K).map (fun x => .inl (.inl (embed x.2))) post).comap
-      (fun x => (scoredWalkCall scored x.1).getD .idle) pick).raw
-  sel_space := budget_optionIsSome (scoredWalkCall_space scored hscored)
+@[expose] def scoredWalkRedirect : ProcSystem.Redirect etp etq etb :=
+  let decoded := scoredWalkCall_space scored hscored
+  let pick := budget_optionGetD .idle (budget_comp_linear decoded (fst etq etp))
+  let reply := sumElim
+    (budget_const (encIn := encStackReply eb K) (encB := encScoredWalkAnswer K) none)
+    (scoredWalkAnswer_inSpace K)
+  let post := budget_sumInl (encC := encWalkAnswer K)
+    (budget_sumInl (encC := encSum encBool (encMotionPayload K))
+      (budget_comp_linear hembed
+        (budget_comp_linear reply (snd (encPair etq etp) etb))))
+  .ask (fun q => (scoredWalkCall scored q).isSome)
+    (fun x => .inr (.inl ((scoredWalkCall scored x.1).getD .idle)))
+    (fun x => .inl (.inl (embed (x.2.elim (fun _ => none) scoredWalkAnswer))))
+    (budget_optionIsSome decoded) (budget_sumInr (budget_sumInl pick)) post
 
 local notation "terminalSystem" =>
   withWalkEvaluator ordinary replayContext hreplayContext motionSite hmotionSite
     ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
 
-local notation "redirection" => scoredWalkRedirect scored hscored embed hembed (m := m)
+local notation "redirection" => scoredWalkRedirect (ep := ep) (m := m) scored hscored embed hembed
 
 /-- The walk evaluator with the motion branches of scored walk requests answered by the
 one-call adapter. Every other request keeps its kind and leaf, and its parameters stand next to
@@ -243,20 +233,22 @@ theorem scoredWalkEvaluator_calls {q : WalkCall Q K} {r : WalkRequest K}
     Calls P.body P.encFrame (encMotionState em) a W waiting (((q, none), none), s)
       ((P.encFrame frame).length + 1 + fuel) (result, t) AnswerOk := by
   intro P frame result hentry hframe hs ht hok hchild
-  have kind := (scoredWalkEvaluator_kind ordinary replayContext hreplayContext motionSite
-    hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F
-    hN hdepth scored hscored embed hembed).1 decoded
-  have hstart : P.body (((((q, none), none), waiting), s), a) =
-      (.inl (frame, (.inr (.inl r), none)), s) := by
-    rw [P.body_proc_of_kind kind]
-    rw [← show (scoredWalkCall scored q).getD .idle = r by rw [decoded]; rfl]
+  have selected : (redirection).sel q = true := by
+    change (scoredWalkCall scored q).isSome = true
+    rw [decoded]
     rfl
-  have hreturn : P.body ((((frame, some (.inr answer)), waiting), t), a) = (.inr result, t) := by
-    have unit : untag (Z := fun k => (P.proc k).Z) adapterKind ⟨adapterKind, by exact ()⟩ =
-        some (by exact ()) := untag_mk _ _
-    rw [P.body_proc_of_kind kind, Option.bind_some, unit]
+  have target : (scoredWalkCall scored q).getD .idle = r := by
+    rw [decoded]
     rfl
-  exact .call hstart hentry hs hchild (.ret hreturn hframe ht hok) le_rfl (Nat.zero_le _)
+  have run := ProcSystem.calls_redirect_ask (T := terminalSystem) (D := redirection)
+    (l := waiting) (a := a) (q := q) (o := none) (n₁ := fuel)
+    (t := (.inr answer, t)) (AnswerOk := AnswerOk) rfl selected hentry hframe hs ht le_rfl
+  apply run _ hok
+  change Calls P.body P.encFrame (encMotionState em) a W (frame :: waiting)
+    (((.inr (.inl ((scoredWalkCall scored q).getD .idle)), none), none), s)
+    fuel (.inr answer, t) AnswerOk
+  rw [target]
+  exact hchild
 
 /-- **A waiting scored request is neutral in the walk root.** Above an ordinary caller, the
 scored request only adds its own ordinary request to the replayed history, so the walk root of

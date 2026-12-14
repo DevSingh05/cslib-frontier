@@ -24,6 +24,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ProductPort
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RecursiveVisit
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedScoreProc
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowEstimateDigits
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredWalkRoute
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SinglePortDigit
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SourceMotionStack
@@ -3924,3 +3925,19 @@ example :
   intro e row owner eq eb host idle sys invocation arithmetic installed copies seed stack
     check digit earlier advanced state started copyPort certified lift rankFrame childFrame
   exact ⟨certified.outerScoped copyPort, rfl, rfl, by decide +kernel, rfl, rfl, rfl⟩
+
+
+open ForwardTerminal.SourceTour.GuardedMotion.Stack.ActiveTrail in
+-- A marked predecessor is handled by score attachment. Forward motion from that
+-- mark and backward motion from an unmarked node still go to the walk evaluator.
+example :
+    let root : WalkState 1 := .node (.select (.start 0))
+    let sink : WalkState 1 := .node (.complete [])
+    let probe : WalkIndex 1 := .node (.select (some 0))
+    let decode := scoredWalkCall
+      (some : ScoreTerminalTour.Request (WalkState 1) (WalkIndex 1) → _)
+    decode (.inl (.inl (.step (.motion root)))) = some (.step root) ∧
+      decode (.inl (.inl (.pre (.motion root) (.motion probe)))) = none ∧
+      decode (.inl (.inl (.pre (.motion sink) (.motion probe)))) = some (.back sink probe) ∧
+      decode (.inr (.inl (.step root))) = none :=
+  ⟨rfl, rfl, rfl, rfl⟩
