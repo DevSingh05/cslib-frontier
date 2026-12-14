@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Positivity
 
 /-!
 # Distinct values of random tuples and functions fixed on a set
@@ -79,9 +81,8 @@ theorem sum_half_pow_card_image_le (L : ℕ) :
         rw [sum_congr rfl fun a ha => by rw [card_insert_of_notMem (mem_filter.1 ha).2],
           sum_const, nsmul_eq_mul, hc]
       rw [← sum_filter_add_sum_filter_not univ (· ∈ I), h1, h2, pow_succ]
-      have hI' : (I.card : ℝ) ≤ L := by exact_mod_cast hI
       have hp : (0 : ℝ) < (1 / 2) ^ I.card := by positivity
-      nlinarith
+      cast_nlinarith
     rw [hsplit, prod_range_succ, pow_succ]
     calc ∑ w : Fin L → α, ∑ a : α, ((1 : ℝ) / 2) ^ (insert a (univ.image w)).card
         ≤ ∑ w : Fin L → α, ((1 : ℝ) / 2) ^ (univ.image w).card * ((N + L) / 2) :=
@@ -99,18 +100,11 @@ theorem prod_one_add_div_le_exp (L : ℕ) {N : ℝ} (hN : 0 < N) :
   refine (Real.prod_one_add_le_exp_sum _ fun r => by positivity).trans
     (Real.exp_le_exp.2 ?_)
   rw [← sum_div]
-  have h := sum_range_id_mul_two L
-  have h2 : (∑ r ∈ range L, (r : ℝ)) * 2 ≤ (L : ℝ) ^ 2 := by
-    have : ((∑ r ∈ range L, r : ℕ) : ℝ) * 2 = (L * (L - 1) : ℕ) := by exact_mod_cast h
-    push_cast at this
-    rw [this]
-    rcases Nat.eq_zero_or_pos L with hL | hL
-    · simp [hL]
-    · rw [Nat.cast_sub hL]
-      push_cast
-      nlinarith
+  have hnat : (∑ r ∈ range L, r) * 2 ≤ L ^ 2 := by
+    rw [sum_range_id_mul_two, sq]
+    exact Nat.mul_le_mul_left L (Nat.sub_le L 1)
   rw [div_le_div_iff₀ hN (by positivity)]
-  nlinarith
+  cast_nlinarith
 
 /-- **Functions fixed on a set.** If any two Boolean functions with a property `P` agree on `J`,
 then at most `2^{|α| - |J|}` functions have `P`. -/

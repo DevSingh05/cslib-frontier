@@ -8,11 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
-public import Mathlib.Basic.Real.Basic
-public import Mathlib.Analysis.Complex.Exponential
+public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Combinatorics.DistinctValues
-import CslibFrontier.Foundations.Data.BitString.Block
-import Mathlib.Tactic
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.GCongr
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Predictors of random functions
@@ -79,6 +85,23 @@ theorem agreeFraction_nonneg (τ : (Fin m → BitString n) → Option (BitString
     (g : BitString n → Bool) : 0 ≤ agreeFraction τ g :=
   div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
 
+/-- Flattening `k` matrices of `m` rows into one `k * m`-tuple of rows preserves the sum of
+`2^{-|distinct rows|}`. -/
+private theorem sum_half_pow_card_image_matrices (k m n : ℕ) :
+    ∑ Zs : Fin k → (Fin m → BitString n),
+        ((1 : ℝ) / 2) ^ (univ.image fun p : Fin k × Fin m => Zs p.1 p.2).card =
+      ∑ w : Fin (k * m) → BitString n, ((1 : ℝ) / 2) ^ (univ.image w).card := by
+  rw [← (blocksEquiv (α := BitString n) (m := k) (k := m)).sum_comp]
+  refine sum_congr rfl fun w _ => ?_
+  congr 2
+  ext x
+  simp only [mem_image, mem_univ, true_and, blocksEquiv_apply, block_apply]
+  constructor
+  · rintro ⟨p, rfl⟩
+    exact ⟨_, rfl⟩
+  · rintro ⟨i, rfl⟩
+    exact ⟨finProdFinEquiv.symm i, by simp only [Prod.mk.eta, Equiv.apply_symm_apply]⟩
+
 open scoped Classical in
 /-- **The moment bound of [ChukhinKulikovMihajlinSmal2026], Lemma 6.4** (printed p. 16; PDF
 p. 17). For a uniformly random `g : {0, 1}ⁿ → {0, 1}` and every `k`,
@@ -121,19 +144,6 @@ theorem sum_agreeFraction_pow_le (τ : (Fin m → BitString n) → Option (BitSt
       _ = 2 ^ 2 ^ n * (1 / 2) ^ (J Zs).card := by
           rw [pow_sub₀ _ two_ne_zero hle, one_div_pow, div_eq_mul_inv]
           simp
-  -- Reindex the `k` matrices as one tuple of `km` rows.
-  have hreindex : ∑ Zs : Fin k → (Fin m → BitString n), ((1 : ℝ) / 2) ^ (J Zs).card =
-      ∑ w : Fin (k * m) → BitString n, ((1 : ℝ) / 2) ^ (univ.image w).card := by
-    rw [← (blocksEquiv (α := BitString n) (m := k) (k := m)).sum_comp]
-    refine sum_congr rfl fun w _ => ?_
-    congr 2
-    ext x
-    simp only [J, mem_image, mem_univ, true_and, blocksEquiv_apply, block_apply]
-    constructor
-    · rintro ⟨p, rfl⟩
-      exact ⟨_, rfl⟩
-    · rintro ⟨i, rfl⟩
-      exact ⟨finProdFinEquiv.symm i, by simp only [Prod.mk.eta, Equiv.apply_symm_apply]⟩
   have hdist := sum_half_pow_card_image_le (α := BitString n) (k * m)
   rw [hX] at hdist
   -- Assemble.
@@ -148,7 +158,7 @@ theorem sum_agreeFraction_pow_le (τ : (Fin m → BitString n) → Option (BitSt
         exact hcount Zs
     _ = (∑ w : Fin (k * m) → BitString n, ((1 : ℝ) / 2) ^ (univ.image w).card) /
           ((2 : ℝ) ^ n) ^ (k * m) := by
-        rw [← mul_sum, hreindex, hU, ← pow_mul, mul_comm m k]
+        rw [← mul_sum, sum_half_pow_card_image_matrices, hU, ← pow_mul, mul_comm m k]
         field_simp
     _ ≤ ((2 : ℝ) ^ n) ^ (k * m) * (∏ r ∈ range (k * m), ((1 + (r : ℝ) / 2 ^ n) / 2)) /
           ((2 : ℝ) ^ n) ^ (k * m) :=
@@ -193,7 +203,9 @@ theorem card_le_agreeFraction_le (τ : (Fin m → BitString n) → Option (BitSt
   calc (B.card : ℝ) * c ^ k ≤ _ := hmarkov
     _ ≤ (1 / 2) ^ (k * m) * Real.exp (((k * m : ℕ) : ℝ) ^ 2 / (2 * 2 ^ n)) * 2 ^ 2 ^ n := hmom
     _ = (1 / 2) ^ k * Real.exp (((k * m : ℕ) : ℝ) ^ 2 / (2 * 2 ^ n)) * 2 ^ 2 ^ n * c ^ k := by
-        have h12 : ((1 : ℝ) / 2) ^ k * 2 ^ k = 1 := by rw [← mul_pow]; norm_num
+        have h12 : ((1 : ℝ) / 2) ^ k * 2 ^ k = 1 := by
+          rw [← mul_pow]
+          norm_num
         rw [hck]
         linear_combination (-(Real.exp (((k * m : ℕ) : ℝ) ^ 2 / (2 * 2 ^ n)) * 2 ^ 2 ^ n *
           (1 / 2) ^ (k * m))) * h12
@@ -213,21 +225,56 @@ theorem card_le_agreeFraction_le_two_thirds_pow
     calc 2 * (k * m ^ 2) = k * (2 * m ^ 2) := by ring
       _ ≤ 2 ^ n := Nat.div_mul_le_self _ _
   have hexp : ((k * m : ℕ) : ℝ) ^ 2 / (2 * 2 ^ n) ≤ k / 4 := by
-    have hk' : (2 : ℝ) * (k * m ^ 2) ≤ 2 ^ n := by exact_mod_cast hk
     rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-    push_cast
-    nlinarith [Nat.cast_nonneg (α := ℝ) k]
+    cast_nlinarith [hk]
   have he : Real.exp (1 / 4) ≤ 4 / 3 := by
-    have := Real.abs_exp_sub_one_sub_id_le (x := 1 / 4) (by norm_num [abs_of_pos])
-    have := (abs_le.1 this).2
-    norm_num at this ⊢
+    have h1 : (3 : ℝ) / 4 ≤ Real.exp (-(1 / 4)) := by
+      linarith [Real.add_one_le_exp (-(1 / 4 : ℝ))]
+    rw [Real.exp_neg, le_inv_comm₀ (by norm_num) (Real.exp_pos _)] at h1
     linarith
   calc (1 / 2) ^ k * Real.exp (((k * m : ℕ) : ℝ) ^ 2 / (2 * 2 ^ n))
       ≤ (1 / 2) ^ k * Real.exp (1 / 4) ^ k := by
         gcongr
-        rw [← Real.exp_nat_mul]
+        rw [← Real.exp_natCast_mul]
         exact Real.exp_le_exp.2 (by linarith)
     _ ≤ (1 / 2) ^ k * (4 / 3) ^ k := by gcongr
-    _ = (2 / 3) ^ k := by rw [← mul_pow]; norm_num
+    _ = (2 / 3) ^ k := by
+        rw [← mul_pow]
+        norm_num
+
+-- Lemma 6.4 applies to the predictor `τ_φ` of any formula with auxiliary variables (Lemma 6.1):
+-- for `m = 2` rows of `n = 6` bits, the exponent is `⌊64/8⌋ = 8` and at most a `(2/3)^8` fraction
+-- of 6-bit functions are predicted on half of the matrices.
+open scoped Classical in
+private example (φ : Formula signature (2 * 6 + 2 ^ 2)) :
+    ((univ.filter fun g : BitString 6 → Bool =>
+        2 * (1 / 2) ^ 2 ≤ agreeFraction (predictor (n := 6) φ) g).card : ℝ) / 2 ^ 2 ^ 6 ≤
+      (2 / 3) ^ 8 := by
+  have hexp : 2 ^ 6 / (2 * 2 ^ 2) = 8 := by norm_num
+  rw [← hexp]
+  exact card_le_agreeFraction_le_two_thirds_pow (predictor (n := 6) φ)
+
+-- Boundary check at `m = 1, n = 4`: the threshold `2^{1-1} = 1` asks `τ` to predict `g`
+-- everywhere. For the constant predictor `true`, only the all-true function qualifies (fraction
+-- `2^{-16}`), consistent with the bound `(2/3)^{⌊16/2⌋} = (2/3)^8`.
+open scoped Classical in
+private example :
+    ((univ.filter fun g : BitString 4 → Bool =>
+        2 * (1 / 2) ^ 1 ≤ agreeFraction (m := 1) (fun _ => some fun _ => true) g).card : ℝ) /
+          2 ^ 2 ^ 4 ≤ (2 / 3) ^ 8 := by
+  have hexp : 2 ^ 4 / (2 * 1 ^ 2) = 8 := by norm_num
+  rw [← hexp]
+  exact card_le_agreeFraction_le_two_thirds_pow (n := 4)
+    (fun _ : Fin 1 → BitString 4 => some fun _ => true)
+
+-- First-moment collision product at `m = 3, n = 2` (`N = 4`): the bound retains all `m` factors
+-- and evaluates to `(1/8) · 1 · (5/4) · (3/2) = 15/64`.
+private example (τ : (Fin 3 → BitString 2) → Option (BitString 3)) :
+    (∑ g : BitString 2 → Bool, agreeFraction τ g ^ 1) / 2 ^ 2 ^ 2 ≤ 15 / 64 := by
+  have h := sum_agreeFraction_pow_le τ 1
+  have hrhs : (1 / 2 : ℝ) ^ (1 * 3) * ∏ r ∈ range (1 * 3), (1 + (r : ℝ) / 2 ^ 2) = 15 / 64 := by
+    simp only [one_mul, prod_range_succ, prod_range_zero]
+    norm_num
+  linarith
 
 end Cslib.Circuits.Boolean
