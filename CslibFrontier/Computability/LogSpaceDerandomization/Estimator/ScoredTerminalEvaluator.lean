@@ -7752,6 +7752,100 @@ theorem nativeWalkRankSelector_saves :
       charge ≤ 2 * (encoded entry).length + (B * exposureCharge + B * slack)).trans
       (Nat.add_le_add_left pay _)
 
+/-- The guarded product controller of the native walk host. -/
+def nativeWalkRankProductKind (undo : Option (Fin K)) : (nativeWalkBase).κ :=
+  walkProductKind nativeWalkOrdinary nativeWalkContext nativeWalkContextSpace nativeWalkSite
+    nativeWalkSiteSpace (walkTallyOrdinalCall e) nativeOrdinalSpace walkTallyOrdinalReply
+    walkTallyOrdinalReply_space nativeWalkExposure p rounds capacity N depth F hN hdepth undo
+
+/-- A native moving product runs its checked child and translates its reply.
+The controller retains only its phase and the product request while it waits. -/
+theorem nativeWalkRankProduct_controller :
+    ∃ B : ℕ, ∀ (undo : Option (Fin K))
+      (waiting : List (nativeWalkBase).Frame) (a : α)
+      (oracle : WalkCall (WalkTallyRequest e K) K → (ℕ × ℕ × C) →
+        WalkTallyTopReply K × ℕ × ℕ × C) (live : ℕ × ℕ × C) ,
+    let P := nativeWalkBase
+    let entry : WalkCall (WalkTallyRequest e K) K := .inl (productCall (undo.elim .left .undo))
+    let tag := nativeWalkRankProductKind ec e F row replayRow hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision k cap hcap unitScore undo
+    let params := P.par ((entry, waiting), a)
+    let proc := P.proc tag
+    let checked := productRowInput p rounds N depth (undo.elim .left .undo) params.motionSite
+    let answer := checked.elim (.inl (productReply (.inr (.inl false))), live) fun child =>
+      (oracle (.inr (.inr (childContourCommand child))) live).map (walkProductReply undo) id
+    P.kind entry = some tag ∧
+      proc.RunsTo params oracle (proc.start params, none) live answer ∧
+      ∀ {z : proc.Z} {next}, proc.Saves params z next →
+        ∃ child, checked = some child ∧ next = .inr (.inr (childContourCommand child)) ∧
+          (P.encFrame (entry, some ⟨tag, z⟩)).length + 1 +
+            2 * (encWalkTallyTopCall e K next).length ≤ B := by
+  obtain ⟨B, charge⟩ := walkEvaluator_product_charge nativeWalkOrdinary nativeWalkContext
+    nativeWalkContextSpace nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e)
+    nativeOrdinalSpace walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure
+    p rounds capacity N depth F hN hdepth
+  refine ⟨B, ?_⟩
+  intro undo waiting a oracle live P entry tag params proc checked answer
+  have kind := walkEvaluator_product_kind nativeWalkOrdinary nativeWalkContext
+    nativeWalkContextSpace nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e)
+    nativeOrdinalSpace walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure
+    p rounds capacity N depth F hN hdepth undo
+  have run := walkEvaluator_product_runsTo nativeWalkOrdinary nativeWalkContext
+    nativeWalkContextSpace nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e)
+    nativeOrdinalSpace walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure
+    p rounds capacity N depth F hN hdepth undo waiting a oracle live
+  exact ⟨kind, run, fun saved => charge (undo := undo) saved⟩
+
+/-- The guarded contour controller on the native walk host. -/
+def nativeWalkRankContourKind : (nativeWalkBase).κ :=
+  walkContourKind nativeWalkOrdinary nativeWalkContext nativeWalkContextSpace nativeWalkSite
+    nativeWalkSiteSpace (walkTallyOrdinalCall e) nativeOrdinalSpace walkTallyOrdinalReply
+    walkTallyOrdinalReply_space nativeWalkExposure p rounds capacity N depth F hN hdepth
+
+/-- A raw contour execution uses the native host's recovered row. Each
+suspension exposes a legal walk request from that same contour. -/
+theorem nativeWalkRankContour_controller (cmd : ContourCommand K)
+    (waiting : List (nativeWalkBase).Frame) (a : α)
+    (reply : WalkRequest K → ℕ → Option (ℕ ⊕ WalkState K) × ℕ)
+    (oracle : WalkCall (WalkTallyRequest e K) K → (ℕ × ℕ × C) →
+      WalkTallyTopReply K × ℕ × ℕ × C)
+    (word cursor : ℕ) (memory : C) (out : Option (ℕ ⊕ WalkState K) × ℕ) :
+    let P := nativeWalkBase
+    let root := nativeWalkRankSelectorRoot ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore waiting a
+    let entry : WalkCall (WalkTallyRequest e K) K := .inr (.inr cmd)
+    let params := P.par ((entry, waiting), a)
+    let tag := nativeWalkRankContourKind ec e F row replayRow hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    let proc := P.proc tag
+    let contour := walkContourProc p rounds N m K capacity F.dIn depth hN hdepth
+    let args := params.contour
+    (∀ q w x mem, oracle (.inr (.inl q)) (w, x, mem) =
+      (reply q x).map Sum.inr (fun y => (w, y, mem))) →
+    contour.RunsTo args reply (contour.start args, none) cursor out →
+    P.kind entry = some tag ∧
+      proc.RunsTo params oracle (proc.start params, none)
+        (word, cursor, memory) (.inr out.1, word, out.2, memory) ∧
+      ∀ {z : proc.Z} {next}, proc.Saves params z next →
+        ∃ q frame, next = .inr (.inl q) ∧
+          (walkControl p rounds N root capacity F.dIn).Saves
+            (WalkLegal p rounds N root capacity F.dIn) cmd.cap frame q := by
+  intro P root entry params tag proc contour args answers raw
+  have kind := walkEvaluator_contour_kind nativeWalkOrdinary nativeWalkContext
+    nativeWalkContextSpace nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e)
+    nativeOrdinalSpace walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure
+    p rounds capacity N depth F hN hdepth cmd
+  have projected := walkEvaluator_contour_runsTo nativeWalkOrdinary nativeWalkContext
+    nativeWalkContextSpace nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e)
+    nativeOrdinalSpace walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure
+    p rounds capacity N depth F hN hdepth cmd waiting a reply oracle answers word cursor memory
+    out raw
+  refine ⟨kind, projected, ?_⟩
+  exact walkEvaluator_contour_saved nativeWalkOrdinary nativeWalkContext nativeWalkContextSpace
+    nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e) nativeOrdinalSpace
+    walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure p rounds capacity N depth
+    F hN hdepth cmd waiting a
+
 /-- The native walk tally runs beside the scored row system, with the input precision roof
 and the replayed row and precision recovered by the native rank parameters.
 Score rows read the scheduled unit-score node when supplied. -/
@@ -8905,27 +8999,37 @@ noncomputable def nativeRelativeWalkRankWalkForwarding :
     (nativeWalkBase).Forwarding relativeTerminal :=
   (nativeRelativeLift).comp nativeWalkForwarding
 
+/-- A walk request outside both interceptors retains its native tag and controller. -/
+theorem nativeRelativeWalkRankWalkForwarding_ordinary (q : WalkCall (WalkTallyRequest e K) K)
+    (direct : scoredWalkCall walkTallyScored q = none)
+    (ordinary : q ≠ (walkPortScheduleProtocol e).read) :
+    let lift := nativeRelativeWalkRankWalkForwarding ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    lift.admits q ∧ lift.request q = .inl q := by
+  intro lift
+  have visible := walkTallyEvaluator_walkForwarding_ordinary e ec F nativeWalkRow nativeRoot
+    nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore q direct
+  have allowed := nativeRelativeWalkRankForwarding_ordinary ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace q ordinary
+  refine ⟨⟨visible.1, ?_⟩, rfl⟩
+  change (nativeRelativeLift).admits ((nativeWalkForwarding).request q)
+  rw [visible.2]
+  exact allowed.1
+
 /-- A direct walk request bypasses both interceptors and keeps its native tag. -/
 theorem nativeRelativeWalkRankWalkForwarding_movement (r : WalkRequest K) :
     let lift := nativeRelativeWalkRankWalkForwarding ec e F row replayRow hcontext forward
       p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
       numericCap numericCapSpace
-    lift.admits (.inr (.inl r)) ∧ lift.request (.inr (.inl r)) = .inl (.inr (.inl r)) := by
-  intro lift
-  have visible := walkTallyEvaluator_walkForwarding_movement e ec F nativeWalkRow nativeRoot
-    nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
-    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
-    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore r
-  have allowed := relativeWalkTallyEvaluator_admits_movement e ec F nativeWalkRow nativeRoot
-    nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
-    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
-    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
-    numericCap numericCapSpace r
-  refine ⟨⟨visible.1, ?_⟩, rfl⟩
-  change (nativeRelativeLift).admits ((nativeWalkForwarding).request (.inr (.inl r)))
-  rwa [visible.2]
+    lift.admits (.inr (.inl r)) ∧ lift.request (.inr (.inl r)) = .inl (.inr (.inl r)) :=
+  nativeRelativeWalkRankWalkForwarding_ordinary ec e F row replayRow hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
+    numericCapSpace (.inr (.inl r)) rfl (by rw [walkPortScheduleProtocol_read]; intro h; cases h)
 
 /-- The scored adapter remains an ordinary controller in the port schedule. -/
 noncomputable def nativeRelativeWalkRankAdapterForwarding :

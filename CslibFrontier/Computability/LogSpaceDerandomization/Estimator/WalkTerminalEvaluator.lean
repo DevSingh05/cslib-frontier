@@ -2627,6 +2627,23 @@ theorem walkEvaluator_tally_runsTo (waiting : List (terminalSystem).Frame) (a : 
     (walkGraphReply p rounds N root capacity keep exposed motion F a) oracle reply
     word target memory _ raw
 
+/-- A saved contour request is one of the legal walk moves of the replayed row. -/
+theorem walkEvaluator_contour_saved (cmd : ContourCommand K)
+    (waiting : List (terminalSystem).Frame) (a : α) :
+    let req : WalkCall Q K := .inr (.inr cmd)
+    let params := (terminalSystem).par ((req, waiting), a)
+    let root := terminalRoot waiting a
+    let proc := (terminalSystem).proc contourKind
+    ∀ {z : proc.Z} {ask}, proc.Saves params z ask →
+      ∃ q f, ask = .inr (.inl q) ∧
+        (walkControl p rounds N root capacity F.dIn).Saves
+          (WalkLegal p rounds N root capacity F.dIn) cmd.cap f q := by
+  intro req params root proc z ask saved
+  change ∃ r, (walkControl p rounds N root capacity F.dIn).Saves
+    (WalkLegal p rounds N root capacity F.dIn) cmd.cap z r ∧ ask = .inr (.inl r) at saved
+  obtain ⟨r, hr, call⟩ := saved
+  exact ⟨r, z, call, hr⟩
+
 /-- Charge the suspended contour and its tagged move request together,
 including the incoming command, controller kind and stack delimiter. -/
 theorem walkEvaluator_contour_charge :
@@ -2650,8 +2667,8 @@ theorem walkEvaluator_contour_charge :
   let root := terminalRoot waiting a
   change ∃ r, (walkControl p rounds N root capacity F.dIn).Saves
     (WalkLegal p rounds N root capacity F.dIn) cmd.cap f r ∧ ask = .inr (.inl r) at hsave
-  obtain ⟨r, hr, tag⟩ := hsave
-  have move : q = r := Sum.inl.inj (Sum.inr.inj tag)
+  obtain ⟨r, hr, call⟩ := hsave
+  have move : q = r := Sum.inl.inj (Sum.inr.inj call)
   subst r
   have group : root.ValidGroup := (replayRoot_valid rounds depth _).2.1
   have bounds := hA group hr

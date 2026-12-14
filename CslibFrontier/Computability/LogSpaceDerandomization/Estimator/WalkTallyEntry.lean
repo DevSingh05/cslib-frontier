@@ -458,13 +458,18 @@ local notation "walkRedirect" =>
 noncomputable def walkTallyEvaluator_walkForwarding : (walkBase).Forwarding (evaluatorHere) :=
   walkRedirect
 
-/-- A direct walk request bypasses the scored-motion redirect. -/
-theorem walkTallyEvaluator_walkForwarding_movement (r : WalkRequest K) :
+/-- A walk request outside the scored-motion route retains its controller and tag. -/
+theorem walkTallyEvaluator_walkForwarding_ordinary (q : WalkCall (WalkTallyRequest e K) K)
+    (ordinary : scoredWalkCall walkTallyScored q = none) :
     let lift := walkTallyEvaluator_walkForwarding e ec F base rowContext hcontext forward
       p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place
       hplace hplaceBound scope unitScore
-    lift.admits (.inr (.inl r)) ∧ lift.request (.inr (.inl r)) = .inr (.inl r) := by
-  exact ⟨rfl, rfl⟩
+    lift.admits q ∧ lift.request q = q := by
+  intro lift
+  refine ⟨?_, rfl⟩
+  change (scoredWalkCall walkTallyScored q).isSome = false
+  rw [ordinary]
+  rfl
 
 local notation "walkRoot" =>
   walkEvaluatorRoot ordinaryHere
@@ -2404,14 +2409,6 @@ theorem relativeWalkTallyEvaluator_admits_score
     capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
     hplaceBound scope unitScore numericCap numericCapSpace (walkTallyRequest e q)
     (by simp [walkTallyRequest, walkPortScheduleProtocol])
-
-/-- A walk movement is an ordinary request of the port schedule. -/
-theorem relativeWalkTallyEvaluator_admits_movement (r : WalkRequest K) :
-    (relativeLift).admits (.inr (.inl r)) :=
-  relativeWalkTallyEvaluator_admits_ordinary e ec F base rowContext hcontext forward p rounds
-    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
-    hplaceBound scope unitScore numericCap numericCapSpace (.inr (.inl r))
-    (by simp [walkPortScheduleProtocol])
 
 /-- A forwarded request starts with its ordinary tag and no saved local state. -/
 theorem relativeWalkTallyEvaluator_fresh (q : WalkCall (WalkTallyRequest e K) K) :

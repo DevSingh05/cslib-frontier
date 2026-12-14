@@ -2211,6 +2211,150 @@ theorem nativeCompactWalkRank_selector_calls :
     _ = _ := by rw [Nat.mul_add, Nat.mul_assoc credit (C + 2) slack]
 
 
+/-- A moving product on the compact stack invokes the admitted child contour.
+The checked child runs above the physical product frame and supplies the reply
+that the product controller translates on return. -/
+theorem nativeCompactWalkRank_product_calls :
+    ∃ D : ℕ, ∀ (undo : Option (Fin K))
+      (waiting : List (compactRank).Frame) (a : α)
+      (oracle : Host → (ℕ × ℕ × C) → WalkTallyTopReply K × ℕ × ℕ × C)
+      (live : ℕ × ℕ × C) (W fuel : ℕ)
+      (Inv : ℕ × ℕ × C → Prop) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop) ,
+    let P := nativeSelectorBase
+    let T := compactRank
+    let lift := nativeSelectorLift
+    let history := lift.waiting (nativeSelectorHistory a waiting)
+    let entry : Host := .inl (productCall (undo.elim .left .undo))
+    let tag := nativeWalkRankProductKind ec e F row replayRow hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision k cap hcap unitScore undo
+    let params := P.par ((entry, history), a)
+    let proc := P.proc tag
+    let frame (z : proc.Z) := nativeSelectorFrame (lift.frame (entry, some ⟨tag, z⟩))
+    let fresh (q : Host) := nativeSelectorFrame (lift.frame (q, none))
+    let wrap := (Sum.inr ∘ Sum.inr : WalkTallyTopReply K → RoutedReply (WalkTallyTopReply K) k)
+    let checked := productRowInput p rounds N depth (undo.elim .left .undo) params.motionSite
+    let answer := checked.elim (.inl (productReply (.inr (.inl false))), live) fun child =>
+      (oracle (.inr (.inr (childContourCommand child))) live).map (walkProductReply undo) id
+    (T.encFrame (fresh entry)).length ≤ W →
+    D ≤ W →
+    (∀ s, Inv s → (encMotionState ec s).length ≤ W) →
+    Inv live → AnswerOk (wrap answer.1) →
+    (∀ child z s, checked = some child → Inv s →
+      let next : Host := .inr (.inr (childContourCommand child))
+      proc.Saves params z next →
+      (T.encFrame (frame z)).length + 1 + 2 * (physical (fresh next).1).length ≤ D →
+      Inv (oracle next s).2 ∧
+        ∃ remaining, (T.encFrame (frame z)).length + 1 + remaining ≤ fuel ∧
+          Calls T.body T.encFrame (encMotionState ec) a W
+            (frame z :: waiting) ((fresh next, none), s) remaining
+            ((oracle next s).map wrap id) AnswerOk) →
+    Calls T.body T.encFrame (encMotionState ec) a W waiting
+      ((fresh entry, none), live) fuel (answer.map wrap id) AnswerOk := by
+  obtain ⟨B, product⟩ := nativeWalkRankProduct_controller ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+  let ranked := routedSystem nativePortProtocol nativePortEvaluator k cap hcap
+  let factor := (2 * Nat.card ranked.κ + 7) * (nativeSelectorLift).factor
+  refine ⟨factor * (B + 2), ?_⟩
+  intro undo waiting a oracle live W fuel Inv AnswerOk P T lift history entry tag params proc
+    frame fresh wrap checked answer room frameRoom stateRoom active accepted children
+  have allowed := nativeRelativeWalkRankWalkForwarding_ordinary ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace entry (by rfl) (by
+      rw [walkPortScheduleProtocol_read]
+      intro h
+      dsimp only [entry] at h
+      cases h)
+  obtain ⟨kind, run, saved⟩ := product undo history a oracle live
+  have bill (z : proc.Z) (next : Host) (suspends : proc.Saves params z next) :
+      (T.encFrame (frame z)).length + 1 + 2 * (physical (fresh next).1).length ≤
+        factor * (B + 2) := by
+    obtain ⟨_, _, _, paid⟩ := saved suspends
+    exact (compactRankForwarded_charge e nativePortEvaluator nativePortProtocol k cap hcap
+      nativeLeafFallback lift (entry, some ⟨tag, z⟩) next).trans
+      (Nat.mul_le_mul_left factor (Nat.add_le_add_right paid 2))
+  have erased := nativeRelativeWalkRank_erases_waiting ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a
+  refine compactRankForwarded_calls e nativePortEvaluator nativePortProtocol k cap hcap
+    nativeLeafFallback lift a waiting (fun q l => (erased q l).1) (fun q l => (erased q l).2)
+    allowed.2 allowed.1 kind (Inv := fun _ s => Inv s) run room ?_
+    (fun _ s => stateRoom s) ?_ active accepted
+  · intro z next suspends
+    exact (Nat.le_add_right ..).trans ((Nat.le_add_right ..).trans
+      ((bill z next suspends).trans frameRoom))
+  · intro _ z next s _ suspends inv
+    obtain ⟨child, chosen, rfl, _⟩ := saved suspends
+    exact children child z s chosen inv suspends (bill z _ suspends)
+
+/-- Execute a contour on the compact rank using its checked walk children.
+Both ordinary tally and product contours use this controller and preserve the
+score word and catalytic memory in their result. -/
+theorem nativeCompactWalkRank_contour_calls (cmd : ContourCommand K)
+    (waiting : List (compactRank).Frame) (a : α)
+    (reply : WalkRequest K → ℕ → Option (ℕ ⊕ WalkState K) × ℕ)
+    (oracle : Host → (ℕ × ℕ × C) → WalkTallyTopReply K × ℕ × ℕ × C)
+    (word cursor : ℕ) (memory : C) (out : Option (ℕ ⊕ WalkState K) × ℕ) (W fuel : ℕ)
+    (Inv : ℕ × ℕ × C → Prop) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop) :
+    let P := nativeSelectorBase
+    let T := compactRank
+    let lift := nativeSelectorLift
+    let history := lift.waiting (nativeSelectorHistory a waiting)
+    let root := nativeWalkRankSelectorRoot ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore history a
+    let entry : Host := .inr (.inr cmd)
+    let tag := nativeWalkRankContourKind ec e F row replayRow hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    let params := P.par ((entry, history), a)
+    let proc := P.proc tag
+    let frame (z : proc.Z) := nativeSelectorFrame (lift.frame (entry, some ⟨tag, z⟩))
+    let fresh (q : Host) := nativeSelectorFrame (lift.frame (q, none))
+    let wrap := (Sum.inr ∘ Sum.inr : WalkTallyTopReply K → RoutedReply (WalkTallyTopReply K) k)
+    let contour := walkContourProc p rounds N m K capacity F.dIn depth hN hdepth
+    let args := params.contour
+    let live := (word, cursor, memory)
+    (∀ q w x mem, oracle (.inr (.inl q)) (w, x, mem) =
+      (reply q x).map Sum.inr (fun y => (w, y, mem))) →
+    contour.RunsTo args reply (contour.start args, none) cursor out →
+    (T.encFrame (fresh entry)).length ≤ W →
+    (∀ z next, proc.Saves params z next → (T.encFrame (frame z)).length ≤ W) →
+    (∀ s, Inv s → (encMotionState ec s).length ≤ W) →
+    Inv live → AnswerOk (wrap (.inr out.1)) →
+    (∀ q f z s,
+      let next : Host := .inr (.inl q)
+      proc.Saves params z next →
+      (walkControl p rounds N root capacity F.dIn).Saves
+        (WalkLegal p rounds N root capacity F.dIn) cmd.cap f q →
+      Inv s →
+      Inv (oracle next s).2 ∧
+        ∃ remaining, (T.encFrame (frame z)).length + 1 + remaining ≤ fuel ∧
+          Calls T.body T.encFrame (encMotionState ec) a W
+            (frame z :: waiting) ((fresh next, none), s) remaining
+            ((oracle next s).map wrap id) AnswerOk) →
+    Calls T.body T.encFrame (encMotionState ec) a W waiting
+      ((fresh entry, none), live) fuel (wrap (.inr out.1), word, out.2, memory) AnswerOk := by
+  intro P T lift history root entry tag params proc frame fresh wrap contour args live
+    answers raw room savedRoom stateRoom active accepted children
+  have allowed := nativeRelativeWalkRankWalkForwarding_ordinary ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace entry (by rfl) (by
+      rw [walkPortScheduleProtocol_read]
+      intro h
+      dsimp only [entry] at h
+      cases h)
+  obtain ⟨kind, run, saved⟩ := nativeWalkRankContour_controller ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    cmd history a reply oracle word cursor memory out answers raw
+  have erased := nativeRelativeWalkRank_erases_waiting ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a
+  refine compactRankForwarded_calls e nativePortEvaluator nativePortProtocol k cap hcap
+    nativeLeafFallback lift a waiting (fun q l => (erased q l).1) (fun q l => (erased q l).2)
+    allowed.2 allowed.1 kind (Inv := fun _ s => Inv s) run room savedRoom
+    (fun _ s => stateRoom s) ?_ active accepted
+  intro _ z next s _ suspends inv
+  obtain ⟨q, f, rfl, legal⟩ := saved suspends
+  exact children q f z s suspends legal inv
+
 local notation "nativeAdapterLift" =>
   nativeRelativeWalkRankAdapterForwarding ec e F row replayRow hcontext forward p rounds capacity N
     depth hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace
@@ -2294,6 +2438,56 @@ theorem nativeCompactWalkRank_scored_move_calls
   rw [fresh scored] at executed
   exact executed
 
+/-- An elementary walk request that needs no selection is a leaf on the compact
+rank. Its transition uses the row replayed from the caller's physical frames. -/
+theorem nativeCompactWalkRank_local_walk_calls (r : WalkRequest K)
+    (localMove : walkNeedsSelection r = false) (waiting : List (compactRank).Frame)
+    (a : α) (word cursor : ℕ) (memory : C)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (motion : PairedRowMotion m K) (W : ℕ) (AnswerOk : RoutedReply (WalkTallyTopReply K) k → Prop) :
+    let T := compactRank
+    let history := (nativeSelectorLift).waiting (nativeSelectorHistory a waiting)
+    let root := nativeWalkRankSelectorRoot ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore history a
+    let move := walkGraphReply p rounds N root capacity keep exposed motion F a r cursor
+    let child := includePortRankRequest e (.inl (.inl (.inr (.inl r))))
+    let wrap := (Sum.inr ∘ Sum.inr : WalkTallyTopReply K → RoutedReply (WalkTallyTopReply K) k)
+    (T.encFrame (child, none)).length ≤ W →
+    (encMotionState ec (word, cursor, memory)).length ≤ W →
+    AnswerOk (wrap (.inr move.1)) →
+    Calls T.body T.encFrame (encMotionState ec) a W waiting
+      (((child, none), none), word, cursor, memory) 0
+      (wrap (.inr move.1), word, move.2, memory) AnswerOk := by
+  intro T history root move child wrap childRoom width walkOk
+  let erased := nativeRelativeWalkRank_erases_waiting ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace a
+  let lift := nativeSelectorLift
+  have admitted := nativeRelativeWalkRankWalkForwarding_movement ec e F row replayRow hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace r
+  obtain ⟨kind, value⟩ := nativeWalkRankBase_local ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    r history a word cursor memory localMove keep exposed motion
+  let request : Host := .inr (.inl r)
+  have initial : nativeSelectorFrame (lift.frame (request, none)) = (child, none) := by
+    have ordinary := nativeRelativeWalkRankWalkForwarding_fresh ec e F row replayRow hcontext
+      forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace request
+    change nativeSelectorFrame ((nativeSelectorLift).frame (request, none)) = _
+    rw [ordinary]
+    exact compactRankBaseFrame_fresh e nativePortEvaluator nativePortProtocol k cap hcap
+      nativeLeafFallback (.inl request)
+  have lower := compactRankForwarded_leaf_calls e nativePortEvaluator nativePortProtocol k cap hcap
+    nativeLeafFallback lift a waiting (fun q l => (erased q l).1)
+    (fun q l => (erased q l).2) admitted.2 admitted.1 kind (word, cursor, memory)
+    (AnswerOk := AnswerOk) (W := W) value
+  have childRun := lower (initial.symm ▸ childRoom) width walkOk
+  change Calls T.body T.encFrame (encMotionState ec) a W waiting
+    ((nativeSelectorFrame (lift.frame (request, none)), none), word, cursor, memory) 0
+    (wrap (.inr move.1), word, move.2, memory) AnswerOk at childRun
+  rwa [initial] at childRun
+
 /-- The scored adapter and local walk leaf implement the corresponding graph move
 on the compact rank. The leaf uses zero nested-call allowance. -/
 theorem nativeCompactWalkRank_scored_local_move_calls
@@ -2324,34 +2518,10 @@ theorem nativeCompactWalkRank_scored_local_move_calls
       (answer, word, move.2, memory) AnswerOk := by
   intro T frame history root move ask child wrap answer entry adRoom childRoom width finalRoom
     walkOk accepted
-  let erased := nativeRelativeWalkRank_erases_waiting ec e F row replayRow hcontext forward
+  have childRun := nativeCompactWalkRank_local_walk_calls e ec F row replayRow hcontext forward
     p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-    numericCap numericCapSpace a
-  let lift := nativeSelectorLift
-  have admitted := nativeRelativeWalkRankWalkForwarding_movement ec e F row replayRow hcontext
-    forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-    numericCap numericCapSpace r
-  obtain ⟨kind, value⟩ := nativeWalkRankBase_local ec e F row replayRow hcontext forward
-    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-    r history a word cursor memory localMove keep exposed motion
-  let request : Host := .inr (.inl r)
-  have initial : nativeSelectorFrame (lift.frame (request, none)) = (child, none) := by
-    have ordinary := nativeRelativeWalkRankWalkForwarding_fresh ec e F row replayRow hcontext
-      forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
-      numericCap numericCapSpace request
-    change nativeSelectorFrame ((nativeSelectorLift).frame (request, none)) = _
-    rw [ordinary]
-    exact compactRankBaseFrame_fresh e nativePortEvaluator nativePortProtocol k cap hcap
-      nativeLeafFallback (.inl request)
-  have lower := compactRankForwarded_leaf_calls e nativePortEvaluator nativePortProtocol k cap hcap
-    nativeLeafFallback lift a (frame :: waiting) (fun q l => (erased q l).1)
-    (fun q l => (erased q l).2) admitted.2 admitted.1 kind (word, cursor, memory)
-    (AnswerOk := AnswerOk) (W := W) value
-  have childRun := lower (initial.symm ▸ childRoom) width walkOk
-  change Calls T.body T.encFrame (encMotionState ec) a W (frame :: waiting)
-    ((nativeSelectorFrame (lift.frame (request, none)), none), word, cursor, memory) 0
-    (wrap (.inr move.1), word, move.2, memory) AnswerOk at childRun
-  rw [initial] at childRun
+    numericCap numericCapSpace r localMove (frame :: waiting) a word cursor memory keep exposed
+    motion W AnswerOk childRoom width walkOk
   simpa only [Nat.add_zero] using nativeCompactWalkRank_scored_move_calls e ec F row replayRow
     hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
     unitScore numericCap numericCapSpace decoded waiting a (word, cursor, memory)
