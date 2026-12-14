@@ -2211,6 +2211,21 @@ def routedHistory (a : α) (waiting : List (routedStack).Frame) : List P.Frame :
   let ((_, history), _) := routedPrepare protocol P k cap ((.inl protocol.tally, waiting), a)
   history
 
+/-- The active pass marker and projected requests carry no saved local state. -/
+theorem routedHistory_erase (a : α) (waiting : List (routedStack).Frame) :
+    (routedHistory protocol P k cap hcap a waiting).map (fun f => ((f.1, none) : P.Frame)) =
+      routedHistory protocol P k cap hcap a waiting := by
+  let scope := ProcSystem.reconstruct (fun _ => (⟨0, none⟩ : Scope)) reenter
+    ((.inl protocol.tally, waiting), a)
+  let marker := routedMarkers protocol P (min scope.place (cap a)) scope.pass
+  let projected := routedWaiting protocol P k cap hcap waiting
+  change (projected ++ marker).map (fun f => (f.1, none)) = projected ++ marker
+  rw [List.map_append, routedWaiting_erase protocol P k cap hcap waiting]
+  have erased : marker.map (fun f => ((f.1, none) : P.Frame)) = marker := by
+    unfold marker
+    cases scope.pass <;> rfl
+  rw [erased]
+
 /-- An observation insensitive to the oldest precision marker can use the plain rank
 history, even during a pass. -/
 theorem routedHistory_observe {X : Type} (observe : List P.Frame → X)
@@ -2233,8 +2248,18 @@ private def routedBaseKind : P.κ ↪ (routedStack).κ :=
   ⟨fun tag => by change P.κ ⊕ Bool; exact .inl tag, fun _ _ h => Sum.inl.inj h⟩
 
 /-- Include an ordinary scored frame with its suspended controller state. -/
-private def routedBaseFrame (f : P.Frame) : (routedStack).Frame :=
+def routedBaseFrame (f : P.Frame) : (routedStack).Frame :=
   (.inl f.1, f.2.map fun ⟨tag, z⟩ => ⟨routedBaseKind protocol P k cap hcap tag, z⟩)
+
+/-- A rank's included frame retains the ordinary request. -/
+theorem routedBaseFrame_request (f : P.Frame) :
+    (routedBaseFrame protocol P k cap hcap f).1 = .inl f.1 := by
+  rfl
+
+/-- An included ordinary request starts with no saved local state. -/
+theorem routedBaseFrame_fresh (q : Q) :
+    routedBaseFrame protocol P k cap hcap (q, none) = (.inl q, none) := by
+  rfl
 
 private theorem routedHistory_cons (a : α) (f : P.Frame) (waiting : List (routedStack).Frame)
     (h : protocol.keep f.1) :
@@ -2256,7 +2281,8 @@ private theorem routedHistory_cons (a : α) (f : P.Frame) (waiting : List (route
   rw [hs, List.filterMap_cons, hp]
   rfl
 
-private theorem routedBaseFrame_charge (f : P.Frame) :
+/-- The rank frame has uniform overhead in the ordinary frame length. -/
+theorem routedBaseFrame_charge (f : P.Frame) :
     let extra := 2 * Nat.card (routedStack).κ + 4
     ((routedStack).encFrame (routedBaseFrame protocol P k cap hcap f)).length + 1 ≤
       (extra + 1) * ((P.encFrame f).length + 1) := by
@@ -2292,24 +2318,9 @@ private theorem saved_routed_request (a : α)
     {s s' : ℕ × S} {saved child : P.Frame}
     (call : P.body (((c, l), s), a) = (.inl (saved, child), s')) :
     protocol.keep saved.1 := by
-  rcases c with ⟨⟨q, localState⟩, answer⟩
-  cases hkind : P.kind q with
-  | none =>
-    rw [P.body_leaf_of_kind hkind] at call
-    rcases P.leaf (((q, l), s), a) with ⟨reply, live⟩
-    cases call
-  | some tag =>
-    rw [P.body_proc_of_kind hkind] at call
-    cases step : (P.proc tag).again (P.par ((q, l), a))
-        (localState.bind (untag tag)) answer with
-    | inr reply => rw [step] at call; cases call
-    | inl pair =>
-      rw [step] at call
-      have req : q = saved.1 :=
-        congrArg (fun frames : P.Frame × P.Frame => frames.1.1)
-          (Sum.inl.inj (congrArg Prod.fst call))
-      rw [← req]
-      exact keep q (fun h => by rw [h] at hkind; cases hkind)
+  obtain ⟨request, kind⟩ := P.body_saved_request call
+  rw [request]
+  exact keep c.1.1 kind
 
 private theorem routed_body_map (a : α)
     (hpar : ∀ q waiting, P.par ((q, waiting.map fun f => (f.1, none)), a) =
@@ -2372,6 +2383,22 @@ private theorem routed_body_map (a : α)
     unfold next saved
     cases (P.proc controlTag).again (P.par ((q, l), a))
       (stored.bind (untag controlTag)) answer <;> rfl
+
+/-- An ordinary step uses the projected history on the rank stack. The rank tags
+wrap the saved frame, newly called frame, and ordinary reply. -/
+theorem routed_ordinary_body (a : α) (waiting : List (routedStack).Frame)
+    (hpar : ∀ q waiting, P.par ((q, waiting.map fun f => (f.1, none)), a) =
+      P.par ((q, waiting), a))
+    (hleaf : ∀ q waiting s, P.leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+      P.leaf (((q, waiting), s), a))
+    (control : P.Frame × Option B) (s : ℕ × S) :
+    let lift := routedBaseFrame protocol P k cap hcap
+    let answer := (Sum.inr ∘ Sum.inr : B → RoutedReply B k)
+    (routedStack).body ((((lift control.1, control.2.map answer), waiting), s), a) =
+      (P.body (((control, routedHistory protocol P k cap hcap a waiting), s), a)).map
+        (Sum.map (Prod.map lift lift) answer) id := by
+  exact routed_body_map protocol P k cap hcap a hpar hleaf
+    (routedHistory_erase protocol P k cap hcap a waiting).symm control s
 
 /-- Execute an ordinary scored call on the rank stack with the same reply and shared state.
 The projected history supplies the scoped precision. Only the scored frames physically

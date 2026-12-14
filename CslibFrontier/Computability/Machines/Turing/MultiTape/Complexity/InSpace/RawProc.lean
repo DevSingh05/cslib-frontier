@@ -198,6 +198,40 @@ theorem RunsTo.mapAsk {Q' : Type} {encQ' : Q' ↪ List Bool} {oracle' : Q' → �
     rw [hv]
     rfl
 
+section ReplyMap
+
+variable {α φ β' : Type} {body : (((φ × Option β') × List φ) × σ) × α → ((φ × φ) ⊕ β') × σ}
+  {encF : φ ↪ List Bool} {encS : σ ↪ List Bool} {a : α} {W n : ℕ} {l : List φ}
+
+/-- Realize a raw run on a stack with a different reply type. The invariant and controller
+use the original replies, and the stack saves and returns their encoded forms. -/
+theorem RunsTo.calls_of_control_map (encode : β → β') {k : RawProc encP encQ encB encB}
+    {frame : k.Z → φ} {child : Q → φ} {Inv : (k.Z × Option β) → σ → Prop}
+    {c : k.Z × Option β} {t : β × σ} (h : k.RunsTo x oracle c s t)
+    {c₀ : φ × Option β'} (h₀ : ∀ s, Inv c s → body (((c₀, l), s), a) =
+      ((k.view (x, c)).map (fun q => (frame q.1, child q.2)) encode, s))
+    (hbody : ∀ (c : k.Z × Option β) s, Inv c s → body ((((frame c.1, c.2.map encode), l), s), a) =
+      ((k.view (x, c)).map (fun q => (frame q.1, child q.2)) encode, s))
+    (hlen₀ : (encF c₀.1).length ≤ W)
+    (hlen : ∀ z q, k.Saves x z q → (encF (frame z)).length ≤ W)
+    (hS : ∀ c s, Inv c s → (encS s).length ≤ W)
+    (AnswerOk : β' → Prop := fun _ => True)
+    (hchild : ∀ c z q s, k.view (x, c) = .inl (z, q) → k.Saves x z q → Inv c s →
+      Inv (z, some (oracle q s).1) (oracle q s).2 ∧
+      ∃ n₁, (encF (frame z)).length + 1 + n₁ ≤ n ∧
+        Calls body encF encS a W (frame z :: l) ((child q, none), s) n₁
+          ((oracle q s).map encode id) AnswerOk)
+    (hs : Inv c s) (hanswer : AnswerOk (encode t.1)) :
+    Calls body encF encS a W l (c₀, s) n (t.map encode id) AnswerOk := by
+  induction h generalizing c₀ with
+  | ret hr => exact .ret (by rw [h₀ _ hs, hr]; rfl) hlen₀ (hS _ _ hs) hanswer
+  | ask hv hok _ ih =>
+    obtain ⟨hs', n₁, hn₁, hrun⟩ := hchild _ _ _ _ hv hok hs
+    exact .call (by rw [h₀ _ hs, hv]; rfl) hlen₀ (hS _ _ hs) hrun
+      (ih (hbody (_, some _)) (hlen _ _ hok) hs' hanswer) hn₁ le_rfl
+
+end ReplyMap
+
 variable {α φ : Type} {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) ⊕ β) × σ}
   {encF : φ ↪ List Bool} {encS : σ ↪ List Bool} {a : α} {W n : ℕ} {l : List φ}
 
@@ -220,12 +254,13 @@ theorem RunsTo.calls_of_control {k : RawProc encP encQ encB encB}
         Calls body encF encS a W (frame z :: l) ((child q, none), s) n₁ (oracle q s) AnswerOk)
     (hs : Inv c s) (hanswer : AnswerOk t.1) :
     Calls body encF encS a W l (c₀, s) n t AnswerOk := by
-  induction h generalizing c₀ with
-  | ret hr => exact .ret (by rw [h₀ _ hs, hr]; rfl) hlen₀ (hS _ _ hs) hanswer
-  | ask hv hok _ ih =>
-    obtain ⟨hs', n₁, hn₁, hrun⟩ := hchild _ _ _ _ hv hok hs
-    exact .call (by rw [h₀ _ hs, hv]; rfl) hlen₀ (hS _ _ hs) hrun
-      (ih (hbody (_, some _)) (hlen _ _ hok) hs' hanswer) hn₁ le_rfl
+  have run := h.calls_of_control_map id (Inv := Inv) h₀
+    (fun c state hc => by simpa only [Option.map_id, id_eq] using hbody c state hc)
+    hlen₀ hlen hS AnswerOk
+    (fun c z req state step saved live => by
+      simpa only [Prod.map, id_eq, Prod.eta] using hchild c z req state step saved live)
+    hs hanswer
+  simpa only [Prod.map, id_eq, Prod.eta] using run
 
 /-- **A body that answers like a raw procedure has its runs.** The first control `c₀` is answered
 like the frame `c`. Above the waiting frames `l` the body answers on the frames `frame z` like the

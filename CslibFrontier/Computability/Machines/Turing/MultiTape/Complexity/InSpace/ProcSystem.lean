@@ -160,6 +160,27 @@ theorem body_proc_of_kind {q : Req} {k : P.κ} (h : P.kind q = some k)
   simp only [body, ans, h, Option.elim_some]
   rfl
 
+/-- A suspension retains the running controller's request, and the request has a kind. -/
+theorem body_saved_request {a : α} {l : List P.Frame} {c : P.Frame × Option β}
+    {s s' : σ} {saved child : P.Frame}
+    (step : P.body (((c, l), s), a) = (.inl (saved, child), s')) :
+    saved.1 = c.1.1 ∧ P.kind c.1.1 ≠ none := by
+  rcases c with ⟨⟨q, z⟩, answer⟩
+  cases kind : P.kind q with
+  | none =>
+    rw [P.body_leaf_of_kind kind] at step
+    rcases P.leaf (((q, l), s), a) with ⟨b, state⟩
+    cases step
+  | some k =>
+    rw [P.body_proc_of_kind kind] at step
+    cases view : (P.proc k).again (P.par ((q, l), a)) (z.bind (untag k)) answer with
+    | inr b => rw [view] at step; cases step
+    | inl pair =>
+      rw [view] at step
+      refine ⟨(congrArg (fun p : P.Frame × P.Frame => p.1.1)
+        (Sum.inl.inj (congrArg Prod.fst step))).symm, ?_⟩
+      exact Option.some_ne_none _
+
 section Forward
 
 variable {Par' Req' : Type} {encPar' : Par' ↪ List Bool} {encReq' : Req' ↪ List Bool}
