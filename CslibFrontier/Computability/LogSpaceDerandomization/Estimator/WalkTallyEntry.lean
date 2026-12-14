@@ -522,6 +522,80 @@ def walkTallyFrame (z : raw.Z) : (evaluatorHere).Frame :=
     capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
     hplaceBound scope, by exact z⟩)
 
+/-- The installed tally adds only the fixed entry and controller tags to its raw local state.
+The bound includes the delimiter of the suspended frame. -/
+theorem walkTallyFrame_charge (z : raw.Z) :
+    let P := evaluatorHere
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope z
+    (P.encFrame frame).length + 1 ≤ (raw.enc z).length + 2 * Nat.card P.κ + 12 := by
+  intro P frame
+  let _ := P.finite
+  let kind := walkTallyKind e ec F base rowContext hcontext forward p rounds capacity N
+    depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope
+  have mark := (length_encFinite_lt (α := P.κ) kind).le
+  have length := P.length_encFrame_some (walkTallyEntry e) kind
+    (show (P.proc kind).Z from z)
+  change (P.encFrame frame).length =
+    2 * 4 + 2 * (encFinite P.κ kind).length + (raw.enc z).length + 3 at length
+  omega
+
+/-- The scored motion adds the tally frame and adapter frame before entering the walk
+selector. Their combined charge, including the selector request, is linear in the
+saved raw tally frame and score request. -/
+theorem walkTallyEvaluator_motion_charge :
+    let P := evaluatorHere
+    ∃ C : ℕ, ∀ {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K}
+      (z : raw.Z) (budget : ℕ), scoredWalkQuery q = some r →
+      (raw.enc z).length + (encScoredWalkQuery K q).length + 1 ≤ budget →
+      let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+        depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+        hplaceBound scope z
+      let adapter := scoredWalkFrame ordinaryHere
+        (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+        (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+        (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+        walkTallyOrdinalReply walkTallyOrdinalReply_space
+        (routedRetainedPortExposureProc capacity K classify θ b precision)
+        p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space
+        walkTallyEmbed walkTallyEmbed_space (walkTallyRequest e q)
+      (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
+        2 * (encWalkCall (encWalkTallyRequest e K) K (.inr (.inl r))).length ≤
+        C * (budget + 1) := by
+  intro P
+  obtain ⟨D, adapterCost⟩ := scoredWalkEvaluator_frame_charge ordinaryHere
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+    (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space
+    (routedRetainedPortExposureProc capacity K classify θ b precision)
+    p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space
+    walkTallyEmbed walkTallyEmbed_space
+  refine ⟨2 * Nat.card P.κ + 13 + 6 * D, ?_⟩
+  intro q r z budget decoded fits frame adapter
+  have move := adapterCost (q := walkTallyRequest e q) (by exact decoded)
+  change (P.encFrame adapter).length + 1 +
+    2 * (encWalkCall (encWalkTallyRequest e K) K (.inr (.inl r))).length ≤
+      D * ((encScoredWalkQuery K q).length + 5 + 1) at move
+  have size := walkTallyFrame_charge e ec F base rowContext hcontext forward p rounds capacity N
+    depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope z
+  change (P.encFrame frame).length + 1 ≤ (raw.enc z).length + 2 * Nat.card P.κ + 12 at size
+  have hmove : D * ((encScoredWalkQuery K q).length + 5 + 1) ≤ 6 * D * (budget + 1) := by
+    rw [Nat.mul_comm 6 D, Nat.mul_assoc]
+    exact Nat.mul_le_mul_left D (by omega)
+  have htally : (raw.enc z).length + 2 * Nat.card P.κ + 12 ≤
+      (2 * Nat.card P.κ + 13) * (budget + 1) := by
+    rw [show 2 * Nat.card P.κ + 13 = (2 * Nat.card P.κ + 12) + 1 by omega, Nat.add_mul,
+      Nat.one_mul]
+    have fixed : 2 * Nat.card P.κ + 12 ≤ (2 * Nat.card P.κ + 12) * (budget + 1) :=
+      Nat.le_mul_of_pos_right _ (Nat.succ_pos budget)
+    omega
+  rw [Nat.add_mul]
+  omega
+
 /-- The replayed guest owner determines the walk root above a suspended tally entry.
 Any selector scope pending when the tally starts is included in both replays. -/
 theorem walkTallyEvaluator_root (waiting : List (evaluatorHere).Frame) (z : raw.Z) (a : α)
@@ -912,6 +986,28 @@ def walkTallyProbeFrame (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex 
   (walkTallyRequest e q, some ⟨walkTallyKind e ec F base rowContext hcontext forward p rounds
     capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
     hplaceBound scope true, by exact phase⟩)
+
+/-- The probe frame stores its incoming score request, a controller tag and one phase bit.
+The workspace charge includes the stack delimiter. -/
+theorem walkTallyProbeFrame_charge (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (phase : Bool) :
+    let P := evaluatorHere
+    let frame := walkTallyProbeFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope q phase
+    (P.encFrame frame).length + 1 ≤
+      2 * (encScoredWalkQuery K q).length + 2 * Nat.card P.κ + 15 := by
+  intro P frame
+  let _ := P.finite
+  let kind := walkTallyKind e ec F base rowContext hcontext forward p rounds capacity N
+    depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope true
+  have mark := (length_encFinite_lt (α := P.κ) kind).le
+  have length := P.length_encFrame_some (walkTallyRequest e q) kind
+    (show (P.proc kind).Z from phase)
+  change (P.encFrame frame).length =
+    2 * ((encScoredWalkQuery K q).length + 5) + 2 * (encFinite P.κ kind).length + 1 + 3 at length
+  omega
 
 open ScoreTerminalTour in
 /-- A score probe executes its native guard and asks for a digit only when that guard

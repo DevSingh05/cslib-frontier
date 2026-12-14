@@ -208,6 +208,36 @@ theorem scoredWalkQuery_saved (p : EstimatorParams) (rounds N : ℕ) (root : Con
     obtain rfl := ScoreTerminalTour.Candidate.motion.inj eq
     exact ⟨k, legal, .inr ⟨candidate, belongs, rfl⟩⟩
 
+/-- A motion request from a scored walk admits a suspension of the plain walk
+with the same bounded counters. This lets the selector's plain-walk charge
+lemmas use the decoded request. -/
+theorem scoredWalkQuery_walkSaved (p : EstimatorParams) (rounds N : ℕ) (root : Context m)
+    (capacity : ℕ) (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (motion : PairedRowMotion m K) {α : Type} {e : α ↪ List Bool}
+    (F : PairedTimeLayerFamily e) (input : α) (t cap : ℕ) (read : WalkState K → ℕ → ℕ → Dig)
+    {f : Tour.Frame (ScoreTerminalTour.Node (WalkState K))
+      (ScoreTerminalTour.Candidate (WalkIndex K))}
+    {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)} {r : WalkRequest K} :
+    let g := walkGraph p rounds N root capacity keep exposed motion F input
+    let P := WalkLegal p rounds N root capacity F.dIn
+    (ScoreTerminalTour.tour g t read).toControl.Saves (ScoreTerminalTour.Legal g t P) cap f q →
+    scoredWalkQuery q = some r →
+    ∃ frame, (walkControl p rounds N root capacity F.dIn).Saves P cap frame r ∧
+      frame.ctr = f.ctr ∧ frame.tok = f.tok := by
+  intro g P saved decoded
+  obtain ⟨k, legal, rfl | ⟨i, member, rfl⟩⟩ :=
+    scoredWalkQuery_saved p rounds N root capacity keep exposed motion F input t cap read
+      saved decoded
+  · refine ⟨⟨f.ph, f.ctr, f.tok, k, .up⟩, ⟨⟨legal, saved.1.ctr, saved.1.tok, ?_⟩,
+      .inr (.inr ⟨rfl, rfl⟩)⟩, rfl, rfl⟩
+    rintro j (h | h) <;> cases h
+  · refine ⟨⟨f.ph, f.ctr, f.tok, k, .got i⟩, ⟨⟨legal, saved.1.ctr, saved.1.tok, ?_⟩,
+      .inr (.inl ⟨i, rfl, rfl⟩)⟩, rfl, rfl⟩
+    rintro j (h | h)
+    · cases h
+    · cases h
+      exact member
+
 end Encoding
 
 /-- The number of scored marks of the walk contour at the sink of `cursor` whose start reads
@@ -369,6 +399,8 @@ theorem scoredWalkTally_saved_bounds :
         (∀ {r}, scoredWalkQuery q = some r →
           (∃ s, WalkLegal p rounds N (init t) capacity F.dIn s ∧
             (r = .step s ∨ ∃ i ∈ g.cands s, r = .back s i)) ∧
+          (∃ frame, (walkControl p rounds N (init t) capacity F.dIn).Saves
+            (WalkLegal p rounds N (init t) capacity F.dIn) (cap t) frame r) ∧
           (k.enc z).length + (encScoredWalkQuery K q).length + 1 ≤
             55 + 4 * (encNat (cap t + 1)).length + 4 * (encWalkRequest K r).length) ∧
         ∀ {origin offset}, ScoreTerminalTour.digitOffset (place t) q word =
@@ -404,8 +436,10 @@ theorem scoredWalkTally_saved_bounds :
       dsimp only [node, encScoredWalkAnswer]
       omega
     · intro r hr
+      obtain ⟨plain, hplain, _, _⟩ := scoredWalkQuery_walkSaved p rounds N (init t) capacity
+        keep exposed motion F input (place t) (cap t) score hs hr
       exact ⟨scoredWalkQuery_saved p rounds N (init t) capacity keep exposed motion F input
-        (place t) (cap t) score hs hr, scoredWalkQuery_saved_charge hs hr⟩
+        (place t) (cap t) score hs hr, ⟨plain, hplain⟩, scoredWalkQuery_saved_charge hs hr⟩
     · intro origin offset hd
       obtain ⟨clear, _, marked, hoffset, hframe⟩ := ScoreTerminalTour.digitOffset_saves
         g (place t) score (encWalkState K) (encWalkIndex K) hs hd
