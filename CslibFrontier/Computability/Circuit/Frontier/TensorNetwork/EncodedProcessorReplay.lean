@@ -24,6 +24,8 @@ accompanying module `OAI.LinearAlgebra.MatrixExponent.Diagonal.Physical`, lines 
 at commit `3344da59991ed94f9ba711217b29c1d760badfa6`. The construction works over
 commutative semirings, with finite dependent alphabets and processor-local exterior
 bits. The local view has `r * (n / (4 * r))` positions and fits in the source's `n / 4` width.
+The additional Boolean wires in `OAI.LinearAlgebra.MatrixExponent.Diagonal.Replay`, lines
+641–718 at the same commit, share the tape using the remaining half of the bandwidth.
 -/
 
 public section
@@ -222,5 +224,159 @@ private example :
   simp only [Finset.prod_const_one, Finset.sum_const, nsmul_eq_mul, mul_one,
     Finset.card_univ, Fintype.card_pi, Fintype.prod_bool]
   decide
+
+section
+
+variable {R I E : Type*} [CommSemiring R] [Finite I]
+  [Fintype E] [DecidableEq E] {r n : ℕ} (src dst : E → Fin r) (site : I → Fin r)
+  (A : E → Type*) [∀ e, Fintype (A e)] (width : E → ℕ)
+  (encode : ∀ e, A e ↪ BitString (width e))
+
+open scoped Classical in
+include encode in
+/-- Replay processor computations expressed on global assignments. Each processor may use
+only its incident channels and exterior positions. -/
+private theorem exists_encodedProcessorReplay_of_local
+    (run : Fin r → (∀ e, A e) → (I → Bool) → R)
+    (wireLocal : ∀ u a b x, (∀ e, src e = u ∨ dst e = u → a e = b e) →
+      run u a x = run u b x)
+    (exteriorLocal : ∀ u a x y, (∀ i, site i = u → x i = y i) →
+      run u a x = run u a y)
+    (degree : ∀ u, ∑ e ∈ Finset.univ.filter
+      (fun e => src e ≠ dst e ∧ (src e = u ∨ dst e = u)), width e ≤ n / 64)
+    (hn : 64 * r ^ 2 ≤ n) :
+    ∃ replay : Fin r → (Fin (r * (n / (4 * r))) → Bool) → (I → Bool) → R,
+      (∀ u view x y, (∀ i, site i = u → x i = y i) → replay u view x = replay u view y) ∧
+      ∀ x, (∑ tape : ProcessorLink r × Fin (n / (4 * r)) → Bool,
+        ∏ u : Fin r, replay u (ProcessorLink.view u tape) x) =
+        ∑ symbols : (∀ e, A e), ∏ u : Fin r, run u symbols x := by
+  let restrict (u : Fin r) (s : ProcessorSymbols src dst A u) (x : I → Bool) :=
+    if h : Nonempty (∀ e, A e) then
+      run u (fun e => if he : src e = u ∨ dst e = u then s ⟨e, he⟩ else Classical.choice h e) x
+    else 0
+  have restrictLocal (u) (s) (x y : I → Bool) (h : ∀ i, site i = u → x i = y i) :
+      restrict u s x = restrict u s y := by
+    unfold restrict
+    split
+    · exact exteriorLocal u _ x y h
+    · rfl
+  obtain ⟨replay, replayLocal, exactReplay⟩ :=
+    exists_encodedProcessorReplay src dst site A width encode restrict restrictLocal degree hn
+  refine ⟨replay, replayLocal, fun x => (exactReplay x).trans ?_⟩
+  refine Finset.sum_congr rfl fun a _ => Finset.prod_congr rfl fun u _ => ?_
+  unfold restrict
+  rw [dite_eq_left (show Nonempty (∀ e, A e) from ⟨a⟩)]
+  exact wireLocal u _ a x fun e he => dite_eq_left he
+
+end
+
+universe uA
+
+private def combinedAlphabet {T E : Type*} (A : E → Type uA) : T ⊕ E → Type uA :=
+  Sum.elim (fun _ => ULift.{uA} Bool) A
+
+@[instance_reducible] private def combinedFintype {T E : Type*} (A : E → Type uA) [∀ e, Fintype (A e)] :
+    ∀ e : T ⊕ E, Fintype (combinedAlphabet A e)
+  | .inl _ => inferInstanceAs (Fintype (ULift.{uA} Bool))
+  | .inr e => inferInstanceAs (Fintype (A e))
+
+open scoped Classical in
+/-- Route additional Boolean wires and finite-alphabet channels together. Each family
+has its own half of the admissible communication budget at every processor. -/
+theorem exists_encodedProcessorReplay_withBits {R I E T : Type*} [CommSemiring R] [Finite I]
+    [Fintype E] [DecidableEq E] [Fintype T] [DecidableEq T] {r n : ℕ}
+    (src dst : E → Fin r) (bitSrc bitDst : T → Fin r) (site : I → Fin r)
+    (A : E → Type uA) [∀ e, Fintype (A e)] (width : E → ℕ)
+    (encode : ∀ e, A e ↪ BitString (width e))
+    (run : Fin r → (T → Bool) → (∀ e, A e) → (I → Bool) → R)
+    (wireLocal : ∀ u b b' a a' x,
+      (∀ t, bitSrc t = u ∨ bitDst t = u → b t = b' t) →
+      (∀ e, src e = u ∨ dst e = u → a e = a' e) → run u b a x = run u b' a' x)
+    (exteriorLocal : ∀ u b a x y, (∀ i, site i = u → x i = y i) →
+      run u b a x = run u b a y)
+    (alphabetBudget : ∀ u, 128 * ∑ e ∈ Finset.univ.filter
+      (fun e => src e ≠ dst e ∧ (src e = u ∨ dst e = u)), width e ≤ n)
+    (bitBudget : ∀ u, 128 * Fintype.card
+      {t // bitSrc t ≠ bitDst t ∧ (bitSrc t = u ∨ bitDst t = u)} ≤ n)
+    (hn : 64 * r ^ 2 ≤ n) :
+    ∃ replay : Fin r → (Fin (r * (n / (4 * r))) → Bool) → (I → Bool) → R,
+      (∀ u view x y, (∀ i, site i = u → x i = y i) → replay u view x = replay u view y) ∧
+      ∀ x, (∑ tape : ProcessorLink r × Fin (n / (4 * r)) → Bool,
+        ∏ u : Fin r, replay u (ProcessorLink.view u tape) x) =
+        ∑ b : T → Bool, ∑ a : (∀ e, A e), ∏ u : Fin r, run u b a x := by
+  let left := Sum.elim bitSrc src
+  let right := Sum.elim bitDst dst
+  let alphabet := combinedAlphabet (T := T) A
+  let bits := Sum.elim (fun _ : T => 1) width
+  let _ := combinedFintype (T := T) A
+  let code (e : T ⊕ E) : alphabet e ↪ BitString (bits e) :=
+    match e with
+    | .inl _ => ⟨fun b _ => b.down, fun _ _ h => ULift.ext (congrFun h (0 : Fin 1))⟩
+    | .inr e => encode e
+  let eval (u : Fin r) (z : ∀ e, alphabet e) (x : I → Bool) :=
+    run u (fun t => (z (.inl t)).down) (fun e => z (.inr e)) x
+  have localW u z z' x (h : ∀ e, left e = u ∨ right e = u → z e = z' e) :
+      eval u z x = eval u z' x :=
+    wireLocal u _ _ _ _ x (fun t ht => congrArg ULift.down (h (.inl t) ht)) (fun e he => h (.inr e) he)
+  have localX u z x y (h : ∀ i, site i = u → x i = y i) : eval u z x = eval u z y :=
+    exteriorLocal u _ _ x y h
+  have budget (u : Fin r) : ∑ e ∈ Finset.univ.filter
+      (fun e => left e ≠ right e ∧ (left e = u ∨ right e = u)), bits e ≤ n / 64 := by
+    have ha := alphabetBudget u
+    have hb := bitBudget u
+    rw [Finset.sum_filter] at ha ⊢
+    rw [Fintype.sum_sum_type]
+    change (∑ t, if bitSrc t ≠ bitDst t ∧ (bitSrc t = u ∨ bitDst t = u) then 1 else 0) +
+      (∑ e, if src e ≠ dst e ∧ (src e = u ∨ dst e = u) then width e else 0) ≤ n / 64
+    simp only [Fintype.card_subtype, Finset.card_filter] at hb
+    omega
+  obtain ⟨replay, replayLocal, replayExact⟩ :=
+    exists_encodedProcessorReplay_of_local left right site alphabet bits code eval localW localX budget hn
+  refine ⟨replay, replayLocal, fun x => (replayExact x).trans ?_⟩
+  rw [← (Equiv.sumPiEquivProdPi alphabet).symm.sum_comp, Fintype.sum_prod_type]
+  let unlift := Equiv.piCongrRight (fun _ : T => Equiv.ulift.{uA, 0} (α := Bool))
+  change (∑ b : T → ULift.{uA} Bool, ∑ a : (∀ e, A e), ∏ u : Fin r,
+    run u (fun t => (b t).down) a x) = _
+  rw [← unlift.symm.sum_comp]
+  rfl
+
+
+private def twoWireCode (_ : Unit) : Fin 3 ↪ BitString 2 :=
+  (Fin.castLEEmb (by decide : 3 ≤ 2 ^ 2)).trans (BitString.equivFin 2).symm.toEmbedding
+
+private def twoWireValue (_ : Fin 2) (bits : Unit → Bool) (a : Unit → Fin 3)
+    (_ : Empty → Bool) : ℕ :=
+  if bits () then (a ()).val + 1 else 0
+
+-- Both endpoints use the same bit and ternary symbol, so the three nonzero weights are squares.
+open scoped Classical in
+private example :
+    ∃ replay : Fin 2 → (Fin (2 * (256 / (4 * 2))) → Bool) → (Empty → Bool) → ℕ,
+      (∑ tape : ProcessorLink 2 × Fin (256 / (4 * 2)) → Bool,
+        ∏ u : Fin 2, replay u (ProcessorLink.view u tape) Empty.elim) = 14 := by
+  let src : Unit → Fin 2 := fun _ => 0
+  let dst : Unit → Fin 2 := fun _ => 1
+  have wireLocal (u : Fin 2) (b b' : Unit → Bool) (a a' : Unit → Fin 3) (x : Empty → Bool)
+      (hb : ∀ t, src t = u ∨ dst t = u → b t = b' t)
+      (ha : ∀ e, src e = u ∨ dst e = u → a e = a' e) :
+      twoWireValue u b a x = twoWireValue u b' a' x := by
+    have hu : src () = u ∨ dst () = u := by decide +revert
+    simp only [twoWireValue, hb () hu, ha () hu]
+  have hi (u : Fin 2) : 128 * ∑ e ∈ Finset.univ.filter
+      (fun e => src e ≠ dst e ∧ (src e = u ∨ dst e = u)), 2 ≤ 256 := by
+    decide +revert
+  have hb (u : Fin 2) : 128 * Fintype.card
+      {t // src t ≠ dst t ∧ (src t = u ∨ dst t = u)} ≤ 256 := by
+    decide +revert
+  obtain ⟨run, _, exactReplay⟩ :=
+    exists_encodedProcessorReplay_withBits (n := 256) src dst src dst Empty.elim (fun _ => Fin 3)
+      (fun _ => 2) twoWireCode twoWireValue wireLocal (fun _ _ _ _ _ _ => rfl) hi hb (by decide)
+  refine ⟨run, (exactReplay Empty.elim).trans ?_⟩
+  rw [← (Equiv.funUnique Unit Bool).symm.sum_comp]
+  calc
+    _ = ∑ b : Bool, ∑ a : Fin 3, ∏ u : Fin 2, twoWireValue u (fun _ => b) (fun _ => a) Empty.elim := by
+      exact Finset.sum_congr rfl fun b _ =>
+        ((Equiv.funUnique Unit (Fin 3)).symm.sum_comp _).symm
+    _ = 14 := by decide
 
 end Cslib.Circuits.Frontier
