@@ -398,10 +398,21 @@ theorem walkTallyRankProtocol_tally (e : NumExpr RowOutputInput) (K : ℕ) :
     (walkTallyRankProtocol e K).tally = walkTallyEntry e := by
   rfl
 
+/-- The rank history retains a suspended tally entry. -/
+theorem walkTallyRankProtocol_keep_entry :
+    (walkTallyRankProtocol e K).keep (walkTallyEntry e) = true := by
+  rfl
+
 /-- A request of the walk tally on the walk evaluator. -/
 @[expose] def walkTallyRequest (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) :
     WalkCall (WalkTallyRequest e K) K :=
   .inl (.inl (.inl (.inr (.inl q))))
+
+/-- The rank history retains a suspended scored request. -/
+theorem walkTallyRankProtocol_keep_score
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) :
+    (walkTallyRankProtocol e K).keep (walkTallyRequest e q) = true := by
+  rfl
 
 /-- **A motion request of the walk tally is a scored walk request.** The redirect of the walk
 evaluator decodes it to its walk request. -/
@@ -1768,6 +1779,185 @@ private theorem walkTallyEvaluator_probe_raw {M R : Type}
   exact RawProc.RunsTo.comap (snd _ _) walkRun
 
 open ScoreTerminalTour in
+/-- The walk probe's raw execution asks its guard first and asks for a digit only
+when the request has a live digit offset. The state and child predicates can be
+instantiated with the frame and reply conventions of the executing stack. -/
+theorem walkTallyEvaluator_probe_control {M R : Type}
+    (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
+    (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
+    (waiting : List (evaluatorHere).Frame) (z : raw.Z) (a : α)
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (s : ℕ × ℕ × C)
+    (used : usesProbe q) (LiveOk : ℕ × ℕ × C → Prop)
+    (ChildOk : (evaluatorHere).Frame → WalkCall (WalkTallyRequest e K) K →
+      (ℕ × ℕ × C) → (WalkTallyTopReply K × ℕ × ℕ × C) → Prop) :
+    let P := evaluatorHere
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore waiting a
+    let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore z
+    let ask := walkTallyRequest e q
+    let tag := walkTallyKind e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore true
+    let proc := P.proc tag
+    let args := P.par ((ask, frame :: waiting), a)
+    let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .guard))))
+    let digit : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .digit))))
+    let guardOut := (RoutedTally.scoreProbeCallback place
+      (fun _ _ _ _ => zeroDig) walkLocalReply params q .guard s).map
+        (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id
+    let saved := walkTallyProbeFrame e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore q
+    let out := ScoreTerminalTour.reply motion (place params) read move q s
+    LiveOk s → LiveOk out.2 →
+    ChildOk (saved false) guard s guardOut →
+    (∀ origin offset, digitOffset (place params) q s.1 = some (origin, offset) →
+      ChildOk (saved true) digit s
+        (.inl (.inl (.inl (.inr (.inr (read origin s.2 (place params + 4 - offset)))))), s)) →
+    ∃ (oracle : WalkCall (WalkTallyRequest e K) K → (ℕ × ℕ × C) →
+          WalkTallyTopReply K × ℕ × ℕ × C)
+      (Ready : (proc.Z × Option (WalkTallyTopReply K)) → (ℕ × ℕ × C) → Prop),
+      P.kind ask = some tag ∧
+      proc.RunsTo args oracle (proc.start args, none) s (walkTallyLift out.1, out.2) ∧
+      Ready (proc.start args, none) s ∧
+      (∀ c live, Ready c live → LiveOk live) ∧
+      ∀ c phase child live, proc.view (args, c) = .inl (phase, child) → Ready c live →
+        Ready (phase, some (oracle child live).1) (oracle child live).2 ∧
+        ChildOk (ask, some ⟨tag, phase⟩) child live
+          (oracle child live) := by
+  intro P params frame ask tag proc args guard digit guardOut saved out
+    stateRoom outRoom guardCall digits
+  obtain ⟨selected, rawRun⟩ := walkTallyEvaluator_probe_raw e ec F base rowContext hcontext
+    forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
+    hselect place hplace hplaceBound scope unitScore motion marks read move waiting z a q s used
+  let callback := RoutedTally.scoreProbeCallback place (fun _ => read) walkLocalReply params q
+  let oracle := walkProbeOracle (e := e) callback
+  have offsetEq := RoutedTally.probeOffset_eq_digitOffset place params q s.1 used
+  have guardReply (chosen : (digitOffset (place params) q s.1).isSome = true) :
+      oracle guard s = (.inl (.inl (.inl (.inr (.inl true)))), s) := by
+    cases off : digitOffset (place params) q s.1 with
+    | none => simp [off] at chosen
+    | some data =>
+      change (callback .guard s).map (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id = _
+      simp only [callback, RoutedTally.scoreProbeCallback, RoutedTally.callback, offsetEq, off,
+        Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
+      rfl
+  have sameGuard : (RoutedTally.scoreProbeCallback place (fun _ _ _ _ => zeroDig)
+      walkLocalReply params q .guard s) = callback .guard s := by
+    unfold callback
+    simp only [RoutedTally.scoreProbeCallback, RoutedTally.callback]
+  have guardCall : ChildOk (saved false) guard s (oracle guard s) := by
+    change ChildOk (saved false) guard s ((callback .guard s).map
+      (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id)
+    rw [← sameGuard]
+    exact guardCall
+  have guardState : LiveOk (oracle guard s).2 := by
+    change LiveOk (callback .guard s).2
+    cases off : digitOffset (place params) q s.1 with
+    | some addr => exact (congrArg Prod.snd
+        (guardReply (by simp [off]))).symm ▸ stateRoom
+    | none =>
+      by_cases forward : isForwardRead q
+      · have clipped : walkLocalReply params q s = out := by
+          change localReply walkMark (place params) zeroDig q s = _
+          rw [← marks]
+          apply localReply_eq
+          · rw [marks]
+            have noMotion : scoredWalkQuery q = none := by
+              obtain ⟨_, _, _, rfl⟩ := isForwardRead_iff.mp forward
+              rfl
+            cases route : route walkMark q <;>
+              simp_all only [scoredWalkQuery, Option.some_ne_none]
+          · intro _ _ chosen
+            rw [off] at chosen
+            cases chosen
+        simp only [callback, RoutedTally.scoreProbeCallback, offsetEq, off, forward,
+          Option.isNone_none, Bool.and_true, ↓reduceIte, clipped]
+        exact outRoom
+      · simpa only [callback, RoutedTally.scoreProbeCallback, offsetEq, off,
+          show isForwardRead q = false from Bool.eq_false_iff.mpr forward, Bool.false_and,
+          Bool.false_eq_true, ↓reduceIte] using stateRoom
+  let Control := (P.proc tag).Z × Option (WalkTallyTopReply K)
+  let initial : Control := (false, none)
+  let afterGuard : Control := (false, some (oracle guard s).1)
+  let afterDigit : Control := (true, some (oracle digit s).1)
+  let Ready (c : Control) (live : ℕ × ℕ × C) :=
+    (c = initial ∧ live = s) ∨ (c = afterGuard ∧ live = (oracle guard s).2) ∨
+      (c = afterDigit ∧ live = s)
+  refine ⟨oracle, Ready, selected, rawRun, .inl ⟨rfl, rfl⟩, ?_, ?_⟩
+  · intro c live ready
+    rcases ready with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
+    · exact stateRoom
+    · exact guardState
+    · exact stateRoom
+  · intro c phase child live view ready
+    rcases ready with ⟨hc, hs⟩ | ⟨hc, hs⟩ | ⟨hc, hs⟩ <;> subst c <;> subst live
+    · have step : (P.proc tag).view (args, initial) = .inl (false, guard) := rfl
+      rw [step] at view
+      have phaseEq := congrArg Prod.fst (Sum.inl.inj view)
+      have childEq := congrArg Prod.snd (Sum.inl.inj view)
+      change false = phase at phaseEq
+      change guard = child at childEq
+      subst phase
+      subst child
+      exact ⟨.inr (.inl ⟨rfl, rfl⟩), guardCall⟩
+    · cases off : digitOffset (place params) q s.1 with
+      | none =>
+        have stopped : ∃ result, (P.proc tag).view (args, afterGuard) = .inr result := by
+          by_cases forward : isForwardRead q
+          · have ans : (oracle guard s).1 =
+                .inl (.inl (.inl (.inl (walkLocalReply params q s).1))) := by
+              change ((.inl (.inl (.inl (callback .guard s).1))) : WalkTallyTopReply K) = _
+              simp only [callback, RoutedTally.scoreProbeCallback, offsetEq, off,
+                forward, Option.isNone_none, Bool.and_true, ↓reduceIte]
+              rfl
+            simp only [afterGuard, ans]
+            exact ⟨_, rfl⟩
+          · have ans : (oracle guard s).1 = .inl (.inl (.inl (.inr (.inl false)))) := by
+              change ((.inl (.inl (.inl (callback .guard s).1))) : WalkTallyTopReply K) = _
+              simp only [callback, RoutedTally.scoreProbeCallback, RoutedTally.callback,
+                offsetEq, off, show isForwardRead q = false from Bool.eq_false_iff.mpr forward,
+                Bool.false_and, Bool.false_eq_true, ↓reduceIte, Option.isSome_none]
+            simp only [afterGuard, ans]
+            exact ⟨_, rfl⟩
+        obtain ⟨result, stopped⟩ := stopped
+        rw [stopped] at view
+        cases view
+      | some address =>
+        obtain ⟨origin, i⟩ := address
+        have accepted := guardReply (by simp [off])
+        have step : (P.proc tag).view (args, afterGuard) = .inl (true, digit) := by
+          simp only [afterGuard, accepted]
+          rfl
+        rw [step] at view
+        have phaseEq := congrArg Prod.fst (Sum.inl.inj view)
+        have childEq := congrArg Prod.snd (Sum.inl.inj view)
+        change true = phase at phaseEq
+        change digit = child at childEq
+        subst phase
+        subst child
+        have readEq : oracle digit s =
+            (.inl (.inl (.inl (.inr (.inr (read origin s.2 (place params + 4 - i)))))), s) := by
+          change (callback .digit s).map
+            (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id = _
+          simp only [callback, RoutedTally.scoreProbeCallback, RoutedTally.callback,
+            offsetEq, off, Option.elim_some]
+          rfl
+        rw [accepted]
+        exact ⟨.inr (.inr ⟨rfl, rfl⟩), readEq.symm ▸ (digits origin i off)⟩
+    · have stopped : ∃ result, (P.proc tag).view (args, afterDigit) = .inr result := by
+        let r := RoutedTally.callback place (fun _ => read) params q .digit s
+        change ∃ result, (P.proc tag).view (args,
+          (true, some (.inl (.inl (.inl (.inr r)))))) = .inr result
+        cases r <;> exact ⟨_, rfl⟩
+      obtain ⟨result, stopped⟩ := stopped
+      rw [stopped] at view
+      cases view
+
+open ScoreTerminalTour in
 /-- A forwarded score probe runs its native guard on the target stack. Only
 an accepted guard asks the target to supply a digit. -/
 private theorem walkTallyEvaluator_forwarded_probe_calls {M R TargetPar TargetReq : Type}
@@ -1816,9 +2006,35 @@ private theorem walkTallyEvaluator_forwarded_probe_calls {M R TargetPar TargetRe
   intro history frame params ask guard digit saved bodyWaiting out admitted guardAdmitted
     entryRoom guardRoom savedRoom stateRoom outRoom guardCost outputOk guardOk digits
   let P := evaluatorHere
-  obtain ⟨selected, rawRun⟩ := walkTallyEvaluator_probe_raw e ec F base rowContext hcontext
-    forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select
-    hselect place hplace hplaceBound scope unitScore motion marks read move history z a q s used
+  let ChildOk (f : P.Frame) (child : WalkCall (WalkTallyRequest e K) K)
+      (live : ℕ × ℕ × C) (reply : WalkTallyTopReply K × ℕ × ℕ × C) :=
+    ∃ remaining, (target.encFrame (lift.frame f)).length + 1 + remaining ≤ fuel ∧
+      Calls target.body target.encFrame (encMotionState ec) a W
+        (lift.frame f :: bodyWaiting) ((lift.frame (child, none), none), live)
+        remaining reply AnswerOk
+  obtain ⟨guardKind, guardValue⟩ := walkTallyEvaluator_probe_guard_leaf e ec F base rowContext
+    hcontext forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit
+    select hselect place hplace hplaceBound scope unitScore history z a q s scopePlace
+    (saved false).2
+  have guardStep := lift.step a (lift.frame (saved false) :: bodyWaiting)
+    ((guard, none), none) s guardAdmitted
+  rw [P.body_leaf_of_kind guardKind] at guardStep
+  have guardLeaf :
+      P.leaf (((guard, lift.waiting (lift.frame (saved false) :: bodyWaiting)), s), a) =
+        (RoutedTally.scoreProbeCallback place
+          (fun _ _ _ _ => zeroDig) walkLocalReply params q .guard s).map
+            (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id := by
+    change P.leaf (((guard, lift.waiting (lift.frame (saved false) ::
+      lift.frame frame :: waiting)), s), a) = _
+    rw [lift.push, lift.push]
+    exact guardValue
+  rw [guardLeaf] at guardStep
+  have ran := walkTallyEvaluator_probe_control e ec F base rowContext hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope unitScore motion marks read move history z a q s used
+    (fun s => (encMotionState ec s).length ≤ W) ChildOk stateRoom outRoom
+    ⟨0, Nat.add_le_add_right guardCost 0, .ret guardStep guardRoom stateRoom guardOk⟩ digits
+  obtain ⟨oracle, Ready, selected, rawRun, ready, fits, advance⟩ := ran
   let tag := walkTallyKind e ec F base rowContext hcontext forward p rounds capacity N
     depth hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
     scope unitScore true
@@ -1829,146 +2045,15 @@ private theorem walkTallyEvaluator_forwarded_probe_calls {M R TargetPar TargetRe
     rfl
   change (P.proc tag).RunsTo (P.par ((ask, frame :: history), a)) _ _ s _ at rawRun
   rw [← projected] at rawRun
-  let callback := RoutedTally.scoreProbeCallback place (fun _ => read) walkLocalReply params q
-  let oracle := walkProbeOracle (e := e) callback
-  have offsetEq := RoutedTally.probeOffset_eq_digitOffset place params q s.1 used
-  have guardReply (chosen : (digitOffset (place params) q s.1).isSome = true) :
-      oracle guard s = (.inl (.inl (.inl (.inr (.inl true)))), s) := by
-    cases off : digitOffset (place params) q s.1 with
-    | none => simp [off] at chosen
-    | some data =>
-      change (callback .guard s).map (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id = _
-      simp only [callback, RoutedTally.scoreProbeCallback, RoutedTally.callback, offsetEq, off,
-        Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
-      rfl
-  obtain ⟨guardKind, guardValue⟩ := walkTallyEvaluator_probe_guard_leaf e ec F base rowContext
-    hcontext forward p rounds capacity N depth hN hdepth classify θ b precision raw init hinit
-    select hselect place hplace hplaceBound scope unitScore history z a q s scopePlace
-    (saved false).2
-  have sameGuard : (RoutedTally.scoreProbeCallback place (fun _ _ _ _ => zeroDig)
-      walkLocalReply params q .guard s) = callback .guard s := by
-    unfold callback
-    simp only [RoutedTally.scoreProbeCallback, RoutedTally.callback]
-  rw [sameGuard] at guardValue guardOk
-  have guardStep := lift.step a (lift.frame (saved false) :: bodyWaiting)
-    ((guard, none), none) s guardAdmitted
-  rw [P.body_leaf_of_kind guardKind] at guardStep
-  have guardLeaf :
-      P.leaf (((guard, lift.waiting (lift.frame (saved false) :: bodyWaiting)), s), a) =
-        oracle guard s := by
-    change P.leaf (((guard, lift.waiting (lift.frame (saved false) ::
-      lift.frame frame :: waiting)), s), a) = _
-    rw [lift.push, lift.push]
-    exact guardValue
-  rw [guardLeaf] at guardStep
-  have guardCalls : Calls target.body target.encFrame (encMotionState ec) a W
-      (lift.frame (saved false) :: bodyWaiting) ((lift.frame (guard, none), none), s)
-      0 (oracle guard s) AnswerOk := .ret guardStep guardRoom stateRoom guardOk
-  have guardState : (encMotionState ec (oracle guard s).2).length ≤ W := by
-    change (encMotionState ec (callback .guard s).2).length ≤ W
-    cases off : digitOffset (place params) q s.1 with
-    | some addr => exact (congrArg Prod.snd
-        (guardReply (by simp [off]))).symm ▸ stateRoom
-    | none =>
-      by_cases forward : isForwardRead q
-      · have clipped : walkLocalReply params q s = out := by
-          change localReply walkMark (place params) zeroDig q s = _
-          rw [← marks]
-          apply localReply_eq
-          · rw [marks]
-            have noMotion : scoredWalkQuery q = none := by
-              obtain ⟨_, _, _, rfl⟩ := isForwardRead_iff.mp forward
-              rfl
-            cases route : route walkMark q <;>
-              simp_all only [scoredWalkQuery, Option.some_ne_none]
-          · intro _ _ chosen
-            rw [off] at chosen
-            cases chosen
-        simp only [callback, RoutedTally.scoreProbeCallback, offsetEq, off, forward,
-          Option.isNone_none, Bool.and_true, ↓reduceIte, clipped]
-        exact outRoom
-      · simpa only [callback, RoutedTally.scoreProbeCallback, offsetEq, off,
-          show isForwardRead q = false from Bool.eq_false_iff.mpr forward, Bool.false_and,
-          Bool.false_eq_true, ↓reduceIte] using stateRoom
-  let Control := (P.proc tag).Z × Option (WalkTallyTopReply K)
-  let initial : Control := (false, none)
-  let afterGuard : Control := (false, some (oracle guard s).1)
-  let afterDigit : Control := (true, some (oracle digit s).1)
-  let Ready (c : Control) (live : ℕ × ℕ × C) :=
-    (c = initial ∧ live = s) ∨ (c = afterGuard ∧ live = (oracle guard s).2) ∨
-      (c = afterDigit ∧ live = s)
   refine lift.calls_raw_of_control a bodyWaiting (Inv := Ready) admitted selected rawRun entryRoom
-    (fun phase _ _ => savedRoom phase) ?_ ?_ (.inl ⟨rfl, rfl⟩) outputOk
-  · intro c live ready
-    rcases ready with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
-    · exact stateRoom
-    · exact guardState
-    · exact stateRoom
-  · intro c phase child live view _ ready
-    rcases ready with ⟨hc, hs⟩ | ⟨hc, hs⟩ | ⟨hc, hs⟩ <;> subst c <;> subst live
-    · have step : (P.proc tag).view (args, initial) = .inl (false, guard) := rfl
-      rw [step] at view
-      have phaseEq := congrArg Prod.fst (Sum.inl.inj view)
-      have childEq := congrArg Prod.snd (Sum.inl.inj view)
-      change false = phase at phaseEq
-      change guard = child at childEq
-      subst phase
-      subst child
-      exact ⟨.inr (.inl ⟨rfl, rfl⟩), 0, Nat.add_le_add_right guardCost 0, guardCalls⟩
-    · cases off : digitOffset (place params) q s.1 with
-      | none =>
-        have stopped : ∃ result, (P.proc tag).view (args, afterGuard) = .inr result := by
-          by_cases forward : isForwardRead q
-          · have ans : (oracle guard s).1 =
-                .inl (.inl (.inl (.inl (walkLocalReply params q s).1))) := by
-              change ((.inl (.inl (.inl (callback .guard s).1))) : WalkTallyTopReply K) = _
-              simp only [callback, RoutedTally.scoreProbeCallback, offsetEq, off,
-                forward, Option.isNone_none, Bool.and_true, ↓reduceIte]
-              rfl
-            simp only [afterGuard, ans]
-            exact ⟨_, rfl⟩
-          · have ans : (oracle guard s).1 = .inl (.inl (.inl (.inr (.inl false)))) := by
-              change ((.inl (.inl (.inl (callback .guard s).1))) : WalkTallyTopReply K) = _
-              simp only [callback, RoutedTally.scoreProbeCallback, RoutedTally.callback,
-                offsetEq, off, show isForwardRead q = false from Bool.eq_false_iff.mpr forward,
-                Bool.false_and, Bool.false_eq_true, ↓reduceIte, Option.isSome_none]
-            simp only [afterGuard, ans]
-            exact ⟨_, rfl⟩
-        obtain ⟨result, stopped⟩ := stopped
-        rw [stopped] at view
-        cases view
-      | some address =>
-        obtain ⟨origin, i⟩ := address
-        have accepted := guardReply (by simp [off])
-        have step : (P.proc tag).view (args, afterGuard) = .inl (true, digit) := by
-          simp only [afterGuard, accepted]
-          rfl
-        rw [step] at view
-        have phaseEq := congrArg Prod.fst (Sum.inl.inj view)
-        have childEq := congrArg Prod.snd (Sum.inl.inj view)
-        change true = phase at phaseEq
-        change digit = child at childEq
-        subst phase
-        subst child
-        obtain ⟨remaining, pay, run⟩ := digits origin i off
-        have readEq : oracle digit s =
-            (.inl (.inl (.inl (.inr (.inr (read origin s.2 (place params + 4 - i)))))), s) := by
-          change (callback .digit s).map
-            (fun r => (.inl (.inl (.inl r)) : WalkTallyTopReply K)) id = _
-          simp only [callback, RoutedTally.scoreProbeCallback, RoutedTally.callback,
-            offsetEq, off, Option.elim_some]
-          rfl
-        rw [accepted]
-        rw [← readEq] at run
-        exact ⟨.inr (.inr ⟨rfl, rfl⟩), remaining, pay, run⟩
-    · have stopped : ∃ result, (P.proc tag).view (args, afterDigit) = .inr result := by
-        let r := RoutedTally.callback place (fun _ => read) params q .digit s
-        change ∃ result, (P.proc tag).view (args,
-          (true, some (.inl (.inl (.inl (.inr r)))))) = .inr result
-        cases r <;> exact ⟨_, rfl⟩
-      obtain ⟨result, stopped⟩ := stopped
-      rw [stopped] at view
-      cases view
+    (fun phase _ _ => savedRoom phase) fits ?_ ?_ outputOk
+  · intro c phase child live view _ active
+    apply advance c phase child live _ active
+    rw [← projected]
+    exact view
+  · change Ready ((P.proc tag).start args, none) s
+    rw [projected]
+    exact ready
 
 open ScoreTerminalTour in
 /-- A non-motion score request without a probe is a leaf on the forwarded stack.
@@ -2225,6 +2310,12 @@ def walkPortScheduleProtocol : RowOutputStack.PortScheduleProtocol etq etb K whe
   decodeDigit_encode _ := rfl
   decodeRead_encodeDigit _ := rfl
 
+/-- The port schedule handles the digit phase of the walk probe. -/
+theorem walkPortScheduleProtocol_read :
+    (walkPortScheduleProtocol e (K := K)).read =
+      .inl (.inl (.inl (.inr (.inr .digit)))) := by
+  rfl
+
 /-- The guarded score read stays in the rank history while its operands run. -/
 theorem walkPortScheduleProtocol_keep_read :
     (walkTallyRankProtocol e K).keep (walkPortScheduleProtocol e).read = true := by
@@ -2285,21 +2376,29 @@ theorem relativeWalkTallyEvaluator_forwarding_waiting (waiting : List (relativeI
   RowOutputStack.PortSchedule.forwarding_waiting (evaluatorHere) portWire e
     portLimit numericCap numericCapSpace portOwner portOwnerSpace waiting
 
+/-- The guarded port read is the only walk request handled by the port scheduler. -/
+theorem relativeWalkTallyEvaluator_admits_ordinary (q : WalkCall (WalkTallyRequest e K) K)
+    (ordinary : q ≠ (portWire).read) : (relativeLift).admits q :=
+  (RowOutputStack.PortSchedule.forwarding_admits (evaluatorHere) portWire e portLimit numericCap
+    numericCapSpace portOwner portOwnerSpace q).2 ordinary
+
 /-- Score requests are forwarded. The relative scheduler handles the separate
 port-read request. -/
 theorem relativeWalkTallyEvaluator_admits_score
     (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) :
     (relativeLift).admits (walkTallyRequest e q) :=
-  (RowOutputStack.PortSchedule.forwarding_admits (evaluatorHere) portWire e portLimit numericCap
-    numericCapSpace portOwner portOwnerSpace (walkTallyRequest e q)).2
-      (by simp [walkTallyRequest, walkPortScheduleProtocol])
+  relativeWalkTallyEvaluator_admits_ordinary e ec F base rowContext hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope unitScore numericCap numericCapSpace (walkTallyRequest e q)
+    (by simp [walkTallyRequest, walkPortScheduleProtocol])
 
 /-- A walk movement is an ordinary request of the port schedule. -/
 theorem relativeWalkTallyEvaluator_admits_movement (r : WalkRequest K) :
     (relativeLift).admits (.inr (.inl r)) :=
-  (RowOutputStack.PortSchedule.forwarding_admits (evaluatorHere) portWire e portLimit numericCap
-    numericCapSpace portOwner portOwnerSpace (.inr (.inl r))).2
-      (by simp [walkPortScheduleProtocol])
+  relativeWalkTallyEvaluator_admits_ordinary e ec F base rowContext hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+    hplaceBound scope unitScore numericCap numericCapSpace (.inr (.inl r))
+    (by simp [walkPortScheduleProtocol])
 
 /-- A forwarded request starts with its ordinary tag and no saved local state. -/
 theorem relativeWalkTallyEvaluator_fresh (q : WalkCall (WalkTallyRequest e K) K) :

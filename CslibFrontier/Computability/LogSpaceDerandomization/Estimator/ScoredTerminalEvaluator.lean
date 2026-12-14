@@ -8445,13 +8445,101 @@ local notation "nativeWalkFrame" =>
   nativeWalkRankFrame ec e F row replayRow hcontext forward p rounds
     capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
 
-/-- The native count controller on the scored walk host. -/
-noncomputable def nativeWalkRankTallyKind : (nativeWalkSystem).κ :=
+/-- The native tally suspension retains the tally entry request. -/
+theorem nativeWalkRankFrame_request (z : (nativeWalkRaw).Z) :
+    (nativeWalkFrame z).1 = walkTallyEntry e := by
+  rfl
+
+/-- The native count or score probe controller on the scored walk host. -/
+noncomputable def nativeWalkRankTallyKind (probe : Bool := false) : (nativeWalkSystem).κ :=
   walkTallyKind e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds
     capacity N depth hN hdepth classify θ b precision nativeWalkRaw
     (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore probe
+
+/-- The state saved above one of the native score probe's two callbacks. -/
+noncomputable def nativeWalkRankProbeFrame
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (phase : Bool) :
+    (nativeWalkSystem).Frame :=
+  walkTallyProbeFrame e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds
+    capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore q phase
+
+local notation "nativeProbeFrame" => nativeWalkRankProbeFrame ec e F row replayRow hcontext
+  forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+local notation "nativeProbeKind" => nativeWalkRankTallyKind ec e F row replayRow hcontext
+  forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore true
+
+/-- The native probe keeps the scored request in its suspended frame. -/
+theorem nativeWalkRankProbeFrame_request
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (phase : Bool) :
+    (nativeProbeFrame q phase).1 = walkTallyRequest e q := by
+  rfl
+
+/-- Each typed state of the native probe is its guard or digit phase. -/
+theorem nativeWalkRankProbeFrame_cases
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K))
+    (phase : ((nativeWalkSystem).proc nativeProbeKind).Z) :
+    ∃ b, ((walkTallyRequest e q, some ⟨nativeProbeKind, phase⟩) : (nativeWalkSystem).Frame) =
+      nativeProbeFrame q b := by
+  exact ⟨phase, rfl⟩
+
+open ScoreTerminalTour in
+/-- The native score probe uses its own guard leaf, followed by a digit callback
+exactly when the current request has a live digit offset. The stack that executes
+the probe provides the place to run each callback. -/
+theorem nativeWalkRankProbe_control {M R : Type}
+    (motion : Tour (ℕ × C) (WalkState K) (WalkIndex K) M R) (marks : motion.mark = walkMark)
+    (read : WalkState K → (ℕ × C) → ℕ → Dig) (move : M → (ℕ × C) → R × ℕ × C)
+    (waiting : List (nativeWalkSystem).Frame) (z : (nativeWalkRaw).Z) (a : α)
+    (q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)) (s : ℕ × ℕ × C)
+    (used : usesProbe q) (LiveOk : ℕ × ℕ × C → Prop)
+    (ChildOk : (nativeWalkSystem).Frame → WalkCall (WalkTallyRequest e K) K →
+      (ℕ × ℕ × C) → (WalkTallyTopReply K × ℕ × ℕ × C) → Prop) :
+    let P := nativeWalkSystem
+    let params := nativeWalkParams waiting a
+    let bodyWaiting := (walkTallyEntry e, none) :: waiting
+    let ask := walkTallyRequest e q
+    let tag := nativeProbeKind
+    let proc := P.proc tag
+    let args := P.par ((ask, bodyWaiting), a)
+    let guard : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .guard))))
+    let digit : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .digit))))
+    let out := ScoreTerminalTour.reply motion params.place read move q s
+    LiveOk s → LiveOk out.2 →
+    (∀ guardOut, P.kind guard = none →
+      P.leaf (((guard, (ask, none) :: bodyWaiting), s), a) = guardOut →
+      ChildOk (nativeProbeFrame q false) guard s guardOut) →
+    (∀ origin offset, digitOffset params.place q s.1 = some (origin, offset) →
+      ChildOk (nativeProbeFrame q true) digit s
+        (.inl (.inl (.inl (.inr (.inr (read origin s.2 (params.place + 4 - offset)))))), s)) →
+    ∃ (oracle : WalkCall (WalkTallyRequest e K) K → (ℕ × ℕ × C) →
+          WalkTallyTopReply K × ℕ × ℕ × C)
+      (Ready : (proc.Z × Option (WalkTallyTopReply K)) → (ℕ × ℕ × C) → Prop),
+      P.kind ask = some tag ∧
+      proc.RunsTo args oracle (proc.start args, none) s (walkTallyLift out.1, out.2) ∧
+      Ready (proc.start args, none) s ∧
+      (∀ c live, Ready c live → LiveOk live) ∧
+      ∀ c phase child live, proc.view (args, c) = .inl (phase, child) → Ready c live →
+        Ready (phase, some (oracle child live).1) (oracle child live).2 ∧
+        ChildOk (ask, some ⟨tag, phase⟩) child live (oracle child live) := by
+  intro P params bodyWaiting ask tag proc args guard digit out stateRoom outRoom guardCall digits
+  obtain ⟨kind, value⟩ := walkTallyEvaluator_probe_guard_leaf e ec F nativeWalkRow nativeRoot
+    nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
     RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+    waiting z a q s RankTallyParams.scope_place (nativeProbeFrame q false).2
+  exact walkTallyEvaluator_probe_control e ec F nativeWalkRow nativeRoot nativeRootSpace forward
+    p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+    motion marks read move waiting z a q s used LiveOk ChildOk stateRoom outRoom
+    (guardCall _ kind value) digits
 
 /-- The native tally returns the saturated walk count and exposes its score
 children at the host controller's actual saved states. -/
@@ -8523,19 +8611,26 @@ local notation "nativeRelativeLift" => nativeRelativeWalkRankForwarding ec e F r
   hcontext forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
   unitScore numericCap numericCapSpace
 
+/-- An ordinary walk request other than the port reader retains its tag in the schedule. -/
+theorem nativeRelativeWalkRankForwarding_ordinary (q : WalkCall (WalkTallyRequest e K) K)
+    (ordinary : q ≠ (walkPortScheduleProtocol e).read) :
+    let lift := nativeRelativeLift
+    lift.admits q ∧ lift.request q = .inl q := by
+  refine ⟨?_, rfl⟩
+  exact relativeWalkTallyEvaluator_admits_ordinary e ec F nativeWalkRow nativeRoot nativeRootSpace
+    forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+    numericCap numericCapSpace q ordinary
+
 /-- The relative port scheduler forwards the tally entry as an ordinary walk request. -/
 theorem nativeRelativeWalkRankForwarding_entry :
     let lift := nativeRelativeLift
-    lift.admits (walkTallyEntry e) ∧ lift.request (walkTallyEntry e) = .inl (walkTallyEntry e) := by
-  refine ⟨?_, rfl⟩
-  refine (RowOutputStack.PortSchedule.forwarding_admits _ _ _ _ _ numericCapSpace _ ?_ _).2 ?_
-  · exact walkTallyNumericEntry_space e ec F nativeWalkRow nativeRoot nativeRootSpace forward
-      p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
-      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
-      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
-      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
-  · intro eq
-    cases eq
+    lift.admits (walkTallyEntry e) ∧ lift.request (walkTallyEntry e) = .inl (walkTallyEntry e) :=
+  nativeRelativeWalkRankForwarding_ordinary ec e F row replayRow hcontext forward p rounds
+    capacity N depth hN hdepth classify θ b precision k cap hcap unitScore numericCap
+    numericCapSpace (walkTallyEntry e) (by intro eq; cases eq)
 
 /-- A fresh walk request enters the relative port schedule on its ordinary route. -/
 theorem nativeRelativeWalkRankForwarding_fresh (q : WalkCall (WalkTallyRequest e K) K) :
