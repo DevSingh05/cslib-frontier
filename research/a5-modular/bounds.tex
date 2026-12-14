@@ -46,6 +46,9 @@ at unrestricted width.
 Section~\ref{tight} gives matching quadratic gate bounds on a different
 explicit target, including an unrestricted parity layer below two
 layers of $\md_3$ gates.
+Section~\ref{amplify} determines the exact size up to constant factors
+for XORs of any fixed number of these tests below a ternary output
+and bounds prediction advantage at limited bottom width.
 The first unconditional wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -4613,6 +4616,309 @@ functions. Increase $a$ to absorb this factor, and $C$ accordingly.
 Unrestricted lists of independent wide parities at every gate can
 still evade the argument.
 
+\section{XOR amplification of the bilinear test}\label{amplify}
+
+Take $t\ge1$ independent blocks of $b$ bits each, with $G_i$ a copy
+of Section~\ref{tight}'s function $G$ on block $i$, and put
+\[
+                    X_t=\bigoplus_{i=1}^t G_i,\qquad N=tb .
+\]
+Here $N$ counts \emph{all} input bits. We distinguish increasing the
+size needed for exact computation from reducing the best prediction
+advantage on uniform inputs. The former works for unrestricted bottom
+parities below two ternary layers. For the latter we give an exponential
+decay bound when the wide parities have limited rank.
+
+\textbf{Why the output matters.}
+For XOR output, simply feed all $2t$ middle tests from the construction
+of Theorem~\ref{tightgates} into the same output gate. This costs
+$O(tb^2)=O(N^2/t)$ total gates. Thus this repetition cannot give
+a superquadratic lower bound for $\xor\circ\md_3\circ\xor$.
+In contrast, an XOR of the answers is expensive for a ternary output
+because signs multiply while the circuit still has bounded degree in
+the bottom signals.
+
+For fixed bottom width $D\ge2$ the $O(tb^2)$ cost is tight when
+$t$ is at most polynomial in $b$ and the middle layer has polynomial
+size. Pin all but one block. The XOR of the other answers is a
+constant flip, so Theorem~\ref{tightgates} forces $\Omega(b^2)$
+distinct bottom gates touching the live block, after absorbing all
+other bottom gates into biases. Each gate touches at most $D$ blocks.
+Sum over the blocks. The same argument works at sufficiently small
+inverse-polynomial error by choosing the pins separately for each
+block by averaging.
+
+\textbf{Changing the combining function.}
+More generally, let $f$ be \emph{any} Boolean function of the $t$
+answers. Write its unique multilinear polynomial over $\F_2$ as
+$\sum_{J\subseteq[t]} a_J\prod_{i\in J} z_i$. In the original
+$\xor\circ\md_3\circ\xor$ order, $f(G_1,\ldots,G_t)$ needs at most
+$O(tb^2)$ shared bottom gates and
+\[
+                  \tfrac12\sum_{\varnothing\ne J\subseteq[t]}
+                       a_J4^{|J|}\ \le\ (5^t-1)/2
+\]
+middle tests, counting $a_J$ as zero or one and allowing a final flip.
+In particular \emph{no} Boolean combination of $O(\log N)$ disjoint
+copies gives a superpolynomial size bound in this model.
+
+Indeed, over $\F_4$ with $\omega$ of order three, each factor $G_i$
+is $(\omega^{Q_i}+\omega^{-Q_i})(\omega^{Q_i'}+\omega^{-Q_i'})$.
+In each nonconstant product pair opposite frequencies. Their sum
+is $\omega^z+\omega^{-z}=[z\ne0]$ for a ternary linear combination
+$z$ of the scores. Each such combination uses the original shared
+parities, with new weights. This count is even optimal if the middle
+scores are restricted to affine combinations of the $2t$ scores.
+All their joint values are attainable using the shift bits. Distinct
+$J$ give disjoint frequency supports on this ternary space, the
+characters are independent by Fourier inversion, and one residue test
+supplies at most two nonconstant frequencies. This optimality argument
+does not extend to arbitrary reweightings of the bottom parities.
+
+The upper bound survives overlapping copies, even if each copy reads
+\emph{arbitrary affine parities} of a common input. A pair parity
+of two such bits is still one parity. Independence was used only for
+optimality. In fact, a binary decision tree of depth $h$ may choose
+a different such query to $G$ at every node, on at most $b$ bits.
+Supply the bottom parities for all nodes, at cost $O(2^h b^2)$.
+Each accepting path tests a conjunction of at most $h$ answers or
+their complements, using at most $(5^h-1)/2$ middle tests and a
+possible flip by the same expansion. XOR the path indicators because
+the paths are disjoint. This gives $O(10^h)$ middle gates.
+Thus even logarithmically many adaptive queries of polynomial length
+with affine input maps have polynomial-size circuits in the original
+order. This statement concerns decision trees whose only access to
+the input is through the specified queries.
+
+\begin{thm}\label{xorcost}
+Let $L_b$ denote the number of nonzero binary Fourier coefficients
+of $(-1)^G$ over $\F_3$ on one block. Then $L_b=\Theta(b^8)$.
+Suppose a weighted $\md_3$ test of any number of weighted $\md_3$
+tests on $B$ arbitrary shared affine parities computes $X_t$ with
+uniform error $\eps$. For all sufficiently large $b$ and all $t$,
+\[
+  \sum_{j=0}^4\binom Bj \ \ge\ c\min\{L_b^t,1/\eps\},            \tag{54}
+\]
+with an absolute $c>0$ and $1/0=+\infty$. At zero error the left
+side is at least $L_b^t$. Conversely $X_t$ has an exact circuit of
+this form with at most $(C b)^{2t}$ total gates for an absolute $C$.
+Thus for each fixed $t$ the exact size is $\Theta_t(N^{2t})$.
+\end{thm}
+
+\begin{proof}
+For bits $g$, $(-1)^g=1+g$ in $\F_3$. Adding one affects only the
+constant coefficient, so Theorem~\ref{tightgates}'s degree-eight
+count gives the estimate on $L_b$. The sign of $X_t$ is the product
+of the block signs. The supports multiply exactly because the variables
+are disjoint. The circuit sign has support at most
+$S=\sum_{j=0}^4\binom Bj$ by the degree-four argument in the same
+theorem. This proves the exact lower bound.
+
+\textbf{Adjusting the support to the circuit size.}
+The support bound for translates in Section~\ref{tight} would give
+only $1/(S+L_b^t)$ as an error lower bound when $S<L_b^t$. To get
+order $1/S$ when $S$ is small, we restrict the target first.
+
+In one block, for any real $1\le R\le L_b$, one can leave a fixed
+subset of variables free so that for \emph{every} pinning of the
+others the restricted sign has between $R$ and $C_0 R$ nonzero
+coefficients, for an absolute $C_0$. To see this, for any integer
+$h_0\le h\le n$ select $h$ rows and $h$ columns of (52) with
+at least $h^2/3$ ones by averaging. Here $n$ denotes the row count
+inside a block, which is $\Theta(b)$, and $h_0$ is a sufficiently
+large absolute constant. For clarity, if the selected row sums of
+ones are $a_i$, the average number of common one-rows per column pair
+is $\sum_i\binom{a_i}2/\binom h2=\Omega(h)$ by convexity.
+Applying convexity again gives $\Omega(h^4)$ all-one rectangles
+of size two by two. Keep these $h+h$ bit positions free in each
+of $Q,Q'$. Pinning the rest changes only affine terms in each score.
+The degree-eight argument therefore gives support between $c_1 h^8$
+and $C_1 h^8$, with absolute positive constants. Choose the smallest
+allowed $h$ with $c_1 h^8\ge R$. If none exists keep the entire
+block, since then $L_b=O(R)$. This proves the assertion.
+
+If $S\ge L_b^t/2$ we are done. Otherwise take the smallest $j$
+with $L_b^j\ge2S$, keep $j-1$ full blocks, apply the assertion to
+block $j$ with $R=2S/L_b^{j-1}$, and pin the remaining blocks.
+For any pinning the resulting target sign has support in
+$[2S,2C_0 S]$. Fix the pins to give error at most $\eps$ by averaging.
+The restricted circuit sign still has support at most $S$. The
+difference is nonzero and has support in the Fourier basis at most
+$(1+2C_0)S$. Its relative support in the input domain is at least
+$1/((1+2C_0)S)$ by the translate argument, proving (54).
+
+\textbf{Matching construction.}
+By the two-test identity of Section~\ref{tight}, $G_i$ is also the
+XOR of $[Q_i+Q_i'\ne0]$ and $[Q_i-Q_i'\ne0]$, since complementing
+both outputs preserves XOR. Put
+\[
+  U_\pm=\prod_{i=1}^t\big(1+(Q_i\pm Q_i')^2\big)
+       =\sum_{J\subseteq[t]}\left(\prod_{i\in J}(Q_i\pm Q_i')\right)^2
+                  \quad\text{in }\F_3.
+\]
+These are the signs of the two lists of tests. Thus a single nonzero
+test of $U_+-U_-$ suffices. Each square in the expansion is a single
+middle nonzero test on its base. Each factor of the base has at most
+$C_2 b^2$ sign characters by degree two. Multiplying the expansions
+uses at most $(C_2 b^2)^{|J|}$ characters, each an affine function
+of one bottom parity. Even counting them separately for every
+middle gate costs at most $2(1+C_2 b^2)^t$ bottom gates. Adding
+the $2^{t+1}$ middle gates and the output gives the asserted bound.
+\end{proof}
+
+For example, two copies need $\Theta(N^4)$ gates exactly, and (54)
+still forces $\Omega(N^{9/4})$ bottom gates at error $N^{-9}$.
+Take $t=\lceil\log_2 N\rceil$, $b=\lfloor N/t\rfloor$, ignoring
+leftover bits. The resulting language is in P, and even at error
+$2^{-(\log_2 N)^2}$ it requires $2^{\Omega((\log N)^2)}$ gates.
+For constant sufficiently large $b$ the exact bound is exponential
+in $N$. The error term in (54) gives no growing bound at constant
+error. Real correlation requires a separate argument.
+
+\subsection*{Exponential decay of prediction advantage at limited width}
+
+\begin{thm}\label{xoraverage}
+Keep the two upper $\md_3$ layers, with arbitrary tests, weights
+and sharing. Allow any number of bottom Boolean gates on at most
+$D$ bits each, and arbitrary extra affine parities whose linear
+parts together have binary rank $r$. For fixed $D\ge1$ and
+sufficiently large $b$ depending only on $D$, every such circuit
+$C$ satisfies
+\[
+  \left|\Pr[C=X_t]-\tfrac12\right|
+       \le \tfrac32\,2^r\exp(-c_D t)                             \tag{55}
+\]
+under uniform independent inputs, for some $c_D>0$.
+In particular the advantage is exponentially small for $r=o(t)$.
+\end{thm}
+\begin{proof}
+Put $d=2D+1$. In each block expose the first $x$ vector. With
+probability at least $1/6$, at least $m/6$ entries of $x^\top A$
+are nonzero. Indeed at least $2m/3$ columns are nonzero by inspecting
+one row of (52), and on each such column the scalar product is
+nonzero with probability at least half by varying just one bit.
+Thus the expected count is at least $m/3$, giving the claim since
+it is at most $m$.
+
+On this event retain $d$ corresponding $y$ bits by a rule depending
+only on $x$. Expose the other inputs in the block. The independent
+second score is nonzero with probability at least $1/2$. By
+complementing retained bits with negative coefficient, the first
+score is their weight plus a shift modulo three. With probability
+at least $1/2$ over $u,v$, the nonzero test has a nonzero full
+degree-$d$ coefficient in its multilinear polynomial over $\F_2$.
+Indeed that coefficient is the parity of the truth table. Exactly
+two weight residues have odd counts. Indeed, in
+$\F_2[z]/(z^3-1)$ the nonzero powers $(1+z)^d$, $d\ge1$, cycle
+through $1+z,1+z^2,z+z^2$. No single value of $u+v$ has probability
+above $1/2$.
+
+Thus independently with probability at least $1/24$ per block we
+obtain a successful column of $d$ free bits. Expose all remaining
+bits of unsuccessful blocks. Conditional on the exposures, the
+$h$ successful columns form a uniform $d\times h$ array. On this
+array $(-1)^{X_t}$ is the sign of the sum of column products times
+a product of signs each missing a row, since all other monomials
+in a successful column have smaller degree.
+
+Branch on a basis of the extra affine parities. The indicator of
+one branch is a sum of products of single-bit signs with total
+absolute coefficient weight one, by expanding the parity equations.
+On that branch the score before the final test is a polynomial over
+$\F_3$ of degree at most $2D$ since each middle test costs degree
+at most two in its score. Expand the sign of the final test on its three
+residues using complex characters, with total absolute coefficient
+weight at most three. In each resulting phase every monomial
+misses a row, so the phase factors by omitted rows. The branch
+indicator expansion and the lower-degree target signs preserve
+this property.
+
+Apply the proof of (48) with $-1$ in place of $\zeta$. A column
+contributes $1-2^{1-d}$ before taking the $2^d$-th root.
+Writing $\gamma=(1-2^{1-d})^{1/2^d}$, the conditional absolute
+correlation is at most $3\cdot 2^r\gamma^h$. Independence gives
+$\mathbb E\gamma^h\le(1-(1-\gamma)/24)^t$. Divide by two for the
+advantage, giving (55) with $c_D=(1-\gamma)/24$.
+\end{proof}
+
+The width condition in (55) is material. For example, with $D=2$
+the base test has a quadratic-size circuit of this form. At large
+$t$ the bound rules out even constant advantage regardless of
+the number of such local gates. For an unrestricted collection
+of wide parities the factor $2^r$ can consume the entire gain.
+
+\subsection*{Mixed moduli at the bottom}
+
+One can also amplify against arbitrary fixed modular tests at the
+bottom. To include characteristic two, replace XOR by a shifted
+residue test. Let $w$ be a three-bit unsigned integer and set
+\[
+                   Z_t=\left[\sum_{i=1}^t G_i+w=0\bmod6\right].
+\]
+These three shift bits are additional inputs. The following argument
+uses just the two shift bits in each individual score, so it applies
+even to constant block length large enough to hold (52).
+
+\begin{cor}\label{mixedamp}
+Let $B$ bottom gates test weighted sums of input bits modulo divisors
+of a fixed $M$, with arbitrary accepting sets and unrestricted fan-in.
+Above them take any lookup given by a polynomial of degree at most
+$\Delta\ge1$ in the bottom signals over one prime field $\F_p$, with
+Boolean values. For $Z_t$ at uniform error $\eps$,
+\[
+           (1+MB)^\Delta=\Omega\big(\min\{2^{t/8},1/\eps\}\big).
+                                                                  \tag{56}
+\]
+For odd $p$ this also holds for $X_t$ without extra shift inputs.
+This includes any fixed number of upper layers of weighted modular
+tests of bounded powers of the same prime, since their degrees
+multiply by the binomial interpolation argument of
+Section~\ref{general}.
+\end{cor}
+
+\begin{proof}
+Keep $u_i$ in the first score and $u_i'$ in the second score of
+each block. Pin all other block inputs uniformly. Each nonzero test
+is nonconstant in its retained bit with probability at least $1/2$
+by varying its companion bit $v_i$ or $v_i'$. Hence independently
+per block, with probability at least $1/4$, $G_i$ becomes the AND of
+two literals on opposite sides. With probability at least $1/2$
+there are at least $t/8$ successes for large $t$, by the variance
+bound for independent indicators.
+
+For any integer $1\le k\le t/8$ keep $k$ successful pairs, selected
+using only the pins. Pin all other bits except $w$ uniformly.
+By averaging we can arrange that the sum of errors over
+$w=0,\ldots,5$ on the resulting cube is at most $16\eps$, since
+the success event has probability at least $1/2$ and each shift
+has probability $1/8$. The unshifted XOR case needs only $2\eps$.
+
+Work over an extension of $\F_p$ and choose a nontrivial sixth root
+$\lambda$ of order three for $p=2$ or of order two otherwise. Combine
+the six target tables with coefficients $\lambda^{-w}$, obtaining
+$\lambda^{\sum_i G_i}$. For XOR use $1-2X_t$ instead. After permuting
+rows and columns and removing a nonzero scalar, the result is
+\[
+                 \begin{pmatrix}1&1\\1&\lambda\end{pmatrix}^{\otimes k},
+\]
+of rank $2^k$. Incorrect entries in the combined table cost at most
+$16\eps\,4^k$ in rank, by bounding rank by the number of entries
+changed. Each bottom test has rank at most $M$ by grouping rows by
+their partial sum. Products here are entrywise, so a product of $j$
+bottom bits has rank at most $M^j$ by multiplying rank-one expansions.
+Thus the combined circuit table has rank at most
+$6(1+MB)^\Delta$, expanding the polynomial and allowing a constant.
+Choose the largest $k\le t/8$ with $32\eps\,2^k\le1$ to retain at
+least half the target rank. If no such positive $k$ exists, or $t$
+is bounded, the claimed bound is trivial up to a constant.
+\end{proof}
+
+With constant block length and fixed $M,\Delta$, (56) is exponential
+for exact computation and superpolynomial at error
+$2^{-(\log_2 N)^2}$. The single prime for the upper polynomial is
+essential to this proof. It does not cover an XOR of arbitrary
+$\md_3$ tests above the bottom layer.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -4723,11 +5029,12 @@ ternary block substitutions for cubic and quartic terms, product column
 spans, trace fibers, the moment comparison, translated sign bases,
 conditioning on score combinations, generalized inner product,
 interpolation of mixed residues, the bilinear matrix over small fields,
-binary affine fibers, top-degree Fourier coefficients and the
-support bound for translates.
+binary affine fibers, top-degree Fourier coefficients, the
+support bound for translates, score recombination, the XOR construction, sign supports,
+column differences and the shifted rank test.
 These tests are separate from the general proofs. Parts of earlier
 sections received independent AI checks. The gate bounds in
-Sections~\ref{phasegates}--\ref{tight} have not received independent review.
+Sections~\ref{phasegates}--\ref{amplify} have not received independent review.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight

@@ -1622,6 +1622,109 @@ def check_two_scores():
     print("Two-score checks passed for 9 residue pairs, 81 Walsh blocks and 6560 tables")
 
 
+def check_recombination():
+    # All sixteen combiners of two answers, and every setting of the
+    # four ternary scores. Keep one representative per opposite pair.
+    cases = 0
+    for truth in product(range(2), repeat=4):
+        coeff = [sum(v for j, v in enumerate(truth) if i & j == j) % 2 for i in range(4)]
+        tests = []
+        for u in product(range(3), repeat=4):
+            if next((a for a in u if a), 0) != 1:
+                continue
+            if bool(u[0]) != bool(u[1]) or bool(u[2]) != bool(u[3]):
+                continue
+            if coeff[bool(u[0])+2*bool(u[2])]:
+                tests.append(u)
+        assert 2*len(tests) == sum(coeff[i]*4**i.bit_count() for i in range(1, 4))
+        for scores in product(range(3), repeat=4):
+            index = all(scores[:2])+2*all(scores[2:])
+            assert (coeff[0]+sum(dot(u, scores) != 0 for u in tests)) % 2 == truth[index]
+            cases += 1
+    print(f"Score recombination passed for {cases} combiner and residue settings")
+
+
+def check_xor_amplification():
+    # Compute each middle test from its subset product, including
+    # the empty subset. Compare the output for all pairs of residues.
+    cases = 0
+    for t in range(1, 5):
+        sets = [indices for r in range(t+1) for indices in combinations(range(t), r)]
+        def sign_score(values):
+            return sum(prod(values[i] for i in indices) % 3 != 0 for indices in sets) % 3
+
+        for pairs in product(list(product(range(3), repeat=2)), repeat=t):
+            plus = sign_score([a+b for a, b in pairs])
+            minus = sign_score([a-b for a, b in pairs])
+            assert (plus != minus) == sum(bool(a*b) for a, b in pairs) % 2
+            cases += 1
+
+    # Walsh expansion over F3 of the sign on two disjoint copies.
+    # Take each one-bit-by-one-bit bilinear form with a shift bit.
+    def support(table):
+        values = list(table)
+        step = 1
+        while step < len(values):
+            for i in range(len(values)):
+                if not i & step:
+                    a, b = values[i], values[i+step]
+                    values[i], values[i+step] = (a+b) % 3, (a-b) % 3
+            step *= 2
+        return sum(v != 0 for v in values)
+
+    def test_sign(a, b):
+        return 1-2*bool((a % 3)*(b % 3))
+
+    for shift in range(3):
+        scores = [x*y+u+shift for x, y, u in product(range(2), repeat=3)]
+        signs = [test_sign(a, b) for a, b in product(scores, repeat=2)]
+        assert support([a*b for a, b in product(signs, repeat=2)]) == support(signs)**2
+    print(f"XOR amplification checks passed for {cases} residue lists and 3 support products")
+
+
+def check_amplified_restrictions():
+    # Test the full binary coefficient for all offsets and the sign
+    # obtained on the corners of a box after doubling each input bit.
+    boxes = 0
+    for d in range(1, 8):
+        bits = list(product(range(2), repeat=d))
+        def phase(x, shift):
+            return 1-2*int((sum(x)+shift) % 3 != 0)
+
+        good = [j for j in range(3) if prod(phase(x, j) for x in bits) == -1]
+        assert len(good) == 2
+        if d <= 4:
+            for j in good:
+                total = 0
+                for pairs in product(list(product(range(2), repeat=2)), repeat=d):
+                    total += prod(phase(x, j) for x in product(*pairs))
+                    boxes += 1
+                assert total == 4**d - 2*2**d
+
+    # Recover the IP matrix from the six shifted tests, in both
+    # characteristic two (F4 inside F16) and odd characteristic.
+    ranks = 0
+    for k in range(1, 5):
+        for p in (2, 3, 5):
+            if p == 2:
+                roots = [power(2, 5*(i % 3)) for i in range(6)]
+            else:
+                roots = [pow(-1, i, p) for i in range(6)]
+            for offset in range(6):
+                mat = []
+                for x in range(1 << k):
+                    row = []
+                    for y in range(1 << k):
+                        z = offset+(x & y).bit_count()
+                        a = sum(roots[-w]*int((z+w) % 6 == 0) for w in range(6))
+                        assert a == roots[z % 6]
+                        row.append(a)
+                    mat.append(row)
+                assert (field_rank(mat) == 1 << k if p == 2 else full_column_rank(mat, p, 1 << k))
+                ranks += 1
+    print(f"Amplified restriction checks passed for {boxes} boxes and {ranks} shifted rank tests")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1661,3 +1764,6 @@ if __name__ == "__main__":
     check_mixed_interpolation()
     check_bilinear_matrix()
     check_two_scores()
+    check_recombination()
+    check_xor_amplification()
+    check_amplified_restrictions()

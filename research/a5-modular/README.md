@@ -5,6 +5,37 @@ product of permutations in the alternating group on five letters is the identity
 The [draft](bounds.tex) gives gate and wire lower bounds. The original
 XOR of MOD-3 tests on arbitrary parities remains open here.
 
+## Hardness amplification by XOR
+
+Section 21 takes the XOR of `t` copies of the bilinear test below on
+disjoint blocks. The total number of input bits is `N`.
+
+* **MOD-3 over MOD-3 over unrestricted parities.** Theorem 48 gives
+  **Θ(N^(2t)) gates** for exact computation for each fixed t. Two copies
+  cost Θ(N⁴). At uniform error at most N^(-9), two copies still need
+  Ω(N^(9/4)) gates. With `t = ⌈log₂ N⌉`, even error `2^(-(log₂ N)²)`
+  requires `2^Ω((log₂ N)²)` gates. Fourier supports multiply across
+  disjoint blocks. The matching construction groups the two tests from
+  each block by their signs and compares the two products modulo three.
+* **Prediction on uniform inputs.** With the same upper layers, any
+  number of fixed-width Boolean bottom gates and extra wide parities
+  of combined binary rank o(t), Theorem 49 bounds the advantage over
+  guessing by `exp(-Ω(t))` for sufficiently large blocks. This stronger
+  error guarantee depends on the rank restriction.
+* **Mixed modular bottom gates.** Corollary 50 uses a shifted MOD-6
+  sum of the answers. It allows arbitrary fixed bottom moduli and
+  fixed-depth upper layers using powers of one common prime. It gives
+  an exponential exact bound in t, even counting only bottom gates.
+
+For the original **XOR over MOD-3 over XOR**, XOR repetition is cheap.
+The same output gate can combine all the blocks in O(N²/t) total gates.
+More generally, **any Boolean function** of t answers costs at most
+(5ᵗ−1)/2 middle gates plus a possible flip on the same pair parities.
+This polynomial upper bound for t = O(log N) survives overlapping
+copies, arbitrary affine input maps and even a decision tree of
+logarithmic depth whose only queries are such tests of polynomial
+length. The unrestricted lower bound remains open.
+
 ## A tight quadratic gate bound for a different function in P
 
 **Theorem 45 gives Θ(N²) total gates on N input bits.** It counts distinct
@@ -312,7 +343,7 @@ for zero or nonzero tests of **any fixed output modulus**, including MOD-9.
 It counts how many easy partitions a gate can have. The earlier theorem for a
 short list of partitions uses stronger arithmetic hypotheses on the modulus.
 
-Section 21 shows the obstruction to turning these statements into a general
+Section 22 shows the obstruction to turning these statements into a general
 size bound. A single MOD-3 gate on linearly many literals and pair parities can
 already have exponential rank across every balanced partition.
 
