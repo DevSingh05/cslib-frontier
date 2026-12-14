@@ -7520,6 +7520,23 @@ def nativeWalkRankSelectorRoot (waiting : List (nativeWalkBase).Frame) (a : α) 
     nativeWalkSiteSpace (walkTallyOrdinalCall e) nativeOrdinalSpace walkTallyOrdinalReply
     walkTallyOrdinalReply_space nativeWalkExposure p rounds capacity N depth F hN hdepth waiting a
 
+/-- The native walk leaf computes a local graph move and restores the word and
+catalyst. Its contour root is the one read by the native selector. -/
+theorem nativeWalkRankBase_local (r : WalkRequest K) (waiting : List (nativeWalkBase).Frame)
+    (a : α) (word cursor : ℕ) (memory : C) (localMove : walkNeedsSelection r = false)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : ℕ → Fin K → Bool)
+    (motion : PairedRowMotion m K) :
+    let root := nativeWalkRankSelectorRoot ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore waiting a
+    let answer := walkGraphReply p rounds N root capacity keep exposed motion F a r cursor
+    (nativeWalkBase).kind (.inr (.inl r)) = none ∧
+      (nativeWalkBase).leaf ((((.inr (.inl r), waiting), word, cursor, memory), a)) =
+        (.inr answer.1, word, answer.2, memory) := by
+  exact walkEvaluator_local nativeWalkOrdinary nativeWalkContext nativeWalkContextSpace
+    nativeWalkSite nativeWalkSiteSpace (walkTallyOrdinalCall e) nativeOrdinalSpace
+    walkTallyOrdinalReply walkTallyOrdinalReply_space nativeWalkExposure p rounds capacity
+    N depth F hN hdepth keep exposed motion r waiting a word cursor memory localMove
+
 /-- The native selector computes one `walkGraphReply` when its retention, exposure
 and paired-motion requests receive the replies of their respective models. -/
 theorem nativeWalkRankSelector_runsTo (r : WalkRequest K) (waiting : List (nativeWalkBase).Frame)
