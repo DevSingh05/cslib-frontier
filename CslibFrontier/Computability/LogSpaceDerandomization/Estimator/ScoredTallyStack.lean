@@ -1171,11 +1171,11 @@ def tourProtocol :
 
 end TourProtocol
 
-/-- Lift a rank protocol through a layer that embeds ordinary calls and replies
-as the left alternatives. The added requests stay in the projected history. -/
-def Protocol.liftLeft {Q B Q' B' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
-    (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) (eb' : B' ↪ List Bool) :
-    Protocol (encSum eq eq') (encSum eb eb') where
+/-- Lift the routing when a layer adds requests and keeps the existing reply type.
+Only ordinary requests can be tally calls or old precision markers. -/
+def Protocol.liftRequests {Q B Q' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
+    (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) :
+    Protocol (encSum eq eq') eb where
   tally := .inl protocol.tally
   isTally := Sum.elim protocol.isTally (fun _ => false)
   isTally_space := sumElim protocol.isTally_space (budget_const false)
@@ -1183,6 +1183,15 @@ def Protocol.liftLeft {Q B Q' B' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List
   marker_space := budget_sumInl protocol.marker_space
   keep := Sum.elim protocol.keep (fun _ => true)
   keep_space := sumElim protocol.keep_space (budget_const true)
+  count := protocol.count
+  count_space := protocol.count_space
+
+/-- Lift a rank protocol through a layer that embeds ordinary calls and replies
+as the left alternatives. The added requests stay in the projected history. -/
+def Protocol.liftLeft {Q B Q' B' : Type} {eq : Q ↪ List Bool} {eb : B ↪ List Bool}
+    (protocol : Protocol eq eb) (eq' : Q' ↪ List Bool) (eb' : B' ↪ List Bool) :
+    Protocol (encSum eq eq') (encSum eb eb') where
+  __ := protocol.liftRequests eq'
   count := Sum.elim protocol.count (fun _ => none)
   count_space := sumElim protocol.count_space (budget_const none)
 
@@ -1207,8 +1216,8 @@ private theorem route_length (e : NumExpr RowOutputInput) (K : ℕ)
   rw [length_encPair]
   cases command with
   | count =>
-    simp only [route, routedPass, scoredProtocol, Protocol.liftLeft, tourProtocol,
-      ScoreStack.encRequest, encTourCall,
+    simp only [route, routedPass, scoredProtocol, Protocol.liftLeft, Protocol.liftRequests,
+      tourProtocol, ScoreStack.encRequest, encTourCall,
       ScoreTerminalTour.RoutedTally.encCall,
       encSum_inl, encSum_inr, encOption_none, List.length_cons, List.length_nil]
     omega

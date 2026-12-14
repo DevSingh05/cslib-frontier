@@ -7235,6 +7235,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
 public import CslibFrontier.Crypto.Protocols.PIR.Basic
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RelativePortSchedule
 public import CslibFrontier.Computability.Complexity.HardnessEncoding.Program
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Parameters
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows

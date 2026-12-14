@@ -193,12 +193,12 @@ theorem numericOwnerTrace_space :
 /-- Install numeric controllers on the host. A root recognizer selects histories that
 configure the numeric registers. The procedure kind is chosen from the finite request tag,
 and the controller receives the reconstructed host and numeric parameters. -/
-@[expose] def system {Registers : Type} (encRegisters : Registers ↪ List Bool)
-    (kind : Req → Option (P.κ ⊕ e.ScheduledNode))
+@[expose] def system {Registers Tags : Type} [Finite Tags] (encRegisters : Registers ↪ List Bool)
+    (kind : Req → Option (P.κ ⊕ Tags))
     (kindSpace : let _ := P.finite
-      ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ e.ScheduledNode)))
+      ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ Tags)))
         fun q => (er q).length)
-    (proc : P.κ ⊕ e.ScheduledNode → RawProc (encPair ep (encOption encRegisters)) er eb eb)
+    (proc : P.κ ⊕ Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
     (zero : B)
     (configure : (List P.Frame × List Operand) × α → Option Registers)
     (configureSpace :
@@ -210,10 +210,10 @@ and the controller receives the reconstructed host and numeric parameters. -/
     ProcSystem ea (encPair ep (encOption encRegisters)) er eb es := by
   let _ := P.finite
   let saved := encOption
-    (encSigma (encFinite (P.κ ⊕ e.ScheduledNode)) fun k => (proc k).enc)
+    (encSigma (encFinite (P.κ ⊕ Tags)) fun k => (proc k).enc)
   let trace := ProcSystem.encRequestStack er saved
   refine {
-    κ := P.κ ⊕ e.ScheduledNode
+    κ := P.κ ⊕ Tags
     finite := inferInstance
     kind := kind
     proc := proc
@@ -259,12 +259,12 @@ and the controller receives the reconstructed host and numeric parameters. -/
 
 /-- At a recognized root, the host replays the caller just below it. The numeric
 configuration starts with an empty relative trail. -/
-theorem system_root_par {Registers : Type} (encRegisters : Registers ↪ List Bool)
-    (kind : Req → Option (P.κ ⊕ e.ScheduledNode))
+theorem system_root_par {Registers Tags : Type} [Finite Tags] (encRegisters : Registers ↪ List Bool)
+    (kind : Req → Option (P.κ ⊕ Tags))
     (kindSpace : let _ := P.finite
-      ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ e.ScheduledNode)))
+      ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ Tags)))
         fun q => (er q).length)
-    (proc : P.κ ⊕ e.ScheduledNode → RawProc (encPair ep (encOption encRegisters)) er eb eb)
+    (proc : P.κ ⊕ Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
     (zero : B)
     (configure : (List P.Frame × List Operand) × α → Option Registers)
     (configureSpace :
@@ -273,7 +273,7 @@ theorem system_root_par {Registers : Type} (encRegisters : Registers ↪ List Bo
         (encOption encRegisters)
         fun x => (encPair (encList P.encFrame) (encList encOperand)
           x.1).length + (ea x.2).length.log2) :
-    let T := system e encOperand entry entrySpace P idle encRegisters kind kindSpace proc zero
+    let T := system encOperand entry entrySpace P idle encRegisters kind kindSpace proc zero
       configure configureSpace
     ∀ (a : α) (waiting : List T.Frame) {q : Q}, entry q = true →
       let owners := hostWaiting P idle waiting
@@ -288,12 +288,13 @@ theorem system_root_par {Registers : Type} (encRegisters : Registers ↪ List Bo
 
 /-- A relative call above a configured numeric frame adds its request to the
 trail. The host sees the original owner, regardless of the saved local state. -/
-theorem system_child_par {Registers : Type} (encRegisters : Registers ↪ List Bool)
-    (kind : Req → Option (P.κ ⊕ e.ScheduledNode))
+theorem system_child_par {Registers Tags : Type} [Finite Tags]
+    (encRegisters : Registers ↪ List Bool)
+    (kind : Req → Option (P.κ ⊕ Tags))
     (kindSpace : let _ := P.finite
-      ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ e.ScheduledNode)))
+      ComputableInSpace kind er (encOption (encFinite (P.κ ⊕ Tags)))
         fun q => (er q).length)
-    (proc : P.κ ⊕ e.ScheduledNode → RawProc (encPair ep (encOption encRegisters)) er eb eb)
+    (proc : P.κ ⊕ Tags → RawProc (encPair ep (encOption encRegisters)) er eb eb)
     (zero : B)
     (configure : (List P.Frame × List Operand) × α → Option Registers)
     (configureSpace :
@@ -302,7 +303,7 @@ theorem system_child_par {Registers : Type} (encRegisters : Registers ↪ List B
         (encOption encRegisters)
         fun x => (encPair (encList P.encFrame) (encList encOperand)
           x.1).length + (ea x.2).length.log2) :
-    let T := system e encOperand entry entrySpace P idle encRegisters kind kindSpace proc zero
+    let T := system encOperand entry entrySpace P idle encRegisters kind kindSpace proc zero
       configure configureSpace
     ∀ (a : α) (waiting : List T.Frame) (q : Req) (z : Option (Σ k, (T.proc k).Z)) (r : Operand)
       {current next : Registers},
@@ -331,5 +332,85 @@ theorem system_child_par {Registers : Type} (encRegisters : Registers ↪ List B
       ((replay scope (hostTrace P idle (q, waiting))).1, some next)
     rw [extend]
     simp only [replay, active, ↓reduceIte, descend scope.2.1 scope.2.2 here]
+
+variable {e}
+
+/-- The finite scheduled node at the start of a scope, or a relative operand. -/
+abbrev encRootedOperand (e : NumExpr ι) :=
+  encSum (encFinite e.ScheduledNode) (encRelativeScheduledRequest e)
+
+/-- An explicit start and the relative operands issued since that start. -/
+structure RootedTrace (e : NumExpr ι) where
+  /-- The start node, absent while the trace is empty. -/
+  start : Option e.ScheduledNode
+  /-- Operands in order from the active call to the start. -/
+  operands : List (Option e.RelativeOperandCall)
+
+/-- Frame the optional start before the list of relative operands. -/
+enc_structure encRootedTrace (e : NumExpr ι) : RootedTrace e where
+  start : (encOption (encFinite e.ScheduledNode)),
+  operands : (encList (encRelativeScheduledRequest e))
+
+/-- Add one request to a decoded rooted trace, rejecting calls that lack a root
+and attempts to start the same trace twice. -/
+@[expose] def rootedStep (acc : Option (RootedTrace e))
+    (q : e.ScheduledNode ⊕ Option e.RelativeOperandCall) : Option (RootedTrace e) :=
+  acc.bind fun trace => match q with
+    | .inl n => if trace.start.isNone then some ⟨some n, []⟩ else none
+    | .inr r => if trace.start.isSome then some { trace with operands := r :: trace.operands }
+      else none
+
+/-- Replay the finite start and operands. An operand without a start or a second
+start in the same scope rejects the trace. -/
+@[expose] def rootedTrace (requests : List (e.ScheduledNode ⊕ Option e.RelativeOperandCall)) :
+    Option (RootedTrace e) :=
+  requests.foldr (fun q acc => rootedStep acc q) (some ⟨none, []⟩)
+
+private theorem rootedStep_space (e : NumExpr ι) :
+    let ec := encOption (encRootedTrace e)
+    let eq := encRootedOperand e
+    ComputableInSpace (fun x => rootedStep x.1 x.2)
+      (encPair ec eq) ec fun x => (encPair ec eq x).length := by
+  intro ec eq
+  let ea := encRootedTrace e
+  let en := encFinite e.ScheduledNode
+  let operand := encRelativeScheduledRequest e
+  have root := encRootedTrace_mk_budget e (budget_optionSome (snd ea en))
+    (budget_const (encB := encList operand) [])
+  have unused := budget_boolNot (budget_optionIsSome (encRootedTrace_start_budget e (fst ea en)))
+  have start := budget_ite unused (budget_optionSome root) (budget_const (encB := ec) none)
+  have old := encRootedTrace_start_budget e (fst ea operand)
+  have pushed := encRootedTrace_mk_budget e old
+    (budget_cons (snd ea operand) (encRootedTrace_operands_budget e (fst ea operand)))
+  have relative := budget_ite (budget_optionIsSome old) (budget_optionSome pushed)
+    (budget_const (encB := ec) none)
+  have chosen : ComputableInSpace
+      (fun x : RootedTrace e × (e.ScheduledNode ⊕ Option e.RelativeOperandCall) =>
+        rootedStep (some x.1) x.2)
+      (encPair ea eq) ec fun x => (encPair ea eq x).length :=
+    (sumElimSnd start relative).of_enc_eq (by
+      rintro ⟨⟨(_ | _), trail⟩, n | r⟩ <;> rfl)
+  let swap := budget_prod (snd ec eq) (fst ec eq)
+  have present := budget_comp_linear chosen (budget_prod (snd eq ea) (fst eq ea))
+  refine (budget_comp_linear
+    (optionElimSnd (budget_const (encIn := eq) (encB := ec) none) present) swap).of_enc_eq ?_
+  rintro ⟨(_ | trace), n | r⟩ <;> rfl
+
+/-- A rooted relative trail is decoded in linear space in its encoded length. -/
+theorem rootedTrace_space (e : NumExpr ι) :
+    ComputableInSpace (rootedTrace (e := e)) (encList (encRootedOperand e))
+      (encOption (encRootedTrace e)) fun xs => (encList (encRootedOperand e) xs).length := by
+  unfold rootedTrace
+  refine budget_foldr (C := 4) (rootedStep_space e) ?_ (budget_id (.refl _))
+    (budget_const (some (⟨none, []⟩ : RootedTrace e)))
+  intro req acc
+  rcases acc with _ | ⟨tag, path⟩
+  · exact Nat.le_add_right ..
+  · rcases tag with _ | tag <;> rcases req with n | r <;>
+      simp only [rootedStep, Option.bind_some, Option.isNone_none, Option.isNone_some,
+        Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte, encRootedOperand,
+        encSum_inl, encSum_inr, encOption_none, encOption_some, List.length_nil, List.length_cons,
+        encRootedTrace_apply, length_encPair, encList_nil, encList_cons, List.length_append,
+        length_frame] <;> omega
 
 end Cslib.StreamArithmetic.NumExpr.ScopedSchedule

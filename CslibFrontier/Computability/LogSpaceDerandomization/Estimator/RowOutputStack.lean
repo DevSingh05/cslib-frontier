@@ -4297,7 +4297,7 @@ noncomputable def withSchedule
   let _ := P.finite
   let proc := controller primary rounds P idle decode decodeSpace encode encodeSpace
     lower lowerSpace
-  exact ScopedSchedule.system expr (encRelativeScheduledRequest expr) entry entrySpace P idle
+  exact ScopedSchedule.system (encRelativeScheduledRequest expr) entry entrySpace P idle
     (encCopyReadRegisters m primary rounds) (kind primary rounds entry P)
     (kind_space primary rounds entry entrySpace P) proc (encode zeroDig) configure configureSpace
 
@@ -4329,7 +4329,7 @@ theorem withSchedule_child_par (a : α) (waiting : List (installed).Frame) (q : 
       configure ((frames, r :: trail), a) = some (row, ctx.stepTagged r)) :
     (installed).par ((.inr r, (q, z) :: waiting), a) =
       (((installed).par ((q, waiting), a)).1, some (row, ctx.stepTagged r)) :=
-  ScopedSchedule.system_child_par expr (encRelativeScheduledRequest expr) entry entrySpace P idle
+  ScopedSchedule.system_child_par (encRelativeScheduledRequest expr) entry entrySpace P idle
     (encCopyReadRegisters m primary rounds) (kind primary rounds entry P)
     (kind_space primary rounds entry entrySpace P)
     (controller primary rounds P idle decode decodeSpace encode encodeSpace lower lowerSpace)
@@ -4832,7 +4832,7 @@ theorem withSchedule_root_calls
     rw [hentry]
     rfl
   have args : T.par ((.inl q, lift.waiting waiting), a) = (hostArgs, some (row, ctx)) := by
-    have replay := ScopedSchedule.system_root_par expr (encRelativeScheduledRequest expr)
+    have replay := ScopedSchedule.system_root_par (encRelativeScheduledRequest expr)
       entry entrySpace P idle
       (encCopyReadRegisters m primary rounds) (CopySchedule.kind primary rounds entry P)
       (kind_space primary rounds entry entrySpace P)

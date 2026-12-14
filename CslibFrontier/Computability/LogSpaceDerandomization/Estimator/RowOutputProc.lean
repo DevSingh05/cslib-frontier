@@ -58,6 +58,22 @@ abbrev encRowOutputRequest (e : NumExpr RowOutputInput) (K : ℕ) :
   request.elim (.inl none) fun r =>
     r.node.val.leaf?.elim (.inl (some r)) fun i => .inr (rowOutputLeafRoute ordinal i r.place)
 
+/-- Route a selected arithmetic leaf in linear space from its ordinal and place. -/
+theorem budget_rowOutputLeafRoute {α : Type} {ea : α ↪ List Bool} {V : α → ℕ}
+    (i : RowOutputInput) {ordinal place : α → ℕ}
+    (hordinal : ComputableInSpace ordinal ea encNat V)
+    (hplace : ComputableInSpace place ea encNat V) :
+    ComputableInSpace (fun x => rowOutputLeafRoute (K := K) (ordinal x) i (place x))
+      ea (encRoute K) V := by
+  cases i with
+  | first =>
+    exact budget_clampedReadRoute (budget_optionSome hordinal)
+      (encRowSignalRead_mk_budget (budget_const 0) hplace) (currentGroup := true)
+  | second =>
+    exact budget_clampedReadRoute (budget_optionSome hordinal)
+      (encRowSignalRead_mk_budget (budget_const 1) hplace) (currentGroup := true)
+  | rank => exact budget_finalRankRoute (K := K) false hplace
+
 private theorem rowOutputAsk_space (e : NumExpr RowOutputInput) (K : ℕ) :
     ComputableInSpace (fun x : ℕ × Option e.OperandCall => rowOutputAsk x.1 x.2)
       (encPair encNat (encScheduledRequest e)) (encRowOutputRequest e K)
@@ -67,10 +83,10 @@ private theorem rowOutputAsk_space (e : NumExpr RowOutputInput) (K : ℕ) :
   let req := snd encNat operand
   have digit := encOperandCall_place_budget e req
   have node := encOperandCall_node_budget e req
-  have ordinal := budget_optionSome (fst encNat operand)
-  have clamp (signal : Fin 2) := budget_clampedReadRoute (K := K) ordinal
-    (encRowSignalRead_mk_budget (budget_const signal) digit) (currentGroup := true)
-  have rank := budget_finalRankRoute (K := K) false digit
+  have ordinal := fst encNat operand
+  have first := budget_rowOutputLeafRoute (K := K) .first ordinal digit
+  have second := budget_rowOutputLeafRoute (K := K) .second ordinal digit
+  have rank := budget_rowOutputLeafRoute (K := K) .rank ordinal digit
   have isLeaf := budget_finite (encC := encBool)
     (fun n : e.ScheduledNode => n.val.leaf?.isSome) node
   have isRank := budget_finite (encC := encBool)
@@ -79,7 +95,7 @@ private theorem rowOutputAsk_space (e : NumExpr RowOutputInput) (K : ℕ) :
     (fun n : e.ScheduledNode => decide (n.val.leaf? = some .second)) node
   let arithmetic := budget_sumInl (encC := encRoute K) (budget_optionSome req)
   let leaf := budget_sumInr (encB := encScheduledRequest e)
-    (budget_ite isRank rank (budget_ite isSecond (clamp 1) (clamp 0)))
+    (budget_ite isRank rank (budget_ite isSecond second first))
   refine (optionElimSnd (budget_const (encB := out) (.inl none))
     (budget_ite isLeaf leaf arithmetic)).of_enc_eq ?_
   rintro ⟨ordinal, _ | r⟩

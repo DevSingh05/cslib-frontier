@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTallyHost
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredWalkRoute
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.InverseScoreProc
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RelativePortSchedule
 -- The entry run unfolds the private routed tally controller, the private walk evaluator
 -- dispatch and lifted controller run, and the private product token of the terminal calls.
 import all CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
@@ -1778,6 +1778,95 @@ theorem walkTallyEvaluator_local_move_calls (keep : Context m → ℕ → ℕ �
     walkTallyEmbed_space keep exposed motion (q := .inl (.inr (.inl q)))
     (caller := .inl (.inl none))
     decoded isLocal frame.2 waiting a word x memory W (fun _ => rfl) AnswerOk
+
+section RelativePortRead
+
+local notation "etq" => encWalkCall (encWalkTallyRequest e K) K
+local notation "etb" => encWalkReply (encWalkTallyStackReply K) K
+
+private def walkPortHostReply : WalkTallyTopReply K → Option (ScoreStack.BucketRank.ScoredReply K)
+  | .inl (.inl (.inr r)) => some r
+  | _ => none
+
+private theorem walkPortHostReply_space :
+    ComputableInSpace (walkPortHostReply (K := K)) etb (encOption (ScoreStack.encReply K))
+      fun r => (etb r).length := by
+  let out := encOption (ScoreStack.encReply K)
+  have reply := sumElim (budget_const (encIn := encWalkTallyReply K) (encB := out) none)
+    (budget_optionSome (budget_id (enc := ScoreStack.encReply K) (.refl _)))
+  have host := sumElim reply
+    (budget_const (encIn := encSum encBool (encMotionPayload K)) none)
+  refine (sumElim host (budget_const (encIn := encWalkAnswer K) none)).of_enc_eq ?_
+  rintro (((_ | _) | _) | _) <;> rfl
+
+private def walkPortScoreAnswer (r : WalkTallyTopReply K) :
+    Option (Bool ⊕ OrdinalStack.Reply K) :=
+  (walkPortHostReply r).bind walkDigitAnswer
+
+private theorem walkPortScoreAnswer_space :
+    ComputableInSpace (walkPortScoreAnswer (K := K)) etb
+      (encOption (RowOutputStack.encInverseScoreAnswer K)) fun r => (etb r).length :=
+  (budget_comp_linear (optionElim (encE := encOption (RowOutputStack.encInverseScoreAnswer K))
+    none walkDigitAnswer_space) walkPortHostReply_space).of_enc_eq
+      (by intro r; unfold walkPortScoreAnswer; cases walkPortHostReply r <;> rfl)
+
+private def walkPortNumericAnswer (r : WalkTallyTopReply K) : Option Dig :=
+  (walkPortHostReply r).bind fun
+    | .inr (.inr (.inr (.inr d))) => some d
+    | _ => none
+
+private theorem walkPortNumericAnswer_space :
+    ComputableInSpace (walkPortNumericAnswer (K := K)) etb (encOption encDig)
+      fun r => (etb r).length := by
+  let out := encOption encDig
+  have read : ComputableInSpace (fun r : ScoreStack.BucketRank.ScoredReply K => match r with
+      | .inr (.inr (.inr (.inr d))) => some d
+      | _ => none) (ScoreStack.encReply K) out fun x => (ScoreStack.encReply K x).length :=
+    (sumElim (budget_const (encB := out) none)
+      (sumElim (budget_const none) (sumElim (budget_const none)
+        (sumElim (budget_const none) (budget_optionSome (budget_id (.refl _))))))).of_enc_eq
+      (by rintro (_ | (_ | (_ | _ | _))) <;> rfl)
+  have decode := budget_comp_linear (optionElim (encE := out) none read) walkPortHostReply_space
+  exact decode.of_enc_eq (by intro r; unfold walkPortNumericAnswer; cases walkPortHostReply r <;>
+    rfl)
+
+/-- The compact port schedule reads through the scored walk's native live-word and row
+requests. The numeric result uses the same reply tag as a scheduled row digit. -/
+def walkPortScheduleProtocol : RowOutputStack.PortScheduleProtocol etq etb K where
+  read := walkDigit
+  idle := walkTallyEntry e
+  guard := .inl (.inl (.inr (.inr (.inl ()))))
+  leaf i x := .inl (.inl (.inr (.inr (.inr (.inl (.inr (.inr
+    (rowOutputLeafRoute x.1 i x.2))))))))
+  leafSpace i := by
+    let route := budget_rowOutputLeafRoute (K := K) i (fst encNat encNat) (snd encNat encNat)
+    exact budget_sumInl (budget_sumInl (budget_sumInr (budget_sumInr (budget_sumInr
+      (budget_sumInl (budget_sumInr (budget_sumInr route)))))))
+  decodeRead := walkPortScoreAnswer
+  decodeReadSpace := walkPortScoreAnswer_space
+  encodeRead r := .inl (.inl (.inl (.inr r)))
+  encodeReadSpace := budget_sumInl (budget_sumInl (budget_sumInl
+    (budget_sumInr (budget_id (.refl _)))))
+  encodeDigit d := .inl (.inl (.inr (.inr (.inr (.inr (.inr d))))))
+  encodeDigitSpace := budget_sumInl (budget_sumInl (budget_sumInr (budget_sumInr
+    (budget_sumInr (budget_sumInr (budget_sumInr (budget_id (.refl _))))))))
+  decodeDigit := walkPortNumericAnswer
+  decodeDigitSpace := walkPortNumericAnswer_space
+
+/-- The scored walk evaluator with its guard and row leaves feeding the compact
+port schedule. Numeric roots and operands use the relative schedule's requests. -/
+def relativeWalkTallyEvaluator (cap : α → ℕ)
+    (hcap : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2) :=
+  RowOutputStack.PortSchedule.system (evaluatorHere) (walkPortScheduleProtocol e (K := K)) e
+    (NormalizedMoments.compatibleCapacity capacity 1 0) cap hcap
+    (walkTallyNumericEntry e ec F base rowContext hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+      scope unitScore)
+    (walkTallyNumericEntry_space e ec F base rowContext hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+      scope unitScore)
+
+end RelativePortRead
 
 end WalkTallyEntry
 

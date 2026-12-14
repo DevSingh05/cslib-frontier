@@ -231,6 +231,52 @@ def inversePortScoreProc (e : NumExpr RowOutputInput) (K limit : ℕ) :
       (encInverseScoreAnswer K) ScoreTerminalTour.encProbeReply :=
   inverseWith (numericEntryProc e K limit) ⟨none, ⟨0, 0⟩⟩
 
+private theorem inverseWith_runsTo_of_guard {S I Q : Type} {eq : Q ↪ List Bool} {ei : I ↪ List Bool}
+    (reader : Proc ei eq (OrdinalStack.encReply K) encDig) (empty : I)
+    (input : Option I) (s : S) (accepted : Bool)
+    (oracle : Unit ⊕ Q → S →
+      (Bool ⊕ OrdinalStack.Reply K) × S)
+    (hguard : input.isSome → oracle (.inl ()) s = (.inl accepted, s))
+    (read : I → Dig)
+    (hread : ∀ params, input = some params → accepted = true →
+      let k := reader
+      let scoreOracle := fun req live =>
+        (oracle (.inr req) live).map (Sum.elim (fun _ => .inl false) id) id
+      k.raw.RunsTo params scoreOracle (k.start params, none) s (read params, s)) :
+    let k := inverseWith reader empty
+    k.raw.RunsTo input oracle (k.start input, none) s
+      (if accepted then input.elim (.inl false) (fun p => .inr (read p)) else .inl false, s) := by
+  intro k
+  have h := k.runsTo_raw input oracle s
+  suffices he : (k.script input).run oracle s =
+      (if accepted then input.elim (.inl false) (fun p => .inr (read p)) else .inl false, s) by
+    rwa [he] at h
+  change ((inverseWith reader empty).script input).run
+    oracle s = _
+  rw [inverseWith, Proc.run_guard]
+  cases input with
+  | none => cases accepted <;> simp
+  | some params =>
+    rw [show (some params).isSome = true from rfl, ite_eq_left rfl, Proc.script_comap]
+    change ((Proc.askGuard (inverseBody reader) _ _ _ _).script
+      params).run oracle s = _
+    rw [Proc.askGuard_script (inverseBody reader)
+      (.inl ()) (.inl false) admitsRead
+      (sumElim (budget_id (.refl _)) (budget_const false)) params, Script.run_ask, hguard rfl]
+    by_cases hw : accepted = true
+    · simp only [hw, admitsRead, Sum.elim_inl, id_eq, ↓reduceIte, Option.elim_some]
+      rw [inverseBody, Proc.script_map, Script.run_bind]
+      let scoreOracle := fun req live => (oracle (.inr req) live).map scoreAnswer id
+      let mapped := fun req live => (oracle req live).map scoreAnswer id
+      rw [Proc.run_mapAns _ _ (oracle := mapped) (fun _ _ => rfl)]
+      rw [Script.run_ret]
+      let base := reader
+      change Prod.map Sum.inr id (((base.script params).mapAsk Sum.inr).run mapped s) = _
+      rw [Proc.run_mapAsk Sum.inr _ (oracle := scoreOracle) (fun _ _ => rfl),
+        (base.runsTo_raw params scoreOracle s).unique (hread params rfl hw)]
+      rfl
+    · simp [hw, admitsRead, Script.run_ret]
+
 private theorem inverseWith_runsTo {S I Q : Type} {eq : Q ↪ List Bool} {ei : I ↪ List Bool}
     (reader : Proc ei eq (OrdinalStack.encReply K) encDig) (empty : I)
     (input : Option I) (s : ℕ × S)
@@ -246,36 +292,10 @@ private theorem inverseWith_runsTo {S I Q : Type} {eq : Q ↪ List Bool} {ei : I
     let k := inverseWith reader empty
     k.raw.RunsTo input oracle (k.start input, none) s
       (if s.1 = 0 then input.elim (.inl false) (fun p => .inr (read p)) else .inl false, s) := by
-  intro k
-  have h := k.runsTo_raw input oracle s
-  suffices he : (k.script input).run oracle s =
-      (if s.1 = 0 then input.elim (.inl false) (fun p => .inr (read p)) else .inl false, s) by
-    rwa [he] at h
-  change ((inverseWith reader empty).script input).run
-    oracle s = _
-  rw [inverseWith, Proc.run_guard]
-  cases input with
-  | none => by_cases hw : s.1 = 0 <;> simp [hw]
-  | some params =>
-    rw [show (some params).isSome = true from rfl, ite_eq_left rfl, Proc.script_comap]
-    change ((Proc.askGuard (inverseBody reader) _ _ _ _).script
-      params).run oracle s = _
-    rw [Proc.askGuard_script (inverseBody reader)
-      (.inl ()) (.inl false) admitsRead
-      (sumElim (budget_id (.refl _)) (budget_const false)) params, Script.run_ask, hguard rfl]
-    by_cases hw : s.1 = 0
-    · simp only [hw, decide_true, admitsRead, Sum.elim_inl, id_eq, ↓reduceIte, Option.elim_some]
-      rw [inverseBody, Proc.script_map, Script.run_bind]
-      let scoreOracle := fun req live => (oracle (.inr req) live).map scoreAnswer id
-      let mapped := fun req live => (oracle req live).map scoreAnswer id
-      rw [Proc.run_mapAns _ _ (oracle := mapped) (fun _ _ => rfl)]
-      rw [Script.run_ret]
-      let base := reader
-      change Prod.map Sum.inr id (((base.script params).mapAsk Sum.inr).run mapped s) = _
-      rw [Proc.run_mapAsk Sum.inr _ (oracle := scoreOracle) (fun _ _ => rfl),
-        (base.runsTo_raw params scoreOracle s).unique (hread params rfl hw)]
-      rfl
-    · simp [hw, admitsRead, Script.run_ret]
+  have answer params selected (checked : decide (s.1 = 0) = true) :=
+    hread params selected (of_decide_eq_true checked)
+  simpa only [decide_eq_true_eq] using
+    inverseWith_runsTo_of_guard reader empty input s (decide (s.1 = 0)) oracle hguard read answer
 
 /-- The live guard either rejects without any score call or runs the retained-score reader
 at the replayed source and place. A missing replay makes no calls at all. -/
@@ -447,20 +467,20 @@ def compactPortReadProc (e : NumExpr RowOutputInput) (K limit : ℕ) :
 /-- A compact score reader returns the scheduled port digit after the live-word and
 ordinal checks, preserving the shared state. -/
 theorem compactPortReadProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (K limit : ℕ)
-    (input : Option (NumericEntry e)) (s : ℕ × S)
-    (oracle : Unit ⊕ e.ScheduledNode → ℕ × S →
-      (Bool ⊕ OrdinalStack.Reply K) × (ℕ × S))
-    (hguard : input.isSome → oracle (.inl ()) s = (.inl (decide (s.1 = 0)), s))
+    (input : Option (NumericEntry e)) (s : S) (accepted : Bool)
+    (oracle : Unit ⊕ e.ScheduledNode → S →
+      (Bool ⊕ OrdinalStack.Reply K) × S)
+    (hguard : input.isSome → oracle (.inl ()) s = (.inl accepted, s))
     (read : NumericEntry e → Dig)
-    (hread : ∀ entry, input = some entry → s.1 = 0 → entry.position.ordinal < limit →
+    (hread : ∀ entry, input = some entry → accepted = true → entry.position.ordinal < limit →
       oracle (.inr (entryNode entry)) s = (.inr (.inr (.inr (.inr (read entry)))), s)) :
     let k := compactPortReadProc e K limit
     k.raw.RunsTo input oracle (k.start input, none) s
-      (if s.1 = 0 then
+      (if accepted then
         input.elim (.inl false) (fun p =>
           .inr (if p.position.ordinal < limit then read p else zeroDig))
         else .inl false, s) := by
-  apply inverseWith_runsTo _ _ input s oracle hguard
+  apply inverseWith_runsTo_of_guard _ _ input s accepted oracle hguard
   intro entry he hz
   apply numericEntryWithRoute_runsTo
   intro hi

@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnGateDigits
+import CslibFrontier.Computability.StreamArithmetic.ScopedSchedule
 import CslibFrontier.Computability.StreamArithmetic.ScoreBucketProc
 import CslibFrontier.Computability.StreamArithmetic.ScoreWordTour
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnMultiplierDigits
@@ -3427,6 +3428,15 @@ example (F : PairedTimeLayerFamily encUnit) (e : NumExpr RowOutputInput)
     (fun _ : Unit => 3) (budget_const 3) mode 9 scope []
   exact ⟨selected 9 false, selected 9 true, selected 0 true,
       congrArg (List.map Prod.fst) scopedRows⟩
+
+open NumExpr in
+-- A relative operand must follow a unique numeric start.
+example {ι : Type} {e : NumExpr ι} (node : e.ScheduledNode)
+    (operand : Option e.RelativeOperandCall) :
+    ScopedSchedule.rootedTrace [.inr operand, .inl node] = some ⟨some node, [operand]⟩ ∧
+      ScopedSchedule.rootedTrace [.inr operand] = none ∧
+      ScopedSchedule.rootedTrace [.inl node, .inl node] = none :=
+  ⟨rfl, rfl, rfl⟩
 
 open Cslib.SignedDigitStream NumExpr Turing.MultiTapeTM Matrix.FourthRootHierarchyParams in
 -- A rejected copy answers zero even if a numeric callback would change the shared state.

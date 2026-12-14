@@ -6797,6 +6797,7 @@ theorem detectorScopeCall_keep (e : NumExpr RowOutputInput) (K : ℕ)
     (scoredTerminalRankProtocol e K).keep
       (detectorScopeCall e K scope) = true := by
   unfold detectorScopeCall scoredTerminalRankProtocol ScoreStack.BucketRank.Protocol.liftLeft
+    ScoreStack.BucketRank.Protocol.liftRequests
     ScoreStack.BucketRank.scoredProtocol
   rfl
 
@@ -6820,6 +6821,13 @@ structure DetectorScopeRouting {Q : Type} (eq : Q ↪ List Bool) where
   /-- Encode the request in linear space in the detector scope. -/
   request_space : ComputableInSpace request encDetectorScope eq
     fun scope => (encDetectorScope scope).length
+
+/-- Lift a detector scope through an extension of the ordinary request type. -/
+def DetectorScopeRouting.liftRequests {Q Q' : Type} {eq : Q ↪ List Bool}
+    (route : DetectorScopeRouting eq) (eq' : Q' ↪ List Bool) :
+    DetectorScopeRouting (encSum eq eq') where
+  request := Sum.inl ∘ route.request
+  request_space := budget_sumInl route.request_space
 
 /-- The detector scope on the retained-source rank evaluator. -/
 def sourceDetectorScopeRouting (e : NumExpr RowOutputInput) (K : ℕ) :
@@ -7490,6 +7498,20 @@ local notation "nativeWalkRanked" =>
   withNativeWalkRank ec e F row replayRow hcontext forward p rounds capacity N depth hN hdepth
     classify θ b precision k cap hcap unitScore
 
+/-- Run both rank passes over the walk tally with a relative port schedule.
+The rank's precision markers remain ordinary walk requests. -/
+noncomputable def withNativeRelativeWalkRank (numericCap : α → ℕ)
+    (numericCap_space : ComputableInSpace numericCap ea encUnary fun a => (ea a).length.log2) :=
+  let terminal := relativeWalkTallyEvaluator e ec F nativeWalkRow nativeRoot nativeRootSpace forward
+    p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+    numericCap numericCap_space
+  let protocol := (walkTallyRankProtocol e K).liftRequests
+    (NumExpr.ScopedSchedule.encRootedOperand e)
+  ScoreStack.BucketRank.routedSystem protocol terminal k cap hcap
+
 open ScoreStack.BucketRank in
 /-- Each rank pass obtains its precision from the marker appended to the projected history.
 Earlier rank markers have been filtered out at the physical call boundary. -/
@@ -7593,6 +7615,24 @@ theorem nativeWalkRank_parent (a : α) (waiting : List (nativeWalkRanked).Frame)
     nativeWalkHostWaiting
     (fun l t previous => neutral l (if previous then t - 1 else t)) a waiting
   rw [projected]
+
+/-- The detector reads the ordinary contour parent through the relative
+schedule's host parameters. -/
+def nativeRelativeWalkRankParent {H Par : Type} {e : NumExpr RowOutputInput}
+    (x : ((H × WalkParameters Par m K) × Option (RowOutputRegisters e)) × ℕ) : Context m :=
+  match x with | (((_, ordinary), _), _) => ordinary.contour.1
+
+/-- The relative port schedule leaves the contour parent directly accessible. -/
+theorem nativeRelativeWalkRankParent_space {H Par : Type} {e : NumExpr RowOutputInput}
+    (eh : H ↪ List Bool) (ep : Par ↪ List Bool) :
+    let eWalk := encWalkParameters (m := m) (K := K) ep
+    let eArgs := RowOutputStack.PortSchedule.encPortParameters (encPair eh eWalk) e
+    let enc := encPair eArgs encNat
+    ComputableInSpace (nativeRelativeWalkRankParent (m := m) (K := K) (e := e)) enc
+      encContext fun x => (enc x).length := by
+  intro eWalk eArgs enc
+  let input := fst eArgs encNat
+  exact (encWalkParameters_contour_budget ep input.fst'.snd').fst'
 
 open ScoreStack.BucketRank in
 /-- Each detector rank pass recovers its admitted owner from the ordinary scope request.

@@ -1598,6 +1598,22 @@ noncomputable abbrev withNativeWalkDetectors (scale : ℕ)
     ranked (nativeWalkRankIdle e K) nativeWalkRankParent (nativeWalkRankParent_space _ _)
     cap hcap
 
+/-- The guarded detector above the walk rank with the compact port reader installed.
+Its detector scopes use the ordinary request of the relative evaluator. -/
+noncomputable abbrev withNativeRelativeWalkDetectors (scale : ℕ)
+    (numericCap : α → ℕ)
+    (numericCap_space : ComputableInSpace numericCap ea encUnary fun a => (ea a).length.log2)
+    (unitScore : Option e.ScheduledNode := none) :=
+  let ranked := withNativeRelativeWalkRank ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCap_space
+  let scope := (walkDetectorScopeRouting e K).liftRequests
+    (NumExpr.ScopedSchedule.encRootedOperand e)
+  system (m := m) (A := p.A) (walk := p.walk) (scale := scale) (rounds := rounds)
+    ec (encWalkReply (encWalkTallyStackReply K) K) scope
+    ranked (.inl (.inl (walkTallyEntry e))) nativeRelativeWalkRankParent
+    (nativeRelativeWalkRankParent_space _ _) cap hcap
+
 section WalkDigit
 
 variable (unitScore : Option e.ScheduledNode)
