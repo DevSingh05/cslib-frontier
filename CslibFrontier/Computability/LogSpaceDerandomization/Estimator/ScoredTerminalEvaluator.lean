@@ -3108,11 +3108,17 @@ controller state and adding the motion and terminal tags. -/
 def scoredTerminalBaseFrame (frame : base.Frame) : (scoreTerminal).Frame :=
   scoreTerminalBaseFrame (scoreBaseFrame frame)
 
+/-- The guarded score evaluator expands motion scopes into ordinary requests and
+preserves the base history for score, ordinal and arithmetic calls. -/
+private def scoredOrdinaryBaseWaiting (waiting : List (scoreOrdinary).Frame) : List base.Frame :=
+  scoreBaseWaiting waiting
+
 /-- Replay the row requests at a scored terminal call, including any scopes
 installed by the enclosing source and ordinal controllers. -/
 def scoredTerminalRowWaiting (waiting : List (scoreTerminal).Frame) : List base.Frame :=
-  scoreBaseWaiting ((walkProjection (m := m) scoreOrdinary scoreCall
-    (.inl (.inl (scoreCall (.inr (.inl none))))) (waiting.map Prod.fst)).2)
+  scoredOrdinaryBaseWaiting ec e F base rowContext hcontext forward
+    p rounds capacity N depth hN hdepth ((walkProjection (m := m) scoreOrdinary scoreCall
+      (.inl (.inl (scoreCall (.inr (.inl none))))) (waiting.map Prod.fst)).2)
 
 private theorem scoredTerminalRowWaiting_avoids_marker
     (waiting : List (scoreTerminal).Frame) (u : ℕ)
@@ -7544,33 +7550,78 @@ local notation "relativeProtocol" =>
 local notation "relativeRanked" =>
   ScoreStack.BucketRank.routedSystem relativeProtocol relativeTerminal k cap hcap
 
+/-- Include an ordinary row call on the native relative rank. -/
+abbrev relativeRankRowCall (e : NumExpr RowOutputInput) (q : RowOutputStack.Request e K) :
+    ScoreStack.BucketRank.RoutedRequest
+      (WalkCall (WalkTallyRequest e K) K ⊕ (e.ScheduledNode ⊕ Option e.RelativeOperandCall)) :=
+  .inl (.inl (.inl (.inl (.inr (.inr (.inr q))))))
+
 /-- Include an ordinal call of the native rank's ordinary row evaluator. -/
 abbrev relativeRankOrdinalCall (e : NumExpr RowOutputInput) (q : OrdinalStack.Request K) :
     ScoreStack.BucketRank.RoutedRequest
       (WalkCall (WalkTallyRequest e K) K ⊕ (e.ScheduledNode ⊕ Option e.RelativeOperandCall)) :=
-  .inl (.inl (.inl (.inl (walkTallyOrdinalCall e q))))
+  relativeRankRowCall e (.inl q)
 
-private def relativeRankOrdinalKind (u : Option row.κ) : Option (relativeRanked).κ :=
-  ((((((u.map (fun k => Sum.inr (Sum.inr k))).map Sum.inl).map Sum.inl).map Sum.inl).map
-    Sum.inl).map Sum.inl).map Sum.inl
+/-- The native rank projects its waiting scopes onto the shared arithmetic row. -/
+noncomputable def nativeRelativeWalkRank_rowHistory (waiting : List (relativeRanked).Frame)
+    (a : α) : List row.Frame :=
+  let raw := ScoreStack.BucketRank.routedHistory relativeProtocol relativeTerminal k cap hcap
+    a waiting
+  let walk := NumExpr.ScopedSchedule.hostWaiting nativeWalkSystem (walkTallyEntry e) raw
+  let ordinary := walkTallyOrdinary e ec F nativeWalkRow nativeRoot nativeRootSpace forward
+    p rounds capacity N depth hN hdepth nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+  let base := withWalkEvaluator ordinary (fun x => nativeRoot x.1.1)
+    (walkTallyReplayContext_space e nativeRoot nativeRootSpace) (fun x => x.1.2.2)
+    (walkTallyMotionSite_space e) (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space
+    (routedRetainedPortExposureProc capacity K classify θ b precision)
+    p rounds capacity N depth F hN hdepth
+  let idle := walkTallyOrdinalCall e (K := K) (.inr (.inl none))
+  let projected := (walkLiftedProjection (m := m) ordinary (walkTallyOrdinalCall e)
+    (.inl (.inl idle), base.eraseFrames walk)).2
+  let scoreOrdinary := withScoredEvaluator ec e F nativeWalkRow nativeRoot nativeRootSpace forward
+    p rounds capacity N depth hN hdepth
+  let host := (guestHostTrace scoreOrdinary (.inr (.inl .nop)) (.inl idle, projected)).2
+  let score := scoredOrdinaryBaseWaiting ec e F nativeWalkRow nativeRoot nativeRootSpace forward
+    p rounds capacity N depth hN hdepth host
+  score.filterMap fun f => (ScoreStack.rowPart f.1).map (·, none)
 
-private theorem relativeRankOrdinal_kind (q : OrdinalStack.Request K) :
-    (relativeRanked).kind (relativeRankOrdinalCall e q) =
-      relativeRankOrdinalKind ec e F row replayRow hcontext forward p rounds capacity N depth hN
-        hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace
-        (row.kind (.inl q)) := by
-  let w : WalkCall (WalkTallyRequest e K) K := .inl (.inl (walkTallyOrdinalCall e q))
+/-- The arithmetic replay retains requests and erases saved local states. -/
+theorem nativeRelativeWalkRank_rowHistory_erase (waiting : List (relativeRanked).Frame) (a : α) :
+    let history := nativeRelativeWalkRank_rowHistory ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace waiting a
+    history.map (fun f => (f.1, none)) = history := by
+  intro history
+  unfold history nativeRelativeWalkRank_rowHistory
+  simp only [List.map_filterMap, Option.map_map, Function.comp_apply]
+  rfl
+
+private def relativeRankRowTag (tag : row.κ) : (relativeRanked).κ :=
+  .inl (.inl (.inl (.inl (.inl (.inl (.inr (.inr tag)))))))
+
+private theorem relativeRankRow_kind (q : RowOutputStack.Request e K) :
+    (relativeRanked).kind (relativeRankRowCall e q) =
+      (row.kind q).map (relativeRankRowTag ec e F row replayRow hcontext forward
+        p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+        numericCap numericCapSpace) := by
+  let w : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inr (.inr (.inr q))))
   have neq : w ≠ (walkPortScheduleProtocol e).read := by
-    simp [w, walkPortScheduleProtocol, walkTallyOrdinalCall]
+    simp [w, walkPortScheduleProtocol]
   have regular : RowOutputStack.PortSchedule.entry (walkPortScheduleProtocol e) w = false := by
     unfold RowOutputStack.PortSchedule.entry
     exact decide_eq_false_iff_not.mpr neq
-  simp only [relativeRankOrdinalCall, ScoreStack.BucketRank.routedSystem,
+  simp only [relativeRankRowCall, ScoreStack.BucketRank.routedSystem,
     ScoreStack.BucketRank.routedKind, nativeRelativeWalkRankEvaluator, relativeWalkTallyEvaluator,
     RowOutputStack.PortSchedule.system, NumExpr.ScopedSchedule.system,
     RowOutputStack.PortSchedule.kind]
   erw [regular]
-  cases unitScore <;> rfl
+  change (((((((row.kind q).map (fun tag => Sum.inr (Sum.inr tag))).map Sum.inl).map
+    Sum.inl).map Sum.inl).map Sum.inl).map Sum.inl).map Sum.inl = _
+  cases row.kind q <;> rfl
 
 /-- The native relative rank dispatches two ordinal calls to the same controller
 whenever their ordinary row requests have the same kind. -/
@@ -7578,7 +7629,209 @@ theorem nativeRelativeWalkRank_kind_ordinal_congr (first second : OrdinalStack.R
     (aligned : row.kind (.inl first) = row.kind (.inl second)) :
     (relativeRanked).kind (relativeRankOrdinalCall e first) =
       (relativeRanked).kind (relativeRankOrdinalCall e second) := by
-  rw [relativeRankOrdinal_kind, relativeRankOrdinal_kind, aligned]
+  change (relativeRanked).kind (relativeRankRowCall e (.inl first)) =
+    (relativeRanked).kind (relativeRankRowCall e (.inl second))
+  rw [relativeRankRow_kind, relativeRankRow_kind, aligned]
+
+/-- Embed an ordinary row reply in the native rank’s reply language. -/
+abbrev relativeRankRowReply {k : ℕ} (r : OrdinalStack.Reply K) :
+    ScoreStack.BucketRank.RoutedReply (WalkTallyTopReply K) k :=
+  .inr (.inr (.inl (.inl (.inr (.inr r)))))
+
+private theorem relativeRankRow_again (a : α) (q : RowOutputStack.Request e K)
+    (waiting : List (relativeRanked).Frame) (tag : row.κ)
+    (saved : Option (row.proc tag).Z) (answer : Option (OrdinalStack.Reply K)) :
+    let T := relativeRanked
+    let rankTag := relativeRankRowTag ec e F row replayRow hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace tag
+    let history := nativeRelativeWalkRank_rowHistory ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace waiting a
+    (T.proc rankTag).again (T.par ((relativeRankRowCall e q, waiting), a)) saved
+      (answer.map relativeRankRowReply) =
+      ((row.proc tag).again (row.par ((q, history), a)) saved answer).map
+        (Prod.map id (relativeRankRowCall e)) relativeRankRowReply := by
+  intro T rankTag history
+  have regular : RowOutputStack.PortSchedule.entry (walkPortScheduleProtocol e)
+      (.inl (.inl (.inr (.inr (.inr q))))) = false := by
+    unfold RowOutputStack.PortSchedule.entry
+    exact decide_eq_false_iff_not.mpr (by simp [walkPortScheduleProtocol])
+  let w : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inr (.inr (.inr q))))
+  let raw := ScoreStack.BucketRank.routedHistory relativeProtocol relativeTerminal k cap hcap
+    a waiting
+  let walk := NumExpr.ScopedSchedule.hostWaiting nativeWalkSystem (walkTallyEntry e) raw
+  let params := T.par ((relativeRankRowCall e q, waiting), a)
+  have configured : params.1 = ((nativeWalkSystem).par ((w, walk), a), none) := by
+    change (relativeTerminal).par ((.inl w, raw), a) = _
+    simp only [w, nativeRelativeWalkRankEvaluator, relativeWalkTallyEvaluator,
+      RowOutputStack.PortSchedule.system, NumExpr.ScopedSchedule.system,
+      NumExpr.ScopedSchedule.numericTrace, regular, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  have parEq : params = (((nativeWalkSystem).par ((w, walk), a), none), params.2) :=
+    Prod.ext configured rfl
+  change (T.proc rankTag).again params saved (answer.map relativeRankRowReply) = _
+  rw [parEq]
+  rcases unitScore with _ | node <;> rcases saved with _ | z <;> rcases answer with _ | reply <;>
+    simp only [T, rankTag, relativeRankRowTag,
+      relativeRankRowReply, ScoreStack.BucketRank.routedSystem,
+      ScoreStack.BucketRank.routedStackController, nativeRelativeWalkRankEvaluator,
+      relativeWalkTallyEvaluator, RowOutputStack.PortSchedule.system, NumExpr.ScopedSchedule.system,
+      walkTallyEvaluator, withScoredWalkEvaluator, ProcSystem.redirect, ProcSystem.redirectProc,
+      withWalkEvaluator, walkController, ordinaryWalkController, walkTallyOrdinary,
+      withGuest, guestStackController, guestHostController, withScoredEvaluator,
+      GuardedMotion.Stack.system, GuardedMotion.Stack.controller, baseController,
+      nativeScoredRow, scoredTallyRowSystem, ScoreStack.withOptionalUnitScore,
+      ScoreStack.withUnitScore, ScoreStack.system, ScoreStack.isDigitKind, ScoreStack.controller,
+      ScoreStack.rowController,
+      RawProc.again, RawProc.mapAsk, RawProc.mapAnswers, RawProc.comap, Option.map, Option.elim,
+      Function.comp_apply, Sum.elim_inl, Sum.elim_inr, Sum.map_map, Function.id_comp,
+      Function.comp_id] <;> rfl
+
+private theorem relativeRankRow_leaf (a : α) (word cursor : ℕ) (memory : C)
+    (q : RowOutputStack.Request e K) (waiting : List (relativeRanked).Frame) :
+    let ask := relativeRankRowCall e q
+    let history := nativeRelativeWalkRank_rowHistory ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace waiting a
+    (relativeRanked).leaf (((ask, waiting), word, cursor, memory), a) =
+      (row.leaf ((((q, history), cursor, memory), a))).map relativeRankRowReply
+        (fun s => (word, s)) := by
+  intro ask history
+  change (row.leaf ((((q, history), cursor, memory), a))).map relativeRankRowReply
+    (fun s => (word, s)) = _
+  rfl
+
+/-- Lift a row frame without changing the saved local state of its controller. -/
+noncomputable def nativeRelativeWalkRank_rowFrame (frame : row.Frame) : (relativeRanked).Frame :=
+  (relativeRankRowCall e frame.1, frame.2.map fun ⟨tag, saved⟩ =>
+    ⟨relativeRankRowTag ec e F row replayRow hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace tag, saved⟩)
+
+/-- The native rank frame carries its ordinary row request. -/
+theorem nativeRelativeWalkRank_rowFrame_request (frame : row.Frame) :
+    let lift := nativeRelativeWalkRank_rowFrame ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    (lift frame).1 = relativeRankRowCall e frame.1 := by
+  rfl
+
+/-- An ordinary row call starts on the rank with an empty saved state. -/
+theorem nativeRelativeWalkRank_rowFrame_fresh (q : RowOutputStack.Request e K) :
+    let lift := nativeRelativeWalkRank_rowFrame ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    lift (q, none) = (relativeRankRowCall e q, none) := by
+  rfl
+
+/-- Suspending an ordinary row controller extends the replayed row scope by one request. -/
+theorem nativeRelativeWalkRank_rowHistory_cons (a : α) (frame : row.Frame)
+    (waiting : List (relativeRanked).Frame) :
+    let lift := nativeRelativeWalkRank_rowFrame ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    let history l := nativeRelativeWalkRank_rowHistory ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace l a
+    history (lift frame :: waiting) = (frame.1, none) :: history waiting := by
+  rfl
+
+/-- The extra dispatch tags add a fixed charge to each suspended row frame. -/
+theorem nativeRelativeWalkRank_rowFrame_charge (f : row.Frame) :
+    let T := relativeRanked
+    let lift := nativeRelativeWalkRank_rowFrame ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    (T.encFrame (lift f)).length + 1 ≤
+      (2 * Nat.card T.κ + 15) * ((row.encFrame f).length + 1) := by
+  intro T lift
+  let _ := T.finite
+  let _ := row.finite
+  let D := 2 * Nat.card T.κ + 14
+  let enc := ScoreStack.BucketRank.encRoutedRequest
+    (encSum (encWalkTallyTopCall e K) (NumExpr.ScopedSchedule.encRootedOperand e))
+  have overhead : (T.encFrame (lift f)).length ≤ (row.encFrame f).length + D := by
+    rcases f with ⟨q, _ | ⟨tag, saved⟩⟩
+    · have h : (T.encFrame (lift (q, none))).length =
+          (row.encFrame (q, none)).length + 14 := by
+        change (encPair enc (encOption T.encZ) (relativeRankRowCall e q, none)).length =
+          (encPair (RowOutputStack.encRequest e K) (encOption row.encZ) (q, none)).length + 14
+        simp only [length_encPair, encOption_none, List.length_nil]
+        rw [show (enc (relativeRankRowCall e q)).length =
+          ((RowOutputStack.encRequest e K) q).length + 7 from rfl]
+        omega
+      rw [h]
+      dsimp only [D]
+      omega
+    · let rankTag := relativeRankRowTag ec e F row replayRow hcontext forward p rounds
+        capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+        numericCap numericCapSpace tag
+      have request : (enc (relativeRankRowCall e q)).length =
+          ((RowOutputStack.encRequest e K) q).length + 7 := rfl
+      have localSize : ((T.proc rankTag).enc saved).length =
+          ((row.proc tag).enc saved).length := rfl
+      have bound := (length_encFinite_lt (α := T.κ) rankTag).le
+      have lifted := T.length_encFrame_some (relativeRankRowCall e q) rankTag saved
+      have original := row.length_encFrame_some q tag saved
+      rw [request, localSize] at lifted
+      change (T.encFrame (relativeRankRowCall e q, some ⟨rankTag, saved⟩)).length ≤ _
+      dsimp only [D]
+      omega
+  change (T.encFrame (lift f)).length + 1 ≤ (D + 1) * ((row.encFrame f).length + 1)
+  rw [Nat.add_mul, Nat.one_mul]
+  have paid := Nat.le_mul_of_pos_right D
+    (show 0 < (row.encFrame f).length + 1 from Nat.succ_pos _)
+  omega
+
+/-- Each row step of the relative rank uses the row controller with the replayed
+arithmetic scope. New subcalls retain the same saved local states. -/
+theorem nativeRelativeWalkRank_rowBody (a : α) (word : ℕ) (s : ℕ × C)
+    (waiting : List (relativeRanked).Frame) (frame : row.Frame)
+    (answer : Option (OrdinalStack.Reply K)) :
+    let T := relativeRanked
+    let lift := nativeRelativeWalkRank_rowFrame ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace
+    let history := nativeRelativeWalkRank_rowHistory ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace waiting a
+    T.body ((((lift frame, answer.map relativeRankRowReply), waiting), word, s), a) =
+      (row.body ((((frame, answer), history), s), a)).map
+        (Sum.map (Prod.map lift lift) relativeRankRowReply) (fun live => (word, live)) := by
+  intro T lift history
+  obtain ⟨q, saved⟩ := frame
+  let includeTag := relativeRankRowTag ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+    numericCap numericCapSpace
+  let rank := relativeRankRowCall e q
+  have kind : T.kind rank = (row.kind q).map includeTag :=
+    relativeRankRow_kind ec e F row replayRow hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace q
+  change T.body (((((rank, saved.map (fun v => ⟨includeTag v.1, v.2⟩)),
+    answer.map relativeRankRowReply), waiting), word, s), a) = _
+  cases selected : row.kind q with
+  | none =>
+    have noKind : T.kind rank = none := kind.trans (by rw [selected]; rfl)
+    rw [T.body_leaf_of_kind noKind, row.body_leaf_of_kind selected]
+    rw [relativeRankRow_leaf ec e F row replayRow hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace
+      a word s.1 s.2 q waiting]
+    rfl
+  | some tag =>
+    have active : T.kind rank = some (includeTag tag) := kind.trans (by rw [selected]; rfl)
+    rw [T.body_proc_of_kind active, row.body_proc_of_kind selected]
+    let embed : row.κ ↪ T.κ := ⟨includeTag, by
+      intro x y h
+      exact Sum.inr.inj (Sum.inr.inj (Sum.inl.inj (Sum.inl.inj
+        (Sum.inl.inj (Sum.inl.inj (Sum.inl.inj (Sum.inl.inj h)))))))⟩
+    have decode := untag_map (Z' := fun k => (T.proc k).Z) embed
+      (fun _ z => z) tag saved
+    rw [Option.map_id_fun'] at decode
+    erw [decode]
+    have run := relativeRankRow_again ec e F row replayRow hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision k cap hcap unitScore numericCap numericCapSpace
+      a q waiting tag (saved.bind (untag tag)) answer
+    erw [run]
+    cases (row.proc tag).again (row.par ((q, history), a)) (saved.bind (untag tag)) answer <;> rfl
 
 open ScoreStack.BucketRank in
 /-- The idle ordinal reply crosses the walk and rank wrappers without a subcall. -/
@@ -7597,15 +7850,14 @@ theorem nativeRelativeWalkRank_idleOrdinal (a : α) (word cursor : ℕ) (memory 
   let ordinal : OrdinalStack.Request K := .inr (.inl none)
   constructor
   · change (relativeRanked).kind (relativeRankOrdinalCall e ordinal) = none
-    rw [relativeRankOrdinal_kind, rowKind]
-    rfl
+    change (relativeRanked).kind (relativeRankRowCall e (.inl ordinal)) = none
+    simp only [relativeRankRow_kind, ordinal, rowKind, Option.map_none]
   · intro waiting
-    simp only [ask, relativeRankOrdinalCall, routedSystem, nativeRelativeWalkRankEvaluator,
-      relativeWalkTallyEvaluator, RowOutputStack.PortSchedule.system, NumExpr.ScopedSchedule.system]
-    change (((row.leaf ((((.inl ordinal, _), cursor, memory), a))).map
-      (fun r => .inr (.inr (.inl (.inl (.inr (.inr r)))))) (fun s => (word, s))) :
-      RoutedReply (WalkTallyTopReply K) k × ℕ × ℕ × C) = _
-    rw [rowLeaf]
+    change (relativeRanked).leaf ((((relativeRankRowCall e (.inl ordinal), waiting),
+      word, cursor, memory), a)) = _
+    rw [relativeRankRow_leaf ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      numericCap numericCapSpace a word cursor memory (.inl ordinal) waiting, rowLeaf]
     rfl
 
 open ScoreStack.BucketRank in
