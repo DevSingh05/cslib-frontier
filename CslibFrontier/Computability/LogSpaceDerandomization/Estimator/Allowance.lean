@@ -18,8 +18,8 @@ producing group `k` of that row, whose slack is `s_k = dyadicSlack (groups n) k`
 
   `w(n, k) = b · (n + 1) - a · s_k`,
 
-for a slack rate `a` and a clock rate `b ≥ a`. Every call that a frame may suspend on lowers the
-allowance by a multiple of the caller's slack:
+for a slack rate `a` and a clock rate `b ≥ a`. This allowance pays for two classes of descent by
+a multiple of the caller's slack:
 
 * a call to an earlier group `j < k` of the same row lowers it by at least `a · s_k`, since
   earlier groups have at least twice the slack;
@@ -30,7 +30,8 @@ For a chain from clock `n` to clock `n'`, the allowance drop is the clock term
 `b * (n - n')` plus the difference between the final and initial slack deductions.
 The slack term can pay for earlier-group calls at the same clock. The absolute bound is
 `b * (n + 1)` at the outermost frame. A single extra digit-place charge at the root
-can be added using `sum_add_le_root`.
+can be added using `sum_add_le_root`. Same-clock calls within one group use the evaluation tiers
+in `CallBudget.lean`.
 
 ## Main results
 

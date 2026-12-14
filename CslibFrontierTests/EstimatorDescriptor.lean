@@ -3798,7 +3798,7 @@ example :
 
 open NumExpr ForwardTerminal.ContributionStack in
 -- A weighted copy replays a forward displacement into the copied row leaf.
--- A tag for the root in the same operand slot is rejected.
+-- Binary replay also resolves the place with a zero cap. A mismatched destination is rejected.
 example :
     let e := copyWeightedExpr true 3
     let row : RowCallData 3 := ⟨copyActionTask, 1, env, 2⟩
@@ -3810,7 +3810,9 @@ example :
     let bad : Option e.RelativeOperandCall := some ⟨⟨.main e, e.main_mem_nodes⟩, ⟨0, true, 2⟩⟩
     let read q := RowOutputStack.ValueOperand.copyReadLeaf true 3
       (RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [q])
-    read ask = some (.inl row, 9) ∧ read bad = none := by
+    read ask = some (.inl row, 9) ∧ read bad = none ∧
+      ({ ScheduleContext.root e cap 7 with cap := 0 } : e.ScheduleContext).replayResolved [ask] =
+        ⟨0, some node, 9, 0⟩ := by
   intro e row owner cap node ask bad read
   let root := ScheduleContext.root e cap 7
   have room : 7 + e.height * gapBound e ≤ cap := by dsimp [cap]; omega
@@ -3841,18 +3843,35 @@ example :
   rw [askResolves, next] at decoded
   have rejected : root.stepTagged bad = ⟨cap, none, 0, 0⟩ := by
     have idle : root.step none = ⟨cap, none, 0, 0⟩ := rfl
-    simp [ScheduleContext.stepTagged, badRejects, idle]
+    simp [ScheduleContext.stepTagged, ScheduleContext.stepResolved, badRejects, idle]
   have run (q : Option e.RelativeOperandCall) :
       RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [q] =
         some (row, root.stepTagged q) := by
     simp [RowOutputStack.ValueOperand.copyReadReplay, owner, e, room, root,
       ScheduleContext.replayTagged]
-  change RowOutputStack.ValueOperand.copyReadLeaf true 3
-      (RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [ask]) = _ ∧
-    RowOutputStack.ValueOperand.copyReadLeaf true 3
-      (RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [bad]) = _
-  rw [run ask, run bad, decoded, rejected]
-  exact ⟨rfl, rfl⟩
+  have binary : ({ root with cap := 0 } : e.ScheduleContext).replayResolved [ask] =
+      ⟨0, some node, 9, 0⟩ := by
+    change ({ root with cap := 0 } : e.ScheduleContext).stepResolved ask = _
+    rw [ScheduleContext.stepResolved_setCap, ScheduleContext.stepResolved, askResolves, next]
+  refine ⟨?_, ?_, binary⟩
+  · change RowOutputStack.ValueOperand.copyReadLeaf true 3
+        (RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [ask]) = _
+    rw [run ask, decoded]
+    rfl
+  · change RowOutputStack.ValueOperand.copyReadLeaf true 3
+        (RowOutputStack.ValueOperand.copyReadReplay true 3 cap (some owner) [bad]) = _
+    rw [run bad, rejected]
+    rfl
+
+open ForwardTerminal.ContributionStack.ScoreStack.BucketRank in
+-- Nested passes keep their own precision anchors in waiting order.
+-- An extra callback without a new rank entry cannot issue a second anchor.
+example :
+    let pass (previous : Bool) : RoutedRequest Unit := .inr (.inr (previous, .inr ()))
+    let rank (t : ℕ) : RoutedRequest Unit := .inr (.inl ⟨t, some ()⟩)
+    rankScopeTrace [pass true, pass false, rank 7, pass true, rank 19] =
+      [.inr ⟨7, false⟩, .inl (), .inr ⟨19, true⟩, .inl ()] := rfl
+
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
   NumExpr ForwardTerminal.ContributionStack in
 -- A numeric copy root selects its controller on the shared stack.

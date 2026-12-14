@@ -786,11 +786,92 @@ theorem resolveTagged_space (e : NumExpr ι) :
   exact (optionElimSnd (budget_const (encIn := ep) (encB := encScheduledRequest e) none)
     present).of_enc_eq (by rintro ⟨p, _ | q⟩ <;> rfl)
 
+/-- Resolving an encoded destination and displacement only reads the node and place. -/
+theorem resolveTagged_setCap (p : e.ScheduleContext) (bound : ℕ)
+    (q : Option e.RelativeOperandCall) :
+    ({p with cap := bound} : e.ScheduleContext).resolveTagged q = p.resolveTagged q := by
+  unfold resolveTagged resolveRelative relativeSlot
+  rfl
+
+private theorem resolveTagged_place_size {p : e.ScheduleContext}
+    {q : Option e.RelativeOperandCall} {child : e.OperandCall}
+    (found : p.resolveTagged q = some child) :
+    child.place.size ≤ p.place.size + (encRelativeScheduledRequest e q).length + 1 := by
+  cases q with
+  | none => cases found
+  | some tag =>
+    have h : (p.resolveRelative (some tag.offset)).filter _ = some child := found
+    obtain ⟨relative, _⟩ := Option.filter_eq_some_iff.mp h
+    cases current : p.node with
+    | none => simp [resolveRelative, current] at relative
+    | some node =>
+      have route : node.route (p.relativeSlot (some tag.offset)) = some child := by
+        simpa only [resolveRelative, current, Option.bind_some] using relative
+      unfold relativeSlot at route
+      split at route
+      · cases decoded : IndexedDigitOffset.decodeRequest p.place (some tag.offset) with
+        | none => simp [decoded, ScheduledNode.route] at route
+        | some addr =>
+          simp only [decoded, Option.map_some, ScheduledNode.route] at route
+          obtain ⟨dst, routed, same⟩ := Option.map_eq_some_iff.mp route
+          subst child
+          have size := IndexedDigitOffset.size_decodeRequest_le decoded
+          have frame : (encOption encIndexedDigitOffset (some tag.offset)).length ≤
+              (encRelativeScheduledRequest e (some tag)).length := by
+            simp only [encRelativeScheduledRequest, encOption_some, List.length_cons,
+              encRelativeOperandCall_apply, length_encPair]
+            omega
+          exact size.trans (by omega)
+      · cases route
+
+/-- Replay the binary operand address and its destination before checking a unary cap. -/
+@[expose] noncomputable def stepResolved (p : e.ScheduleContext)
+    (q : Option e.RelativeOperandCall) : e.ScheduleContext :=
+  p.step (p.resolveTagged q)
+
+/-- The arithmetic address can be reconstructed without allocating unary registers
+for the decoded place. -/
+theorem stepResolved_space (e : NumExpr ι) :
+    ComputableInSpace (fun x : e.ScheduleContext × Option e.RelativeOperandCall =>
+      x.1.stepResolved x.2)
+      (encPair (encScheduleContext e) (encRelativeScheduledRequest e)) (encScheduleContext e)
+      fun x => (encPair (encScheduleContext e) (encRelativeScheduledRequest e) x).length :=
+  budget_comp_linear (step_space e)
+    (budget_prod (fst (encScheduleContext e) (encRelativeScheduledRequest e))
+      (resolveTagged_space e))
+
+/-- A binary replay can keep the cap at zero while reconstructing the address. -/
+theorem stepResolved_setCap (p : e.ScheduleContext) (bound : ℕ)
+    (q : Option e.RelativeOperandCall) :
+    ({p with cap := bound} : e.ScheduleContext).stepResolved q =
+      {p.stepResolved q with cap := bound} := by
+  unfold stepResolved
+  rw [resolveTagged_setCap, step_setCap]
+
+/-- Replaying one relative operand increases the maximum digit-address width by
+at most the encoded request width and one carry bit. -/
+theorem stepResolved_address_size (p : e.ScheduleContext)
+    (q : Option e.RelativeOperandCall) :
+    let next := p.stepResolved q
+    max next.place.size next.outer.size ≤ max p.place.size p.outer.size +
+      (encRelativeScheduledRequest e q).length + 1 := by
+  dsimp only [stepResolved]
+  cases found : p.resolveTagged q with
+  | none => simp [step]
+  | some child =>
+    have place := resolveTagged_place_size found
+    have outer : (p.outerFor child.slot).size ≤ max p.place.size p.outer.size := by
+      have monotone : Monotone Nat.size := fun _ _ h => Nat.size_le_size h
+      rw [← monotone.map_max]
+      exact monotone (p.outerFor_le child.slot)
+    simp only [step, max_le_iff]
+    exact ⟨(by omega), outer.trans (by omega)⟩
+
 /-- Replay a compact numeric request within the unary cap. An invalid tag or a
 child beyond the cap clears the active node. -/
 noncomputable def stepTagged (p : e.ScheduleContext) (q : Option e.RelativeOperandCall) :
     e.ScheduleContext :=
-  let child := p.step (p.resolveTagged q)
+  let child := p.stepResolved q
   if child.place ≤ p.cap ∧ child.outer ≤ p.cap then child else p.step none
 
 /-- A legal resolved child keeps the original arithmetic semantics. -/
@@ -798,7 +879,7 @@ theorem stepTagged_of_legal {p : e.ScheduleContext} {q : Option e.RelativeOperan
     {B G : ℕ} (h : (p.step (p.resolveTagged q)).Legal B G) :
     p.stepTagged q = p.step (p.resolveTagged q) := by
   have cap : p.cap = B := (p.step_cap (p.resolveTagged q)).symm.trans h.1
-  simp [stepTagged, cap, h.2.1, h.2.2.1]
+  simp [stepTagged, stepResolved, cap, h.2.1, h.2.2.1]
 
 /-- Replay a compact child within the common register budget. -/
 theorem stepTagged_space (e : NumExpr ι) :
@@ -809,8 +890,7 @@ theorem stepTagged_space (e : NumExpr ι) :
   let ep := encScheduleContext e
   let eq := encRelativeScheduledRequest e
   let parent := fst ep eq
-  have child := budget_comp_linear (step_space e)
-    (budget_prod parent (resolveTagged_space e))
+  have child := stepResolved_space e
   have cap := encScheduleContext_cap_budget e parent
   let bounded := budget_boolAnd
     (budget_natLe (encScheduleContext_place_budget e child) (budget_unaryToNat cap))
@@ -885,6 +965,78 @@ theorem budget_replayTagged (e : NumExpr ι) {α : Type} {enc : α ↪ List Bool
     dsimp only [C]
     have eq := h.1
     omega
+
+/-- Reconstruct binary addresses from the root, without consulting the unary cap.
+Requests are in waiting-stack order, with the most recent request first. -/
+@[expose] noncomputable def replayResolved (p : e.ScheduleContext)
+    (requests : List (Option e.RelativeOperandCall)) : e.ScheduleContext :=
+  requests.foldr (fun q ctx => ctx.stepResolved q) p
+
+/-- An uncapped address replay uses space linear in the encoded start and trail. -/
+theorem replayResolved_space (e : NumExpr ι) :
+    ComputableInSpace (fun x : e.ScheduleContext × List (Option e.RelativeOperandCall) =>
+      x.1.replayResolved x.2)
+      (encPair (encScheduleContext e) (encList (encRelativeScheduledRequest e)))
+      (encScheduleContext e)
+      (fun x => (encPair (encScheduleContext e)
+        (encList (encRelativeScheduledRequest e)) x).length) := by
+  let ep := encScheduleContext e
+  let er := encList (encRelativeScheduledRequest e)
+  let C := 2 * Nat.card e.ScheduledNode + 20
+  let measure (ctx : e.ScheduleContext) :=
+    4 * ctx.cap + 4 * max ctx.place.size ctx.outer.size + C
+  refine budget_foldr_of_measure (C := 4) (stepResolved_space e) measure ?_ ?_
+    (snd ep er) (fst ep er) ?_
+  · intro ctx
+    have node : (encOption (encFinite e.ScheduledNode) ctx.node).length ≤
+        Nat.card e.ScheduledNode + 1 := by
+      cases ctx.node with
+      | none => exact Nat.zero_le _
+      | some n =>
+        rw [encOption_some, List.length_cons]
+        exact Nat.add_le_add_right (length_encFinite_lt n).le _
+    have place := Nat.le_max_left ctx.place.size ctx.outer.size
+    have outer := Nat.le_max_right ctx.place.size ctx.outer.size
+    simp only [measure, C, encScheduleContext_apply, length_encPair, encUnary_apply,
+      length_encNat_eq_size, List.length_replicate]
+    omega
+  · intro q ctx
+    have growth := Nat.mul_le_mul_left 4 (ctx.stepResolved_address_size q)
+    simp only [measure, stepResolved, step_cap, Nat.mul_add] at growth ⊢
+    omega
+  · have small (ctx : e.ScheduleContext) : measure ctx ≤ 8 * (ep ctx).length + C := by
+      simp only [ep, measure, encScheduleContext_apply, length_encPair, encUnary_apply,
+        length_encNat_eq_size, List.length_replicate]
+      omega
+    have bound := ((fst ep er).length_le.const_mul 8).add (.const C _)
+    exact (BigOLe.of_le (fun (x : e.ScheduleContext × List (Option e.RelativeOperandCall)) =>
+      small x.1)).trans bound
+
+/-- If every reconstructed address fits, the checked replay recovers the same
+node and places as the binary replay. -/
+theorem replayTagged_eq_replayResolved (p : e.ScheduleContext)
+    (requests : List (Option e.RelativeOperandCall))
+    (room : ∀ tail, tail <:+ requests →
+      let reach := p.replayResolved tail
+      reach.place ≤ p.cap ∧ reach.outer ≤ p.cap) :
+    p.replayTagged requests = p.replayResolved requests := by
+  induction requests with
+  | nil => rfl
+  | cons q qs ih =>
+    have tail : qs <:+ q :: qs := ⟨[q], rfl⟩
+    have reached := room (q :: qs) (show q :: qs <:+ q :: qs from ⟨[], rfl⟩)
+    rw [replayTagged_cons, ih (fun l h => room l (h.trans tail))]
+    have cap (l : List (Option e.RelativeOperandCall)) : (p.replayResolved l).cap = p.cap := by
+      induction l with
+      | nil => rfl
+      | cons q qs ih =>
+        change ((p.replayResolved qs).stepResolved q).cap = p.cap
+        rw [stepResolved, step_cap, ih]
+    change ((p.replayResolved qs).stepResolved q).place ≤ p.cap ∧
+      ((p.replayResolved qs).stepResolved q).outer ≤ p.cap at reached
+    rw [← cap qs] at reached
+    change (p.replayResolved qs).stepTagged q = (p.replayResolved qs).stepResolved q
+    rw [stepTagged, ite_eq_left reached]
 
 private theorem taggedRequest_length_le (p : e.ScheduleContext) (q : Option e.OperandCall) :
     (encRelativeScheduledRequest e (p.taggedRequest q)).length ≤

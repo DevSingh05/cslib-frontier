@@ -986,6 +986,135 @@ abbrev RoutedRequest (Q : Type) := Q ⊕ (RankEntry Q ⊕ PassCall Q)
 abbrev encRoutedRequest {Q : Type} (eq : Q ↪ List Bool) : RoutedRequest Q ↪ List Bool :=
   encSum eq (encSum (encRankEntry eq) (encPassCall eq))
 
+section RankScopeTrace
+
+variable {Q : Type} {eq : Q ↪ List Bool}
+
+/-- The precision source of an enclosing rank pass, before applying the input roof. -/
+structure RankScopeAnchor where
+  /-- The requested precision in the physical rank entry. -/
+  place : ℕ
+  /-- Whether the pass asks at the preceding precision. -/
+  previous : Bool
+
+/-- Frame the binary precision before the preceding-pass bit. -/
+enc_structure encRankScopeAnchor : RankScopeAnchor where
+  place : encNat, previous : encBool
+
+/-- Frame the ordinary request or the precision and phase of an enclosing rank pass. -/
+abbrev encRankScopeEvent (eq : Q ↪ List Bool) := encSum eq encRankScopeAnchor
+
+/-- Emit rank pass anchors at their waiting positions, keeping ordinary request history.
+Each physical rank entry supplies an anchor to at most one waiting pass. -/
+@[expose] def rankScopeStep (q : RoutedRequest Q)
+    (state : Option ℕ × List (Q ⊕ RankScopeAnchor)) : Option ℕ × List (Q ⊕ RankScopeAnchor) :=
+  match q with
+  | .inl r => (state.1, .inl r :: state.2)
+  | .inr (.inl r) => (some r.place, r.scope.elim state.2 fun u => .inl u :: state.2)
+  | .inr (.inr (previous, .inr _)) =>
+    (none, state.1.elim state.2 fun t => .inr ⟨t, previous⟩ :: state.2)
+  | .inr (.inr (_, .inl _)) => state
+
+private abbrev encScopeState (eq : Q ↪ List Bool) :=
+  encPair (encOption encNat) (encList (encRankScopeEvent eq))
+
+private theorem rankScopeStep_space (eq : Q ↪ List Bool) :
+    ComputableInSpace (fun x => rankScopeStep x.2 x.1)
+      (encPair (encScopeState eq) (encRoutedRequest eq)) (encScopeState eq)
+      fun x => (encPair (encScopeState eq) (encRoutedRequest eq) x).length := by
+  let out := encScopeState eq
+  let event := encRankScopeEvent eq
+  let history := encList event
+  let ordinary := fst out eq
+  have host := budget_prod ordinary.fst'
+    (budget_cons (budget_sumInl (encC := encRankScopeAnchor) (snd out eq)) ordinary.snd')
+  let addr := snd out (encRankEntry eq)
+  let scope := encRankEntry_scope_budget eq addr
+  let place := encRankEntry_place_budget eq addr
+  have addScope : ComputableInSpace (fun (l, r) => r.elim l fun p => Sum.inl p :: l)
+      (encPair history (encOption eq)) history fun x => (encPair history (encOption eq) x).length :=
+    (optionElimSnd (budget_id (.refl _))
+      (budget_cons (budget_sumInl (encC := encRankScopeAnchor) (snd history eq))
+        (fst history eq))).of_enc_eq (by rintro ⟨l, _ | r⟩ <;> rfl)
+  have rank := budget_prod (budget_optionSome place)
+    (budget_comp_linear addScope (budget_prod (fst out (encRankEntry eq)).snd' scope))
+  let head := encPair out encBool
+  let anchor := encPair history encBool
+  let args := encPair anchor (encOption encNat)
+  have applyPass : ComputableInSpace (fun ((l, prev), t) => t.elim l fun n => .inr ⟨n, prev⟩ :: l)
+      args history fun x => (args x).length := by
+    let pending := fst anchor encNat
+    refine (optionElimSnd (fst history encBool)
+      (budget_cons (budget_sumInr (encB := eq)
+        (encRankScopeAnchor_mk_budget (snd anchor encNat) pending.snd'))
+        pending.fst')).of_enc_eq ?_
+    rintro ⟨⟨l, prev⟩, _ | t⟩ <;> rfl
+  let h := fst head eq
+  have phase := budget_prod (budget_const (encB := encOption encNat) none)
+    (budget_comp_linear applyPass (budget_prod (budget_prod h.fst'.snd' h.snd') h.fst'.fst'))
+  have branch := sumElimSnd (fst head (encFinite ScoreBucketProc.Request)).fst' phase
+  have rearrange := budget_prod
+    (budget_prod (fst out (encPassCall eq)) (snd out (encPassCall eq)).fst')
+    (snd out (encPassCall eq)).snd'
+  have callback := budget_comp_linear branch rearrange
+  refine (sumElimSnd host (sumElimSnd rank callback)).of_enc_eq ?_
+  rintro ⟨state, (_ | (_ | ⟨prev, _ | _⟩))⟩ <;> rfl
+
+/-- The ordinary and rank-pass events in their original waiting order. -/
+@[expose] def rankScopeTrace (waiting : List (RoutedRequest Q)) : List (Q ⊕ RankScopeAnchor) :=
+  (waiting.foldr rankScopeStep (none, [])).2
+
+/-- Projection of all the enclosing pass anchors takes linear workspace.
+A physical binary precision is consumed when its phase is materialized. -/
+theorem rankScopeTrace_space (eq : Q ↪ List Bool) :
+    ComputableInSpace (rankScopeTrace (Q := Q)) (encList (encRoutedRequest eq))
+      (encList (encRankScopeEvent eq)) fun w => (encList (encRoutedRequest eq) w).length := by
+  let w := encList (encRoutedRequest eq)
+  let event := encRankScopeEvent eq
+  let μ (state : Option ℕ × List (Q ⊕ RankScopeAnchor)) :=
+    6 * (encOption encNat state.1).length + (encList event state.2).length + 1
+  have covers (s : Option ℕ × List (Q ⊕ RankScopeAnchor)) :
+      (encScopeState eq s).length ≤ μ s := by
+    simp only [encScopeState, length_encPair, μ, event]
+    omega
+  have growth (q : RoutedRequest Q) (s : Option ℕ × List (Q ⊕ RankScopeAnchor)) :
+      μ (rankScopeStep q s) ≤ μ s + 12 * ((encRoutedRequest eq q).length + 1) := by
+    rcases q with r | ⟨t, scope⟩ | ⟨previous, command | ask⟩
+    · simp only [rankScopeStep, μ, encRoutedRequest, encList_cons, List.length_append,
+        length_frame, event,
+        encRankScopeEvent, length_encSum, Sum.elim_inl, Nat.mul_add]
+      omega
+    · cases scope <;>
+        simp only [rankScopeStep, μ, encRoutedRequest, encList_cons, List.length_append,
+          length_frame, event,
+          encRankScopeEvent, length_encSum, Sum.elim_inr, Sum.elim_inl, encRankEntry_apply,
+          Option.elim_none, Option.elim_some, encOption_none, encOption_some, List.length_cons,
+          List.length_nil, length_encPair, Nat.mul_add] <;> omega
+    · exact Nat.le_add_right ..
+    · obtain ⟨_ | t, tail⟩ := s <;>
+        simp only [rankScopeStep, μ, encRoutedRequest, encList_cons, List.length_append,
+          length_frame, event,
+          encRankScopeEvent, length_encSum, Sum.elim_inr, encPassCall, encRankScopeAnchor_apply,
+          length_encPair,
+          Option.elim_none, Option.elim_some, encOption_none, encOption_some, List.length_cons,
+          List.length_nil, Nat.mul_add] <;> omega
+  have replay := budget_foldr_of_measure (rankScopeStep_space eq) μ covers growth
+    (budget_id (enc := w) (.refl _)) (budget_const (encB := encScopeState eq) (none, []))
+    (BigOLe.const (μ (none, [])) _)
+  exact replay.snd'
+
+/-- The newest valid pass uses its own rank entry. Earlier pass anchors remain at
+their positions in the waiting history. -/
+theorem rankScopeTrace_pass (waiting : List (RoutedRequest Q)) (entry : RankEntry Q)
+    (previous : Bool) (q : Q) :
+    rankScopeTrace (.inr (.inr (previous, .inr q)) :: .inr (.inl entry) :: waiting) =
+      .inr ⟨entry.place, previous⟩ ::
+        ((entry.scope.map Sum.inl).toList ++ rankScopeTrace waiting) := by
+  cases entry with
+  | mk place scope => cases scope <;> rfl
+
+end RankScopeTrace
+
 /-- The rank digit, a local word answer, or a reply from the base evaluator. -/
 abbrev RoutedReply (B : Type) (k : ℕ) := Dig ⊕ (ScoreBucketProc.Answer k ⊕ B)
 
@@ -1882,6 +2011,38 @@ theorem routedSystem_leaf_erase (a : α) (q : RoutedRequest Q) (waiting : List (
 The marker for an active tally is appended separately. -/
 def routedWaiting (waiting : List (routedStack).Frame) : List P.Frame :=
   waiting.filterMap fun f => (routedProjected protocol f.1).map (·, none)
+
+/-- Forgetting the archived pass anchors gives the ordinary projection used by
+the rank evaluator. A protocol may still discard explicit ordinary markers. -/
+theorem routedWaiting_rankScopeTrace (waiting : List (routedStack).Frame) :
+    (rankScopeTrace (waiting.map Prod.fst)).filterMap
+      (Sum.elim (fun q => if protocol.keep q then some (q, none) else none) (fun _ => none)) =
+      routedWaiting protocol P k cap hcap waiting := by
+  have keep (q : Q) : (if protocol.keep q then some (q, none) else none : Option P.Frame) =
+      (retainOrdinary protocol q).map (·, none) := by
+    unfold retainOrdinary
+    split <;> rfl
+  simp only [keep]
+  induction waiting with
+  | nil => rfl
+  | cons frame waiting ih =>
+    let prior := (waiting.map Prod.fst).foldr rankScopeStep (none, [])
+    change (rankScopeStep frame.1 prior).2.filterMap _ = _
+    change (prior.2.filterMap _ : List P.Frame) = _ at ih
+    unfold routedWaiting at ih ⊢
+    rw [List.filterMap_cons]
+    rcases frame.1 with q | (⟨t, r | r⟩ | ⟨prev, command | req⟩)
+    · simp only [rankScopeStep, routedProjected, List.filterMap_cons, Sum.elim_inl, ih]
+    · exact ih
+    · simp only [rankScopeStep, Option.elim_some, List.filterMap_cons, Sum.elim_inl,
+        routedProjected, Option.bind_some, ih]
+    · exact ih
+    · cases h : prior.1 with
+      | none =>
+        simpa only [rankScopeStep, h, Option.elim_none, routedProjected, Option.map_none] using ih
+      | some t =>
+        simpa only [rankScopeStep, h, Option.elim_some, List.filterMap_cons, Sum.elim_inr,
+          Option.map_none, routedProjected] using ih
 
 /-- The projected request history excludes every request rejected by the protocol. -/
 theorem routedWaiting_avoids (waiting : List (routedStack).Frame) (blocked : Q)
