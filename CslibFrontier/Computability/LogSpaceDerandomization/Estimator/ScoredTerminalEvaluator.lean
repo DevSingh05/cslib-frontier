@@ -270,49 +270,36 @@ theorem scoredTerminal_rank_calls_of_counts (k : ℕ) (cap : α → ℕ)
         (.inl (scoreBucketRankDigit (fun v q => (bucket v q).val) k u), 0, s)
         (fun v => (encRoutedReply encReply k v).length ≤ replyBudget a + D) := by
   intro terminal protocol ranked request encReply
-  let D := Nat.card Dig + Nat.card (ScoreBucketProc.Answer k) + 2
-  let AnswerOk (a : α) (v : RoutedReply scoreTerminalReply k) :=
-    (encRoutedReply encReply k v).length ≤ replyBudget a + D
-  have liftAnswer (a : α) (v : scoreTerminalReply)
-      (h : (encReply v).length ≤ replyBudget a) : AnswerOk a (.inr (.inr v)) := by
-    simp only [AnswerOk, encRoutedReply, encSum_inr, List.length_cons, D]
-    omega
-  have digitOk (a : α) (d : Dig) : AnswerOk a (.inl d) := by
-    have length := length_encFinite_lt d
-    simp only [AnswerOk, encRoutedReply, encSum_inl, List.length_cons, D, encDig]
-    omega
-  have wordOk (a : α) (r : ScoreBucketProc.Answer k) : AnswerOk a (.inr (.inl r)) := by
-    have length := length_encFinite_lt r
-    simp only [AnswerOk, encRoutedReply, encSum_inr, encSum_inl, List.length_cons, D]
-    omega
-  let encodeCount (n : ℕ) : scoreTerminalReply :=
-    .inl (.inl (.inl (.inl (some (.inl n)))))
-  obtain ⟨R, run⟩ := routed_rank_calls_of_tally protocol terminal k cap hcap encodeCount
-    (fun _ => rfl) AnswerOk digitOk wordOk
+  let encodeCount (n : ℕ) : scoreTerminalReply := .inl (.inl (.inl (.inl (some (.inl n)))))
+  have parErase (a : α) (q : scoreTerminalCall) (frames : List terminal.Frame) :
+      terminal.par ((q, frames.map fun f => (f.1, none)), a) = terminal.par ((q, frames), a) :=
+    congrArg
+      (fun projection => walkEvaluatorParametersAt scoreOrdinary (rowContext ∘ Prod.fst)
+        (fun (_, _, site) => site) p rounds N depth projection q a)
+      (walkLiftedProjection_erase (m := m) scoreOrdinary scoreCall q frames)
+  have leafErase (a : α) (q : scoreTerminalCall) (frames : List terminal.Frame) (live : ℕ × ℕ × C) :
+      terminal.leaf (((q, frames.map fun f => (f.1, none)), live), a) =
+        terminal.leaf (((q, frames), live), a) :=
+    congrArg
+      (fun projection => walkEvaluatorLeafAt scoreOrdinary (rowContext ∘ Prod.fst)
+        p rounds N depth F projection q live a)
+      (walkLiftedProjection_erase (m := m) scoreOrdinary scoreCall q frames)
+  obtain ⟨R, D, drive⟩ := routed_rank_calls_of_base_counts protocol terminal k cap hcap
+    encodeCount (fun _ => rfl) rfl replyBudget parErase leafErase
   refine ⟨R, D, ?_⟩
   intro rank a waiting bucket count s W W' n fuel u entry factor pass passCharge history
     markers hcounts hscale hpass hentry hcost hmax counts
-  refine run rank a waiting bucket count s W' (passCharge + 1 + factor * n) fuel
-    hcounts hentry hcost hmax ?_
-  intro z previous q hq _
-  change q ≤ 2 ^ u at hq
-  have passFits : (ranked.encFrame (pass previous)).length ≤ passCharge := by
-    cases previous
-    · exact Nat.le_max_left ..
-    · exact Nat.le_max_right ..
-  have wordFits : (encMotionState ec (q, s)).length ≤ W' := by
-    simp only [encMotionState, length_encPair] at hmax ⊢
-    have length := Turing.MultiTapeTM.length_encNat_mono hq
-    omega
-  have spent : (ranked.encFrame (pass previous)).length + 1 + factor * n ≤
-      passCharge + 1 + factor * n :=
-    Nat.add_le_add_right (Nat.add_le_add_right passFits 1) _
-  exact scoredTerminal_rank_pass_calls ec e F base rowContext hcontext forward
-    p rounds capacity N depth hN hdepth classify θ b precision k rank cap hcap previous a waiting
-    (some ⟨routedRankKind protocol terminal k cap hcap, z⟩) (q, s)
-    (encodeCount (count previous q).val, q, s) W W' n (passCharge + 1 + factor * n)
-    markers hscale (passFits.trans hpass) spent wordFits wordFits (liftAnswer a)
-    (counts previous q hq)
+  have keep : ∀ q, terminal.kind q ≠ none → protocol.keep q := by
+    intro q hq
+    rcases q with ((((_ | u) | _) | _) | _) | _ | _
+    · rfl
+    · exact (hq (markers u)).elim
+    all_goals rfl
+  refine drive rank a waiting bucket count s W W' n fuel keep hcounts hscale hpass hentry
+    hcost hmax ?_
+  intro previous q hq
+  have child := counts previous q hq
+  rwa [terminal.withRequestTrace_body] at child
 
 /-- The scored evaluator's guarded source query controller. -/
 def scoredGuardKind : (scoreOrdinary).κ := by exact Sum.inr Kind.guarded
@@ -7222,6 +7209,84 @@ theorem nativeWalkRankPass_place
     (fun f mem u => routedWaiting_avoids protocol nativeWalkSystem k cap hcap callers
       (walkPassMarker e K u) rfl f mem)
   exact replay.trans (RankTallyParams.place_select_initial _ _ limit)
+
+open ScoreStack.BucketRank in
+/-- The two restoring walk tallies supply the native rank digit. A tally must be
+certified at the replayed place of each pass, even when the previous pass receives
+a word outside that pass's bucket range. -/
+theorem nativeWalkRank_calls_of_tallies (replyBudget : α → ℕ) :
+    let terminal := nativeWalkSystem
+    let protocol := walkTallyRankProtocol e K
+    let ranked := nativeWalkRanked
+    let encReply := encWalkReply (encWalkTallyStackReply K) K
+    let request := encRoutedRequest (encWalkCall (encWalkTallyRequest e K) K)
+    ∃ R D : ℕ, ∀ (rank : RankEntry (WalkCall (WalkTallyRequest e K) K))
+      (a : α) (waiting : List ranked.Frame)
+      (count : ℕ → ℕ → ℕ) (s : ℕ × C) (W W' n fuel : ℕ),
+      let u := min rank.place (cap a)
+      let entry := .inr (.inl rank)
+      let factor := 2 * Nat.card ranked.κ + 5
+      let pass (previous : Bool) := routedPassFrame protocol terminal k cap hcap previous
+      let passCharge := max (ranked.encFrame (pass false)).length
+        (ranked.encFrame (pass true)).length
+      let history (previous : Bool) :=
+        routedPassHistory protocol terminal k cap hcap rank previous a waiting
+      let tallyParams (previous : Bool) :=
+        nativeWalkRankParams ec e F row replayRow hcontext forward
+          p rounds capacity N depth hN hdepth classify θ b precision k cap hcap
+          (history previous) a
+      factor * (W + 1) ≤ W' →
+      passCharge ≤ W' →
+      2 * (request entry).length + R + 1 ≤ W' →
+      2 * (request entry).length + R + (passCharge + 1 + factor * n) ≤ fuel →
+      (encMotionState ec (2 ^ u, s)).length ≤ W' →
+      (∀ previous q, q ≤ 2 ^ u →
+        Calls terminal.body terminal.encFrame (encMotionState ec)
+          a W (history previous) (((protocol.tally, none), none), q, s) n
+          (walkTallyLift (some (.inl (min k (count (tallyParams previous).place q)))), q, s)
+          (fun v => (encReply v).length ≤ replyBudget a)) →
+      Calls ranked.body ranked.encFrame (encMotionState ec) a W' waiting
+        (((entry, none), none), 0, s) fuel
+        (.inl (scoreBucketRankDigit (fun v q => min k (count v q)) k u), 0, s)
+        (fun v => (encRoutedReply encReply k v).length ≤ replyBudget a + D) := by
+  intro terminal protocol ranked encReply request
+  let encodeCount (n : ℕ) : WalkTallyTopReply K := walkTallyLift (some (.inl n))
+  have parErase (a : α) (q : WalkCall (WalkTallyRequest e K) K) (frames : List terminal.Frame) :
+      terminal.par ((q, frames.map fun f => (f.1, none)), a) = terminal.par ((q, frames), a) := by
+    unfold terminal nativeWalkRankEvaluator walkTallyEvaluator withScoredWalkEvaluator
+    simp only [ProcSystem.par_redirect, ProcSystem.eraseFrames]
+    erw [List.map_map]
+    rfl
+  have leafErase (a : α) (q : WalkCall (WalkTallyRequest e K) K) (frames : List terminal.Frame)
+      (live : ℕ × ℕ × C) :
+      terminal.leaf (((q, frames.map fun f => (f.1, none)), live), a) =
+        terminal.leaf (((q, frames), live), a) := by
+    unfold terminal nativeWalkRankEvaluator walkTallyEvaluator withScoredWalkEvaluator
+    simp only [ProcSystem.leaf_redirect, ProcSystem.eraseFrames]
+    erw [List.map_map]
+    rfl
+  obtain ⟨R, D, drive⟩ := routed_rank_calls_of_base_counts protocol terminal k cap hcap
+    encodeCount (fun _ => rfl) rfl replyBudget parErase leafErase
+  refine ⟨R, D, ?_⟩
+  intro rank a waiting count s W W' n fuel u entry factor pass passCharge history tallyParams
+    hsize hpass hentry hcost hmax runs
+  let bucket (v q : ℕ) : Fin (k + 1) :=
+    ⟨min k (count v q), Nat.lt_succ_of_le (Nat.min_le_left ..)⟩
+  let passCount (previous : Bool) := bucket (if previous then u - 1 else u)
+  have keep : ∀ q, terminal.kind q ≠ none → protocol.keep q := by
+    intro q hq
+    rcases q with ((((_ | marker) | _) | _) | _) | _ | _
+    · rfl
+    · exact (hq (show terminal.kind (walkPassMarker e K marker) = none from rfl)).elim
+    all_goals rfl
+  refine drive rank a waiting bucket passCount s W W' n fuel keep (fun _ _ _ _ => rfl)
+    hsize hpass hentry hcost hmax ?_
+  intro previous q hq
+  have placeEq : (tallyParams previous).place = if previous then u - 1 else u :=
+    nativeWalkRankPass_place ec e F row replayRow hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
+  have child := runs previous q hq
+  rwa [placeEq] at child
 
 /-- The state saved by the native walk tally above its score request. -/
 noncomputable def nativeWalkRankFrame (z : (nativeWalkRaw).Z) : (nativeWalkSystem).Frame :=

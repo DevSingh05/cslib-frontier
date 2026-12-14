@@ -2418,6 +2418,102 @@ theorem routed_rank_calls_of_tally (encodeCount : ℕ → B)
       exact ⟨ownerFits, ⟨hq, rfl⟩, tallyFuel, spent, tally z previous q hq hs⟩
 
 
+/-- Assemble the two physical rank passes from restoring tally calls on the base
+evaluator. Each pass sees its own reconstructed history. The reply budget pays for
+the rank and word replies as well as the tags on base replies. -/
+theorem routed_rank_calls_of_base_counts (encodeCount : ℕ → B)
+    (decodeCount : ∀ n, protocol.count (encodeCount n) = some n)
+    (hTally : protocol.isTally protocol.tally)
+    (replyBudget : α → ℕ)
+    (hpar : ∀ a q waiting, P.par ((q, waiting.map fun f => (f.1, none)), a) =
+      P.par ((q, waiting), a))
+    (hleaf : ∀ a q waiting s, P.leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+      P.leaf (((q, waiting), s), a)) :
+    let ranked := routedStack
+    ∃ R D : ℕ, ∀ (rank : RankEntry Q) (a : α) (waiting : List ranked.Frame)
+      (bucket : ℕ → ℕ → Fin (k + 1)) (count : Bool → ℕ → Fin (k + 1))
+      (s : S) (W W' n fuel : ℕ),
+      let u := min rank.place (cap a)
+      let entry : RoutedRequest Q := .inr (.inl rank)
+      let factor := 2 * Nat.card ranked.κ + 5
+      let pass (previous : Bool) := routedPassFrame protocol P k cap hcap previous
+      let passCharge := max (ranked.encFrame (pass false)).length
+        (ranked.encFrame (pass true)).length
+      let history (previous : Bool) :=
+        routedPassHistory protocol P k cap hcap rank previous a waiting
+      (∀ q, P.kind q ≠ none → protocol.keep q) →
+      (∀ previous q, let v := if previous then u - 1 else u
+        0 < q → q ≤ 2 ^ v → count previous q = bucket v q) →
+      factor * (W + 1) ≤ W' →
+      passCharge ≤ W' →
+      2 * (encRoutedRequest eq entry).length + R + 1 ≤ W' →
+      2 * (encRoutedRequest eq entry).length + R + (passCharge + 1 + factor * n) ≤ fuel →
+      (encPair encNat encS (2 ^ u, s)).length ≤ W' →
+      (∀ previous q, q ≤ 2 ^ u →
+        Calls P.body P.encFrame (encPair encNat encS)
+          a W (history previous) (((protocol.tally, none), none), q, s) n
+          (encodeCount (count previous q).val, q, s)
+          (fun v => (eb v).length ≤ replyBudget a)) →
+      Calls ranked.body ranked.encFrame (encPair encNat encS) a W' waiting
+        (((entry, none), none), 0, s) fuel
+        (.inl (scoreBucketRankDigit (fun v q => (bucket v q).val) k u), 0, s)
+        (fun v => (encRoutedReply eb k v).length ≤ replyBudget a + D) := by
+  intro ranked
+  let D := Nat.card Dig + Nat.card (ScoreBucketProc.Answer k) + 2
+  let AnswerOk (a : α) (v : RoutedReply B k) :=
+    (encRoutedReply eb k v).length ≤ replyBudget a + D
+  have liftAnswer (a : α) (v : B)
+      (h : (eb v).length ≤ replyBudget a) : AnswerOk a (.inr (.inr v)) := by
+    simp only [AnswerOk, encRoutedReply, encSum_inr, List.length_cons, D]
+    omega
+  have digitOk (a : α) (d : Dig) : AnswerOk a (.inl d) := by
+    have length := length_encFinite_lt d
+    simp only [AnswerOk, encRoutedReply, encSum_inl, List.length_cons, D, encDig]
+    omega
+  have wordOk (a : α) (r : ScoreBucketProc.Answer k) : AnswerOk a (.inr (.inl r)) := by
+    have length := length_encFinite_lt r
+    simp only [AnswerOk, encRoutedReply, encSum_inr, encSum_inl, List.length_cons, D]
+    omega
+  obtain ⟨R, run⟩ := routed_rank_calls_of_tally protocol P k cap hcap encodeCount
+    decodeCount AnswerOk digitOk wordOk
+  refine ⟨R, D, ?_⟩
+  intro rank a waiting bucket count s W W' n fuel u entry factor pass passCharge history
+    keep hcounts hscale hpass hentry hcost hmax counts
+  refine run rank a waiting bucket count s W' (passCharge + 1 + factor * n) fuel
+    hcounts hentry hcost hmax ?_
+  intro z previous q hq _
+  change q ≤ 2 ^ u at hq
+  have passFits : (ranked.encFrame (pass previous)).length ≤ passCharge := by
+    cases previous
+    · exact Nat.le_max_left ..
+    · exact Nat.le_max_right ..
+  have wordFits : (encPair encNat encS (q, s)).length ≤ W' := by
+    simp only [length_encPair] at hmax ⊢
+    have length := Turing.MultiTapeTM.length_encNat_mono hq
+    omega
+  have spent : (ranked.encFrame (pass previous)).length + 1 + factor * n ≤
+      passCharge + 1 + factor * n :=
+    Nat.add_le_add_right (Nat.add_le_add_right passFits 1) _
+  let owner : (routedStack).Frame := (.inr (.inl rank),
+    some ⟨routedRankKind protocol P k cap hcap, z⟩)
+  let er (f : P.Frame) : P.Frame := (f.1, none)
+  have project :
+      routedHistory protocol P k cap hcap a (pass previous :: owner :: waiting) =
+        (history previous).map er := by
+    change routedHistory protocol P k cap hcap a
+      (routedPassFrame protocol P k cap hcap previous ::
+        ((.inr (.inl rank), owner.2) : (routedStack).Frame) :: waiting) = _
+    rw [routedHistory_pass]
+    unfold history routedPassHistory
+    rw [List.map_append, routedWaiting_erase]
+    rfl
+  exact routed_tally_pass_calls protocol P k cap hcap hTally a previous (owner :: waiting)
+    keep (hpar a) (hleaf a) (s := (q, s)) (out := (encodeCount (count previous q).val, q, s))
+    (W := W) (W' := W') (n := n) (fuel := passCharge + 1 + factor * n)
+    project hscale (passFits.trans hpass) spent wordFits wordFits (liftAnswer a)
+    (counts previous q hq)
+
+
 end RoutedStack
 
 section Stack
