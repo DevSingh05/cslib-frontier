@@ -40,6 +40,9 @@ and~\ref{combos} give necessary conditions on multiple gates
 simultaneously, followed by a limitation of the pair tests.
 Section~\ref{entropy} uses the output equation to count coefficient
 assignments even for unrestricted parity inputs.
+Section~\ref{gip} proves a nearly cubic wire bound for arbitrary
+fixed mixed middle moduli at fixed bottom width, and a rank tradeoff
+at unrestricted width.
 The first unconditional wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -4133,6 +4136,249 @@ probability, by the bound $(3^D-1)3^{-L}$ on a nonzero relation.
 The conclusion leaves open lists of strongly dependent scores and
 spaces chosen specifically for the target.
 
+\section{Mixed moduli via generalized inner product}\label{gip}
+
+For the word problem we can replace the degree calculation on the right
+in Section~\ref{lots} by a correlation bound. This removes the loss in
+the exponent of $n$ in (23) and (24) for every fixed bottom width.
+It also lets us tolerate errors without having to obtain a correct
+truth table on linearly many bits. The argument for AND in the earlier
+section still needs its separate right-side estimate.
+
+\begin{thm}\label{mixedgip}
+Fix integers $D,P,H\ge2$. Consider $W_n$ with arbitrary Boolean bottom
+gates reading at most $D$ letter positions each. Each middle gate tests
+an arbitrary set of residues of a weighted sum modulo a divisor of $P$.
+Sharing, biases and the fan-in above the bottom layer are unrestricted.
+Use either of these outputs:
+\begin{itemize}
+\item XOR with optional flip. Put $b=1$.
+\item A zero or nonzero test modulo $H$ of a biased weighted sum.
+Put $b=3$. If some $q\in\{2,3,5\}$ is coprime to $PH$, we can take
+$b=1$ using \cite[Theorem 3.40]{tomar} as in Theorem~\ref{commtop}.
+\end{itemize}
+For a sufficiently large fixed $C$, uniform word error at most $n^{-C}$
+forces
+\[
+                  J=\Omega\big(n^3/(\log_2 n)^{b+1}\big)          \tag{46}
+\]
+wires from bottom to middle. For polynomially many middle gates,
+there are also
+\[
+               \Omega\big(n/(\log_2 n)^{D-1}\big)                 \tag{47}
+\]
+middle gates each using $\Omega(n^2/(\log_2 n)^b)$ distinct bottom
+gates. None of their weight rows lies in the span of the other selected
+rows modulo $P$. If the number $B$ of bottom gates is
+$o(n^3/(\log_2 n)^{b+1})$, the count in (47) improves to
+$\Omega(n/\log_2 n)$ for every fixed $D$. For these dense gate
+counts the constants, including $C$, may depend on the polynomial
+size exponent.
+\end{thm}
+
+For example, arbitrary two-position gates followed by a mixture of
+$\md_2,\md_3,\md_6$ and a $\md_6$ zero test need
+$\Omega(n^3/\log^2 n)$ wires and, for polynomial size,
+$\Omega(n/\log n)$ such dense gates. Here $q=5$ is available.
+With $P=H=30$ the unconditional wire bound is
+$\Omega(n^3/\log^4 n)$. The XOR case uses neither the depth-two
+theorem nor the Euclidean theorem.
+
+\subsection*{A test for the right observations}
+
+Let $y$ be a uniform $d\times m$ array of bits, $d\ge2$,
+and put
+\[
+ U(y)=\sum_{j=1}^m\prod_{i=1}^d y_{ij}\pmod3,\qquad
+ F(y)=\zeta^{U(y)},\qquad \zeta=\exp(2\pi\mathrm{i}/3).
+\]
+We use the generalized inner product calculation of Viola and Wigderson
+\cite[Definition 3.3 and proof of Theorem 3.17]{vw}. We include the
+argument for complex factors and the uniform array used here.
+
+If $|f_i|\le1$ and $f_i$ ignores row $i$, then
+\[
+   \left|\mathbb E_y F(y)\prod_i f_i(y)\right|
+       \le \left(1-\frac{3}{2^{d+1}}\right)^{m/2^d}
+       =:\beta_d^m.                                               \tag{48}
+\]
+Indeed, average in row one first. Cauchy--Schwarz on the other rows
+removes $f_1$ and introduces two copies of row one, with conjugation
+on the second copy. Repeat for the remaining rows. At step $i$ all
+copies of $f_i$ still ignore row $i$. The resulting bound on the
+$2^d$-th power is the expectation of the product of $F$ at the
+$2^d$ corners formed by two independent choices of each row, conjugated
+on odd corners. Its exponent in column $j$ is
+$\prod_i(y^0_{ij}-y^1_{ij})$, zero except with probability $2^{-d}$
+and otherwise equally likely to be $1$ or $-1$. Use
+$\operatorname{Re}\zeta=-1/2$ and independence of columns.
+
+Suppose a lookup of $R$ residues, each modulo at most a fixed $P$
+and each a sum of functions individually missing some row, recovers
+$U$ with probability at least $7/8$. The omitted row may differ for
+every summand. Apply complex Fourier expansion on the product of
+the residue groups to $\zeta$ raised to the lookup. Its normalized
+coefficients have sum of absolute values at most $P^{R/2}$ by
+Parseval. Each character factors as in (48) by grouping summands
+according to an omitted row. Consequently
+\[
+                 3/4\le P^{R/2}\beta_d^m,\qquad
+                 R=\Omega_{d,P}(m) .                            \tag{49}
+\]
+The lower bound uses the real part of the correlation with $F$,
+since the two phases agree except on at most an eighth of the inputs.
+This also works for raw bit observations, using modulus two.
+
+\subsection*{Keeping the left test exact}
+
+\begin{proof}[Proof of Theorem~\ref{mixedgip}]
+First suppose $s\le n^a$ for fixed $a$. Let $d$ be the smallest
+power of two strictly larger than $D$. For a fixed 3-cycle $c$ use
+the length-$d^2$ commutator word from Theorem~\ref{commtop} on
+each column of $y$. Its product is $c$ if the column is all ones
+and the identity otherwise. Concatenation gives the right word
+$R(y)=c^{U(y)}$ with $m=\Theta_D(n)$ columns, since a constant
+fraction of the positions is available. Each letter reads at most
+one array bit, including in the inverse word.
+
+Use $k=\Theta(\log n)$ large enough for the left cancellation
+argument, rounded up to a power of two. Use $N=\Theta(n)$ available
+left slots, and choose a set $X$ of $K$ slots. The comparisons are
+precisely the following.
+\begin{itemize}
+\item For XOR use $K=k$ and the product $L(x)gR(y)w^{-1}$ of
+Section~\ref{joint} with the left list from Theorem~\ref{manydense}.
+\item For the modular output use $[L(x),u R(y)]w^{-1}$ as in
+Theorem~\ref{commtop}. Use its weight comparison with $K=k$ in
+the coprime case, or its AND comparison with $K=k^2$ otherwise.
+A slot includes its inverse occurrence.
+\end{itemize}
+Thus $K=k^{(b+1)/2}$. The left assignments use just $k$ bits even
+for $K=k^2$. There are at most a constant $C_0$ choices of all
+extra group parameters, including the left generator if varied.
+
+For each fixed $X$, use one common set of internal masks as in
+Section 2. A right array is good if the circuit is correct for
+\emph{every} left assignment and every parameter choice on that array.
+The expected fraction of bad arrays is at most
+$60 C_0 2^k\eps$. Take $C$ large enough and fix masks with at least
+$7/8$ good arrays. Masking preserves the single-bit dependencies
+at each letter. We never take a union bound over the right arrays.
+
+Use the graphs on left slots of Section~\ref{lots}. A heavy gate
+has a matching of size $t=\lceil\eta k\rceil$ on $X$ for the
+small constant $\eta$ of the corresponding comparison.
+Take an inclusion-minimal list of $h$ heavy rows generating all
+heavy rows over $\mathbb Z/P$, using fixed lifts for smaller moduli.
+Given all $h$ score tables on the left bits modulo $P$ for every
+parameter choice, all heavy outputs are determined, with biases
+handled separately. Two good arrays yielding these same tables must
+have equal $U$. Indeed, if their products differ, the two-table
+comparison of Theorem~\ref{manydense} for XOR or
+Theorem~\ref{commtop} for modular output gives a contradiction:
+all heavy contributions cancel and each light gate has a cover of
+at most $2\eta k$ slots. These comparisons only need correctness
+on the two arrays and allow all the indicated middle moduli.
+Thus any observations determining the tables admit a lookup for
+$U$ on the good arrays. Choose any value for unused observations.
+
+There are two ways to supply the tables.
+\begin{itemize}
+\item As in (22), observe the right bits read by bottom gates
+meeting at least two selected slots and the right word, numbering
+these gates $b_2$. For the chosen rows observe the sums from gates
+missing $X$ and the single-slot partial sums grouped by their
+actual left bit, at both values of that bit. Gates meeting $X$
+twice but missing the right word are known. This costs
+$O(D b_2+kh)$ observations.
+\item Alternatively, write the part of each chosen score depending
+on right inputs as a multilinear polynomial in the $k$ left bits
+over $\mathbb Z/P$. Each bottom term using a right bit uses at most
+$D-1$ left bits. Observe the coefficients, including the constant,
+at a cost of at most
+$C_0 h\sum_{i=0}^{D-1}\binom ki$ residues. The expansion uses
+Boolean interpolation by successive differences, valid over this
+ring. The part completely independent of the array is known.
+\end{itemize}
+Every observation in either scheme is a sum of functions of at most
+$D$ right bits each, even after interpolation. Each summand thus
+misses a row since $d>D$. Applying (49) separately gives
+\[
+                  D b_2+kh=\Omega(n),\qquad
+                  h k^{D-1}=\Omega(n).                         \tag{50}
+\]
+
+Finally choose $X$ uniformly. As in the proof of (20), with
+probability at least $3/4$ every heavy gate has at least
+$c' N^2 k/K^2$ edges for small $c'>0$: the probability of a matching
+in a smaller graph is at most
+$(\exp(1)c'/\eta)^t$ and we sum over $s$ gates. Each bottom input
+accounts for at most $\binom D2$ edges. The second inequality in
+(50) gives (47) immediately. Also
+$\mathbb E b_2\le BD^2 K^2/N^2$. If $B$ is less than a sufficiently
+small multiple of $n^3/K^2$, we can simultaneously make $D b_2$
+smaller than half the first lower bound in (50). This forces
+$h=\Omega(n/k)$, giving the stronger gate count and
+$J=\Omega(n^3/K^2)$. Otherwise $J\ge B$ gives this wire bound
+directly after unused gates are removed. For (46) alone take $a=3$:
+after absorbing constant gates into the bias, more than $n^3$ middle
+gates already require more than $n^3$ wires.
+\end{proof}
+
+\subsection*{A tradeoff for unrestricted bottom parities}
+
+Take $d\ge2$ a fixed power of two and $m=\Theta(n)$ disjoint
+successive blocks of $d^2$ positions each, in order, leaving a suffix
+position. Gaps and padding are allowed. Color each slot by the row
+of the bit it reads in the commutator word above. We may permute the
+$d$ colors separately in each block. Call a bottom parity crossing
+if its raw support meets all $d$ colors. Assign each crossing parity
+to any one color. Let $r_i$ be the binary rank of the projections of
+the parities assigned to color $i$ onto all encoding bits in that
+color. These ranks are computed before masking.
+
+\begin{cor}\label{widegip}
+Suppose an arbitrary lookup of weighted sums of bottom parities
+modulo divisors of a fixed $P$ computes $W_n$ with uniform word
+error at most $1/2000$. The bottom parities may have any width.
+Let $h$ rows generate the weights over $\mathbb Z/P$, with fixed
+lifts as before. For every such placement, coloring and assignment,
+\[
+                        h+\sum_{i=1}^d r_i=\Omega(n).             \tag{51}
+\]
+In particular, if there are $o(n)$ middle gates, the crossing
+parities have rank $\Omega(n)$ on \emph{each} color separately.
+\end{cor}
+
+\begin{proof}
+Use only the right word, with three suffixes $c^{-j}$ for
+$j=0,1,2$ and identities elsewhere. By Section 2 some common masks
+give all three tests correctly on a $1-180/2000$ fraction or more
+of the arrays. Thus the $3h$ generating residues determine $U$
+on those arrays. After masking, each assigned parity is the XOR
+of a function missing its assigned row and an affine parity of
+that row. The latter linear parts have rank at most $r_i$ since
+each encoding bit at that color becomes a literal or a constant
+on its own row, with the same substitution for all suffixes.
+
+Expand the decoding phase as in (49). For each character, partition
+by the values of bases of these row projections. On each part every
+bottom parity agrees with a function missing a row, so the character
+factors as in (48). Include the part indicators in the product:
+each is a product of functions on single rows, which themselves
+miss another row. Thus
+\[
+              3/4\le P^{3h/2}\,2^{\sum_i r_i}\,\beta_d^m .
+\]
+Take logarithms. For the last assertion assign all crossing parities
+to the one color under consideration.
+\end{proof}
+
+This gives a linear middle-gate bound even for arbitrarily wide
+parities if the projected ranks have small sum for one assignment.
+With no restriction on the wiring, a circuit can instead use parities
+of large projected rank. Equation (51) alone does not exclude this.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -4240,14 +4486,17 @@ phase projections, weight-class interpolation, controlled swaps and
 weighted diagonal recovery, triple covers, the ternary obstruction,
 ternary block interpolation, parity products, pair truncations and
 ternary block substitutions for cubic and quartic terms, product column
-spans, trace fibers, the moment comparison and translated sign bases.
+spans, trace fibers, the moment comparison, translated sign bases,
+conditioning on score combinations, generalized inner product and
+interpolation of mixed residues.
 These tests are separate from the general proofs. Parts of earlier
 sections received independent AI checks. The gate bounds in
-Sections~\ref{phasegates}--\ref{entropy} have not received independent review.
+Sections~\ref{phasegates}--\ref{gip} have not received independent review.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight
-predicate and the coprime versions of Theorem~\ref{commtop}.
+predicate and the coprime comparisons in Theorems~\ref{commtop}
+and~\ref{mixedgip}.
 Sections~\ref{geometry}, \ref{phasegates} and \ref{charts} use the Euclidean price
 theorem as stated and Corollary~\ref{expander} uses the Gabber--Galil
 eigenvalue bound. Section~\ref{supporttop} also relies on the copying
@@ -4288,5 +4537,10 @@ version 1, December 1, 2026, Sections 1.4 and 5 (cancellation idea).
 \bibitem{liu} Y. Liu and H. Zhou,
 \href{https://arxiv.org/pdf/2612.02236v1#page=3}{Exponential lower bounds on exact stabilizer rank of magic states},
 version 1, December 1, 2026, Section 2, pp.~3--5, Figure 1.
+\bibitem{vw} E. Viola and A. Wigderson,
+\href{https://theoryofcomputing.org/articles/v004a007/v004a007.pdf#page=27}{Norms,
+XOR lemmas, and lower bounds for polynomials and protocols},
+Theory of Computing 4 (2008), pp.~137--168, Definition 3.3 and
+proof of Theorem 3.17.
 \end{thebibliography}
 \end{document}

@@ -1489,6 +1489,57 @@ def check_score_combinations():
     print(f"Score conditioning passed for {sum(ranks.values())} mixing matrices")
 
 
+def check_inner_product():
+    # Compute the alternating cube sum of one column explicitly.
+    corners = 0
+    for d in range(2, 6):
+        bits = list(product(range(2), repeat=d))
+        counts = [0]*3
+        for u, v in product(bits, repeat=2):
+            exponent = sum((-1)**sum(z)*prod((u[i], v[i])[z[i]] for i in range(d))
+                           for z in bits)
+            assert exponent == prod(x-y for x, y in zip(u, v))
+            counts[exponent % 3] += 1
+            corners += 1
+        assert counts[1] == counts[2]
+        assert Fraction(counts[0]-counts[1], sum(counts)) == 1-Fraction(3, 2**(d+1))
+
+    # Two four-bit rows. On each part, a parity assigned to the first
+    # row factors through the second, even with repeated projections.
+    parities = [(u, v) for u in (3, 5, 6) for v in range(1, 16)]
+    parts = {}
+    for x in range(16):
+        key = tuple((x & u).bit_count() % 2 for u in (3, 5))
+        table = [[((x & u).bit_count()+(y & v).bit_count()) % 2 for u, v in parities]
+                 for y in range(16)]
+        assert parts.setdefault(key, table) == table
+    assert len(parts) == 4
+    print(f"Inner product checks passed for {corners} cubes and {len(parities)} crossing parities")
+
+
+def check_mixed_interpolation():
+    # Exhaust all Boolean bottom functions on two left bits and one
+    # right bit. A disjoint set of left bits is used in each term.
+    def coefficients(table, modulus):
+        return [sum((-1)**((i ^ j).bit_count())*v for j, v in enumerate(table) if i & j == j)
+                % modulus for i in range(4)]
+
+    cases = 0
+    for p in (6, 30):
+        for f in range(256):
+            for y in range(4):
+                first = coefficients([(f >> (i+4*(y & 1))) & 1 for i in range(4)], p)
+                second = coefficients([(f >> (i+4*(y >> 1))) & 1 for i in range(4)], p)
+                for x in range(16):
+                    got = sum(2*first[i] for i in range(4) if x & i == i)
+                    got += sum(3*second[i] for i in range(4) if (x >> 2) & i == i)
+                    expected = 2*((f >> ((x & 3)+4*(y & 1))) & 1)
+                    expected += 3*((f >> ((x >> 2)+4*(y >> 1))) & 1)
+                    assert (got-expected) % p == 0
+                    cases += 1
+    print(f"Mixed residue checks passed for {cases} interpolations")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1524,3 +1575,5 @@ if __name__ == "__main__":
     check_weight_counting()
     check_weight_lifts()
     check_score_combinations()
+    check_inner_product()
+    check_mixed_interpolation()
