@@ -974,6 +974,10 @@ structure RankEntry (Q : Type) where
   /-- An ordinary replay request, supplied to the underlying evaluator as a waiting frame. -/
   scope : Option Q
 
+/-- Translate the ordinary scope request while preserving the rank precision. -/
+@[expose] def RankEntry.map {Q Q' : Type} (f : Q → Q') (entry : RankEntry Q) : RankEntry Q' :=
+  ⟨entry.place, entry.scope.map f⟩
+
 variable {Q : Type} in
 /-- Frame the binary place before the optional ordinary request. -/
 enc_structure encRankEntry (eq : Q ↪ List Bool) : RankEntry Q where

@@ -278,7 +278,7 @@ variable {Q Q' : Type} {eq : Q ↪ List Bool} {eq' : Q' ↪ List Bool}
 
 private def mapRankCall : RoutedRequest Q → RoutedRequest Q'
   | .inl q => .inl (map q)
-  | .inr (.inl r) => .inr (.inl ⟨r.place, r.scope.map map⟩)
+  | .inr (.inl r) => .inr (.inl (r.map map))
   | .inr (.inr (p, q)) => .inr (.inr (p, q.map id map))
 
 private theorem mapRankCall_space
@@ -308,6 +308,16 @@ end MapRankCall
 
 /-- Include an ordinary ranked request in the compact rank's request language. -/
 def includePortRankRequest (q : Ranked) : Compact := mapRankCall Sum.inl q
+
+/-- A rank entry includes its ordinary scope and performs no port-address compression. -/
+theorem includePortRankRequest_rank (entry : RankEntry PortCall) :
+    includePortRankRequest e (.inr (.inl entry)) = .inr (.inl (entry.map Sum.inl)) := by
+  rfl
+
+/-- An ordinary walk request keeps its host request under the compact route tags. -/
+theorem includePortRankRequest_host (q : Host) :
+    includePortRankRequest e (.inl (.inl q)) = .inl (.inl (.inl q)) := by
+  rfl
 
 private def packEvent (q : Packed) : Compact :=
   q.elim (includePortRankRequest e) fun leaf => .inl (.inr leaf)
@@ -849,7 +859,8 @@ theorem includePortRankRequest_length_le (q : Ranked) :
   · have size : (physical (includePortRankRequest e (.inr (.inl ⟨t, some opt⟩)))).length =
         (encRanked (.inr (.inl ⟨t, some opt⟩))).length + 1 := by
       simp only [encCompactPortRankRequest, encWalkPortRankRequest,
-        encRoutedRequest, includePortRankRequest, mapRankCall, encRankEntry_apply, Option.map_some,
+        encRoutedRequest, includePortRankRequest, mapRankCall, RankEntry.map, encRankEntry_apply,
+        Option.map_some,
         length_encPair, encSum_inl, encSum_inr, encOption_some, List.length_cons, encRankPortCall]
       omega
     exact size.le
@@ -896,6 +907,18 @@ theorem compactPortFrameHistory_erase (a : α) (waiting : List (T).Frame) :
     (history a waiting).map (fun f => (f.1, none)) = history a waiting := by
   unfold compactPortFrameHistory
   rw [List.map_map]
+  rfl
+
+/-- An active ordinary request receives the host parameters from the rebuilt history. -/
+theorem compactPortEvaluator_ordinary_par (a : α) (q : Ranked) (waiting : List (T).Frame) :
+    ((T).par ((includePortRankRequest e q, waiting), a)).1.1 =
+      P.par ((q, history a waiting), a) := by
+  have replay := compactPortProtocol_restore_ordinary e roof roofSpace a q (waiting.map Prod.fst)
+  change P.par (ProcSystem.restoreFrames P r ((includePortRankRequest e q, waiting), a), a) = _
+  unfold ProcSystem.restoreFrames
+  change P.par (((((r).restore ((includePortRankRequest e q, waiting.map Prod.fst), a)).1,
+    ((r).restore ((includePortRankRequest e q, waiting.map Prod.fst), a)).2.map (·, none)), a)) = _
+  rw [replay]
   rfl
 
 /-- The saved ordinary frame pushes exactly its ranked request into the rebuilt history. -/
@@ -1783,7 +1806,7 @@ is reconstructed from the operand and rank history when the leaf is active. -/
 
 /-- The guarded detector prefix can call both native rank passes with the compact
 ordinary port routes. It reuses the same row context and rank-entry protocol. -/
-def withNativeCompactWalkDetectors (scale : ℕ) (unitScore : Option e.ScheduledNode)
+@[expose] def withNativeCompactWalkDetectors (scale : ℕ) (unitScore : Option e.ScheduledNode)
     (numericCap : α → ℕ)
     (numericCapSpace : ComputableInSpace numericCap ea encUnary fun a => (ea a).length.log2) :=
   let ranked := withNativeCompactWalkRank e ec F row replayRow hcontext forward

@@ -6890,6 +6890,20 @@ def detectorRankEntry (A walk scale rounds roof : ℕ)
   return ⟨params.requested, some (routing.request scope)⟩
 
 open ScoreStack.BucketRank in
+/-- Lifting the detector's ordinary requests translates the scope of its rank entry. -/
+theorem detectorRankEntry_liftRequests {Q' : Type} (eq' : Q' ↪ List Bool)
+    (A walk scale rounds roof : ℕ) (parent : Context m) (site : DetectorSite)
+    (waiting : VectorPrefixContext) :
+    detectorRankEntry (routing.liftRequests eq') A walk scale rounds roof parent site waiting =
+      (detectorRankEntry routing A walk scale rounds roof parent site waiting).map
+        (RankEntry.map Sum.inl) := by
+  unfold detectorRankEntry
+  cases (RankTallyParams.replayDetector walk scale rounds roof parent site waiting).filter
+    (RankTallyParams.detectorOpen rounds A) with
+  | none => rfl
+  | some params => cases waiting.operandPlan walk <;> rfl
+
+open ScoreStack.BucketRank in
 /-- Reconstruct the outgoing rank request within the waiting vector's register budget. -/
 theorem detectorRankEntry_inSpace (A walk scale rounds : ℕ) :
     ComputableInSpace

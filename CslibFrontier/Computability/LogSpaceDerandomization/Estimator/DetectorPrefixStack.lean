@@ -1364,21 +1364,19 @@ variable {α RPar C Q Reply : Type} {ea : α ↪ List Bool} {ep : RPar ↪ List 
   {eq : Q ↪ List Bool} (ec : C ↪ List Bool) (eb : Reply ↪ List Bool)
   (routing : DetectorScopeRouting eq) {K k : ℕ}
 
-variable (protocol : Protocol eq eb)
-  (terminal : ProcSystem ea ep eq eb (encMotionState ec))
+variable (ranked : ProcSystem ea ep (encRoutedRequest eq) (encRoutedReply eb k) (encMotionState ec))
   (cap : α → ℕ) (capSpace : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
-
-local notation "ranked" => routedSystem protocol terminal k cap capSpace
-
-variable (idle : RoutedRequest Q)
-  (owner : RPar × ℕ → Context m)
-  (ownerSpace : ComputableInSpace owner (encStackPar ep) encContext
-    fun x => (encStackPar ep x).length)
+  (idle : RoutedRequest Q) (owner : RPar → Context m)
+  (ownerSpace : ComputableInSpace owner ep encContext fun x => (ep x).length)
 
 /-- Lift a scoped rank run to its detector caller. The rank stack sees exactly
 the ordinary requests projected from the combined history, and the lift preserves
 its reply, score word, cursor and catalytic state. -/
 theorem system_rank_calls (a : α)
+    (hpar : ∀ q waiting, ranked.par ((q, waiting.map fun f => (f.1, none)), a) =
+      ranked.par ((q, waiting), a))
+    (hleaf : ∀ q waiting s, ranked.leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+      ranked.leaf (((q, waiting), s), a))
     (rank : RankEntry Q) :
     let S := system (m := m) (A := A) (walk := walk) (scale := scale) (rounds := rounds)
       ec eb routing ranked idle owner ownerSpace cap capSpace
@@ -1397,8 +1395,7 @@ theorem system_rank_calls (a : α)
           (((.inl q, none), none), state) (D * n) out AnswerOk := by
   intro S waiting state out W W' n projected q D hsize AnswerOk run
   exact system_ordinary_calls ec eb routing ranked idle owner ownerSpace cap capSpace a
-    (routedSystem_par_erase protocol terminal k cap capSpace a)
-    (routedSystem_leaf_erase protocol terminal k cap capSpace a) q waiting
+    hpar hleaf q waiting
     (ordinaryWaiting_erase ec eb routing ranked idle owner ownerSpace cap capSpace waiting).symm
     hsize run
 
@@ -1411,7 +1408,11 @@ local notation "detectorReqEnc" => encRequest rankedReqEnc
 evaluator. The guard frame is absent from the ordinary history. The
 clock decrease pays the digit frame and the ranked request, while the
 additional workspace reserve passes through to the lower call. -/
-theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
+theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ)
+    (hpar : ∀ a q waiting, ranked.par ((q, waiting.map fun f => (f.1, none)), a) =
+      ranked.par ((q, waiting), a))
+    (hleaf : ∀ a q waiting s, ranked.leaf (((q, waiting.map fun f => (f.1, none)), s), a) =
+      ranked.leaf (((q, waiting), s), a)) :
     let S := system (m := m) (A := p.A) (walk := walk) (scale := scale) (rounds := rounds)
       ec eb routing ranked idle owner ownerSpace cap capSpace
     let D := 2 * Nat.card S.κ + 3
@@ -1563,8 +1564,8 @@ theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
   have native := lowerRun lower rank clear fits found ownerReplay hread drop
   have run := system_rank_calls (m := m) (A := p.A) (walk := walk)
     (scale := scale) (rounds := rounds)
-    ec eb routing protocol terminal cap capSpace idle owner ownerSpace a rank (saved z :: waiting)
-    liftRoom native
+    ec eb routing ranked cap capSpace idle owner ownerSpace a (hpar a) (hleaf a) rank
+    (saved z :: waiting) liftRoom native
   exact ⟨D * fuel, paidChild, by simpa only [clear] using run⟩
 
 end RankedEvaluator
@@ -1718,8 +1719,10 @@ theorem nativeWalkDetector_digit_calls_of_tally_children
   intro S encRank detectorEnc factor
   obtain ⟨B, driveDigit⟩ := system_digit_calls_of_rank (m := m) (walk := p.walk)
     (scale := scale) (rounds := rounds) ec encWalkRankReply walkRankScope
-    walkRankProtocol walkTerminal cap hcap walkRankIdle nativeRelativeWalkRankParent
+    walkRanked cap hcap walkRankIdle nativeRelativeWalkRankParent
     (nativeRelativeWalkRankParent_space _ _) p N
+    (routedSystem_par_erase walkRankProtocol walkTerminal k cap hcap)
+    (routedSystem_leaf_erase walkRankProtocol walkTerminal k cap hcap)
   obtain ⟨R, L, driveRank⟩ := nativeRelativeWalkRank_calls_of_tallies ec e F row replayRow hcontext
     forward p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
     numericCap numericCapSpace replyBudget
@@ -1946,9 +1949,12 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
   intro idle S D encReply rankEnc request
   obtain ⟨B, runDigit⟩ := system_digit_calls_of_rank (m := m) (walk := p.walk)
     (scale := scale) (rounds := rounds) ec (encWalkReply (ScoreStack.encReply K) K)
-    (sourceDetectorScopeRouting e K)
-      (scoredTerminalRankProtocol e K) (nativeTerminalWith unitScore) cap hcap idle
+    (sourceDetectorScopeRouting e K) (nativeRankedWith unitScore) cap hcap idle
     nativeRankParent (nativeRankParent_space _) p N
+    (routedSystem_par_erase (scoredTerminalRankProtocol e K) (nativeTerminalWith unitScore)
+      k cap hcap)
+    (routedSystem_leaf_erase (scoredTerminalRankProtocol e K) (nativeTerminalWith unitScore)
+      k cap hcap)
   obtain ⟨R, L, rowFactor, frameFactor, digitCredit, guardCharge, motionBase, minCoeff,
     rowFactorPos, frameFactorPos, runRank⟩ :=
     nativeScoredRank_calls_of_detector_retained (ι := ι) ec e F row replayRow hcontext forward
