@@ -1699,7 +1699,10 @@ example :
         ctx.detectorRankAddress 1 2 (site.vector row.portCall) parent.modulus = some address ∧
         ∃ plan, ctx.operandPlan 1 = some plan ∧
           let saved := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
-          detectorRankEntry expr 1 params.A 1 2 3 3 parent site ctx = none ∧
+          detectorRankEntry (sourceDetectorScopeRouting expr 1) params.A 1 2 3 3
+            parent site ctx = none ∧
+          detectorRankEntry (walkDetectorScopeRouting expr 1) params.A 1 2 3 3
+            parent site ctx = none ∧
           (invoke (.row .enter, [(.detectorScope saved, none)])).context =
             {parent with row := some (Row.ofCall address.score)} ∧
           (Row.ofCall address.score).task.kind = .score 2 ∧
@@ -1731,13 +1734,14 @@ example :
   rw [found, Option.any_some] at closed
   change RankTallyParams.detectorOpen 3 params.A
     ⟨3, address.place, {parent with row := some (Row.ofCall address.score)}⟩ = false at closed
-  have entry : detectorRankEntry expr 1 params.A 1 2 3 3 parent site ctx = none := by
+  have entry {Q : Type} {eq : Q ↪ List Bool} (routing : DetectorScopeRouting eq) :
+      detectorRankEntry routing params.A 1 2 3 3 parent site ctx = none := by
     simp [detectorRankEntry, rank, closed]
   obtain ⟨score, scoreAt, scoreKind⟩ :=
     RankTallyParams.replayDetector_score_row 1 2 3 3 rank
   change some (Row.ofCall address.score) = some score at scoreAt
   obtain rfl := Option.some.inj scoreAt
-  exact ⟨address, found, plan, hp, entry, scope, scoreKind, rfl⟩
+  exact ⟨address, found, plan, hp, entry _, entry _, scope, scoreKind, rfl⟩
 
 open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail in
 -- A closed score at the exact precision boundary opens with one more clock tick.

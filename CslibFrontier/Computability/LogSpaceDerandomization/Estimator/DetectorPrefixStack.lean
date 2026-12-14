@@ -330,7 +330,8 @@ private def checkRequest : VectorPrefixRequest := ⟨.check, none⟩
 
 private def digitBody (A walk scale rounds : ℕ) :
     Proc params cmd answer answer :=
-  let prepared := (detectorRankEntryProc (m := m) e K A walk scale rounds k).comap
+  let prepared := (detectorRankEntryProc (m := m) (sourceDetectorScopeRouting e K)
+      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k).comap
     Prod.snd (snd ep (RankTallyParams.encDetectorReplay m))
   prepared.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
 
@@ -347,19 +348,22 @@ private theorem digitController_saves (A walk scale rounds : ℕ)
     ∀ {z : proc.Z} {q : Request baseQ}, proc.Saves (base, roof, owner, site, waiting) z q →
       (q = .inr (.inr checkRequest) ∧ (proc.enc z).length = 0) ∨
         ∃ entry, q = .inl (.inr (.inl entry)) ∧ (proc.enc z).length = 1 ∧
-          detectorRankEntry e K A walk scale rounds roof owner site waiting =
-            some entry := by
+          detectorRankEntry (sourceDetectorScopeRouting e K) A walk scale rounds
+            roof owner site waiting = some entry := by
   intro proc z q saved
   rcases Proc.askGuard_saves (digitBody (m := m) e A walk scale rounds)
       (.inr (.inr checkRequest)) (.inl zeroDig) digitGuardAccepted
       (passed_space (K := K) (k := k)) saved with h | ⟨f, hs, hlen⟩
   · exact .inl h
-  · let rank := detectorRankEntryProc (m := m) e K A walk scale rounds k
+  · let rank := detectorRankEntryProc (m := m) (sourceDetectorScopeRouting e K)
+      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k
     obtain ⟨r, hr, rfl⟩ : ∃ r, rank.Saves (roof, owner, site, waiting) f r ∧ q = .inl r := hs
     obtain ⟨empty, entry, found, rfl⟩ :=
-      detectorRankEntryProc_saves e K A walk scale rounds k roof owner site waiting f r hr
+      detectorRankEntryProc_saves (sourceDetectorScopeRouting e K)
+      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k roof owner site waiting f r hr
     change (proc.enc z).length =
-      ((detectorRankEntryProc (m := m) e K A walk scale rounds k).enc f).length + 1 at hlen
+      ((detectorRankEntryProc (m := m) (sourceDetectorScopeRouting e K)
+      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k).enc f).length + 1 at hlen
     exact .inr ⟨entry, rfl, hlen.trans (congrArg (· + 1) empty), found⟩
 
 private def controller (A walk scale rounds : ℕ) : kindType → RawProc params cmd answer answer
@@ -1115,7 +1119,8 @@ theorem system_digit_runsTo
       if digitGuardAccepted guard.1 then
         match args with
         | (_, cap, parent, site, current) =>
-          (detectorRankEntry e K A walk scale rounds cap parent site current).elim
+          (detectorRankEntry (sourceDetectorScopeRouting e K) A walk scale rounds
+            cap parent site current).elim
             (.inl zeroDig, guard.2) (fun entry => oracle (.inl (.inr (.inl entry))) guard.2)
       else (.inl zeroDig, guard.2)
     proc.RunsTo args oracle (proc.start args, none) state out := by
@@ -1134,10 +1139,12 @@ theorem system_digit_runsTo
     by_cases ok : digitGuardAccepted guard.1 = true
     · simp only [out, ok, ↓reduceIte]
       rcases split : args with ⟨base, cap, parent, site, current⟩
-      change (((detectorRankEntryProc (m := m) e K A walk scale rounds k).script
+      change (((detectorRankEntryProc (m := m) (sourceDetectorScopeRouting e K)
+      (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k).script
         (cap, parent, site, current)).mapAsk Sum.inl).run oracle guard.2 = _
       rw [Proc.run_mapAsk Sum.inl _ (fun _ _ => rfl)]
-      exact detectorRankEntryProc_run e K A walk scale rounds k cap parent site current
+      exact detectorRankEntryProc_run (sourceDetectorScopeRouting e K)
+        (encWalkReply (ScoreStack.encReply K) K) A walk scale rounds k cap parent site current
         (fun q => oracle (.inl q)) guard.2
     · simp [out, ok, Script.run_ret]
   exact result ▸ ran
@@ -1163,7 +1170,8 @@ theorem system_digit_calls
       parent.row.any fun row =>
         (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
     let guard : RoutedReply kindReply k := .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
-    let entry := detectorRankEntry e K A walk scale rounds cap parent site current
+    let entry := detectorRankEntry (sourceDetectorScopeRouting e K) A walk scale rounds
+      cap parent site current
     let reply := if digitGuardAccepted guard then entry.elim (.inl zeroDig) rankReply
       else .inl zeroDig
     r.call = .digit → current.call ≠ .noop →
@@ -1189,7 +1197,8 @@ theorem system_digit_calls
     parent.row.any fun row =>
       (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
   let guard : RoutedReply kindReply k := .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
-  let entry := detectorRankEntry e K A walk scale rounds cap parent site current
+  let entry := detectorRankEntry (sourceDetectorScopeRouting e K) A walk scale rounds
+    cap parent site current
   let reply := if digitGuardAccepted guard then entry.elim (.inl zeroDig) rankReply
     else .inl zeroDig
   let oracle : Request baseQ → (ℕ × ℕ × C) → RoutedReply kindReply k × ℕ × ℕ × C :=
@@ -1285,7 +1294,8 @@ theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
       (child = .inr (.inr ⟨.check, none⟩) ∧ cost ≤ 2 * (cmd q).length + B) ∨
         ∃ lower entry,
           RankTallyParams.replayDetector walk scale rounds cap parent site current = some lower ∧
-          detectorRankEntry e K p.A walk scale rounds cap parent site current =
+          detectorRankEntry (sourceDetectorScopeRouting e K) p.A walk scale rounds
+            cap parent site current =
             some entry ∧
           child = .inl (.inr (.inl entry)) ∧
           lower.owner.rowBudget + current.slack ≤ parent.rowBudget ∧
@@ -1294,7 +1304,8 @@ theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
             B * (parent.rowBudget - lower.owner.rowBudget + 1) := by
   intro S
   let _ := S.finite
-  obtain ⟨D, bound⟩ := detectorRankEntry_length_le (m := m) e p K walk scale rounds N
+  obtain ⟨D, bound⟩ := detectorRankEntry_length_le (m := m) (sourceDetectorScopeRouting e K)
+    p K walk scale rounds N
   let fixed := 2 * Nat.card S.κ + 16 + 2 * (cmd (.inr (.inr checkRequest))).length
   refine ⟨2 * D + fixed, ?_⟩
   intro waiting a r tag z child q hd hk saved
@@ -1317,7 +1328,7 @@ theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
     unfold fixed
     omega
   · obtain ⟨lower, actual, replayed, found, _, _, _, _, clock, drop⟩ :=
-      detectorRankEntry_scope e p K walk scale rounds N cap he
+      detectorRankEntry_scope (sourceDetectorScopeRouting e K) p K walk scale rounds N cap he
     obtain ⟨plan, hp, hsize⟩ := bound he
     have same := Option.some.inj (found.symm.trans hp)
     subst plan
@@ -1424,7 +1435,8 @@ theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
           (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
       let guard : RoutedReply scoreTerminalReply k :=
         .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
-      let entry := detectorRankEntry e K p.A walk scale rounds roof parent site current
+      let entry := detectorRankEntry (sourceDetectorScopeRouting e K) p.A walk scale rounds
+        roof parent site current
       let reply := if digitGuardAccepted guard then
         entry.elim (.inl zeroDig) fun rank => .inl (rankDigit rank)
         else .inl zeroDig
@@ -1674,7 +1686,8 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
           (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
       let guard : RoutedReply scoreTerminalReply k :=
         .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
-      let entry := detectorRankEntry e K p.A p.walk scale rounds roof parent site current
+      let entry := detectorRankEntry (sourceDetectorScopeRouting e K) p.A p.walk scale rounds
+        roof parent site current
       let lower := RankTallyParams.replayDetector p.walk scale rounds roof parent site current
       let rankDigit (rank : RankEntry (WalkCall (ScoreStack.StackRequest e K) K)) :=
         retainedRankDigit F p rounds N k cap a lower moves read cursor rank.place

@@ -6791,51 +6791,78 @@ theorem detectorScopeCall_keep (e : NumExpr RowOutputInput) (K : ℕ)
     ScoreStack.BucketRank.scoredProtocol
   rfl
 
-private theorem budget_detectorScopeCall {X : Type} {eq : X ↪ List Bool} {B : X → ℕ}
-    (e : NumExpr RowOutputInput) (K : ℕ) {scope : X → DetectorScope}
-    (h : ComputableInSpace scope eq encDetectorScope B) :
-    ComputableInSpace (fun x => detectorScopeCall e K (scope x)) eq
-      (encWalkCall (ScoreStack.encRequest e K) K) B := by
-  let core := ForwardTerminal.budget_detectorScope K h
-  have route : ComputableInSpace (fun x => (.inl (.inl (.detectorScope (scope x))) :
-      ContributionStack.Route K)) eq (ContributionStack.encRoute K) B :=
+private def detectorOrdinalRequest (scope : DetectorScope) : OrdinalStack.Request K :=
+  .inr (.inr (.inl (.inl (.detectorScope scope))))
+
+private theorem detectorOrdinalRequest_space (K : ℕ) :
+    ComputableInSpace (detectorOrdinalRequest (K := K)) encDetectorScope
+      (OrdinalStack.encRequest K) fun scope => (encDetectorScope scope).length := by
+  let core := ForwardTerminal.budget_detectorScope K (budget_id (enc := encDetectorScope) (.refl _))
+  have route : ComputableInSpace (fun scope => (.inl (.inl (.detectorScope scope)) :
+      ContributionStack.Route K)) encDetectorScope (ContributionStack.encRoute K)
+      fun scope => (encDetectorScope scope).length :=
     budget_sumInl (budget_sumInl core)
-  have ordinal : ComputableInSpace (fun x => (.inr (.inr (.inl (.inl
-      (.detectorScope (scope x))))) : OrdinalStack.Request K))
-      eq (OrdinalStack.encRequest K) B :=
-    budget_sumInr (budget_sumInr route)
-  exact budget_sumInl (budget_sumInl
-    (budget_comp_linear (scoredOrdinalCall_space e K) ordinal))
+  exact budget_sumInr (budget_sumInr route)
+
+/-- The ordinary request that installs the walked detector scope, with its space certificate. -/
+structure DetectorScopeRouting {Q : Type} (eq : Q ↪ List Bool) where
+  /-- Embed the detector scope in the rank evaluator's ordinary request type. -/
+  request : DetectorScope → Q
+  /-- Encode the request in linear space in the detector scope. -/
+  request_space : ComputableInSpace request encDetectorScope eq
+    fun scope => (encDetectorScope scope).length
+
+/-- The detector scope on the retained-source rank evaluator. -/
+def sourceDetectorScopeRouting (e : NumExpr RowOutputInput) (K : ℕ) :
+    DetectorScopeRouting (encWalkCall (ScoreStack.encRequest e K) K) where
+  request := detectorScopeCall e K
+  request_space := budget_sumInl (budget_sumInl
+    (budget_comp_linear (scoredOrdinalCall_space e K) (detectorOrdinalRequest_space K)))
+
+/-- The detector scope on the walk rank evaluator. -/
+def walkDetectorScopeRouting (e : NumExpr RowOutputInput) (K : ℕ) :
+    DetectorScopeRouting (encWalkCall (encWalkTallyRequest e K) K) where
+  request scope := .inl (.inl (walkTallyOrdinalCall e (detectorOrdinalRequest scope)))
+  request_space := budget_sumInl (budget_sumInl
+    (budget_comp_linear (walkTallyOrdinalCall_space e) (detectorOrdinalRequest_space K)))
+
+/-- The walk rank projection keeps the detector scope when it discards older precision markers. -/
+theorem walkDetectorScopeRouting_keep (e : NumExpr RowOutputInput) (K : ℕ)
+    (scope : DetectorScope) :
+    (walkTallyRankProtocol e K).keep ((walkDetectorScopeRouting e K).request scope) = true := by
+  rfl
+
+section DetectorRankEntry
+
+variable {Q : Type} {eq : Q ↪ List Bool} (routing : DetectorScopeRouting eq)
 
 open ScoreStack.BucketRank in
 /-- Convert the admitted vector digit into a scoped rank entry. Its precision is
 the line place after the common delay, and the walk itself supplies the ordinary
 scope frame. The rank call requires an open score row at the walked clock. -/
-def detectorRankEntry (e : NumExpr RowOutputInput) (K A walk scale rounds roof : ℕ)
+def detectorRankEntry (A walk scale rounds roof : ℕ)
     (parent : Context m) (site : DetectorSite) (waiting : VectorPrefixContext) :
-    Option (RankEntry (WalkCall (ScoreStack.StackRequest e K) K)) := do
+    Option (RankEntry Q) := do
   let params ← (RankTallyParams.replayDetector walk scale rounds roof parent site waiting).filter
     (RankTallyParams.detectorOpen rounds A)
   let plan ← waiting.operandPlan walk
   let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
-  return ⟨params.requested, some (detectorScopeCall e K scope)⟩
+  return ⟨params.requested, some (routing.request scope)⟩
 
 open ScoreStack.BucketRank in
 /-- Reconstruct the outgoing rank request within the waiting vector's register budget. -/
-theorem detectorRankEntry_inSpace (e : NumExpr RowOutputInput)
-    (K A walk scale rounds : ℕ) :
+theorem detectorRankEntry_inSpace (A walk scale rounds : ℕ) :
     ComputableInSpace
       (fun (roof, parent, site, waiting) =>
-        detectorRankEntry e K A walk scale rounds roof parent site waiting)
+        detectorRankEntry routing A walk scale rounds roof parent site waiting)
       (RankTallyParams.encDetectorReplay m)
-      (encOption (encRankEntry (encWalkCall (ScoreStack.encRequest e K) K)))
+      (encOption (encRankEntry (eq)))
       fun x => (RankTallyParams.encDetectorReplay m x).length := by
   let base := RankTallyParams.encDetectorReplay m
   let encParam := encRankTallyParams (m := m)
   let encPlan := encVecGroupDigitPlan
   let selector := encPair encNat encDetectorSite
   let values := encPair selector encParam
-  let encTerminal := encWalkCall (ScoreStack.encRequest e K) K
   let registers := snd encUnary (encPair (encContext (m := m))
     (encPair encDetectorSite encVectorPrefixContext))
   let clock := budget_unaryToNat
@@ -6855,8 +6882,8 @@ theorem detectorRankEntry_inSpace (e : NumExpr RowOutputInput)
   let wordPlan := encVecWalkDigitPlan_walk_budget digit
   let drop := budget_natSub args.fst'.fst' (encVecWalkPlan_clock_budget wordPlan)
   let scope := encDetectorScope_mk_budget args.fst'.snd' drop (encVecWalkPlan_word_budget wordPlan)
-  let marker := budget_detectorScopeCall e K scope
-  let entry := encRankEntry_mk_budget encTerminal
+  let marker := budget_comp_linear routing.request_space scope
+  let entry := encRankEntry_mk_budget eq
     (encRankTallyParams_requested_budget args.snd') (budget_optionSome marker)
   let build := optionElimSnd (budget_const none) (budget_optionSome entry)
   let withPlan := budget_comp_linear build
@@ -6869,43 +6896,45 @@ theorem detectorRankEntry_inSpace (e : NumExpr RowOutputInput)
   cases h : (RankTallyParams.replayDetector walk scale rounds roof parent site waiting).filter
     (RankTallyParams.detectorOpen rounds A) <;>
       cases hp : waiting.operandPlan walk <;>
-        simp [detectorRankEntry, h, hp, encTerminal, DetectorScope.ofWalk]
+        simp [detectorRankEntry, h, hp, DetectorScope.ofWalk]
+
+variable {R : Type}
 
 open ScoreStack.BucketRank in
 /-- A ready detector digit calls the rank controller once. The suspended vector
 leaf keeps no additional local state. A rejected digit returns zero locally. -/
-noncomputable def detectorRankEntryProc (e : NumExpr RowOutputInput)
-    (K A walk scale rounds k : ℕ) :
+noncomputable def detectorRankEntryProc (encBaseReply : R ↪ List Bool)
+    (A walk scale rounds k : ℕ) :
     Proc (RankTallyParams.encDetectorReplay m)
-      (encRoutedRequest (encWalkCall (ScoreStack.encRequest e K) K))
-      (encRoutedReply (encWalkReply (ScoreStack.encReply K) K) k)
-      (encRoutedReply (encWalkReply (ScoreStack.encReply K) K) k) :=
+      (encRoutedRequest eq)
+      (encRoutedReply encBaseReply k)
+      (encRoutedReply encBaseReply k) :=
   let base := RankTallyParams.encDetectorReplay m
-  let h := detectorRankEntry_inSpace (m := m) e K A walk scale rounds
+  let h := detectorRankEntry_inSpace (m := m) routing A walk scale rounds
   let ask := budget_sumInr (budget_sumInl (budget_optionGetD ⟨0, none⟩ h))
   (Proc.ask
     (fun (roof, parent, site, waiting) =>
-      let entry := detectorRankEntry e K A walk scale rounds roof parent site waiting
+      let entry := detectorRankEntry routing A walk scale rounds roof parent site waiting
       .inr (.inl (entry.getD ⟨0, none⟩))) Prod.snd ask (snd base _)).guard
         (.inl zeroDig) (budget_optionIsSome h)
 
 open ScoreStack.BucketRank in
 /-- The rank entry script returns zero on rejection and forwards
 the selected rank call on acceptance. -/
-theorem detectorRankEntryProc_run {S : Type} (e : NumExpr RowOutputInput)
-    (K A walk scale rounds k roof : ℕ) (parent : Context m)
+theorem detectorRankEntryProc_run {S : Type} (encBaseReply : R ↪ List Bool)
+    (A walk scale rounds k roof : ℕ) (parent : Context m)
     (site : DetectorSite) (waiting : VectorPrefixContext)
-    (oracle : RoutedRequest (WalkCall (ScoreStack.StackRequest e K) K) →
-      S → RoutedReply (ScoredTerminalReply K) k × S) (s : S) :
-    let proc := detectorRankEntryProc (m := m) e K A walk scale rounds k
+    (oracle : RoutedRequest Q →
+      S → RoutedReply R k × S) (s : S) :
+    let proc := detectorRankEntryProc (m := m) routing encBaseReply A walk scale rounds k
     let x := (roof, parent, site, waiting)
     (proc.script x).run oracle s =
-      (detectorRankEntry e K A walk scale rounds roof parent site waiting).elim
+      (detectorRankEntry routing A walk scale rounds roof parent site waiting).elim
         (.inl zeroDig, s) (fun entry => oracle (.inr (.inl entry)) s) := by
   intro proc x
   dsimp only [proc, detectorRankEntryProc]
   rw [Proc.run_guard]
-  let entry := detectorRankEntry e K A walk scale rounds roof parent site waiting
+  let entry := detectorRankEntry routing A walk scale rounds roof parent site waiting
   change (if entry.isSome then _ else _) =
     entry.elim (.inl zeroDig, s) (fun r => oracle (.inr (.inl r)) s)
   cases h : entry with
@@ -6919,32 +6948,32 @@ theorem detectorRankEntryProc_run {S : Type} (e : NumExpr RowOutputInput)
 open ScoreStack.BucketRank in
 /-- The selected rank call supplies the digit and state. A rejected digit never
 calls the rank evaluator and returns signed zero with the original state. -/
-theorem detectorRankEntryProc_runsTo {S : Type} (e : NumExpr RowOutputInput)
-    (K A walk scale rounds k roof : ℕ) (parent : Context m)
+theorem detectorRankEntryProc_runsTo {S : Type} (encBaseReply : R ↪ List Bool)
+    (A walk scale rounds k roof : ℕ) (parent : Context m)
     (site : DetectorSite) (waiting : VectorPrefixContext)
-    (oracle : RoutedRequest (WalkCall (ScoreStack.StackRequest e K) K) →
-      S → RoutedReply (ScoredTerminalReply K) k × S) (s : S) :
-    let proc := detectorRankEntryProc (m := m) e K A walk scale rounds k
+    (oracle : RoutedRequest Q →
+      S → RoutedReply R k × S) (s : S) :
+    let proc := detectorRankEntryProc (m := m) routing encBaseReply A walk scale rounds k
     let x := (roof, parent, site, waiting)
     proc.raw.RunsTo x oracle (proc.start x, none) s
-      ((detectorRankEntry e K A walk scale rounds roof parent site waiting).elim
+      ((detectorRankEntry routing A walk scale rounds roof parent site waiting).elim
         (.inl zeroDig, s) (fun entry => oracle (.inr (.inl entry)) s)) := by
   intro proc x
-  exact (detectorRankEntryProc_run e K A walk scale rounds k roof parent site
+  exact (detectorRankEntryProc_run routing encBaseReply A walk scale rounds k roof parent site
     waiting oracle s) ▸ proc.runsTo_raw x oracle s
 
 open ScoreStack.BucketRank in
 /-- A suspended detector has an empty local frame and issues its admitted rank entry. -/
-theorem detectorRankEntryProc_saves (e : NumExpr RowOutputInput)
-    (K A walk scale rounds k roof : ℕ) (parent : Context m)
+theorem detectorRankEntryProc_saves (encBaseReply : R ↪ List Bool)
+    (A walk scale rounds k roof : ℕ) (parent : Context m)
     (site : DetectorSite) (waiting : VectorPrefixContext) :
-    let proc := detectorRankEntryProc (m := m) e K A walk scale rounds k
+    let proc := detectorRankEntryProc (m := m) routing encBaseReply A walk scale rounds k
     ∀ z q, proc.Saves (roof, parent, site, waiting) z q →
       (proc.enc z).length = 0 ∧
-        ∃ entry, detectorRankEntry e K A walk scale rounds roof parent site waiting =
+        ∃ entry, detectorRankEntry routing A walk scale rounds roof parent site waiting =
           some entry ∧ q = .inr (.inl entry) := by
   intro proc z q hframe
-  let entry := detectorRankEntry e K A walk scale rounds roof parent site waiting
+  let entry := detectorRankEntry routing A walk scale rounds roof parent site waiting
   change (if entry.isSome then q = .inr (.inl (entry.getD ⟨0, none⟩)) else False) at hframe
   cases h : entry with
   | none => simp [h] at hframe
@@ -6952,17 +6981,17 @@ theorem detectorRankEntryProc_saves (e : NumExpr RowOutputInput)
 
 open ScoreStack.BucketRank in
 /-- A successful detector entry carries the very scope that recovers its guarded rank owner. -/
-theorem detectorRankEntry_scope (e : NumExpr RowOutputInput) (p : EstimatorParams)
+theorem detectorRankEntry_scope (p : EstimatorParams)
     (K walk scale rounds N roof : ℕ) {parent : Context m}
     {site : DetectorSite} {waiting : VectorPrefixContext}
-    {entry : RankEntry (WalkCall (ScoreStack.StackRequest e K) K)}
-    (found : detectorRankEntry e K p.A walk scale rounds roof parent site waiting =
+    {entry : RankEntry Q}
+    (found : detectorRankEntry routing p.A walk scale rounds roof parent site waiting =
       some entry) :
     ∃ params plan,
       RankTallyParams.replayDetector walk scale rounds roof parent site waiting = some params ∧
       waiting.operandPlan walk = some plan ∧
       let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
-      entry = ⟨params.requested, some (detectorScopeCall e K scope)⟩ ∧
+      entry = ⟨params.requested, some (routing.request scope)⟩ ∧
       parent.step p rounds N (.detectorScope scope : ForwardTerminal.Request K) =
           params.owner ∧
         (encDetectorScope scope).length ≤ 2 * rounds + 2 * scope.clockDrop +
@@ -6985,27 +7014,23 @@ theorem detectorRankEntry_scope (e : NumExpr RowOutputInput) (p : EstimatorParam
 open ScoreStack.BucketRank in
 /-- The walked scope in an admitted rank request costs linear space in the row clock
 drop. Its rank precision uses the waiting place and saved relative operand. -/
-theorem detectorRankEntry_length_le (e : NumExpr RowOutputInput) (p : EstimatorParams)
+theorem detectorRankEntry_length_le (p : EstimatorParams)
     (K walk scale rounds N : ℕ) :
-    let eq := encWalkCall (ScoreStack.encRequest e K) K
     ∃ C : ℕ, ∀ {roof : ℕ} {parent : Context m} {site : DetectorSite}
       {waiting : VectorPrefixContext}
-      {entry : RankEntry (WalkCall (ScoreStack.StackRequest e K) K)},
-      detectorRankEntry e K p.A walk scale rounds roof parent site waiting = some entry →
+      {entry : RankEntry Q},
+      detectorRankEntry routing p.A walk scale rounds roof parent site waiting = some entry →
       ∃ plan, waiting.operandPlan walk = some plan ∧
         (encRankEntry eq entry).length ≤ 2 * ((encNat waiting.place).length +
           (encOption encIndexedDigitOffset waiting.pending).length + 1) +
           C * (parent.rowBudget - plan.digit.walk.clock + 1) := by
-  intro eq
-  have route := budget_detectorScopeCall e K
-    (budget_id (enc := encDetectorScope) (.refl _))
-  obtain ⟨A, hA⟩ := route.length_le
+  obtain ⟨A, hA⟩ := routing.request_space.length_le
   let L := 2 + 4 * walk * (2 * Nat.card (Letter 3) + 1)
   let B := 2 * rounds + 9
   refine ⟨A * (L + B) + 2, ?_⟩
   intro roof parent site waiting entry found
   obtain ⟨child, plan, _, planned, rfl, _, hbits, hplace, _, _⟩ :=
-    detectorRankEntry_scope e p K walk scale rounds N roof found
+    detectorRankEntry_scope routing p K walk scale rounds N roof found
   change (encNat child.requested).length ≤ _ at hplace
   let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
   refine ⟨plan, planned, ?_⟩
@@ -7023,12 +7048,12 @@ theorem detectorRankEntry_length_le (e : NumExpr RowOutputInput) (p : EstimatorP
     exact hlinear.trans (Nat.add_le_add (Nat.le_add_right ..)
       (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
   have hsize := (hA scope).trans (Nat.mul_le_mul_left A hscope)
-  change (eq (detectorScopeCall e K scope)).length ≤ _ at hsize
+  change (eq (routing.request scope)).length ≤ _ at hsize
   change (encRankEntry eq
-    ⟨child.requested, some (detectorScopeCall e K scope)⟩).length ≤ _
+    ⟨child.requested, some (routing.request scope)⟩).length ≤ _
   simp only [encRankEntry_apply, length_encPair, encOption_some, List.length_cons]
   change 2 * (encNat child.requested).length + 1 +
-    ((eq (detectorScopeCall e K scope)).length + 1) ≤
+    ((eq (routing.request scope)).length + 1) ≤
     2 * ((encNat waiting.place).length +
       (encOption encIndexedDigitOffset waiting.pending).length + 1) +
       (A * (L + B) + 2) * (scope.clockDrop + 1)
@@ -7036,6 +7061,8 @@ theorem detectorRankEntry_length_le (e : NumExpr RowOutputInput) (p : EstimatorP
   have htag : 2 ≤ 2 * (scope.clockDrop + 1) :=
     Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
   omega
+
+end DetectorRankEntry
 
 /-- Instantiate the native source tally with the replayed row and the capped rank
 precision. The cap for the count is the requested order statistic. -/
@@ -7487,6 +7514,155 @@ theorem nativeWalkRankPass_place
       (walkPassMarker e K u) rfl f mem)
   exact replay.trans (RankTallyParams.place_select_initial _ _ limit)
 
+local notation "nativeWalkHost" => withScoredEvaluator ec e F nativeWalkRow nativeRoot
+  nativeRootSpace forward p rounds capacity N depth hN hdepth
+local notation "nativeWalkHostWaiting" =>
+  walkTallyHostWaiting e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds capacity N
+    depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+local notation "nativeWalkParams" =>
+  nativeWalkRankParams ec e F row replayRow hcontext forward p rounds capacity N depth
+    hN hdepth classify θ b precision k cap hcap unitScore
+
+private theorem nativeWalkRankParams_owner (history : List (nativeWalkSystem).Frame) (a : α) :
+    (nativeWalkParams history a).owner =
+      nativeRoot (((nativeWalkHost).par
+        ((.inr (.inl .nop), nativeWalkHostWaiting history), a)).1) :=
+  walkTallyParams_owner e ec F nativeWalkRow nativeRoot nativeRootSpace forward p rounds
+    capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+    history a RankTallyParams.owner (fun _ _ => rfl)
+
+open ScoreStack.BucketRank in
+/-- Use the walk tally entry to reconstruct the detector parent's parameters. -/
+abbrev nativeWalkRankIdle (e : NumExpr RowOutputInput) (K : ℕ) :
+    RoutedRequest (WalkCall (WalkTallyRequest e K) K) :=
+  .inl (walkTallyEntry e)
+
+/-- The detector parent is the raw contour row in the ranked walk parameters. -/
+def nativeWalkRankParent {Q Par : Type} (x : (Q × WalkParameters Par m K) × ℕ) : Context m :=
+  x.1.2.contour.1
+
+open ScoreStack.BucketRank in
+/-- Read the detector parent within the ranked parameter budget. -/
+theorem nativeWalkRankParent_space {Q Par : Type} (eq : Q ↪ List Bool) (ep : Par ↪ List Bool) :
+    let wp := encWalkParameters (m := m) (K := K) ep
+    let enc := encStackPar (encPair eq wp)
+    ComputableInSpace (nativeWalkRankParent (m := m) (K := K)) enc encContext
+      fun x => (enc x).length :=
+  (encWalkParameters_contour_budget ep (fst (encPair eq _) encNat).snd').fst'
+
+open ScoreStack.BucketRank in
+/-- The detector parent and the walk tally's owner use the same ordinary history.
+A passing precision marker changes only the tally's numerical parameters. -/
+theorem nativeWalkRank_parent (a : α) (waiting : List (nativeWalkRanked).Frame) :
+    nativeWalkRankParent ((nativeWalkRanked).par ((nativeWalkRankIdle e K, waiting), a)) =
+      (nativeWalkParams (routedWaiting (walkTallyRankProtocol e K)
+        nativeWalkSystem k cap hcap waiting) a).owner := by
+  let protocol := walkTallyRankProtocol e K
+  let history := routedHistory protocol nativeWalkSystem k cap hcap a waiting
+  have contour := walkTallyParams_contour e ec F nativeWalkRow nativeRoot nativeRootSpace
+    forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+    (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+    history a RankTallyParams.owner (fun _ _ => rfl)
+  change (nativeWalkParams history a).owner =
+    ((nativeWalkSystem).par ((walkTallyEntry e, history), a)).2.contour.1 at contour
+  change ((nativeWalkSystem).par ((walkTallyEntry e, history), a)).2.contour.1 = _
+  rw [← contour, nativeWalkRankParams_owner, nativeWalkRankParams_owner]
+  have neutral := walkTallyHostWaiting_append_marker e ec F nativeWalkRow nativeRoot
+    nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision
+    nativeWalkRaw (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+    RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+    RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+  have projected := routedHistory_observe protocol nativeWalkSystem k cap hcap
+    nativeWalkHostWaiting
+    (fun l t previous => neutral l (if previous then t - 1 else t)) a waiting
+  rw [projected]
+
+open ScoreStack.BucketRank in
+/-- Each detector rank pass recovers its admitted owner from the ordinary scope request.
+The pass marker supplies the precision independently of the row replay. -/
+theorem nativeWalkRankPassParams_detector
+    (scale roof : ℕ) (parent : Context m) (site : DetectorSite)
+    (current : VectorPrefixContext) (a : α) (waiting : List (nativeWalkRanked).Frame)
+    (replay : Context.ScopeReplay p rounds N
+      (fun frames a => nativeRoot ((nativeWalkRow).par
+        ((scoredOrdinalCall (.inr (.inl none)), frames), a)))
+      (fun r => (scoredOrdinalCall (.inr (.inr (.inl (.inl r)))), none)))
+    (parentEq : (nativeWalkParams (routedWaiting (walkTallyRankProtocol e K)
+      nativeWalkSystem k cap hcap waiting) a).owner = parent)
+    {rank : RankEntry (WalkCall (WalkTallyRequest e K) K)}
+    (found : detectorRankEntry (walkDetectorScopeRouting e K) p.A p.walk scale rounds
+      roof parent site current = some rank) :
+    ∃ detector, RankTallyParams.replayDetector p.walk scale rounds roof parent site current =
+      some detector ∧ detector.owner.rowBudget + current.slack ≤ parent.rowBudget ∧
+      ∀ previous : Bool,
+        let history := routedPassHistory (walkTallyRankProtocol e K)
+          nativeWalkSystem k cap hcap rank previous a waiting
+        let params := nativeWalkParams history a
+        params.owner = detector.owner ∧
+          params.place =
+            if previous then min rank.place (cap a) - 1 else min rank.place (cap a) := by
+  obtain ⟨detector, plan, selected, _, rfl, replayed, _, _, _, drop⟩ :=
+    detectorRankEntry_scope (walkDetectorScopeRouting e K) p K p.walk scale rounds N roof found
+  let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
+  let call := (walkDetectorScopeRouting e K).request scope
+  let rank : RankEntry (WalkCall (WalkTallyRequest e K) K) := ⟨detector.requested, some call⟩
+  let proto := walkTallyRankProtocol e K
+  let history := routedWaiting proto nativeWalkSystem k cap hcap waiting
+  refine ⟨detector, selected, drop, fun previous => ?_⟩
+  · intro passHistory params
+    have placeEq := nativeWalkRankPass_place ec e F row replayRow hcontext forward p rounds
+      capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      rank previous a waiting
+    refine ⟨?_, placeEq⟩
+    rw [nativeWalkRankParams_owner]
+    let t := if previous then min rank.place (cap a) - 1 else min rank.place (cap a)
+    have marker := walkTallyHostWaiting_append_marker e ec F nativeWalkRow nativeRoot
+      nativeRootSpace forward p rounds capacity N depth hN hdepth classify θ b precision
+      nativeWalkRaw (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope unitScore
+      (routedWaiting proto nativeWalkSystem k cap hcap ((.inr (.inl rank), none) :: waiting)) t
+    change nativeWalkHostWaiting passHistory = _ at marker
+    rw [marker]
+    have projected :
+        routedWaiting proto nativeWalkSystem k cap hcap ((.inr (.inl rank), none) :: waiting) =
+          (call, none) :: history := by
+      rw [routedWaiting_rankEntry]
+      change ((Option.filter proto.keep (some call)).map (fun q => (q, none))).toList ++ history = _
+      have kept : proto.keep call = true := walkDetectorScopeRouting_keep e K scope
+      simp only [Option.filter, kept, ↓reduceIte, Option.map_some, Option.toList_some,
+        List.singleton_append]
+    rw [projected]
+    let scopeReq : ScoreStack.StackRequest e K :=
+      scoredOrdinalCall (.inr (.inr (.inl (.inl (.detectorScope scope)))))
+    have fresh := walkTallyHostFrame_fresh e ec F nativeWalkRow nativeRoot nativeRootSpace
+      forward p rounds capacity N depth hN hdepth classify θ b precision nativeWalkRaw
+      (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
+      RankTallyParams.select RankTallyParams.select_space RankTallyParams.place
+      RankTallyParams.place_space RankTallyParams.place_bound RankTallyParams.scope
+      unitScore scopeReq
+    change _ = (call, none) at fresh
+    erw [← fresh, walkTallyHostWaiting_cons]
+    have hostReplay : Context.ScopeReplay p rounds N
+        (fun l a => nativeRoot (((nativeWalkHost).par ((.inr (.inl .nop), l), a)).1))
+        (fun r => (.inl (scoredOrdinalCall (.inr (.inr (.inl (.inl r))))), none)) :=
+      system_scopeReplay _ _ nativeRoot nativeRootSpace scoredOrdinalCall
+        (scoredOrdinalCall_space e K) _ _ N p rounds replay
+    refine (hostReplay a (.detectorScope scope) (nativeWalkHostWaiting history)).trans ?_
+    have parentHost := (nativeWalkRankParams_owner ec e F row replayRow hcontext forward
+      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+      history a).symm.trans parentEq
+    exact (congrArg (fun c => c.step p rounds N (.detectorScope scope : ForwardTerminal.Request K))
+      parentHost).trans replayed
+
 open ScoreStack.BucketRank in
 /-- The two restoring walk tallies supply the native rank digit. A tally must be
 certified at the replayed place of each pass, even when the previous pass receives
@@ -7785,19 +7961,14 @@ theorem nativeScoredRank_parent (unitScore : Option e.ScheduledNode := none)
     forward p rounds capacity N depth hN hdepth classify θ b precision
   let projected (frames : List (nativeTerminalWith unitScore).Frame) : List row.Frame :=
     (replay frames).filterMap fun f => (ScoreStack.rowPart f.1).map (fun q => (q, none))
-  let scope := ProcSystem.reconstruct (fun _ => (⟨0, none⟩ : ScoreStack.BucketRank.Scope))
-    reenter ((.inl protocol.tally, waiting), a)
-  change replayRow (row.par ((ScoreStack.rowIdle,
-      projected (rootHistory ++ routedMarkers protocol (nativeTerminalWith unitScore)
-        (min scope.place (cap a)) scope.pass)), a)) =
+  let history := routedHistory protocol (nativeTerminalWith unitScore) k cap hcap a waiting
+  change replayRow (row.par ((ScoreStack.rowIdle, projected history), a)) =
     replayRow (row.par ((ScoreStack.rowIdle, projected rootHistory), a))
-  apply congrArg (fun history => replayRow (row.par ((ScoreStack.rowIdle, history), a)))
-  cases scope.pass with
-  | none => simp only [routedMarkers, Option.elim_none, List.append_nil]
-  | some previous =>
-    exact nativeScoredRank_rows_append_marker ec e F row replayRow hcontext forward
-      p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore rootHistory
-      (if previous then min scope.place (cap a) - 1 else min scope.place (cap a))
+  have neutral := nativeScoredRank_rows_append_marker ec e F row replayRow hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision k cap hcap unitScore
+  have rows := routedHistory_observe protocol (nativeTerminalWith unitScore) k cap hcap projected
+    (fun l t previous => neutral l (if previous then t - 1 else t)) a waiting
+  rw [rows]
 
 open ScoreStack.BucketRank in
 /-- The detector scope survives both projections as an ordinary row request. -/
@@ -8333,7 +8504,8 @@ theorem nativeScoredRankPassParams_detector (unitScore : Option e.ScheduledNode 
     (parentEq : replayRow (row.par ((.inl (.inr (.inl none)), (nativeRowsWith unitScore) waiting),
       a)) = parent)
     {rank : RankEntry (WalkCall (ScoreStack.StackRequest e K) K)}
-    (found : detectorRankEntry e K p.A p.walk scale rounds roof parent site current =
+    (found : detectorRankEntry (sourceDetectorScopeRouting e K) p.A p.walk scale rounds
+        roof parent site current =
       some rank) :
     ∃ detector, RankTallyParams.replayDetector p.walk scale rounds roof parent site current =
       some detector ∧ detector.owner.rowBudget + current.slack ≤ parent.rowBudget ∧
@@ -8344,7 +8516,7 @@ theorem nativeScoredRankPassParams_detector (unitScore : Option e.ScheduledNode 
       let v := if previous then min rank.place (cap a) - 1 else min rank.place (cap a)
       params.place = v ∧ params = ⟨cap a, v, detector.owner⟩ := by
   obtain ⟨detector, plan, selected, _, rfl, replayed, _, _, _, drop⟩ :=
-    detectorRankEntry_scope e p K p.walk scale rounds N roof found
+    detectorRankEntry_scope (sourceDetectorScopeRouting e K) p K p.walk scale rounds N roof found
   let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
   let rank : RankEntry (WalkCall (ScoreStack.StackRequest e K) K) :=
     ⟨detector.requested, some (detectorScopeCall e K scope)⟩
@@ -8463,7 +8635,8 @@ theorem nativeScoredRank_calls_of_detector_tallies (replyBudget : α → ℕ)
         (fun r => (.inl (.inr (.inr (.inl (.inl r)))), none)) →
       replayRow (row.par ((.inl (.inr (.inl none)), (nativeRowsWith unitScore) waiting), a)) =
         parent →
-      detectorRankEntry e K p.A p.walk scale rounds roof parent site current =
+      detectorRankEntry (sourceDetectorScopeRouting e K) p.A p.walk scale rounds
+        roof parent site current =
         some rank →
       RankTallyParams.replayDetector p.walk scale rounds roof parent site current = some lower →
       factor * (W + 1) ≤ W' →
@@ -8582,7 +8755,8 @@ theorem nativeScoredRank_calls_of_detector_retained {ι : Type} (hθ : 0 ≤ θ)
         read s.1
       replayRow (row.par ((.inl (.inr (.inl none)), (nativeRowsWith unitScore) waiting), a)) =
         parent →
-      detectorRankEntry e K p.A p.walk scale rounds roof parent site current =
+      detectorRankEntry (sourceDetectorScopeRouting e K) p.A p.walk scale rounds
+        roof parent site current =
         some rank →
       RankTallyParams.replayDetector p.walk scale rounds roof parent site current = some lower →
       NativeDetectorRankInputs ec e F row replayRow hcontext forward

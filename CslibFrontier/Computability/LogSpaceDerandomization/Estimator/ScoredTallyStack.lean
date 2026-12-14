@@ -2035,6 +2035,24 @@ def routedHistory (a : α) (waiting : List (routedStack).Frame) : List P.Frame :
   let ((_, history), _) := routedPrepare protocol P k cap ((.inl protocol.tally, waiting), a)
   history
 
+/-- An observation insensitive to the oldest precision marker can use the plain rank
+history, even during a pass. -/
+theorem routedHistory_observe {X : Type} (observe : List P.Frame → X)
+    (neutral : ∀ l t previous,
+      observe (l ++ [(protocol.marker (t, previous), none)]) = observe l)
+    (a : α) (waiting : List (routedStack).Frame) :
+    observe (routedHistory protocol P k cap hcap a waiting) =
+      observe (routedWaiting protocol P k cap hcap waiting) := by
+  let scope := ProcSystem.reconstruct (fun _ => (⟨0, none⟩ : Scope)) reenter
+    ((.inl protocol.tally, waiting), a)
+  let history := routedWaiting protocol P k cap hcap waiting
+  change observe (history ++ routedMarkers protocol P (min scope.place (cap a)) scope.pass) =
+    observe history
+  cases scope.pass with
+  | none => simp only [routedMarkers, Option.elim_none, List.append_nil]
+  | some previous =>
+    exact neutral _ _ _
+
 private def routedBaseKind : P.κ ↪ (routedStack).κ :=
   ⟨fun tag => by change P.κ ⊕ Bool; exact .inl tag, fun _ _ h => Sum.inl.inj h⟩
 

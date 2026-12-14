@@ -458,6 +458,24 @@ theorem walkTallyHostWaiting_cons (q : ScoreStack.StackRequest e K)
     hostWaiting (hostFrame (.inl q, saved) :: waiting) = (.inl q, none) :: hostWaiting waiting :=
   by unfold walkTallyHostWaiting walkTallyHostFrame walkOrdinaryFrame; rfl
 
+/-- The appended rank precision is seen by the tally and absent from the host replay. -/
+theorem walkTallyHostWaiting_append_marker (waiting : List (evaluatorHere).Frame) (t : ℕ) :
+    hostWaiting (waiting ++ [(walkPassMarker e K t, none)]) = hostWaiting waiting := by
+  let marker : WalkTallyRequest e K := .inl (.inl (some t))
+  let before := (walkProjection (m := m) ordinaryHere (walkTallyOrdinalCall e)
+    (walkTallyEntry e) (waiting.map Prod.fst)).2
+  have projected : (walkProjection (m := m) ordinaryHere (walkTallyOrdinalCall e)
+      (walkTallyEntry e) ((waiting ++ [(walkPassMarker e K t, none)]).map Prod.fst)).2 =
+      before ++ [(.inl marker, none)] := by
+    rw [List.map_append]
+    exact congrArg Prod.snd
+      (walkProjection_append_ordinary ordinaryHere (walkTallyOrdinalCall e)
+        (walkTallyEntry e) (waiting.map Prod.fst) marker)
+  unfold walkTallyHostWaiting
+  rw [projected]
+  simp only [guestHostTrace, List.filterMap_append, List.filterMap_cons, guestHostPart,
+    Option.map_none, List.filterMap_nil, List.append_nil, marker, before]
+
 /-- The extra dispatch tags scale the host frame charge by a uniform factor. -/
 theorem walkTallyHostFrame_charge :
     ∃ B, 0 < B ∧ ∀ f, ((evaluatorHere).encFrame (hostFrame f)).length + 1 ≤
@@ -603,6 +621,41 @@ theorem walkTallyEvaluator_entry_kind :
 routed history, with the owner rebuilt from the host's replayed row. -/
 def walkTallyParams (waiting : List (evaluatorHere).Frame) (a : α) : TPar :=
   ((((evaluatorHere).par ((walkTallyEntry e, waiting), a)).2.ordinary).2.1).1
+
+/-- The tally's owner is the host's idle row on the projected waiting requests. -/
+theorem walkTallyParams_owner (waiting : List (evaluatorHere).Frame) (a : α)
+    (owner : TPar → Context m)
+    (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) :
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore waiting a
+    owner params = rowContext (((scoreOrdinary).par
+      ((.inr (.inl .nop), hostWaiting waiting), a)).1) := by
+  intro params
+  change owner (scope.update (_, _)) = _
+  rw [scopeOwner]
+  unfold walkTallyHostWaiting
+  have erased : ((walkBase).eraseFrames waiting).map Prod.fst = waiting.map Prod.fst :=
+    List.map_map
+  let projected := walkProjection (m := m) ordinaryHere (walkTallyOrdinalCall e)
+    (walkTallyEntry e)
+  change rowContext (((scoreOrdinary).par (guestHostTrace scoreOrdinary (.inr (.inl .nop))
+    (projected (((walkBase).eraseFrames waiting).map Prod.fst)), a)).1) = _
+  rw [erased]
+  rfl
+
+/-- The walk contour and the tally read the same raw row at the tally entry. -/
+theorem walkTallyParams_contour (waiting : List (evaluatorHere).Frame) (a : α)
+    (owner : TPar → Context m)
+    (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) :
+    let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore waiting a
+    owner params = ((evaluatorHere).par ((walkTallyEntry e, waiting), a)).2.contour.1 := by
+  intro params
+  change owner (scope.update (_, _)) = _
+  rw [scopeOwner]
+  rfl
 
 /-- The immediate tally marker supplies the requested precision before the owner update. -/
 theorem walkTallyParams_place_of_marker (waiting : List (evaluatorHere).Frame) (a : α) (t : ℕ)
