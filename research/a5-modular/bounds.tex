@@ -22,7 +22,7 @@
 \begin{center}
 {\Large\bfseries Mixed modular circuits for the $A_5$ word problem}\\[4pt]
 {\large Gate and wire bounds via Euclidean tensor geometry and cancellation}\\[6pt]
-Research draft $\cdot$ 13 December 2026 $\cdot$ AI-assisted
+Research draft $\cdot$ 14 December 2026 $\cdot$ AI-assisted
 \end{center}
 
 \textbf{Scope.}
@@ -38,6 +38,8 @@ Section~\ref{charts} returns to the original order of moduli through
 Boolean encodings of a ternary cube. Theorems~\ref{robustrows}
 and~\ref{combos} give necessary conditions on multiple gates
 simultaneously, followed by a limitation of the pair tests.
+Section~\ref{entropy} uses the output equation to count coefficient
+assignments even for unrestricted parity inputs.
 The first unconditional wire bound counts only input wires into the bottom layer, even when bottom gates
 are shared. A second bound applies to each middle gate's own pattern of interactions.
 Section~\ref{general} extends the argument to fixed depth, with a second
@@ -3741,6 +3743,319 @@ distinguishing the two letters and complementing it if necessary.
 It tests the limitations of (38) and (40), not of the full
 Boolean computation requirement.
 
+\section{Testing the output XOR under coefficient changes}\label{entropy}
+
+The example at the end of Section~\ref{charts} used a convenient
+choice of biases to make the output wrong. Could one repair it
+by adjusting the biases and the linear terms, or by selecting a
+subfamily of the gates? We give a negative answer with high probability
+for that construction. We also obtain a counting bound on solutions
+for arbitrary parity inputs. The results in this section are elementary
+and do not use the Euclidean theorem. They bound the fraction of
+coefficient choices that work. A circuit designer can choose exceptional
+coefficients, so this is not a worst-case size lower bound.
+
+\subsection*{Independent weights on a prescribed set of parities}
+
+All distances below are fractions of the Boolean cube, with the
+uniform distribution. Fix a target $f$ on $n$ bits, and $s\ge1$
+nonconstant residue tests modulo three (their accepting sets are
+nonempty and proper). We allow any fixed offset function in each
+score, even a different arbitrary function of the input bits for
+each gate. All choices described as fixed are made before drawing
+the random coefficients.
+
+For each gate separately choose invertible binary linear coordinates
+$(x,y)$ with $m$ bits in $x$. Choose $d$ distinct binary linear
+forms on the $y$ bits, possibly including zero, and let
+$\chi_t(y)\in\{1,-1\}\subset\F_3$ be their signs. Add to the
+fixed score the expression
+\[
+             \sum_{i=1}^m\sum_{t=1}^d a_{it}\,x_i\chi_t(y)
+                         \pmod3 .                                \tag{42}
+\]
+The $smd$ coefficients are independent uniform trits. If $b_t$
+is the bit for $\chi_t$, then $x_i\chi_t=(x_i\xor b_t)-b_t$.
+Thus (42) uses only weighted parities even when the binary coordinates
+are dense. For $d=1$ with $b_1=0$ it just resamples the weights on
+$m$ independent parities in each gate.
+
+\begin{thm}\label{entropybound}
+For sufficiently large $m$ and
+$\lceil\log_2 s\rceil+16\le k\le m/4$, put
+$\theta=(k-\log_2 s)/k$. The probability that the XOR of these
+gates has distance at most $2^{-20}s/2^k$ from $f$ is at most
+\[
+                         2^{-\Omega(\theta m d s)}.              \tag{43}
+\]
+The constant is absolute. The same bound holds if each term
+$x_i\chi_t$ in (42) is replaced by the single parity $x_i\xor b_t$.
+\end{thm}
+
+For example, consider \emph{any} fixed wiring of an unrestricted
+$\xor\circ\md_3\circ\xor$ circuit. In each of $s$ gates with
+at least $m$ independent incoming linear parts, choose $m$ of them.
+Even after all other coefficients and gates are fixed, at most
+a $2^{-\Omega(ms)}$ fraction of the $3^{ms}$ assignments to
+these weights compute any one prescribed function if $s\le2^{m/8}$
+and $m$ is sufficiently large. Use $d=1$, $k=\lfloor m/4\rfloor$,
+absorbing fixed gates into the target. For complements of the
+selected parities use affine binary coordinates instead of linear
+ones, which the proof allows. The independent directions can be
+different at every gate. In particular this counts how often a
+random perturbation of a correct circuit preserves its output.
+
+\textbf{Trace representation.}
+Write $\mathrm{Tr}(z)=z+z^2$ from $\F_4$ to $\F_2$, and choose
+$\omega$ of order three. Since the trace is zero at one and one
+at the other two nonzero elements, each gate, up to a constant
+output flip, has the form
+\[
+      \mathrm{Tr}\left(g(x,y)\,
+         \omega^{\sum_{i,t} a_{it}x_i\chi_t(y)}\right),           \tag{44}
+\]
+where $g$ is fixed and nowhere zero. We absorb flips into the target.
+For the single-parity variant the exponent has the additional
+random offset $\sum_{i,t} a_{it} b_t(y)$; we treat this separately
+below.
+
+\begin{lem}\label{spanmass}
+For uniform $u\in\F_3^k$ let
+$v(u)=(\omega^{u\cdot x})_{x\in\{0,1\}^k}$. An $\F_4$-subspace
+of dimension $D$ contains $v(u)$ with probability at most
+$(D/2^k)^\alpha$, where $\alpha=\log_2(3/2)$.
+\end{lem}
+\begin{proof}
+Induct on $k$ starting with the scalar case. For each of the three
+values $b\in\F_4^\times$ take the subspace of vectors $w$ with
+$(w,bw)$ in the given space. Any two corresponding embedded spaces
+intersect trivially, so their dimensions sum to at most $D$.
+The mean of the three dimensions is at most $D/2$. Apply the
+inductive bound to each and use concavity of $t^\alpha$.
+\end{proof}
+
+\subsection*{Many independent samples of the same gate}
+
+We first prove the estimate for $d=1$, $b_1=0$ and $s$ independent
+copies of the \emph{same} gate, with common coordinates and common
+fixed function $g$. Here the target may still be arbitrary. In
+fact we prove the bound for distance at most
+$\delta=2^{-14}s/2^k$.
+
+\textbf{Finding independent columns.}
+Split the first $\lfloor m/2\rfloor$ coordinates into disjoint
+blocks of $k$ bits, ignoring the leftover bits. Reserve the last
+$M=\lceil m/2\rceil$ coordinates. On each block form a matrix with
+$s$ columns $v(u_j)$ from the restrictions of the coefficient vectors.
+Except with probability $2^{-\Omega(\theta ms)}$, some block has
+rank at least $r=\lceil s/2\rceil$. Indeed if its rank is smaller,
+at least $s/2$ arrivals in a sequential exposure must lie in the
+span of their predecessors. By Lemma~\ref{spanmass} and a union
+bound over the arrival positions this has probability at most
+\[
+              2^s (s/2^k)^{\alpha s/2}
+                     \le 2^{-\Omega((k-\log_2 s)s)} .
+\]
+There are $\Omega(m/k)$ independent blocks. Choose a successful
+one using only the first half, and fix $r$ rows and $r$ columns
+giving an invertible submatrix.
+
+\textbf{Using the output bits.}
+Choose a uniform base assignment to every bit outside that block,
+including any unused bits. For each reserved bit $i$, flip just
+that bit of the base and let the block vary. Each resulting slice
+has $2^k$ inputs. If the total distance is at most $\delta$, the
+expected number of errors on a slice is at most $s/2^{14}$.
+Call a slice good if it has at most $r/32$ errors.
+The expected fraction of bad slices is at most $1/256$.
+Thus with probability at least $1/2$ over the base at most $M/100$
+slices are bad.
+
+Conversely fix a base and the exposed coefficients. The $M$ resulting
+vectors on the reserved bits form the rows of an invertible diagonal
+matrix plus a rank-at-most-one matrix over $\F_3$, so at least $M-1$
+of them are independent. On those slices the column multipliers from
+the unexposed coefficients are independent uniform elements of
+$\F_4^\times$, across both slices and columns. Other exposed bits
+only give nonzero column scalars. On the chosen $r$ rows the common
+$g$ gives nonzero row scalars, which may depend on the slice.
+
+On a single such slice, condition on the multipliers outside the
+chosen columns. The $r$ output bits on the chosen rows are now the
+coordinatewise trace of an invertible $\F_4$-linear transform of
+$r$ independent uniform nonzero elements, plus a fixed bit vector.
+On the whole space each bit vector has $2^r$ preimages. Thus the
+probability of a good slice is at most
+\[
+                (2/3)^r \sum_{j\le r/32}\binom rj
+                          \le 2^{-r/3}.
+\]
+Here the sum is at most $(32\exp(1))^{r/32}<2^{r/4}$, by weighting
+the binomial expansion by $(1/32)^j$. Independence and a union
+bound over at most $M/100$ bad locations give an upper bound
+\[
+      (100\exp(1))^{M/100}2^{-(M-1-M/100)r/3}=2^{-\Omega(ms)}
+\]
+for large $m$. Average over the base, using the factor two from
+the preceding paragraph. Including the possible rank failure proves
+the estimate. The proof over exactly $m$ bits needs no unused bits.
+
+\textbf{Several columns of coefficients.}
+Now let the copies all use the same list of $d$ signs in (42).
+For a fixed $y$ the effective coefficients on $x$ are the matrix
+of random trits times $\chi(y)=(\chi_t(y))_t$. Linearly independent
+vectors $\chi(y)$ give independent uniform coefficient vectors.
+A subspace of dimension $j$ contains $\chi(y)$ for at most a
+$j/d$ fraction of the $y$'s. Indeed these rows span $\F_3^d$ by
+orthogonality of distinct binary characters in odd characteristic.
+Translate a basis of rows by one common uniform binary shift of
+their arguments. This scales the columns by nonzero signs, so
+at most $j$ translated rows belong to the subspace. Take expectations.
+
+If total distance is at most $\delta/4$, at least three quarters
+of the $y$'s have distance at most $\delta$ on their $x$ cube.
+Sampling $t=\lceil d/4\rceil$ independent uniform $y$'s gives
+probability at least $2^{-t}$ of simultaneously getting such cubes
+and linearly independent sign rows, by the preceding bound at every
+step. For any fixed tuple with independent rows the probability
+over coefficients is at most $2^{-\Omega(\theta mst)}$ by the
+one-cube estimate and independence. The factor $2^t$ is harmless,
+since $\theta m\ge4(k-\log_2 s)$ and $\theta ms$ tends to infinity
+uniformly as $m$ grows.
+For the single-parity variant use
+$x_i\xor b_t(y)=1/2+(x_i-1/2)\chi_t(y)$ over $\F_3$.
+For $d=1$ the parity bit can simply be used as a new binary
+coordinate for each $i$. For $d\ge2$ include the all-ones sign row
+$\chi(0)$ in the independence requirement. At each step the
+excluded span then has dimension at most $\lceil d/4\rceil\le d/2$,
+so the sampling lower bound becomes $4^{-t}$. Condition on the
+coefficient matrices applied to $\chi(0)$ to fix the constant parts.
+The sampled cubes still have independent uniform coefficients.
+The one-cube proof works unchanged for $x_i-1/2$: the block columns
+are rescaled by nonzero scalars and the reserved-bit matrix is still
+diagonal plus a matrix of rank at most one.
+
+\subsection*{Different gates via a moment inequality}
+
+\begin{proof}[Conclusion of Theorem~\ref{entropybound}]
+First let $s$ be even. Sample $a$ independent uniform inputs with
+replacement, and let $V_j\in\F_2^a$ be gate $j$ on this sample.
+For a fixed sample put
+$\phi_j(u)=\mathbb E(-1)^{u\cdot V_j}$ over the gate coefficients.
+For any prescribed vector $w$, character orthogonality, independence
+and H\"older's inequality give
+\[
+  \Pr\left[\sum_j V_j=w\right]\le
+  2^{-a}\sum_{u}\prod_j|\phi_j(u)|
+    \le\prod_j\left(2^{-a}\sum_u\phi_j(u)^s\right)^{1/s}.
+\]
+Each inner average is the probability that $s$ independent copies
+of gate $j$ XOR to zero on the sample. Average over the sample
+using H\"older again. For each repeated gate this averaged probability
+is at most
+\[
+                  2^{-\Omega(\theta mds)}+(1-\delta/4)^a
+\]
+by the preceding argument, since a table of larger relative weight
+misses a uniform test with probability at most $1-\delta/4$.
+An output of distance at most $\delta/32$ from $f$ agrees with
+the sample with probability at least $(1-\delta/32)^a$.
+Take $a=\lceil c\theta mds/\delta\rceil$ with $c>0$ sufficiently
+small and divide by this last probability. Both terms still decay
+as $2^{-\Omega(\theta mds)}$, using
+$-\ln(1-\delta/32)\le\delta/16$.
+For odd $s>1$ condition on one gate, absorbing it into the target.
+The remaining even count is at least $s/2$, and the distance
+$2^{-20}s/2^k$ fits the bound just proved for this count.
+For $s=1$ use the repeated-gate proof directly with target $f$.
+\end{proof}
+
+\subsection*{Choosing the gates after seeing a pool of scores}
+
+Let a random score on $n$ bits have independent uniform coefficients
+in $\F_3$ on all pairs $x_i x_j$, $i<j$. These are valid MOD-3
+scores on a common dictionary of literals and pair parities.
+Draw $P$ such scores independently. After seeing all of them,
+select distinct indices, give each selected score any affine
+correction over $\F_3$, choose its nonconstant test and optionally
+flip the final XOR. Each pool entry can be used once. Corrections
+and test choices may depend on the entire pool.
+
+\begin{cor}\label{pools}
+There are absolute constants $\gamma,\rho,\epsilon_0>0$ with the
+following properties for any fixed Boolean target on $n$ bits.
+With probability tending to one, simultaneously for every nonempty
+selection of $s\le 2^{\gamma n}$ entries the following holds in
+the indicated experiment.
+\begin{itemize}
+\item For $P\le 2^{\gamma n}$, the distance from the target is
+greater than $\epsilon_0$.
+\item For $P\le 2^{\gamma n^2}$, the distance is greater than
+$\epsilon_0/s$, even allowing the additional change of up to
+$\rho n^2$ pair coefficients per selected gate.
+\end{itemize}
+The same statements hold with up to $\rho n$ extra parities of
+arbitrary width per selected gate in place of the pair changes
+in the second experiment. For a fixed number of encoding bits per
+letter the analogous bounds hold for $W_n$ on uniform valid words,
+drawing the pair coefficients on the encoded bits. Constants may
+then depend on the encoding length.
+\end{cor}
+
+\begin{proof}
+Split the bits in halves of sizes $m=\lfloor n/2\rfloor$ and
+$d=n-m$. Condition on all within-half coefficients. In the cross
+terms use $x_i y_t=(x_i-x_i\chi_t(y))/2$ with
+$\chi_t(y)=(-1)^{y_t}$. The coefficients in (42) are independent
+uniform, and the extra linear term can be absorbed into the set of
+all permitted affine corrections. In particular we union-bound over
+the \emph{net} corrections, without conditioning the random
+coefficients on their row sums.
+
+For each fixed selection and net correction, including any fixed
+extra additive perturbations, (43) gives failure probability at
+most $2^{-c\theta n^2s}$ for an absolute $c>0$. Count at most
+$2P^s 6^s 3^{(n+1)s}$ choices before the extra perturbations.
+For the first experiment take $k=\lceil\log_2 s\rceil+16$.
+The distance threshold in (43) is at least $2^{-37}$, and
+$\theta\ge16/(\gamma n+17)$. Thus for sufficiently small $\gamma$
+the exponent dominates the logarithm of the choice count by at least
+$ns$ for large $n$. For the second take
+$k=2\lceil\log_2 s\rceil+16$, so $\theta\ge1/2$ and the threshold
+is at least $2^{-38}/s$. Both choices satisfy $k\le m/4$ if
+$\gamma$ is small enough.
+
+Pair changes add at most
+$\sum_{j\le\rho n^2}\binom{\binom n2}j 3^j$ choices per gate,
+of logarithm $O(\rho\log_2(1/\rho)n^2)$ for small $\rho$.
+A list of $\rho n$ weighted parities has description length
+$O(\rho n^2)$ bits. Taking $\gamma,\rho$ sufficiently small leaves
+a failure bound of $2^{-\Omega(n^2s)}$ in the second experiment.
+In both cases sum over $s$.
+
+For $W_n$ use the two-letter restriction of Section 2 with $n$
+bits, no suffix and uniform internal masks. For any fixed masks
+the two possible encoded letters at each position differ in at least
+one bit. Hence the coefficient of each pair of data bits after
+substitution is uniform: it is a linear combination with a nonzero
+coefficient of the raw coefficients between the two corresponding
+positions. Different pairs use disjoint coefficients. Affine terms
+are again free, and the extra perturbations still fit the indicated
+budgets. Union-bound over the at most $60^{n-1}$ masks, decreasing
+$\gamma$ as needed. A circuit of uniform word error $\eps$ would
+give some mask with bit error at most $60\eps$ by averaging.
+Decrease $\epsilon_0$ by this factor for the word result.
+\end{proof}
+
+This excludes repairing the random construction in (41) by choosing
+a different nonempty subfamily, tests, biases and linear coefficients.
+Indeed (41) and the two conclusions above for that polynomial pool
+hold together with high probability. The resulting separation between
+the pair tests and the output equation persists under small changes
+to the scores in the second experiment. The exclusion of the empty
+selection matters for constant targets. Restricting reuse also matters:
+two copies of the same corrected gate can cancel identically.
+
 \section{What transfers and what remains open}
 
 \textbf{A single gate with high rank across all large cuts.}
@@ -3847,10 +4162,11 @@ subspaces, the two output comparisons, shared address observations,
 phase projections, weight-class interpolation, controlled swaps and
 weighted diagonal recovery, triple covers, the ternary obstruction,
 ternary block interpolation, parity products, pair truncations and
-ternary block substitutions for cubic and quartic terms.
+ternary block substitutions for cubic and quartic terms, product column
+spans, trace fibers, the moment comparison and translated sign bases.
 These tests are separate from the general proofs. Parts of earlier
 sections received independent AI checks. The gate bounds in
-Sections~\ref{phasegates} and~\ref{charts} have not received independent review.
+Sections~\ref{phasegates}--\ref{entropy} have not received independent review.
 There has been no Lean verification or human review. The higher-depth wire
 bounds use the cited graph theorem. The reductions in Sections 6, 7
 and 10 use Tomar's preprint as stated, as do the additional weight

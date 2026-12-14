@@ -1382,6 +1382,93 @@ def check_ternary_freezing():
     print(f"Ternary freezing checks passed for {cases} inputs and {len(tables)} cross tables")
 
 
+def check_weight_counting():
+    from collections import Counter
+    from math import log2
+    from random import Random
+    rng = Random(3910)
+    # Work in the F4 subfield of F16. Enumerate all subsets of the
+    # product columns; a space meets them in a subset of no larger rank.
+    roots = [power(2, 5*i) for i in range(3)]
+    def trace(v):
+        return v ^ mul(v, v)
+
+    assert [trace(w) for w in roots] == [0, 1, 1]
+    points = list(product(range(2), repeat=2))
+    directions = list(product(range(3), repeat=2))
+    columns = [[roots[dot(x, u)] for x in points] for u in directions]
+    for mask in range(1 << len(columns)):
+        selected = [v for i, v in enumerate(columns) if mask >> i & 1]
+        assert len(selected)/9 <= (field_rank(selected)/4)**log2(1.5) + 1e-12
+    matrices = 0
+    for a, b, c, d in product([0]+roots, repeat=4):
+        if mul(a, d) == mul(b, c):
+            continue
+        def image(x, y):
+            return trace(mul(a, x) ^ mul(b, y)), trace(mul(c, x) ^ mul(d, y))
+        full = Counter(image(x, y) for x, y in product([0]+roots, repeat=2))
+        nonzero = Counter(image(x, y) for x, y in product(roots, repeat=2))
+        assert set(full.values()) == {4} and max(nonzero.values()) <= 4
+        matrices += 1
+    assert matrices == 180
+
+    # Check the moment transfer for different coordinate systems, masks
+    # and targets. Use integer counts for a fixed sample with repetitions.
+    def table(mask, transform):
+        def row(u):
+            return sum(trace(mul(v, roots[dot(transform(x), u)])) << i
+                       for i, (v, x) in enumerate(zip(mask, sample)))
+        return Counter(row(u) for u in directions)
+
+    def combine(tables):
+        result = {0: 1}
+        for values in tables:
+            new = Counter()
+            for u, m in result.items():
+                for v, n in values.items():
+                    new[u ^ v] += m*n
+            result = new
+        return result
+
+    trials = 0
+    for s in (2, 4, 6):
+        for _ in range(50):
+            sample = rng.choices(points, k=6)
+            masks = [rng.choices(roots, k=4) for _ in range(s)]
+            tables = [table([mask[points.index(x)] for x in sample],
+                            (lambda x: (x[1], x[0] ^ x[1])) if j % 2 else (lambda x: x))
+                      for j, mask in enumerate(masks)]
+            bound = prod(combine([values]*s)[0] for values in tables)
+            assert max(combine(tables).values())**s <= bound
+            trials += 1
+    print(f"Weight counts passed for 512 column subsets, {matrices} trace maps and {trials} moments")
+
+
+def check_weight_lifts():
+    # Test the rank and translation assertions using ternary elimination.
+    for n in range(2, 9):
+        for u in product(range(2), repeat=n):
+            for shift in (0, 2):
+                flips = [[((v ^ (i == j))-shift) % 3 for j, v in enumerate(u)]
+                         for i in range(n)]
+                assert full_column_rank(flips + [list(u[j]-shift for j in range(n))], 3, n)
+    points = range(8)
+    characters = [[(-1)**((u & v).bit_count() % 2) % 3 for v in points] for u in points]
+    bases = 0
+    for d in range(1, 9):
+        for chosen in combinations(points, d):
+            rows = [[row[j] for j in chosen] for row in characters]
+            basis = next(i for i in combinations(points, d)
+                         if full_column_rank([rows[j] for j in i], 3, d))
+            for shift in points:
+                assert full_column_rank([rows[j ^ shift] for j in basis], 3, d)
+                bases += 1
+    for x, y in product(range(2), repeat=2):
+        assert (2+(x-2)*(-1)**y) % 3 == x ^ y
+        assert x*y == (2*(x-x*(-1)**y)) % 3
+    print(f"Weight lifts passed for 1016 flip matrices and {bases} translated bases")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -1414,3 +1501,5 @@ if __name__ == "__main__":
     check_ternary_charts()
     check_robust_rows()
     check_ternary_freezing()
+    check_weight_counting()
+    check_weight_lifts()

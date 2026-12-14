@@ -5,6 +5,28 @@ product of permutations in the alternating group on five letters is the identity
 The [draft](bounds.tex) gives gate and wire lower bounds. The original
 XOR of MOD-3 tests on arbitrary parities remains open here.
 
+## How often can the output XOR be correct?
+
+Section 18 uses the output equation directly. These counting results
+are independent of the tensor price theorem.
+
+* **Arbitrary parity wiring.** Fix a target and all weights except those
+  on `m` independent input parities in each of `s` MOD-3 gates. The parities
+  can differ between gates and have any fan-in. For sufficiently large
+  `m` and `s ≤ 2^(m/8)`, at most a `2^(-Ω(ms))` fraction of the assignments
+  compute the target exactly. Theorem 39 gives an error tradeoff as well.
+* **Random quadratic scores.** Draw a pool with independent uniform
+  ternary coefficients on the input pairs. With high probability, no
+  nonempty selection of at most `2^(γn)` scores from a pool of that size
+  gets within a fixed small constant error of the A₅ word problem. Each
+  selected score can be given arbitrary linear terms, bias and a
+  nonconstant residue test after the pool is known. Each index can be
+  used once. Corollary 41 treats larger pools and sparse edits as well.
+
+This rules out repairing the random example at the end of Section 17
+by tuning the gates or selecting a subfamily. It leaves open whether
+carefully chosen exceptional coefficients give small circuits.
+
 ## XOR over MOD-3 over XOR
 
 Section 17 derives a necessary condition on unrestricted circuits for the
@@ -225,7 +247,7 @@ for zero or nonzero tests of **any fixed output modulus**, including MOD-9.
 It counts how many easy partitions a gate can have. The earlier theorem for a
 short list of partitions uses stronger arithmetic hypotheses on the modulus.
 
-Section 18 shows the obstruction to turning these statements into a general
+Section 19 shows the obstruction to turning these statements into a general
 size bound. A single MOD-3 gate on linearly many literals and pair parities can
 already have exponential rank across every balanced partition.
 
