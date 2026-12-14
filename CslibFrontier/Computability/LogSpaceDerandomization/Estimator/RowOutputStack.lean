@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Reta
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputProc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.SinglePortDigit
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TaskOutputDigits
+public import CslibFrontier.Computability.StreamArithmetic.ScopedSchedule
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FoldRight
@@ -365,6 +366,119 @@ private theorem step_grow (e : NumExpr RowOutputInput) (K : ℕ) :
       length_encPair, Nat.add_mul, Nat.mul_assoc]
     omega
 
+private def initial (e : NumExpr RowOutputInput) (cap : ℕ) : RowOutputRegisters e :=
+  ⟨⟨cap, none, 0, 0⟩, 0⟩
+
+private theorem initial_budget {α : Type} {ea : α ↪ List Bool} {V : α → ℕ}
+    {cap : α → ℕ} (hcap : ComputableInSpace cap ea encUnary V) :
+    ComputableInSpace (fun a => initial e (cap a)) ea (encRowOutputRegisters e) V :=
+  encRowOutputRegisters_mk_budget e
+    (encScheduleContext_mk_budget e hcap (budget_const none) (budget_const 0) (budget_const 0))
+    (budget_const 0)
+
+/-- Initialize the row's numeric context with the replayed ordinal and place.
+The relative trail advances the numeric context while the ordinal stays fixed. -/
+def replayNumeric (cap : ℕ) (entry : NumericEntry e)
+    (trail : List (Option e.RelativeOperandCall)) : RowOutputRegisters e :=
+  let root := step (initial e cap) (.inr (.inl entry) : Request e 0)
+  { root with numeric := root.numeric.replayTagged trail }
+
+/-- Recover the numeric registers from the original entry and relative operands within
+the budget used to recover the cap, address and relative trace. -/
+theorem budget_replayNumeric (e : NumExpr RowOutputInput) {α : Type} {ea : α ↪ List Bool}
+    {V : α → ℕ} {cap : α → ℕ} {entry : α → NumericEntry e}
+    {trail : α → List (Option e.RelativeOperandCall)}
+    (hcap : ComputableInSpace cap ea encUnary V)
+    (hentry : ComputableInSpace entry ea (encNumericEntry e) V)
+    (htrail : ComputableInSpace trail ea (encList (encRelativeScheduledRequest e)) V) :
+    ComputableInSpace (fun a => replayNumeric (cap a) (entry a) (trail a)) ea
+      (encRowOutputRegisters e) V := by
+  have request := budget_sumInr (encB := OrdinalStack.encRequest 0)
+    (budget_sumInl (encC := encScheduledRequest e) hentry)
+  have init := budget_comp_linear (step_space e 0)
+    (budget_prod (initial_budget (e := e) hcap) request)
+  have numeric := ScheduleContext.budget_replayTagged e
+    (encRowOutputRegisters_numeric_budget e init) htrail
+    (fun _ => (Nat.min_le_right ..).trans (Nat.sub_le ..))
+    (fun a => Nat.zero_le _)
+  exact (encRowOutputRegisters_mk_budget e numeric
+    (encRowOutputRegisters_ordinal_budget e init)).of_enc_eq (fun _ => rfl)
+
+/-- Prepending a relative operand advances the numeric context, without choosing
+a different retained entry. -/
+theorem replayNumeric_cons (cap : ℕ) (entry : NumericEntry e)
+    (q : Option e.RelativeOperandCall) (trail : List (Option e.RelativeOperandCall)) :
+    replayNumeric cap entry (q :: trail) =
+      { replayNumeric cap entry trail with
+        numeric := (replayNumeric cap entry trail).numeric.stepTagged q } := by
+  simp only [replayNumeric, ScheduleContext.replayTagged_cons]
+
+section NumericReplay
+
+variable {α Frame : Type} {ea : α ↪ List Bool} {ef : Frame ↪ List Bool}
+
+/-- Frame the host's waiting history and numeric operand trail ahead of the read-only input. -/
+abbrev encNumericReplay (ef : Frame ↪ List Bool) (ea : α ↪ List Bool)
+    (e : NumExpr RowOutputInput) :=
+  encPair (encPair (encList ef) (encList (encRelativeScheduledRequest e))) ea
+
+/-- Configure a row schedule from the original host address. Only the relative trail
+comes from its numeric requests. The effective absolute place is reconstructed in scratch. -/
+@[expose] def configureNumeric (cap : α → ℕ)
+    (owner : List Frame × α → Option (NumericEntry e))
+    (x : (List Frame × List (Option e.RelativeOperandCall)) × α) : Option (RowOutputRegisters e) :=
+  (owner (x.1.1, x.2)).map fun entry => replayNumeric (cap x.2) entry x.1.2
+
+/-- The arithmetic scope can be configured from a bounded replay of the host address. -/
+theorem configureNumeric_space (cap : α → ℕ)
+    (hcap : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
+    (owner : List Frame × α → Option (NumericEntry e))
+    (howner : ComputableInSpace owner (encPair (encList ef) ea) (encOption (encNumericEntry e))
+      fun x => (encList ef x.1).length + (ea x.2).length.log2) :
+    ComputableInSpace (configureNumeric cap owner) (encNumericReplay ef ea e)
+      (encOption (encRowOutputRegisters e))
+      fun x => (encPair (encList ef) (encList (encRelativeScheduledRequest e)) x.1).length +
+        (ea x.2).length.log2 := by
+  let et := encList (encRelativeScheduledRequest e)
+  let er := encPair (encList ef) et
+  let ec := encPair encUnary et
+  let en := encNumericEntry e
+  let V (x : _ × α) := (er x.1).length + (ea x.2).length.log2
+  have cover : CoversContext er ea V := .refl _
+  have input : (fun x : _ × α => (ea x.2).length.log2) ≼ V :=
+    .of_le fun _ => Nat.le_add_left _ _
+  have regs := budget_registers cover
+  have address := budget_let (S := fun a => (ea a).length.log2) regs.fst' howner cover input
+  have root := budget_prod (budget_ofInput hcap cover input) regs.snd'
+  have replay := budget_replayNumeric e (fst ec en).fst' (snd ec en) (fst ec en).snd'
+  have select := optionElimSnd
+    (budget_const (encIn := ec) (encB := encOption (encRowOutputRegisters e)) none)
+    (budget_optionSome replay)
+  refine (budget_comp_linear select (budget_prod root address)).of_enc_eq ?_
+  rintro ⟨⟨waiting, trail⟩, a⟩
+  apply congrArg (encOption (encRowOutputRegisters e))
+  change (owner (waiting, a)).map (fun n => replayNumeric (cap a) n trail) =
+    (owner (waiting, a)).elim none (fun n => some (replayNumeric (cap a) n trail))
+  cases owner (waiting, a) <;> rfl
+
+/-- Relative operand calls preserve the owner's retained ordinal. -/
+theorem configureNumeric_cons (cap : α → ℕ) (owner : List Frame × α → Option (NumericEntry e))
+    (waiting : List Frame) (trail : List (Option e.RelativeOperandCall)) (a : α)
+    (q : Option e.RelativeOperandCall) {ctx : RowOutputRegisters e}
+    (initial : configureNumeric cap owner ((waiting, trail), a) = some ctx) :
+    configureNumeric cap owner ((waiting, q :: trail), a) =
+      some { ctx with numeric := ctx.numeric.stepTagged q } := by
+  unfold configureNumeric at initial ⊢
+  cases found : owner (waiting, a) with
+  | none => simp [found] at initial
+  | some entry =>
+    have eq := Option.some.inj (show some (replayNumeric (cap a) entry trail) = some ctx from
+      by simpa only [found, Option.map_some] using initial)
+    change some (replayNumeric (cap a) entry (q :: trail)) = _
+    rw [replayNumeric_cons, eq]
+
+end NumericReplay
+
 /-- The arithmetic root has the original unary cap and exact entry when its place
 leaves space for the expression's lookahead. -/
 theorem step_entry (p : RowOutputRegisters e) (entry : NumericEntry e)
@@ -376,6 +490,16 @@ theorem step_entry (p : RowOutputRegisters e) (entry : NumericEntry e)
   change start.place + e.height * gapBound e ≤ p.numeric.cap at hplace
   have ht : start.place ≤ p.numeric.cap - e.height * gapBound e := by omega
   simp only [step, Nat.min_eq_left ht]
+
+/-- With room for the expression's lookahead, the empty trail starts at the selected
+node, ordinal and digit place. -/
+theorem replayNumeric_nil_of_room (cap : ℕ) (entry : NumericEntry e)
+    (room : entry.position.place + e.height * gapBound e ≤ cap) :
+    replayNumeric cap entry [] =
+      ⟨⟨cap, some (entryNode entry), entry.position.place, 0⟩, entry.position.ordinal⟩ := by
+  simp only [replayNumeric, ScheduleContext.replayTagged_nil]
+  rw [step_entry (K := 0) (initial e cap) entry room]
+  rfl
 
 private theorem step_cap (p : RowOutputRegisters e) (q : Request e K) :
     (step p q).numeric.cap = p.numeric.cap := by
@@ -1038,17 +1162,6 @@ private theorem project_space :
   ProcSystem.projectRequests_space (baseRequest (e := e) (K := K)) (.inr (.inl none)) none
     (baseRequest_space e K)
 
-private def initial (e : NumExpr RowOutputInput) (cap : ℕ) : RowOutputRegisters e :=
-  ⟨⟨cap, none, 0, 0⟩, 0⟩
-
-private theorem initial_space (cap : α → ℕ)
-    (hcap : ComputableInSpace cap encA encUnary fun a => (encA a).length.log2) :
-    ComputableInSpace (fun a => initial e (cap a)) encA (encRowOutputRegisters e)
-      fun a => (encA a).length.log2 :=
-  encRowOutputRegisters_mk_budget e
-    (encScheduleContext_mk_budget e hcap (budget_const none) (budget_const 0) (budget_const 0))
-    (budget_const 0)
-
 /-- Interpret the fixed row expression alongside the ordinary ordinal evaluator. The
 cap is derived once from the input. Numeric requests are routed on the same stack
 and preserve the underlying row replay context. -/
@@ -1073,7 +1186,7 @@ def system (cap : α → ℕ)
     have hinput : (fun x : _ × α => (encA x.2).length.log2) ≼
         (fun x => (et x.1).length + (encA x.2).length.log2) := .of_le fun _ => Nat.le_add_left _ _
     have hnum := ProcSystem.reconstruct_space (encZ := encSaved (e := e) P)
-      (initial_space (e := e) cap hcap) (step_space e K) hC
+      (initial_budget (e := e) hcap) (step_space e K) hC
     have hbase := budget_comp_linear (project_space (e := e) P) (budget_registers hcover)
     exact budget_prod hnum (budget_let (S := fun a => (encA a).length.log2)
       hbase P.par_space hcover hinput)
@@ -3996,7 +4109,7 @@ namespace CopySchedule
 /-- Keep host requests on the left and relative numeric requests on the right.
 The ordinary host tag starts the root. An absent relative request is idle. -/
 abbrev encRequest {Q : Type} (eq : Q ↪ List Bool) (primary : Bool) (rounds : ℕ) :=
-  encSum eq (encRelativeScheduledRequest (copyWeightedExpr primary rounds))
+  ScopedSchedule.encRequest eq (encRelativeScheduledRequest (copyWeightedExpr primary rounds))
 
 variable {α Par Q B S : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
   {eq : Q ↪ List Bool} {eb : B ↪ List Bool} {es : S ↪ List Bool} {m : ℕ}
@@ -4010,129 +4123,9 @@ local notation "registers" => encOption (encCopyReadRegisters m primary rounds)
 
 private def rootNode : (expr).ScheduledNode := ⟨.main expr, (expr).main_mem_nodes⟩
 
-private def hostRequest : Req → Option Q := Sum.elim some (fun _ => none)
-
-private theorem hostRequest_space :
-    ComputableInSpace (hostRequest (Q := Q) primary rounds) er (encOption eq)
-      fun q => (er q).length :=
-  sumElim (budget_optionSome (budget_id (.refl _))) (budget_const none)
-
 variable (entry : Q → Bool)
   (entrySpace : ComputableInSpace entry eq encBool fun q => (eq q).length)
-
-private def prefixStep (q : Req) (trailReg : Bool × List (Option (expr).RelativeOperandCall)) :
-    Bool × List (Option (expr).RelativeOperandCall) :=
-  match q with
-  | .inl q => (entry q, [])
-  | .inr q => (trailReg.1, q :: trailReg.2)
-
-private noncomputable abbrev encPrefix :=
-  encPair encBool (encList (encRelativeScheduledRequest expr))
-
-include entrySpace in
-private theorem prefixStep_space :
-    ComputableInSpace (fun x : (Bool × List (Option (expr).RelativeOperandCall)) × Req =>
-      prefixStep primary rounds entry x.2 x.1) (encPair (encPrefix primary rounds) er)
-      (encPrefix primary rounds) fun x => (encPair (encPrefix primary rounds) er x).length := by
-  let ef := encPrefix primary rounds
-  let en := encRelativeScheduledRequest expr
-  have host := budget_prod (budget_comp_linear entrySpace (snd ef eq))
-    (budget_const (encB := encList en) [])
-  have num := budget_prod (fst ef en).fst' (budget_cons (snd ef en) (fst ef en).snd')
-  refine (sumElimSnd host num).of_enc_eq ?_
-  rintro ⟨_, (_ | _)⟩ <;> rfl
-
-private def numericPrefix {Z : Type} (waiting : List (Req × Z)) :=
-  waiting.foldr (fun f p => prefixStep primary rounds entry f.1 p) (false, [])
-
-include entrySpace in
-private theorem numericPrefix_space {Z : Type} (ez : Z ↪ List Bool) :
-    ComputableInSpace (numericPrefix primary rounds entry (Z := Z))
-      (encList (encPair er ez)) (encPrefix primary rounds)
-      fun x => (encList (encPair er ez) x).length := by
-  let ef := encPrefix primary rounds
-  let eg := encPair er ez
-  have hstep := budget_comp_linear (prefixStep_space primary rounds entry entrySpace)
-    (budget_prod (fst ef eg) (snd ef eg).fst')
-  refine budget_foldr (C := 2) hstep ?_ (budget_id (.refl _)) (budget_const (false, []))
-  intro frame trailReg
-  rcases frame with ⟨(q | q), z⟩
-  · simp [prefixStep, eg, encPrefix]; omega
-  · have size := length_le_encPair_left er ez (.inr q, z)
-    simp only [encRequest, encSum_inr, List.length_cons] at size
-    simp only [prefixStep, encPrefix, length_encPair, encList_cons, List.length_append,
-      length_frame]
-    simp only [eg, encRequest]
-    omega
-
-variable (P : ProcSystem ea ep eq eb es) (idle : Q)
-
-private def hostTrace {Z : Type} (trace : Req × List (Req × Z)) : Q × List P.Frame :=
-  ((hostRequest primary rounds trace.1).getD idle,
-    trace.2.filterMap fun f => (hostRequest primary rounds f.1).map (fun q => (q, none)))
-
-private theorem hostTrace_space {Z : Type} (ez : Z ↪ List Bool) :
-    let _ := P.finite
-    let enc := ProcSystem.encRequestStack er ez
-    ComputableInSpace (hostTrace primary rounds P idle) enc
-      (ProcSystem.encRequestStack eq (encOption P.encZ)) fun x => (enc x).length := by
-  let _ := P.finite
-  exact ProcSystem.projectRequests_space (hostRequest primary rounds) idle
-    (none : Option (Σ k, (P.proc k).Z)) (hostRequest_space primary rounds)
-
--- A second schedule projects the first schedule's frames back to their
--- ordinary host requests before recovering its own copy owner.
-private def hostWaiting {Z : Type} (waiting : List (Req × Z)) : List P.Frame :=
-  (hostTrace primary rounds P idle (.inl idle, waiting)).2
-
-private theorem hostWaiting_space {Z : Type} (ez : Z ↪ List Bool) :
-    let _ := P.finite
-    let enc := encList (encPair er ez)
-    ComputableInSpace (hostWaiting primary rounds P idle) enc (encList P.encFrame)
-      fun x => (enc x).length := by
-  let _ := P.finite
-  let enc := encList (encPair er ez)
-  have trace := budget_comp_linear (hostTrace_space primary rounds P idle ez).snd'
-    (budget_prod (budget_const (encIn := enc) (Sum.inl idle : Req)) (budget_id (.refl _)))
-  exact trace.of_enc_eq fun _ => rfl
-
--- Boolean flag indicates that the numeric request has a matching root.
-private def numericTrace {Z : Type} (trace : Req × List (Req × Z)) :
-    Bool × (List P.Frame × List (Option (expr).RelativeOperandCall)) :=
-  let host := (hostTrace primary rounds P idle trace).2
-  match trace.1 with
-  | .inl q => (entry q, host, [])
-  | .inr q =>
-    let p := numericPrefix primary rounds entry trace.2
-    (p.1, host.tail, q :: p.2)
-
-private noncomputable abbrev encNumericTrace :=
-  encPair encBool (encPair (encList P.encFrame) (encList (encRelativeScheduledRequest expr)))
-
-include entrySpace in
-private theorem numericTrace_space {Z : Type} (ez : Z ↪ List Bool) :
-    let _ := P.finite
-    let enc := ProcSystem.encRequestStack er ez
-    ComputableInSpace (numericTrace primary rounds entry P idle) enc
-      (encNumericTrace primary rounds P) fun x => (enc x).length := by
-  let _ := P.finite
-  let enc := ProcSystem.encRequestStack er ez
-  let en := encRelativeScheduledRequest expr
-  let ef := encList P.encFrame
-  let el := encList (encPair er ez)
-  let info := encPair ef (encPrefix primary rounds)
-  let trace := budget_id (enc := enc) (.refl _)
-  let old := (hostTrace_space primary rounds P idle ez).snd'
-  let trailReg := budget_comp_linear (numericPrefix_space primary rounds entry entrySpace ez)
-    trace.snd'
-  let common := budget_prod old trailReg
-  let host := budget_prod (budget_comp_linear entrySpace (snd info eq))
-    (budget_prod (fst info eq).fst' (budget_const (encB := encList en) []))
-  let num := budget_prod (fst info en).snd'.fst'
-    (budget_prod (budget_tail (fst info en).fst')
-      (budget_cons (snd info en) (fst info en).snd'.snd'))
-  refine (budget_comp_linear (sumElimSnd host num) (budget_prod common trace.fst')).of_enc_eq ?_
-  rintro ⟨(_ | _), _⟩ <;> rfl
+  (P : ProcSystem ea ep eq eb es) (idle : Q)
 
 variable
   (decode : B → Option Dig)
@@ -4191,7 +4184,7 @@ private def controller (k : P.κ ⊕ (expr).ScheduledNode) :
     if n.val.leaf?.isSome then
       (leafProc (ep := ep) primary rounds idle encode lower lowerSpace n).raw
     else
-      let p := (copyWeightedNodeProc n).raw.comap (nodeArgs primary rounds)
+      let p := (ScheduleContext.guardedRelativeProc n).raw.comap (nodeArgs primary rounds)
         (nodeArgs_space primary rounds)
       (p.mapAnswers decode encode decodeSpace encodeSpace).mapAsk (Sum.inr ∘ Prod.snd)
         (budget_sumInr (snd _ _))
@@ -4246,18 +4239,6 @@ private theorem kind_space :
   · rfl
   · rfl
 
--- The host's read frame and its ordinary caller recover the original value
--- parameters for numeric nodes. A lower route can then encode a relative request.
-private def numericOwnerTrace (frames : List P.Frame) : Q × List P.Frame :=
-  ((frames.headD (idle, none)).1, frames.tail)
-
-private theorem numericOwnerTrace_space :
-    ComputableInSpace (numericOwnerTrace P idle) (encList P.encFrame)
-      (ProcSystem.encRequestStack eq (encOption P.encZ))
-      fun fs => (encList P.encFrame fs).length := by
-  let fs := budget_id (enc := encList P.encFrame) (.refl _)
-  exact budget_prod (budget_headD (idle, none) fs).fst' (budget_tail fs)
-
 /-- Run one copy expression on the host's evaluator. Numeric calls carry only
 a destination and relative displacement. The configuration replays the
 selected root and its arithmetic frames. Numeric leaves ask the host to read the
@@ -4277,53 +4258,9 @@ noncomputable def withSchedule
   let _ := P.finite
   let proc := controller primary rounds P idle decode decodeSpace encode encodeSpace
     lower lowerSpace
-  let saved := encOption
-    (encSigma (encFinite (P.κ ⊕ (expr).ScheduledNode)) fun k => (proc k).enc)
-  let trace := ProcSystem.encRequestStack er saved
-  refine {
-    κ := P.κ ⊕ (expr).ScheduledNode
-    finite := inferInstance
-    kind := kind primary rounds entry P
-    proc := proc
-    par := fun (t, a) =>
-      let scope := numericTrace primary rounds entry P idle t
-      let host := if scope.1 then numericOwnerTrace P idle scope.2.1
-        else hostTrace primary rounds P idle t
-      (P.par (host, a), if scope.1 then configure (scope.2, a) else none)
-    leaf := fun ((t, s), a) => match t.1 with
-      | .inl _ => P.leaf ((hostTrace primary rounds P idle t, s), a)
-      | .inr _ => (encode zeroDig, s)
-    kind_space := kind_space primary rounds entry entrySpace P
-    Spaced := P.Spaced
-    leaf_space spaced := ?_
-    par_space := ?_ }
-  · let regs := encPair trace es
-    let V (x : _ × α) := (regs x.1).length + (ea x.2).length.log2
-    have cover : CoversContext regs ea V := .refl _
-    have input : (fun x : _ × α => (ea x.2).length.log2) ≼ V :=
-      .of_le fun _ => Nat.le_add_left _ _
-    have live := budget_registers cover
-    have old := budget_comp_linear (hostTrace_space primary rounds P idle saved) live.fst'
-    have args := budget_prod old live.snd'
-    have read := budget_let (S := fun a => (ea a).length.log2) args (P.leaf_space spaced) cover
-      input
-    have q := budget_comp_linear (hostRequest_space primary rounds) live.fst'.fst'
-    refine (budget_ite (budget_optionIsSome q) read
-      (budget_prod (budget_const (encode zeroDig)) live.snd')).of_enc_eq ?_
-    rintro ⟨⟨⟨(_ | _), _⟩, _⟩, _⟩ <;> rfl
-  · let V (x : _ × α) := (trace x.1).length + (ea x.2).length.log2
-    have cover : CoversContext trace ea V := .refl _
-    have input : (fun x : _ × α => (ea x.2).length.log2) ≼ V :=
-      .of_le fun _ => Nat.le_add_left _ _
-    have regs := budget_registers cover
-    have old := budget_comp_linear (hostTrace_space primary rounds P idle saved) regs
-    have scope := budget_comp_linear (numericTrace_space primary rounds entry entrySpace P idle
-      saved) regs
-    let trace := budget_ite scope.fst'
-      (budget_comp_linear (numericOwnerTrace_space P idle) scope.snd'.fst') old
-    have host := budget_let (S := fun a => (ea a).length.log2) trace P.par_space cover input
-    have num := budget_let (S := fun a => (ea a).length.log2) scope.snd' configureSpace cover input
-    exact budget_prod host (budget_ite scope.fst' num (budget_const none))
+  exact ScopedSchedule.system expr (encRelativeScheduledRequest expr) entry entrySpace P idle
+    (encCopyReadRegisters m primary rounds) (kind primary rounds entry P)
+    (kind_space primary rounds entry entrySpace P) proc (encode zeroDig) configure configureSpace
 
 section Forwarding
 
@@ -4352,34 +4289,19 @@ theorem withSchedule_child_par (a : α) (waiting : List (installed).Frame) (q : 
     (descend : ∀ frames trail, configure ((frames, trail), a) = some (row, ctx) →
       configure ((frames, r :: trail), a) = some (row, ctx.stepTagged r)) :
     (installed).par ((.inr r, (q, z) :: waiting), a) =
-      (((installed).par ((q, waiting), a)).1, some (row, ctx.stepTagged r)) := by
-  let scope := numericTrace primary rounds entry P idle (q, waiting)
-  have extend : numericTrace primary rounds entry P idle (.inr r, (q, z) :: waiting) =
-      (scope.1, scope.2.1, r :: scope.2.2) := by
-    cases q <;> rfl
-  change (if scope.1 then configure (scope.2, a) else none) = some (row, ctx) at configured
-  cases active : scope.1 with
-  | false => simp [active] at configured
-  | true =>
-    have here : configure (scope.2, a) = some (row, ctx) := by
-      simpa only [active, ↓reduceIte] using configured
-    let replay (t : Bool × (List P.Frame × List (Option (expr).RelativeOperandCall)))
-        (fallback : Q × List P.Frame) :=
-      (P.par ((if t.1 then numericOwnerTrace P idle t.2.1 else fallback), a),
-        if t.1 then configure (t.2, a) else none)
-    change replay (numericTrace primary rounds entry P idle (.inr r, (q, z) :: waiting))
-      (hostTrace primary rounds P idle (.inr r, (q, z) :: waiting)) =
-      ((replay scope (hostTrace primary rounds P idle (q, waiting))).1,
-        some (row, ctx.stepTagged r))
-    rw [extend]
-    simp only [replay, active, ↓reduceIte, descend scope.2.1 scope.2.2 here]
+      (((installed).par ((q, waiting), a)).1, some (row, ctx.stepTagged r)) :=
+  ScopedSchedule.system_child_par expr (encRelativeScheduledRequest expr) entry entrySpace P idle
+    (encCopyReadRegisters m primary rounds) (kind primary rounds entry P)
+    (kind_space primary rounds entry entrySpace P)
+    (controller primary rounds P idle decode decodeSpace encode encodeSpace lower lowerSpace)
+    (encode zeroDig) configure configureSpace a waiting q z r configured descend
 
 /-- A schedule forwards the host's ordinary requests and charges only the
 request and kind tags it adds to the suspended frame. -/
 noncomputable def withSchedule_forwarding : P.Forwarding (installed) := by
   let tag : P.κ ↪ (installed).κ := ⟨Sum.inl, Sum.inl_injective⟩
   let frame := P.forwardFrame (installed) Sum.inl tag (fun _ z => z)
-  let projection := hostWaiting primary rounds P idle (Z := Option (Σ k, ((installed).proc k).Z))
+  let projection : List (installed).Frame → List P.Frame := ScopedSchedule.hostWaiting P idle
   refine {
     request := Sum.inl
     frame := frame
@@ -4393,7 +4315,8 @@ noncomputable def withSchedule_forwarding : P.Forwarding (installed) := by
     charge := P.forwardFrame_charge (installed) Sum.inl tag (fun _ z => z) 1
       (fun _ => le_rfl) (fun _ _ => le_rfl) }
   · intro l
-    simp only [projection, hostWaiting, hostTrace, List.filterMap_map, Function.comp_def]
+    simp only [projection, ScopedSchedule.hostWaiting, ScopedSchedule.hostTrace, List.filterMap_map,
+      Function.comp_def]
   · rintro a waiting ⟨⟨q, saved⟩, reply⟩ s openHost
     have selected : (installed).kind (.inl q) = (P.kind q).map tag := by
       change (if entry q then some (.inr (rootNode primary rounds)) else
@@ -4448,7 +4371,7 @@ theorem withSchedule_node_calls
     let tag := numericKind primary rounds entry entrySpace P idle decode decodeSpace encode
       encodeSpace lower lowerSpace configure configureSpace n
     let args := T.par ((q, lift.waiting waiting), a)
-    let proc := copyWeightedNodeProc n
+    let proc := ScheduleContext.guardedRelativeProc n
     let digit := NumCtx.dig read ⟨n.val, ctx.place, ctx.outer⟩
     let credit := 2 * (er q).length + 66 * ctx.place + coefficient * ctx.rank
     let budget := lift.factor * credit + reserve
@@ -4489,7 +4412,8 @@ theorem withSchedule_node_calls
     | some operand =>
       exact congrArg Prod.snd (NumCtx.run_eq_dig read (fun _ _ => rfl)
         (operand.context ⟨n.val, ctx.place, ctx.outer⟩))
-  have raw := copyWeightedNodeProc_runsTo true n ctx hnode internal legal.2.1 legal.2.2.1
+  have raw := ScheduleContext.guardedRelativeProc_runsTo true n ctx hnode internal
+    legal.2.1 legal.2.2.1
     read s narrow (fun _ _ _ _ => rfl)
   have argsEq : nodeArgs primary rounds args = (true, ctx) := by
     simp [nodeArgs, configured]
@@ -4514,7 +4438,7 @@ theorem withSchedule_node_calls
     RawProc.RunsTo.mapAsk (budget_sumInr (snd _ _)) answered
   have nonleaf : n.val.leaf?.isSome = false := by simp [internal]
   have procEq : T.proc tag = wideProc := by
-    simp only [T, withSchedule, tag, numericKind, id_eq, controller, nonleaf,
+    simp only [T, withSchedule, ScopedSchedule.system, tag, numericKind, id_eq, controller, nonleaf,
       Bool.false_eq_true, ↓reduceIte, wideProc, nodeProc, proc]
   have ran : (T.proc tag).RunsTo args wide ((T.proc tag).start args, none) s (encode digit, s) := by
     rw [procEq]
@@ -4538,8 +4462,9 @@ theorem withSchedule_node_calls
       rw [argsEq] at saved
       exact ⟨r, z, hq, saved, rfl⟩
     obtain ⟨r, localState, rfl, saved, localLength⟩ := extracts z request save
-    obtain ⟨_, childLegal, drop, bill⟩ :=
-      copyWeightedNodeProc_charge true n ctx hnode legal saved
+    have relative := (ScheduleContext.guardedRelativeProc_saves_iff.mp saved).2.2
+    obtain ⟨childLegal, drop, bill⟩ := ScheduleContext.relativeProc_saved_charge
+      (copyWeightedExpr_noReciprocal primary rounds) legal hnode relative
     refine ⟨r, localState, rfl, saved, childLegal, drop, ?_⟩
     let _ := T.finite
     have kindRoom : (encFinite T.κ tag).length ≤ Nat.card T.κ :=
@@ -4568,8 +4493,9 @@ theorem withSchedule_node_calls
     have total := Nat.add_le_add_right ((Nat.add_le_add_right frameRoom _).trans scaled)
       reserve
     rw [Nat.add_assoc] at total
-    have within := copyWeightedNodeProc_saved_within n hnode saved limitRoom bounded
-    have destination := copyWeightedNodeProc_saved_node n hnode saved
+    have relative := (ScheduleContext.guardedRelativeProc_saves_iff.mp saved).2.2
+    have within := ScheduleContext.relativeProc_saved_within hnode relative limitRoom bounded
+    have destination := ScheduleContext.relativeProc_saved_node hnode relative
     have same := subcalls z r save childLegal within drop destination
       (by dsimp only [budget] at budgetRoom; omega)
     exact ⟨by dsimp only [budget] at budgetRoom; omega, (answers localState r saved).2,
@@ -4619,7 +4545,8 @@ theorem withSchedule_leaf_calls
     let proc := leafProc (ep := ep) (eb := eb) (eq := eq)
       primary rounds idle encode lower lowerSpace n
     have controllerEq : T.proc tag = proc.raw := by
-      simp only [T, tag, numericKind, withSchedule, id_eq, controller, isLeaf, ↓reduceIte, proc]
+      simp only [T, tag, numericKind, withSchedule, ScopedSchedule.system, id_eq, controller,
+        isLeaf, ↓reduceIte, proc]
     have shape (z : (T.proc tag).Z) (h : (T.proc tag).Saves args z request) :
         request = child ∧ ((T.proc tag).enc z).length = 0 := by
       revert z
@@ -4866,10 +4793,13 @@ theorem withSchedule_root_calls
     rw [hentry]
     rfl
   have args : T.par ((.inl q, lift.waiting waiting), a) = (hostArgs, some (row, ctx)) := by
-    change (P.par ((if entry q then numericOwnerTrace P idle owners else (q, owners)), a),
-      if entry q then configure ((owners, []), a) else none) = _
-    rw [hentry]
-    exact congrArg (hostArgs, ·) configured
+    have replay := ScopedSchedule.system_root_par expr (encRelativeScheduledRequest expr)
+      entry entrySpace P idle
+      (encCopyReadRegisters m primary rounds) (CopySchedule.kind primary rounds entry P)
+      (kind_space primary rounds entry entrySpace P)
+      (controller primary rounds P idle decode decodeSpace encode encodeSpace lower lowerSpace)
+      (encode zeroDig) configure configureSpace a (lift.waiting waiting) hentry
+    exact replay.trans (congrArg (hostArgs, ·) configured)
   have hnode : ctx.node = some root := rfl
   have rank : ctx.rank = root.val.depth + 1 := ScheduleContext.rank_of_node hnode
   have width :
@@ -5232,7 +5162,7 @@ noncomputable def withCopySchedules (cap : α → ℕ)
   let call := budget_comp_linear lowerSpace
     (budget_prod (fst firstArgs address).fst' (snd firstArgs address))
   let waiting (frames : List first.Frame) :=
-    CopySchedule.hostWaiting true rounds host copyLowerIdle frames
+    ScopedSchedule.hostWaiting host copyLowerIdle frames
   let trail := encList (encRelativeScheduledRequest (copyWeightedExpr false rounds))
   let enc := encPair (encList first.encFrame) trail
   let configure := copyReadConfigure P layout p rounds l capacity N rate arithmetic hArithmetic
@@ -5246,7 +5176,9 @@ noncomputable def withCopySchedules (cap : α → ℕ)
     .of_le fun _ => Nat.le_add_left _ _
   let reads := budget_registers cover
   have projected := budget_comp_linear
-    (CopySchedule.hostWaiting_space true rounds host copyLowerIdle (encOption first.encZ))
+    (ScopedSchedule.hostWaiting_space (encRelativeScheduledRequest (copyWeightedExpr true rounds))
+      host copyLowerIdle
+      (encOption first.encZ))
     reads.fst'
   let nextCall (x : ((Par × Decision) × Option (RowCallData m ×
       (copyWeightedExpr true rounds).ScheduleContext)) × ((RowCallData m ⊕ ℕ) × ℕ)) :=

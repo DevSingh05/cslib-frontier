@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.StreamArithmetic.NumProc
 public import CslibFrontier.Computability.StreamArithmetic.RelativeRequest
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcGuard
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcSystemEval
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
@@ -17,7 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FoldRight
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -1029,6 +1030,87 @@ theorem relativeProc_saved_charge (he : e.NoReciprocal)
     have hlook := (le_max_left r.place r.place).trans gap
     dsimp only [B] at hrequest
     by_cases h : r.place ≤ p.place <;> omega
+
+/-- Evaluate a node with compact operand requests when its schedule is enabled and
+replays to that node. A missing or mismatched schedule returns the signed zero digit. -/
+@[expose] noncomputable def guardedRelativeProc (node : e.ScheduledNode) :
+    Proc (encPair encBool (encScheduleContext e)) (encRelativeScheduledRequest e)
+      encDig encDig := by
+  classical
+  let ctx := encScheduleContext e
+  let sameNode := budget_decideEq (encScheduleContext_node_budget e (snd encBool ctx))
+    (budget_const (encB := encOption (encFinite e.ScheduledNode)) (some node))
+  exact ((relativeProc node).comap Prod.snd
+    (snd encBool ctx)).guard zeroDig (budget_boolAnd (fst encBool ctx) sameNode)
+
+/-- A guarded relative procedure can suspend precisely when the replay admits its node
+and the underlying relative procedure saves the request. -/
+theorem guardedRelativeProc_saves_iff {node : e.ScheduledNode} {p : e.ScheduleContext}
+    {enabled : Bool} {z : (guardedRelativeProc node).Z} {req : Option e.RelativeOperandCall} :
+    (guardedRelativeProc node).Saves (enabled, p) z req ↔
+      enabled = true ∧ p.node = some node ∧ (relativeProc node).Saves p z req := by
+  classical
+  change (if enabled && decide (p.node = some node)
+    then (relativeProc node).Saves p z req else False) ↔ _
+  cases enabled <;> by_cases matched : p.node = some node <;> simp [matched]
+
+/-- A guarded relative node returns the specified signed digit and restores the shared state.
+Only saved requests of an enabled node need child answers. -/
+theorem guardedRelativeProc_runsTo {S : Type}
+    (enabled : Bool) (node : e.ScheduledNode)
+    (ctx : e.ScheduleContext)
+    (hnode : ctx.node = some node) (hleaf : node.val.leaf? = none)
+    (ht : ctx.place ≤ ctx.cap) (ho : ctx.outer ≤ ctx.cap)
+    (read : ι → ℕ → Dig) (s : S) :
+    let proc := guardedRelativeProc node
+    ∀ (oracle : Option e.RelativeOperandCall → S → Dig × S),
+      (enabled = true → ∀ z q, proc.Saves (enabled, ctx) z q →
+        oracle q s = ScheduledNode.answer node ctx.place ctx.outer
+          (fun input j state => (read input j, state)) (ctx.resolveTagged q) s) →
+      proc.raw.RunsTo (enabled, ctx) oracle (proc.start (enabled, ctx), none) s
+        (if enabled then NumCtx.dig read ⟨node.val, ctx.place, ctx.outer⟩ else zeroDig, s) := by
+  intro proc oracle agree
+  cases enabled with
+  | false =>
+    have run := proc.runsTo_raw (false, ctx) oracle s
+    suffices result : (proc.script (false, ctx)).run oracle s = (zeroDig, s) by
+      exact result ▸ run
+    dsimp only [proc, guardedRelativeProc]
+    rw [Proc.run_guard]
+    rfl
+  | true =>
+    let absolute := ScheduledNode.answer node ctx.place ctx.outer
+      (fun i j (state : S) => (read i j, state))
+    let answer := fun q state => absolute (ctx.resolveTagged q) state
+    have restored (q : Option e.RelativeOperandCall) :
+        (answer q s).2 = s := by
+      change (absolute (ctx.resolveTagged q) s).2 = s
+      cases ctx.resolveTagged q with
+      | none => rfl
+      | some r =>
+        exact congrArg Prod.snd (NumCtx.run_eq_dig read (fun _ _ => rfl)
+          (r.context ⟨node.val, ctx.place, ctx.outer⟩))
+    have same : ((ScheduleContext.proc node).script ctx).run absolute s =
+        (NumCtx.dig read ⟨node.val, ctx.place, ctx.outer⟩, s) := by
+      change ((ScheduleContext.proc node).script ctx).run
+        (ScheduledNode.answer node ctx.place ctx.outer (fun i j state => (read i j, state))) s = _
+      rw [ScheduleContext.run_proc node ctx hleaf ht ho]
+      exact NumCtx.run_eq_dig read (fun _ _ => rfl) _
+    have localRun := (ScheduleContext.proc node).runsTo_raw ctx absolute s
+    rw [same] at localRun
+    have relative := ScheduleContext.relativeProc_runsTo hnode absolute s _ localRun
+    have result : (proc.script (true, ctx)).run answer s =
+        (NumCtx.dig read ⟨node.val, ctx.place, ctx.outer⟩, s) := by
+      dsimp only [proc, guardedRelativeProc]
+      rw [Proc.run_guard, Proc.script_comap]
+      simp only [hnode, decide_true, Bool.and_true, ↓reduceIte]
+      exact ((ScheduleContext.relativeProc node).runsTo_raw ctx answer s).unique relative
+    have run := proc.runsTo_raw (true, ctx) answer s
+    rw [result] at run
+    exact (run.congr (Inv := fun live => live = s) (by
+      intro z q live saved eqState
+      subst live
+      exact ⟨(agree rfl z q saved).symm, restored q⟩) rfl).1
 
 end ScheduleContext
 

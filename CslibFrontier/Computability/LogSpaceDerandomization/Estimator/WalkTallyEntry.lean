@@ -445,6 +445,81 @@ local notation "walkAdapter" =>
     p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space
     walkTallyEmbed walkTallyEmbed_space
 
+local notation "walkDigit" =>
+  (Sum.inl (Sum.inl (Sum.inl (Sum.inr (Sum.inr ScoreTerminalTour.ProbeRequest.digit)))) :
+    WalkCall (WalkTallyRequest e K) K)
+
+/-- Recover the numeric entry of a waiting port score read from the tally and probe.
+The entry belongs to the replayed parameters of the digit call. -/
+@[expose] def walkTallyNumericEntry (x : List (evaluatorHere).Frame × α) :
+    Option (RowOutputStack.NumericEntry e) :=
+  ((evaluatorHere).par ((walkDigit, x.1), x.2)).2.ordinary.2.2
+
+/-- The numeric address is recovered in linear workspace from the caller history
+and the read-only input. It can seed a relative schedule in scratch. -/
+theorem walkTallyNumericEntry_space :
+    let P := evaluatorHere
+    let enc := encList P.encFrame
+    ComputableInSpace
+      (walkTallyNumericEntry e ec F base rowContext hcontext forward p rounds capacity N depth
+        hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+        scope unitScore)
+      (encPair enc ea) (encOption (RowOutputStack.encNumericEntry e))
+      fun x => (enc x.1).length + (ea x.2).length.log2 := by
+  intro P enc
+  let _ := P.finite
+  let eq := encWalkCall (encWalkTallyRequest e K) K
+  let ewp := encWalkParameters (m := m) (K := K) epO
+  let V (x : _ × α) := (enc x.1).length + (ea x.2).length.log2
+  have cover : CoversContext enc ea V := .refl _
+  have input : (fun x : _ × α => (ea x.2).length.log2) ≼ V :=
+    .of_le fun _ => Nat.le_add_left _ _
+  have args := budget_prod (budget_const (encB := eq) walkDigit) (budget_registers cover)
+  have params := budget_let (S := fun a => (ea a).length.log2) args P.par_space cover input
+  have read := (encWalkParameters_ordinary_budget epO (snd eq ewp)).snd'.snd'
+  exact (budget_comp_linear read params).of_enc_eq (fun _ => rfl)
+
+/-- The scored port reader's numeric configuration. The active probe identifies
+the entry, and the numeric requests carry its relative operands. -/
+abbrev walkTallyNumericConfiguration (cap : α → ℕ) :=
+  RowOutputStack.configureNumeric cap
+    (walkTallyNumericEntry e ec F base rowContext hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+      scope unitScore)
+
+local notation "walkNumericConfiguration" =>
+  walkTallyNumericConfiguration e ec F base rowContext hcontext forward p rounds capacity N depth
+    hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+    scope unitScore
+
+/-- Configure the numeric scope in linear space from the waiting frames, relative
+operands and logarithmic input budget. -/
+theorem walkTallyNumericConfiguration_space (cap : α → ℕ)
+    (hcap : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2) :
+    let ef := (evaluatorHere).encFrame
+    ComputableInSpace (walkNumericConfiguration cap)
+      (RowOutputStack.encNumericReplay ef ea e) (encOption (encRowOutputRegisters e))
+      fun x => (encPair (encList ef) (encList (NumExpr.encRelativeScheduledRequest e))
+        x.1).length + (ea x.2).length.log2 :=
+  RowOutputStack.configureNumeric_space cap hcap _
+    (walkTallyNumericEntry_space e ec F base rowContext hcontext forward p rounds capacity N depth
+      hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+      scope unitScore)
+
+/-- If the recorded probe admits a port and the requested place fits the cap, the
+empty schedule starts at that exact node, port and absolute place. -/
+theorem walkTallyNumericConfiguration_root (cap : α → ℕ) (waiting : List (evaluatorHere).Frame)
+    (a : α) (entry : RowOutputStack.NumericEntry e)
+    (found : walkTallyNumericEntry e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore (waiting, a) = some entry)
+    (room : entry.position.place + e.height * NumExpr.gapBound e ≤ cap a) :
+    walkNumericConfiguration cap ((waiting, []), a) =
+      some ⟨⟨cap a, some (RowOutputStack.entryNode entry), entry.position.place, 0⟩,
+        entry.position.ordinal⟩ := by
+  simp only [walkTallyNumericConfiguration, RowOutputStack.configureNumeric, found,
+    Option.map_some, RowOutputStack.replayNumeric_nil_of_room _ _ room]
+
 /-- Project waiting requests through the walk and guest dispatchers to the host. -/
 noncomputable def walkTallyHostWaiting (waiting : List (evaluatorHere).Frame) :
     List (scoreOrdinary).Frame :=
@@ -1341,7 +1416,6 @@ theorem walkTallyEvaluator_digit_parameters (waiting : List (evaluatorHere).Fram
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
       hplaceBound scope unitScore z
     let tally := P.par ((walkTallyEntry e, waiting), a)
-    let digit : WalkCall (WalkTallyRequest e K) K := .inl (.inl (.inl (.inr (.inr .digit))))
     let owner := rowContext tally.2.ordinary.1.1
     let t := place tally.2.ordinary.2.1.1
     let node := if ScoreStack.scoreOwner owner then unitScore else none
@@ -1351,9 +1425,11 @@ theorem walkTallyEvaluator_digit_parameters (waiting : List (evaluatorHere).Fram
       let probe := walkTallyProbeFrame e ec F base rowContext hcontext forward p rounds capacity N
         depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
         hplaceBound scope unitScore q phase
-      (P.par ((digit, probe :: frame :: waiting), a)).2.ordinary.2.2 =
+      walkTallyNumericEntry e ec F base rowContext hcontext forward p rounds capacity N depth
+        hN hdepth classify θ b precision raw init hinit select hselect place hplace hplaceBound
+        scope unitScore (probe :: frame :: waiting, a) =
         some ⟨node, ⟨port.val, t + 4 - offset⟩⟩ := by
-  intro P frame tally digit owner t node active found phase probe
+  intro P frame tally owner t node active found phase probe
   let guest := walkTallyGuest ec raw init hinit select hselect place hplace hplaceBound
   let T := withWalkEvaluator ordinaryHere
     (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
