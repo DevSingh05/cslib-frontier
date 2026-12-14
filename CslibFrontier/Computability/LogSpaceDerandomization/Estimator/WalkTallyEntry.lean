@@ -936,26 +936,29 @@ theorem walkTallyEvaluator_root (waiting : List (evaluatorHere).Frame) (z : raw.
     (walkAdapter (walkTallyRequest e q)).2 frame.2 waiting a (fun _ => rfl)
 
 /-- The selected product's clock drop pays for the tally, adapter and selector
-frames. The raw tally charge needs only an affine bound in the encoded walk request.
-The saved control and the selector's call are checked at the same replayed root. -/
-theorem walkTallyEvaluator_selected_motion_charge (cap fixed scale : ℕ)
+frames on the target stack. The raw tally charge needs only an affine bound in the
+encoded walk request. Both saved controllers use the same replayed root. -/
+theorem walkTallyEvaluator_selected_motion_charge {RPar RReq : Type} {erp : RPar ↪ List Bool}
+    {erq : RReq ↪ List Bool}
+    {U : ProcSystem ea erp erq (encWalkReply (encWalkTallyStackReply K) K) (encMotionState ec)}
+    (lift : (evaluatorHere).Forwarding U) (cap fixed scale : ℕ)
     (owner : TPar → Context m)
     (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) :
-    let P := evaluatorHere
     let T := walkBase
-    let lift := walkRedirect
+    let redirect := walkRedirect
     ∃ B : ℕ, ∀ {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)}
-      {r : WalkRequest K} {forwardRoute : Bool} (waiting : List P.Frame)
+      {r : WalkRequest K} {forwardRoute : Bool} (waiting : List U.Frame)
       (z : raw.Z) (a : α) {f : Tour.Frame (WalkState K) (WalkIndex K)}
       {source : Query K} {tag : ProductVisit.Request K} {child : PairedChild m K},
       let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
         depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
         hplaceBound scope unitScore z
       let adapter := walkAdapter (walkTallyRequest e q)
-      let projected := lift.waiting (adapter :: frame :: waiting)
+      let projected := (lift.comp redirect).waiting
+        (lift.frame adapter :: lift.frame frame :: waiting)
       let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
         depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
-        hplaceBound scope unitScore waiting a
+        hplaceBound scope unitScore (lift.waiting waiting) a
       let root := replayRoot rounds depth (owner params)
       let kind := walkSelectorKind ordinaryHere
         (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
@@ -977,10 +980,12 @@ theorem walkTallyEvaluator_selected_motion_charge (cap fixed scale : ℕ)
         (WalkLegal p rounds N root capacity F.dIn) cap f r →
       (T.proc kind).Saves (T.par ((entry, projected), a)) u motion →
       productRowInput p rounds N depth tag (some (root, source)) = some child →
-      (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
-        ((P.encFrame (lift.frame selector)).length + 1 + (P.encFrame (motion, none)).length) +
+      (U.encFrame (lift.frame frame)).length + 1 + ((U.encFrame (lift.frame adapter)).length + 1) +
+        ((U.encFrame ((lift.comp redirect).frame selector)).length + 1 +
+          (U.encFrame (lift.frame (motion, none))).length) +
         B * child.row.clock ≤ B * (root.query.getD ⟨0, 0, 0⟩).budget := by
-  intro P T lift
+  intro T redirect
+  let P := evaluatorHere
   obtain ⟨A, D, selected⟩ := scoredWalkEvaluator_selector_motion_charge ordinaryHere
     (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
     (fun x => x.1.2.2) (walkTallyMotionSite_space e)
@@ -992,19 +997,26 @@ theorem walkTallyEvaluator_selected_motion_charge (cap fixed scale : ℕ)
     p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
     place hplace hplaceBound scope unitScore
   let factor := C * (fixed + 1 + scale * A) + A
-  refine ⟨factor * D, ?_⟩
+  let multiplier := lift.factor * (factor + 1)
+  refine ⟨multiplier * D, ?_⟩
   intro q r forwardRoute waiting z a f source tag child frame adapter projected params
     root kind entry motion u selector decoded rawCost route saved step lower
-  have replay : root = walkRoot projected a :=
-    (walkTallyEvaluator_root e ec F base rowContext hcontext forward p rounds capacity N
-      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
-      hplaceBound scope unitScore waiting z a owner scopeOwner).2 q
+  have project : projected = redirect.waiting (adapter :: frame :: lift.waiting waiting) := by
+    change T.eraseFrames (lift.waiting (lift.frame adapter :: lift.frame frame :: waiting)) = _
+    rw [lift.push, lift.push]
+    rfl
+  have sourceRoot : root = walkRoot (redirect.waiting (adapter :: frame :: lift.waiting waiting))
+      a := (walkTallyEvaluator_root e ec F base rowContext hcontext forward p rounds capacity N
+        depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+        hplaceBound scope unitScore (lift.waiting waiting) z a owner scopeOwner).2 q
   obtain ⟨released, positive, selectedCost, drop⟩ :=
-    selected route (replay ▸ saved) step (replay ▸ lower)
+    selected (q := walkTallyRequest e q) (waiting := frame :: lift.waiting waiting) route
+      (sourceRoot ▸ saved) (project ▸ step) (sourceRoot ▸ lower)
   change released + D * child.row.clock ≤
-    D * ((walkRoot projected a).query.getD ⟨0, 0, 0⟩).budget at drop
-  rw [← replay] at drop
-  change (P.encFrame (lift.frame selector)).length + 1 + (P.encFrame (motion, none)).length +
+    D * ((walkRoot (redirect.waiting (adapter :: frame :: lift.waiting waiting)) a).query.getD
+      ⟨0, 0, 0⟩).budget at drop
+  rw [← sourceRoot] at drop
+  change (P.encFrame (redirect.frame selector)).length + 1 + (P.encFrame (motion, none)).length +
     2 * (encWalkRequest K r).length ≤ A * released at selectedCost
   change released + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget at drop
   let bits := (encWalkRequest K r).length
@@ -1024,12 +1036,30 @@ theorem walkTallyEvaluator_selected_motion_charge (cap fixed scale : ℕ)
   have tallyPaid := outerCost.trans (Nat.mul_le_mul_left C linear)
   rw [← Nat.mul_assoc] at tallyPaid
   have head : (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
-        ((P.encFrame (lift.frame selector)).length + 1 + (P.encFrame (motion, none)).length) ≤
+        ((P.encFrame (redirect.frame selector)).length + 1 + (P.encFrame (motion, none)).length) ≤
       factor * released := by
     dsimp only [factor]
     rw [Nat.add_mul]
     omega
-  have paid := Nat.mul_le_mul_left factor drop
+  have frames := Nat.add_le_add (Nat.add_le_add (lift.charge frame) (lift.charge adapter))
+    (Nat.add_le_add (lift.charge (redirect.frame selector)) (lift.charge (motion, none)))
+  simp only [← Nat.mul_add] at frames
+  have total : (U.encFrame (lift.frame frame)).length + 1 +
+      ((U.encFrame (lift.frame adapter)).length + 1) +
+      ((U.encFrame ((lift.comp redirect).frame selector)).length + 1 +
+        (U.encFrame (lift.frame (motion, none))).length) ≤ multiplier * released := by
+    have budget : (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
+        ((P.encFrame (redirect.frame selector)).length + 1 +
+          ((P.encFrame (motion, none)).length + 1)) ≤ (factor + 1) * released := by
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
+    have billed : (U.encFrame (lift.frame frame)).length + 1 +
+        ((U.encFrame (lift.frame adapter)).length + 1) +
+        ((U.encFrame ((lift.comp redirect).frame selector)).length + 1 +
+          ((U.encFrame (lift.frame (motion, none))).length + 1)) ≤ multiplier * released :=
+      frames.trans ((Nat.mul_le_mul_left _ budget).trans_eq (Nat.mul_assoc ..).symm)
+    omega
+  have paid := Nat.mul_le_mul_left multiplier drop
   rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.mul_assoc] at paid
   omega
 

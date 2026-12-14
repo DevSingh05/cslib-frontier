@@ -10030,10 +10030,6 @@ theorem scoredTerminalShared_selector_graph_calls (hθ : 0 ≤ θ) :
       B * (frameBudget + 1) + 2 * (encNat word).length + 1 ≤ W →
       2 * (sharedGraphEnc entry).length +
         (A + B * (L + G + D * rate) + BA * (DA * rate)) * (clock + 1) ≤ budget →
-      (∀ k owner row, walkSelectionState req = some k →
-        TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
-        (k.selectionContext owner).query = some row →
-        row.producingGroup < groups row.budget ∧ row.budget ≤ clock) →
       (∀ z (q : Query K),
         let next : SharedGraphCall := .inl (.inr (.inl q))
         proc.Saves params z next →
@@ -10107,11 +10103,18 @@ theorem scoredTerminalShared_selector_graph_calls (hθ : 0 ≤ θ) :
   intro ι rate a X hX AnswerOk admit activeGroup replay req direction waiting keep exposed moves
     arith stream positions word cursor memory budget W root clock entry kind params proc frame
     chosen answer graph move reply Inv out frameBudget groupCharge arithBudget dispatch rootEq
-    initial room live fits enoughAll legal motion noopOk probes ordinalOk hexposed hidle hentry
+    initial room live fits enoughAll motion noopOk probes ordinalOk hexposed hidle hentry
     hrank arithFits arithOk ok
   have enough : 2 * (sharedGraphEnc entry).length + (A + B * (L + G + D * rate)) * (clock + 1) ≤
       budget :=
     (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)) _).trans enoughAll
+  have rootReady : root.ValidGroup := (replayRoot_valid rounds depth _).2.1
+  have legal (k : State K) (owner : Context m) (row : KeptVisitInput)
+      (_ : walkSelectionState req = some k)
+      (recovered : TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) =
+        some owner) (query : (k.selectionContext owner).query = some row) :
+      row.producingGroup < groups row.budget ∧ row.budget ≤ clock :=
+    k.selectionContext_budget p rounds N rootReady recovered query
   have scopeEq {k owner} (selected : walkSelectionState req = some k)
       (recovered : TerminalFrame.replay p rounds N root
         (k.records.map SourceRecord.terminal) = some owner) :
@@ -10133,38 +10136,14 @@ theorem scoredTerminalShared_selector_graph_calls (hθ : 0 ≤ θ) :
     budget W Inv AnswerOk dispatch (by intros; rfl) ?_ ?_ initial room stateBound ⟨rfl, live⟩ ok
     (fun k owner row selected recovered hrow =>
       (legal k owner row selected recovered hrow).1) ?_ ?_ ?_
-  · intro k selected lag x owner recovered row rowEq hlag
-    let scope := k.selectionContext owner
-    have choice : chosen = some scope := scopeEq selected recovered
-    have answerEq (r : Option TerminalFrame.OrdinalRequest) :
-        reply (.inl (scoredOrdinalCall (.inr (.inl r)))) (word, x, memory) =
-          (.inl (.inr (.inr (.inl (TerminalFrame.ordinalRetentionReply m p.walk capacity N row
-            (fun r i live => (i.elim false (keep scope x (row.producingGroup - r.lag)), live))
-            r (x, memory)).1))), word,
-            (TerminalFrame.ordinalRetentionReply m p.walk capacity N row
-              (fun r i live => (i.elim false (keep scope x (row.producingGroup - r.lag)), live))
-              r (x, memory)).2) := by
-      dsimp only [reply, scoredOrdinalCall, answer]
-      rw [choice, Option.elim_some, rowEq, Option.elim_some]
-    refine ⟨?_, fun i hi => ?_⟩
-    · rw [answerEq]
-      rfl
-    · have group : (⟨lag, i⟩ : TerminalFrame.OrdinalRequest).replay row =
-          ⟨row.budget, row.producingGroup - lag, i⟩ := rfl
-      have valid : ((⟨lag, i⟩ : TerminalFrame.OrdinalRequest).replay row).validCandidate
-          m p.walk capacity N = true := by
-        rw [group, KeptVisitInput.validCandidate_iff]
-        exact ⟨lt_of_le_of_lt (Nat.sub_le _ _) (legal k owner row selected recovered rowEq).1, hi⟩
-      rw [answerEq, TerminalFrame.run_ordinalRetentionReply_some m p.walk capacity N row ⟨lag, i⟩
-          (x, memory) (keep scope x) _ rfl (fun _ _ => rfl), ite_eq_left valid]
-      refine ⟨?_, rfl⟩
-      change (Proc.trueOrdinal (keep scope x (row.producingGroup - lag)) i).isSome = _
-      unfold Proc.trueOrdinal
-      by_cases h : keep scope x (row.producingGroup - lag) i = true
-      · rw [ite_eq_left h]
-        exact h.symm
-      · rw [ite_eq_right h]
-        exact (Bool.eq_false_iff.mpr h).symm
+  · intro k selected lag x
+    apply WalkLookup.of_ordinalRetentionReply p rounds N root capacity keep
+      (scoredOrdinalCall (e := e) (K := K)) scoredOrdinalReply rootReady reply k lag word x memory
+    intro owner row recovered rowEq address
+    have choice := scopeEq selected recovered
+    dsimp only [reply, scoredOrdinalCall, answer]
+    rw [choice, Option.elim_some, rowEq, Option.elim_some]
+    exact ⟨rfl, rfl⟩
   · intro k selected x port kEq q query
     rw [hexposed k port q x selected kEq query]
     let state := (x, memory)
@@ -10666,21 +10645,9 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
     have nextOk : AnswerOk (.inr (graphReply req x).1) := (preserves req x mem seated).2
     refine runSelector rate a X hX admit activeGroup replay req direction (fc :: waiting)
       keep (exposed root) moves (arith root) (stream root) (positions root) word x mem remaining W
-      dispatch subroot askBound remainingBound seated fits selectionRoom ?_ ?_ noopOk ?_
+      dispatch subroot askBound remainingBound seated fits selectionRoom ?_ noopOk ?_
       (ordinalOk req) (fun k port q y selected kEq query =>
         hexposed req k port q y mem selected kEq query) hidle hentry hrank arithFits ?_ nextOk
-    · intro k owner row _ replayed selected
-      change TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) =
-        some owner at replayed
-      obtain ⟨baseRow, rowEq, clockEq, groupEq⟩ := k.selectionContext_query selected
-      obtain ⟨T, chargeReplay⟩ := TerminalFrame.replay_charge (m := m) p rounds N
-      obtain ⟨valid, drop, _⟩ := chargeReplay (replayRoot_valid rounds depth _).2.1 replayed
-      have group : row.producingGroup < groups row.budget := by
-        rw [groupEq, clockEq]
-        exact (Context.validGroup_iff_of_row rowEq).1 valid
-      refine ⟨group, ?_⟩
-      change (owner.query.getD ⟨0, 0, 0⟩).budget ≤ clock at drop
-      rwa [Context.query_of_row rowEq, Option.getD_some, ← clockEq] at drop
     · intro f q next hs savedSize
       obtain ⟨bound, ⟨normalized, noExact⟩, motionShape⟩ := chargeMotion (q := q) dispatch hSave hs
       have paid : (sysHere.encFrame fc).length + savedSize + 1 +

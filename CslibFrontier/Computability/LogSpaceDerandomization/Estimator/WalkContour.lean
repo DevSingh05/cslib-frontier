@@ -1708,6 +1708,62 @@ def WalkLookup {C : Type} (reply : Call Q K → (ℕ × ℕ × C) → StackReply
             (reply (.inl (rowCall (.inr (.inl (some ⟨lag, i⟩))))) (word, cursor, memory)).2 =
               (word, cursor, memory)
 
+/-- A ready state's ordinal changes only the position, so its replayed producing group
+and clock satisfy the same bounds as the row reached by its trail. -/
+theorem State.selectionContext_budget {m K : ℕ} (p : EstimatorParams) (rounds N : ℕ)
+    {root owner : Context m} (ready : root.ValidGroup) (k : State K)
+    (recovered : TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) =
+      some owner) {q : KeptVisitInput} (query : (k.selectionContext owner).query = some q) :
+    q.producingGroup < groups q.budget ∧ q.budget ≤ (root.query.getD ⟨0, 0, 0⟩).budget := by
+  obtain ⟨C, bound⟩ := TerminalFrame.replay_charge (m := m) p rounds N
+  obtain ⟨valid, clock, _⟩ := bound ready recovered
+  obtain ⟨row, rowEq, budget, group⟩ := k.selectionContext_query query
+  rw [group, budget]
+  exact ⟨(Context.validGroup_iff_of_row rowEq).mp valid,
+    (by simpa only [Context.query_of_row rowEq, Option.getD_some] using clock)⟩
+
+/-- The selected group's restoring ordinal reply supplies the retention test used
+by the walk scan. Only the decoded ordinal tag and restored state are needed. -/
+theorem WalkLookup.of_ordinalRetentionReply {m K : ℕ} {Q B C : Type}
+    (p : EstimatorParams) (rounds N : ℕ) (root : Context m) (capacity : ℕ)
+    (keep : Context m → ℕ → ℕ → ℕ → Bool) (rowCall : OrdinalStack.Request K → Q)
+    (rowReply : B → Option (OrdinalStack.Reply K)) (ready : root.ValidGroup)
+    (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
+    (k : State K) (lag word cursor : ℕ) (memory : C)
+    (answers : ∀ {owner q},
+      TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
+      (k.selectionContext owner).query = some q → ∀ address : Option TerminalFrame.OrdinalRequest,
+      let out := reply (.inl (rowCall (.inr (.inl address)))) (word, cursor, memory)
+      let ret := TerminalFrame.ordinalRetentionReply m p.walk capacity N q
+        (fun r i live => (i.elim false (keep (k.selectionContext owner) cursor
+          (q.producingGroup - r.lag)), live)) address (cursor, memory)
+      childGuardReply rowReply out.1 = ret.1 ∧ out.2 = (word, ret.2)) :
+    WalkLookup p rounds N root capacity keep rowCall rowReply reply k lag word cursor memory := by
+  intro owner recovered q query lagLe
+  refine ⟨(answers recovered query none).2, fun i hi => ?_⟩
+  let address : TerminalFrame.OrdinalRequest := ⟨lag, i⟩
+  have queryReady := (k.selectionContext_budget p rounds N ready recovered query).1
+  have valid : (address.replay q).validCandidate m p.walk capacity N = true := by
+    change (⟨q.budget, q.producingGroup - lag, i⟩ : KeptVisitInput).validCandidate .. = true
+    rw [KeptVisitInput.validCandidate_iff]
+    exact ⟨lt_of_le_of_lt (Nat.sub_le _ _) queryReady, hi⟩
+  obtain ⟨decoded, restored⟩ := answers recovered query (some address)
+  have ret := TerminalFrame.run_ordinalRetentionReply_some m p.walk capacity N q address
+    (cursor, memory) (keep (k.selectionContext owner) cursor)
+    (fun r i live => (i.elim false (keep (k.selectionContext owner) cursor
+      (q.producingGroup - r.lag)), live)) rfl (fun _ _ => rfl)
+  dsimp only at ret
+  rw [ite_eq_left valid] at ret
+  rw [ret] at decoded restored
+  refine ⟨?_, restored⟩
+  change (childGuardReply rowReply
+    (reply (.inl (rowCall (.inr (.inl (some address))))) (word, cursor, memory)).1).isSome = _
+  rw [decoded]
+  change (Proc.trueOrdinal (keep (k.selectionContext owner) cursor
+    (q.producingGroup - lag)) i).isSome = _
+  unfold Proc.trueOrdinal
+  split <;> simp only [Option.isSome_some, Option.isSome_none, *]
+
 /-- Under a walk lookup, the stack walk step on the replayed query returns `walkRoute` and
 restores the shared registers. -/
 theorem walkScan_run {C : Type} (reply : Call Q K → (ℕ × ℕ × C) → StackReply B K × ℕ × ℕ × C)
