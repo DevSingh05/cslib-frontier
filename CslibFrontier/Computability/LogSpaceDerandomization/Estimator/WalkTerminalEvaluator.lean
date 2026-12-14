@@ -3114,54 +3114,44 @@ theorem walkEvaluator_selection_motion_charge :
   have hfix : fixed = 4 * Nat.card P.κ + 80 + 8 * (encNat (K + 2)).length := rfl
   omega
 
-/-- A contour at a forward step of a walk state and its suspended selector fit within the clock
-released by the selected product child. The walked lag and ordinal are paid by the slack of the
-entered descriptor's group, which the child's first read releases. -/
-theorem walkEvaluator_forward_motion_charge :
-    let P := terminalSystem
-    let contour := P.proc contourKind
-    let selector := P.proc (selectorKind true)
-    ∃ C : ℕ, ∀ {cmd : ContourCommand K} {waiting : List P.Frame} {a : α}
-      {k : State K} {lag o : ℕ} {f : contour.Z} {z : selector.Z} {q : Query K}
+/-- A forward selector and the walk request it is answering fit in the slack released
+by the selected product child. The bound is on the raw encodings, so a caller can use it
+with its own enclosing controller and frame tags. -/
+private theorem walkForward_motion_slack (ports : ℕ) (positiveN : 0 < N) :
+    let selector := walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall
+      ordinalReply hrowReply expose
+    ∃ A D : ℕ, ∀ {root : Context m} {k : State K} {cap lag o : ℕ}
+      {f : Tour.Frame (WalkState K) (WalkIndex K)} {z : selector.Z} {q : Query K}
       {tag : ProductVisit.Request K} {child : PairedChild m K},
-      let entry : WalkCall Q K := .inr (.inr cmd)
-      let ask : WalkCall Q K := .inr (.inl (.step (.walk k lag o)))
-      let motion : WalkCall Q K := .inl (.inr (.inl q))
-      let frame : P.Frame := (entry, some ⟨contourKind, f⟩)
-      let root := terminalRoot waiting a
-      contour.Saves (P.par ((entry, waiting), a)) f ask →
-      selector.Saves (P.par ((ask, frame :: waiting), a)) z motion →
+      let request : WalkRequest K := .step (.walk k lag o)
+      root.ValidGroup →
+      (walkControl p rounds N root capacity ports).Saves
+        (WalkLegal p rounds N root capacity ports) cap f request →
+      selector.Saves (walkForwardAt p rounds N root request) z (.inr (.inl q)) →
       productRowInput p rounds N depth tag (some (root, q)) = some child →
-      (P.encFrame frame).length + 1 +
-          ((P.encFrame (ask, some ⟨selectorKind true, z⟩)).length +
-            1 + 2 * (etq motion).length) +
-          C * child.row.clock ≤
-        2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget := by
-  intro P contour selector
-  let _ := P.finite
-  obtain ⟨A, hA⟩ := walkForwardSaved_charge (m := m) (K := K) p rounds N capacity F.dIn hN
+      ∃ released : ℕ, 0 < released ∧
+        (encWalkContour K f).length + 2 * (encWalkRequest K request).length +
+          ((selector.enc z).length + 2 * (encQuery K q).length + 1) ≤
+          36 + 4 * (encNat (cap + 1)).length + A * released ∧
+        released + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  intro selector
+  obtain ⟨A, hA⟩ := walkForwardSaved_charge (m := m) (K := K) p rounds N capacity ports positiveN
   obtain ⟨B, hB⟩ := walkForward_motion_charge (m := m) (K := K) p N capacity ordinalCall
     hrowCall ordinalReply hrowReply expose
   obtain ⟨D, hD⟩ := pairedSite_child_slack_charge (m := m) p rounds N depth K
   obtain ⟨T, hT⟩ := selectionQuery_charge (m := m) (K := K) p rounds N
-  let G := 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length
-  refine ⟨(A + B + G) * D, ?_⟩
-  intro cmd waiting a k lag o f z q tag child entry ask motion frame root hc hs lower
-  have group : root.ValidGroup := (replayRoot_valid rounds depth _).2.1
+  refine ⟨A + B, D, ?_⟩
+  intro root k cap lag o f z q tag child request group saved step lower
   have lowered := (Option.filter_eq_some_iff.mp lower).1
   obtain ⟨addr, f0, older, owner, row, address, drop, howner, hrow, pays⟩ := hD group lowered
-  -- The selector enters a selected descriptor of the walked group on the ready trail.
-  obtain ⟨call, step, tagged⟩ := hs
-  obtain rfl : call = sourceCall q := (Sum.inl.inj tagged).symm
-  change (walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
-    hrowReply expose).Saves (some ⟨k, k.selectionQuery p rounds N root, some (lag, o)⟩) z
-    (sourceCall q) at step
   have valid : ∀ qk ∈ k.selectionQuery p rounds N root,
       qk.producingGroup < groups qk.budget := by
     intro qk hqk
     obtain ⟨_, _, _, _, hb, hp, hgroup, _⟩ := hT group (Option.mem_def.mp hqk)
     rw [hb, hp]
     exact hgroup
+  change selector.Saves (some ⟨k, k.selectionQuery p rounds N root, some (lag, o)⟩) z
+    (sourceCall q) at step
   obtain ⟨lag', o', hp, selected, found, size, addressed, _⟩ := hB valid step
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hp)
   dsimp only at size found addressed
@@ -3183,20 +3173,11 @@ theorem walkEvaluator_forward_motion_charge :
   rw [slack] at size
   have below : lag ≤ row.query.producingGroup :=
     hl ▸ hpg ▸ (TerminalFrame.mem_candidates.mp member).1
-  -- The contour frame fits the ready trail and the same slack.
-  change ∃ r, (walkControl p rounds N root capacity F.dIn).Saves
-    (WalkLegal p rounds N root capacity F.dIn) cmd.cap f r ∧ ask = .inr (.inl r) at hc
-  obtain ⟨r, hr, tagr⟩ := hc
-  obtain rfl : r = .step (.walk k lag o) := (Sum.inl.inj (Sum.inr.inj tagr)).symm
-  have framed := hA group hr howner hrow below
+  have framed := hA group saved howner hrow below
   have hsl : fsel.slack row.query = Cslib.RowCompression.dyadicSlack (groups row.query.budget)
       (row.query.producingGroup - lag) := by
     rw [TerminalFrame.slack, hl]
   rw [← hsl] at framed
-  have cap : (encNat (cmd.cap + 1)).length ≤ (encNat (K + 2)).length := by
-    apply Turing.MultiTapeTM.length_encNat_mono
-    cases cmd <;> simp [ContourCommand.cap]
-  -- Collect both frames against the released clock.
   let bits := (encList encTerminalFrame (fsel :: k.records.map SourceRecord.terminal)).length
   have older : (encList encTerminalFrame (k.records.map SourceRecord.terminal)).length ≤ bits := by
     simp only [bits, encList_cons, List.length_append, length_frame]
@@ -3204,83 +3185,47 @@ theorem walkEvaluator_forward_motion_charge :
   have selBits : (encList encTerminalFrame
       ((some fsel).toList ++ k.records.map SourceRecord.terminal)).length = bits := rfl
   rw [selBits] at size
-  have kinds : (encFinite P.κ contourKind).length + (encFinite P.κ (selectorKind true)).length ≤
-      2 * Nat.card P.κ := by
-    have := (length_encFinite_lt (α := P.κ) contourKind).le
-    have := (length_encFinite_lt (α := P.κ) (selectorKind true)).le
+  let released := bits + fsel.slack row.query + 1
+  change (encWalkContour K f).length + 2 * (encWalkRequest K request).length ≤ _ at framed
+  have contour : (encWalkContour K f).length + 2 * (encWalkRequest K request).length ≤
+      36 + 4 * (encNat (cap + 1)).length + A * released := by
+    refine framed.trans (Nat.add_le_add_left (Nat.mul_le_mul_left A ?_) _)
+    dsimp only [released]
     omega
-  let X := bits + fsel.slack row.query + 1
-  have hX : X = bits + fsel.slack row.query + 1 := rfl
-  have hbits : bits =
-      (encList encTerminalFrame (fsel :: k.records.map SourceRecord.terminal)).length := rfl
-  replace size : _ ≤ B * X := size
-  replace pays : X + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget := pays
-  clear slack hsl
-  have head : (P.encFrame frame).length + 1 +
-      ((P.encFrame (ask, some ⟨selectorKind true, z⟩)).length + 1 + 2 * (etq motion).length) ≤
-      2 * (etq entry).length + (A + B + G) * X := by
-    have fixed : G ≤ G * X := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-    have mono : A * ((encList encTerminalFrame (k.records.map SourceRecord.terminal)).length +
-        fsel.slack row.query + 1) ≤ A * X :=
-      Nat.mul_le_mul_left A (by omega)
-    rw [P.length_encFrame_some, P.length_encFrame_some]
-    change 2 * (etq entry).length + 2 * (encFinite P.κ contourKind).length +
-        (encWalkContour K f).length + 3 + 1 +
-        (2 * ((encWalkRequest K (.step (.walk k lag o))).length + 2) +
-          2 * (encFinite P.κ (selectorKind true)).length +
-          ((walkForwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
-            hrowReply expose).enc z).length + 3 + 1 + 2 * ((encQuery K q).length + 3)) ≤ _
-    have hG : G = 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length := rfl
-    rw [Nat.add_mul, Nat.add_mul]
-    omega
-  have paid := Nat.mul_le_mul_left (A + B + G) pays
-  rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.mul_assoc] at paid
+  change (selector.enc z).length + 2 * (encQuery K q).length + 1 ≤ B * released at size
+  refine ⟨released, Nat.succ_pos _, ?_, pays⟩
+  rw [Nat.add_mul]
   omega
 
-/-- A contour at a backward request from a selected entered record and its suspended selector
-fit within the clock released by the checked product child. The walk guesses are paid by the
-slack of the record's group, which the child's first read releases. -/
-theorem walkEvaluator_backward_motion_charge :
-    let P := terminalSystem
-    let contour := P.proc contourKind
-    let selector := P.proc (selectorKind false)
-    ∃ C : ℕ, ∀ {cmd : ContourCommand K} {waiting : List P.Frame} {a : α}
-      {record : SourceRecord K} {older : List (SourceRecord K)} {token : Option (Fin K)}
-      {o : ℕ} {f : contour.Z} {z : selector.Z} {q : Query K}
+/-- An inverse selector fits in the slack released by the selected product child.
+The inequality accounts for the raw states and requests shared by callers of the walk. -/
+private theorem walkBackward_motion_slack (ports : ℕ) :
+    let selector := walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall
+      ordinalReply hrowReply expose
+    ∃ A D : ℕ, ∀ {root : Context m} {record : SourceRecord K} {older : List (SourceRecord K)}
+      {token : Option (Fin K)} {cap o : ℕ}
+      {f : Tour.Frame (WalkState K) (WalkIndex K)} {z : selector.Z} {q : Query K}
       {tag : ProductVisit.Request K} {child : PairedChild m K},
-      let entry : WalkCall Q K := .inr (.inr cmd)
-      let request : WalkRequest K :=
-        .back (.node (.select (.entered record older))) (.walk token o)
-      let ask : WalkCall Q K := .inr (.inl request)
-      let motion : WalkCall Q K := .inl (.inr (.inl q))
-      let frame : P.Frame := (entry, some ⟨contourKind, f⟩)
-      let root := terminalRoot waiting a
-      contour.Saves (P.par ((entry, waiting), a)) f ask →
-      selector.Saves (P.par ((ask, frame :: waiting), a)) z motion →
+      let request : WalkRequest K := .back (.node (.select (.entered record older))) (.walk token o)
+      root.ValidGroup →
+      (walkControl p rounds N root capacity ports).Saves
+        (WalkLegal p rounds N root capacity ports) cap f request →
+      selector.Saves (walkInverseAt p rounds N root request) z (.inr (.inl q)) →
       productRowInput p rounds N depth tag (some (root, q)) = some child →
-      (P.encFrame frame).length + 1 +
-          ((P.encFrame (ask, some ⟨selectorKind false, z⟩)).length +
-            1 + 2 * (etq motion).length) +
-          C * child.row.clock ≤
-        2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget := by
-  intro P contour selector
-  let _ := P.finite
-  obtain ⟨A, hA⟩ := walkBackwardSaved_charge (m := m) (K := K) p rounds N capacity F.dIn
+      ∃ released : ℕ, 0 < released ∧
+        (encWalkContour K f).length + 2 * (encWalkRequest K request).length +
+          ((selector.enc z).length + 2 * (encQuery K q).length + 1) ≤
+          36 + 4 * (encNat (cap + 1)).length + A * released ∧
+        released + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  intro selector
+  obtain ⟨A, hA⟩ := walkBackwardSaved_charge (m := m) (K := K) p rounds N capacity ports
   obtain ⟨B, hB⟩ := walkBackward_motion_charge (m := m) (K := K) p N capacity ordinalCall
     hrowCall ordinalReply hrowReply expose
   obtain ⟨D, hD⟩ := pairedSite_child_slack_charge (m := m) p rounds N depth K
-  let G := 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length
-  refine ⟨(A + B + G) * D, ?_⟩
-  intro cmd waiting a record older token o f z q tag child entry request ask motion frame root
-    hc hs lower
-  have group : root.ValidGroup := (replayRoot_valid rounds depth _).2.1
+  refine ⟨A + B, D, ?_⟩
+  intro root record older token cap o f z q tag child request group saved step lower
   have lowered := (Option.filter_eq_some_iff.mp lower).1
   obtain ⟨addr, f0, older0, owner, row, address, drop, howner, hrow, pays⟩ := hD group lowered
-  -- The selector returns through or replays the selected record.
-  obtain ⟨call, step, tagged⟩ := hs
-  obtain rfl : call = sourceCall q := (Sum.inl.inj tagged).symm
-  change (walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
-    hrowReply expose).Saves (walkInverseAt p rounds N root request) z (sourceCall q) at step
   cases hpar : walkInverseAt p rounds N root request with
   | none =>
     rw [hpar] at step
@@ -3299,43 +3244,98 @@ theorem walkEvaluator_backward_motion_charge :
   obtain ⟨hf0, hold⟩ := List.cons.inj trail
   subst f0
   subst older0
-  -- The contour frame fits the record's trail and its group slack.
-  change ∃ r, (walkControl p rounds N root capacity F.dIn).Saves
-    (WalkLegal p rounds N root capacity F.dIn) cmd.cap f r ∧ ask = .inr (.inl r) at hc
-  obtain ⟨r', hr', tagr⟩ := hc
-  obtain rfl : r' = request := (Sum.inl.inj (Sum.inr.inj tagr)).symm
-  have framed := hA group hr' howner hrow
-  have cap : (encNat (cmd.cap + 1)).length ≤ (encNat (K + 2)).length := by
-    apply Turing.MultiTapeTM.length_encNat_mono
-    cases cmd <;> simp [ContourCommand.cap]
+  have framed := hA group saved howner hrow
   let bits := (encList encTerminalFrame ((record :: older).map SourceRecord.terminal)).length
-  have kinds : (encFinite P.κ contourKind).length + (encFinite P.κ (selectorKind false)).length ≤
-      2 * Nat.card P.κ := by
-    have := (length_encFinite_lt (α := P.κ) contourKind).le
-    have := (length_encFinite_lt (α := P.κ) (selectorKind false)).le
+  let released := bits + record.terminal.slack row.query + 1
+  change (selector.enc z).length + 2 * (encQuery K q).length + 1 ≤ B * (bits + 1) at size
+  have credit : bits + 1 ≤ released := by
+    change bits + 1 ≤ bits + record.terminal.slack row.query + 1
     omega
-  let X := bits + record.terminal.slack row.query + 1
-  replace framed : (encWalkContour K f).length + 2 * (encWalkRequest K request).length ≤
-      36 + 4 * (encNat (cmd.cap + 1)).length + A * X := framed
-  replace pays : X + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget := pays
-  have head : (P.encFrame frame).length + 1 +
-      ((P.encFrame (ask, some ⟨selectorKind false, z⟩)).length + 1 + 2 * (etq motion).length) ≤
-      2 * (etq entry).length + (A + B + G) * X := by
-    have fixed : G ≤ G * X := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-    have mono : B * (bits + 1) ≤ B * X := Nat.mul_le_mul_left B (by dsimp only [X]; omega)
-    change _ ≤ B * (bits + 1) at size
-    rw [P.length_encFrame_some, P.length_encFrame_some]
-    change 2 * (etq entry).length + 2 * (encFinite P.κ contourKind).length +
-        (encWalkContour K f).length + 3 + 1 +
-        (2 * ((encWalkRequest K request).length + 2) +
-          2 * (encFinite P.κ (selectorKind false)).length +
-          ((walkBackwardOnStack (m := m) (K := K) p N capacity ordinalCall hrowCall ordinalReply
-            hrowReply expose).enc z).length + 3 + 1 + 2 * ((encQuery K q).length + 3)) ≤ _
-    have hG : G = 4 * Nat.card P.κ + 60 + 4 * (encNat (K + 2)).length := rfl
-    rw [Nat.add_mul, Nat.add_mul]
-    omega
-  have paid := Nat.mul_le_mul_left (A + B + G) pays
-  rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.mul_assoc] at paid
+  have paid := size.trans (Nat.mul_le_mul_left B credit)
+  change (encWalkContour K f).length + 2 * (encWalkRequest K request).length ≤
+    36 + 4 * (encNat (cap + 1)).length + A * released at framed
+  refine ⟨released, Nat.succ_pos _, ?_, pays⟩
+  rw [Nat.add_mul]
+  omega
+
+/-- The gap to a product child pays for its selector, the pending walk control, and
+the next motion request. The bound accepts any caller history with the same replayed
+root. A scored caller can charge its own outer frame using the walk request's length. -/
+theorem walkEvaluator_selector_motion_slack :
+    let P := terminalSystem
+    ∃ A D : ℕ, ∀ {waiting : List P.Frame} {a : α} {request : WalkRequest K}
+      {forward : Bool} {cap : ℕ} {f : Tour.Frame (WalkState K) (WalkIndex K)}
+      {z : (P.proc (selectorKind forward)).Z} {q : Query K}
+      {tag : ProductVisit.Request K} {child : PairedChild m K},
+      let ask : WalkCall Q K := .inr (.inl request)
+      let motion : WalkCall Q K := .inl (.inr (.inl q))
+      let saved : P.Frame := (ask, some ⟨selectorKind forward, z⟩)
+      let root := terminalRoot waiting a
+      ((forward = true ∧ ∃ k lag o, request = .step (.walk k lag o)) ∨
+        (forward = false ∧ ∃ record older token o,
+          request = .back (.node (.select (.entered record older))) (.walk token o))) →
+      (walkControl p rounds N root capacity F.dIn).Saves
+        (WalkLegal p rounds N root capacity F.dIn) cap f request →
+      (P.proc (selectorKind forward)).Saves (P.par ((ask, waiting), a)) z motion →
+      productRowInput p rounds N depth tag (some (root, q)) = some child →
+      ∃ released : ℕ, 0 < released ∧
+        (encWalkContour K f).length + (P.encFrame saved).length + 1 + 2 * (etq motion).length ≤
+          4 * (encNat (cap + 1)).length + A * released ∧
+        released + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  intro P
+  let _ := P.finite
+  obtain ⟨A, D, forwardCharge⟩ := walkForward_motion_slack ordinalCall hrowCall ordinalReply
+    hrowReply expose p rounds capacity N depth F.dIn hN
+  obtain ⟨B, E, backwardCharge⟩ := walkBackward_motion_slack ordinalCall hrowCall ordinalReply
+    hrowReply expose p rounds capacity N depth F.dIn
+  let overhead := 2 * Nat.card P.κ + 49
+  refine ⟨A + B + overhead, D + E, ?_⟩
+  intro waiting a request forward cap f z q tag child ask motion saved root route contour query
+    lower
+  have group : root.ValidGroup := (replayRoot_valid rounds depth _).2.1
+  let clock := (root.query.getD ⟨0, 0, 0⟩).budget
+  have raw : ∃ released : ℕ, 0 < released ∧
+      (encWalkContour K f).length + 2 * (encWalkRequest K request).length +
+        (((P.proc (selectorKind forward)).enc z).length + 2 * (encQuery K q).length + 1) ≤
+          36 + 4 * (encNat (cap + 1)).length + (A + B) * released ∧
+      released + (D + E) * child.row.clock ≤ (D + E) * clock := by
+    have widen {coef coef' drop drop' released size : ℕ} (sizeLe : coef ≤ coef')
+        (positive : 0 < released)
+        (charge : size ≤ 36 + 4 * (encNat (cap + 1)).length + coef * released)
+        (paid : released + drop * child.row.clock ≤ drop * clock) :
+        size ≤ 36 + 4 * (encNat (cap + 1)).length + coef' * released ∧
+          released + (drop + drop') * child.row.clock ≤ (drop + drop') * clock := by
+      have childLe : child.row.clock ≤ clock := by
+        by_contra! h
+        have mono := Nat.mul_le_mul_left drop (show clock ≤ child.row.clock by omega)
+        omega
+      refine ⟨charge.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ sizeLe) _), ?_⟩
+      have rest := Nat.mul_le_mul_left drop' childLe
+      rw [Nat.add_mul, Nat.add_mul]
+      omega
+    rcases route with ⟨rfl, k, lag, o, rfl⟩ | ⟨rfl, record, older, token, o, rfl⟩
+    · obtain ⟨call, step, tagged⟩ := query
+      obtain rfl : call = sourceCall q := (Sum.inl.inj tagged).symm
+      obtain ⟨released, positive, cost, paid⟩ := forwardCharge group contour step lower
+      obtain ⟨size, clock⟩ := widen (Nat.le_add_right A B) positive cost paid (drop' := E)
+      exact ⟨released, positive, size, clock⟩
+    · obtain ⟨call, step, tagged⟩ := query
+      obtain rfl : call = sourceCall q := (Sum.inl.inj tagged).symm
+      obtain ⟨released, positive, cost, paid⟩ := backwardCharge group contour step lower
+      obtain ⟨size, clock⟩ := widen (Nat.le_add_left B A) positive cost paid (drop' := D)
+      exact ⟨released, positive, size, by simpa only [Nat.add_comm E D] using clock⟩
+  obtain ⟨released, positive, charge, paid⟩ := raw
+  refine ⟨released, positive, ?_, paid⟩
+  have tagSize := (length_encFinite_lt (α := P.κ) (selectorKind forward)).le
+  have fixed := Nat.le_mul_of_pos_right overhead positive
+  have frame := P.length_encFrame_some ask (selectorKind forward) z
+  change (P.encFrame saved).length =
+    2 * ((encWalkRequest K request).length + 2) +
+      2 * (encFinite P.κ (selectorKind forward)).length +
+      ((P.proc (selectorKind forward)).enc z).length + 3 at frame
+  rw [frame, Nat.add_mul]
+  change _ + _ + 1 + 2 * ((encQuery K q).length + 3) ≤ _
+  change 2 * Nat.card P.κ + 49 ≤ overhead * released at fixed
   omega
 
 /-- The selected product's clock drop pays for the contour and selector, as
@@ -3366,37 +3366,48 @@ private theorem walkEvaluator_selection_product_charge (B : ℕ) :
           C * child.row.clock ≤
         2 * (etq entry).length + C * (root.query.getD ⟨0, 0, 0⟩).budget := by
   intro P contour
-  obtain ⟨A, payForward⟩ := walkEvaluator_forward_motion_charge ordinary replayContext
+  let _ := P.finite
+  obtain ⟨A, D, charge⟩ := walkEvaluator_selector_motion_slack ordinary replayContext
     hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose
     p rounds capacity N depth F hN hdepth
-  obtain ⟨D, payBackward⟩ := walkEvaluator_backward_motion_charge ordinary replayContext
-    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose
-    p rounds capacity N depth F hN hdepth
-  refine ⟨A + D + B, ?_⟩
+  let fixed := 2 * Nat.card P.κ + 4 + 4 * (encNat (K + 2)).length + B
+  refine ⟨(A + fixed) * D, ?_⟩
   intro cmd waiting a req forward rollback f z q undo child tailCost entry ask motion frame
     selector root route contourSaved selectorSaved checked tailPaid
-  obtain ⟨tag, selected, hselected, row, _, drop⟩ :=
-    productRowInput_guarded_row p rounds N depth root q undo rollback
-      (replayRoot_valid rounds depth _).2.1 checked
-  let rootClock := (root.query.getD ⟨0, 0, 0⟩).budget
-  have pay (lower other : ℕ)
-      (head : (P.encFrame frame).length + 1 +
-          ((P.encFrame selector).length + 1 + 2 * (etq motion).length) +
-            lower * selected.row.clock ≤ 2 * (etq entry).length + lower * rootClock) :
-      (P.encFrame frame).length + (P.encFrame selector).length + 2 + tailCost +
-          (lower + other + B) * child.row.clock ≤
-        2 * (etq entry).length + (lower + other + B) * rootClock := by
-    have slack := Nat.mul_le_mul_left (other + B) (Nat.succ_le_iff.mpr drop)
-    rw [row] at head
-    rw [Nat.mul_succ, Nat.add_mul, Nat.add_mul] at slack
-    change other * child.row.clock + B * child.row.clock + (other + B) ≤
-      other * rootClock + B * rootClock at slack
-    simp only [Nat.add_mul]
+  have group : root.ValidGroup := (replayRoot_valid rounds depth _).2.1
+  obtain ⟨tag, selected, hselected, row, _, _⟩ :=
+    productRowInput_guarded_row p rounds N depth root q undo rollback group checked
+  change ∃ r, (walkControl p rounds N root capacity F.dIn).Saves
+    (WalkLegal p rounds N root capacity F.dIn) cmd.cap f r ∧ ask = .inr (.inl r) at contourSaved
+  obtain ⟨r, hr, tagged⟩ := contourSaved
+  have requestEq : r = req := (Sum.inl.inj (Sum.inr.inj tagged)).symm
+  subst r
+  have rootEq : terminalRoot (frame :: waiting) a = root := rfl
+  have walkSave : (walkControl p rounds N (terminalRoot (frame :: waiting) a) capacity F.dIn).Saves
+      (WalkLegal p rounds N (terminalRoot (frame :: waiting) a) capacity F.dIn) cmd.cap f req := by
+    rwa [rootEq]
+  have selectedEq : productRowInput p rounds N depth tag
+      (some (terminalRoot (frame :: waiting) a, q)) = some selected := by rwa [rootEq]
+  obtain ⟨released, positive, size, clock⟩ := charge route walkSave selectorSaved selectedEq
+  rw [rootEq, row] at clock
+  have cap : (encNat (cmd.cap + 1)).length ≤ (encNat (K + 2)).length := by
+    apply Turing.MultiTapeTM.length_encNat_mono
+    cases cmd <;> simp [ContourCommand.cap]
+  have cost : (P.encFrame frame).length + (P.encFrame selector).length + 2 + tailCost ≤
+      2 * (etq entry).length + (A + fixed) * released := by
+    have kindSize := (length_encFinite_lt (α := P.κ) contourKind).le
+    have framing := P.length_encFrame_some entry contourKind f
+    change (P.encFrame frame).length = 2 * (etq entry).length +
+      2 * (encFinite P.κ contourKind).length + (encWalkContour K f).length + 3 at framing
+    change (encWalkContour K f).length + (P.encFrame selector).length + 1 +
+      2 * (etq motion).length ≤ 4 * (encNat (cmd.cap + 1)).length + A * released at size
+    have extra := Nat.le_mul_of_pos_right fixed positive
+    change 2 * Nat.card P.κ + 4 + 4 * (encNat (K + 2)).length + B ≤ fixed * released at extra
+    rw [framing, Nat.add_mul]
     omega
-  rcases route with ⟨rfl, k, lag, o, rfl⟩ | ⟨rfl, record, older, token, o, rfl⟩
-  · exact pay A D (payForward contourSaved selectorSaved hselected)
-  · rw [Nat.add_comm A D]
-    exact pay D A (payBackward contourSaved selectorSaved hselected)
+  have paid := Nat.mul_le_mul_left (A + fixed) clock
+  rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.mul_assoc] at paid
+  omega
 
 /-- A checked moving product callback of a selected motion starts a walk traversal of its child.
 The contour, the selector, the guarded callback chain and the child request fit in the clock

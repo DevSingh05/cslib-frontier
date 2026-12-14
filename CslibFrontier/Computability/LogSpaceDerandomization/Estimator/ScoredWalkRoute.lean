@@ -324,6 +324,81 @@ theorem scoredWalkEvaluator_local_calls (keep : Context m → ℕ → ℕ → �
     scored hscored embed hembed (show scoredWalkCall scored entry = some r from decoded)
     _ a _ _ reply.1 W 0 AnswerOk hentry hframe hs ht outOk walkCall
 
+/-- The scored selector's suspension and its product callback fit in the slack released
+by the selected child. The bound also covers the encoded walk request so the tally can
+charge its own frame and the adapter using the same clock drop. -/
+theorem scoredWalkEvaluator_selector_motion_charge (cap : ℕ) :
+    let P := scoredSystem
+    let T := terminalSystem
+    let lift := T.redirectForwarding redirection
+    ∃ A D : ℕ, ∀ {q : WalkCall Q K} {r : WalkRequest K} {forward : Bool}
+      {waiting : List P.Frame} {a : α} {f : Tour.Frame (WalkState K) (WalkIndex K)}
+      {z : (T.proc (walkSelectorKind ordinary replayContext hreplayContext motionSite hmotionSite
+        ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
+        forward)).Z} {source : Query K}
+      {tag : ProductVisit.Request K} {child : PairedChild m K},
+      let adapter := scoredWalkFrame ordinary replayContext hreplayContext motionSite hmotionSite
+        ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
+        scored hscored embed hembed q
+      let projected := lift.waiting (adapter :: waiting)
+      let root := walkEvaluatorRoot ordinary replayContext hreplayContext motionSite hmotionSite
+        ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
+        projected a
+      let kind := walkSelectorKind ordinary replayContext hreplayContext motionSite hmotionSite
+        ordinalCall hrowCall ordinalReply hrowReply expose p rounds capacity N depth F hN hdepth
+        forward
+      let entry : WalkCall Q K := .inr (.inl r)
+      let motion : WalkCall Q K := .inl (.inr (.inl source))
+      let saved : T.Frame := (entry, some ⟨kind, z⟩)
+      ((forward = true ∧ ∃ k lag o, r = .step (.walk k lag o)) ∨
+        (forward = false ∧ ∃ record older token o,
+          r = .back (.node (.select (.entered record older))) (.walk token o))) →
+      (walkControl p rounds N root capacity F.dIn).Saves
+        (WalkLegal p rounds N root capacity F.dIn) cap f r →
+      (T.proc kind).Saves (T.par ((entry, projected), a)) z motion →
+      productRowInput p rounds N depth tag (some (root, source)) = some child →
+      ∃ released : ℕ, 0 < released ∧
+        (P.encFrame (lift.frame saved)).length + 1 + (P.encFrame (motion, none)).length +
+          2 * (encWalkRequest K r).length ≤ A * released ∧
+        released + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  intro P T lift
+  let _ := T.finite
+  obtain ⟨A, D, charge⟩ := walkEvaluator_selector_motion_slack ordinary replayContext
+    hreplayContext motionSite hmotionSite ordinalCall hrowCall ordinalReply hrowReply expose
+    p rounds capacity N depth F hN hdepth
+  let constant := 4 * (encNat (cap + 1)).length + 2
+  let bound := A + constant
+  refine ⟨(2 * lift.factor + 1) * bound, D, ?_⟩
+  intro q r forward waiting a f z source tag child adapter projected root kind entry motion saved
+    route control step lower
+  obtain ⟨released, positive, cost, clock⟩ := charge route control step lower
+  change (encWalkContour K f).length + (T.encFrame saved).length + 1 + 2 * (etq motion).length ≤
+    4 * (encNat (cap + 1)).length + A * released at cost
+  let budget := bound * released
+  have fixed := Nat.le_mul_of_pos_right constant positive
+  have room : (T.encFrame saved).length + 1 + 2 * (etq motion).length + 2 ≤ budget := by
+    change 4 * (encNat (cap + 1)).length + 2 ≤ constant * released at fixed
+    dsimp only [budget, bound]
+    rw [Nat.add_mul]
+    omega
+  have savedRoom := (lift.charge saved).trans (Nat.mul_le_mul_left lift.factor
+    (show (T.encFrame saved).length + 1 ≤ budget by omega))
+  have length : (T.encFrame (motion, none)).length + 1 = 2 * (etq motion).length + 2 := by
+    simp only [ProcSystem.encFrame, length_encPair, encOption_none, List.length_nil, Nat.add_zero]
+  have motionRoom := (lift.charge (motion, none)).trans (Nat.mul_le_mul_left lift.factor
+    (show (T.encFrame (motion, none)).length + 1 ≤ budget by omega))
+  rw [show lift.frame (motion, none) = (motion, none) from
+    ProcSystem.redirectForwarding_frame_none (D := redirection) motion] at motionRoom
+  have savedLength := T.length_encFrame_some entry kind z
+  change (T.encFrame saved).length = 2 * ((encWalkRequest K r).length + 2) +
+    2 * (encFinite T.κ kind).length + ((T.proc kind).enc z).length + 3 at savedLength
+  change (P.encFrame (lift.frame saved)).length + 1 ≤ lift.factor * budget at savedRoom
+  change (P.encFrame (motion, none)).length + 1 ≤ lift.factor * budget at motionRoom
+  refine ⟨released, positive, ?_, clock⟩
+  rw [Nat.mul_assoc, Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
+  change _ ≤ 2 * (lift.factor * budget) + budget
+  omega
+
 /-- A scored move that requires selection runs the walk selector above its suspended
 adapter. The selector's row and motion requests are certified on the redirected stack. -/
 theorem scoredWalkEvaluator_selector_calls (keep : Context m → ℕ → ℕ → ℕ → Bool)

@@ -428,6 +428,23 @@ local notation "walkRedirect" =>
     (scoredWalkRedirect (ep := epO) (m := m) walkTallyScored walkTallyScored_space
       walkTallyEmbed walkTallyEmbed_space)
 
+local notation "walkRoot" =>
+  walkEvaluatorRoot ordinaryHere
+    (rowContext ∘ Prod.fst ∘ Prod.fst) (walkTallyReplayContext_space e rowContext hcontext)
+    (Prod.snd ∘ Prod.snd ∘ Prod.fst) (walkTallyMotionSite_space e)
+    (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space walkExposure
+    p rounds capacity N depth F hN hdepth
+
+local notation "walkAdapter" =>
+  scoredWalkFrame ordinaryHere
+    (rowContext ∘ Prod.fst ∘ Prod.fst) (walkTallyReplayContext_space e rowContext hcontext)
+    (Prod.snd ∘ Prod.snd ∘ Prod.fst) (walkTallyMotionSite_space e)
+    (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space walkExposure
+    p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space
+    walkTallyEmbed walkTallyEmbed_space
+
 /-- Project waiting requests through the walk and guest dispatchers to the host. -/
 noncomputable def walkTallyHostWaiting (waiting : List (evaluatorHere).Frame) :
     List (scoreOrdinary).Frame :=
@@ -773,14 +790,7 @@ theorem walkTallyEvaluator_motion_charge :
       let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
         depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
         hplaceBound scope unitScore z
-      let adapter := scoredWalkFrame ordinaryHere
-        (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
-        (fun x => x.1.2.2) (walkTallyMotionSite_space e)
-        (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
-        walkTallyOrdinalReply walkTallyOrdinalReply_space
-        (routedRetainedPortExposureProc capacity K classify θ b precision)
-        p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space
-        walkTallyEmbed walkTallyEmbed_space (walkTallyRequest e q)
+      let adapter := walkAdapter (walkTallyRequest e q)
       (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
         2 * (encWalkCall (encWalkTallyRequest e K) K (.inr (.inl r))).length ≤
         C * (budget + 1) := by
@@ -816,19 +826,11 @@ theorem walkTallyEvaluator_motion_charge :
   rw [Nat.add_mul]
   omega
 
-/-- The replayed guest owner determines the walk root above a suspended tally entry.
-Any selector scope pending when the tally starts is included in both replays. -/
+/-- The tally's replayed owner determines the walk root above the entry and above
+the motion adapter. Both replays include the selector scope pending at tally entry. -/
 theorem walkTallyEvaluator_root (waiting : List (evaluatorHere).Frame) (z : raw.Z) (a : α)
     (owner : TPar → Context m)
     (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) :
-    let ordinary := ordinaryHere
-    let T := withWalkEvaluator ordinary
-      (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
-      (fun x => x.1.2.2) (walkTallyMotionSite_space e)
-      (walkTallyOrdinalCall e)
-      (walkTallyOrdinalCall_space e) walkTallyOrdinalReply walkTallyOrdinalReply_space
-      (routedRetainedPortExposureProc capacity K classify θ b precision)
-      p rounds capacity N depth F hN hdepth
     let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
       hplaceBound scope unitScore z
@@ -836,16 +838,125 @@ theorem walkTallyEvaluator_root (waiting : List (evaluatorHere).Frame) (z : raw.
       depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
       hplaceBound scope unitScore waiting a
     replayRoot rounds depth (owner params) =
-      walkEvaluatorRoot ordinary (fun x => rowContext x.1.1)
-        (walkTallyReplayContext_space e rowContext hcontext) (fun x => x.1.2.2)
-        (walkTallyMotionSite_space e) (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
-        walkTallyOrdinalReply walkTallyOrdinalReply_space
-        (routedRetainedPortExposureProc capacity K classify θ b precision)
-        p rounds capacity N depth F hN hdepth (T.eraseFrames (frame :: waiting)) a := by
-  intro ordinary T frame params
-  change replayRoot rounds depth (owner (scope.update (_, _))) = _
-  rw [scopeOwner]
-  rfl
+      walkRoot ((walkRedirect).waiting (frame :: waiting)) a ∧
+    ∀ q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K),
+      replayRoot rounds depth (owner params) =
+        walkRoot ((walkRedirect).waiting (walkAdapter (walkTallyRequest e q) :: frame :: waiting))
+          a := by
+  intro frame params
+  have root : replayRoot rounds depth (owner params) =
+      walkRoot ((walkRedirect).waiting (frame :: waiting)) a := by
+    change replayRoot rounds depth (owner (scope.update (_, _))) = _
+    rw [scopeOwner]
+    rfl
+  refine ⟨root, fun q => root.trans ?_⟩
+  symm
+  exact scoredWalkEvaluator_root_neutral ordinaryHere
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+    (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space walkExposure
+    p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space
+    walkTallyEmbed walkTallyEmbed_space (.inl (.inr (.inl q))) (.inl (.inl none))
+    (walkAdapter (walkTallyRequest e q)).2 frame.2 waiting a (fun _ => rfl)
+
+/-- The selected product's clock drop pays for the tally, adapter and selector
+frames. The raw tally charge needs only an affine bound in the encoded walk request.
+The saved control and the selector's call are checked at the same replayed root. -/
+theorem walkTallyEvaluator_selected_motion_charge (cap fixed scale : ℕ)
+    (owner : TPar → Context m)
+    (scopeOwner : ∀ params root, owner (scope.update (params, root)) = root) :
+    let P := evaluatorHere
+    let T := walkBase
+    let lift := walkRedirect
+    ∃ B : ℕ, ∀ {q : ScoreTerminalTour.Request (WalkState K) (WalkIndex K)}
+      {r : WalkRequest K} {forwardRoute : Bool} (waiting : List P.Frame)
+      (z : raw.Z) (a : α) {f : Tour.Frame (WalkState K) (WalkIndex K)}
+      {source : Query K} {tag : ProductVisit.Request K} {child : PairedChild m K},
+      let frame := walkTallyFrame e ec F base rowContext hcontext forward p rounds capacity N
+        depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+        hplaceBound scope unitScore z
+      let adapter := walkAdapter (walkTallyRequest e q)
+      let projected := lift.waiting (adapter :: frame :: waiting)
+      let params := walkTallyParams e ec F base rowContext hcontext forward p rounds capacity N
+        depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+        hplaceBound scope unitScore waiting a
+      let root := replayRoot rounds depth (owner params)
+      let kind := walkSelectorKind ordinaryHere
+        (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+        (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+        (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+        walkTallyOrdinalReply walkTallyOrdinalReply_space walkExposure
+        p rounds capacity N depth F hN hdepth forwardRoute
+      let entry : WalkCall (WalkTallyRequest e K) K := .inr (.inl r)
+      let motion : WalkCall (WalkTallyRequest e K) K := .inl (.inr (.inl source))
+      ∀ (u : (T.proc kind).Z),
+      let selector : T.Frame := (entry, some ⟨kind, u⟩)
+      scoredWalkQuery q = some r →
+      (raw.enc z).length + (encScoredWalkQuery K q).length + 1 ≤
+        fixed + scale * (encWalkRequest K r).length →
+      ((forwardRoute = true ∧ ∃ k lag o, r = .step (.walk k lag o)) ∨
+        (forwardRoute = false ∧ ∃ record older token o,
+          r = .back (.node (.select (.entered record older))) (.walk token o))) →
+      (walkControl p rounds N root capacity F.dIn).Saves
+        (WalkLegal p rounds N root capacity F.dIn) cap f r →
+      (T.proc kind).Saves (T.par ((entry, projected), a)) u motion →
+      productRowInput p rounds N depth tag (some (root, source)) = some child →
+      (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
+        ((P.encFrame (lift.frame selector)).length + 1 + (P.encFrame (motion, none)).length) +
+        B * child.row.clock ≤ B * (root.query.getD ⟨0, 0, 0⟩).budget := by
+  intro P T lift
+  obtain ⟨A, D, selected⟩ := scoredWalkEvaluator_selector_motion_charge ordinaryHere
+    (fun x => rowContext x.1.1) (walkTallyReplayContext_space e rowContext hcontext)
+    (fun x => x.1.2.2) (walkTallyMotionSite_space e)
+    (walkTallyOrdinalCall e) (walkTallyOrdinalCall_space e)
+    walkTallyOrdinalReply walkTallyOrdinalReply_space walkExposure
+    p rounds capacity N depth F hN hdepth walkTallyScored walkTallyScored_space
+    walkTallyEmbed walkTallyEmbed_space cap
+  obtain ⟨C, outer⟩ := walkTallyEvaluator_motion_charge e ec F base rowContext hcontext forward
+    p rounds capacity N depth hN hdepth classify θ b precision raw init hinit select hselect
+    place hplace hplaceBound scope unitScore
+  let factor := C * (fixed + 1 + scale * A) + A
+  refine ⟨factor * D, ?_⟩
+  intro q r forwardRoute waiting z a f source tag child frame adapter projected params
+    root kind entry motion u selector decoded rawCost route saved step lower
+  have replay : root = walkRoot projected a :=
+    (walkTallyEvaluator_root e ec F base rowContext hcontext forward p rounds capacity N
+      depth hN hdepth classify θ b precision raw init hinit select hselect place hplace
+      hplaceBound scope unitScore waiting z a owner scopeOwner).2 q
+  obtain ⟨released, positive, selectedCost, drop⟩ :=
+    selected route (replay ▸ saved) step (replay ▸ lower)
+  change released + D * child.row.clock ≤
+    D * ((walkRoot projected a).query.getD ⟨0, 0, 0⟩).budget at drop
+  rw [← replay] at drop
+  change (P.encFrame (lift.frame selector)).length + 1 + (P.encFrame (motion, none)).length +
+    2 * (encWalkRequest K r).length ≤ A * released at selectedCost
+  change released + D * child.row.clock ≤ D * (root.query.getD ⟨0, 0, 0⟩).budget at drop
+  let bits := (encWalkRequest K r).length
+  have outerCost := outer z (fixed + scale * bits) decoded rawCost
+  change (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
+    2 * (encWalkCall (encWalkTallyRequest e K) K entry).length ≤
+      C * (fixed + scale * bits + 1) at outerCost
+  have bitsFit : bits ≤ A * released := by
+    change _ + 2 * bits ≤ _ at selectedCost
+    omega
+  have linear : fixed + scale * bits + 1 ≤ (fixed + 1 + scale * A) * released := by
+    have overhead := Nat.le_mul_of_pos_right (fixed + 1) positive
+    have scaled := Nat.mul_le_mul_left scale bitsFit
+    rw [← Nat.mul_assoc] at scaled
+    rw [Nat.add_mul]
+    omega
+  have tallyPaid := outerCost.trans (Nat.mul_le_mul_left C linear)
+  rw [← Nat.mul_assoc] at tallyPaid
+  have head : (P.encFrame frame).length + 1 + ((P.encFrame adapter).length + 1) +
+        ((P.encFrame (lift.frame selector)).length + 1 + (P.encFrame (motion, none)).length) ≤
+      factor * released := by
+    dsimp only [factor]
+    rw [Nat.add_mul]
+    omega
+  have paid := Nat.mul_le_mul_left factor drop
+  rw [Nat.mul_add, ← Nat.mul_assoc, ← Nat.mul_assoc] at paid
+  omega
 
 /-- Space and reply certificates for the immediate children of an installed walk tally. -/
 structure WalkTallyChildCalls {PPar : Type} {epp : PPar ↪ List Bool}
