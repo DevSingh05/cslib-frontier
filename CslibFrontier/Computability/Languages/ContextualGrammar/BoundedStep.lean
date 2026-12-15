@@ -28,6 +28,8 @@ with `|x| > p` is `x = uyv` for some `y ∈ L` and `0 < |uv| ≤ p`.
 * `Cslib.Language.not_isContextualLanguage_external_abPlusA`,
   `Cslib.Language.not_isContextualLanguage_external_twoB`: `ab⁺a ∉ ECC` (Corollary 2.2) and
   `a*ba*ba* ∉ ECC` (Corollary 2.5).
+* `Cslib.Language.not_isContextualLanguage_withoutChoice_plusUnion`: `a⁺ ∪ b⁺ ∉ EC ∪ IC`
+  (Corollary 2.3).
 -/
 
 @[expose] public section
@@ -204,6 +206,82 @@ theorem not_isContextualLanguage_external_twoB {F : _root_.Language T → Prop} 
       omega, rfl, ?_⟩
     rw [List.getLast?_append_of_ne_nil _ (by simp)]
     rfl
+
+/-- In a contextual grammar, every generated word is an axiom, or contains every letter of some
+nonempty context of a rule. -/
+theorem _root_.Cslib.ContextualGrammar.mem_axioms_or_exists_context (G : ContextualGrammar T)
+    {m : ContextualMode} {w : List T} (hw : w ∈ G.language m) :
+    w ∈ G.axioms ∨ ∃ r ∈ G.rules, r.context.left ++ r.context.right ≠ [] ∧
+      ∀ d ∈ r.context.left ++ r.context.right, d ∈ w := by
+  refine G.language_ind (P := fun w => w ∈ G.axioms ∨ ∃ r ∈ G.rules,
+    r.context.left ++ r.context.right ≠ [] ∧ ∀ d ∈ r.context.left ++ r.context.right, d ∈ w)
+    (fun a ha => .inl ha) (fun u v _ hstep ih => ?_) hw
+  have key : ∀ r ∈ G.rules, ∀ p x s, u = p ++ x ++ s → v = p ++ r.context.adjoin x ++ s →
+      (v ∈ G.axioms ∨ ∃ r ∈ G.rules, r.context.left ++ r.context.right ≠ [] ∧
+        ∀ d ∈ r.context.left ++ r.context.right, d ∈ v) := by
+    intro r hr p x s hu hv
+    by_cases he : r.context.left ++ r.context.right = []
+    · obtain ⟨hl, hr'⟩ := List.append_eq_nil_iff.mp he
+      have : v = u := by rw [hv, hu]; simp [WordContext.adjoin, hl, hr']
+      rw [this]
+      exact ih
+    · refine .inr ⟨r, hr, he, fun d hd => ?_⟩
+      rw [hv]
+      rcases List.mem_append.mp hd with hd | hd <;> simp [WordContext.adjoin, hd]
+  cases m with
+  | external =>
+    obtain ⟨r, hr, -, rfl⟩ := hstep
+    exact key r hr [] u [] (by simp) (by simp)
+  | internal =>
+    obtain ⟨p, x, s, rfl, r, hr, -, rfl⟩ := G.internalStep_iff.mp hstep
+    exact key r hr p x s rfl rfl
+
+/-- `a⁺ ∪ b⁺`. -/
+def plusUnion (a b : T) : _root_.Language T :=
+  {w | ∃ n, w = List.replicate (n + 1) a ∨ w = List.replicate (n + 1) b}
+
+/-- **Corollary 2.3** [EhrenfeuchtPaunRozenberg1997]: for `a ≠ b`, `a⁺ ∪ b⁺` is neither an
+external nor an internal contextual language without choice (`L ∉ EC ∪ IC`). The Handbook derives
+this from the mix property (Lemma 2.3); we argue directly: long words `aᴺ` and `bᴺ` force
+nonempty contexts over `{a}` and over `{b}`, and adjoining a `b`-context to `aᴺ` leaves `L`. -/
+theorem not_isContextualLanguage_withoutChoice_plusUnion (m : ContextualMode) {a b : T}
+    (hab : a ≠ b) : ¬ IsContextualLanguage m (· = ⊤) (plusUnion a b) := by
+  rintro ⟨G, hG, hL⟩
+  set N := (G.axioms.map List.length).sum with hN
+  have hlong : ∀ c : T, List.replicate (N + 1) c ∈ G.language m →
+      ∃ r ∈ G.rules, r.context.left ++ r.context.right ≠ [] ∧
+        ∀ d ∈ r.context.left ++ r.context.right, d = c := by
+    intro c hc
+    rcases G.mem_axioms_or_exists_context hc with hax | ⟨r, hr, hne, hd⟩
+    · have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) hax)
+      simp only [List.length_replicate] at this
+      omega
+    · exact ⟨r, hr, hne, fun d hdr => List.eq_of_mem_replicate (hd d hdr)⟩
+  have hmem : ∀ c, c = a ∨ c = b → List.replicate (N + 1) c ∈ G.language m := by
+    rintro c (rfl | rfl) <;> rw [hL]
+    exacts [⟨N, .inl rfl⟩, ⟨N, .inr rfl⟩]
+  obtain ⟨r, hr, hne, hd⟩ := hlong b (hmem b (.inr rfl))
+  -- Adjoin the `b`-context of `r` around `aᴺ⁺¹`.
+  have hstep : G.Step m (List.replicate (N + 1) a) (r.context.adjoin (List.replicate (N + 1) a)) :=
+    by
+    have hext : G.ExternalStep (List.replicate (N + 1) a)
+        (r.context.adjoin (List.replicate (N + 1) a)) :=
+      ⟨r, hr, by rw [hG r hr]; trivial, rfl⟩
+    cases m
+    exacts [hext, hext.internalStep]
+  have hv := G.mem_language_of_step (hmem a (.inl rfl)) hstep
+  rw [hL] at hv
+  obtain ⟨n, hv | hv⟩ := hv
+  · obtain ⟨d, hdr⟩ := List.exists_mem_of_ne_nil _ hne
+    have hdb := hd d hdr
+    have : d ∈ r.context.adjoin (List.replicate (N + 1) a) := by
+      rcases List.mem_append.mp hdr with h | h <;> simp [WordContext.adjoin, h]
+    rw [hv] at this
+    exact hab ((List.eq_of_mem_replicate this).symm.trans hdb)
+  · have : a ∈ r.context.adjoin (List.replicate (N + 1) a) := by
+      simp [WordContext.adjoin]
+    rw [hv] at this
+    exact hab (List.eq_of_mem_replicate this)
 
 end Language
 
