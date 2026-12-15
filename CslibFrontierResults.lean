@@ -450,6 +450,7 @@ import CslibFrontierResults.Entries.DHKEM
 import CslibFrontierResults.Entries.PictureRecognizableEMSO
 import CslibFrontierResults.Entries.ParsingSchemata
 import CslibFrontierResults.Entries.PictureSeparation
+import CslibFrontierResults.Entries.PictureRecognizableClosure
 import CslibFrontierResults.Entries.PinSyntacticMonoids
 import CslibFrontierResults.Entries.BrzozowskiMinimization
 import CslibFrontierResults.Entries.MerlinArthurCommunication
