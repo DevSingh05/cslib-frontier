@@ -7,12 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.StreamArithmetic.NumExpr
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumExpr
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwitch
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalRamp
-import Mathlib.Algebra.Order.Floor.Semiring
-import Mathlib.Data.Nat.Log
-import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -26,24 +23,30 @@ constants. The argument `t` of a function is given by an expression with the val
 
 ## Main definitions
 
-* `Cslib.StreamArithmetic.NumExpr.rat`: rational constants.
-* `Cslib.StreamArithmetic.NumExpr.clip`: clipping of an affine function to `[0, 1]`.
-* `Cslib.StreamArithmetic.NumExpr.switch`, `Cslib.StreamArithmetic.NumExpr.coSwitch`: polynomial
+* `Cslib.SignedDigitStream.NumExpr.rat`: rational constants.
+* `Cslib.SignedDigitStream.NumExpr.clip`: clipping of an affine function to `[0, 1]`.
+* `Cslib.SignedDigitStream.NumExpr.switch`, `Cslib.SignedDigitStream.NumExpr.coSwitch`: polynomial
   switches and their complements.
-* `Cslib.StreamArithmetic.NumExpr.ramp`: the rational ramp.
+* `Cslib.SignedDigitStream.NumExpr.ramp`: the rational ramp.
 
 ## Main results
 
-* `Cslib.StreamArithmetic.NumExpr.valid_clip`, `Cslib.StreamArithmetic.NumExpr.eval_clip`,
-  `Cslib.StreamArithmetic.NumExpr.valid_switch`, `Cslib.StreamArithmetic.NumExpr.eval_switch`,
-  `Cslib.StreamArithmetic.NumExpr.valid_coSwitch`, `Cslib.StreamArithmetic.NumExpr.eval_coSwitch`,
-  `Cslib.StreamArithmetic.NumExpr.valid_ramp`, `Cslib.StreamArithmetic.NumExpr.eval_ramp`: they are
-  normalized, and their values.
+* `Cslib.SignedDigitStream.NumExpr.valid_clip`, `Cslib.SignedDigitStream.NumExpr.eval_clip`,
+  `Cslib.SignedDigitStream.NumExpr.valid_switch`, `Cslib.SignedDigitStream.NumExpr.eval_switch`,
+  `Cslib.SignedDigitStream.NumExpr.valid_coSwitch`,
+  `Cslib.SignedDigitStream.NumExpr.eval_coSwitch`, `Cslib.SignedDigitStream.NumExpr.valid_ramp`,
+  `Cslib.SignedDigitStream.NumExpr.eval_ramp`: they are normalized, and their values.
+
+The reciprocal in the ramp has arguments in a long interval `[c, 1]`. It is computed as a product of
+reciprocals of factors `max (1 / 2) (min 1 (2 ^ j * x))`, each in `[1 / 2, 1]` for every input.
+So every reciprocal of the expression has its argument in `[1 / 4, 1]` unconditionally, as
+`NumExpr.Valid` requires; a sum of reciprocals weighted by a partition of unity would have its
+arguments in range only where the weights are nonzero.
 -/
 
 public section
 
-namespace Cslib.StreamArithmetic.NumExpr
+namespace Cslib.SignedDigitStream.NumExpr
 
 variable {ι : Type} {a : ι → ℝ}
 
@@ -77,9 +80,9 @@ theorem valid_rat {r : ℚ} (hr : |r| ≤ 1) : (rat r : NumExpr ι).Valid a := b
   split_ifs <;> exact ⟨h, r.den_pos⟩
 
 /-- The exponent of a power of two that is at least `c`. -/
-def scaleExp (c : ℚ) : ℕ := Nat.clog 2 ⌈c⌉₊
+private def scaleExp (c : ℚ) : ℕ := Nat.clog 2 ⌈c⌉₊
 
-theorem le_two_pow_scaleExp (c : ℚ) : c ≤ 2 ^ scaleExp c := by
+private theorem le_two_pow_scaleExp (c : ℚ) : c ≤ 2 ^ scaleExp c := by
   refine (Nat.le_ceil c).trans ?_
   have h := Nat.le_pow_clog (b := 2) (by norm_num) ⌈c⌉₊
   exact_mod_cast h
@@ -123,13 +126,14 @@ theorem valid_compl {x : NumExpr ι} (hx : x.Valid a) (h : 0 ≤ x.eval a) : (co
 /-! ### Clipping -/
 
 /-- Half of the difference to a constant. -/
-def halfSub (p : ℚ) (x : NumExpr ι) : NumExpr ι := add 0 1 x (neg (rat p))
+private def halfSub (p : ℚ) (x : NumExpr ι) : NumExpr ι := add 0 1 x (neg (rat p))
 
-theorem eval_halfSub (p : ℚ) (x : NumExpr ι) : (halfSub p x).eval a = (x.eval a - p) / 2 := by
+private theorem eval_halfSub (p : ℚ) (x : NumExpr ι) :
+    (halfSub p x).eval a = (x.eval a - p) / 2 := by
   simp only [halfSub, eval, eval_rat]
   ring
 
-theorem valid_halfSub {p : ℚ} {x : NumExpr ι} (hx : x.Valid a) (hp : |p| ≤ 1) :
+private theorem valid_halfSub {p : ℚ} {x : NumExpr ι} (hx : x.Valid a) (hp : |p| ≤ 1) :
     (halfSub p x).Valid a := by
   refine ⟨hx, valid_rat hp, le_rfl, ?_⟩
   have h' := eval_halfSub (a := a) p x
@@ -509,4 +513,4 @@ theorem valid_ramp {θ w : ℚ} {s : ℕ} {x : NumExpr ι} (hx : x.Valid a) (hθ
   rw [eval, ← mul_assoc, abs_mul, Rat.cast_ofNat, abs_of_nonneg (by linarith [hm.1])]
   exact (mul_le_mul (by linarith [hm.2]) h (abs_nonneg _) zero_le_one).trans_eq (one_mul 1)
 
-end Cslib.StreamArithmetic.NumExpr
+end Cslib.SignedDigitStream.NumExpr

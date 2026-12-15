@@ -103,17 +103,18 @@ variable {q cπ Cπ Cpair Cvar : ℝ}
 
 /-- A positive number of iterations with a small factorial tail. -/
 private theorem exists_iterations (hq : 0 < q) : ∃ k : ℕ, 0 < k ∧
-    Real.exp (1 / (1 / (128 * q))) * (1 / (1 / (128 * q))) ^ k / k.factorial ≤ 1 / (32 * q) := by
+    Real.exp (128 * q) * (128 * q) ^ k / k.factorial ≤ 1 / (32 * q) := by
   obtain ⟨k, hk⟩ := exists_factorial_bound_le (1 / (128 * q)) 1
-    (δ := min (1 / (32 * q)) (Real.exp (1 / (1 / (128 * q))) / 2)) (by positivity)
+    (δ := min (1 / (32 * q)) (Real.exp (128 * q) / 2)) (by positivity)
+  rw [one_div_one_div] at hk
   refine ⟨k, Nat.pos_of_ne_zero fun hzero => ?_, hk.trans (min_le_left _ _)⟩
-  exact not_le_of_gt (half_lt_self (Real.exp_pos (1 / (1 / (128 * q)))))
+  exact not_le_of_gt (half_lt_self (Real.exp_pos (128 * q)))
     (by simpa [hzero] using hk.trans (min_le_right _ _))
 
 /-- **Concrete hierarchy parameters** with a rational ramp, polynomial cutoffs, the strict core
 threshold ladder, and global fourth-root regularity. -/
 noncomputable def concrete (hq : 0 < q) (hcπ : 0 < cπ) :
-    FourthRootHierarchyParams q cπ Cπ Cpair Cvar := by
+    FourthRootHierarchyParams q cπ Cπ Cpair Cvar :=
   let θ : ℝ := 1 / (128 * q)
   let a : ℝ := 1 / (384 * q)
   let θ₂ : ℝ := θ + 3 * a
@@ -134,8 +135,9 @@ noncomputable def concrete (hq : 0 < q) (hcπ : 0 < cπ) :
   have hη₂ : η < η₂ := by dsimp [η, η₂]; linarith
   let k : ℕ := (exists_iterations hq).choose
   have hkpos : 0 < k := (exists_iterations hq).choose_spec.1
-  have htail : Real.exp (1 / θ) * (1 / θ) ^ k / k.factorial ≤ 1 / (32 * q) :=
-    (exists_iterations hq).choose_spec.2
+  have htail : Real.exp (1 / θ) * (1 / θ) ^ k / k.factorial ≤ 1 / (32 * q) := by
+    rw [one_div_one_div]
+    exact (exists_iterations hq).choose_spec.2
   let m : ℕ := ⌈q⌉₊ * (k + 1)
   have hcopies : q * ((k : ℝ) + 1) < (m : ℝ) + 1 := by
     push_cast [m]; nlinarith [Nat.le_ceil q, (Nat.cast_nonneg (α := ℝ) k)]
@@ -145,8 +147,7 @@ noncomputable def concrete (hq : 0 < q) (hcπ : 0 < cπ) :
   have hR : 4 * (J : ℝ) + 40 * |Cvar| ≤ cπ * R := (mul_div_cancel₀ _ hcπ.ne').ge
   have hγ : (1 / 2 : ℝ) < 4 / 5 := by norm_num
   have hκ : (1 / 4 : ℝ) < 1 / 2 := by norm_num
-  refine {
-    Q := rationalRamp4 θ a
+  { Q := rationalRamp4 θ a
     θ := θ
     θ₂ := θ₂
     L := 1
@@ -169,16 +170,24 @@ noncomputable def concrete (hq : 0 < q) (hcπ : 0 < cπ) :
     Q_le := rationalRamp4_le ha θ
     le_Q := le_rationalRamp4 ha θ
     Q_mono := monotone_rationalRamp4 ha θ
-    Q_lipschitz := fun s t hst => ?_
+    Q_lipschitz := fun s t hst => by
+      have h := (lipschitzWith_rationalRamp4 ha θ).dist_le_mul t s
+      rw [Real.dist_eq, Real.dist_eq, abs_of_nonneg (sub_nonneg.mpr hst)] at h
+      exact (le_abs_self _).trans h
     θ_pos := hθ
     L_nonneg := zero_le_one
-    truncation := ?_
+    truncation := by
+      calc θ₂ + Real.exp (1 / θ) * (1 / θ) ^ k / k.factorial ≤ θ₂ + 1 / (32 * q) := by
+            linarith
+        _ = (3 / 64) / q := by rw [hθ₂]; field_simp; ring
+        _ ≤ (1 / 8) / q := div_le_div_of_nonneg_right (by norm_num) hq.le
+        _ = 1 / (8 * q) := by ring
     χ_nonneg := polynomialSwitch4_nonneg _ _
     χ_le_one := polynomialSwitch4_le_one _ _
     χ_zero := fun _ h => polynomialSwitch4_of_le hτ h
     χ_one := fun _ h => polynomialSwitch4_of_ge hτ h
     τ₁_le := hτ₁
-    copies := ?_
+    copies := (div_le_div_iff₀ (by positivity) hq).mpr (by linarith)
     δ₀_pos := hδ₀
     ϕ_nonneg := polynomialSwitch4_nonneg _ _
     ϕ_le_one := polynomialSwitch4_le_one _ _
@@ -197,7 +206,9 @@ noncomputable def concrete (hq : 0 < q) (hcπ : 0 < cπ) :
     κ_zero := fun _ h => polynomialSwitch4_of_le hκ h
     κ_one := fun _ h => polynomialSwitch4_of_ge hκ h.le
     J_pos := Nat.succ_pos _
-    rank := ?_
+    rank := by
+      linarith [(div_le_iff₀ hδ₀).mp
+        ((Nat.le_ceil (2 * Cπ * m * k * (k + 1) / δ₀)).trans (Nat.cast_le.mpr (Nat.le_succ _)))]
     gate := Nat.le_ceil _
     R_rank := by linarith [abs_nonneg Cvar]
     R_var := by linarith [le_abs_self Cvar]
@@ -221,23 +232,12 @@ noncomputable def concrete (hq : 0 < q) (hcπ : 0 < cπ) :
     κ_mono := monotone_polynomialSwitch4 hκ.le
     κ_one_ge := fun _ h => polynomialSwitch4_of_ge hκ h
     Q_root := ⟨_, lipschitzWith_rationalRamp4_root ha θ⟩
-    cutoff_roots := ?_ }
-  · have h := (lipschitzWith_rationalRamp4 ha θ).dist_le_mul t s
-    rw [Real.dist_eq, Real.dist_eq, abs_of_nonneg (sub_nonneg.mpr hst)] at h
-    exact (le_abs_self _).trans h
-  · calc θ₂ + Real.exp (1 / θ) * (1 / θ) ^ k / k.factorial ≤ θ₂ + 1 / (32 * q) := by
-          linarith
-      _ = (3 / 64) / q := by rw [hθ₂]; field_simp; ring
-      _ ≤ (1 / 8) / q := div_le_div_of_nonneg_right (by norm_num) hq.le
-      _ = 1 / (8 * q) := by ring
-  · exact (div_le_div_iff₀ (by positivity) hq).mpr (by linarith)
-  · linarith [(div_le_iff₀ hδ₀).mp
-      ((Nat.le_ceil (2 * Cπ * m * k * (k + 1) / δ₀)).trans (Nat.cast_le.mpr (Nat.le_succ _)))]
-  · have hsw (a b : ℝ) := And.intro (exists_lipschitzWith_polynomialSwitch4_root a b)
-      (exists_lipschitzWith_one_sub_polynomialSwitch4_root a b)
-    simpa only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-      sub_sub_cancel] using ⟨hsw _ _, hsw _ _, (hsw η η₂).symm, (hsw (1 / 2) (4 / 5)).symm,
-        hsw _ _⟩
+    cutoff_roots := by
+      have hsw (a b : ℝ) := And.intro (exists_lipschitzWith_polynomialSwitch4_root a b)
+        (exists_lipschitzWith_one_sub_polynomialSwitch4_root a b)
+      simpa only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+        sub_sub_cancel] using ⟨hsw _ _, hsw _ _, (hsw η η₂).symm, (hsw (1 / 2) (4 / 5)).symm,
+          hsw _ _⟩ }
 
 /-- A concrete hierarchy witness exists. -/
 theorem nonempty (hq : 0 < q) (hcπ : 0 < cπ) :
@@ -250,8 +250,6 @@ variable (hq : 0 < q) (hcπ : 0 < cπ)
 theorem concrete_Q : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).Q =
     rationalRamp4 (1 / (128 * q)) (1 / (384 * q)) := by rfl
 
-theorem concrete_χ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).χ =
-    polynomialSwitch4 (1 / (8 * q)) (1 / (4 * q)) := by rfl
 
 theorem concrete_ϕ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).ϕ =
     polynomialSwitch4 (1 / (128 * q) / 400) (1 / (128 * q) / 200) := by rfl
@@ -260,11 +258,7 @@ theorem concrete_ρ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq 
     fun t => 1 - polynomialSwitch4 (1 / (128 * q) / 400 / 1000) (1 / (128 * q) / 400 / 500) t := by
   rfl
 
-theorem concrete_γ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).γ =
-    fun t => 1 - polynomialSwitch4 (1 / 2) (4 / 5) t := by rfl
 
-theorem concrete_κ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).κ =
-    polynomialSwitch4 (1 / 4) (1 / 2) := by rfl
 
 end Concrete
 

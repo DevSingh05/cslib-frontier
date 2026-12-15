@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
-public import CslibFrontier.Computability.StreamArithmetic.NumFunctions
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -21,32 +21,27 @@ are computed by normalized expressions. The argument `t` is given by an expressi
 
 ## Main definitions
 
-* `Matrix.FourthRootHierarchyParams.exprQ`, `Matrix.FourthRootHierarchyParams.exprχ`,
-  `Matrix.FourthRootHierarchyParams.exprϕ`, `Matrix.FourthRootHierarchyParams.exprρ`,
-  `Matrix.FourthRootHierarchyParams.exprγ`, `Matrix.FourthRootHierarchyParams.exprκ`: the
-  expressions.
+* `Matrix.FourthRootHierarchyParams.exprQ`, `Matrix.FourthRootHierarchyParams.exprϕ`,
+  `Matrix.FourthRootHierarchyParams.exprρ`: the expressions of the correction ramp, the detector
+  cutoff and the row gate.
 
 ## Main results
 
-* `Matrix.FourthRootHierarchyParams.exprQ_spec`, `Matrix.FourthRootHierarchyParams.exprχ_spec`,
-  `Matrix.FourthRootHierarchyParams.exprϕ_spec`, `Matrix.FourthRootHierarchyParams.exprρ_spec`,
-  `Matrix.FourthRootHierarchyParams.exprγ_spec`, `Matrix.FourthRootHierarchyParams.exprκ_spec`: they
-  are normalized, and their values.
+* `Matrix.FourthRootHierarchyParams.exprQ_spec`, `Matrix.FourthRootHierarchyParams.exprϕ_spec`,
+  `Matrix.FourthRootHierarchyParams.exprρ_spec`: they are normalized, and their values.
 -/
 
 public section
 
 namespace Matrix.FourthRootHierarchyParams
 
-open Cslib Cslib.StreamArithmetic
+open Cslib Cslib.SignedDigitStream
 
 variable {ι : Type} {a : ι → ℝ} (s : ℕ) (x : NumExpr ι)
 
 /-- The correction ramp, divided by `2 ^ s`. -/
 def exprQ : NumExpr ι := .ramp (1 / 2048) (1 / 6144) s x
 
-/-- The cutoff of copies. -/
-def exprχ : NumExpr ι := .switch (1 / 128) (1 / 64) s x
 
 /-- The cutoff of detectors. -/
 def exprϕ : NumExpr ι := .switch (1 / 819200) (1 / 409600) s x
@@ -54,11 +49,7 @@ def exprϕ : NumExpr ι := .switch (1 / 819200) (1 / 409600) s x
 /-- The row gate. -/
 def exprρ : NumExpr ι := .coSwitch (1 / 819200000) (1 / 409600000) s x
 
-/-- The cutoff `γ`. -/
-def exprγ : NumExpr ι := .coSwitch (1 / 2) (4 / 5) s x
 
-/-- The cutoff `κ`. -/
-def exprκ : NumExpr ι := .switch (1 / 4) (1 / 2) s x
 
 variable {x} (hx : x.Valid a)
 include hx
@@ -80,11 +71,6 @@ theorem exprQ_spec : (exprQ s x).Valid a ∧
     concrete_Q]
   norm_num
 
-theorem exprχ_spec : (exprχ s x).Valid a ∧
-    (exprχ s x).eval a = concreteParams.χ (2 ^ s * x.eval a) := by
-  refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).1, ?_⟩
-  rw [exprχ, NumExpr.eval_switch (by norm_num), concreteParams, concrete_χ]
-  norm_num
 
 theorem exprϕ_spec : (exprϕ s x).Valid a ∧
     (exprϕ s x).eval a = concreteParams.ϕ (2 ^ s * x.eval a) := by
@@ -98,16 +84,6 @@ theorem exprρ_spec : (exprρ s x).Valid a ∧
   rw [exprρ, NumExpr.eval_coSwitch (by norm_num), concreteParams, concrete_ρ]
   norm_num
 
-theorem exprγ_spec : (exprγ s x).Valid a ∧
-    (exprγ s x).eval a = concreteParams.γ (2 ^ s * x.eval a) := by
-  refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).2, ?_⟩
-  rw [exprγ, NumExpr.eval_coSwitch (by norm_num), concreteParams, concrete_γ]
-  norm_num
 
-theorem exprκ_spec : (exprκ s x).Valid a ∧
-    (exprκ s x).eval a = concreteParams.κ (2 ^ s * x.eval a) := by
-  refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).1, ?_⟩
-  rw [exprκ, NumExpr.eval_switch (by norm_num), concreteParams, concrete_κ]
-  norm_num
 
 end Matrix.FourthRootHierarchyParams

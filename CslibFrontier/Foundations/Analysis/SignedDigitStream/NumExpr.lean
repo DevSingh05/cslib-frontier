@@ -7,31 +7,33 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import Cslib.Init
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import CslibFrontier.Init
+public import Mathlib.Basic.Real.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
 # Normalized expressions
 
-Arithmetic expressions all of whose values are in `[-1, 1]`, so that the value of every part is the
-value of a stream of signed digits; the arguments of reciprocals are in `[1 / 4, 1]`, as for
-`Cslib.SignedDigitStream.recip64Stream`.
+Real arithmetic expressions all of whose values are in `[-1, 1]`, and the arguments of whose
+reciprocals are in `[1 / 4, 1]`. These are the ranges in which signed-digit streams represent values
+(`Cslib.SignedDigitStream.streamVal`) and in which `Cslib.SignedDigitStream.recip64Stream` computes
+reciprocals, so every part of such an expression can be evaluated by streams. This file provides
+the expressions and their values only.
 
 ## Main definitions
 
-* `Cslib.StreamArithmetic.NumExpr`: expressions, with their values `NumExpr.eval` and the condition
+* `Cslib.SignedDigitStream.NumExpr`: expressions, with their values `NumExpr.eval` and the condition
   `NumExpr.Valid` that they are normalized.
 
 ## Main results
 
-* `Cslib.StreamArithmetic.NumExpr.abs_eval_le_one`: the values are in `[-1, 1]`.
+* `Cslib.SignedDigitStream.NumExpr.abs_eval_le_one`: the values are in `[-1, 1]`.
 -/
 
 public section
 
-namespace Cslib.StreamArithmetic
+namespace Cslib.SignedDigitStream
 
 
 /-- **Normalized expressions** over leaves `ι`. -/
@@ -69,7 +71,9 @@ variable {ι : Type}
   | recip x => 1 / (64 * eval a x)
 
 /-- **An expression is normalized** for the values `a` of the leaves: the values of all parts are in
-`[-1, 1]`, and those of the arguments of reciprocals are in `[1 / 4, 1]`. -/
+`[-1, 1]`, and those of the arguments of reciprocals are in `[1 / 4, 1]`. A scaled sum also halves
+at least once (`1 ≤ r`): the digits of a sum are those of the average of the two summands,
+shifted, so the average must be a step of the evaluation. -/
 @[expose] def Valid (a : ι → ℝ) : NumExpr ι → Prop
   | leaf i => |a i| ≤ 1
   | const p q => p ≤ q ∧ 0 < q
@@ -103,14 +107,6 @@ theorem abs_eval_le_one {a : ι → ℝ} : ∀ {e : NumExpr ι}, e.Valid a → |
     rw [eval, abs_of_nonneg (by positivity), div_le_one (by linarith)]
     linarith
 
-/-- The average of two normalized expressions is normalized. -/
-theorem valid_halfAdd {a : ι → ℝ} {x y : NumExpr ι}
-    (hx : x.Valid a) (hy : y.Valid a) : (.add 0 1 x y : NumExpr ι).Valid a := by
-  refine ⟨hx, hy, le_rfl, ?_⟩
-  rw [pow_zero, pow_one, abs_mul, abs_of_nonneg (by positivity)]
-  linarith [abs_add_le (x.eval a) (y.eval a), NumExpr.abs_eval_le_one hx,
-    NumExpr.abs_eval_le_one hy]
-
 end NumExpr
 
-end Cslib.StreamArithmetic
+end Cslib.SignedDigitStream
