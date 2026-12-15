@@ -4891,6 +4891,7 @@ public import CslibFrontier.Probability.StatisticalDistance.CommitmentAmplificat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 public import CslibFrontier.Computability.Circuit.Formula.Composition
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CallData
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Trees
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
@@ -9334,6 +9335,7 @@ public import CslibFrontier.Tactic.PolyTime.PlainBoundary
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.QPMA
 public import CslibFrontier.Languages.Electrical.DCCertificate
 public import CslibFrontier.Foundations.Data.Code.PuncturedBallFourier
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentData
 public import CslibFrontier.Probability.PairwiseIndependentHash.SetHitting
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.Pieces
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
