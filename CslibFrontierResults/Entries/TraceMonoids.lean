@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Languages.Trace.Basic
 import CslibFrontier.Computability.Languages.Trace.LexNormalForm
 import CslibFrontier.Computability.Languages.Trace.Recognizable
 import CslibFrontier.Computability.Languages.Trace.LTS
+import CslibFrontier.Computability.Languages.Trace.DependenceOrder
 
 /-!
 # Trace monoids: projection lemma, Levi's lemma, normal forms, recognizability
@@ -111,3 +112,32 @@ register_result "recognizable-traces-by-diamond-automata" where
     property); a trace language is recognizable iff its word language is accepted by such an \
     automaton. Also proves that diamond-commuting LTSs have trace-closed trace sets and that \
     their `LTS.TraceEq` coincides with Mazurkiewicz trace equivalence."
+
+register_result "traces-determined-by-dependence-graphs" where
+  title := "A trace is determined by its dependence graph"
+  topic := "combinatorics on words"
+  sources := [
+    { paper := DiekertMetivier1997,
+      theorem := "Proposition 6.2 (traces are the finite dependence graphs)",
+      locator := "Section 6.1, pp. 497–499" }
+  ]
+  theorems := [
+    Cslib.Language.Trace.eq_iff_depEdge,
+    Cslib.Language.Trace.wordDepEdge_of_adjSwap
+  ]
+  corollaries := [
+    Cslib.Language.Trace.Occ.lt_iff_transGen,
+    Cslib.Language.Trace.Occ.isMin_iff_index_zero_and_of_dvd,
+    Cslib.Language.Trace.depHeight_eq_zero_iff_isMin,
+    Cslib.Language.Trace.depHeight_lt_of_lt,
+    Cslib.Language.Trace.exists_depEdge_depHeight_eq
+  ]
+  review := .recorded
+  scope := "Occurrences of a trace are pairs `(a, k)` with `k` below the number of `a`s, and \
+    the direct dependence relation joins occurrences of dependent letters in their order of \
+    appearance; it is invariant under swapping adjacent independent letters, so it is well \
+    defined on traces. Proves that two traces are equal iff they have the same letter counts \
+    and the same dependence relation, which is the injectivity half of Proposition 6.2. Also \
+    characterizes the minimal occurrences of the dependence order and proves basic facts \
+    about occurrence heights. Infinite dependence graphs and Proposition 6.1 are not \
+    formalized."
