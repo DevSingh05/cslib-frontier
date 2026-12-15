@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.StreamArithmetic.NumExpr
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Multiplication
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Reciprocal
 import Mathlib.Tactic.Linarith
 
 /-!
