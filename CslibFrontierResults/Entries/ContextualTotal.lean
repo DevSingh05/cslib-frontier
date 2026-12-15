@@ -28,7 +28,8 @@ register_result "total-contextual-languages-internal-bounded-step" where
   corollaries := [
     Cslib.IsTotalContextualLanguage.hasInternalBoundedStep,
     Cslib.Language.not_isTotalContextualLanguage_powTwoPower,
-    Cslib.Language.not_isTotalContextualLanguage_threeBlocks
+    Cslib.Language.not_isTotalContextualLanguage_threeBlocks,
+    Cslib.Language.not_hasInternalBoundedStep_of_threeBlocks
   ]
   review := .recorded
   scope := "Defines total contextual grammars (finite axioms and contexts, an arbitrary choice \
@@ -105,5 +106,32 @@ register_result "total-contextual-languages-closed-under-regular-operations-and-
     these positive cases without proof. Union and concatenation take the sum of the constants; \
     for the Kleene closure, a long word either has a factor longer than the constant, which is \
     shortened, or a short nonempty factor, which is deleted. The morphism and finite \
-    substitution cells of the column follow from the substitution group; the negative cells of \
-    the column are not covered."
+    substitution cells of the column follow from the substitution group; intersection, \
+    intersection with regular sets, and complement are a separate group."
+
+register_result "total-contextual-languages-not-closed-under-intersection-or-complement" where
+  title := "Total contextual languages are not closed under intersection, intersection with \
+    regular sets, or complement"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, intersection, complement, intersection with regular \
+        sets, column TC)",
+      locator := "Section 2.6, p. 250" }
+  ]
+  theorems := [
+    Cslib.Language.not_isTotalContextualLanguage_inf_isRegular,
+    Cslib.Language.not_isTotalContextualLanguage_inf,
+    Cslib.Language.not_forall_isTotalContextualLanguage_compl
+  ]
+  corollaries := [
+    Cslib.Language.hasInternalBoundedStep_markedThreeBlocks,
+    Cslib.Language.not_hasInternalBoundedStep_markedThreeBlocks_inf_headIs
+  ]
+  review := .recorded
+  scope := "Over a finite alphabet with three distinct letters a, b, c. The Handbook gives no \
+    explicit witnesses for these cells; the formal witness is L = c{aⁿbaⁿbaⁿ | n ≥ 1} ∪ \
+    a*ba*ba*, which has the IBS property (delete the marker c, or one letter a), while L ∩ cV* = \
+    c{aⁿbaⁿbaⁿ | n ≥ 1} does not, by the argument for L₃ of Corollary 2.2 with a prefix. As cV* \
+    is regular, hence context-free and total contextual, this covers intersection with regular \
+    sets and intersection; complement follows by De Morgan from closure under union."

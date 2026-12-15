@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Total
+public import CslibFrontier.Computability.Languages.ContextFreeLanguage
+public import CslibFrontier.Computability.Languages.RegularLanguage
 
 /-!
 # Closure of total contextual languages under the regular operations and mirror image
@@ -24,6 +26,12 @@ Kleene closure, a short nonempty factor that can be deleted outright.
 * `Cslib.IsTotalContextualLanguage.mul`: `TC` is closed under concatenation.
 * `Cslib.IsTotalContextualLanguage.kstar`: `TC` is closed under Kleene closure.
 * `Cslib.IsTotalContextualLanguage.reverse`: `TC` is closed under mirror image.
+* `Cslib.Language.not_isTotalContextualLanguage_inf_isRegular`,
+  `Cslib.Language.not_isTotalContextualLanguage_inf`,
+  `Cslib.Language.not_forall_isTotalContextualLanguage_compl`: `TC` is not closed under
+  intersection with regular languages, intersection, or complement. The witness is
+  `c{aⁿbaⁿbaⁿ} ∪ a*ba*ba*`, which has the IBS property because the marker `c` can be deleted,
+  while its intersection with `cV*` is `c{aⁿbaⁿbaⁿ}`, which does not (compare Corollary 2.2).
 -/
 
 @[expose] public section
@@ -136,5 +144,111 @@ theorem IsTotalContextualLanguage.kstar {L : _root_.Language T}
 theorem IsTotalContextualLanguage.reverse {L : _root_.Language T}
     (h : IsTotalContextualLanguage L) : IsTotalContextualLanguage L.reverse :=
   isTotalContextualLanguage_iff_hasInternalBoundedStep.mpr h.hasInternalBoundedStep.reverse
+
+/-- The language `a*ba*ba*`. -/
+def Language.twoSeparators (a b : T) : _root_.Language T :=
+  {w | ∃ i j k, w = List.replicate i a ++ [b] ++ List.replicate j a ++ [b] ++ List.replicate k a}
+
+/-- The language `c{aⁿbaⁿbaⁿ | n ≥ 1}`. -/
+def Language.markedThreeBlocksCore (a b c : T) : _root_.Language T :=
+  {w | ∃ n, 1 ≤ n ∧ w = c :: Language.threeBlocksWord a b n}
+
+/-- The language `c{aⁿbaⁿbaⁿ | n ≥ 1} ∪ a*ba*ba*`. -/
+def Language.markedThreeBlocks (a b c : T) : _root_.Language T :=
+  Language.markedThreeBlocksCore a b c + Language.twoSeparators a b
+
+/-- The language `cV*` of words beginning with `c`. -/
+def Language.headIs (c : T) : _root_.Language T :=
+  {w | ∃ x t, w = x :: t ∧ x = c}
+
+omit [Finite T] in
+theorem Language.hasInternalBoundedStep_twoSeparators (a b : T) :
+    HasInternalBoundedStep (Language.twoSeparators a b) := by
+  refine ⟨2, fun w hw hlen => ?_⟩
+  obtain ⟨i, j, k, rfl⟩ := hw
+  simp only [List.length_append, List.length_replicate, List.length_singleton] at hlen
+  rcases i with _ | i
+  · rcases j with _ | j
+    · rcases k with _ | k
+      · omega
+      · exact ⟨[b, b] ++ List.replicate k a, [a], [], [], [], by simp [List.replicate_succ'],
+          ⟨0, 0, k, by simp⟩, by simp, by simp⟩
+    · exact ⟨[b] ++ List.replicate j a, [a], [b] ++ List.replicate k a, [], [],
+        by simp [List.replicate_succ'], ⟨0, j, k, by simp⟩, by simp, by simp⟩
+  · exact ⟨List.replicate i a, [a], [b] ++ List.replicate j a ++ [b] ++ List.replicate k a, [],
+      [], by simp [List.replicate_succ'], ⟨i, j, k, by simp⟩, by simp, by simp⟩
+
+omit [Finite T] in
+theorem Language.hasInternalBoundedStep_markedThreeBlocks (a b c : T) :
+    HasInternalBoundedStep (Language.markedThreeBlocks a b c) := by
+  obtain ⟨p, hp⟩ := Language.hasInternalBoundedStep_twoSeparators a b
+  refine ⟨p + 1, fun w hw hlen => ?_⟩
+  rcases (_root_.Language.mem_add _ _ _).mp hw with ⟨n, -, rfl⟩ | hw
+  · exact ⟨[], [c], Language.threeBlocksWord a b n, [], [], by simp,
+      (_root_.Language.mem_add _ _ _).mpr (.inr ⟨n, n, n, by simp [Language.threeBlocksWord]⟩),
+      by simp, by simp⟩
+  · obtain ⟨x₁, u, x₂, v, x₃, rfl, hy, hpos, hle⟩ := hp _ hw (by omega)
+    exact ⟨x₁, u, x₂, v, x₃, rfl, (_root_.Language.mem_add _ _ _).mpr (.inr hy), hpos,
+      by omega⟩
+
+omit [Finite T] in
+theorem Language.not_hasInternalBoundedStep_markedThreeBlocks_inf_headIs {a b c : T}
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    ¬ HasInternalBoundedStep (Language.markedThreeBlocks a b c ⊓ Language.headIs c) := by
+  refine Language.not_hasInternalBoundedStep_of_threeBlocks hab (pre := [c])
+    (L := Language.markedThreeBlocks a b c ⊓ Language.headIs c)
+    (by simpa using hbc) (fun n hn => ⟨(_root_.Language.mem_add _ _ _).mpr (.inl ⟨n, hn, rfl⟩),
+      c, _, rfl, rfl⟩) ?_
+  rintro w ⟨hw, x, t, rfl, rfl⟩
+  rcases (_root_.Language.mem_add _ _ _).mp hw with ⟨n, -, hn⟩ | ⟨i, j, k, hw⟩
+  · exact ⟨n, hn⟩
+  · rcases i with _ | i
+    · simp only [List.replicate_zero, List.nil_append, List.cons_append, List.cons.injEq] at hw
+      exact absurd hw.1.symm hbc
+    · simp only [List.replicate_succ, List.cons_append, List.cons.injEq] at hw
+      exact absurd hw.1.symm hac
+
+/-- **Theorem 2.3** (Figure 2, intersection with regular sets, column `TC`)
+[EhrenfeuchtPaunRozenberg1997]: for distinct letters `a, b, c`, the total contextual language
+`c{aⁿbaⁿbaⁿ | n ≥ 1} ∪ a*ba*ba*` meets the regular language `cV*` in the language
+`c{aⁿbaⁿbaⁿ | n ≥ 1}`, which is not total contextual. -/
+theorem Language.not_isTotalContextualLanguage_inf_isRegular {a b c : T} (hab : a ≠ b)
+    (hac : a ≠ c) (hbc : b ≠ c) :
+    IsTotalContextualLanguage (Language.markedThreeBlocks a b c) ∧
+      (Language.headIs c).IsRegular ∧
+      ¬ IsTotalContextualLanguage (Language.markedThreeBlocks a b c ⊓ Language.headIs c) :=
+  ⟨isTotalContextualLanguage_iff_hasInternalBoundedStep.mpr
+      (Language.hasInternalBoundedStep_markedThreeBlocks a b c),
+    Language.IsRegular.setOf_head (· = c),
+    fun h => Language.not_hasInternalBoundedStep_markedThreeBlocks_inf_headIs hab hac hbc
+      h.hasInternalBoundedStep⟩
+
+/-- **Theorem 2.3** (Figure 2, intersection, column `TC`) [EhrenfeuchtPaunRozenberg1997]: for
+distinct letters `a, b, c`, `TC` is not closed under intersection. -/
+theorem Language.not_isTotalContextualLanguage_inf {a b c : T} (hab : a ≠ b) (hac : a ≠ c)
+    (hbc : b ≠ c) :
+    IsTotalContextualLanguage (Language.markedThreeBlocks a b c) ∧
+      IsTotalContextualLanguage (Language.headIs c) ∧
+      ¬ IsTotalContextualLanguage (Language.markedThreeBlocks a b c ⊓ Language.headIs c) := by
+  obtain ⟨h₁, h₂, h₃⟩ := Language.not_isTotalContextualLanguage_inf_isRegular hab hac hbc
+  exact ⟨h₁, isTotalContextualLanguage_of_isContextFree (Language.IsRegular.isContextFree h₂), h₃⟩
+
+/-- **Theorem 2.3** (Figure 2, complement, column `TC`) [EhrenfeuchtPaunRozenberg1997]: over a
+finite alphabet with three distinct letters, `TC` is not closed under complement, since it is
+closed under union but not under intersection. -/
+theorem Language.not_forall_isTotalContextualLanguage_compl {a b c : T} (hab : a ≠ b)
+    (hac : a ≠ c) (hbc : b ≠ c) :
+    ¬ ∀ L : _root_.Language T, IsTotalContextualLanguage L → IsTotalContextualLanguage Lᶜ := by
+  intro hcompl
+  obtain ⟨h₁, h₂, h₃⟩ := Language.not_isTotalContextualLanguage_inf hab hac hbc
+  apply h₃
+  have h := hcompl _ ((hcompl _ h₁).add (hcompl _ h₂))
+  convert h using 1
+  ext w
+  change w ∈ _ ∧ w ∈ _ ↔ ¬ (w ∈ (Language.markedThreeBlocks a b c)ᶜ + (Language.headIs c)ᶜ)
+  rw [_root_.Language.mem_add]
+  exact ⟨fun ⟨h₁, h₂⟩ h => h.elim (fun h => h h₁) (fun h => h h₂), fun h =>
+    ⟨Classical.byContradiction fun h₁ => h (.inl h₁),
+      Classical.byContradiction fun h₂ => h (.inr h₂)⟩⟩
 
 end Cslib

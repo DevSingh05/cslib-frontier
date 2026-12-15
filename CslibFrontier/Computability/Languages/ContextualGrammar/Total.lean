@@ -295,67 +295,67 @@ private theorem count_threeBlocksWord {a b : T} (hab : a ≠ b) (n : ℕ) :
     (Language.threeBlocksWord a b n).count b = 2 := by
   simp [Language.threeBlocksWord, List.count_replicate, hab]
 
-omit [DecidableEq T] in
-/-- If the word `aᴺbaᴺbaᴺ` loses `u` and `v` and becomes `aᵐbaᵐbaᵐ`, and the part before `u`
-contains a `b`, then `N = m`. -/
-private theorem eq_of_mem_prefix {a b : T} (hab : a ≠ b) {N m : ℕ} {x₁ r r' : List T}
-    (hx : Language.threeBlocksWord a b N = x₁ ++ r)
-    (hm : Language.threeBlocksWord a b m = x₁ ++ r') (h : b ∈ x₁) : N = m := by
-  classical
-  have h1 := congrArg (firstBlock b) hx
-  have h2 := congrArg (firstBlock b) hm
-  rw [firstBlock_threeBlocksWord hab, firstBlock_append_of_mem h] at h1 h2
-  omega
+private theorem firstBlock_prefix {a b : T} (hab : a ≠ b) {pre : List T} (hpre : b ∉ pre)
+    (n : ℕ) : firstBlock b (pre ++ Language.threeBlocksWord a b n) = pre.length + n := by
+  rw [firstBlock_append_of_not_mem hpre, firstBlock_threeBlocksWord hab]
+
+private theorem firstBlock_reverse_prefix {a b : T} (hab : a ≠ b) (pre : List T) (n : ℕ) :
+    firstBlock b (pre ++ Language.threeBlocksWord a b n).reverse = n := by
+  have hb : b ∈ Language.threeBlocksWord a b n := by simp [Language.threeBlocksWord]
+  rw [List.reverse_append, reverse_threeBlocksWord, firstBlock_append_of_mem hb,
+    firstBlock_threeBlocksWord hab]
 
 end ThreeBlocks
 
-/-- **Corollary 2.2** (`L₃`) [EhrenfeuchtPaunRozenberg1997]: for distinct letters `a, b`,
-`{aⁿbaⁿbaⁿ | n ≥ 1}` is not a total contextual language. Deleting `u` and `v` from `aᴺbaᴺbaᴺ`
-keeps both `b`s; the first block shrinks only if `u` lies in it and the last block only if `v`
-does, so the three blocks cannot all lose the same positive number of letters. -/
-theorem Language.not_isTotalContextualLanguage_threeBlocks {a b : T} (hab : a ≠ b) :
-    ¬ IsTotalContextualLanguage (Language.threeBlocks a b) := by
+/-- For distinct letters `a, b` and a word `pre` without `b`, a language whose words are all of
+the form `pre aᵐbaᵐbaᵐ` and that contains `pre aⁿbaⁿbaⁿ` for every `n ≥ 1` does not have the IBS
+property. Deleting `u` and `v` from `pre aᴺbaᴺbaᴺ` keeps both `b`s; the first block shrinks only
+if `u` lies before the first `b` and the last block only if `v` lies after the second `b`, so the
+three blocks cannot all lose the same positive number of letters. -/
+theorem Language.not_hasInternalBoundedStep_of_threeBlocks {a b : T} (hab : a ≠ b)
+    {pre : List T} (hpre : b ∉ pre) {L : _root_.Language T}
+    (hmem : ∀ n, 1 ≤ n → pre ++ Language.threeBlocksWord a b n ∈ L)
+    (hsub : ∀ w ∈ L, ∃ m, w = pre ++ Language.threeBlocksWord a b m) :
+    ¬ HasInternalBoundedStep L := by
   classical
-  intro h
-  obtain ⟨p, hp⟩ := h.hasInternalBoundedStep
-  obtain ⟨x₁, u, x₂, v, x₃, hx, ⟨m, -, hm⟩, hpos, -⟩ :=
-    hp (Language.threeBlocksWord a b (p + 1)) ⟨p + 1, by omega, rfl⟩
-      (by simp only [Language.threeBlocksWord, List.length_append, List.length_replicate,
-        List.length_singleton]; omega)
-  have hlN : (Language.threeBlocksWord a b (p + 1)).length = 3 * (p + 1) + 2 := by
+  rintro ⟨p, hp⟩
+  have hlen : ∀ n, (pre ++ Language.threeBlocksWord a b n).length = pre.length + 3 * n + 2 := by
+    intro n
     simp only [Language.threeBlocksWord, List.length_append, List.length_replicate,
-      List.length_singleton]; omega
-  have hlm : (Language.threeBlocksWord a b m).length = 3 * m + 2 := by
-    simp only [Language.threeBlocksWord, List.length_append, List.length_replicate,
-      List.length_singleton]; omega
+      List.length_singleton]
+    omega
+  have hcnt : ∀ n, (pre ++ Language.threeBlocksWord a b n).count b = 2 := by
+    intro n
+    rw [List.count_append, List.count_eq_zero.mpr hpre, count_threeBlocksWord hab]
+  obtain ⟨x₁, u, x₂, v, x₃, hx, hy, hpos, -⟩ :=
+    hp _ (hmem (p + 1) (by omega)) (by rw [hlen]; omega)
+  obtain ⟨m, hm⟩ := hsub _ hy
   have hl1 := congrArg List.length hx
   have hl2 := congrArg List.length hm
   have hc1 := congrArg (List.count b) hx
   have hc2 := congrArg (List.count b) hm
-  rw [count_threeBlocksWord hab] at hc1 hc2
+  rw [hlen] at hl1 hl2
+  rw [hcnt] at hc1 hc2
   simp only [List.length_append, List.count_append] at hl1 hl2 hc1 hc2 hpos
   have hu : b ∉ u := fun h => by have := List.count_pos_iff.mpr h; omega
   have hv : b ∉ v := fun h => by have := List.count_pos_iff.mpr h; omega
-  suffices hNm : p + 1 = m by omega
-  by_cases h₁ : b ∈ x₁
-  · exact eq_of_mem_prefix hab (r := u ++ x₂ ++ v ++ x₃) (r' := x₂ ++ x₃)
-      (by rw [hx]; simp only [List.append_assoc]) (by rw [← hm]; simp only [List.append_assoc]) h₁
-  by_cases h₃ : b ∈ x₃
-  · refine eq_of_mem_prefix hab (x₁ := x₃.reverse) (r := (u ++ x₂ ++ v).reverse ++ x₁.reverse)
-      (r' := x₂.reverse ++ x₁.reverse) ?_ ?_ (List.mem_reverse.mpr h₃)
-    · rw [← reverse_threeBlocksWord, hx]; simp only [List.reverse_append, List.append_assoc]
-    · rw [← reverse_threeBlocksWord, ← hm]; simp only [List.reverse_append, List.append_assoc]
-  have h₂ : b ∈ x₂ := by
-    by_contra h₂
-    rw [List.count_eq_zero.mpr h₁, List.count_eq_zero.mpr h₂, List.count_eq_zero.mpr h₃] at hc2
-    omega
   have f1 := congrArg (firstBlock b) hx
   have f2 := congrArg (firstBlock b) hm
   have r1 := congrArg (fun w => firstBlock b w.reverse) hx
   have r2 := congrArg (fun w => firstBlock b w.reverse) hm
-  simp only [reverse_threeBlocksWord, List.reverse_append] at r1 r2
-  rw [firstBlock_threeBlocksWord hab] at f1 f2 r1 r2
-  simp only [List.append_assoc] at f1 f2 r1 r2
+  rw [firstBlock_prefix hab hpre] at f1 f2
+  rw [firstBlock_reverse_prefix hab] at r1 r2
+  simp only [List.reverse_append, List.append_assoc] at f1 f2 r1 r2
+  by_cases h₁ : b ∈ x₁
+  · rw [firstBlock_append_of_mem h₁] at f1 f2
+    omega
+  by_cases h₃ : b ∈ x₃
+  · rw [firstBlock_append_of_mem (List.mem_reverse.mpr h₃)] at r1 r2
+    omega
+  have h₂ : b ∈ x₂ := by
+    by_contra h₂
+    rw [List.count_eq_zero.mpr h₁, List.count_eq_zero.mpr h₂, List.count_eq_zero.mpr h₃] at hc2
+    omega
   rw [firstBlock_append_of_not_mem h₁, firstBlock_append_of_not_mem hu,
     firstBlock_append_of_mem h₂] at f1
   rw [firstBlock_append_of_not_mem h₁, firstBlock_append_of_mem h₂] at f2
@@ -366,6 +366,16 @@ theorem Language.not_isTotalContextualLanguage_threeBlocks {a b : T} (hab : a �
     firstBlock_append_of_mem (List.mem_reverse.mpr h₂)] at r2
   simp only [List.length_reverse] at r1 r2
   omega
+
+/-- **Corollary 2.2** (`L₃`) [EhrenfeuchtPaunRozenberg1997]: for distinct letters `a, b`,
+`{aⁿbaⁿbaⁿ | n ≥ 1}` is not a total contextual language. -/
+theorem Language.not_isTotalContextualLanguage_threeBlocks {a b : T} (hab : a ≠ b) :
+    ¬ IsTotalContextualLanguage (Language.threeBlocks a b) := by
+  refine fun h => Language.not_hasInternalBoundedStep_of_threeBlocks (pre := [])
+    (L := Language.threeBlocks a b) hab List.not_mem_nil (fun n hn => ⟨n, hn, rfl⟩) ?_
+    h.hasInternalBoundedStep
+  rintro w ⟨m, -, rfl⟩
+  exact ⟨m, rfl⟩
 
 /-- **Theorem 2.4, `TC` part** [EhrenfeuchtPaunRozenberg1997]: the right prolongation of a
 language with the IBS property, with respect to any language, has the IBS property. -/
