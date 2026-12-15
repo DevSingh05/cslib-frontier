@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
+import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -23,6 +24,7 @@ belongs to `L`.
   contextual language is an axiom or has a proper factor in the language.
 * `Cslib.IsContextualLanguage.finite_minZero`: `Min₀(L)` is finite for every external contextual
   language `L` with choice (Lemma 2.6, case `i = 0`).
+* `Cslib.IsContextualLanguage.finite_minLevel`: all the sets `Minᵢ(L)` are finite (Lemma 2.6).
 * `Cslib.Language.not_isContextualLanguage_external_twoB_of_minZero`: `a*ba*ba* ∉ ECC`, because
   `Min₀(a*ba*ba*) ⊇ ba*b` is infinite (Corollary 2.5).
 * `Cslib.Language.twoB_mem_ic_not_mem_ecc`: on the other hand `a*ba*ba* ∈ IC`, so `IC ⊄ ECC`
@@ -71,6 +73,78 @@ theorem IsContextualLanguage.finite_minZero {F : _root_.Language T → Prop}
   rcases G.mem_axioms_or_exists_properFactor hx with hax | ⟨y, hy, hyx, hne⟩
   · exact hax
   · exact absurd (hmin y hy hyx) hne
+
+/-- `Minᵢ(L)`: `Min₀(L) = minZero L` and `Minᵢ₊₁(L) = Minᵢ(L) ∪ Min₀(L - Minᵢ(L))`. -/
+def Language.minLevel (L : _root_.Language T) : ℕ → _root_.Language T
+  | 0 => Language.minZero L
+  | i + 1 => Language.minLevel L i +
+      Language.minZero {x | x ∈ L ∧ x ∉ Language.minLevel L i}
+
+namespace ContextualGrammar
+
+/-- Every word generated externally is an axiom or arises in one step with a nonempty context
+from a generated word. -/
+theorem mem_axioms_or_exists_step (G : ContextualGrammar T) {w : List T}
+    (hw : w ∈ G.language .external) :
+    w ∈ G.axioms ∨ ∃ y ∈ G.language .external, ∃ r ∈ G.rules,
+      r.context.left ++ r.context.right ≠ [] ∧ w = r.context.adjoin y := by
+  refine G.language_ind (P := fun w => w ∈ G.axioms ∨ ∃ y ∈ G.language .external, ∃ r ∈ G.rules,
+    r.context.left ++ r.context.right ≠ [] ∧ w = r.context.adjoin y) (fun a ha => .inl ha) ?_ hw
+  rintro u v hu ⟨r, hr, -, rfl⟩ ih
+  by_cases he : r.context.left ++ r.context.right = []
+  · obtain ⟨hl, hr'⟩ := List.append_eq_nil_iff.mp he
+    have : r.context.adjoin u = u := by simp [WordContext.adjoin, hl, hr']
+    rw [this]
+    exact ih
+  · exact .inr ⟨u, hu, r, hr, he, rfl⟩
+
+/-- The words obtained from the axioms by at most `i` context adjunctions, ignoring selectors. -/
+def boundedSteps (G : ContextualGrammar T) : ℕ → Set (List T)
+  | 0 => {x | x ∈ G.axioms}
+  | i + 1 => G.boundedSteps i ∪
+      Set.image2 (fun r y => r.context.adjoin y) {r | r ∈ G.rules} (G.boundedSteps i)
+
+theorem finite_boundedSteps (G : ContextualGrammar T) (i : ℕ) : (G.boundedSteps i).Finite := by
+  induction i with
+  | zero => exact List.finite_toSet G.axioms
+  | succ i ih => exact ih.union (Set.Finite.image2 _ (List.finite_toSet G.rules) ih)
+
+theorem boundedSteps_mono (G : ContextualGrammar T) {i j : ℕ} (hij : i ≤ j) :
+    G.boundedSteps i ⊆ G.boundedSteps j := by
+  induction hij with
+  | refl => exact le_rfl
+  | step _ ih => exact ih.trans Set.subset_union_left
+
+end ContextualGrammar
+
+/-- **Lemma 2.6** [EhrenfeuchtPaunRozenberg1997]: for every external contextual language with
+choice, all the sets `Minᵢ(L)`, `i ≥ 0`, are finite. `Minᵢ(L)` is contained in the set `Kᵢ(G)` of
+words obtained from the axioms by at most `i` context adjunctions. -/
+theorem IsContextualLanguage.finite_minLevel {F : _root_.Language T → Prop}
+    {L : _root_.Language T} (hL : IsContextualLanguage .external F L) (i : ℕ) :
+    Set.Finite (α := List T) (Language.minLevel L i) := by
+  obtain ⟨G, -, rfl⟩ := hL
+  refine (G.finite_boundedSteps i).subset ?_
+  induction i with
+  | zero =>
+    intro x ⟨hx, hmin⟩
+    rcases G.mem_axioms_or_exists_properFactor hx with hax | ⟨y, hy, hyx, hne⟩
+    · exact hax
+    · exact absurd (hmin y hy hyx) hne
+  | succ i ih =>
+    intro x hx
+    rcases (_root_.Language.mem_add _ _ _).mp hx with hx | ⟨⟨hxL, hxM⟩, hmin⟩
+    · exact Set.subset_union_left (ih hx)
+    rcases G.mem_axioms_or_exists_step hxL with hax | ⟨y, hyL, r, hr, hne, rfl⟩
+    · exact G.boundedSteps_mono (Nat.zero_le _) hax
+    by_cases hyM : y ∈ Language.minLevel (G.language .external) i
+    · exact Set.subset_union_right ⟨r, hr, y, ih hyM, rfl⟩
+    · have hfac : y <:+: r.context.adjoin y :=
+        ⟨r.context.left, r.context.right, rfl⟩
+      have := congrArg List.length (hmin y ⟨hyL, hyM⟩ hfac)
+      simp only [WordContext.adjoin, List.length_append] at this
+      exact absurd (List.append_eq_nil_iff.mpr ⟨List.eq_nil_of_length_eq_zero (by omega),
+        List.eq_nil_of_length_eq_zero (by omega)⟩) hne
 
 namespace Language
 
