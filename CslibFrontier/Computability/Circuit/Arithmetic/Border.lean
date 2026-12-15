@@ -45,9 +45,8 @@ Laurent polynomials (`ApproximatedWithin.exists_laurentPolynomial`).
 * `Cslib.Circuits.Arithmetic.ApproximatedWithin.of_isAffineProjection`: affine projections cost at
   most a factor five.
 * `Cslib.Circuits.Arithmetic.ApproximatedWithin.exists_laurentPolynomial`,
-  `Cslib.Circuits.Arithmetic.ApproximatedWithin.of_laurentPolynomial`,
-  `Cslib.Circuits.Arithmetic.ApproximatedWithin.pos`: the constants can be taken to be Laurent
-  polynomials, and conversely.
+  `Cslib.Circuits.Arithmetic.ApproximatedWithin.of_laurentPolynomial` show that Laurent
+  polynomial constants suffice, with the same node bound.
 
 ## References
 

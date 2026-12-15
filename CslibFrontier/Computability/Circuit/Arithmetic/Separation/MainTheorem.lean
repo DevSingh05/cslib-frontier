@@ -40,8 +40,8 @@ field (`gridComplete_hcFamily`, `hcFamily_mem_VNP`).
 
 * `GridComplete.size_gt`, `GridComplete.not_computedWithin_pow`, `GridComplete.VP_ssubset_VNP`
   generalize Theorems L.1, L.2 and Corollary L.3, respectively.
-* `GridComplete.approx_size_gt`, `GridComplete.not_approximatedWithin_pow` and
-  `GridComplete.not_VNP_subset_VPBar` are deductions for approximation using Appendix N.
+* `GridComplete.approx_size_gt` and `GridComplete.not_approximatedWithin_pow` are deductions
+  for approximation using Appendix N.
   The first supplies the grid-complete bound used to prove Theorem N.5.
 * `PolynomialFamily.not_mem_VP_of_rpow_lt`, `PolynomialFamily.not_mem_VPBar_of_rpow_lt`: a family
   with the bound of Theorem L.1 is not in `VP` or `VPBar`, over a field in any universe.
@@ -193,11 +193,5 @@ theorem GridComplete.VP_ssubset_VNP {G : PolynomialFamily K} {κ : ℕ} (hG : Gr
     (hVNP : G ∈ VNP K) : VP K ⊂ VNP K :=
   let ⟨_, h⟩ := GridComplete.size_gt hG
   ⟨VP_subset_VNP, fun hVP => PolynomialFamily.not_mem_VP_of_rpow_lt h (hVP hVNP)⟩
-
-/-- **`¬ VNP ⊆ VPBar`** for every family complete for grid sums and in `VNP`. -/
-theorem GridComplete.not_VNP_subset_VPBar {G : PolynomialFamily K} {κ : ℕ} (hG : GridComplete G κ)
-    (hVNP : G ∈ VNP K) : ¬ VNP K ⊆ VPBar K :=
-  let ⟨_, h⟩ := GridComplete.approx_size_gt hG
-  fun hsub => PolynomialFamily.not_mem_VPBar_of_rpow_lt h (hsub hVNP)
 
 end Cslib.Circuits.Arithmetic

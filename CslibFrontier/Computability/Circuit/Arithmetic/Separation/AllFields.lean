@@ -18,12 +18,13 @@ import Mathlib.Algebra.Field.ZMod
 /-!
 # VP ≠ VNP and VNP ⊈ VPBar over every field: Theorems M.3, N.5 and L.1
 
-Theorem L.1 (`GridComplete.size_gt`, `GridComplete.approx_size_gt`) holds over every field
-`K : Type` with the absolute constant `1 / 1600²`, but its `m₀` depends on `K`. Theorems M.3 and
+The grid-complete generalization of Theorem L.1 (`GridComplete.size_gt`) and its approximate
+analogue (`GridComplete.approx_size_gt`) have constant `1 / 1600²` and a threshold depending on
+the field `K : Type` and the family. Theorems M.3 and
 N.5 make `m₀` depend only on the characteristic `p`, and allow fields in every universe: by Lemmas
 M.1 and N.2 (`Separation.lem_transfer`, `Separation.lem_transfer_approx`), an exact or approximating
 circuit over a field of characteristic `p` for a polynomial with integer coefficients gives one of
-the same size over the algebraic closure `K` of the prime field, where Theorem L.1 applies to the
+the same size over the algebraic closure `K` of the prime field, where both estimates apply to the
 Hamiltonian cycle polynomials (`gridComplete_hcFamily`, the grid-sum completeness of Proposition
 M.2) and, when `p ≠ 2`, to the permanents (`gridComplete_permFamily`). As `HC_m` is in `VNP` over
 every field (`hcFamily_mem_VNP`), it is neither in `VP` nor in `VPBar`, so `VP F ⊂ VNP F`
