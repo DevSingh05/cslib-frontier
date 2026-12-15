@@ -357,20 +357,6 @@ theorem networkTensor_coveredBy_hubTensor {K : Type} [CommSemiring K] {I : Type}
   have h := coveredBy_hubTensor hP hk π o₁ o₂
   rwa [← congrArg (networkTensor K k ℓ).withEntry (funext networkTensor_entry)] at h
 
-/-- Changing the scalars of a hub tensor along a ring homomorphism maps its entries pointwise. -/
-private theorem hubTensor_entry_map {K L : Type} [CommSemiring K] [CommSemiring L]
-    {I : Type} [DecidableEq I] (φ : K →+* L) {ℓ s : ℕ} (π : (Σ _ : Pair k, Bool) → I)
-    (S : Finset (Fin k)) (o₁ o₂ : I) (y : ∀ p, (hubTensor K ℓ s π S o₁ o₂).Index p) :
-    φ ((hubTensor K ℓ s π S o₁ o₂).entry y) = (hubTensor L ℓ s π S o₁ o₂).entry y := by
-  have hw (n : ℕ) (p q : I) (z : ∀ r, (wire K n p q).Index r) :
-      φ ((wire K n p q).entry z) = (wire L n p q).entry z := by
-    unfold wire push unit
-    dsimp only
-    split_ifs <;> simp
-  change φ ((∏ a, _) * _) = (∏ a, _) * _
-  rw [map_mul, map_prod, hw]
-  exact congrArg (· * _) (prod_congr rfl fun a _ => hw (2 ^ ℓ) _ _ _)
-
 /-- **A small approximating circuit for `f_{k,ℓ}` border-covers `T_{k,ℓ}` by two-hub tensors**
 ([AnthropicVPVNP2026], Appendix N, proof of Theorem N.5). Truncating the circuit's constants to
 Laurent polynomials (`ApproximatedWithin.exists_laurentPolynomial`), applying Lemma E.4
@@ -383,21 +369,17 @@ theorem networkTensor_borderCoveredBy_hubTensor {K : Type} [CommRing K] {I : Typ
     ∃ D : ℕ, (push π (networkTensor K k ℓ)).BorderCoveredBy D
       fun S : balancedSets k => hubTensor K ℓ s π S (o₁ S) (o₂ S) := by
   obtain ⟨Q, hQ, hQf⟩ := hP.exists_laurentPolynomial
-  obtain ⟨L, hL⟩ := coveredBy_hubTensor hQ hk π o₁ o₂
   refine exists_borderCoveredBy_of_coveredBy_laurentPolynomial (v := fun x =>
     Q.coeff (blockMonomial Prod.fst univ (BlockChoice.ofProd univ (assemble fun e d =>
       (BitString.equivFin ℓ).symm (x (π ⟨e, d⟩) ⟨⟨e, d⟩, rfl⟩))))) (fun x i hi => ?_)
-    ⟨fun S p a b => L S p a b, fun x => ?_⟩
+    ?_
   · have h := hQf (blockMonomial Prod.fst univ (BlockChoice.ofProd univ (assemble fun e d =>
       (BitString.equivFin ℓ).symm (x (π ⟨e, d⟩) ⟨⟨e, d⟩, rfl⟩)))) i hi
     rw [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] at h
     exact h.trans (if_congr Iff.rfl
       (networkTensor_entry (fun a => x (π a) ⟨a, rfl⟩)).symm rfl)
-  · refine (hL x).trans (sum_congr rfl fun S _ => ?_)
-    unfold localApply
-    refine Fintype.sum_equiv (Equiv.refl (∀ p, (hubTensor K ℓ s π S (o₁ S) (o₂ S)).Index p))
-      _ _ fun y => congrArg₂ (· * ·) rfl ?_
-    exact (hubTensor_entry_map (K := K) LaurentPolynomial.C π S (o₁ S) (o₂ S) y).symm
+  · simpa only [hubTensor, mapEntries_mul, mapEntries_prod, mapEntries_wire] using!
+      coveredBy_hubTensor hQ hk π o₁ o₂
 
 /-! ### Proposition E.5 -/
 
