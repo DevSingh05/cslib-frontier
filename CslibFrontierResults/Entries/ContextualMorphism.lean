@@ -1,0 +1,57 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.ContextualGrammar.Morphism
+
+/-!
+# Collected results: contextual languages under morphisms
+-/
+
+register_result "external-contextual-languages-closed-under-nonerasing-morphisms" where
+  title := "External contextual languages with choice are closed under nonerasing morphisms"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, λ-free morphisms, column ECC)",
+      locator := "Section 2.6, p. 250" }
+  ]
+  theorems := [
+    Cslib.IsContextualLanguage.external_flatMap
+  ]
+  corollaries := [
+    Cslib.HasExternalBoundedStep.flatMap
+  ]
+  review := .recorded
+  scope := "Over finite source and target alphabets, with arbitrary selectors. Proved through \
+    the EBS characterization (Lemma 2.1) rather than the Handbook's grammar construction (Lemma \
+    2.13): a nonerasing morphism with longest letter image M maps the EBS constant p to M·p."
+
+register_result "internal-contextual-languages-without-choice-not-closed-under-morphisms" where
+  title := "Internal contextual languages without choice are not closed under nonerasing \
+    morphisms (erratum)"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, λ-free morphisms, column IC) and Lemma 2.13",
+      locator := "Section 2.6, pp. 250–252" }
+  ]
+  theorems := [
+    Cslib.Language.not_isContextualLanguage_internal_withoutChoice_flatMap
+  ]
+  corollaries := [
+    Cslib.Language.not_isContextualLanguage_internal_withoutChoice_positivePowerPair,
+    Cslib.Language.flatMapImage_positivePower
+  ]
+  review := .recorded
+  scope := "Refutes the table entry, which marks IC as closed under λ-free morphisms (Lemma \
+    2.13 claims closure under finite substitution). The counterexample: a⁺ is in IC, but its \
+    image (bc)⁺ under a ↦ bc, for b ≠ c, is not, because a nonempty context inserted both \
+    before bc and between b and c would have to start with both b and c. The Handbook's \
+    construction maps contexts letterwise, which in internal mode lets the image contexts be \
+    inserted inside the image of a single letter."
