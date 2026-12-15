@@ -7,10 +7,12 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Catalytic.VertexEqualityNative
+public import CslibFrontier.Computability.Catalytic.VertexEqualitySpace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
 public import Mathlib.Data.Nat.Digits.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
 
 /-!
 # Catalytic vertex equality as a procedure of a counter program with calls
@@ -36,6 +38,8 @@ state it returns the value of the side and leaves the global registers unchanged
   register, as a procedure.
 * `Cslib.Catalytic.keyBody`: the key test, as a procedure.
 * `Cslib.Catalytic.VertexEqIndex`, `Cslib.Catalytic.vertexEqBody`: the vertex test.
+* `Cslib.Catalytic.primVisitBody`: endpoints from primitives
+  (`Turing.CounterProgram.WithCalls.Prim`).
 * `Cslib.Catalytic.vertexBlock`: the twelve global registers that hold a memory.
 
 ## Main results
@@ -45,6 +49,8 @@ state it returns the value of the side and leaves the global registers unchanged
 * `Cslib.Catalytic.vertexEqBody_triple`: **the restore law.** Started with global registers that
   hold the stored form of any catalytic state, the vertex test returns `1` if the two endpoints
   are equal and `0` otherwise, and ends with the global registers it started with.
+* `Cslib.Catalytic.vertexEqBody_computableInLogSpace`: with endpoints from primitives computed in
+  the space of primitives, the test is computable in logarithmic space.
 
 ## References
 
@@ -699,6 +705,18 @@ its value is `1` if the endpoints are equal and `0` otherwise. -/
   .seq ((List.finRange 64).foldr (fun p s => .seq (vertexEqPhase ix p) s) .skip)
     (.assign 0 (.reg 2))
 
+/-- **Endpoints from primitives.** With side `0` (local register `1`) the procedure returns the
+value of primitive `k₀` on the arguments `args₀`, with side `1` that of primitive `k₁` on `args₁`.
+The arguments are expressions in the argument `u` of the test (local register `0`) and the side. -/
+@[expose] def primVisitBody (k₀ k₁ : ℕ) (args₀ args₁ : List Expr) : Stmt :=
+  .ite (.reg 1) (.const 1) (.prim 0 k₀ args₀) (.prim 0 k₁ args₁)
+
+/-- The endpoint of `Cslib.Catalytic.primVisitBody` from primitive `k` on the arguments `args`, for
+the argument `u` and the side `s`, on the input word `w`. -/
+@[expose] def primEndpoint (P : WithCalls) (w : List Bool) (k : ℕ) (args : List Expr) (u s : ℕ) :
+    ℕ :=
+  (P.prim k).f (args.map (·.eval [u, s]), w)
+
 /-! #### Registers of a block in a list of global registers -/
 
 private theorem write_append (pre l : List ℕ) (k v : ℕ) :
@@ -1191,6 +1209,30 @@ private theorem runs_phases (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
     rw [List.foldl_cons, ← h]
     exact congrArg (ps.foldl _) (nativeVertexProc_step B n₀ p _ (T, l))
 
+omit hpre in
+/-- The endpoints from primitives meet the specification of `visit`. -/
+private theorem primVisit_triple {k₀ k₁ : ℕ} {args₀ args₁ : List Expr}
+    (hv : P.body ix.visit = primVisitBody k₀ k₁ args₀ args₁) {u : ℕ} (hu : u < 2 ^ K)
+    (hx : primEndpoint P word k₀ args₀ u 0 < 2 ^ K)
+    (hy : primEndpoint P word k₁ args₁ u 1 < 2 ^ K) (T : VertexCatState B n₀) (s : ℕ)
+    (hs : s < 2) :
+    P.Triple word W G 0 (· = (glob B n₀ pre post (.ofState T) 0, [u, s])) (P.body ix.visit)
+      fun z => z.1 = glob B n₀ pre post (.ofState T) 0 ∧ z.2.getD 0 0 =
+        if s = 0 then primEndpoint P word k₀ args₀ u 0 else primEndpoint P word k₁ args₁ u 1 := by
+  rintro _ rfl
+  rw [hv]
+  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have hfit (a b : ℕ) (ha : a < 2 ^ K) (hb : b < 2 ^ K) :
+      Fits W G (glob B n₀ pre post (.ofState T) 0, [a, b]) := by
+    refine fits_glob hK hpreK hpostK hG hW (wf_ofState T) (Nat.two_pow_pos K) ?_ (by simp)
+    simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
+    rintro z (rfl | rfl) <;> assumption
+  interval_cases s
+  · exact ⟨_, .ite_lt (by simp) (.prim (hfit u 0 hu (by omega)) (hfit _ 0 hx (by omega))),
+      rfl, rfl⟩
+  · exact ⟨_, .ite_ge (by simp) (.prim (hfit u 1 hu (by omega)) (hfit _ 1 hy (by omega))),
+      rfl, rfl⟩
+
 end Phase
 
 /-- **The catalytic vertex test.** Let the program have the bodies of the test at the indices
@@ -1243,5 +1285,86 @@ theorem vertexEqBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ} (ix
   exact ⟨_, .seq (.assign hfit₀ (hfit u 0 hu (by omega) rfl))
     (.seq hr (.assign (hfit u _ hu hb rfl) (hfit _ _ hb hb rfl))), rfl, rfl⟩
 
+
+/-! ### In logarithmic space -/
+
+section LogSpace
+
+open MultiTapeTM ComputableInSpace
+
+private theorem vertexBlock_zero (B n : ℕ) :
+    vertexBlock (vertexWidths B n) (.ofState (0 : VertexCatState B n)) 0 =
+      [0, 0, 0, 0, 0, 0, (vertexWidths B n).top₁, (vertexWidths B n).digitTop₁,
+        (vertexWidths B n).len₁, (vertexWidths B n).top₂, (vertexWidths B n).digitTop₂,
+        (vertexWidths B n).len₂] := by
+  simp [vertexBlock, VertexMemory.ofState, residues, List.ofFn_const, Nat.ofDigits_replicate_zero]
+
+/-- **The catalytic vertex test in logarithmic space.** Let procedure `p` be the vertex test with
+the endpoints from primitives (`Cslib.Catalytic.primVisitBody`), and let the primitives be
+computed in the space of primitives (`Turing.CounterProgram.WithCalls.Prim.InSpace`), such as
+those of `Cslib.Complexity.PairedTimeLayerFamily`. Let the endpoints have `n a ≤ S a` bits and
+the argument `u a` have at most `S a` bits, where `S` is logarithmic. Started with the stored form
+of the zero catalytic state, after `ix.base` zeros, the test computes the equality of the
+endpoints in logarithmic space. The registers have `K = vertexCatBits (n a) (n a) + S a + 1` bits,
+which is `O(log N)` on inputs of length `N`. -/
+theorem vertexEqBody_computableInLogSpace {α : Type} {encA : α ↪ List Bool} (P : WithCalls)
+    (p : ℕ) (ix : VertexEqIndex) (hp : P.body p = vertexEqBody ix)
+    (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁) (hs₂ : P.body ix.sweep₂ = sweepBody ix.stage₂)
+    (hk : P.body ix.key = keyBody (ix.base + 4) (ix.base + 3)) {k₀ k₁ : ℕ}
+    {args₀ args₁ : List Expr} (hv : P.body ix.visit = primVisitBody k₀ k₁ args₀ args₁)
+    (hP : ∀ q ∈ P.prims, q.InSpace encA) {S n u : α → ℕ}
+    (hS : S ≼ fun a => Nat.log2 (encA a).length) (hn : ComputableInSpace n encA encNat S)
+    (hnS : ∀ a, n a ≤ S a) (hu : ComputableInSpace u encA encNat S) (huS : ∀ a, u a < 2 ^ S a)
+    (hx : ∀ a, primEndpoint P (encA a) k₀ args₀ (u a) 0 < 2 ^ n a)
+    (hy : ∀ a, primEndpoint P (encA a) k₁ args₁ (u a) 1 < 2 ^ n a) :
+    ComputableInLogSpace (fun a => if primEndpoint P (encA a) k₀ args₀ (u a) 0 =
+      primEndpoint P (encA a) k₁ args₁ (u a) 1 then 1 else 0) encA encNat := by
+  obtain ⟨K, hKdef⟩ : ∃ K : α → ℕ, ∀ a, K a = vertexCatBits (n a) (n a) + S a + 1 :=
+    ⟨_, fun _ => rfl⟩
+  have hcat : (fun a => vertexCatBits (n a) (n a)) ≼ S :=
+    BigOLe.trans ⟨vertexCatLinearConst 1, fun a => vertexCatBits_le (by omega)⟩ (.of_le hnS)
+  obtain ⟨c, hc⟩ := hcat
+  have hKS (a : α) : K a ≤ (c + 2) * (S a + 1) := by
+    have := hc a
+    rw [hKdef]
+    nlinarith
+  have hlt {a : α} {v m : ℕ} (hv : v < 2 ^ m) (hm : m ≤ K a) : v < 2 ^ K a :=
+    hv.trans_le (Nat.pow_le_pow_right (by norm_num) hm)
+  have hglob : ComputableInSpace (fun a => List.replicate ix.base 0 ++
+      (vertexBlock (vertexWidths (n a) (n a)) (.ofState (0 : VertexCatState (n a) (n a))) 0 ++ []))
+      encA (encList encNat) S := by
+    have hw := vertexWidthsList_inSpace hn hn ⟨c, hc⟩
+    simp only [vertexBlock_zero, List.append_nil]
+    space
+  refine P.computableInLogSpace p hP hglob (args := fun a => [u a]) (by space)
+    (W := fun a => 14 * (2 * K a + 1))
+    (G := fun a => (ix.base + 12 + 0) * (2 * K a + 1))
+    (B := fun a => width [u a, 0, 1, 0] + 1 + 0) (fun a => ?_) hS ?_ ?_ ?_
+  · have hpre : (List.replicate ix.base 0).length = ix.base := List.length_replicate
+    have hKa' := hKdef a
+    have hnSa := hnS a
+    have hKa : vertexCatBits (n a) (n a) < K a := by omega
+    have hpreK : Bounded (K a) (List.replicate ix.base 0) := by
+      intro z hz
+      rw [List.eq_of_mem_replicate hz]
+      exact Nat.two_pow_pos _
+    have hpostK : Bounded (K a) [] := by simp [Bounded]
+    have hux := hlt (huS a) (by omega : S a ≤ K a)
+    obtain ⟨z, hz, hz₁, hz₂⟩ := vertexEqBody_triple ix hpre hKa hpreK hpostK
+      (by rw [hpre]) le_rfl hs₁ hs₂ hk (u := u a) hux
+      (hlt (hx a) (by omega)) (hlt (hy a) (by omega)) (hx a) (hy a)
+      (fun T s hs => primVisit_triple ix hKa hpreK hpostK (by rw [hpre]) le_rfl hv
+        hux (hlt (hx a) (by omega)) (hlt (hy a) (by omega)) T s hs) le_rfl 0 _ rfl
+    exact ⟨z, hp ▸ hz, hz₂⟩
+  · exact BigOLe.trans ⟨14 * (2 * c + 5), fun a => by nlinarith [hKS a]⟩ hS
+  · exact BigOLe.trans ⟨(ix.base + 12) * (2 * c + 5), fun a => by nlinarith [hKS a]⟩ hS
+  · refine BigOLe.trans ⟨7, fun a => ?_⟩ hS
+    have h₀ : (encNat 0).length = 0 := rfl
+    have h₁ : (encNat 1).length = 1 := rfl
+    have := length_encNat_le_of_lt_two_pow (huS a)
+    simp only [width_cons, width_nil, h₀, h₁]
+    omega
+
+end LogSpace
 
 end Cslib.Catalytic
