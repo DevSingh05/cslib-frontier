@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import Cslib.Foundations.Data.OmegaSequence.Flatten
 public import Mathlib.Data.Fintype.Pigeonhole
+public import Mathlib.Data.Set.Finite.List
+public import Mathlib.Order.KonigLemma
+import Mathlib.Basic.Finite.Prod
 
 /-!
 # ω-codes
@@ -27,9 +30,12 @@ and proves:
 * Example 3.1(4): `{0, 01, 11}` is a code but not an ω-code, since
   `0 (11)^ω = 01 (11)^ω`; so the inclusion `𝒦_ω ⊆ 𝒦_*` is proper.
 * Example 3.1(3): `{101, 01}` is an ω-code and a (−ω)-code.
-* Theorem 4.5, ⇒: a language of nonempty words with finite deciphering delay
-  (`HasDecipheringDelay`, Definition 4.4 for the noiseless channel) is an ω-code
-  (`HasDecipheringDelay.isOmegaCode`); the languages with delay `0` are the prefix codes.
+* Theorem 4.5: a finite language of nonempty words has finite deciphering delay
+  (`HasDecipheringDelay`, Definition 4.4 for the noiseless channel) if and only if it is an
+  ω-code (`exists_hasDecipheringDelay_iff_isOmegaCode`). The forward direction holds for all
+  languages (`HasDecipheringDelay.isOmegaCode`); the converse uses Kőnig's lemma to combine
+  arbitrarily long ambiguous prefixes into two factorizations of one infinite word. The
+  languages with delay `0` are the prefix codes.
 * (−ω)-codes (`IsNegOmegaCode`), via reversal: every (−ω)-code is a code, suffix codes are
   (−ω)-codes, and by Example 3.1(4) the classes of ω-codes and (−ω)-codes are incomparable.
 * Theorem 5.1 for η = ω: a letter-to-word encoding is injective on infinite words if and only if
@@ -769,6 +775,164 @@ theorem HasDecipheringDelay.isOmegaCode {K : Set (List α)} {d : ℕ} (h : HasDe
   rw [take_succ, take_succ, List.flatten_cons, List.flatten_cons] at hpre
   exact h _ (hls 0) _ (hls' 0) _ _ (length_take _ _) (mem_of_mem_take (fun k => hls (k + 1)) d)
     (mem_of_mem_take (fun k => hls' (k + 1)) _) hpre
+
+/-- If the concatenations of `ls.take i` and `ls'.take i` are prefix-comparable for every `i`,
+then two sequences of nonempty words have the same concatenation. -/
+private theorem flatten_eq_of_forall_prefix_or_prefix {K : Set (List α)} (hK : [] ∉ K)
+    {ls ls' : ωSequence (List α)} (hls : ∀ k, ls k ∈ K) (hls' : ∀ k, ls' k ∈ K)
+    (h : ∀ i, (ls.take i).flatten <+: (ls'.take i).flatten ∨
+      (ls'.take i).flatten <+: (ls.take i).flatten) : ls.flatten = ls'.flatten := by
+  refine ωSequence.ext fun n => Option.some_inj.mp ?_
+  have h1 := le_length_flatten_take hK hls (n + 1)
+  have h2 := le_length_flatten_take hK hls' (n + 1)
+  have e1 : (ls.take (n + 1)).flatten[n]? = some (ls.flatten n) := by
+    rw [flatten_take_eq_take hK (s := ls.flatten) ⟨hls, rfl⟩, getElem?_take (by omega)]
+  have e2 : (ls'.take (n + 1)).flatten[n]? = some (ls'.flatten n) := by
+    rw [flatten_take_eq_take hK (s := ls'.flatten) ⟨hls', rfl⟩, getElem?_take (by omega)]
+  rw [← e1, ← e2]
+  rcases h (n + 1) with ⟨t, ht⟩ | ⟨t, ht⟩
+  · rw [← ht, List.getElem?_append_left (by omega)]
+  · rw [← ht, List.getElem?_append_left (by omega)]
+
+omit [Inhabited α] in
+/-- Witnesses of the failure of deciphering delay `d`: two lists `P = u :: v` and `Q = u' :: w`
+of codewords, both of length at least `d + 1`, with different first codewords and
+`P.flatten <+: Q.flatten`. -/
+private theorem exists_witness_of_not_hasDecipheringDelay {K : Set (List α)} {d : ℕ}
+    (hnd : ¬HasDecipheringDelay K d) :
+    ∃ P Q : List (List α), d + 1 ≤ P.length ∧ d + 1 ≤ Q.length ∧ (∀ w ∈ P, w ∈ K) ∧
+      (∀ w ∈ Q, w ∈ K) ∧ P.flatten <+: Q.flatten ∧ P.head? ≠ Q.head? := by
+  unfold HasDecipheringDelay at hnd
+  push Not at hnd
+  obtain ⟨u, hu, u', hu', v, w, hv, hvK, hwK, hpre, hne⟩ := hnd
+  refine ⟨u :: v, u' :: (w ++ List.replicate d u), by simp [hv], by simp, fun z hz => ?_,
+    fun z hz => ?_, ?_, by simpa using hne⟩
+  · rcases List.mem_cons.mp hz with rfl | hz
+    exacts [hu, hvK z hz]
+  · rcases List.mem_cons.mp hz with rfl | hz
+    · exact hu'
+    rcases List.mem_append.mp hz with hz | hz
+    exacts [hwK z hz, List.eq_of_mem_replicate hz ▸ hu]
+  · rw [List.flatten_cons, List.flatten_cons, List.flatten_append, ← List.append_assoc]
+    exact hpre.trans (List.prefix_append _ _)
+
+omit [Inhabited α] in
+/-- A coherent family of finite prefixes `g i` of lengths `i` comes from an ω-sequence. -/
+private theorem exists_seq_take_eq {β : Type*} (g : ℕ → List β) (hlen : ∀ i, (g i).length = i)
+    (hcoh : ∀ i j, i ≤ j → (g j).take i = g i) : ∃ s : ωSequence β, ∀ i, s.take i = g i := by
+  refine ⟨⟨fun k => (g (k + 1))[k]'(by rw [hlen]; omega)⟩, fun i => ?_⟩
+  refine List.ext_getElem (by rw [length_take, hlen]) fun k hk1 hk2 => ?_
+  rw [take_get]
+  rw [length_take] at hk1
+  change (g (k + 1))[k]'(by rw [hlen]; omega) = _
+  simp only [← hcoh (k + 1) i (by omega), List.getElem_take]
+
+omit [Inhabited α] in
+private theorem finite_setOf_length_eq {K : Set (List α)} (hfin : K.Finite) (i : ℕ) :
+    {A : List (List α) | A.length = i ∧ ∀ w ∈ A, w ∈ K}.Finite := by
+  have := hfin.to_subtype
+  refine ((List.finite_length_eq K i).image (List.map Subtype.val)).subset ?_
+  rintro A ⟨hA, hAK⟩
+  exact ⟨A.attach.map fun w => ⟨w.val, hAK w.val w.property⟩, by simp [hA], by simp⟩
+
+omit [Inhabited α] in
+/-- **Kőnig's lemma** for witnesses over a finite language: if `P d` and `Q d` are lists of
+codewords of lengths at least `d + 1`, then there are ω-sequences `ls`, `ls'` of codewords such
+that every pair of prefixes `(ls.take i, ls'.take i)` is the pair of prefixes of some
+`(P d, Q d)`. -/
+private theorem exists_seqs_of_witnesses {K : Set (List α)} (hfin : K.Finite)
+    {P Q : ℕ → List (List α)} (hP : ∀ d, d + 1 ≤ (P d).length) (hQ : ∀ d, d + 1 ≤ (Q d).length)
+    (hPK : ∀ d, ∀ w ∈ P d, w ∈ K) (hQK : ∀ d, ∀ w ∈ Q d, w ∈ K) :
+    ∃ ls ls' : ωSequence (List α), (∀ k, ls k ∈ K) ∧ (∀ k, ls' k ∈ K) ∧
+      ∀ i, ∃ d, (P d).take i = ls.take i ∧ (Q d).take i = ls'.take i := by
+  let S : ℕ → Set (List (List α)) := fun i => {A | A.length = i ∧ ∀ w ∈ A, w ∈ K}
+  -- Level `i` of the Kőnig tree: pairs of length-`i` prefixes shared by infinitely many
+  -- witnesses.
+  let T : ℕ → Type _ := fun i => {AB : List (List α) × List (List α) //
+    AB.1 ∈ S i ∧ AB.2 ∈ S i ∧ {d | (P d).take i = AB.1 ∧ (Q d).take i = AB.2}.Infinite}
+  have hTfin : ∀ i, Finite (T i) := fun i => by
+    have : Finite (S i) := (finite_setOf_length_eq hfin i).to_subtype
+    refine Finite.of_injective
+      (fun x : T i => ((⟨x.val.1, x.property.1⟩ : S i), (⟨x.val.2, x.property.2.1⟩ : S i)))
+      fun x y hxy => ?_
+    simp only [Prod.mk.injEq, Subtype.mk.injEq] at hxy
+    exact Subtype.ext (Prod.ext hxy.1 hxy.2)
+  have hTne : ∀ i, Nonempty (T i) := fun i => by
+    have : Finite (S i) := (finite_setOf_length_eq hfin i).to_subtype
+    let g : ℕ → S i × S i := fun d =>
+      (⟨(P (d + i)).take i, by simp only [List.length_take]; have := hP (d + i); omega,
+        fun w hw => hPK _ w (List.mem_of_mem_take hw)⟩,
+       ⟨(Q (d + i)).take i, by simp only [List.length_take]; have := hQ (d + i); omega,
+        fun w hw => hQK _ w (List.mem_of_mem_take hw)⟩)
+    obtain ⟨y, hy⟩ := Finite.exists_infinite_fiber g
+    refine ⟨⟨(y.1.val, y.2.val), y.1.property, y.2.property, ((Set.infinite_coe_iff.mp hy).image
+      (add_left_injective i).injOn).mono ?_⟩⟩
+    rintro _ ⟨d, hd, rfl⟩
+    simp only [Set.mem_preimage, Set.mem_singleton_iff] at hd
+    rw [← hd]
+    exact ⟨rfl, rfl⟩
+  let π : {i j : ℕ} → i ≤ j → T j → T i := fun {i j} hij x =>
+    ⟨(x.val.1.take i, x.val.2.take i),
+      ⟨by simp [x.property.1.1, hij], fun w hw => x.property.1.2 w (List.mem_of_mem_take hw)⟩,
+      ⟨by simp [x.property.2.1.1, hij], fun w hw => x.property.2.1.2 w (List.mem_of_mem_take hw)⟩,
+      x.property.2.2.mono fun d hd => ⟨by rw [← hd.1, List.take_take, Nat.min_eq_left hij],
+        by rw [← hd.2, List.take_take, Nat.min_eq_left hij]⟩⟩
+  obtain ⟨f, hf⟩ := @exists_seq_forall_proj_of_forall_finite T (hTfin 0) hTne π
+    (fun i a => Subtype.ext (Prod.ext (List.take_of_length_le a.property.1.1.le)
+      (List.take_of_length_le a.property.2.1.1.le)))
+    (fun i j k hij hjk a => Subtype.ext (Prod.ext
+      (by
+        change (a.val.1.take j).take i = a.val.1.take i
+        rw [List.take_take, Nat.min_eq_left hij])
+      (by
+        change (a.val.2.take j).take i = a.val.2.take i
+        rw [List.take_take, Nat.min_eq_left hij])))
+    (fun i a => by have := hTfin (i + 1); exact Set.toFinite _)
+  obtain ⟨ls, hls⟩ := exists_seq_take_eq (fun i => (f i).val.1) (fun i => (f i).property.1.1)
+    fun i j hij => by rw [← hf hij]
+  obtain ⟨ls', hls'⟩ := exists_seq_take_eq (fun i => (f i).val.2) (fun i => (f i).property.2.1.1)
+    fun i j hij => by rw [← hf hij]
+  have hmem : ∀ (s : ωSequence (List α)) (k : ℕ), (∀ w ∈ s.take (k + 1), w ∈ K) → s k ∈ K :=
+    fun s k h => by
+      simpa [take_get] using h _ (List.getElem_mem (show k < (s.take (k + 1)).length by simp))
+  refine ⟨ls, ls', fun k => hmem ls k ((hls (k + 1)).symm ▸ (f (k + 1)).property.1.2),
+    fun k => hmem ls' k ((hls' (k + 1)).symm ▸ (f (k + 1)).property.2.1.2), fun i => ?_⟩
+  obtain ⟨d, hd1, hd2⟩ := (f i).property.2.2.nonempty
+  exact ⟨d, hd1.trans (hls i).symm, hd2.trans (hls' i).symm⟩
+
+/-- **[JurgensenKonstantinidis1997, Theorem 4.5, ⇐]** A finite ω-code has finite deciphering
+delay. Otherwise, for every `d` there are factorizations `u v` and `u' w` with `u ≠ u'`,
+`|v| = d` and `u v` a prefix of `u' w`; by Kőnig's lemma
+(`exists_seq_forall_proj_of_forall_finite`), these combine into two different factorizations of
+one infinite word. -/
+theorem IsOmegaCode.exists_hasDecipheringDelay {K : Set (List α)} (h : IsOmegaCode K)
+    (hfin : K.Finite) : ∃ d, HasDecipheringDelay K d := by
+  by_contra hnd
+  push Not at hnd
+  choose P Q hP hQ hPK hQK hPQ hhead using fun d =>
+    exists_witness_of_not_hasDecipheringDelay (hnd d)
+  obtain ⟨ls, ls', hlsK, hls'K, hpref⟩ := exists_seqs_of_witnesses hfin hP hQ hPK hQK
+  have hpre : ∀ (L : List (List α)) i, (L.take i).flatten <+: L.flatten := fun L i => by
+    conv_rhs => rw [← List.take_append_drop i L]
+    rw [List.flatten_append]
+    exact List.prefix_append _ _
+  have heq := h.2 ls ls' hlsK hls'K (flatten_eq_of_forall_prefix_or_prefix h.1 hlsK hls'K
+    fun i => by
+      obtain ⟨d, hd1, hd2⟩ := hpref i
+      rw [← hd1, ← hd2]
+      exact List.prefix_or_prefix_of_prefix ((hpre _ i).trans (hPQ d)) (hpre _ i))
+  obtain ⟨d, hd1, hd2⟩ := hpref 1
+  apply hhead d
+  have e1 := congrArg List.head? hd1
+  have e2 := congrArg List.head? hd2
+  simp only [List.head?_take, take_one, Nat.one_ne_zero, ↓reduceIte, List.head?_cons] at e1 e2
+  rw [e1, e2, heq]
+
+/-- **[JurgensenKonstantinidis1997, Theorem 4.5]** A finite language of nonempty words has finite
+deciphering delay if and only if it is an ω-code. -/
+theorem exists_hasDecipheringDelay_iff_isOmegaCode {K : Set (List α)} (hfin : K.Finite)
+    (hK : [] ∉ K) : (∃ d, HasDecipheringDelay K d) ↔ IsOmegaCode K :=
+  ⟨fun ⟨_, hd⟩ => hd.isOmegaCode hK, fun h => h.exists_hasDecipheringDelay hfin⟩
 
 /-- **[JurgensenKonstantinidis1997, Example 3.1(3)]** `{101, 01}` is a (−ω)-code: the reversed
 language `{101, 10}` has deciphering delay `1`. -/

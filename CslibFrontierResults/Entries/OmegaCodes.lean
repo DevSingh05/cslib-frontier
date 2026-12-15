@@ -96,23 +96,27 @@ register_result "unique-omega-decodability-of-encodings" where
     variants are not formalized."
 
 register_result "finite-deciphering-delay-omega-codes" where
-  title := "Codes with finite deciphering delay are ω-codes"
+  title := "A finite language has finite deciphering delay iff it is an ω-code"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definition 4.4 (noiseless channel, η = *), Theorem 4.5 (⇒)",
+      theorem := "Definition 4.4 (noiseless channel, η = *), Theorem 4.5",
       locator := "Section 4, pp. 538–539" }
   ]
   theorems := [
-    Cslib.Language.HasDecipheringDelay.isOmegaCode
+    Cslib.Language.exists_hasDecipheringDelay_iff_isOmegaCode
   ]
   corollaries := [
+    Cslib.Language.HasDecipheringDelay.isOmegaCode,
+    Cslib.Language.IsOmegaCode.exists_hasDecipheringDelay,
     Cslib.Language.hasDecipheringDelay_zero_iff
   ]
   review := .recorded
   scope := "Defines deciphering delay `d` for the noiseless channel (`HasDecipheringDelay K d`: \
     if a codeword followed by `d` codewords is a prefix of a codeword followed by codewords, \
-    the two first codewords agree) and proves that every language of nonempty words with \
-    finite deciphering delay is an ω-code, for arbitrary (not only finite) languages; also \
-    that delay `0` characterizes prefix codes. The converse of Theorem 4.5 (finite ω-codes \
-    have finite deciphering delay) is not formalized."
+    the two first codewords agree) and proves that a finite language of nonempty words has \
+    finite deciphering delay iff it is an ω-code. The direction from finite delay to ω-code is \
+    proved for arbitrary languages; the converse uses Kőnig's lemma \
+    (`exists_seq_forall_proj_of_forall_finite`). Also proves that delay `0` characterizes \
+    prefix codes. The source's class `𝓛_rdecodable` is the class of codes with some finite \
+    delay, i.e. `∃ d, HasDecipheringDelay K d`."
