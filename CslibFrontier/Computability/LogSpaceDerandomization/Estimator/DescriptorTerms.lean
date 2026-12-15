@@ -24,7 +24,6 @@ without the endpoint, and if it fits the endpoint.
 
 ## Main definitions
 
-* `numberedWord`: the word of a number, with its wraps.
 * `RowFrame.SourceFits`, `RowFrame.TerminalFits`: the tests of a word at the source with the
   spectators, and at the endpoint.
 * `Desc.Admissible`: the descriptors that name a term.
@@ -51,10 +50,6 @@ open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompressio
 open scoped BigOperators
 
 variable {P : ℕ} [Fact P.Prime]
-
-/-- The word of `n` steps with wraps of a number. -/
-@[expose] noncomputable def numberedWord (n w : ℕ) : List (WrappedStep 3) :=
-  (wordOfNat 3 n w).map Letter.wrapped
 
 /-! ### Walks -/
 
@@ -89,11 +84,11 @@ open Classical in
 /-- **The terms of a walk of `n₀` steps, by numbers**: a number of a word and a term at the
 environment that the word moves to. -/
 theorem sparse_walk {C : Type*} [Fintype C] {n n₀ W : ℕ} (hn : n₀ = 2 * n)
-    (hW : 614656 ^ n₀ ≤ W) {x : ZMod P} {Z : Environment P 3 → ZMod P → ZMod P → ℝ}
+    (hW : letterCount 3 ^ n₀ ≤ W) {x : ZMod P} {Z : Environment P 3 → ZMod P → ZMod P → ℝ}
     {pt : Environment P 3 → C → Option (ZMod P)} {val : Environment P 3 → C → ℝ}
     (h : ∀ σ, SparseSum (pt σ) (val σ) (Z σ x)) (σ : Environment P 3) :
     SparseSum (C := Fin W × C)
-      (fun c => if c.1.val < 614656 ^ n₀ ∧ F.SourceFits D₀ (numberedWord n₀ c.1.val) σ x then
+      (fun c => if c.1.val < letterCount 3 ^ n₀ ∧ F.SourceFits D₀ (numberedWord n₀ c.1.val) σ x then
         (pt (F.move b (numberedWord n₀ c.1.val) σ) c.2).filter fun y =>
           decide (F.TerminalFits D₀ b (numberedWord n₀ c.1.val) σ y)
         else none)
@@ -103,14 +98,15 @@ theorem sparse_walk {C : Type*} [Fintype C] {n n₀ W : ℕ} (hn : n₀ = 2 * n)
   have hsum := SparseSum.sum_prod fun w : Fin W =>
     (((h (F.move b (numberedWord (2 * n) w.val) σ)).filter
       (F.TerminalFits D₀ b (numberedWord (2 * n) w.val) σ)).ite
-        (w.val < 614656 ^ (2 * n) ∧ F.SourceFits D₀ (numberedWord (2 * n) w.val) σ x)).smul
+        (w.val < letterCount 3 ^ (2 * n) ∧
+          F.SourceFits D₀ (numberedWord (2 * n) w.val) σ x)).const_mul
           ((2 : ℝ) ^ (8 * (2 * n)))⁻¹
   intro y
   refine Eq.trans ?_ (hsum y)
   dsimp only
   have hwalk : conditionalWalk (F.X D₀) (F.Y D₀ b) (F.walk D₀ b) (fun _ _ => n) Z σ x y =
       if F.X D₀ σ x ∧ F.Y D₀ b σ y then
-        (∑ w ∈ range (614656 ^ (2 * n)),
+        (∑ w ∈ range (letterCount 3 ^ (2 * n)),
           if PairFits F.source F.terminal (side P F.u) (side P b) (CopyPadding.identifier D₀ F.ss x)
             (CopyPadding.identifier D₀ F.st y) (numberedWord (2 * n) w) σ then
           Z (F.move b (numberedWord (2 * n) w) σ) x y else 0) / 2 ^ (16 * n)
@@ -120,7 +116,7 @@ theorem sparse_walk {C : Type*} [Fintype C] {n n₀ W : ℕ} (hn : n₀ = 2 * n)
       (CopyPadding.identifier D₀ F.st) (fun _ _ => n) Z σ x y <;> rfl
   refine hwalk.trans ?_
   rw [← mul_sum, Fin.sum_univ_eq_sum_range (fun w =>
-    if w < 614656 ^ (2 * n) ∧ F.SourceFits D₀ (numberedWord (2 * n) w) σ x then
+    if w < letterCount 3 ^ (2 * n) ∧ F.SourceFits D₀ (numberedWord (2 * n) w) σ x then
       if F.TerminalFits D₀ b (numberedWord (2 * n) w) σ y then
         Z (F.move b (numberedWord (2 * n) w) σ) x y else 0 else 0) W,
     ← sum_subset (range_subset_range.2 hW) fun w _ hw =>
@@ -142,28 +138,6 @@ end RowFrame
 
 /-! ### Differences of budgets -/
 
-/-- The newer table of an included difference leaves the group's slack. -/
-theorem slackBudget_succ_add_slack_le {I : Type} {M d r : ℕ} {h : I → ℤ} {i : I}
-    (hr : r < slackCount M h d i) : slackBudget M h d i r + 1 + d ≤ M := by
-  have hpos : 0 < lastBudget M d 2 (h i) := by
-    unfold slackCount at hr
-    omega
-  have hb : slackBudget M h d i r + 1 ≤ lastBudget M d 2 (h i) := by
-    unfold slackBudget
-    omega
-  exact ((le_lastBudget_iff (Nat.succ_pos _)).mp hb).1
-
-/-- The walks of the differences of a group have at most `4 * l * d` steps. -/
-theorem slackSteps_le {I : Type*} {l M d r : ℕ} {h : I → ℤ} {i : I}
-    (hr : r < slackCount M h d i) : slackSteps l M h d i r ≤ 4 * l * d := by
-  have hb : M - (slackBudget M h d i r + 1) ≤ 2 * d := by
-    unfold slackCount lastBudget at hr
-    unfold slackBudget lastBudget
-    omega
-  calc slackSteps l M h d i r ≤ 2 * (l * (2 * d)) :=
-        Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hb)
-    _ = 4 * l * d := by ring
-
 open Classical in
 /-- The terms of the differences of a table, by numbers: a difference, the number of a word, the
 sign, and a term of the table. -/
@@ -174,9 +148,9 @@ private theorem RowFrame.sparse_differences (F : RowFrame P 3) (D₀ : ZMod P) (
     (σ : Environment P 3) :
     let h : ℕ → ℤ := lineOffset F.a
     let q (r w : ℕ) : List (WrappedStep 3) := numberedWord (slackSteps l M h d k r) w
-    SparseSum (C := Fin d × (Fin (614656 ^ (4 * l * d)) × (Bool × C)))
+    SparseSum (C := Fin d × (Fin (letterCount 3 ^ (4 * l * d)) × (Bool × C)))
       (fun c => if (c.1.val < slackCount M h d k ∧
-          c.2.1.val < 614656 ^ slackSteps l M h d k c.1.val) ∧
+          c.2.1.val < letterCount 3 ^ slackSteps l M h d k c.1.val) ∧
             F.SourceFits D₀ (q c.1.val c.2.1.val) σ x then
         (pt (slackBudget M h d k c.1.val + if c.2.2.1 then 1 else 0)
           (F.move b (q c.1.val c.2.1.val) σ) c.2.2.2).filter fun y =>
@@ -200,21 +174,16 @@ private theorem RowFrame.sparse_differences (F : RowFrame P 3) (D₀ : ZMod P) (
         (fun y => Z (slackBudget M h d k r + 1) σ x y - Z (slackBudget M h d k r) σ x y) := by
     have hbudget := slackBudget_succ_add_slack_le hr
     have hd : 0 < d := Nat.zero_lt_of_lt r.isLt
-    have hb := SparseSum.sum_prod (D := Bool) fun b => by
-      have hnext : slackBudget M h d k r.val + (if b then 1 else 0) < M := by
-        cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
-      exact (hZ hnext σ).smul (if b then 1 else -1)
-    intro y
-    refine Eq.trans ?_ (hb y)
-    simp only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, add_zero]
-    ring
+    have hb (b : Bool) := hZ (m := slackBudget M h d k r + if b then 1 else 0) (by
+      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega) σ
+    exact SparseSum.sub_bool hb
   intro y
   rw [Fintype.sum_prod_type]
   refine sum_congr rfl fun r _ => ?_
   by_cases hr : r.val < slackCount M h d k
   · simp only [hr, true_and, ↓reduceIte]
     exact F.sparse_walk D₀ b (n := l * (M - (slackBudget M h d k r.val + 1))) rfl
-      (Nat.pow_le_pow_right (by norm_num) (slackSteps_le hr)) (Z := fun σ x y =>
+      (Nat.pow_le_pow_right letterCount_pos (slackSteps_le hr)) (Z := fun σ x y =>
         Z (slackBudget M h d k r.val + 1) σ x y - Z (slackBudget M h d k r.val) σ x y)
       (hdiff r hr) σ y
   · simp [hr]
@@ -224,46 +193,6 @@ private theorem RowFrame.sparse_differences (F : RowFrame P 3) (D₀ : ZMod P) (
 section Term
 
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8}
-
-/-- The exponent of the scale of a line. -/
-@[expose] def lineExponent (n : ℕ) (τ : RowTask P HP) : LineIx (Fin (HP.m + 1)) → ℕ
-  | .direct k => k
-  | .product k => k
-  | .copy k _ _ => k
-  | .neg => τ.stage
-  | .exact k => k
-  | .tail => n
-
-/-- The sign of a line. -/
-@[expose] def lineSign {S : Type} : LineIx S → ℝ
-  | .neg => -1
-  | _ => 1
-
-theorem lineOf_k {B : HierarchyBase HP} {n : ℕ} {E : ℕ → Estimates P HP} {τ : RowTask P HP}
-    (ix : LineIx (Fin (HP.m + 1))) : (lineOf B n E τ ix).k = lineExponent n τ ix := by
-  cases ix with
-  | product k =>
-    simp only [lineOf]
-    rcases τ.leftKind with _ | κ <;> rfl
-  | _ => rfl
-
-theorem lineOf_sign {B : HierarchyBase HP} {n : ℕ} {E : ℕ → Estimates P HP} {τ : RowTask P HP}
-    (ix : LineIx (Fin (HP.m + 1))) : (lineOf B n E τ ix).sign = lineSign ix := by
-  cases ix with
-  | product k =>
-    simp only [lineOf]
-    rcases τ.leftKind with _ | κ <;> rfl
-  | _ => rfl
-
-omit [Fact P.Prime] in
-/-- Lines of exact entries occur at the first stage only. -/
-theorem stage_eq_zero_of_exact {n pad k : ℕ} {τ : RowTask P HP}
-    (h : .exact k ∈ lineSet n pad τ) : τ.stage = 0 := by
-  obtain ⟨F, l, κ, b⟩ := τ
-  by_contra hl
-  obtain ⟨l, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hl
-  cases κ <;> simp only [lineSet, mem_insert, mem_union] at h <;>
-    first | (split_ifs at h <;> simp at h) | simp at h
 
 namespace PortSystem
 
@@ -336,9 +265,11 @@ exponent is the one of the task. -/
   | some ix => ix ∈ lineSet p.roof p.pad τ ∧ lineExponent p.roof τ ix = k
 
 instance (p : EstimatorParams) (τ : RowTask P HP) (κ : DescKind (Fin (HP.m + 1))) (k : ℕ) :
-    Decidable (κ.Fits p τ k) := by
-  unfold DescKind.Fits
-  split <;> infer_instance
+    Decidable (κ.Fits p τ k) :=
+  match h : κ.line k with
+  | none => decidable_of_iff (k = τ.frame.a) (by simp only [DescKind.Fits, h])
+  | some ix => decidable_of_iff (ix ∈ lineSet p.roof p.pad τ ∧ lineExponent p.roof τ ix = k)
+      (by simp only [DescKind.Fits, h])
 
 /-- The terminal exponent uses the frame's terminal usage for preparation, and the row exponent
 for line terms. -/
@@ -365,12 +296,12 @@ theorem PortSystem.sparse_term {B : HierarchyBase HP} {E : ℕ → Estimates P H
   unfold DescKind.Fits at hκ
   generalize κ.line k = o at hκ ⊢
   rcases o with _ | ix
-  · exact (Q.sparse_prep τ hcover σ x).smul p.ζ
+  · exact (Q.sparse_prep τ hcover σ x).const_mul p.ζ
   · obtain ⟨hix, rfl⟩ := hκ
     have hx (k : ℕ) (hk : ix = .exact k) : τ.stage = 0 := by
       subst hk
       exact stage_eq_zero_of_exact hix
-    have h := (Q.sparse_line τ (n := p.roof) hx hcover σ x).smul
+    have h := (Q.sparse_line τ (n := p.roof) hx hcover σ x).const_mul
       (lineSign ix * lineScale P τ.frame.a (lineExponent p.roof τ ix))
     intro y
     refine Eq.trans ?_ (h y)
@@ -412,7 +343,7 @@ structure Admissible (p : EstimatorParams) (τ : RowTask P HP) (M d : ℕ) : Pro
   le_offset : d ≤ τ.frame.a + D.offset
   kind_fits : D.kind.Fits p τ (D.exponent τ.frame.a d)
   diff_lt : D.diff < slackCount M (lineOffset τ.frame.a) d (D.exponent τ.frame.a d)
-  word_lt : D.word < 614656 ^ D.steps p.walk τ.frame.a M d
+  word_lt : D.word < letterCount 3 ^ D.steps p.walk τ.frame.a M d
 
 variable {D} in
 omit [Fact P.Prime] in
@@ -420,7 +351,7 @@ theorem admissible_iff {p : EstimatorParams} {τ : RowTask P HP} {M d : ℕ} :
     D.Admissible p τ M d ↔
       (d ≤ τ.frame.a + D.offset ∧ D.kind.Fits p τ (D.exponent τ.frame.a d)) ∧
         D.diff < slackCount M (lineOffset τ.frame.a) d (D.exponent τ.frame.a d) ∧
-          D.word < 614656 ^ D.steps p.walk τ.frame.a M d :=
+          D.word < letterCount 3 ^ D.steps p.walk τ.frame.a M d :=
   ⟨fun ⟨h₁, h₂, h₃, h₄⟩ => ⟨⟨h₁, h₂⟩, h₃, h₄⟩, fun ⟨⟨h₁, h₂⟩, h₃, h₄⟩ => ⟨h₁, h₂, h₃, h₄⟩⟩
 
 instance (p : EstimatorParams) (τ : RowTask P HP) (M d : ℕ) :
@@ -507,37 +438,6 @@ theorem pos_congr_below {E' : ℕ → Estimates P HP} (Q' : PortSystem B E' N)
           (D.ports N)))
   else 0
 
-/-- A contributing descriptor fits in the same clamp unit as the sum of the group. -/
-theorem abs_val_le_clampRange {b j : ℕ} (hd : d = dyadicSlack (groups M) j)
-    (hD : D.Admissible p τ M d) (hb : 16 * lineCap HP ≤ 2 ^ b)
-    (hζ0 : 0 ≤ p.ζ) (hζ : p.ζ ≤ 1) (hE : (E (D.budget τ.frame.a M d)).Shaped) (ν : Fin 2) :
-    |D.val Q p τ M d σ x ν| ≤ clampRange b M j := by
-  have hcap : 0 ≤ lineCap HP := lineCap_nonneg
-  have hde : (2 : ℝ) ^ d ≤ 2 ^ (3 * d) := pow_le_pow_right₀ (by norm_num) (by omega)
-  have hb' : (0 : ℝ) ≤ (2 : ℝ) ^ b := by positivity
-  have hcoeff := abs_termCoef_le τ (D.line τ.frame.a d) hD.lineOffset_lt.le hζ0 hζ
-  have hterm : |Q.termVal τ (D.line τ.frame.a d) (D.budget τ.frame.a M d)
-      (D.move τ p.walk M d σ) x (D.ports N)| ≤ lineCap HP := by
-    have hm := Q.termVal_mem τ hE (D.line τ.frame.a d) (D.move τ p.walk M d σ) x (D.ports N)
-    rw [abs_of_nonneg hm.1]
-    exact hm.2
-  by_cases hν : ν = D.kind.signal
-  · rw [val, ite_eq_left hν]
-    have hs : |if D.sign then (1 : ℝ) else -1| = 1 := by cases D.sign <;> norm_num
-    have hi0 : 0 ≤ ((2 : ℝ) ^ (8 * D.steps p.walk τ.frame.a M d))⁻¹ := by positivity
-    have hi : ((2 : ℝ) ^ (8 * D.steps p.walk τ.frame.a M d))⁻¹ ≤ 1 :=
-      inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
-    rw [abs_mul, abs_of_nonneg hi0, abs_mul, hs, one_mul, abs_mul]
-    calc
-      _ ≤ 1 * ((16 * 2 ^ d) * lineCap HP) := mul_le_mul hi
-        (mul_le_mul hcoeff hterm (abs_nonneg _) (by positivity)) (by positivity) zero_le_one
-      _ = (16 * lineCap HP) * 2 ^ d := by ring
-      _ ≤ 2 ^ b * 2 ^ (3 * d) := mul_le_mul hb hde (by positivity) hb'
-      _ = clampRange b M j := by rw [clampRange, pow_add, hd]
-  · rw [val, ite_eq_right hν, abs_zero]
-    unfold clampRange
-    positivity
-
 end Desc
 
 section Number
@@ -588,15 +488,7 @@ private theorem prefix_sub {V I : Type} {X Y : Environment P 3 → V → Prop}
           (fun σ x y => Z i (slackBudget M h d i r.val + 1) σ x y -
             Z i (slackBudget M h d i r.val) σ x y) σ x y else 0 := by
   subst hd
-  have hprev : (if j = 0 then 0 else
-      slackPrefix G l M 2 S h Z (dyadicSlack (groups M) (j - 1)) σ x y) =
-      slackPrefix G l M 2 S h Z (2 * dyadicSlack (groups M) j) σ x y := by
-    split_ifs with h0
-    · subst h0
-      exact (slackPrefix_eq_zero G l M S h Z (groups_slack M).le σ x y).symm
-    · obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
-      rw [Nat.add_sub_cancel, dyadicSlack_succ hj]
-  rw [hprev]
+  rw [slackPrefix_prev G l M S h Z hj σ x y]
   dsimp only [slackPrefix]
   rw [← sum_sub_distrib]
   exact sum_congr rfl fun i _ => sum_slack_eq M h _ i
@@ -751,7 +643,7 @@ end Increment
 /-- The fields of the descriptors in range, with the kind and the offset first. -/
 private abbrev DescIx (m l N d : ℕ) : Type :=
   (DescKind (Fin (m + 1)) × Fin (2 * d)) ×
-    (Fin d × (Fin (614656 ^ (4 * l * d)) × (Bool × (Fin N × Fin N))))
+    (Fin d × (Fin (letterCount 3 ^ (4 * l * d)) × (Bool × (Fin N × Fin N))))
 
 /-- The descriptors in range are tuples of fields. -/
 private def descIxEquiv (m l N d : ℕ) : {D : Desc m // D.InRange l N d} ≃ DescIx m l N d where

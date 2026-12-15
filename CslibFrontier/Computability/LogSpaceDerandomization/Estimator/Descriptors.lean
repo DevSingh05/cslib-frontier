@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Estimates
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentNumbers
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -136,11 +137,13 @@ structure Desc (m : ℕ) where
 /-- The number of descriptors of a group of slack `d`, with `l` steps of the walks per unit of
 slack and `N` ports. -/
 @[expose] def descCount (m l N d : ℕ) : ℕ :=
-  2 * (kindCount m * (2 * d * (d * (N * (N * 614656 ^ (4 * l * d))))))
+  2 * (kindCount m * (2 * d * (d * (N * (N * letterCount 3 ^ (4 * l * d))))))
 
-private theorem wordCount_le (l d : ℕ) : 614656 ^ (4 * l * d) ≤ 2 ^ (80 * l * d) :=
-  calc 614656 ^ (4 * l * d) ≤ (2 ^ 20) ^ (4 * l * d) := Nat.pow_le_pow_left (by norm_num) _
-    _ = 2 ^ (80 * l * d) := by rw [← pow_mul]; congr 1; ring
+/-- The words of a group have at most `80 * l * d` bits. -/
+private theorem wordCount_le (l d : ℕ) : letterCount 3 ^ (4 * l * d) ≤ 2 ^ (80 * l * d) :=
+  calc letterCount 3 ^ (4 * l * d) ≤ (2 ^ 20) ^ (4 * l * d) :=
+        Nat.pow_le_pow_left (by norm_num [letterCount]) _
+    _ = 2 ^ (80 * l * d) := by rw [← pow_mul, show 20 * (4 * l * d) = 80 * l * d by ring]
 
 namespace Desc
 
@@ -152,7 +155,7 @@ structure InRange (D : Desc m) (l N d : ℕ) : Prop where
   diff_lt : D.diff < d
   left_lt : D.left < N
   right_lt : D.right < N
-  word_lt : D.word < 614656 ^ (4 * l * d)
+  word_lt : D.word < letterCount 3 ^ (4 * l * d)
 
 /-- The descriptor of a number: the mixed radix digits, the word being the highest one. -/
 @[expose] def ofNat (m N d c : ℕ) : Desc m :=
