@@ -177,7 +177,7 @@ theorem ofTask_resolveLeft (τ : RowTask P HP) :
 theorem ofTask_right (τ : RowTask P HP) (k : ℕ) :
     ofTask (τ.right k) = (ofTask τ).right k := rfl
 
-theorem ofTask_copy [Fact P.Prime] (τ : RowTask P HP) (k : ℕ) (i j : Fin (HP.m + 1)) :
+theorem ofTask_copy (τ : RowTask P HP) (k : ℕ) (i j : Fin (HP.m + 1)) :
     ofTask (τ.copy k i j) = (ofTask τ).copy P k i j := by
   simp [ofTask, RowTask.copy, RowTask.copyFrame, RowTask.childFrame, RowFrameData.childFrame,
     RowFrameData.ofFrame, copy, ZMod.val_natCast]
@@ -439,7 +439,7 @@ instead. -/
 
 /-- The first call selects the task read by the preparation or the line of the estimator. -/
 theorem DescKind.firstRowTask_ofTask {HP : FourthRootHierarchyParams 16 1 16 32 8}
-    {P : ℕ} [Fact P.Prime] (κ : DescKind (Fin (HP.m + 1))) (τ : RowTask P HP) (k : ℕ) :
+    {P : ℕ} (κ : DescKind (Fin (HP.m + 1))) (τ : RowTask P HP) (k : ℕ) :
     κ.firstRowTask (.ofTask τ) HP.k P k =
       (match κ with
       | .prep => if τ.hasPrep then some τ.preparation else none
