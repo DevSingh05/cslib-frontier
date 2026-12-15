@@ -1,0 +1,90 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
+import Mathlib.Data.Set.Finite.Basic
+
+/-!
+# Union and concatenation of external contextual languages with choice
+
+Two entries of the `ECC` column of the closure table of
+[Ehrenfeucht, Păun, and Rozenberg, Theorem 2.3, Figure 2][EhrenfeuchtPaunRozenberg1997],
+derived from the EBS characterization (Lemma 2.1).
+
+## Main results
+
+* `Cslib.IsContextualLanguage.external_add`: `ECC` is closed under union.
+* `Cslib.Language.not_isContextualLanguage_external_mul`: `ECC` is not closed under
+  concatenation: `ab⁺` and `{a}` are in `ECC`, but `ab⁺a` is not.
+-/
+
+@[expose] public section
+
+namespace Cslib
+
+variable {T : Type*}
+
+/-- The EBS property is preserved by union. -/
+theorem HasExternalBoundedStep.add {L₁ L₂ : _root_.Language T} (h₁ : HasExternalBoundedStep L₁)
+    (h₂ : HasExternalBoundedStep L₂) : HasExternalBoundedStep (L₁ + L₂) := by
+  obtain ⟨p₁, hp₁⟩ := h₁
+  obtain ⟨p₂, hp₂⟩ := h₂
+  refine ⟨max p₁ p₂, fun x hx hlen => ?_⟩
+  rcases (_root_.Language.mem_add _ _ _).mp hx with hx | hx
+  · obtain ⟨y, hy, u, v, rfl, hpos, hle⟩ := hp₁ _ hx (by omega)
+    exact ⟨y, (_root_.Language.mem_add _ _ _).mpr (.inl hy), u, v, rfl, hpos, by omega⟩
+  · obtain ⟨y, hy, u, v, rfl, hpos, hle⟩ := hp₂ _ hx (by omega)
+    exact ⟨y, (_root_.Language.mem_add _ _ _).mpr (.inr hy), u, v, rfl, hpos, by omega⟩
+
+/-- **Theorem 2.3, Figure 2** (union, `ECC`) [EhrenfeuchtPaunRozenberg1997]: over a finite
+alphabet, external contextual languages with arbitrary choice are closed under union. -/
+theorem IsContextualLanguage.external_add [Finite T] {L₁ L₂ : _root_.Language T}
+    (h₁ : IsContextualLanguage .external (fun _ => True) L₁)
+    (h₂ : IsContextualLanguage .external (fun _ => True) L₂) :
+    IsContextualLanguage .external (fun _ => True) (L₁ + L₂) :=
+  isContextualLanguage_external_iff_hasExternalBoundedStep.mpr
+    (h₁.hasExternalBoundedStep.add h₂.hasExternalBoundedStep)
+
+namespace Language
+
+/-- `ab⁺`. -/
+def abPlus (a b : T) : _root_.Language T := {w | ∃ n, w = a :: List.replicate (n + 1) b}
+
+theorem hasExternalBoundedStep_abPlus (a b : T) : HasExternalBoundedStep (abPlus a b) := by
+  refine ⟨2, ?_⟩
+  rintro _ ⟨n, rfl⟩ hlen
+  obtain ⟨n, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by simp at hlen; omega⟩
+  exact ⟨_, ⟨n, rfl⟩, [], [b], by simp [List.replicate_succ' (n := n + 1)], by simp, by simp⟩
+
+theorem abPlus_mul_singleton (a b : T) : abPlus a b * {[a]} = abPlusA a b := by
+  ext w
+  simp only [abPlus, abPlusA]
+  constructor
+  · rintro ⟨_, ⟨n, rfl⟩, _, hy, rfl⟩
+    rw [show _ = [a] from hy]
+    exact ⟨n, rfl⟩
+  · rintro ⟨n, rfl⟩
+    exact ⟨_, ⟨n, rfl⟩, [a], rfl, rfl⟩
+
+/-- **Theorem 2.3, Figure 2** (concatenation, `ECC`) [EhrenfeuchtPaunRozenberg1997]: over a
+finite alphabet with letters `a ≠ b`, the languages `ab⁺` and `{a}` are external contextual
+languages with choice, but their concatenation `ab⁺a` is not. -/
+theorem not_isContextualLanguage_external_mul [Finite T] {a b : T} (hab : a ≠ b) :
+    IsContextualLanguage .external (fun _ => True) (abPlus a b) ∧
+      IsContextualLanguage .external (fun _ => True) ({[a]} : _root_.Language T) ∧
+      ¬ IsContextualLanguage .external (fun _ => True) (abPlus a b * {[a]}) := by
+  refine ⟨isContextualLanguage_external_iff_hasExternalBoundedStep.mpr
+    (hasExternalBoundedStep_abPlus a b), IsContextualLanguage.of_finite ?_, ?_⟩
+  · exact Set.finite_singleton _
+  · rw [abPlus_mul_singleton]
+    exact not_isContextualLanguage_external_abPlusA hab
+
+end Language
+
+end Cslib

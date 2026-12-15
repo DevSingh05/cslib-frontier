@@ -1,0 +1,38 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.ContextualGrammar.ExternalChoice
+
+/-!
+# Collected results: union and concatenation of external contextual languages with choice
+-/
+
+register_result "external-contextual-languages-union-and-concatenation" where
+  title := "External contextual languages with choice are closed under union but not under \
+    concatenation"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, union and concatenation, column ECC)",
+      locator := "Section 2.6, p. 250" }
+  ]
+  theorems := [
+    Cslib.IsContextualLanguage.external_add,
+    Cslib.Language.not_isContextualLanguage_external_mul
+  ]
+  corollaries := [
+    Cslib.HasExternalBoundedStep.add,
+    Cslib.Language.hasExternalBoundedStep_abPlus,
+    Cslib.Language.abPlus_mul_singleton
+  ]
+  review := .recorded
+  scope := "Over a finite alphabet, with arbitrary selectors, both via the EBS characterization \
+    (Lemma 2.1). The union of two EBS languages has the EBS property with the larger constant. \
+    For a ≠ b, ab⁺ and {a} have the EBS property but their concatenation ab⁺a does not \
+    (Corollary 2.2)."
