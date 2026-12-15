@@ -10,7 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextualGrammar.Shuffle
 
 /-!
-# Collected results: external contextual languages under shuffle and concatenation
+# Collected results: external contextual languages under shuffle, concatenation and star
 -/
 
 register_result "external-contextual-languages-not-closed-under-shuffle" where
@@ -47,3 +47,21 @@ register_result "external-contextual-languages-without-choice-not-closed-under-c
     remove a suffix (it would remove the only c) and can only remove a's from the front, which \
     unbalances the word, so the EBS property fails (Lemma 2.1). The Handbook gives no explicit \
     witness."
+
+register_result "external-contextual-languages-not-closed-under-kleene-closure" where
+  title := "External contextual languages are not closed under Kleene closure"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, Kleene closure, columns EC and ECC)",
+      locator := "Section 2.6, p. 250" }
+  ]
+  theorems := [
+    Cslib.Language.not_isContextualLanguage_external_kstar_balancedPower
+  ]
+  review := .recorded
+  scope := "For a ≠ b: {aⁿbⁿ | n ≥ 1} is in EC, but its Kleene closure is in no external \
+    contextual class. Words of the closure have equally many a's and b's, and every prefix has \
+    at least as many a's as b's. Removing a bounded prefix and suffix from aᵖ⁺¹bᵖ⁺¹aᵖ⁺¹bᵖ⁺¹ \
+    removes k ≥ 1 a's and k b's, leaving a prefix aᵖ⁺¹⁻ᵏbᵖ⁺¹, so the EBS property fails \
+    (Lemma 2.1). The Handbook gives no explicit witness."

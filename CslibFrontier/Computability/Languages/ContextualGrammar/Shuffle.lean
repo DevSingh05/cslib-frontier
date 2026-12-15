@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Languages.ScatteredSubword
 import Mathlib.Data.Set.Finite.Basic
 
 /-!
-# External contextual languages under shuffle
+# External contextual languages under shuffle, concatenation and Kleene closure
 
 By [Ehrenfeucht, Păun, and Rozenberg, Theorem 2.3, Figure 2][EhrenfeuchtPaunRozenberg1997], none
 of the contextual language families is closed under shuffle. For the external families: `{aa}`
@@ -27,6 +27,8 @@ suffix without losing an `a`.
   under shuffle.
 * `Cslib.Language.not_isContextualLanguage_external_balancedPower_mul`: `EC` is not closed under
   concatenation.
+* `Cslib.Language.not_isContextualLanguage_external_kstar_balancedPower`: `EC` and `ECC` are not
+  closed under Kleene closure.
 -/
 
 @[expose] public section
@@ -105,6 +107,93 @@ theorem not_isContextualLanguage_external_balancedPower_mul {a b c : T} (hab : a
   have hb := congrArg (List.count b) hx
   rw [hu] at ha hb
   simp [List.count_replicate, hab, hab.symm] at ha hb
+  omega
+
+/-- Every prefix of a word of `{aⁿbⁿ | n ≥ 1}*` has at least as many `a`s as `b`s. -/
+private theorem kstar_balancedPower_take [DecidableEq T] {a b : T} (hab : a ≠ b)
+    {w : List T} (hw : w ∈ KStar.kstar (balancedPower a b)) (k : ℕ) :
+    (w.take k).count b ≤ (w.take k).count a := by
+  obtain ⟨S, rfl, hS⟩ := _root_.Language.mem_kstar.mp hw
+  clear hw
+  induction S generalizing k with
+  | nil => simp
+  | cons s S ih =>
+    obtain ⟨n, rfl⟩ := hS _ List.mem_cons_self
+    have := ih (k - (n + 1 + (n + 1))) (fun y hy => hS y (List.mem_cons_of_mem _ hy))
+    simp only [List.flatten_cons, List.take_append, List.take_replicate, List.count_append,
+      List.count_replicate, List.length_append, List.length_replicate, beq_iff_eq, hab,
+      hab.symm, ite_true, ite_false] at this ⊢
+    omega
+
+/-- Every word of `{aⁿbⁿ | n ≥ 1}*` has as many `a`s as `b`s. -/
+private theorem kstar_balancedPower_count [DecidableEq T] {a b : T} (hab : a ≠ b) {w : List T}
+    (hw : w ∈ KStar.kstar (balancedPower a b)) : w.count b = w.count a := by
+  obtain ⟨S, rfl, hS⟩ := _root_.Language.mem_kstar.mp hw
+  clear hw
+  induction S with
+  | nil => simp
+  | cons s S ih =>
+    obtain ⟨n, rfl⟩ := hS _ List.mem_cons_self
+    have := ih (fun y hy => hS y (List.mem_cons_of_mem _ hy))
+    simp only [List.flatten_cons, List.count_append, List.count_replicate, beq_iff_eq, hab,
+      hab.symm, ite_true, ite_false]
+    omega
+
+/-- **Theorem 2.3, Figure 2** (Kleene closure, `EC`, `ECC`) [EhrenfeuchtPaunRozenberg1997]: for
+`a ≠ b`, `{aⁿbⁿ | n ≥ 1}` is an external contextual language without choice, but its Kleene
+closure is not an external contextual language with any choice: removing a bounded prefix and
+suffix from `aᵖ⁺¹bᵖ⁺¹aᵖ⁺¹bᵖ⁺¹` either unbalances the word or leaves a prefix with more `b`s than
+`a`s. -/
+theorem not_isContextualLanguage_external_kstar_balancedPower {a b : T} (hab : a ≠ b) :
+    IsContextualLanguage .external (· = ⊤) (balancedPower a b) ∧
+      ∀ F : _root_.Language T → Prop, ¬ IsContextualLanguage .external F
+        (KStar.kstar (balancedPower a b)) := by
+  classical
+  refine ⟨isContextualLanguage_external_withoutChoice_balancedPower a b, fun F hF => ?_⟩
+  obtain ⟨p, hp⟩ := hF.hasExternalBoundedStep
+  obtain ⟨w, hw⟩ : ∃ w : List T, w = List.replicate (p + 1) a ++ List.replicate (p + 1) b :=
+    ⟨_, rfl⟩
+  have hwmem : w ∈ balancedPower a b := by rw [hw]; exact ⟨p, rfl⟩
+  have hwlen : w.length = p + 1 + (p + 1) := by simp [hw]
+  obtain ⟨y, hy, u, v, hx, hpos, hle⟩ := hp (w ++ w)
+    (_root_.Language.mem_kstar.mpr ⟨[w, w], by simp, by simp [hwmem]⟩) (by simp [hwlen]; omega)
+  simp only [List.length_append] at hpos hle
+  have hlen := congrArg List.length hx
+  simp only [hwlen, List.length_append] at hlen
+  have hu : u = List.replicate u.length a := by
+    have := congrArg (List.take u.length) hx
+    rw [List.append_assoc u, List.take_left' rfl, List.take_append_of_le_length (by omega),
+      hw, List.take_append_of_le_length (by simp; omega), List.take_replicate,
+      Nat.min_eq_left (by omega)] at this
+    exact this.symm
+  have hv : v = List.replicate v.length b := by
+    have := congrArg (fun l => (List.take v.length l.reverse).reverse) hx
+    simp only [List.reverse_append] at this
+    rw [List.take_left' List.length_reverse, List.reverse_reverse,
+      List.take_append_of_le_length (by simp; omega), hw, List.reverse_append,
+      List.reverse_replicate, List.take_append_of_le_length (by simp; omega),
+      List.take_replicate, Nat.min_eq_left (by omega), List.reverse_replicate] at this
+    exact this.symm
+  have hca := congrArg (List.count a) hx
+  have hcb := congrArg (List.count b) hx
+  rw [hu, hv] at hca hcb
+  have hy' := kstar_balancedPower_count hab hy
+  simp only [hw, List.count_append, List.count_replicate, beq_iff_eq, hab, hab.symm, ite_true,
+    ite_false] at hca hcb
+  -- The prefix of length `2p + 2` of `u ++ y ++ v` is `w`.
+  have eL : List.take (p + 1 + (p + 1)) (w ++ w) = w := by
+    rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
+  have eR : List.take (p + 1 + (p + 1)) (u ++ y ++ v) =
+      u ++ List.take (p + 1 + (p + 1) - u.length) y := by
+    rw [List.append_assoc, List.take_append, List.take_of_length_le (by omega),
+      List.take_append_of_le_length (by omega)]
+  have hpre := eL.symm.trans ((congrArg _ hx).trans eR)
+  have h1 := congrArg (List.count a) hpre
+  have h2 := congrArg (List.count b) hpre
+  have hbal := kstar_balancedPower_take hab hy (p + 1 + (p + 1) - u.length)
+  rw [hu] at h1 h2
+  simp only [hw, List.count_append, List.count_replicate, beq_iff_eq, hab, hab.symm, ite_true,
+    ite_false, List.length_replicate] at h1 h2
   omega
 
 end Cslib.Language
