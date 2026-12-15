@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Languages.ContextualGrammar
 public import CslibFrontier.Computability.Languages.ControlledGrammar.Parallel
 public import Mathlib.Computability.DFA
+public import CslibFrontier.Computability.Languages.RightLinearGrammar
+public import CslibFrontier.Computability.Languages.ContextualGrammar.RegularIntersection
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Fintype.Powerset
@@ -31,6 +33,7 @@ The Handbook's proof uses pairs of automaton states for the obligations instead 
 ## Main results
 
 * `Cslib.IsContextualLanguage.exists_isLinear_of_isRegular`: `ECC(REG) ⊆ LIN`.
+* `Cslib.Language.abPlusA_isLinear_not_mem_eccReg`: the inclusion is strict.
 -/
 
 @[expose] public section
@@ -213,5 +216,24 @@ theorem IsContextualLanguage.exists_isLinear_of_isRegular {L : _root_.Language T
       simpa [ctxRule, c, WordContext.adjoin, List.append_assoc] using
         ((ih (next M i) hnext).append_left ((c i).left.map Symbol.terminal)).append_right
           ((c i).right.map Symbol.terminal)
+
+/-- A right-linear grammar is linear. -/
+theorem isLinear_of_isRightLinear {g : ContextFreeGrammar T} (hg : g.IsRightLinear) :
+    g.IsLinear := fun r hr => by
+  rcases hg r hr with ⟨w, hw⟩ | ⟨w, B, hw⟩
+  · rw [hw, nonterminalCount_map_terminal]
+    exact zero_le_one
+  · rw [hw, Language.nonterminalCount_append, nonterminalCount_map_terminal,
+      Language.nonterminalCount_nonterminal]
+
+/-- **Lemma 3.6, strictness** (Figure 4, `ECC(REG) ⊂ LIN`) [EhrenfeuchtPaunRozenberg1997]: over a
+finite alphabet with letters `a ≠ b`, the regular, hence linear, language `ab⁺a` is not in
+`ECC(REG)`. -/
+theorem Language.abPlusA_isLinear_not_mem_eccReg [Finite T] {a b : T} (hab : a ≠ b) :
+    (∃ g : ContextFreeGrammar T, g.IsLinear ∧ g.language = Language.abPlusA a b) ∧
+      ¬ IsContextualLanguage .external _root_.Language.IsRegular (Language.abPlusA a b) := by
+  obtain ⟨g, hg, hL⟩ := (Language.isRegular_abPlusA a b).exists_rightLinear
+  exact ⟨⟨g, isLinear_of_isRightLinear hg, hL⟩,
+    Language.not_isContextualLanguage_external_abPlusA hab⟩
 
 end Cslib

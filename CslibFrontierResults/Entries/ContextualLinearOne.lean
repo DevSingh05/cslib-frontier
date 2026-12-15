@@ -41,14 +41,17 @@ register_result "external-contextual-regular-choice-languages-are-linear" where
       locator := "Section 3.1, pp. 258–259" }
   ]
   theorems := [
-    Cslib.IsContextualLanguage.exists_isLinear_of_isRegular
+    Cslib.IsContextualLanguage.exists_isLinear_of_isRegular,
+    Cslib.Language.abPlusA_isLinear_not_mem_eccReg
   ]
   corollaries := [
-    Cslib.Language.finite_twoSidedQuotients_of_isRegular
+    Cslib.Language.finite_twoSidedQuotients_of_isRegular,
+    Cslib.isLinear_of_isRightLinear
   ]
   review := .recorded
   scope := "Over any alphabet. As in the Handbook, the linear grammar produces the contexts \
     from the outside in, and its nonterminals are finite sets of pending obligations on the \
     middle part. The Handbook records obligations as pairs of automaton states; here they are \
     the two-sided quotients {z | xzy ∈ D} of the selectors D, of which a regular language has \
-    finitely many. The strictness ECC(REG) ⊂ LIN of Figure 4 is not covered here."
+    finitely many. The strictness ECC(REG) ⊂ LIN of Figure 4 is shown over a finite alphabet \
+    with the regular language ab⁺a, which is in no external contextual class (Corollary 2.2)."
