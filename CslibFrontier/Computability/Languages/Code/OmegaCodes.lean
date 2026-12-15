@@ -526,8 +526,6 @@ periodic infinite word `x v^ω` has only finitely many factorizations. -/
 theorem finite_factorizations_of_isUniquelyDecodable {K : Set (List α)}
     (h : IsUniquelyDecodable K) (hK : [] ∉ K) (x : List α) {v : List α} (hv : v ≠ []) :
     (factorizations K (x ++ω (ωSequence.const v).flatten)).Finite := by
-  have hnK : ∀ w ∈ K, w ≠ [] := fun w hw h0 => hK (h0 ▸ hw)
-  have hm : 0 < v.length := List.length_pos_iff.mpr hv
   -- For each residue `r` modulo `|v|`, fix a periodic factorization `(B r)^ω` of the suffix
   -- of `x v^ω` from position `|x| + r`, if there is one.
   have hB : ∀ r : ℕ, ∃ B : List (List α), (∃ B' : List (List α), B' ≠ [] ∧ (∀ w ∈ B', w ∈ K) ∧
@@ -585,12 +583,12 @@ theorem finite_factorizations_of_isUniquelyDecodable {K : Set (List α)}
   obtain ⟨hBne, hBK, hBdrop⟩ := hB ((p - x.length) % v.length) ⟨B', hB'ne, hB'K, hp ▸ hdrop⟩
   have hT : 0 < (B ((p - x.length) % v.length)).flatten.length := by
     obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil _ hBne
-    exact List.length_pos_iff.mpr fun h0 => hnK w (hBK w hw) (List.flatten_eq_nil_iff.mp h0 w hw)
+    exact List.length_pos_iff.mpr fun h0 => hK (List.flatten_eq_nil_iff.mp h0 w hw ▸ hBK w hw)
   have hd : ls.drop j = (ωSequence.const (B ((p - x.length) % v.length))).flatten :=
     eq_flatten_const h hK hBne hBK (fun k => by rw [get_drop]; exact hls.1 _)
       (by rw [flatten_drop_eq_drop hK hls, ← hp, hBdrop])
-  exact Set.mem_iUnion₂.mpr ⟨_, Nat.mod_lt _ hm, Set.mem_iUnion₂.mpr ⟨_, Nat.mod_lt _ hT, hls,
-    hBne, j, hj, rfl, hd⟩⟩
+  exact Set.mem_iUnion₂.mpr ⟨_, Nat.mod_lt _ (List.length_pos_iff.mpr hv),
+    Set.mem_iUnion₂.mpr ⟨_, Nat.mod_lt _ hT, hls, hBne, j, hj, rfl, hd⟩⟩
 
 /-- **[JurgensenKonstantinidis1997, Theorem 3.1, (a) ⇔ (c)]** A language `K` of nonempty words
 is a code if and only if, for every nonempty word `u`, the infinite word `u^ω` has only finitely
