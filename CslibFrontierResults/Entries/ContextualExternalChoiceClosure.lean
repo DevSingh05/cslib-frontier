@@ -36,3 +36,23 @@ register_result "external-contextual-languages-union-and-concatenation" where
     (Lemma 2.1). The union of two EBS languages has the EBS property with the larger constant. \
     For a ≠ b, ab⁺ and {a} have the EBS property but their concatenation ab⁺a does not \
     (Corollary 2.2)."
+
+register_result "external-contextual-languages-with-choice-not-closed-under-complement" where
+  title := "External contextual languages with choice are not closed under complement"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, complement, column ECC)",
+      locator := "Section 2.6, p. 250" }
+  ]
+  theorems := [
+    Cslib.Language.not_isContextualLanguage_external_compl
+  ]
+  corollaries := [
+    Cslib.Language.hasExternalBoundedStep_compl_abPlusA
+  ]
+  review := .recorded
+  scope := "Over a finite alphabet with letters a ≠ b: the complement of ab⁺a has the EBS \
+    property with constant 1 (drop the last letter, or else the first), so it lies in ECC \
+    by Lemma 2.1, while ab⁺a does not (Corollary 2.2). The IC, EC, ICC and TC columns are not \
+    covered."

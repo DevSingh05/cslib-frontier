@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedSte
 import Mathlib.Data.Set.Finite.Basic
 
 /-!
-# Union and concatenation of external contextual languages with choice
+# Union, concatenation and complement of external contextual languages with choice
 
 Two entries of the `ECC` column of the closure table of
 [Ehrenfeucht, Păun, and Rozenberg, Theorem 2.3, Figure 2][EhrenfeuchtPaunRozenberg1997],
@@ -22,6 +22,8 @@ derived from the EBS characterization (Lemma 2.1).
 * `Cslib.IsContextualLanguage.external_add`: `ECC` is closed under union.
 * `Cslib.Language.not_isContextualLanguage_external_mul`: `ECC` is not closed under
   concatenation: `ab⁺` and `{a}` are in `ECC`, but `ab⁺a` is not.
+* `Cslib.Language.not_isContextualLanguage_external_compl`: `ECC` is not closed under
+  complement: the complement of `ab⁺a` is in `ECC`.
 -/
 
 @[expose] public section
@@ -84,6 +86,34 @@ theorem not_isContextualLanguage_external_mul [Finite T] {a b : T} (hab : a ≠ 
   · exact Set.finite_singleton _
   · rw [abPlus_mul_singleton]
     exact not_isContextualLanguage_external_abPlusA hab
+
+/-- The complement of `ab⁺a` has the EBS property with constant `1`: drop the last letter, or,
+if that gives a word of `ab⁺a`, drop the first letter instead. -/
+theorem hasExternalBoundedStep_compl_abPlusA {a b : T} (hab : a ≠ b) :
+    HasExternalBoundedStep (abPlusA a b)ᶜ := by
+  refine ⟨1, fun x _ hlen => ?_⟩
+  obtain ⟨x', d, rfl⟩ : ∃ x' d, x = x' ++ [d] := by
+    rcases List.eq_nil_or_concat x with rfl | ⟨x', d, rfl⟩
+    · simp at hlen
+    · exact ⟨x', d, List.concat_eq_append ..⟩
+  by_cases hx' : x' ∈ abPlusA a b
+  · obtain ⟨n, rfl⟩ := hx'
+    refine ⟨List.replicate (n + 1) b ++ [a] ++ [d], ?_, [a], [], by simp, by simp, by simp⟩
+    rintro ⟨m, hm⟩
+    simp only [List.replicate_succ, List.cons_append, List.cons.injEq] at hm
+    exact hab hm.1.symm
+  · exact ⟨x', hx', [], [d], by simp, by simp, by simp⟩
+
+/-- **Theorem 2.3, Figure 2** (complement, `ECC`) [EhrenfeuchtPaunRozenberg1997]: over a finite
+alphabet with letters `a ≠ b`, the complement of `ab⁺a` is an external contextual language with
+choice, but its complement `ab⁺a` is not. -/
+theorem not_isContextualLanguage_external_compl [Finite T] {a b : T} (hab : a ≠ b) :
+    IsContextualLanguage .external (fun _ => True) (abPlusA a b)ᶜ ∧
+      ¬ IsContextualLanguage .external (fun _ => True) (abPlusA a b)ᶜᶜ := by
+  refine ⟨isContextualLanguage_external_iff_hasExternalBoundedStep.mpr
+    (hasExternalBoundedStep_compl_abPlusA hab), ?_⟩
+  rw [compl_compl]
+  exact not_isContextualLanguage_external_abPlusA hab
 
 end Language
 
