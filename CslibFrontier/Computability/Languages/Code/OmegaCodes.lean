@@ -26,6 +26,9 @@ and proves:
   p. 550), and hence so is every block code (Example 3.1(2)).
 * Example 3.1(4): `{0, 01, 11}` is a code but not an ω-code, since
   `0 (11)^ω = 01 (11)^ω`; so the inclusion `𝒦_ω ⊆ 𝒦_*` is proper.
+* Example 3.1(3): `{101, 01}` is an ω-code.
+* (−ω)-codes (`IsNegOmegaCode`), via reversal: every (−ω)-code is a code, suffix codes are
+  (−ω)-codes, and by Example 3.1(4) the classes of ω-codes and (−ω)-codes are incomparable.
 * Theorem 3.1, (a) ⇔ (b): a language of nonempty words is a code if and only if, for every
   `u ∈ K⁺`, the periodic word `u^ω` has a unique factorization over `K`
   (`isUniquelyDecodable_iff_forall_flatten_const`). For the forward direction, among any
@@ -333,12 +336,14 @@ theorem isUniquelyDecodable_iff_forall_flatten_const {K : Set (List α)} (hK : [
 /-- The language `{0, 01, 11}` over `Bool`. -/
 def omegaCodeExample : Set (List Bool) := {[false], [false, true], [true, true]}
 
-/-- **[JurgensenKonstantinidis1997, Example 3.1(4)]** `{0, 01, 11}` is a code (it is a suffix
-code). -/
-theorem isUniquelyDecodable_omegaCodeExample : IsUniquelyDecodable omegaCodeExample := by
-  refine IsSuffixFree.isUniquelyDecodable ?_ (by simp [omegaCodeExample])
+theorem isSuffixFree_omegaCodeExample : IsSuffixFree omegaCodeExample := by
   simp only [IsSuffixFree, omegaCodeExample, Set.mem_insert_iff, Set.mem_singleton_iff]
   rintro x (rfl | rfl | rfl) y (rfl | rfl | rfl) <;> decide
+
+/-- **[JurgensenKonstantinidis1997, Example 3.1(4)]** `{0, 01, 11}` is a code (it is a suffix
+code). -/
+theorem isUniquelyDecodable_omegaCodeExample : IsUniquelyDecodable omegaCodeExample :=
+  IsSuffixFree.isUniquelyDecodable isSuffixFree_omegaCodeExample (by simp [omegaCodeExample])
 
 /-- **[JurgensenKonstantinidis1997, Example 3.1(4)]** `{0, 01, 11}` is not an ω-code:
 `0 (11)^ω = 01 (11)^ω`. Hence `𝒦_ω ⊊ 𝒦_*`. -/
@@ -369,5 +374,51 @@ theorem not_isOmegaCode_omegaCodeExample : ¬IsOmegaCode omegaCodeExample := by
         singleton_append_ωSequence true, ← const_eq])
   have := congrArg (· 0) heq
   simp [get_zero_cons] at this
+
+/-- **[JurgensenKonstantinidis1997, Example 3.1(3)]** `{101, 01}` is an ω-code: it is a prefix
+code. -/
+theorem isOmegaCode_oneZeroOne_zeroOne :
+    IsOmegaCode ({[true, false, true], [false, true]} : Set (List Bool)) := by
+  refine IsPrefixFree.isOmegaCode ?_ (by simp)
+  simp only [IsPrefixFree, Set.mem_insert_iff, Set.mem_singleton_iff]
+  rintro x (rfl | rfl) y (rfl | rfl) <;> decide
+
+/-! ### (−ω)-codes -/
+
+/-- `K` is a *(−ω)-code* [JurgensenKonstantinidis1997, Definitions 3.4, 3.5]: a left-infinite
+word `⋯ a₂ a₁ a₀` has at most one factorization `⋯ u₂ u₁ u₀` into words of `K`. Reading
+left-infinite words from the right, this says that the reversals of the words of `K` form an
+ω-code. -/
+def IsNegOmegaCode (K : Set (List α)) : Prop :=
+  IsOmegaCode (Language.reverse K)
+
+/-- A language is a (−ω)-code if and only if its reversal is an ω-code, and vice versa. -/
+theorem isNegOmegaCode_reverse_iff (K : Language α) : IsNegOmegaCode K.reverse ↔ IsOmegaCode K := by
+  unfold IsNegOmegaCode
+  rw [Language.reverse_reverse]
+
+/-- **[JurgensenKonstantinidis1997, Proposition 3.1]** Every (−ω)-code is a code, by duality. -/
+theorem IsNegOmegaCode.isUniquelyDecodable {K : Set (List α)} (h : IsNegOmegaCode K) :
+    IsUniquelyDecodable K :=
+  (isUniquelyDecodable_reverse_iff K).mp (IsOmegaCode.isUniquelyDecodable h)
+
+/-- Every suffix code of nonempty words is a (−ω)-code. -/
+theorem IsSuffixFree.isNegOmegaCode {K : Set (List α)} (h : IsSuffixFree K) (hK : [] ∉ K) :
+    IsNegOmegaCode K :=
+  IsPrefixFree.isOmegaCode ((isSuffixFree_iff_isPrefixFree_reverse K).mp h) fun h0 => hK h0
+
+/-- **[JurgensenKonstantinidis1997, Example 3.1(4)]** `{0, 01, 11}` is a (−ω)-code. -/
+theorem isNegOmegaCode_omegaCodeExample : IsNegOmegaCode omegaCodeExample :=
+  IsSuffixFree.isNegOmegaCode isSuffixFree_omegaCodeExample (by simp [omegaCodeExample])
+
+/-- **[JurgensenKonstantinidis1997, §3, p. 526 and §7, p. 559]** The classes of ω-codes and of
+(−ω)-codes are incomparable: `{0, 01, 11}` is a (−ω)-code but not an ω-code, and its reversal
+`{0, 10, 11}` is an ω-code but not a (−ω)-code. -/
+theorem isOmegaCode_and_isNegOmegaCode_incomparable :
+    (∃ K : Set (List Bool), IsNegOmegaCode K ∧ ¬IsOmegaCode K) ∧
+      ∃ K : Set (List Bool), IsOmegaCode K ∧ ¬IsNegOmegaCode K :=
+  ⟨⟨_, isNegOmegaCode_omegaCodeExample, not_isOmegaCode_omegaCodeExample⟩,
+    ⟨Language.reverse omegaCodeExample, isNegOmegaCode_omegaCodeExample,
+      fun h => not_isOmegaCode_omegaCodeExample ((isNegOmegaCode_reverse_iff _).mp h)⟩⟩
 
 end Cslib.Language

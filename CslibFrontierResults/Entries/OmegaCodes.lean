@@ -18,27 +18,37 @@ register_result "omega-codes-are-codes" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definitions 3.4–3.5, Proposition 3.1 (𝒦_ω ⊊ 𝒦_*), Example 3.1(2), (4)",
-      locator := "Section 3, pp. 525–527, and Section 6, p. 550" }
+      theorem := "Definitions 3.4–3.5, Proposition 3.1 (𝒦_ω ⊊ 𝒦_*, 𝒦_−ω ⊊ 𝒦_*), \
+        Example 3.1(2)–(4)",
+      locator := "Section 3, pp. 525–527, Section 6, p. 550, and Section 7, p. 559" }
   ]
   theorems := [
     Cslib.Language.IsOmegaCode.isUniquelyDecodable,
-    Cslib.Language.IsPrefixFree.isOmegaCode
+    Cslib.Language.IsPrefixFree.isOmegaCode,
+    Cslib.Language.IsNegOmegaCode.isUniquelyDecodable,
+    Cslib.Language.isOmegaCode_and_isNegOmegaCode_incomparable
   ]
   corollaries := [
     Cslib.Language.isOmegaCode_of_forall_length_eq,
     Cslib.Language.isUniquelyDecodable_omegaCodeExample,
-    Cslib.Language.not_isOmegaCode_omegaCodeExample
+    Cslib.Language.not_isOmegaCode_omegaCodeExample,
+    Cslib.Language.isOmegaCode_oneZeroOne_zeroOne,
+    Cslib.Language.IsSuffixFree.isNegOmegaCode,
+    Cslib.Language.isNegOmegaCode_omegaCodeExample
   ]
   review := .recorded
   scope := "Defines ω-codes (`IsOmegaCode K`: `[] ∉ K` and `ωSequence.flatten` is injective on \
     ω-sequences of codewords) over an inhabited alphabet, using Cslib's ω-sequences. Proves the \
     inclusion 𝒦_ω ⊆ 𝒦_* of Proposition 3.1, that prefix codes of nonempty words and block \
     codes of positive length are ω-codes, and Example 3.1(4): `{0, 01, 11}` over `Bool` is a \
-    code but not an ω-code, so the inclusion is proper. Equivalence of factorizations is \
+    code but not an ω-code, so the inclusion is proper; Example 3.1(3) that `{101, 01}` is an \
+    ω-code. (−ω)-codes are defined by reversal (`IsNegOmegaCode K` iff the reversals of the \
+    words of `K` form an ω-code, i.e. left-infinite words are read from the right); every \
+    (−ω)-code is a code, suffix codes are (−ω)-codes, and `{0, 01, 11}` and its reversal show \
+    that ω-codes and (−ω)-codes are incomparable (§7, p. 559). Equivalence of factorizations is \
     plain equality of ω-sequences here, which agrees with the source's notion for right-infinite \
-    words. The ζ- and (−ω)-codes and the remaining inclusions of Proposition 3.1 are not \
-    formalized."
+    words. The ζ-codes, the inclusions 𝒦_ζ ⊆ 𝒦_ω, 𝒦_−ω of Proposition 3.1, and the claim \
+    of Example 3.1(3) that `{101, 01}` is also a (−ω)- and ζ-code are not formalized."
 
 register_result "codes-via-periodic-infinite-words" where
   title := "A language is a code iff every u^ω with u ∈ K⁺ factors uniquely"
