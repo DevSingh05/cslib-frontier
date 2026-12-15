@@ -75,3 +75,20 @@ register_result "external-contextual-languages-without-choice-closed-under-morph
     the construction of Lemma 2.13: map the axioms and both sides of every context. Finite \
     substitutions, the ECC case of the lemma and the IC case (which fails, see the erratum \
     entry) are not covered by this group."
+
+register_result "external-contextual-languages-not-closed-under-inverse-morphisms" where
+  title := "External contextual languages are not closed under inverse morphisms"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, inverse morphisms, columns EC and ECC)",
+      locator := "Section 2.6, p. 250" }
+  ]
+  theorems := [
+    Cslib.Language.not_isContextualLanguage_external_preimage
+  ]
+  review := .recorded
+  scope := "Uses the Handbook's witness for distinct letters a, b, c: c{bc, ba}* is in EC, but \
+    its inverse image under a ↦ abc, b ↦ ab, c ↦ cb is in no external contextual class. Instead \
+    of computing that inverse image (c{b, c}*a) and its infinite Min₀ set, the proof shows that \
+    the words cbᴺa in it violate the EBS property. The IC, ICC and TC columns are not covered."

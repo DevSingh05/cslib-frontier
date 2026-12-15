@@ -27,6 +27,8 @@ The closure table of [Ehrenfeucht, Păun, and Rozenberg, Theorem 2.3, Figure 2]
   nonerasing morphisms.
 * `Cslib.IsContextualLanguage.external_withoutChoice_flatMap`: `EC` is closed under arbitrary
   morphisms (Lemma 2.13).
+* `Cslib.Language.not_isContextualLanguage_external_preimage`: `EC` and `ECC` are not closed
+  under inverse morphisms (the Handbook's witness `c{bc, ba}*`).
 * `Cslib.Language.not_isContextualLanguage_internal_withoutChoice_flatMap`: in contrast with the
   table, `IC` is *not* closed under nonerasing morphisms: `a⁺ ∈ IC`, but its image `(bc)⁺` under
   `a ↦ bc` is not in `IC`, since inserting a nonempty context between `b` and `c` must keep the
@@ -223,3 +225,132 @@ theorem not_isContextualLanguage_internal_withoutChoice_flatMap (a : T) {b c : T
 end Language
 
 end Cslib
+
+namespace Cslib.Language
+
+variable {T : Type*}
+
+/-- The morphism `a ↦ abc`, `b ↦ ab`, `c ↦ cb` (other letters fixed). -/
+def invHomWitness [DecidableEq T] (a b c : T) (x : T) : List T :=
+  if x = a then [a, b, c] else if x = b then [a, b] else if x = c then [c, b] else [x]
+
+/-- `c{bc, ba}*`, as the external language of the grammar with axiom `c` and contexts
+`(λ, bc)`, `(λ, ba)` without choice. -/
+def cBcBa (a b c : T) : _root_.Language T :=
+  (ContextualGrammar.withoutChoice [[c]] [⟨[], [b, c]⟩, ⟨[], [b, a]⟩]).language .external
+
+private theorem mem_cBcBa_shape {a b c : T} {w : List T} (hw : w ∈ cBcBa a b c) :
+    w.head? = some c ∧ (w.getLast? = some c ∨ w.getLast? = some a) := by
+  refine ContextualGrammar.language_ind _
+    (P := fun w => w.head? = some c ∧ (w.getLast? = some c ∨ w.getLast? = some a)) ?_ ?_ hw
+  · intro x hx
+    simp only [ContextualGrammar.withoutChoice, List.mem_singleton] at hx
+    subst hx
+    simp
+  · rintro u v - ⟨r, hr, -, rfl⟩ ⟨hh, -⟩
+    have hu : u ≠ [] := by rintro rfl; simp at hh
+    simp only [ContextualGrammar.withoutChoice, List.map_cons, List.map_nil, List.mem_cons,
+      List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl <;>
+      simp [ContextualRule.unrestricted, WordContext.adjoin, List.head?_append, hh,
+        List.getLast?_append]
+
+private theorem cBcBa_power (a b c : T) (n : ℕ) :
+    c :: (List.replicate n [b, a]).flatten ∈ cBcBa a b c := by
+  induction n with
+  | zero =>
+    exact ContextualGrammar.mem_language_of_mem_axioms _
+      (by simp [ContextualGrammar.withoutChoice])
+  | succ n ih =>
+    refine ContextualGrammar.mem_language_of_step _ ih
+      ⟨ContextualRule.unrestricted ⟨[], [b, a]⟩, by simp [ContextualGrammar.withoutChoice],
+        trivial, ?_⟩
+    simp [ContextualRule.unrestricted, WordContext.adjoin, List.replicate_succ']
+
+private theorem shift_ab (a b : T) (n : ℕ) :
+    b :: (List.replicate n [a, b]).flatten = (List.replicate n [b, a]).flatten ++ [b] := by
+  induction n with
+  | zero => simp
+  | succ n ih => simp [List.replicate_succ, ih]
+
+/-- The words `cbᴺa` belong to the inverse image of `c{bc, ba}*`. -/
+private theorem mem_preimage_cBcBa [DecidableEq T] {a b c : T} (hab : a ≠ b) (hac : a ≠ c)
+    (hbc : b ≠ c) (N : ℕ) :
+    (c :: List.replicate N b ++ [a]).flatMap (invHomWitness a b c) ∈ cBcBa a b c := by
+  have hrep : (List.replicate N b).flatMap (invHomWitness a b c) =
+      (List.replicate N [a, b]).flatten := by
+    simp [List.flatMap_replicate, invHomWitness, hab.symm]
+  have : (c :: List.replicate N b ++ [a]).flatMap (invHomWitness a b c) =
+      [c] ++ ((List.replicate (N + 1) [b, a]).flatten ++ [b, c]) := by
+    simp only [List.cons_append, List.flatMap_cons, List.flatMap_append, hrep]
+    simp only [invHomWitness, hac.symm, hbc.symm, ite_false, ite_true, List.flatMap_nil]
+    rw [List.replicate_succ', List.flatten_append, List.flatten_singleton]
+    have key := congrArg (fun l => c :: (l ++ [a, b, c])) (shift_ab a b N)
+    simpa using key
+  rw [this]
+  refine ContextualGrammar.mem_language_of_step _ (cBcBa_power a b c (N + 1))
+    ⟨ContextualRule.unrestricted ⟨[], [b, c]⟩, by simp [ContextualGrammar.withoutChoice],
+      trivial, ?_⟩
+  simp [ContextualRule.unrestricted, WordContext.adjoin]
+
+/-- **Theorem 2.3, Figure 2** (inverse morphisms, `EC`, `ECC`) [EhrenfeuchtPaunRozenberg1997]:
+for distinct letters `a, b, c`, the language `c{bc, ba}*` is an external contextual language
+without choice, but its inverse image under `a ↦ abc`, `b ↦ ab`, `c ↦ cb` (which is
+`c{b, c}*a`) is not an external contextual language with any choice: the words `cbᴺa` cannot be
+shortened by removing a bounded prefix and suffix. -/
+theorem not_isContextualLanguage_external_preimage [DecidableEq T] {a b c : T} (hab : a ≠ b)
+    (hac : a ≠ c) (hbc : b ≠ c) :
+    IsContextualLanguage .external (· = ⊤) (cBcBa a b c) ∧
+      ∀ F : _root_.Language T → Prop, ¬ IsContextualLanguage .external F
+        {w | w.flatMap (invHomWitness a b c) ∈ cBcBa a b c} := by
+  refine ⟨⟨_, ContextualGrammar.hasSelectorFamily_withoutChoice _ _, rfl⟩, fun F hF => ?_⟩
+  obtain ⟨p, hp⟩ := hF.hasExternalBoundedStep
+  obtain ⟨y, hy, u, v, huv, hpos, -⟩ :=
+    hp _ (mem_preimage_cBcBa hab hac hbc p) (by
+      simp only [List.length_cons, List.length_append, List.length_replicate, List.length_nil]
+      omega)
+  obtain ⟨hhead, hlast⟩ := mem_cBcBa_shape hy
+  -- Every letter of `cbᵖa` after the first is `a` or `b`.
+  have hletters : ∀ d ∈ List.replicate p b ++ [a], d = a ∨ d = b := by
+    intro d hd
+    simp only [List.mem_append, List.mem_replicate, List.mem_singleton] at hd
+    rcases hd with ⟨-, rfl⟩ | rfl
+    exacts [.inr rfl, .inl rfl]
+  rcases y with _ | ⟨d, y⟩
+  · simp at hhead
+  rcases u with _ | ⟨e, u⟩
+  · -- `u = []`: then `v ≠ []` and `y` is a prefix of `cbᵖ`, so `h(y)` ends with `b`.
+    have hv : v ≠ [] := by rintro rfl; simp at hpos
+    obtain ⟨v', f, hvf⟩ := (List.eq_nil_or_concat v).resolve_left hv
+    rw [List.concat_eq_append] at hvf
+    subst hvf
+    obtain ⟨z, e, hze⟩ := (List.eq_nil_or_concat (d :: y)).resolve_left (List.cons_ne_nil _ _)
+    rw [List.concat_eq_append] at hze
+    rw [hze] at huv hlast
+    have h1 : (c :: List.replicate p b) ++ [a] = (z ++ [e] ++ v') ++ [f] := by
+      rw [huv]
+      simp only [List.nil_append, List.append_assoc]
+    have h2 := (List.append_inj' h1 rfl).1
+    have he : e = c ∨ e = b := by
+      have : e ∈ c :: List.replicate p b := by rw [h2]; simp
+      simp only [List.mem_cons, List.mem_replicate] at this
+      rcases this with rfl | ⟨-, rfl⟩
+      exacts [.inl rfl, .inr rfl]
+    rw [List.flatMap_append, List.getLast?_append] at hlast
+    rcases he with rfl | rfl
+    · simp [invHomWitness, hac.symm, hbc.symm, hbc] at hlast
+      exact hab hlast.symm
+    · simp [invHomWitness, hab.symm, hbc] at hlast
+  · -- `u ≠ []`: the first letter of `y` is `a` or `b`, so `h(y)` starts with `a`.
+    simp only [List.cons_append, List.cons.injEq] at huv
+    have hd : d ∈ List.replicate p b ++ [a] := by
+      rw [huv.2]
+      simp
+    have : ((d :: y).flatMap (invHomWitness a b c)).head? = some a := by
+      rcases hletters d hd with rfl | rfl
+      · simp [invHomWitness]
+      · simp [invHomWitness, hab.symm]
+    rw [this, Option.some.injEq] at hhead
+    exact hac hhead
+
+end Cslib.Language
