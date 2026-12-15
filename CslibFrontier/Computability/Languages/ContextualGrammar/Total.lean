@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
+public import CslibFrontier.Computability.Languages.ContextualGrammar.RightProlongation
 public import CslibFrontier.Computability.Languages.ContextFreePumping
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Set.Finite.List
@@ -32,6 +33,8 @@ every word `x` of the language longer than `p` can be written `x = x₁ux₂vx�
 * `Cslib.isTotalContextualLanguage_of_isContextFree`: `CF ⊆ TC` over a finite alphabet
   (Lemma 2.11, without the computability of the choice mapping).
 * `Cslib.Language.not_isTotalContextualLanguage_powTwoPower`: `{a^(2ⁿ)} ∉ TC` (Corollary 2.2).
+* `Cslib.IsTotalContextualLanguage.rightProlongation`: `TC` is closed under right prolongation
+  (Theorem 2.4).
 -/
 
 @[expose] public section
@@ -233,5 +236,28 @@ theorem Language.not_isTotalContextualLanguage_powTwoPower (a : T) :
   have h2 : p < 2 ^ p := Nat.lt_two_pow_self
   rw [Nat.pow_succ] at hl hpow
   omega
+
+/-- **Theorem 2.4, `TC` part** [EhrenfeuchtPaunRozenberg1997]: the right prolongation of a
+language with the IBS property, with respect to any language, has the IBS property. -/
+theorem HasInternalBoundedStep.rightProlongation {L₁ : _root_.Language T}
+    (h : HasInternalBoundedStep L₁) (L₂ : _root_.Language T) :
+    HasInternalBoundedStep (Language.rightProlongation L₁ L₂) := by
+  obtain ⟨p, hp⟩ := h
+  refine ⟨max p 1, fun w hw hlen => ?_⟩
+  cases hw with
+  | base hx =>
+    obtain ⟨x₁, u, x₂, v, x₃, rfl, hy, hpos, hle⟩ := hp w hx (by omega)
+    exact ⟨x₁, u, x₂, v, x₃, rfl, .base hy, hpos, by omega⟩
+  | @step x₁ x₂ a hx _ _ =>
+    exact ⟨x₁ ++ x₂, [], [], [a], [], by simp, by simpa using (show x₁ ++ x₂ ∈
+      Language.rightProlongation L₁ L₂ from hx), by simp, by simp⟩
+
+/-- **Theorem 2.4, `TC` part** [EhrenfeuchtPaunRozenberg1997]: over a finite alphabet, `TC` is
+closed under right prolongation (with respect to arbitrary languages). -/
+theorem IsTotalContextualLanguage.rightProlongation [Finite T] {L₁ : _root_.Language T}
+    (h : IsTotalContextualLanguage L₁) (L₂ : _root_.Language T) :
+    IsTotalContextualLanguage (Language.rightProlongation L₁ L₂) :=
+  isTotalContextualLanguage_iff_hasInternalBoundedStep.mpr
+    (h.hasInternalBoundedStep.rightProlongation L₂)
 
 end Cslib
