@@ -10852,6 +10852,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurStable
 public import CslibFrontier.Languages.Digital.Cone
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PointDeclarations
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
+public import CslibFrontier.Computability.Languages.ContextualGrammar.Membership
 public import CslibFrontier.Computability.Languages.ContextualGrammar.LinearOne
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Minimal
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Mix
