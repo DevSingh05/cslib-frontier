@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Languages.ContextualGrammar.Morphism
 -/
 
 register_result "external-contextual-languages-closed-under-nonerasing-morphisms" where
-  title := "External contextual languages with choice are closed under nonerasing morphisms"
+  title := "External contextual languages with choice are closed under morphisms"
   topic := "formal languages"
   sources := [
     { paper := EhrenfeuchtPaunRozenberg1997,
@@ -28,9 +28,11 @@ register_result "external-contextual-languages-closed-under-nonerasing-morphisms
     Cslib.HasExternalBoundedStep.flatMap
   ]
   review := .recorded
-  scope := "Over finite source and target alphabets, with arbitrary selectors. Proved through \
-    the EBS characterization (Lemma 2.1) rather than the Handbook's grammar construction (Lemma \
-    2.13): a nonerasing morphism with longest letter image M maps the EBS constant p to M·p."
+  scope := "Over finite source and target alphabets, with arbitrary selectors and arbitrary \
+    (also erasing) morphisms, which covers the λ-free entry of the table. Proved through the EBS \
+    characterization (Lemma 2.1) rather than the Handbook's grammar construction (Lemma 2.13): a \
+    morphism with longest letter image M maps the EBS constant p to M·p; reduction steps that \
+    only remove erased letters are repeated on the shorter preimage."
 
 register_result "internal-contextual-languages-without-choice-not-closed-under-morphisms" where
   title := "Internal contextual languages without choice are not closed under nonerasing \

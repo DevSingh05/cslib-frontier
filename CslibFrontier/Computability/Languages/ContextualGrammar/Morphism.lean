@@ -21,10 +21,10 @@ The closure table of [Ehrenfeucht, Păun, and Rozenberg, Theorem 2.3, Figure 2]
 
 ## Main results
 
-* `Cslib.HasExternalBoundedStep.flatMap`: the EBS property is preserved by nonerasing morphisms
-  on a finite alphabet.
+* `Cslib.HasExternalBoundedStep.flatMap`: the EBS property is preserved by morphisms on a finite
+  alphabet.
 * `Cslib.IsContextualLanguage.external_flatMap`: over finite alphabets, `ECC` is closed under
-  nonerasing morphisms.
+  arbitrary (even erasing) morphisms.
 * `Cslib.IsContextualLanguage.external_withoutChoice_flatMap`: `EC` is closed under arbitrary
   morphisms (Lemma 2.13).
 * `Cslib.Language.not_isContextualLanguage_external_preimage`: `EC` and `ECC` are not closed
@@ -56,15 +56,6 @@ private theorem le_sum_of_mem'' {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l
     · have := ih h
       omega
 
-private theorem length_le_length_flatMap {h : T → List U} (hne : ∀ a, h a ≠ []) (x : List T) :
-    x.length ≤ (x.flatMap h).length := by
-  induction x with
-  | nil => simp
-  | cons a x ih =>
-    have := List.length_pos_iff.mpr (hne a)
-    simp only [List.flatMap_cons, List.length_append, List.length_cons]
-    omega
-
 private theorem length_flatMap_le {h : T → List U} {M : ℕ} (hM : ∀ a, (h a).length ≤ M)
     (x : List T) : (x.flatMap h).length ≤ M * x.length := by
   induction x with
@@ -74,39 +65,54 @@ private theorem length_flatMap_le {h : T → List U} {M : ℕ} (hM : ∀ a, (h a
     simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.mul_succ]
     omega
 
-/-- Nonerasing morphisms on a finite alphabet preserve the external bounded step property. -/
+/-- Morphisms (even erasing ones) on a finite alphabet preserve the external bounded step
+property. If a reduction step of the EBS property only removes letters that the morphism erases,
+the reduction is repeated on the shorter preimage. -/
 theorem HasExternalBoundedStep.flatMap [Finite T] {L : _root_.Language T}
-    (hL : HasExternalBoundedStep L) (h : T → List U) (hne : ∀ a, h a ≠ []) :
+    (hL : HasExternalBoundedStep L) (h : T → List U) :
     HasExternalBoundedStep (Language.flatMapImage L h) := by
   obtain ⟨M, hM⟩ := (Set.finite_range fun a => (h a).length).bddAbove
   have hM' : ∀ a, (h a).length ≤ M := fun a => hM ⟨a, rfl⟩
   obtain ⟨p, hp⟩ := hL
   refine ⟨M * p, ?_⟩
-  rintro _ ⟨x, hx, rfl⟩ hlen
+  suffices key : ∀ n, ∀ x ∈ L, x.length = n → M * p < (x.flatMap h).length →
+      ∃ y ∈ Language.flatMapImage L h, ∃ u v : List U, x.flatMap h = u ++ y ++ v ∧
+        0 < (u ++ v).length ∧ (u ++ v).length ≤ M * p by
+    rintro _ ⟨x, hx, rfl⟩ hlen
+    exact key _ x hx rfl hlen
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+  intro x hx hn hlen
   have hxlen : p < x.length := by
     by_contra hcon
     have := length_flatMap_le hM' x
     have := Nat.mul_le_mul_left M (Nat.le_of_not_lt hcon)
     omega
   obtain ⟨y, hy, u, v, rfl, hpos, hle⟩ := hp x hx hxlen
-  refine ⟨y.flatMap h, ⟨y, hy, rfl⟩, u.flatMap h, v.flatMap h, by simp, ?_, ?_⟩
-  · have := length_le_length_flatMap hne (u ++ v)
-    rw [List.flatMap_append] at this
-    omega
-  · have := length_flatMap_le hM' (u ++ v)
-    rw [List.flatMap_append] at this
-    have := Nat.mul_le_mul_left M hle
-    omega
+  by_cases hz : ((u ++ v).flatMap h).length = 0
+  · rw [List.flatMap_append, List.length_append] at hz
+    have hu : u.flatMap h = [] := List.eq_nil_of_length_eq_zero (by omega)
+    have hv : v.flatMap h = [] := List.eq_nil_of_length_eq_zero (by omega)
+    simp only [List.flatMap_append, hu, hv, List.nil_append, List.append_nil] at hlen ⊢
+    simp only [List.length_append] at hpos hn
+    exact ih y.length (by omega) y hy rfl hlen
+  · refine ⟨y.flatMap h, ⟨y, hy, rfl⟩, u.flatMap h, v.flatMap h, by simp, ?_, ?_⟩
+    · rw [List.flatMap_append] at hz
+      omega
+    · have := length_flatMap_le hM' (u ++ v)
+      rw [List.flatMap_append] at this
+      have := Nat.mul_le_mul_left M hle
+      omega
 
-/-- **Theorem 2.3, Figure 2** (λ-free morphisms, `ECC`) [EhrenfeuchtPaunRozenberg1997]: over
-finite alphabets, external contextual languages with arbitrary choice are closed under nonerasing
-morphisms. The proof goes through the EBS characterization (Lemma 2.1). -/
+/-- **Theorem 2.3, Figure 2** (morphisms, `ECC`) [EhrenfeuchtPaunRozenberg1997]: over finite
+alphabets, external contextual languages with arbitrary choice are closed under arbitrary (even
+erasing) morphisms. The proof goes through the EBS characterization (Lemma 2.1). -/
 theorem IsContextualLanguage.external_flatMap [Finite T] [Finite U] {L : _root_.Language T}
-    (hL : IsContextualLanguage .external (fun _ => True) L) (h : T → List U)
-    (hne : ∀ a, h a ≠ []) :
+    (hL : IsContextualLanguage .external (fun _ => True) L) (h : T → List U) :
     IsContextualLanguage .external (fun _ => True) (Language.flatMapImage L h) :=
   isContextualLanguage_external_iff_hasExternalBoundedStep.mpr
-    ((isContextualLanguage_external_iff_hasExternalBoundedStep.mp hL).flatMap h hne)
+    ((isContextualLanguage_external_iff_hasExternalBoundedStep.mp hL).flatMap h)
 
 /-- The image of a contextual grammar without choice under the morphism extending
 `h : T → List U`: map every axiom and both sides of every context. -/
