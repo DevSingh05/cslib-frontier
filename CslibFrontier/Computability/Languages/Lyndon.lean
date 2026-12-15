@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Computability.Language
 public import Mathlib.Data.List.Rotate
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
+import Mathlib.Data.List.PeriodicityLemma
+import Mathlib.Data.Set.Finite.List
 
 /-!
 # Lyndon's theorems on commuting words, conjugates, and primitive words
@@ -150,6 +152,29 @@ private theorem rotate_sub_eq_self {w : List α} {i j : ℕ} (hij : i < j) (hj :
   rw [e] at h'
   exact h'.symm
 
+/-- A primitive word is not fixed by a nontrivial rotation. -/
+private theorem rotate_ne_self_of_isPrimitive {w : List α} (hprim : IsPrimitive w) {d : ℕ}
+    (hd0 : 0 < d) (hdn : d < w.length) : w.rotate d ≠ w := by
+  intro hd
+  rw [List.rotate_eq_drop_append_take hdn.le] at hd
+  have hcomm : w.take d ++ w.drop d = w.drop d ++ w.take d := by
+    rw [List.take_append_drop]; exact hd.symm
+  obtain ⟨t, a, b, ha, hb⟩ := exists_pow_of_append_comm hcomm
+  have hta : w.take d ≠ [] := List.ne_nil_of_length_pos (by rw [List.length_take]; omega)
+  have htb : w.drop d ≠ [] := List.ne_nil_of_length_pos (by rw [List.length_drop]; omega)
+  have ha1 : 1 ≤ a := by
+    rcases a with _ | a
+    · rw [List.replicate_zero, List.flatten_nil] at ha; exact absurd ha hta
+    · omega
+  have hb1 : 1 ≤ b := by
+    rcases b with _ | b
+    · rw [List.replicate_zero, List.flatten_nil] at hb; exact absurd hb htb
+    · omega
+  have := hprim t (a + b) (by
+    rw [← List.take_append_drop d w, ha, hb]
+    exact (pw_add a b t).symm)
+  omega
+
 /-- **Theorem 2.3** [MateescuSalomaa1997Intro]: a nonempty word `w` has exactly `|w|`
 different conjugates iff `w` is primitive. -/
 theorem isPrimitive_iff_card_conjugates {w : List α} (hw : w ≠ []) :
@@ -168,24 +193,7 @@ theorem isPrimitive_iff_card_conjugates {w : List α} (hw : w ≠ []) :
       rcases Nat.lt_or_gt_of_ne hne with hlt | hlt
       · exact ⟨j - i, by omega, by omega, rotate_sub_eq_self hlt hj hij⟩
       · exact ⟨i - j, by omega, by omega, rotate_sub_eq_self hlt hi hij.symm⟩
-    rw [List.rotate_eq_drop_append_take hdn.le] at hd
-    have hcomm : w.take d ++ w.drop d = w.drop d ++ w.take d := by
-      rw [List.take_append_drop]; exact hd.symm
-    obtain ⟨t, a, b, ha, hb⟩ := exists_pow_of_append_comm hcomm
-    have hta : w.take d ≠ [] := List.ne_nil_of_length_pos (by rw [List.length_take]; omega)
-    have htb : w.drop d ≠ [] := List.ne_nil_of_length_pos (by rw [List.length_drop]; omega)
-    have ha1 : 1 ≤ a := by
-      rcases a with _ | a
-      · rw [List.replicate_zero, List.flatten_nil] at ha; exact absurd ha hta
-      · omega
-    have hb1 : 1 ≤ b := by
-      rcases b with _ | b
-      · rw [List.replicate_zero, List.flatten_nil] at hb; exact absurd hb htb
-      · omega
-    have := hprim t (a + b) (by
-      rw [← List.take_append_drop d w, ha, hb]
-      exact (pw_add a b t).symm)
-    omega
+    exact rotate_ne_self_of_isPrimitive hprim hd0 hdn hd
   · intro hcard u k hwk
     by_contra hk
     push Not at hk
@@ -399,5 +407,128 @@ theorem exists_finite_subset_kstar_eq_of_unary {a : α} {L : _root_.Language α}
       fun w ⟨n, hn, h⟩ => ⟨n, hn, h.symm⟩
   · ext w
     rw [mem_kstar_iff_of_unary hFu, mem_kstar_iff_of_unary hL, hFexp, hcl]
+
+/-! ### Stars of primitive words are star-free (Theorem 2.5, "if" half) -/
+
+private theorem hasPeriod_pw (k : ℕ) (w : List α) : (pw k w).HasPeriod w.length := by
+  cases k with
+  | zero => exact List.hasPeriod_empty _
+  | succ k =>
+    unfold List.HasPeriod
+    rw [pw_succ, List.take_left' rfl, List.prefix_append_right_inj, ← pw_succ]
+    exact ⟨w, by rw [pw_add k 1]; simp [pw]⟩
+
+/-- Two words with period `|w|`, the same length, and the common prefix `w ≠ ε` are equal. -/
+private theorem eq_of_hasPeriod {w u v : List α} (hw : w ≠ []) (hu : u.HasPeriod w.length)
+    (hv : v.HasPeriod w.length) (hwu : w <+: u) (hwv : w <+: v)
+    (hlen : u.length = v.length) : u = v := by
+  apply List.ext_getElem?
+  intro i
+  by_cases hi : i < u.length
+  · rw [← hu.getElem?_mod _ _ _ hi, ← hv.getElem?_mod _ _ _ (hlen ▸ hi)]
+    have hm : i % w.length < w.length := Nat.mod_lt _ (List.length_pos_iff.mpr hw)
+    obtain ⟨t, rfl⟩ := hwu
+    obtain ⟨t', rfl⟩ := hwv
+    rw [List.getElem?_append_left hm, List.getElem?_append_left hm]
+  · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+
+/-- The words of length `n + 1` whose first and last letters differ. -/
+private def badWindows (n : ℕ) : _root_.Language α := {y | y.length = n + 1 ∧ y[0]? ≠ y[n]?}
+
+/-- A word has period `n` iff it has no factor of length `n + 1` with different first and last
+letters. -/
+private theorem hasPeriod_iff_notMem_bad {n : ℕ} {x : List α} :
+    x.HasPeriod n ↔ x ∉ (⊤ * badWindows n * ⊤ : _root_.Language α) := by
+  rw [List.hasPeriod_iff_getElem?]
+  constructor
+  · intro h hx
+    obtain ⟨st, hst, t, -, rfl⟩ := _root_.Language.mem_mul.mp hx
+    obtain ⟨s, -, y, ⟨hy, hne⟩, rfl⟩ := _root_.Language.mem_mul.mp hst
+    apply hne
+    have := h s.length (by simp only [List.length_append, hy]; omega)
+    have e : ∀ j < y.length, (s ++ y ++ t)[s.length + j]? = y[j]? := fun j hj => by
+      rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
+        List.getElem?_append_left hj]
+    calc y[0]? = (s ++ y ++ t)[s.length + 0]? := (e 0 (by omega)).symm
+      _ = (s ++ y ++ t)[s.length + n]? := this
+      _ = y[n]? := e n (by omega)
+  · intro h i hi
+    by_contra hne
+    apply h
+    refine _root_.Language.mem_mul.mpr ⟨x.take i ++ (x.drop i).take (n + 1),
+      _root_.Language.mem_mul.mpr ⟨x.take i, trivial, _, ⟨?_, ?_⟩, rfl⟩,
+      (x.drop i).drop (n + 1), trivial, ?_⟩
+    · simp only [List.length_take, List.length_drop]
+      omega
+    · simpa [List.getElem?_take, List.getElem?_drop] using hne
+    · simp [List.append_assoc]
+
+/-- **Theorem 2.5, "if" half** [MateescuSalomaa1997Intro]: over a finite alphabet, if `w ≠ ε`
+is primitive then `w*` is star-free. We use the Handbook's expression
+`w* = {ε} ∪ (wΣ* ∩ Σ*w ∩ SUBWOK)`, with the "subwords OK" condition replaced by "every factor of
+length `|w| + 1` begins and ends with the same letter" (the word has period `|w|`). -/
+theorem isStarFree_kstar_of_isPrimitive [Finite α] {w : List α} (hw : w ≠ [])
+    (hp : IsPrimitive w) : IsStarFree ({w} : _root_.Language α)∗ := by
+  have hn0 : 0 < w.length := List.length_pos_iff.mpr hw
+  have hbad : IsStarFree (badWindows w.length : _root_.Language α) :=
+    IsStarFree.of_finite ((List.finite_length_eq α (w.length + 1)).subset fun _ hy => hy.1)
+  have key : ({w} : _root_.Language α)∗ = 1 + ({w} * ⊤ ⊓ ⊤ * {w} ⊓
+      (⊤ * badWindows w.length * ⊤)ᶜ) := by
+    ext x
+    rw [mem_kstar_singleton_iff]
+    constructor
+    · rintro ⟨k, rfl⟩
+      rcases k with _ | k
+      · exact Or.inl rfl
+      · refine Or.inr ⟨⟨_root_.Language.mem_mul.mpr ⟨w, rfl, pw k w, trivial, (pw_succ k w).symm⟩,
+          _root_.Language.mem_mul.mpr ⟨pw k w, trivial, w, rfl, ?_⟩⟩,
+          hasPeriod_iff_notMem_bad.mp (hasPeriod_pw (k + 1) w)⟩
+        change pw k w ++ w = pw (k + 1) w
+        rw [pw_add k 1]
+        simp [pw]
+    · rintro (hx | ⟨⟨h1, h2⟩, h3⟩)
+      · exact ⟨0, hx⟩
+      · obtain ⟨a, ha, x₁, -, hx1⟩ := _root_.Language.mem_mul.mp h1
+        rw [show a = w from ha] at hx1
+        subst hx1
+        obtain ⟨x₀, -, b, hb, hx⟩ := _root_.Language.mem_mul.mp h2
+        rw [show b = w from hb] at hx
+        have hper := hasPeriod_iff_notMem_bad.mpr h3
+        have hlen : x₀.length = x₁.length := by
+          have := congrArg List.length hx
+          simp only [List.length_append] at this
+          omega
+        -- The rotation of `w` by `|x₁| mod |w|` is `w` itself.
+        have hrot : w.rotate (x₁.length % w.length) = w := by
+          apply List.ext_getElem? 
+          intro j
+          by_cases hj : j < w.length
+          · rw [List.getElem?_rotate hj, Nat.add_comm j, Nat.mod_add_mod]
+            have e1 : (w ++ x₁)[x₀.length + j]? = w[j]? := by
+              rw [← hx, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+            rw [← hper.getElem?_mod _ _ _ (by simp only [List.length_append]; omega), hlen,
+              List.getElem?_append_left (Nat.mod_lt _ hn0)] at e1
+            exact e1
+          · rw [List.getElem?_eq_none (by rw [List.length_rotate]; omega),
+              List.getElem?_eq_none (by omega)]
+        have hr : x₁.length % w.length = 0 := by
+          by_contra hr
+          exact rotate_ne_self_of_isPrimitive hp (Nat.pos_of_ne_zero hr)
+            (Nat.mod_lt _ hn0) hrot
+        obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero hr
+        refine ⟨q + 1, eq_of_hasPeriod hw hper (hasPeriod_pw (q + 1) w) (List.prefix_append _ _)
+          ⟨pw q w, (pw_succ q w).symm⟩ ?_⟩
+        rw [length_pw, List.length_append, hq]
+        ring
+  rw [key]
+  exact IsStarFree.one.add ((((IsStarFree.singleton w).mul IsStarFree.top).inf
+    (IsStarFree.top.mul (IsStarFree.singleton w))).inf ((IsStarFree.top.mul hbad).mul
+      IsStarFree.top).compl)
+
+/-- **Theorem 2.5** [MateescuSalomaa1997Intro]: over a finite alphabet, for `w ≠ ε`, the
+language `w*` is star-free iff `w` is primitive. -/
+theorem isStarFree_kstar_iff_isPrimitive [Finite α] {w : List α} (hw : w ≠ []) :
+    IsStarFree ({w} : _root_.Language α)∗ ↔ IsPrimitive w :=
+  ⟨isPrimitive_of_isStarFree_kstar hw, isStarFree_kstar_of_isPrimitive hw⟩
 
 end Cslib.Language

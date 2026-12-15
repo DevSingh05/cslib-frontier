@@ -37,27 +37,32 @@ register_result "lyndon-commutation-and-conjugates-of-primitive-words" where
     conjugates are the rotations w.rotate k (k < |w|), and a nonempty w is primitive (not uᵏ \
     with k ≥ 2) iff it has exactly |w| distinct conjugates."
 
-register_result "kleene-star-of-imprimitive-word-not-star-free" where
-  title := "If w is not primitive, w* is not star-free"
+register_result "kleene-star-of-word-star-free-iff-primitive" where
+  title := "For w ≠ ε, w* is star-free iff w is primitive"
   topic := "formal languages"
   sources := [
     { paper := MateescuSalomaa1997Intro,
-      theorem := "Theorem 2.5 (only if part), via Lemma 2.2 (star-free implies noncounting)",
-      locator := "Section 2.3, pp. 16–17" }
+      theorem := "Theorem 2.5, with Lemma 2.2 (star-free implies noncounting)",
+      locator := "Section 2.3, pp. 16–18" }
   ]
   theorems := [
+    Cslib.Language.isStarFree_kstar_iff_isPrimitive,
     Cslib.Language.not_isStarFree_kstar_of_pow,
-    Cslib.Language.isPrimitive_of_isStarFree_kstar
+    Cslib.Language.isStarFree_kstar_of_isPrimitive
   ]
   corollaries := [
+    Cslib.Language.isPrimitive_of_isStarFree_kstar,
     Cslib.Language.mem_kstar_singleton_iff
   ]
   review := .recorded
-  scope := "For u ≠ ε and i ≥ 2, the Mathlib Kleene star {uⁱ}∗ is not star-free. As in the \
-    Handbook's proof, it violates the noncounting property, using the repository's \
-    star-free ⇒ aperiodic theorem (Lemma 2.2). Equivalently, a nonempty w with w* star-free \
-    is primitive. The converse (w primitive ⇒ w* star-free, the window argument) is not \
-    formalized."
+  scope := "Over a finite alphabet, the Mathlib Kleene star {w}∗ of a nonempty word is \
+    star-free iff w is primitive. Only if: for u ≠ ε and i ≥ 2, {uⁱ}∗ violates the \
+    noncounting property, as in the Handbook, using the repository's star-free ⇒ aperiodic \
+    theorem (Lemma 2.2); this half holds over any alphabet. If: w* = {ε} ∪ (wΣ* ∩ Σ*w ∩ \
+    SUBWOK), as in the Handbook, but SUBWOK forbids the factors of length |w| + 1 whose \
+    first and last letters differ (so it says the word has period |w|) instead of the factors \
+    of length |w| outside C(w). The final step uses that a primitive word is fixed by no \
+    nontrivial rotation."
 
 register_result "unary-language-star-finitely-generated" where
   title := "The star of every unary language is the star of a finite sublanguage"
