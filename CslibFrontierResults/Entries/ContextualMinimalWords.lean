@@ -36,3 +36,22 @@ register_result "external-contextual-languages-finitely-many-factor-minimal-word
     with the empty context do not change the word). As in the Handbook, a*ba*ba* ∉ ECC \
     follows for a ≠ b, since every word baⁿb lies in Min₀. The higher levels Minᵢ(L), i ≥ 1, \
     are not formalized."
+
+register_result "two-b-language-internal-not-external-contextual" where
+  title := "a*ba*ba* is an internal but not an external contextual language"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.1 (IC ⊄ ECC, proof) with Corollary 2.5",
+      locator := "Section 2.5, p. 248" }
+  ]
+  theorems := [
+    Cslib.Language.twoB_mem_ic_not_mem_ecc
+  ]
+  corollaries := [
+    Cslib.Language.isContextualLanguage_internal_withoutChoice_twoB
+  ]
+  review := .recorded
+  scope := "For distinct letters a, b, the grammar with axiom bb and the single context $a \
+    generates a*ba*ba* in internal mode, while no external grammar with any selectors does \
+    (Corollary 2.5). This witnesses IC ⊄ ECC in Figure 1."
