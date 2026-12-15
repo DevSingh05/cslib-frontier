@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 import CslibFrontier.Computability.Languages.ContextualGrammar.Uncountability
+import CslibFrontier.Computability.Languages.ContextualGrammar.CrossSerial
 
 /-!
 # Collected results: Marcus contextual grammars
@@ -97,3 +98,33 @@ register_result "contextual-languages-with-arbitrary-choice-not-context-free" wh
     with `a ≠ b`, so both families contain languages that are not context-free. The source \
     derives the stronger `ECC − RE ≠ ∅` and `ICC − RE ≠ ∅` from Example 2.6 and a similar \
     internal construction; the formal proof encodes an arbitrary set of naturals instead."
+
+register_result "internal-contextual-grammar-cross-serial-dependencies" where
+  title := "Internal contextual grammars with regular selectors generate cross-serial \
+    dependencies"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Grammar G₁ in the proof of Lemma 3.4, Lin(G₁) = {aⁿbᵐaⁿbᵐ | n, m ≥ 1}",
+      locator := "Section 3.1, p. 257" }
+  ]
+  theorems := [
+    Cslib.ContextualGrammar.language_crossSerial_internal,
+    Cslib.ContextualGrammar.isContextualLanguage_crossSerial,
+    Cslib.Language.isRegular_crossSerial_iff
+  ]
+  corollaries := [
+    Cslib.ContextualGrammar.hasSelectorFamily_crossSerial_isRegular,
+    Cslib.ContextualGrammar.language_crossSerial_external_eq_singleton_iff,
+    Cslib.ContextualGrammar.language_crossSerial_external_lt_internal_iff,
+    Cslib.ContextualGrammar.language_crossSerial_reverse,
+    Cslib.Language.reverse_crossSerial
+  ]
+  review := .recorded
+  scope := "For arbitrary letters `a, b, c, d`, the two-rule grammar with axiom `abcd`, \
+    selectors `ab⁺c` and `bc⁺d`, and contexts `a$c` and `b$d` generates exactly \
+    `{aⁿbᵐcⁿdᵐ | n, m ≥ 1}` in internal mode, with no distinctness assumption; the source's \
+    `G₁` is the instance `c = a`, `d = b`. Also proves that this language is regular iff all \
+    four letters coincide, and that the external language of the same grammar is strictly \
+    smaller unless they do. The source uses `Lin(G₁)` to separate `ICC(REG)` from `ICC(FIN)` \
+    by its pumping Lemma 3.1, which is not formalized here."
