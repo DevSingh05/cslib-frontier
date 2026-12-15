@@ -86,10 +86,14 @@ theorem write_write (r : List ℕ) (i a b : ℕ) : write (write r i a) i b = wri
   | zero => cases r <;> rfl
   | succ i ih => cases r <;> simp [write, ih]
 
+/-- Stated with `List.getD` for `simp [-List.getD_eq_getElem?_getD]`, which the register proofs
+use; `getElem?_write_self_getD` is the version in simp-normal form. -/
+@[simp, nolint simpNF]
 theorem getD_write_self (r : List ℕ) (i v : ℕ) : (write r i v).getD i 0 = v := by
   rw [getD_write, ite_eq_left_iff.2 fun h => absurd rfl h]
 
-@[simp] theorem getElem?_write_self_getD (r : List ℕ) (i v : ℕ) : (write r i v)[i]?.getD 0 = v := by
+@[simp]
+theorem getElem?_write_self_getD (r : List ℕ) (i v : ℕ) : (write r i v)[i]?.getD 0 = v := by
   rw [← List.getD_eq_getElem?_getD, getD_write_self]
 
 theorem width_le_self (a : ℕ) : (encNat a).length ≤ a :=
