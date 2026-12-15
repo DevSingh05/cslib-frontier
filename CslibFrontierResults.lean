@@ -285,6 +285,7 @@ import CslibFrontierResults.Entries.DictionaryMatching
 import CslibFrontierResults.Entries.KMPStringMatching
 import CslibFrontierResults.Entries.FiniteParityGames
 import CslibFrontierResults.Entries.ContextFreeProperAndPumping
+import CslibFrontierResults.Entries.StarHeight
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.MarkovChainIsing
