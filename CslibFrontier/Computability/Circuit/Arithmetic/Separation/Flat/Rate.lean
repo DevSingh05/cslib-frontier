@@ -52,7 +52,10 @@ permanent (Theorem E.11, `Flat.size_gt_of_gridComplete`, `TwoCases.FlatCase.perm
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
   Corollary E.2 (p. 32), Lemma E.3 (p. 33), Theorem E.6 (p. 35), Lemma E.7 (p. 35), Proposition
-  E.10 (pp. 36–37), Theorem E.11 (p. 37); modules `Nc.CaseI.Hub`, `Paper.Flat`, and `Paper.Rate`
+  E.10 (pp. 36–37), Theorem E.11 (p. 37) and their extension to approximation (§N.2, p. 62).
+  Both network bounds use the printed denominator 16. The source formalization also proves a
+  stronger bound with denominator 14 (§Q.3, p. 68). The view variables pad each row to `k`
+  strings with a zero diagonal. See `rename_networkPolynomialOnViews`.
 -/
 
 /-! ## Cube-facet endpoints and hubs -/

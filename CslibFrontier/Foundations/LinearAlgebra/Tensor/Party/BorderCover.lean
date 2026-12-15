@@ -101,7 +101,7 @@ private theorem coeff_mul_T {R : Type*} [CommRing R] (f : R[T;T⁻¹]) (N i : �
     exact if_congr (by omega) rfl rfl
 
 /-- **Clearing denominators in a Laurent-polynomial cover** (Appendix N of [AnthropicVPVNP2026],
-proof of Lemma N.3 for Laurent polynomials). If a tensor over `K[ε, ε⁻¹]` with the same indices as
+step in the proof of Lemma N.3). If a tensor over `K[ε, ε⁻¹]` with the same indices as
 `t` approximates `t` (no negative powers of `ε` and constant term `t.entry`), and is covered over
 `K[ε, ε⁻¹]` by the base-changed tensors `b k`, then `t` is border-covered by `b` for some
 denominator degree `D`. -/

@@ -397,7 +397,7 @@ theorem mainTheoremApprox : Statement.MainTheoremApprox.{u} := by
 theorem separationClosure : Statement.SeparationClosure.{u} :=
   separationClosure_iff.1 not_VNP_subset_VPBar
 
-/-- **The permanent over `ℝ`** (`Solution.permanent_over_real`, Theorem 1.1 of
+/-- **The permanent over `ℝ`** (`Solution.permanent_over_real`, Theorem L.1 of
 [AnthropicVPVNP2026]), as stated in vp-vnp's `Challenge.lean`. -/
 theorem permanent_over_real : ∃ c : ℝ, 0 < c ∧ ∃ m₀ : ℕ, ∀ m ≥ m₀, ∀ s : ℕ,
     Statement.Computes (Statement.perm ℝ m) s → Statement.Beyond c m s := by

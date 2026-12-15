@@ -38,11 +38,11 @@ field (`gridComplete_hcFamily`, `hcFamily_mem_VNP`).
 
 ## Main results
 
-* `GridComplete.size_gt`, `GridComplete.approx_size_gt`: Theorem L.1 (exact and approximate).
-* `GridComplete.not_computedWithin_pow`, `GridComplete.not_approximatedWithin_pow`: Theorem L.2
-  (exact and approximate).
-* `GridComplete.VP_ssubset_VNP`, `GridComplete.not_VNP_subset_VPBar`: Corollary L.3 and its
-  border-closure counterpart.
+* `GridComplete.size_gt`, `GridComplete.not_computedWithin_pow`, `GridComplete.VP_ssubset_VNP`
+  generalize Theorems L.1, L.2 and Corollary L.3, respectively.
+* `GridComplete.approx_size_gt`, `GridComplete.not_approximatedWithin_pow` and
+  `GridComplete.not_VNP_subset_VPBar` are deductions for approximation using Appendix N.
+  The first supplies the grid-complete bound used to prove Theorem N.5.
 * `PolynomialFamily.not_mem_VP_of_rpow_lt`, `PolynomialFamily.not_mem_VPBar_of_rpow_lt`: a family
   with the bound of Theorem L.1 is not in `VP` or `VPBar`, over a field in any universe.
 
@@ -113,8 +113,8 @@ theorem GridComplete.size_gt {G : PolynomialFamily K} {κ : ℕ} (hG : GridCompl
     (fun hK => let ⟨m₀, h⟩ := Flat.size_gt_of_gridComplete κ; ⟨m₀, h K hK G hG⟩)
     (fun hK => hK.not_computedWithin_pow hG)
 
-/-- **The main theorem for approximating circuits** (Appendix N of [AnthropicVPVNP2026], Theorem L.1
-for approximating circuits). If `G` is complete for grid sums with blow-up `κ`, there is `m₀` such
+/-- **The main theorem for approximating circuits** (Appendix N of [AnthropicVPVNP2026], step
+toward Theorem N.5). If `G` is complete for grid sums with blow-up `κ`, there is `m₀` such
 that for `m ≥ m₀` every circuit approximating `G.poly m` has more than
 `m ^ ((log m)^{1/3} / 1600²)` nodes. -/
 theorem GridComplete.approx_size_gt {G : PolynomialFamily K} {κ : ℕ} (hG : GridComplete G κ) :

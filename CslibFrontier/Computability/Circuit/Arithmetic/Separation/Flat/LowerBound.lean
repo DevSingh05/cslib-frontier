@@ -358,7 +358,8 @@ theorem networkTensor_coveredBy_hubTensor {K : Type} [CommSemiring K] {I : Type}
   rwa [← congrArg (networkTensor K k ℓ).withEntry (funext networkTensor_entry)] at h
 
 /-- **A small approximating circuit for `f_{k,ℓ}` border-covers `T_{k,ℓ}` by two-hub tensors**
-([AnthropicVPVNP2026], Appendix N, proof of Theorem N.5). Truncating the circuit's constants to
+([AnthropicVPVNP2026], §N.2, p. 62, toward Theorem N.5). The source truncates functionals
+after applying Lemma E.4. Here truncating the circuit constants to
 Laurent polynomials (`ApproximatedWithin.exists_laurentPolynomial`), applying Lemma E.4
 (`coveredBy_hubTensor`) over `K[ε, ε⁻¹]`, and clearing denominators
 (`exists_borderCoveredBy_of_coveredBy_laurentPolynomial`) gives a border cover of `T_{k,ℓ}` by the

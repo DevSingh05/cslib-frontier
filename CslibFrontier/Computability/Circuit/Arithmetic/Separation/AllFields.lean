@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Transfer
 import Mathlib.Algebra.Field.ZMod
 
 /-!
-# VP ≠ VNP and VNP ⊈ VPBar over every field: Theorems M.3, N.5 and 1.1
+# VP ≠ VNP and VNP ⊈ VPBar over every field: Theorems M.3, N.5 and L.1
 
 Theorem L.1 (`GridComplete.size_gt`, `GridComplete.approx_size_gt`) holds over every field
 `K : Type` with the absolute constant `1 / 1600²`, but its `m₀` depends on `K`. Theorems M.3 and
@@ -28,7 +28,7 @@ Hamiltonian cycle polynomials (`gridComplete_hcFamily`, the grid-sum completenes
 M.2) and, when `p ≠ 2`, to the permanents (`gridComplete_permFamily`). As `HC_m` is in `VNP` over
 every field (`hcFamily_mem_VNP`), it is neither in `VP` nor in `VPBar`, so `VP F ⊂ VNP F`
 (Corollary M.4) and `¬ VNP F ⊆ VPBar F` (Theorem N.5) for every field `F`. Specializing Theorem M.3
-to `ℝ` yields Theorem 1.1 for the permanent (`permFamily_real_size_gt`).
+to `ℝ` yields Theorem L.1 for the permanent (`permFamily_real_size_gt`).
 
 ## Main results
 
@@ -38,13 +38,14 @@ to `ℝ` yields Theorem 1.1 for the permanent (`permFamily_real_size_gt`).
   circuits over all fields).
 * `Cslib.Circuits.Arithmetic.not_VNP_subset_VPBar`: Theorem N.5 (`¬ VNP F ⊆ VPBar F` over every
   field).
-* `Cslib.Circuits.Arithmetic.permFamily_real_size_gt`: the permanent over `ℝ` (Theorem 1.1).
+* `Cslib.Circuits.Arithmetic.permFamily_real_size_gt`: the permanent over `ℝ` (Theorem L.1).
 
 ## References
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
-  Lemma M.1 (p. 60), Theorem M.3 (p. 61), Corollary M.4 (p. 62) and Appendix N (Theorem N.5);
-  modules `Paper.Fields`, `Paper.Approximate` and `Solution`
+  Theorem L.1 (p. 59), Lemma M.1 (p. 60), Theorem M.3 (p. 61), Corollary M.4 (p. 62) and
+  Theorem N.5 (p. 64). The last three are numbered 1.1, 1.2 and 1.4 in the introduction.
+  See also the modules `Paper.Fields`, `Paper.Approximate` and `Solution`.
 -/
 
 public section
@@ -151,7 +152,7 @@ theorem not_VNP_subset_VPBar (F : Type u) [Field F] : ¬ VNP F ⊆ VPBar F := by
   exact fun hsub => PolynomialFamily.not_mem_VPBar_of_rpow_lt
     (fun m hm s => (h F m hm s).1) (hsub hcFamily_mem_VNP)
 
-/-- **The permanent over `ℝ`** (Theorem 1.1 of [AnthropicVPVNP2026];
+/-- **The permanent over `ℝ`** (Theorem L.1 of [AnthropicVPVNP2026];
 `Solution.permanent_over_real`). There are `c > 0` and `m₀` such that for `m ≥ m₀`, every
 arithmetic circuit over `ℝ` for the permanent of the generic `m × m` matrix has more than
 `m ^ (c · (log₂ m) ^ (1 / 3))` nodes. -/
