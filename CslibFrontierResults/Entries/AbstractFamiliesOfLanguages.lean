@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.AFL
+import CslibFrontier.Computability.Automata.Transducers.Rational
 
 /-!
 # Collected results: abstract families of languages (cones, AFLs, and full AFLs)
@@ -69,3 +70,32 @@ register_result "cones-rational-transductions-and-full-afl-closure" where
     the full AFL closure equals the closure under regular operations of the cone closure \
     (Theorem 3.10). Theorems 3.7–3.8 enter through these statements rather than as separate \
     declarations."
+
+register_result "nivat-theorem-rational-transductions" where
+  title := "Nivat's theorem: every rational transduction is g(h⁻¹(L) ∩ R), and rational \
+    transductions compose"
+  topic := "formal languages"
+  sources := [
+    { paper := MateescuSalomaa1997,
+      theorem := "Theorems 3.7 and 3.8 (Nivat's theorem)",
+      locator := "Section 3.2, p. 207" },
+    { paper := Nivat1968, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Automata.RationalTransducer.exists_nivat_representation,
+    Cslib.Automata.RationalTransducer.apply_comp
+  ]
+  corollaries := [
+    Cslib.Automata.RationalTransducer.apply_ofHom,
+    Cslib.Automata.RationalTransducer.apply_ofPreimage,
+    Cslib.Automata.RationalTransducer.exists_ofInterRegular,
+    Cslib.Automata.RationalTransducer.run_iff_idSteps
+  ]
+  review := .recorded
+  scope := "Rational transducers have finitely many moves `(a, s, s', b)` reading and \
+    writing words. Over finite alphabets, proves Nivat's theorem in the source's form: there \
+    are morphisms `g`, `h` and a regular `R` over the alphabet of moves with \
+    `T(L) = g(h⁻¹(L) ∩ R)` for every language `L`, and `g` is nonerasing when `T` is \
+    ε-free (Theorem 3.8). Proves that morphisms, inverse morphisms, and intersection with a \
+    regular language are rational transductions, and that rational transductions are closed \
+    under composition (Theorem 3.7)."
