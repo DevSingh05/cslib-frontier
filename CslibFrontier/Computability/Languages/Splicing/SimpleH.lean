@@ -39,6 +39,10 @@ these languages.
   `{aⁿ | n ≥ 2}` is not in `SH` but is generated from `{a³}` by the rule `a#a$a#a`.
 * `Cslib.Language.isSimpleH_wordPlus_iff`: Lemma 4.4, for a nonempty word `w`, `w⁺` is in `SH`
   iff some letter occurs exactly once in `w`.
+* `Cslib.Language.not_isSimpleH_wordPlus_aabb`, `Cslib.Language.not_isSimpleH_union_witness`,
+  `Cslib.Language.not_isSimpleH_mul_witness`, `Cslib.Language.not_isSimpleH_inter_witness`: the
+  witnesses in the proof of Theorem 4.1 (`SH` is an anti-AFL) for Kleene `+`, union,
+  concatenation, and intersection with a regular set.
 
 As in the Handbook, `a*` and `w*` are compared up to the empty word: we state the results for
 `a⁺`/`a*` explicitly and for `w⁺`.
@@ -500,5 +504,186 @@ theorem not_isSimpleH_wordPlus_aabb {a b : α} (hab : a ≠ b) :
   · by_cases hcb : c = b
     · subst hcb; simp [hab] at hc
     · simp [Ne.symm hca, Ne.symm hcb] at hc
+
+/-! ### Further non-closure witnesses (Theorem 4.1) -/
+
+/-- If `L` is infinite and every letter occurring in `L` can be used as a marker to splice two
+words of `L` into a word outside `L`, then `L` is not in `SH`. -/
+theorem not_isSimpleH_of_escape {L : _root_.Language α} (hinf : ¬ (L : Set (List α)).Finite)
+    (hesc : ∀ c, (∃ x ∈ L, c ∈ x) →
+      ∃ x ∈ L, ∃ y ∈ L, ∃ z, z ∉ L ∧ (markerRule c).Applies x y z) :
+    ¬ IsSimpleH L := by
+  rintro ⟨γ, rfl⟩
+  by_cases h : ∀ a ∈ γ.markers, ∀ x ∈ γ.language, a ∉ x
+  · exact hinf ((γ.axioms.finite_toSet).subset (γ.language_le_axiomLanguage h))
+  · push Not at h
+    obtain ⟨c, hc, x, hx, hcx⟩ := h
+    obtain ⟨x', hx', y', hy', z, hz, happ⟩ := hesc c ⟨x, hx, hcx⟩
+    exact hz (spliceStep_spliceClosure_le _ _
+      (mem_spliceStep_markerRules.mpr ⟨c, hc, x', hx', y', hy', happ⟩))
+
+/-- The language `a⁺v`. -/
+def unaryPlusApp (a : α) (v : List α) : _root_.Language α :=
+  {w | ∃ n, w = List.replicate (n + 1) a ++ v}
+
+private theorem replicate_append_eq_append_cons {a : α} {v x₁ x₂ : List α} {k : ℕ}
+    (hv : a ∉ v) (h : List.replicate k a ++ v = x₁ ++ a :: x₂) :
+    ∃ p q, p + 1 + q = k ∧ x₁ = List.replicate p a ∧ x₂ = List.replicate q a ++ v := by
+  rcases List.append_eq_append_iff.mp h with ⟨c, -, hc⟩ | ⟨c, hc, hc'⟩
+  · exact absurd (by rw [hc]; simp) hv
+  · rcases c with _ | ⟨d, c⟩
+    · exact absurd (by rw [List.nil_append] at hc'; rw [← hc']; simp) hv
+    · simp only [List.cons_append, List.cons.injEq] at hc'
+      obtain ⟨rfl, rfl⟩ := hc'
+      have hlen := congrArg List.length hc
+      simp only [List.length_replicate, List.length_append, List.length_cons] at hlen
+      refine ⟨x₁.length, c.length, by omega, ?_, ?_⟩
+      · exact List.eq_replicate_iff.mpr ⟨rfl, fun b hb =>
+          List.eq_of_mem_replicate (by rw [hc]; simp [hb])⟩
+      · congr 1
+        exact List.eq_replicate_iff.mpr ⟨rfl, fun b hb =>
+          List.eq_of_mem_replicate (by rw [hc]; simp [hb])⟩
+
+/-- `a⁺v` is in `SH` when `a ∉ v`: it is generated from `{aav}` with the marker `a`. -/
+theorem isSimpleH_unaryPlusApp {a : α} {v : List α} (hv : a ∉ v) :
+    IsSimpleH (unaryPlusApp a v) := by
+  refine ⟨⟨{[a, a] ++ v}, {a}⟩, le_antisymm (spliceClosure_le ?_ ?_) ?_⟩
+  · intro w hw
+    simp only [SimpleHSystem.axiomLanguage, Finset.mem_singleton, Set.mem_ofPred_eq] at hw
+    exact ⟨1, by simp [hw]⟩
+  · intro z hz
+    obtain ⟨b, hb, x, ⟨i, rfl⟩, y, ⟨j, rfl⟩, happ⟩ := mem_spliceStep_markerRules.mp hz
+    simp only [Finset.coe_singleton, Set.mem_singleton_iff] at hb
+    subst hb
+    obtain ⟨x₁, x₂, y₁, y₂, hx, hy, rfl⟩ := markerRule_applies_iff.mp happ
+    obtain ⟨p, -, -, rfl, -⟩ := replicate_append_eq_append_cons hv hx
+    obtain ⟨-, q, -, -, rfl⟩ := replicate_append_eq_append_cons hv hy
+    refine ⟨p + q, ?_⟩
+    rw [← List.cons_append, ← List.append_assoc, replicate_append_cons_replicate]
+    congr 2
+    omega
+  · have hax : [a, a] ++ v ∈ (⟨{[a, a] ++ v}, {a}⟩ : SimpleHSystem α).language :=
+      subset_spliceClosure _ _ (by simp [SimpleHSystem.axiomLanguage])
+    have step : ∀ {x₁ x₂ y₁ y₂ : List α},
+        x₁ ++ a :: x₂ ∈ (⟨{[a, a] ++ v}, {a}⟩ : SimpleHSystem α).language →
+        y₁ ++ a :: y₂ ∈ (⟨{[a, a] ++ v}, {a}⟩ : SimpleHSystem α).language →
+        x₁ ++ a :: y₂ ∈ (⟨{[a, a] ++ v}, {a}⟩ : SimpleHSystem α).language :=
+      fun hx hy => spliceStep_spliceClosure_le _ _ (mem_spliceStep_markerRules.mpr
+        ⟨a, by simp, _, hx, _, hy, markerRule_applies_iff.mpr ⟨_, _, _, _, rfl, rfl, rfl⟩⟩)
+    rintro _ ⟨n, rfl⟩
+    induction n with
+    | zero => exact step (x₁ := []) (x₂ := a :: v) (y₁ := [a]) (y₂ := v) hax hax
+    | succ n ih =>
+      have h := step (x₁ := List.replicate n a) (x₂ := v) (y₁ := []) (y₂ := a :: v)
+        (by
+          rw [show List.replicate n a ++ a :: v = List.replicate (n + 1) a ++ v by
+            simp [List.replicate_succ', List.append_assoc]]
+          exact ih) hax
+      rw [show List.replicate (n + 1 + 1) a ++ v = List.replicate n a ++ a :: a :: v by
+        simp [List.replicate_succ', List.append_assoc]]
+      exact h
+
+private theorem mem_unaryPlusApp_singleton {a b c : α} {w : List α}
+    (hw : w ∈ unaryPlusApp a [b]) (hc : c ∈ w) : c = a ∨ c = b := by
+  obtain ⟨n, rfl⟩ := hw
+  rcases List.mem_append.mp hc with hc | hc
+  · exact Or.inl (List.eq_of_mem_replicate hc)
+  · exact Or.inr (List.mem_singleton.mp hc)
+
+private theorem length_mem_unaryPlusApp_singleton {a b : α} {w : List α}
+    (hw : w ∈ unaryPlusApp a [b]) : ∃ n, w.length = n + 2 :=
+  let ⟨n, h⟩ := hw; ⟨n, by simp [h]⟩
+
+private theorem infinite_unaryPlusApp (a : α) (v : List α) :
+    ¬ ((unaryPlusApp a v : _root_.Language α) : Set (List α)).Finite :=
+  Set.infinite_of_injective_forall_mem (f := fun n : ℕ => List.replicate (n + 1) a ++ v)
+    (fun m n hmn => by
+      have := congrArg List.length hmn
+      simp only [List.length_append, List.length_replicate] at this
+      omega)
+    (fun n => ⟨n, rfl⟩)
+
+/-- **`SH` is not closed under union** (the witness in the proof of Theorem 4.1
+[HeadPaunPixton1997]): `a⁺b` and `b⁺a` are in `SH`, but `a⁺b ∪ b⁺a` is not. -/
+theorem not_isSimpleH_union_witness {a b : α} (hab : a ≠ b) :
+    IsSimpleH (unaryPlusApp a [b]) ∧ IsSimpleH (unaryPlusApp b [a]) ∧
+      ¬ IsSimpleH (unaryPlusApp a [b] + unaryPlusApp b [a]) := by
+  refine ⟨isSimpleH_unaryPlusApp (by simpa using hab), isSimpleH_unaryPlusApp
+    (by simpa using hab.symm), not_isSimpleH_of_escape ?_ ?_⟩
+  · exact fun h => infinite_unaryPlusApp a [b] (h.subset fun w hw => Or.inl hw)
+  have hab' : ([a, b] : List α) ∈ unaryPlusApp a [b] + unaryPlusApp b [a] :=
+    Or.inl ⟨0, rfl⟩
+  have hba' : ([b, a] : List α) ∈ unaryPlusApp a [b] + unaryPlusApp b [a] :=
+    Or.inr ⟨0, rfl⟩
+  rintro c ⟨x, hx, hcx⟩
+  have hc : c = a ∨ c = b := by
+    rcases hx with hx | hx
+    · exact mem_unaryPlusApp_singleton hx hcx
+    · exact (mem_unaryPlusApp_singleton hx hcx).symm
+  rcases hc with rfl | rfl
+  · refine ⟨_, hab', _, hba', [c], ?_, markerRule_applies_iff.mpr
+      ⟨[], [b], [b], [], rfl, rfl, rfl⟩⟩
+    rintro (h | h) <;> obtain ⟨n, hn⟩ := length_mem_unaryPlusApp_singleton h <;>
+      simp at hn
+  · refine ⟨_, hab', _, hba', [a, c, a], ?_, markerRule_applies_iff.mpr
+      ⟨[a], [], [], [a], rfl, rfl, rfl⟩⟩
+    rintro (⟨n, hn⟩ | ⟨n, hn⟩)
+    · have := congrArg List.length hn
+      simp only [List.length_cons, List.length_nil, List.length_append,
+        List.length_replicate] at this
+      obtain rfl : n = 1 := by omega
+      simp_all
+    · have := congrArg List.length hn
+      simp only [List.length_cons, List.length_nil, List.length_append,
+        List.length_replicate] at this
+      obtain rfl : n = 1 := by omega
+      simp_all
+
+/-- **`SH` is not closed under concatenation** (the witness in the proof of Theorem 4.1
+[HeadPaunPixton1997]): `a⁺b` and `b⁺a` are in `SH`, but `a⁺b · b⁺a` is not. -/
+theorem not_isSimpleH_mul_witness {a b : α} (hab : a ≠ b) :
+    ¬ IsSimpleH (unaryPlusApp a [b] * unaryPlusApp b [a]) := by
+  have hmem : ∀ {w : List α}, w ∈ unaryPlusApp a [b] * unaryPlusApp b [a] →
+      4 ≤ w.length ∧ ∀ c ∈ w, c = a ∨ c = b := by
+    intro w hw
+    obtain ⟨x, hx, y, hy, rfl⟩ := _root_.Language.mem_mul.mp hw
+    obtain ⟨n, hn⟩ := length_mem_unaryPlusApp_singleton hx
+    obtain ⟨m, hm⟩ := length_mem_unaryPlusApp_singleton hy
+    refine ⟨by simp [hn, hm]; omega, fun c hc => ?_⟩
+    rcases List.mem_append.mp hc with hc | hc
+    · exact mem_unaryPlusApp_singleton hx hc
+    · exact (mem_unaryPlusApp_singleton hy hc).symm
+  have habba : ([a, b, b, a] : List α) ∈ unaryPlusApp a [b] * unaryPlusApp b [a] :=
+    _root_.Language.mem_mul.mpr ⟨[a, b], ⟨0, rfl⟩, [b, a], ⟨0, rfl⟩, rfl⟩
+  refine not_isSimpleH_of_escape ?_ ?_
+  · refine fun h => infinite_unaryPlusApp a [b, b, a] (h.subset ?_)
+    rintro _ ⟨n, rfl⟩
+    exact _root_.Language.mem_mul.mpr
+      ⟨List.replicate (n + 1) a ++ [b], ⟨n, rfl⟩, [b, a], ⟨0, rfl⟩, by simp⟩
+  rintro c ⟨x, hx, hcx⟩
+  rcases (hmem hx).2 c hcx with rfl | rfl
+  · exact ⟨_, habba, _, habba, [c], fun h => by have := (hmem h).1; simp at this,
+      markerRule_applies_iff.mpr ⟨[], [b, b, c], [c, b, b], [], rfl, rfl, rfl⟩⟩
+  · exact ⟨_, habba, _, habba, [a, c, a], fun h => by have := (hmem h).1; simp at this,
+      markerRule_applies_iff.mpr ⟨[a], [c, a], [a, c], [a], rfl, rfl, rfl⟩⟩
+
+/-- **`SH` is not closed under intersection with regular sets** (Theorem 4.1
+[HeadPaunPixton1997]): `a*` is in `SH`, but `a* ∩ {w | |w| ≥ 2}` is not. -/
+theorem not_isSimpleH_inter_witness (a : α) :
+    IsSimpleH (unaryStar a) ∧
+      ¬ IsSimpleH (unaryStar a ⊓ ({w | 2 ≤ w.length} : _root_.Language α)) := by
+  classical
+  refine ⟨⟨_, language_unaryStar a⟩, ?_⟩
+  have : unaryStar a ⊓ ({w | 2 ≤ w.length} : _root_.Language α) =
+      {w | ∃ n, w = List.replicate (n + 2) a} := by
+    ext w
+    constructor
+    · rintro ⟨⟨k, rfl⟩, hk⟩
+      simp only [Set.mem_ofPred_eq, List.length_replicate] at hk
+      exact ⟨k - 2, by congr 1; omega⟩
+    · rintro ⟨n, rfl⟩
+      exact ⟨⟨_, rfl⟩, by simp⟩
+  rw [this]
+  exact not_isSimpleH_replicate_add_two a
 
 end Cslib.Language
