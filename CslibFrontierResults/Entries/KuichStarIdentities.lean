@@ -13,6 +13,27 @@ import CslibFrontier.Computability.Automata.Weighted.StarIdentities
 # Collected results: star identities in ω-continuous semirings (Kuich)
 -/
 
+register_result "omega-continuous-semiring-quasi-inverse-expansions" where
+  title := "In ω-continuous semirings, a⁺ = aa* = a*a, a* = 1 + a⁺, and \
+    a* = ∑_{j ≤ n} aʲ + aⁿ⁺¹a*"
+  topic := "automata theory"
+  sources := [
+    { paper := Kuich1997,
+      theorem := "Theorem 2.2",
+      locator := "Section 2, p. 612" }
+  ]
+  theorems := [
+    Cslib.Automata.Weighted.scalarPlus_eq_mul_scalarStar,
+    Cslib.Automata.Weighted.scalarPlus_eq_scalarStar_mul,
+    Cslib.Automata.Weighted.scalarStar_eq_one_add_scalarPlus,
+    Cslib.Automata.Weighted.scalarStar_eq_sum_add_pow_mul,
+    Cslib.Automata.Weighted.scalarStar_eq_sum_add_mul_pow
+  ]
+  review := .recorded
+  scope := "Stated for the repository's OmegaContinuousSemiring, with a* = ∑ aʲ (scalarStar) \
+    and a⁺ = ∑_{j ≥ 1} aʲ (scalarPlus) as countable sums ωSum. The Handbook states the theorem \
+    for complete semirings, a more general setting that is not formalized."
+
 register_result "omega-continuous-semiring-star-identities" where
   title := "Star identities in ω-continuous semirings: (ab)*a = a(ba)*, (a + b)* = a*(ba*)* = \
     (a*b)*a* and (a + b)* = (a + ba*b)*(1 + ba*)"

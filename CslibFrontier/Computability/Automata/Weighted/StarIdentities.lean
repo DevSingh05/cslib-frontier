@@ -12,8 +12,10 @@ public import CslibFrontier.Computability.Automata.Weighted.OmegaContinuous
 /-!
 # Star identities in ω-continuous semirings
 
-The computation rules of [Kuich, Theorem 2.4][Kuich1997] for the star `a* = ∑ aʲ` of an
-ω-continuous semiring (`scalarStar`):
+For the star `a* = ∑ aʲ` of an ω-continuous semiring (`scalarStar`): the quasi-inverse `a⁺`
+and the expansions of [Kuich, Theorem 2.2][Kuich1997] (`scalarPlus_eq_mul_scalarStar`,
+`scalarStar_eq_one_add_scalarPlus`, `scalarStar_eq_sum_add_pow_mul`), and the computation
+rules of [Kuich, Theorem 2.4][Kuich1997]:
 
 * (i) `as + b ≤ s` implies `a*b ≤ s`, and `sa + b ≤ s` implies `ba* ≤ s`
   (`scalarStar_mul_le_of_mul_add_le`, `mul_scalarStar_le_of_add_mul_le`);
@@ -30,6 +32,49 @@ identity `c* = (cc)*(1 + c)` instead of splitting the sum into even and odd powe
 namespace Cslib.Automata.Weighted
 
 variable {F : Type*} [OmegaContinuousSemiring F]
+
+/-! ### Theorem 2.2 -/
+
+/-- The quasi-inverse `a⁺ = ∑_{j ≥ 1} aʲ`. -/
+noncomputable def scalarPlus (a : F) : F := ωSum fun n => a ^ (n + 1)
+
+/-- **Theorem 2.2 (i)** [Kuich1997]: `a⁺ = aa*`. -/
+theorem scalarPlus_eq_mul_scalarStar (a : F) : scalarPlus a = a * scalarStar a := by
+  rw [scalarPlus, scalarStar_eq_ωSum, mul_ωSum]
+  exact congrArg ωSum (funext fun n => pow_succ' a n)
+
+/-- **Theorem 2.2 (i)** [Kuich1997]: `a⁺ = a*a`. -/
+theorem scalarPlus_eq_scalarStar_mul (a : F) : scalarPlus a = scalarStar a * a := by
+  rw [scalarPlus, scalarStar_eq_ωSum, ωSum_mul]
+  exact congrArg ωSum (funext fun n => pow_succ a n)
+
+/-- **Theorem 2.2 (ii)** [Kuich1997]: `a* = 1 + a⁺`. -/
+theorem scalarStar_eq_one_add_scalarPlus (a : F) : scalarStar a = 1 + scalarPlus a := by
+  rw [scalarPlus_eq_mul_scalarStar, one_add_mul_scalarStar]
+
+/-- **Theorem 2.2 (iii)** [Kuich1997]: `a* = ∑_{0 ≤ j ≤ n} aʲ + aⁿ⁺¹a*`. -/
+theorem scalarStar_eq_sum_add_pow_mul (a : F) (n : ℕ) :
+    scalarStar a = ∑ j ∈ Finset.range (n + 1), a ^ j + a ^ (n + 1) * scalarStar a := by
+  induction n with
+  | zero => rw [Finset.sum_range_one, pow_zero, zero_add, pow_one, one_add_mul_scalarStar]
+  | succ n ih =>
+    conv_lhs => rw [ih]
+    conv_lhs => rw [← one_add_mul_scalarStar a]
+    rw [mul_add, mul_one, Finset.sum_range_succ (n := n + 1), add_assoc, ← _root_.mul_assoc,
+      ← pow_succ]
+
+/-- **Theorem 2.2 (iii)** [Kuich1997]: `a* = ∑_{0 ≤ j ≤ n} aʲ + a*aⁿ⁺¹`. -/
+theorem scalarStar_eq_sum_add_mul_pow (a : F) (n : ℕ) :
+    scalarStar a = ∑ j ∈ Finset.range (n + 1), a ^ j + scalarStar a * a ^ (n + 1) := by
+  induction n with
+  | zero => rw [Finset.sum_range_one, pow_zero, zero_add, pow_one, one_add_scalarStar_mul]
+  | succ n ih =>
+    conv_lhs => rw [ih]
+    conv_lhs => rw [← one_add_scalarStar_mul a]
+    rw [add_mul, one_mul, Finset.sum_range_succ (n := n + 1), add_assoc, _root_.mul_assoc,
+      ← pow_succ']
+
+/-! ### Theorem 2.4 -/
 
 private theorem pow_mul_mul_eq (a b : F) (n : ℕ) : (a * b) ^ n * a = a * (b * a) ^ n := by
   induction n with
