@@ -98,6 +98,28 @@ theorem sum_slack_eq {g : ℕ → ℝ} (i : I) :
     · unfold slackBudget
       omega
 
+/-- The newer table of an included difference leaves the group's slack. -/
+theorem slackBudget_succ_add_slack_le {M d r : ℕ} {h : I → ℤ} {i : I}
+    (hr : r < slackCount M h d i) : slackBudget M h d i r + 1 + d ≤ M := by
+  have hpos : 0 < lastBudget M d 2 (h i) := by
+    unfold slackCount at hr
+    omega
+  have hb : slackBudget M h d i r + 1 ≤ lastBudget M d 2 (h i) := by
+    unfold slackBudget
+    omega
+  exact ((le_lastBudget_iff (Nat.succ_pos _)).mp hb).1
+
+/-- The walks of the differences of a group have at most `4 * l * d` steps. -/
+theorem slackSteps_le {l M d r : ℕ} {h : I → ℤ} {i : I}
+    (hr : r < slackCount M h d i) : slackSteps l M h d i r ≤ 4 * l * d := by
+  have hb : M - (slackBudget M h d i r + 1) ≤ 2 * d := by
+    unfold slackCount lastBudget at hr
+    unfold slackBudget lastBudget
+    omega
+  calc slackSteps l M h d i r ≤ 2 * (l * (2 * d)) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hb)
+    _ = 4 * l * d := by ring
+
 end Window
 
 variable (G : ∀ x y, RotationMap (RetainedPairSlice X Y x y) E) (l M : ℕ) (S : Finset I)
