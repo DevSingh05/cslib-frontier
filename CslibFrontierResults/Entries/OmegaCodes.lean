@@ -148,3 +148,30 @@ register_result "uniformly-synchronous-codes" where
     synchronous uniquely decodable `K` with delay `n` has deciphering delay `n` (Theorem 4.4). \
     Consequently such codes of nonempty words are ω-codes and, by reversal symmetry, \
     (−ω)-codes. P-channels with noise and the cases η ≠ * are not formalized."
+
+register_result "circular-codes-uniformly-synchronous" where
+  title := "A finite code is circular iff it is uniformly synchronous"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Condition (C_circular) and Corollary 6.1",
+      locator := "Section 6, pp. 556–557" }
+  ]
+  theorems := [
+    Cslib.Language.isCircularCode_iff_exists_isUniformlySynchronous
+  ]
+  corollaries := [
+    Cslib.Language.IsCircularCode.exists_isUniformlySynchronous,
+    Cslib.Language.IsUniformlySynchronous.isCircularCode,
+    Cslib.Language.IsCircularCode.isUniquelyDecodable,
+    Cslib.Language.IsUniformlySynchronous.mono
+  ]
+  review := .recorded
+  scope := "Defines circular codes by the source's condition (C_circular) (`IsCircularCode`: no \
+    nonempty word `w` shorter than a codeword `v₀` with `w u₀ ⋯ u_{n-1} = v₀ ⋯ v_{m-1} w`) and \
+    proves, for the noiseless channel and finite messages, that a finite code of nonempty \
+    words is circular iff it is uniformly synchronous for some delay. The direction from \
+    uniform synchronization to circularity is proved for arbitrary codes; the converse uses \
+    finiteness through a pigeonhole argument on (codeword, offset) pairs. Also proves that \
+    circular languages of nonempty words are codes. The source cites [107] for the corollary \
+    and [4] for a proof; Theorem 6.3 (self-correcting decoding automata) is not formalized."
