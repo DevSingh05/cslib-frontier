@@ -25,6 +25,8 @@ The closure table of [Ehrenfeucht, Păun, and Rozenberg, Theorem 2.3, Figure 2]
   on a finite alphabet.
 * `Cslib.IsContextualLanguage.external_flatMap`: over finite alphabets, `ECC` is closed under
   nonerasing morphisms.
+* `Cslib.IsContextualLanguage.external_withoutChoice_flatMap`: `EC` is closed under arbitrary
+  morphisms (Lemma 2.13).
 * `Cslib.Language.not_isContextualLanguage_internal_withoutChoice_flatMap`: in contrast with the
   table, `IC` is *not* closed under nonerasing morphisms: `a⁺ ∈ IC`, but its image `(bc)⁺` under
   `a ↦ bc` is not in `IC`, since inserting a nonempty context between `b` and `c` must keep the
@@ -103,6 +105,53 @@ theorem IsContextualLanguage.external_flatMap [Finite T] [Finite U] {L : _root_.
     IsContextualLanguage .external (fun _ => True) (Language.flatMapImage L h) :=
   isContextualLanguage_external_iff_hasExternalBoundedStep.mpr
     ((isContextualLanguage_external_iff_hasExternalBoundedStep.mp hL).flatMap h hne)
+
+/-- The image of a contextual grammar without choice under the morphism extending
+`h : T → List U`: map every axiom and both sides of every context. -/
+def ContextualGrammar.flatMap (G : ContextualGrammar T) (h : T → List U) :
+    ContextualGrammar U :=
+  ⟨G.axioms.map (·.flatMap h),
+    G.rules.map fun r => ⟨⊤, ⟨r.context.left.flatMap h, r.context.right.flatMap h⟩⟩⟩
+
+theorem ContextualGrammar.hasSelectorFamily_flatMap (G : ContextualGrammar T) (h : T → List U) :
+    (G.flatMap h).HasSelectorFamily (· = ⊤) := by
+  intro r hr
+  obtain ⟨r', -, rfl⟩ := List.mem_map.mp hr
+  rfl
+
+/-- For a grammar without choice, the external language of the image grammar is the image of
+the external language. -/
+theorem ContextualGrammar.language_external_flatMap {G : ContextualGrammar T}
+    (hG : G.HasSelectorFamily (· = ⊤)) (h : T → List U) :
+    (G.flatMap h).language .external = Language.flatMapImage (G.language .external) h := by
+  ext w
+  constructor
+  · intro hw
+    refine (G.flatMap h).language_ind
+      (P := fun w => ∃ x ∈ G.language .external, x.flatMap h = w) ?_ ?_ hw
+    · intro a' ha'
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp ha'
+      exact ⟨a, G.mem_language_of_mem_axioms ha, rfl⟩
+    · rintro u v - ⟨r', hr', -, rfl⟩ ⟨x, hx, rfl⟩
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hr'
+      refine ⟨r.context.adjoin x, G.mem_language_of_step hx
+        ⟨r, hr, by rw [hG r hr]; trivial, rfl⟩, ?_⟩
+      simp [WordContext.adjoin, List.flatMap_append]
+  · rintro ⟨x, hx, rfl⟩
+    refine G.language_ind (P := fun x => x.flatMap h ∈ (G.flatMap h).language .external)
+      (fun a ha => (G.flatMap h).mem_language_of_mem_axioms (List.mem_map_of_mem ha)) ?_ hx
+    rintro u v - ⟨r, hr, -, rfl⟩ ih
+    refine (G.flatMap h).mem_language_of_step ih ⟨_, List.mem_map_of_mem hr, trivial, ?_⟩
+    simp [WordContext.adjoin, List.flatMap_append]
+
+/-- **Theorem 2.3, Figure 2** (morphisms, `EC`) and **Lemma 2.13** (for morphisms)
+[EhrenfeuchtPaunRozenberg1997]: external contextual languages without choice are closed under
+arbitrary (even erasing) morphisms. -/
+theorem IsContextualLanguage.external_withoutChoice_flatMap {L : _root_.Language T}
+    (hL : IsContextualLanguage .external (· = ⊤) L) (h : T → List U) :
+    IsContextualLanguage .external (· = ⊤) (Language.flatMapImage L h) := by
+  obtain ⟨G, hG, rfl⟩ := hL
+  exact ⟨G.flatMap h, G.hasSelectorFamily_flatMap h, G.language_external_flatMap hG h⟩
 
 namespace Language
 

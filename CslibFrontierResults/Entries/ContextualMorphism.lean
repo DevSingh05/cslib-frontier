@@ -55,3 +55,23 @@ register_result "internal-contextual-languages-without-choice-not-closed-under-m
     before bc and between b and c would have to start with both b and c. The Handbook's \
     construction maps contexts letterwise, which in internal mode lets the image contexts be \
     inserted inside the image of a single letter."
+
+register_result "external-contextual-languages-without-choice-closed-under-morphisms" where
+  title := "External contextual languages without choice are closed under morphisms"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, morphisms, column EC) and Lemma 2.13",
+      locator := "Section 2.6, pp. 250–252" }
+  ]
+  theorems := [
+    Cslib.IsContextualLanguage.external_withoutChoice_flatMap
+  ]
+  corollaries := [
+    Cslib.ContextualGrammar.language_external_flatMap
+  ]
+  review := .recorded
+  scope := "Covers arbitrary, possibly erasing, morphisms between arbitrary alphabets, using \
+    the construction of Lemma 2.13: map the axioms and both sides of every context. Finite \
+    substitutions, the ECC case of the lemma and the IC case (which fails, see the erratum \
+    entry) are not covered by this group."
