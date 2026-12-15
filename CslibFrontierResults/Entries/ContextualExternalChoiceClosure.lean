@@ -8,9 +8,11 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextualGrammar.ExternalChoice
+import CslibFrontier.Computability.Languages.ContextualGrammar.Mirror
 
 /-!
-# Collected results: union and concatenation of external contextual languages with choice
+# Collected results: union and concatenation of external contextual languages with choice, and
+closure of contextual language families under mirror image
 -/
 
 register_result "external-contextual-languages-union-and-concatenation" where
@@ -76,3 +78,26 @@ register_result "external-contextual-languages-with-choice-not-closed-under-inte
   scope := "Over a finite alphabet with letters a ≠ b. ab⁺ ∪ ab⁺a has the EBS property \
     (Lemma 2.1), and its mirror image is in ECC by closure under mirror image. Their \
     intersection is ab⁺a, which is not in ECC (Corollary 2.2)."
+
+register_result "contextual-languages-closed-under-mirror-image" where
+  title := "Contextual language families are closed under mirror image"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, mirror image, columns IC, EC, ICC and ECC)",
+      locator := "Section 2.6, p. 250" }
+  ]
+  theorems := [
+    Cslib.IsContextualLanguage.reverse_withoutChoice,
+    Cslib.IsContextualLanguage.reverse_arbitraryChoice
+  ]
+  corollaries := [
+    Cslib.IsContextualLanguage.reverse_regularChoice,
+    Cslib.IsContextualLanguage.reverse,
+    Cslib.ContextualGrammar.language_reverse
+  ]
+  review := .recorded
+  scope := "Both modes (internal and external), without choice and with arbitrary choice, and \
+    also with regular selectors. Reversing the axioms and selectors and turning each context \
+    (u, v) into (vᴿ, uᴿ) reverses the generated language. The TC column is in the group \
+    total-contextual-languages-closed-under-regular-operations-and-mirror."
