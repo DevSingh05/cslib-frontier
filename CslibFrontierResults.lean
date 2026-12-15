@@ -494,6 +494,7 @@ import CslibFrontierResults.Entries.SmallSpaceAndKolmogorovRegular
 import CslibFrontierResults.Entries.SoficShifts
 import CslibFrontierResults.Entries.Splicing
 import CslibFrontierResults.Entries.StaigerOmegaLanguages
+import CslibFrontierResults.Entries.TermRewritingBasics
 import CslibFrontierResults.Entries.ThomasLogicAutomata
 import CslibFrontierResults.Entries.TraceMonoids
 import CslibFrontierResults.Entries.TreeAdjoiningGrammars
