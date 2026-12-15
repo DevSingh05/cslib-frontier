@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
-public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Basic
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Elementary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
@@ -53,7 +53,9 @@ at its own numbers and the digit procedures at the numbers it calls.
   specifications (`Turing.CounterProgram.WithCalls.Spec`).
 * `Turing.CounterProgram.WithCalls.Digits.scanLoop_runs`: the run of a scan and its budget.
 * `Turing.CounterProgram.WithCalls.Digits.intPrefix_emod_eq_windowVal_emod`: modulo `2 ^ m`, a
-  prefix depends only on a window of `m` digits.
+  prefix depends only on a window of `m` digits. The window `windowVal` is the Horner form of
+  `Cslib.SignedDigitStream.windowPrefix`
+  (`Turing.CounterProgram.WithCalls.Digits.windowVal_succ_eq_windowPrefix`).
 * `Turing.CounterProgram.WithCalls.Digits.code_diffDigit`: decoding a difference digit from
   residues modulo `16`.
 -/
@@ -314,12 +316,24 @@ theorem windowVal_add (x : ℕ → ℤ) (lo n : ℕ) :
     rw [← Nat.add_assoc, windowVal, ih, windowVal, zero_add, pow_succ]
     ring
 
+/-- `windowVal` is the Horner form of `Cslib.SignedDigitStream.windowPrefix`, as a scan computes
+it place by place. -/
+theorem windowVal_succ_eq_windowPrefix (x : ℕ → ℤ) (lo n : ℕ) :
+    windowVal x lo (n + 1) = windowPrefix x lo (lo + n) := by
+  induction n with
+  | zero => simp [windowVal, windowPrefix]
+  | succ n ih =>
+    rw [windowVal, ih, windowPrefix, windowPrefix, ← Nat.add_assoc,
+      Finset.sum_Ico_succ_top (show lo ≤ lo + n + 1 by omega)
+        (fun j => x j * 2 ^ (lo + n + 1 - j)), Nat.sub_self, pow_zero, mul_one, Finset.mul_sum]
+    congr 1
+    refine Finset.sum_congr rfl fun j hj => ?_
+    rw [Finset.mem_Ico] at hj
+    rw [show lo + n + 1 - j = (lo + n - j) + 1 by omega, pow_succ]
+    ring
+
 theorem intPrefix_eq_windowVal (x : ℕ → ℤ) (K : ℕ) : intPrefix x K = windowVal x 0 (K + 1) := by
-  induction K with
-  | zero => simp [windowVal]
-  | succ K ih =>
-    rw [intPrefix_succ, ih]
-    simp only [windowVal, zero_add]
+  rw [windowVal_succ_eq_windowPrefix, zero_add, intPrefix, windowPrefix, Finset.range_eq_Ico]
 
 /-- Modulo `2 ^ m`, a prefix depends only on a window of at least `m` digits that ends at its
 last place. -/
