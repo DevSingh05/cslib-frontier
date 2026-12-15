@@ -10860,6 +10860,7 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.OneSided
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Palindrome
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Morphism
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RegularIntersection
+public import CslibFrontier.Computability.Languages.ContextualGrammar.RegularChoiceLinear
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RightProlongation
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RightProlongationInternal
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Shuffle

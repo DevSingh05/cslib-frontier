@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.ContextualGrammar.RegularChoiceLinear
 import CslibFrontier.Computability.Languages.ContextualGrammar.LinearOne
 
 /-!
@@ -30,3 +31,24 @@ register_result "simple-linear-languages-are-external-contextual" where
     with terminal `u, v`. Its language is generated externally by the grammar without choice \
     whose axioms are the terminal right-hand sides and whose contexts are the pairs `(u, v)`. \
     Together with the inclusion `EC ⊆ LIN₁` (a separate group) this gives `EC = LIN₁`."
+
+register_result "external-contextual-regular-choice-languages-are-linear" where
+  title := "External contextual languages with regular choice are linear"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Lemma 3.6",
+      locator := "Section 3.1, pp. 258–259" }
+  ]
+  theorems := [
+    Cslib.IsContextualLanguage.exists_isLinear_of_isRegular
+  ]
+  corollaries := [
+    Cslib.Language.finite_twoSidedQuotients_of_isRegular
+  ]
+  review := .recorded
+  scope := "Over any alphabet. As in the Handbook, the linear grammar produces the contexts \
+    from the outside in, and its nonterminals are finite sets of pending obligations on the \
+    middle part. The Handbook records obligations as pairs of automaton states; here they are \
+    the two-sided quotients {z | xzy ∈ D} of the selectors D, of which a regular language has \
+    finitely many. The strictness ECC(REG) ⊂ LIN of Figure 4 is not covered here."
