@@ -43,63 +43,6 @@ open scoped BigOperators
 
 variable {P : ℕ} [Fact P.Prime]
 
-/-! ### The scales of the lines -/
-
-theorem gridMass_div_le {a k : ℕ} (h : a ≤ k) :
-    gridMass P a / gridMass P k ≤ 16 * ((2 : ℝ) ^ (k - a)) ^ 4 := by
-  have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
-  have hk := side_pos P k (Fact.out : P.Prime).pos
-  have hk' : (0 : ℝ) < side P k := by exact_mod_cast hk
-  have hside : (side P a : ℝ) ≤ 2 * 2 ^ (k - a) * side P k := by
-    have h₁ : side P a ≤ 2 ^ (k - a) * side P k := by
-      refine (ceilDiv_le_iff_le_mul (by positivity)).2 ?_
-      have h₂ : P ≤ 2 ^ k * side P k := by
-        have := le_smul_ceilDiv (by positivity : 0 < 2 ^ k) (b := P)
-        simpa [smul_eq_mul, side] using this
-      refine h₂.trans_eq ?_
-      rw [← mul_assoc, ← pow_add]
-      congr 2
-      omega
-    have h₁' : (side P a : ℝ) ≤ 2 ^ (k - a) * side P k := by exact_mod_cast h₁
-    have : (0 : ℝ) ≤ 2 ^ (k - a) * side P k := by positivity
-    linarith
-  rw [gridMass, gridMass, ← div_pow, div_div_div_cancel_right₀ hP.ne']
-  have : (side P a : ℝ) / side P k ≤ 2 * 2 ^ (k - a) := (div_le_iff₀ hk').2 hside
-  calc ((side P a : ℝ) / side P k) ^ 4 ≤ (2 * 2 ^ (k - a)) ^ 4 :=
-        pow_le_pow_left₀ (by positivity) this 4
-    _ = _ := by ring
-
-/-- The scale of a line is bounded by its offset, for all exponents. -/
-theorem lineScale_le_pow (a k : ℕ) :
-    lineScale P a k ≤ 16 * (2 : ℝ) ^ (lineOffset a k).natAbs := by
-  rcases le_total k a with h | h
-  · have hd := (gridMass_pos (P := P) a).ne'
-    have hoff : (lineOffset a k).natAbs = 4 * (a - k) := by unfold lineOffset; omega
-    rw [lineScale, max_eq_left h, div_self hd, mul_one, hoff, pow_mul]
-    have hr : rate k / rate a = ((2 : ℝ) ^ 4) ^ (a - k) := by
-      rw [rate_div_eq, show (lineOffset a k : ℤ) = ((4 * (a - k) : ℕ) : ℤ) by
-        unfold lineOffset; omega]
-      rw [show ((((4 * (a - k) : ℕ) : ℤ)) : ℝ) = ((4 * (a - k) : ℕ) : ℝ) by norm_cast,
-        Real.rpow_natCast, pow_mul]
-    rw [hr]
-    have : (0 : ℝ) ≤ ((2 : ℝ) ^ 4) ^ (a - k) := by positivity
-    linarith
-  · have hr : rate k / rate a * ((2 : ℝ) ^ (k - a)) ^ 4 = 1 := by
-      rw [rate_div_eq, show (lineOffset a k : ℤ) = -((4 * (k - a) : ℕ) : ℤ) by
-        unfold lineOffset; omega]
-      rw [show ((-(((4 * (k - a) : ℕ) : ℤ)) : ℤ) : ℝ) = -((4 * (k - a) : ℕ) : ℝ) by norm_cast,
-        Real.rpow_neg (by norm_num), Real.rpow_natCast, ← pow_mul, mul_comm (k - a) 4]
-      exact inv_mul_cancel₀ (by positivity)
-    rw [lineScale, max_eq_right h]
-    have h0 : 0 ≤ rate k / rate a := (div_pos (rate_pos k) (rate_pos a)).le
-    calc rate k / rate a * (gridMass P a / gridMass P k)
-        ≤ rate k / rate a * (16 * ((2 : ℝ) ^ (k - a)) ^ 4) :=
-          mul_le_mul_of_nonneg_left (gridMass_div_le h) h0
-      _ = 16 * 1 := by rw [← hr]; ring
-      _ ≤ _ := by
-          have : (1 : ℝ) ≤ 2 ^ (lineOffset a k).natAbs := one_le_pow₀ (by norm_num)
-          linarith
-
 /-! ### Clamped tables -/
 
 /-- The range of the states after the group `j` of the budget `M`. -/
@@ -150,9 +93,18 @@ theorem rowIncrement_off {M : ℕ} {σ : Environment P J} {x y : ZMod P}
   unfold rowIncrement prefixIncrement
   split_ifs <;> simp [h]
 
-theorem groups_slack (M : ℕ) : M < 2 * dyadicSlack (groups M) 0 := by
-  have h := Nat.lt_pow_succ_log_self (b := 2) (by norm_num) M
-  simpa [dyadicSlack, groups, pow_succ, mul_comm] using h
+/-- The prefix before the group `j` is the prefix at twice the slack of the group `j`. -/
+theorem slackPrefix_prev {Ω V E I : Type*} [Fintype Ω] [Fintype E] {X Y : Ω → V → Prop}
+    [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
+    (G : ∀ x y, RotationMap (RetainedPairSlice X Y x y) E) (l M : ℕ) (S : Finset I) (h : I → ℤ)
+    (Z : I → ℕ → Ω → V → V → ℝ) {j : ℕ} (hj : j < groups M) (σ : Ω) (x y : V) :
+    (if j = 0 then 0 else slackPrefix G l M 2 S h Z (dyadicSlack (groups M) (j - 1)) σ x y) =
+      slackPrefix G l M 2 S h Z (2 * dyadicSlack (groups M) j) σ x y := by
+  split_ifs with h0
+  · subst h0
+    exact (slackPrefix_eq_zero G l M S h Z (groups_slack M).le σ x y).symm
+  · obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
+    rw [Nat.add_sub_cancel, dyadicSlack_succ hj]
 
 open Classical in
 /-- **The range of the increments.** -/
@@ -175,15 +127,7 @@ theorem abs_rowIncrement_le {R : ℕ} {C : ℝ} (hC : 0 ≤ C)
       |slackPrefix G l M 2 S h Z d σ x y - if j = 0 then 0 else
         slackPrefix G l M 2 S h Z (dyadicSlack (groups M) (j - 1)) σ x y| ≤
       2 * (R + 1) * C * 2 ^ (3 * d) := by
-    have hprev : (if j = 0 then 0 else
-        slackPrefix G l M 2 S h Z (dyadicSlack (groups M) (j - 1)) σ x y) =
-        slackPrefix G l M 2 S h Z (2 * d) σ x y := by
-      split_ifs with h0
-      · subst h0
-        exact (slackPrefix_eq_zero G l M S h Z (groups_slack M).le σ x y).symm
-      · obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
-        rw [Nat.add_sub_cancel, dyadicSlack_succ hj]
-    rw [hprev]
+    rw [slackPrefix_prev G l M S h Z hj σ x y]
     refine (abs_slackPrefix_sub_le G l M S h Z hC hcard hZ σ).trans ?_
     have hr' : (r : ℝ) ≤ R + 1 := by exact_mod_cast hr
     calc 2 * (d : ℝ) * r * (d * (C * 2 ^ d))
@@ -198,26 +142,6 @@ theorem abs_rowIncrement_le {R : ℕ} {C : ℝ} (hC : 0 ≤ C)
       fun _ _ m σ => ?_
     · exact (card_filter_le _ _).trans (by simp)
     · simpa using hA m σ
-
-/-- The increments that are still to come. -/
-theorem sum_slack_le {m : ℕ} (j : ℕ) : ∑ i ∈ Ico (j + 1) m, (2 : ℝ) ^ (3 * dyadicSlack m i) ≤
-    2 ^ (3 * dyadicSlack m j) := by
-  induction hn : m - j generalizing j with
-  | zero =>
-    rw [Ico_eq_empty (by omega), sum_empty]
-    positivity
-  | succ n ih =>
-    rcases Nat.lt_or_ge (j + 1) m with hj | hj
-    · rw [sum_eq_sum_Ico_succ_bot hj, dyadicSlack_succ hj]
-      have h := ih (j + 1) (by omega)
-      have hd := dyadicSlack_pos m (j + 1)
-      set d := dyadicSlack m (j + 1)
-      calc (2 : ℝ) ^ (3 * d) + ∑ i ∈ Ico (j + 1 + 1) m, (2 : ℝ) ^ (3 * dyadicSlack m i)
-          ≤ 2 ^ (3 * d) + 2 ^ (3 * d) := by linarith
-        _ = 2 ^ (3 * d + 1) := by rw [pow_succ]; ring
-        _ ≤ 2 ^ (3 * (2 * d)) := pow_le_pow_right₀ (by norm_num) (by omega)
-    · rw [Ico_eq_empty (by omega), sum_empty]
-      positivity
 
 open Classical in
 /-- **The tables from clamped rows.** The row function saturates from `L` on in the entry, and in
@@ -263,6 +187,7 @@ section Task
 
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8}
 
+/-- The preparation estimates of shaped estimates are in the line cap. -/
 theorem prepEst_mem {E : ℕ → Estimates P HP} {m : ℕ} (hE : (E m).Shaped) (τ : RowTask P HP)
     (σ : Environment P 3) (x y : ZMod P) : prepEst E τ m σ x y ∈ Set.Icc 0 (lineCap HP) := by
   have h0 : (0 : ℝ) ∈ Set.Icc 0 (lineCap HP) := ⟨le_rfl, lineCap_nonneg⟩
@@ -273,13 +198,6 @@ theorem prepEst_mem {E : ℕ → Estimates P HP} {m : ℕ} (hE : (E m).Shaped) (
 
 variable (p : EstimatorParams) (B : HierarchyBase HP) (E : ℕ → Estimates P HP) (M : ℕ)
 
-open Classical in
-/-- The final clamped state shared by all row decoders of a task. -/
-noncomputable abbrev taskClampedState (b : ℕ) (τ : RowTask P HP) (σ : Environment P 3)
-    (x : ZMod P) : State (ZMod P) :=
-  clampedState τ.frame (copyBase P HP) p.walk HP.K p.η p.ζ
-    (lineSet p.roof p.pad τ) (lineOf B p.roof E τ) (prepEst E τ) b M σ x (groups M)
-
 /-- The table of a row function on the clamped rows of a task. -/
 @[expose] noncomputable def taskClamped (b : ℕ) (τ : RowTask P HP) (H : ℝ → ℝ → ℝ → ℝ) :
     Environment P 3 → ZMod P → ZMod P → ℝ :=
@@ -288,17 +206,14 @@ noncomputable abbrev taskClampedState (b : ℕ) (τ : RowTask P HP) (σ : Enviro
 
 variable {p B E M}
 
-private theorem abs_diff_le {a b C : ℝ} (ha : a ∈ Set.Icc 0 C) (hb : b ∈ Set.Icc 0 C) :
-    |a - b| ≤ C :=
-  abs_sub_le_iff.2 ⟨by linarith [ha.2, hb.1], by linarith [ha.1, hb.2]⟩
-
 private theorem abs_line_table_sub_le (hE : ∀ m, (E m).Shaped) (τ : RowTask P HP)
     (ix : LineIx (Fin (HP.m + 1))) (m : ℕ) (σ : Environment P 3) (x y : ZMod P) :
     |(lineOf B p.roof E τ ix).table τ.frame.a (m + 1) σ x y -
       (lineOf B p.roof E τ ix).table τ.frame.a m σ x y| ≤
         16 * lineCap HP * 2 ^ (lineOffset τ.frame.a (lineOf B p.roof E τ ix).k).natAbs := by
-  have hd := abs_diff_le ((line_est_mem (B := B) (n := p.roof) (τ := τ) (hE (m + 1)) ix σ x y).1)
-    ((line_est_mem (B := B) (n := p.roof) (τ := τ) (hE m) ix σ x y).1)
+  obtain ⟨h₀, h₁⟩ := (line_est_mem (B := B) (n := p.roof) (τ := τ) (hE (m + 1)) ix σ x y).1
+  obtain ⟨h₀', h₁'⟩ := (line_est_mem (B := B) (n := p.roof) (τ := τ) (hE m) ix σ x y).1
+  have hd := abs_sub_le_of_nonneg_of_le h₀ h₁ h₀' h₁'
   have hs := lineScale_le_pow (P := P) τ.frame.a (lineOf B p.roof E τ ix).k
   have hs0 := lineScale_nonneg (P := P) τ.frame.a (lineOf B p.roof E τ ix).k
   unfold RowLine.table
@@ -311,7 +226,9 @@ private theorem abs_prep_table_sub_le (hζ0 : 0 ≤ p.ζ) (hζ : p.ζ ≤ 1) (hE
     (τ : RowTask P HP) (m : ℕ) (σ : Environment P 3) (x y : ZMod P) :
     |p.ζ * prepEst E τ (m + 1) σ x y - p.ζ * prepEst E τ m σ x y| ≤ 16 * lineCap HP := by
   have hcap := lineCap_nonneg (HP := HP)
-  have hd := abs_diff_le (prepEst_mem (hE (m + 1)) τ σ x y) (prepEst_mem (hE m) τ σ x y)
+  obtain ⟨h₀, h₁⟩ := prepEst_mem (hE (m + 1)) τ σ x y
+  obtain ⟨h₀', h₁'⟩ := prepEst_mem (hE m) τ σ x y
+  have hd := abs_sub_le_of_nonneg_of_le h₀ h₁ h₀' h₁'
   rw [← mul_sub, abs_mul, abs_of_nonneg hζ0]
   calc p.ζ * _ ≤ 1 * lineCap HP := mul_le_mul hζ hd (abs_nonneg _) zero_le_one
     _ ≤ _ := by linarith
@@ -367,17 +284,6 @@ private theorem taskFn_second_saturates (τ : RowTask P HP) {L : ℝ}
     · rw [hlow v hv, hlow v' hv']
   cases hk : τ.kind <;> cases hp : τ.prep <;> simp [taskFn, hk, hp, entryOutput, he]
 
-/-- In the actual task table, clipping the second signal preserves the decoder once the
-clamp covers the denominator's scale. -/
-private theorem taskTable_eq_taskClamped_taskFn (τ : RowTask P HP) {e g η₀ T R₀ Lip L : ℝ}
-    (h : RowFunction (taskFn p τ) e g η₀ T R₀ Lip) (hTL : T ≤ L)
-    (hζ : 0 < p.ζ) (hζ1 : p.ζ ≤ 1) (hL : p.ζ ≤ L) {b : ℕ}
-    (hb : L + 64 * (scaleCount HP + 1) * lineCap HP ≤ 2 ^ b)
-    (hE : ∀ m, (E m).Shaped) (σ : Environment P 3) (x y : ZMod P) :
-    taskTable p B E M τ (taskFn p τ) σ x y =
-      taskClamped p B E M b τ (taskFn p τ) σ x y :=
-  taskTable_eq_taskClamped h hTL (taskFn_second_saturates τ hζ hL) hb hζ.le hζ1 hE τ σ x y
-
 open Classical in
 /-- A source outside the retention mask has a row of default entries. The decoder sends each
 default entry to zero, regardless of the baseline chosen by compression. -/
@@ -411,8 +317,8 @@ theorem taskTable_eq_taskClamped_of_le {b : ℕ}
     (σ : Environment P 3) (x y : ZMod P) :
     taskTable p B E M τ (taskFn p τ) σ x y = taskClamped p B E M b τ (taskFn p τ) σ x y := by
   obtain ⟨e, T, R₀, K, hH, _, hT⟩ := exists_taskFn_rowFunction p hζ τ
-  exact taskTable_eq_taskClamped_taskFn τ hH (hT.trans (le_max_right _ _))
-    hζ hζ1 (hζ1.trans (le_max_left _ _)) hb hE σ x y
+  exact taskTable_eq_taskClamped hH (hT.trans (le_max_right _ _))
+    (taskFn_second_saturates τ hζ (hζ1.trans (le_max_left _ _))) hb hζ.le hζ1 hE τ σ x y
 
 end Task
 
