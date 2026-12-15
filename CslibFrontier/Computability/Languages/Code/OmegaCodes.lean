@@ -26,7 +26,10 @@ and proves:
   p. 550), and hence so is every block code (Example 3.1(2)).
 * Example 3.1(4): `{0, 01, 11}` is a code but not an ω-code, since
   `0 (11)^ω = 01 (11)^ω`; so the inclusion `𝒦_ω ⊆ 𝒦_*` is proper.
-* Example 3.1(3): `{101, 01}` is an ω-code.
+* Example 3.1(3): `{101, 01}` is an ω-code and a (−ω)-code.
+* Theorem 4.5, ⇒: a language of nonempty words with finite deciphering delay
+  (`HasDecipheringDelay`, Definition 4.4 for the noiseless channel) is an ω-code
+  (`HasDecipheringDelay.isOmegaCode`); the languages with delay `0` are the prefix codes.
 * (−ω)-codes (`IsNegOmegaCode`), via reversal: every (−ω)-code is a code, suffix codes are
   (−ω)-codes, and by Example 3.1(4) the classes of ω-codes and (−ω)-codes are incomparable.
 * Theorem 5.1 for η = ω: a letter-to-word encoding is injective on infinite words if and only if
@@ -65,6 +68,22 @@ omit [Inhabited α] in
 private theorem take_const (v : List α) (m : ℕ) :
     (ωSequence.const v).take m = List.replicate m v :=
   List.ext_getElem (by simp) fun i _ _ => by simp [get_const]
+
+omit [Inhabited α] in
+private theorem mem_of_mem_take {K : Set (List α)} {ls : ωSequence (List α)}
+    (hls : ∀ k, ls k ∈ K) (n : ℕ) : ∀ w ∈ ls.take n, w ∈ K := by
+  intro w hw
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hw
+  rw [take_get]
+  exact hls i
+
+omit [Inhabited α] in
+private theorem le_length_flatten_take {K : Set (List α)} (hK : [] ∉ K) {ls : ωSequence (List α)}
+    (hls : ∀ k, ls k ∈ K) (n : ℕ) : n ≤ (ls.take n).flatten.length := by
+  simpa [List.length_flatten] using List.length_le_sum_of_one_le ((ls.take n).map List.length) (by
+    simp only [List.mem_map]
+    rintro _ ⟨w, hw, rfl⟩
+    exact List.length_pos_iff.mpr fun h0 => hK (h0 ▸ mem_of_mem_take hls n w hw))
 
 private theorem flatten_append {L : List (List α)} {s : ωSequence (List α)}
     (hs : ∀ k, 0 < (s k).length) (hL : ∀ w ∈ L, w ≠ []) :
@@ -223,11 +242,7 @@ private theorem take_eq_of_mod_eq {K : Set (List α)} (h : IsUniquelyDecodable K
     obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil U hU
     exact fun h0 => hne w (hUK w hw) (List.flatten_eq_nil_iff.mp h0 w hw)
   have hpos : ∀ k, 0 < (ls k).length := fun k => List.length_pos_iff.mpr (hne _ (hls k))
-  have hmemTake : ∀ n, ∀ w ∈ ls.take n, w ∈ K := by
-    intro n w hw
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hw
-    rw [take_get]
-    exact hls i
+  have hmemTake := mem_of_mem_take hls
   have hT : ∀ j, (ls.take j).flatten = cf.take (ls.take j).flatten.length := fun j => by
     rw [← hflat, ← append_flatten hpos j, take_append_of_le_length (h := le_rfl),
       List.take_length]
@@ -438,17 +453,8 @@ private theorem exists_periodic_cut {K : Set (List α)} (hK : [] ∉ K) {x v : L
         (ωSequence.const B.flatten).flatten := by
   have hnK : ∀ w ∈ K, w ≠ [] := fun w hw h0 => hK (h0 ▸ hw)
   have hm : 0 < v.length := List.length_pos_iff.mpr hv
-  have hmemTake : ∀ n, ∀ w ∈ ls.take n, w ∈ K := by
-    intro n w hw
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hw
-    rw [take_get]
-    exact hls.1 i
-  have hlen : ∀ n, n ≤ (ls.take n).flatten.length := fun n => by
-    simpa [List.length_flatten] using List.length_le_sum_of_one_le ((ls.take n).map List.length)
-      (by
-        simp only [List.mem_map]
-        rintro _ ⟨w, hw, rfl⟩
-        exact List.length_pos_iff.mpr (hnK w (hmemTake n w hw)))
+  have hmemTake := mem_of_mem_take hls.1
+  have hlen := le_length_flatten_take hK hls.1
   let r : Fin (v.length + 1) → Fin v.length :=
     fun i => ⟨((ls.take (x.length + i)).flatten.length - x.length) % v.length, Nat.mod_lt _ hm⟩
   obtain ⟨i, i', hii', hr⟩ := Fintype.exists_ne_map_eq_of_card_lt r (by simp)
@@ -500,12 +506,6 @@ private theorem eq_of_drop_eq_flatten_const {K : Set (List α)} (h : IsUniquelyD
     (hk : (ls'.take j').flatten.length = (ls.take j).flatten.length + k * B.flatten.length) :
     ls = ls' := by
   have hc := flatten_const_eq_append hB
-  have hmemTake : ∀ {ls : ωSequence (List α)}, ls ∈ factorizations K s → ∀ n, ∀ w ∈ ls.take n,
-      w ∈ K := by
-    intro ls hls n w hw
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hw
-    rw [take_get]
-    exact hls.1 i
   have hR : ls.drop (j + k * B.length) = (ωSequence.const B).flatten := by
     rw [← drop_drop, hd]
     simpa using drop_add_mul_of_eq_append hc 0 k
@@ -517,7 +517,7 @@ private theorem eq_of_drop_eq_flatten_const {K : Set (List α)} (h : IsUniquelyD
     rw [take_add, hRt, List.flatten_append, List.length_append]
     simp [List.flatten_flatten, List.map_replicate, List.length_flatten]
   have hpre : ls.take (j + k * B.length) = ls'.take j' :=
-    h _ _ (hmemTake hls _) (hmemTake hls' _) (by
+    h _ _ (mem_of_mem_take hls.1 _) (mem_of_mem_take hls'.1 _) (by
       rw [flatten_take_eq_take hK hls, flatten_take_eq_take hK hls', hlen, hk])
   rw [← append_take_drop (j + k * B.length) ls, ← append_take_drop j' ls', hpre, hR, hd']
 
@@ -709,6 +709,89 @@ theorem isOmegaCode_and_isNegOmegaCode_incomparable :
   ⟨⟨_, isNegOmegaCode_omegaCodeExample, not_isOmegaCode_omegaCodeExample⟩,
     ⟨Language.reverse omegaCodeExample, isNegOmegaCode_omegaCodeExample,
       fun h => not_isOmegaCode_omegaCodeExample ((isNegOmegaCode_reverse_iff _).mp h)⟩⟩
+
+/-! ### Deciphering delay -/
+
+/-- A language of nonempty words is an ω-code as soon as any two factorizations of the same
+infinite word start with the same codeword. -/
+private theorem isOmegaCode_of_head_eq {K : Set (List α)} (hK : [] ∉ K)
+    (h : ∀ ls ls' : ωSequence (List α), (∀ k, ls k ∈ K) → (∀ k, ls' k ∈ K) →
+      ls.flatten = ls'.flatten → ls 0 = ls' 0) : IsOmegaCode K := by
+  refine ⟨hK, fun ls ls' hls hls' hflat => ωSequence.ext fun k => ?_⟩
+  induction k generalizing ls ls' with
+  | zero => exact h ls ls' hls hls' hflat
+  | succ k ih =>
+    have hpos : ∀ (s : ωSequence (List α)), (∀ k, s k ∈ K) → ∀ k, 0 < (s k).length :=
+      fun s hs k => List.length_pos_iff.mpr fun h0 => hK (h0 ▸ hs k)
+    have h0 := h ls ls' hls hls' hflat
+    rw [← cons_flatten (hpos ls hls), ← cons_flatten (hpos ls' hls')] at hflat
+    rw [get_succ, get_succ]
+    exact ih ls.tail ls'.tail (fun k => hls (k + 1)) (fun k => hls' (k + 1))
+      (append_left_right_injective _ _ _ _ hflat (congrArg List.length h0)).2
+
+/-- `K` has *(right) deciphering delay* `d` [JurgensenKonstantinidis1997, Definition 4.4, for the
+noiseless channel and η = *]: whenever a codeword `u` followed by `d` codewords is a prefix of a
+codeword `u'` followed by any number of codewords, then `u = u'`. So a left-to-right decoder
+identifies each codeword after reading the next `d` codewords. -/
+def HasDecipheringDelay (K : Set (List α)) (d : ℕ) : Prop :=
+  ∀ u ∈ K, ∀ u' ∈ K, ∀ v w : List (List α), v.length = d → (∀ z ∈ v, z ∈ K) →
+    (∀ z ∈ w, z ∈ K) → u ++ v.flatten <+: u' ++ w.flatten → u = u'
+
+omit [Inhabited α] in
+/-- The languages with deciphering delay `0` are exactly the prefix codes. -/
+theorem hasDecipheringDelay_zero_iff {K : Set (List α)} :
+    HasDecipheringDelay K 0 ↔ IsPrefixFree K := by
+  constructor
+  · intro h u hu u' hu' hpre
+    exact h u hu u' hu' [] [] rfl (by simp) (by simp) (by simpa using hpre)
+  · intro h u hu u' hu' v w hv _ _ hpre
+    rw [List.length_eq_zero_iff.mp hv, List.flatten_nil, List.append_nil] at hpre
+    rcases le_total u.length u'.length with hle | hle
+    · exact h u hu u' hu' (List.prefix_of_prefix_length_le hpre (List.prefix_append u' _) hle)
+    · exact (h u' hu' u hu
+        (List.prefix_of_prefix_length_le (List.prefix_append u' _) hpre hle)).symm
+
+/-- **[JurgensenKonstantinidis1997, Theorem 4.5, ⇒]** A language of nonempty words with finite
+deciphering delay is an ω-code: the first codeword of a factorization of an infinite word is
+determined by a long enough prefix. (The source states the equivalence for finite languages.) -/
+theorem HasDecipheringDelay.isOmegaCode {K : Set (List α)} {d : ℕ} (h : HasDecipheringDelay K d)
+    (hK : [] ∉ K) : IsOmegaCode K := by
+  refine isOmegaCode_of_head_eq hK fun ls ls' hls hls' hflat => ?_
+  set N := (ls.take (d + 1)).flatten.length
+  have hX := flatten_take_eq_take hK (s := ls.flatten) ⟨hls, rfl⟩ (d + 1)
+  have hY := flatten_take_eq_take hK (s := ls'.flatten) ⟨hls', rfl⟩ (N + 1)
+  have hle : N ≤ (ls'.take (N + 1)).flatten.length :=
+    (Nat.le_succ N).trans (le_length_flatten_take hK hls' _)
+  have hpre : (ls.take (d + 1)).flatten <+: (ls'.take (N + 1)).flatten := by
+    rw [hX, hY, ← hflat, show ls.flatten.take N = (ls.flatten.take
+      (ls'.take (N + 1)).flatten.length).take N by rw [take_take, Nat.min_eq_right hle]]
+    exact List.take_prefix _ _
+  rw [take_succ, take_succ, List.flatten_cons, List.flatten_cons] at hpre
+  exact h _ (hls 0) _ (hls' 0) _ _ (length_take _ _) (mem_of_mem_take (fun k => hls (k + 1)) d)
+    (mem_of_mem_take (fun k => hls' (k + 1)) _) hpre
+
+/-- **[JurgensenKonstantinidis1997, Example 3.1(3)]** `{101, 01}` is a (−ω)-code: the reversed
+language `{101, 10}` has deciphering delay `1`. -/
+theorem isNegOmegaCode_oneZeroOne_zeroOne :
+    IsNegOmegaCode ({[true, false, true], [false, true]} : Set (List Bool)) := by
+  have hmem : ∀ z ∈ Language.reverse ({[true, false, true], [false, true]} : Set (List Bool)),
+      z = [true, false, true] ∨ z = [true, false] := by
+    intro z hz
+    rcases hz with hz | hz
+    · exact Or.inl (by simpa using congrArg List.reverse hz)
+    · exact Or.inr (by simpa using congrArg List.reverse (Set.mem_singleton_iff.mp hz))
+  have hW : ∀ w : List (List Bool), (∀ z ∈ w, z = [true, false, true] ∨ z = [true, false]) →
+      w.flatten = [] ∨ ∃ W, w.flatten = true :: false :: W := by
+    rintro (_ | ⟨z, w⟩) hw
+    · simp
+    · rcases hw z (by simp) with rfl | rfl <;> simp
+  refine HasDecipheringDelay.isOmegaCode (d := 1) ?_ fun h0 => by
+    rcases h0 with h0 | h0 <;> simp at h0
+  intro u hu u' hu' v w hv hvK hwK hpre
+  obtain ⟨z, rfl⟩ := List.length_eq_one_iff.mp hv
+  rcases hW w fun z hz => hmem z (hwK z hz) with hw | ⟨W, hw⟩ <;> rw [hw] at hpre <;>
+  rcases hmem u hu with rfl | rfl <;> rcases hmem u' hu' with rfl | rfl <;>
+  rcases hmem z (hvK z (by simp)) with rfl | rfl <;> simp at hpre ⊢
 
 /-! ### Theorem 5.1 for right-infinite words -/
 

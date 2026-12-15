@@ -33,6 +33,7 @@ register_result "omega-codes-are-codes" where
     Cslib.Language.isUniquelyDecodable_omegaCodeExample,
     Cslib.Language.not_isOmegaCode_omegaCodeExample,
     Cslib.Language.isOmegaCode_oneZeroOne_zeroOne,
+    Cslib.Language.isNegOmegaCode_oneZeroOne_zeroOne,
     Cslib.Language.IsSuffixFree.isNegOmegaCode,
     Cslib.Language.isNegOmegaCode_omegaCodeExample
   ]
@@ -42,13 +43,14 @@ register_result "omega-codes-are-codes" where
     inclusion 𝒦_ω ⊆ 𝒦_* of Proposition 3.1, that prefix codes of nonempty words and block \
     codes of positive length are ω-codes, and Example 3.1(4): `{0, 01, 11}` over `Bool` is a \
     code but not an ω-code, so the inclusion is proper; Example 3.1(3) that `{101, 01}` is an \
-    ω-code. (−ω)-codes are defined by reversal (`IsNegOmegaCode K` iff the reversals of the \
-    words of `K` form an ω-code, i.e. left-infinite words are read from the right); every \
+    ω-code and a (−ω)-code. (−ω)-codes are defined by reversal (`IsNegOmegaCode K` iff the \
+    reversals of the words of `K` form an ω-code, i.e. left-infinite words are read from the \
+    right); every \
     (−ω)-code is a code, suffix codes are (−ω)-codes, and `{0, 01, 11}` and its reversal show \
     that ω-codes and (−ω)-codes are incomparable (§7, p. 559). Equivalence of factorizations is \
     plain equality of ω-sequences here, which agrees with the source's notion for right-infinite \
     words. The ζ-codes, the inclusions 𝒦_ζ ⊆ 𝒦_ω, 𝒦_−ω of Proposition 3.1, and the claim \
-    of Example 3.1(3) that `{101, 01}` is also a (−ω)- and ζ-code are not formalized."
+    of Example 3.1(3) that `{101, 01}` is also a ζ-code are not formalized."
 
 register_result "codes-via-periodic-infinite-words" where
   title := "A language is a code iff periodic infinite words have few factorizations"
@@ -92,3 +94,25 @@ register_result "unique-omega-decodability-of-encodings" where
     injective and `Set.range f` is an ω-code. The case η = * is \
     `InformationTheory.injective_languageHom_lift_iff`; the cases η = −ω, ζ and the bounded \
     variants are not formalized."
+
+register_result "finite-deciphering-delay-omega-codes" where
+  title := "Codes with finite deciphering delay are ω-codes"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Definition 4.4 (noiseless channel, η = *), Theorem 4.5 (⇒)",
+      locator := "Section 4, pp. 538–539" }
+  ]
+  theorems := [
+    Cslib.Language.HasDecipheringDelay.isOmegaCode
+  ]
+  corollaries := [
+    Cslib.Language.hasDecipheringDelay_zero_iff
+  ]
+  review := .recorded
+  scope := "Defines deciphering delay `d` for the noiseless channel (`HasDecipheringDelay K d`: \
+    if a codeword followed by `d` codewords is a prefix of a codeword followed by codewords, \
+    the two first codewords agree) and proves that every language of nonempty words with \
+    finite deciphering delay is an ω-code, for arbitrary (not only finite) languages; also \
+    that delay `0` characterizes prefix codes. The converse of Theorem 4.5 (finite ω-codes \
+    have finite deciphering delay) is not formalized."
