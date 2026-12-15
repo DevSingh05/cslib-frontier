@@ -93,6 +93,19 @@ theorem rowIncrement_off {M : ℕ} {σ : Environment P J} {x y : ZMod P}
   unfold rowIncrement prefixIncrement
   split_ifs <;> simp [h]
 
+/-- The prefix before the group `j` is the prefix at twice the slack of the group `j`. -/
+theorem slackPrefix_prev {Ω V E I : Type*} [Fintype Ω] [Fintype E] {X Y : Ω → V → Prop}
+    [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
+    (G : ∀ x y, RotationMap (RetainedPairSlice X Y x y) E) (l M : ℕ) (S : Finset I) (h : I → ℤ)
+    (Z : I → ℕ → Ω → V → V → ℝ) {j : ℕ} (hj : j < groups M) (σ : Ω) (x y : V) :
+    (if j = 0 then 0 else slackPrefix G l M 2 S h Z (dyadicSlack (groups M) (j - 1)) σ x y) =
+      slackPrefix G l M 2 S h Z (2 * dyadicSlack (groups M) j) σ x y := by
+  split_ifs with h0
+  · subst h0
+    exact (slackPrefix_eq_zero G l M S h Z (groups_slack M).le σ x y).symm
+  · obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
+    rw [Nat.add_sub_cancel, dyadicSlack_succ hj]
+
 open Classical in
 /-- **The range of the increments.** -/
 theorem abs_rowIncrement_le {R : ℕ} {C : ℝ} (hC : 0 ≤ C)
@@ -114,15 +127,7 @@ theorem abs_rowIncrement_le {R : ℕ} {C : ℝ} (hC : 0 ≤ C)
       |slackPrefix G l M 2 S h Z d σ x y - if j = 0 then 0 else
         slackPrefix G l M 2 S h Z (dyadicSlack (groups M) (j - 1)) σ x y| ≤
       2 * (R + 1) * C * 2 ^ (3 * d) := by
-    have hprev : (if j = 0 then 0 else
-        slackPrefix G l M 2 S h Z (dyadicSlack (groups M) (j - 1)) σ x y) =
-        slackPrefix G l M 2 S h Z (2 * d) σ x y := by
-      split_ifs with h0
-      · subst h0
-        exact (slackPrefix_eq_zero G l M S h Z (groups_slack M).le σ x y).symm
-      · obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
-        rw [Nat.add_sub_cancel, dyadicSlack_succ hj]
-    rw [hprev]
+    rw [slackPrefix_prev G l M S h Z hj σ x y]
     refine (abs_slackPrefix_sub_le G l M S h Z hC hcard hZ σ).trans ?_
     have hr' : (r : ℝ) ≤ R + 1 := by exact_mod_cast hr
     calc 2 * (d : ℝ) * r * (d * (C * 2 ^ d))
