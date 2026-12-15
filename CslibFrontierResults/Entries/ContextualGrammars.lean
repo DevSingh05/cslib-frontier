@@ -70,9 +70,10 @@ register_result "contextual-language-families-separations" where
     `ICC(FIN)` but not in `IC` or `REG`, and the Dyck language of Example 2.3 is in `IC` but \
     not in `EC` or `REG`; and the regular language `{b aⁿ b}` is in `ICC(FIN)` but not in \
     `ECC` or `IC` (the source's witness for `REG ⊄ ECC` is `ab⁺a` of Corollary 2.2). These \
-    are witnesses for strict inclusions and incomparabilities of Figures 1 and 4; the \
-    remaining relations (EBS/IBS characterizations, pumping lemmas, `REG ⊆ ICC`, \
-    `CF ⊆ ICC`, the selector hierarchies of Lemmas 3.4–3.5) are not formalized."
+    are witnesses for strict inclusions and incomparabilities of Figures 1 and 4. The EBS \
+    characterization, the pumping lemmas and `REG ⊆ ICC` are separate groups (module \
+    ContextualGrammar.BoundedStep); the IBS characterization, `CF ⊆ ICC` and the selector \
+    hierarchies of Lemmas 3.4–3.5 are not formalized."
 
 register_result "contextual-languages-with-arbitrary-choice-not-context-free" where
   title := "Contextual grammars with arbitrary choice generate uncountably many languages"
