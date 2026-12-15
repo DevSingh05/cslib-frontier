@@ -11658,6 +11658,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Pre
 public import CslibFrontier.Computability.Circuit.Boolean.DepthThree.PPSZCodeLowerBound
 public import CslibFrontier.Foundations.Order.TwoChains
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputDigits
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Correct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Verdict
 public import CslibFrontier.Computability.PCP.AffineLabelReads
@@ -15784,6 +15785,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.LinearCongruential.Concrete
 public import CslibFrontier.GameTheory.Network.ReverseExploration
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
 public import CslibFrontier.Foundations.Data.Code.ListDecoding.JohnsonBound
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCases
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Encoding
