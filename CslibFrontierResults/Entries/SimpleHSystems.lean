@@ -32,13 +32,16 @@ register_result "simple-h-systems-unary-and-word-power-characterizations" where
     Cslib.Language.not_isSimpleH_wordPlus_aabb,
     Cslib.Language.not_isSimpleH_union_witness,
     Cslib.Language.not_isSimpleH_mul_witness,
-    Cslib.Language.not_isSimpleH_inter_witness
+    Cslib.Language.not_isSimpleH_inter_witness,
+    Cslib.Language.not_isSimpleH_map_witness
   ]
   corollaries := [
     Cslib.Language.markerRule_applies_replicate,
     Cslib.Language.unaryPlus_le_of_closed,
     Cslib.Language.isSimpleH_of_finite,
     Cslib.Language.isSimpleH_unaryPlusApp,
+    Cslib.Language.language_unaryPlusApp,
+    Cslib.Language.map_unaryPlusApp,
     Cslib.Language.not_isSimpleH_of_escape,
     Cslib.Language.SimpleHSystem.language_le_axiomLanguage
   ]
@@ -53,5 +56,5 @@ register_result "simple-h-systems-unary-and-word-power-characterizations" where
     family H(FIN, 1) itself is not defined, so the Corollary is given through its two halves. \
     For the anti-AFL Theorem 4.1, formalizes the Handbook's witnesses for Kleene + ({aabb} vs \
     (aabb)⁺), union and concatenation (a⁺b, b⁺a ∈ SH; their union and product are not), and \
-    intersection with {w | |w| ≥ 2} (regularity of this set is not formalized). Morphisms \
-    and inverse morphisms are not covered."
+    intersection with {w | |w| ≥ 2} (regularity of this set is not formalized), and \
+    morphisms (a⁺b ∪ c⁺d ∈ SH maps to a⁺b ∪ b⁺a). Inverse morphisms are not covered."

@@ -98,6 +98,9 @@ def unaryStar (a : α) : _root_.Language α := {w | ∃ n, w = List.replicate n 
 def wordPlus (w : List α) : _root_.Language α :=
   {v | ∃ n, v = (List.replicate (n + 1) w).flatten}
 
+theorem markerRules_mono {M N : Set α} (h : M ⊆ N) : markerRules M ⊆ markerRules N :=
+  Set.image_mono h
+
 theorem markerRule_applies_iff {a : α} {x y z : List α} :
     (markerRule a).Applies x y z ↔
       ∃ x₁ x₂ y₁ y₂, x = x₁ ++ a :: x₂ ∧ y = y₁ ++ a :: y₂ ∧ z = x₁ ++ a :: y₂ := by
@@ -544,10 +547,10 @@ private theorem replicate_append_eq_append_cons {a : α} {v x₁ x₂ : List α}
         exact List.eq_replicate_iff.mpr ⟨rfl, fun b hb =>
           List.eq_of_mem_replicate (by rw [hc]; simp [hb])⟩
 
-/-- `a⁺v` is in `SH` when `a ∉ v`: it is generated from `{aav}` with the marker `a`. -/
-theorem isSimpleH_unaryPlusApp {a : α} {v : List α} (hv : a ∉ v) :
-    IsSimpleH (unaryPlusApp a v) := by
-  refine ⟨⟨{[a, a] ++ v}, {a}⟩, le_antisymm (spliceClosure_le ?_ ?_) ?_⟩
+/-- `a⁺v` is generated from `{aav}` with the marker `a`, when `a ∉ v`. -/
+theorem language_unaryPlusApp {a : α} {v : List α} (hv : a ∉ v) :
+    (⟨{[a, a] ++ v}, {a}⟩ : SimpleHSystem α).language = unaryPlusApp a v := by
+  refine le_antisymm (spliceClosure_le ?_ ?_) ?_
   · intro w hw
     simp only [SimpleHSystem.axiomLanguage, Finset.mem_singleton, Set.mem_ofPred_eq] at hw
     exact ⟨1, by simp [hw]⟩
@@ -582,6 +585,11 @@ theorem isSimpleH_unaryPlusApp {a : α} {v : List α} (hv : a ∉ v) :
       rw [show List.replicate (n + 1 + 1) a ++ v = List.replicate n a ++ a :: a :: v by
         simp [List.replicate_succ', List.append_assoc]]
       exact h
+
+/-- `a⁺v` is in `SH` when `a ∉ v`. -/
+theorem isSimpleH_unaryPlusApp {a : α} {v : List α} (hv : a ∉ v) :
+    IsSimpleH (unaryPlusApp a v) :=
+  ⟨_, language_unaryPlusApp hv⟩
 
 private theorem mem_unaryPlusApp_singleton {a b c : α} {w : List α}
     (hw : w ∈ unaryPlusApp a [b]) (hc : c ∈ w) : c = a ∨ c = b := by
@@ -685,5 +693,85 @@ theorem not_isSimpleH_inter_witness (a : α) :
       exact ⟨⟨_, rfl⟩, by simp⟩
   rw [this]
   exact not_isSimpleH_replicate_add_two a
+
+theorem map_unaryPlusApp {β : Type*} (f : α → β) (a : α) (v : List α) :
+    _root_.Language.map f (unaryPlusApp a v) = unaryPlusApp (f a) (v.map f) := by
+  ext w
+  change w ∈ List.map f '' unaryPlusApp a v ↔ _
+  constructor
+  · rintro ⟨_, ⟨n, rfl⟩, rfl⟩
+    exact ⟨n, by simp⟩
+  · rintro ⟨n, rfl⟩
+    exact ⟨_, ⟨n, rfl⟩, by simp⟩
+
+/-- **`SH` is not closed under morphisms** (the witness in the proof of Theorem 4.1
+[HeadPaunPixton1997]): for distinct letters `a, b, c, d`, `a⁺b ∪ c⁺d` is in `SH`, but its image
+under `a, d ↦ a`, `b, c ↦ b` is `a⁺b ∪ b⁺a`, which is not. -/
+theorem not_isSimpleH_map_witness [DecidableEq α] {a b c d : α} (hab : a ≠ b) (hac : a ≠ c)
+    (had : a ≠ d) (hbc : b ≠ c) (hbd : b ≠ d) (hcd : c ≠ d) :
+    IsSimpleH (unaryPlusApp a [b] + unaryPlusApp c [d]) ∧
+      ¬ IsSimpleH (_root_.Language.map (fun x => if x = c then b else if x = d then a else x)
+        (unaryPlusApp a [b] + unaryPlusApp c [d])) := by
+  constructor
+  · refine ⟨⟨{[a, a, b], [c, c, d]}, {a, c}⟩, le_antisymm (spliceClosure_le ?_ ?_) ?_⟩
+    · intro w hw
+      simp only [SimpleHSystem.axiomLanguage, Finset.mem_insert, Finset.mem_singleton,
+        Set.mem_ofPred_eq] at hw
+      rcases hw with rfl | rfl
+      exacts [Or.inl ⟨1, rfl⟩, Or.inr ⟨1, rfl⟩]
+    · intro z hz
+      obtain ⟨e, he, x, hx, y, hy, happ⟩ := mem_spliceStep_markerRules.mp hz
+      obtain ⟨x₁, x₂, y₁, y₂, rfl, rfl, rfl⟩ := markerRule_applies_iff.mp happ
+      simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
+        Set.mem_singleton_iff] at he
+      rcases he with rfl | rfl
+      · -- marker `a`: both parents lie in `a⁺b`.
+        have hx' : x₁ ++ e :: x₂ ∈ unaryPlusApp e [b] := by
+          rcases hx with hx | hx
+          · exact hx
+          · rcases mem_unaryPlusApp_singleton (c := e) hx (by simp) with h | h
+            exacts [absurd h hac, absurd h had]
+        have hy' : y₁ ++ e :: y₂ ∈ unaryPlusApp e [b] := by
+          rcases hy with hy | hy
+          · exact hy
+          · rcases mem_unaryPlusApp_singleton (c := e) hy (by simp) with h | h
+            exacts [absurd h hac, absurd h had]
+        rw [← language_unaryPlusApp (by simpa using hab)] at hx' hy'
+        refine Or.inl ?_
+        rw [← language_unaryPlusApp (by simpa using hab)]
+        exact spliceStep_spliceClosure_le _ _ (mem_spliceStep_markerRules.mpr
+          ⟨e, by simp, _, hx', _, hy', markerRule_applies_iff.mpr ⟨_, _, _, _, rfl, rfl, rfl⟩⟩)
+      · -- marker `c`: both parents lie in `c⁺d`.
+        have hx' : x₁ ++ e :: x₂ ∈ unaryPlusApp e [d] := by
+          rcases hx with hx | hx
+          · rcases mem_unaryPlusApp_singleton (c := e) hx (by simp) with h | h
+            exacts [absurd h.symm hac, absurd h.symm hbc]
+          · exact hx
+        have hy' : y₁ ++ e :: y₂ ∈ unaryPlusApp e [d] := by
+          rcases hy with hy | hy
+          · rcases mem_unaryPlusApp_singleton (c := e) hy (by simp) with h | h
+            exacts [absurd h.symm hac, absurd h.symm hbc]
+          · exact hy
+        rw [← language_unaryPlusApp (by simpa using hcd)] at hx' hy'
+        refine Or.inr ?_
+        rw [← language_unaryPlusApp (by simpa using hcd)]
+        exact spliceStep_spliceClosure_le _ _ (mem_spliceStep_markerRules.mpr
+          ⟨e, by simp, _, hx', _, hy', markerRule_applies_iff.mpr ⟨_, _, _, _, rfl, rfl, rfl⟩⟩)
+    · rintro w (hw | hw)
+      · rw [← language_unaryPlusApp (by simpa using hab)] at hw
+        exact spliceClosure_mono (markerRules_mono (by simp))
+          (fun v hv => by
+            simp only [SimpleHSystem.axiomLanguage, Finset.mem_singleton, Set.mem_ofPred_eq]
+              at hv
+            simp [SimpleHSystem.axiomLanguage, hv]) hw
+      · rw [← language_unaryPlusApp (by simpa using hcd)] at hw
+        exact spliceClosure_mono (markerRules_mono (by simp))
+          (fun v hv => by
+            simp only [SimpleHSystem.axiomLanguage, Finset.mem_singleton, Set.mem_ofPred_eq]
+              at hv
+            simp [SimpleHSystem.axiomLanguage, hv]) hw
+  · rw [map_add, map_unaryPlusApp, map_unaryPlusApp]
+    simp only [List.map_cons, List.map_nil, hac, had, hbc, hbd, hcd.symm, ite_true, ite_false]
+    exact (not_isSimpleH_union_witness hab).2.2
 
 end Cslib.Language
