@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.OmegaCodes
+import CslibFrontier.Computability.Languages.Code.Synchronization
 
 /-!
 # Collected results: ω-codes
@@ -120,3 +121,30 @@ register_result "finite-deciphering-delay-omega-codes" where
     (`exists_seq_forall_proj_of_forall_finite`). Also proves that delay `0` characterizes \
     prefix codes. The source's class `𝓛_rdecodable` is the class of codes with some finite \
     delay, i.e. `∃ d, HasDecipheringDelay K d`."
+
+register_result "uniformly-synchronous-codes" where
+  title := "Uniformly synchronous codes: synchronizing pairs and deciphering delay"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Definitions 4.2–4.3, Theorems 4.3–4.4 (noiseless channel, η = *)",
+      locator := "Section 4, pp. 535–539" }
+  ]
+  theorems := [
+    Cslib.Language.exists_isUniformlySynchronous_iff,
+    Cslib.Language.IsUniformlySynchronous.hasDecipheringDelay
+  ]
+  corollaries := [
+    Cslib.Language.IsUniformlySynchronous.isOmegaCode,
+    Cslib.Language.IsUniformlySynchronous.reverse,
+    Cslib.Language.IsUniformlySynchronous.isNegOmegaCode
+  ]
+  review := .recorded
+  scope := "For the noiseless channel and finite messages, defines uniform synchronization with \
+    delay `n` (`IsUniformlySynchronous K n`) and synchronizing pairs (`IsSynchronizingPair`), \
+    proves that `K` is uniformly synchronous for some delay iff for some `n` every pair of \
+    products of `n` codewords is synchronizing (Theorem 4.3; the converse direction uses delay \
+    `2n`, since the source's proof works with its own delay bookkeeping), and that a uniformly \
+    synchronous uniquely decodable `K` with delay `n` has deciphering delay `n` (Theorem 4.4). \
+    Consequently such codes of nonempty words are ω-codes and, by reversal symmetry, \
+    (−ω)-codes. P-channels with noise and the cases η ≠ * are not formalized."
