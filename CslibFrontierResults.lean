@@ -276,6 +276,7 @@ import CslibFrontierResults.Entries.RandomOracleKDF
 import CslibFrontierResults.Entries.ContextFreePushdown
 import CslibFrontierResults.Entries.ParikhTheorem
 import CslibFrontierResults.Entries.ScatteredSubwords
+import CslibFrontierResults.Entries.AbstractFamiliesOfLanguages
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.MarkovChainIsing
