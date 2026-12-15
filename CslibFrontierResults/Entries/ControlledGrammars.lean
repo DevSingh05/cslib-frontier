@@ -18,7 +18,9 @@ register_result "controlled-grammars-matrix-programmed-regular-equivalence" wher
   title := "Equivalence of regularly controlled, matrix, and programmed context-free grammars"
   topic := "automata theory"
   sources := [
-    { paper := DassowPaunSalomaa1997, theorem := unverified, locator := unverified },
+    { paper := DassowPaunSalomaa1997,
+      theorem := "Theorems 2.2 and 2.4 (including the erasing λ-versions)",
+      locator := "Volume II, Chapter 3, Section 2.1, pp. 110 and 115" },
     { paper := DassowPaun1989, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -27,9 +29,8 @@ register_result "controlled-grammars-matrix-programmed-regular-equivalence" wher
     Cslib.Language.isRegularControlledCFAC_iff_isMatrixCFAC,
     Cslib.Language.isProgrammedCFAC_iff_isRegularControlledCFAC
   ]
-  reviewNote := "Primary Springer texts (Dassow, Păun, and Salomaa 1997, Vol. 2, Ch. 3, \
-    pp. 101–154; Dassow and Păun 1989) were not directly inspected locally, so exact \
-    chapter/section/theorem locators remain unverified pending primary-source verification."
+  reviewNote := "Handbook locators checked against the Volume II PDF; Dassow and Păun 1989 was \
+    not inspected locally, so its locator remains unverified."
   scope := "Establishes the three-way equivalence L(rC, CF) = L(M, CF) = L(P, CF) without \
     appearance checking and L(rC, CF, ac) = L(M, CF, ac) = L(P, CF, ac) with appearance checking \
     for context-free core grammars (allowing erasing productions) over an arbitrary terminal type \
@@ -42,16 +43,16 @@ register_result "controlled-grammars-random-context-in-matrix" where
   title := "Random context grammars are simulated by context-free matrix grammars"
   topic := "automata theory"
   sources := [
-    { paper := DassowPaunSalomaa1997, theorem := unverified, locator := unverified },
+    { paper := DassowPaunSalomaa1997, theorem := "Theorem 2.7 and its proof sketch",
+      locator := "Volume II, Chapter 3, Section 2.2, p. 121" },
     { paper := DassowPaun1989, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Language.IsRandomContext.isMatrixCFAC,
     Cslib.Language.IsPermittingRandomContext.isMatrixCF
   ]
-  reviewNote := "Primary Springer texts (Dassow, Păun, and Salomaa 1997, Vol. 2, Ch. 3, \
-    pp. 101–154; Dassow and Păun 1989) were not directly inspected locally, so exact \
-    chapter/section/theorem locators remain unverified pending primary-source verification."
+  reviewNote := "Handbook locators checked against the Volume II PDF; Dassow and Păun 1989 was \
+    not inspected locally, so its locator remains unverified."
   scope := "Proves L(RC, CF) ⊆ L(M, CF, ac) for random context grammars with permitting and \
     forbidding nonterminal sets checked in the surrounding sentential form `p ++ q`, and \
     L(pRC, CF) ⊆ L(M, CF) when forbidding sets are empty, over an arbitrary terminal type `T` \
