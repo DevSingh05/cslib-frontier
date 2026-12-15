@@ -140,6 +140,7 @@ CANONICAL_TOPICS: dict[str, tuple[str, tuple[str, ...]]] = {
         ("propositional logic",),
     ),
     "automata theory": ("logic, automata and computability", ("automata theory",)),
+    "formal languages": ("logic, automata and computability", ("formal languages",)),
     "computability": ("logic, automata and computability", ("computability",)),
     # game theory and economics
     "game theory": ("game theory and economics", ("game theory",)),
