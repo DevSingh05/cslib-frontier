@@ -448,6 +448,7 @@ import CslibFrontierResults.Entries.MarkovChainConductance
 import CslibFrontierResults.Entries.DHKEM
 import CslibFrontierResults.Entries.PictureRecognizableEMSO
 import CslibFrontierResults.Entries.PictureSeparation
+import CslibFrontierResults.Entries.PinSyntacticMonoids
 import CslibFrontierResults.Entries.BrzozowskiMinimization
 import CslibFrontierResults.Entries.MerlinArthurCommunication
 import CslibFrontierResults.Entries.ACC0Simulation
