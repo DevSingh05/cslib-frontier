@@ -19,7 +19,8 @@ register_result "simple-h-systems-unary-and-word-power-characterizations" where
   topic := "formal languages"
   sources := [
     { paper := HeadPaunPixton1997,
-      theorem := "Lemma 4.1, Lemma 4.3, Corollary 4.1 (witness) and Lemma 4.4",
+      theorem := "Lemma 4.1, Lemma 4.3, Corollary 4.1 (witness), Lemma 4.4, and the Kleene + \
+        witness in the proof of Theorem 4.1",
       locator := "Section 4.1, pp. 326–327" }
   ]
   theorems := [
@@ -27,11 +28,13 @@ register_result "simple-h-systems-unary-and-word-power-characterizations" where
     Cslib.Language.isSimpleH_unary_iff,
     Cslib.Language.not_isSimpleH_replicate_add_two,
     Cslib.Language.spliceClosure_aa_replicate_three,
-    Cslib.Language.isSimpleH_wordPlus_iff
+    Cslib.Language.isSimpleH_wordPlus_iff,
+    Cslib.Language.not_isSimpleH_wordPlus_aabb
   ]
   corollaries := [
     Cslib.Language.markerRule_applies_replicate,
     Cslib.Language.unaryPlus_le_of_closed,
+    Cslib.Language.isSimpleH_of_finite,
     Cslib.Language.SimpleHSystem.language_le_axiomLanguage
   ]
   review := .recorded
@@ -42,4 +45,6 @@ register_result "simple-h-systems-unary-and-word-power-characterizations" where
     not in SH but is σ*({a³}) for the radius-one rule a#a$a#a), and Lemma 4.4 for w⁺ (w \
     nonempty: w⁺ ∈ SH iff some letter occurs exactly once in w). The Handbook states 4.4 for \
     w* up to ε, and its proof uses the axiom set {w₂}, which does not work. We use {ww}. The \
-    family H(FIN, 1) itself is not defined, so the Corollary is given through its two halves."
+    family H(FIN, 1) itself is not defined, so the Corollary is given through its two halves. \
+    Of the anti-AFL Theorem 4.1, only non-closure under Kleene + is formalized ({aabb} ∈ SH, \
+    (aabb)⁺ ∉ SH, via Lemma 4.4)."

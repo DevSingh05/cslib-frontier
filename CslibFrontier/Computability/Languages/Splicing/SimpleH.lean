@@ -478,4 +478,27 @@ theorem isSimpleH_wordPlus_iff [DecidableEq α] {w : List α} (hw : w ≠ []) :
     have h₂ : a ∉ w₂ := List.count_eq_zero.mp (by omega)
     exact ⟨_, language_wordPlus h₁ h₂⟩
 
+/-- Every finite language is in `SH` (no markers). -/
+theorem isSimpleH_of_finite {L : _root_.Language α} (hL : (L : Set (List α)).Finite) :
+    IsSimpleH L := by
+  refine ⟨⟨Set.Finite.toFinset hL, ∅⟩, ?_⟩
+  simp only [SimpleHSystem.language, Finset.coe_empty, markerRules, Set.image_empty,
+    spliceClosure_empty_rules]
+  ext w
+  exact hL.mem_toFinset
+
+/-- **`SH` is not closed under Kleene `+`** (the witness in the proof of Theorem 4.1
+[HeadPaunPixton1997]): `{aabb}` is in `SH`, but `(aabb)⁺` is not. -/
+theorem not_isSimpleH_wordPlus_aabb {a b : α} (hab : a ≠ b) :
+    IsSimpleH ({[a, a, b, b]} : _root_.Language α) ∧ ¬ IsSimpleH (wordPlus [a, a, b, b]) := by
+  classical
+  refine ⟨isSimpleH_of_finite (Set.finite_singleton _), ?_⟩
+  rw [isSimpleH_wordPlus_iff (by simp)]
+  rintro ⟨c, hc⟩
+  by_cases hca : c = a
+  · subst hca; simp [Ne.symm hab] at hc
+  · by_cases hcb : c = b
+    · subst hcb; simp [hab] at hc
+    · simp [Ne.symm hca, Ne.symm hcb] at hc
+
 end Cslib.Language
