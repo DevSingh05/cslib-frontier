@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedSte
 import Mathlib.Data.Set.Finite.Basic
 
 /-!
-# Union, concatenation and complement of external contextual languages with choice
+# Boolean operations and concatenation of external contextual languages with choice
 
 Two entries of the `ECC` column of the closure table of
 [Ehrenfeucht, Păun, and Rozenberg, Theorem 2.3, Figure 2][EhrenfeuchtPaunRozenberg1997],
@@ -22,6 +22,8 @@ derived from the EBS characterization (Lemma 2.1).
 * `Cslib.IsContextualLanguage.external_add`: `ECC` is closed under union.
 * `Cslib.Language.not_isContextualLanguage_external_mul`: `ECC` is not closed under
   concatenation: `ab⁺` and `{a}` are in `ECC`, but `ab⁺a` is not.
+* `Cslib.Language.not_isContextualLanguage_external_inf`: `ECC` is not closed under
+  intersection: `ab⁺ ∪ ab⁺a` and its mirror image are in `ECC`, their intersection `ab⁺a` is not.
 * `Cslib.Language.not_isContextualLanguage_external_compl`: `ECC` is not closed under
   complement: the complement of `ab⁺a` is in `ECC`.
 -/
@@ -113,6 +115,49 @@ theorem not_isContextualLanguage_external_compl [Finite T] {a b : T} (hab : a �
   refine ⟨isContextualLanguage_external_iff_hasExternalBoundedStep.mpr
     (hasExternalBoundedStep_compl_abPlusA hab), ?_⟩
   rw [compl_compl]
+  exact not_isContextualLanguage_external_abPlusA hab
+
+/-- `ab⁺ ∪ ab⁺a` has the EBS property with constant `2`: drop the last letter. -/
+theorem hasExternalBoundedStep_abPlus_add_abPlusA (a b : T) :
+    HasExternalBoundedStep (abPlus a b + abPlusA a b) := by
+  refine ⟨2, ?_⟩
+  rintro x (⟨n, rfl⟩ | ⟨n, rfl⟩) hlen
+  · obtain ⟨n, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by simp at hlen; omega⟩
+    exact ⟨_, Or.inl ⟨n, rfl⟩, [], [b], by simp [List.replicate_succ' (n := n + 1)], by simp,
+      by simp⟩
+  · exact ⟨_, Or.inl ⟨n, rfl⟩, [], [a], by simp, by simp, by simp⟩
+
+/-- `(ab⁺ ∪ ab⁺a) ∩ (ab⁺ ∪ ab⁺a)ᴿ = ab⁺a` for `a ≠ b`. -/
+theorem abPlus_add_abPlusA_inf_reverse {a b : T} (hab : a ≠ b) :
+    (abPlus a b + abPlusA a b) ⊓ (abPlus a b + abPlusA a b).reverse = abPlusA a b := by
+  have hrevA : ∀ w ∈ abPlusA a b, w.reverse ∈ abPlusA a b := by
+    rintro _ ⟨n, rfl⟩
+    exact ⟨n, by simp [List.reverse_replicate]⟩
+  ext w
+  constructor
+  · rintro ⟨hw | hw, hwr⟩
+    · exfalso
+      obtain ⟨n, rfl⟩ := hw
+      change (a :: List.replicate (n + 1) b).reverse ∈ abPlus a b + abPlusA a b at hwr
+      rw [List.reverse_cons, List.reverse_replicate, List.replicate_succ, List.cons_append]
+        at hwr
+      rcases hwr with ⟨m, hm⟩ | ⟨m, hm⟩ <;> exact hab (List.head_eq_of_cons_eq hm).symm
+    · exact hw
+  · intro hw
+    exact ⟨Or.inr hw, Or.inr (hrevA w hw)⟩
+
+/-- **Theorem 2.3, Figure 2** (intersection, `ECC`) [EhrenfeuchtPaunRozenberg1997]: over a
+finite alphabet with letters `a ≠ b`, `ab⁺ ∪ ab⁺a` and its mirror image `b⁺a ∪ ab⁺a` are
+external contextual languages with choice, but their intersection `ab⁺a` is not. -/
+theorem not_isContextualLanguage_external_inf [Finite T] {a b : T} (hab : a ≠ b) :
+    IsContextualLanguage .external (fun _ => True) (abPlus a b + abPlusA a b) ∧
+      IsContextualLanguage .external (fun _ => True) (abPlus a b + abPlusA a b).reverse ∧
+      ¬ IsContextualLanguage .external (fun _ => True)
+        ((abPlus a b + abPlusA a b) ⊓ (abPlus a b + abPlusA a b).reverse) := by
+  have h₁ := isContextualLanguage_external_iff_hasExternalBoundedStep.mpr
+    (hasExternalBoundedStep_abPlus_add_abPlusA a b)
+  refine ⟨h₁, h₁.reverse fun _ _ => trivial, ?_⟩
+  rw [abPlus_add_abPlusA_inf_reverse hab]
   exact not_isContextualLanguage_external_abPlusA hab
 
 end Language

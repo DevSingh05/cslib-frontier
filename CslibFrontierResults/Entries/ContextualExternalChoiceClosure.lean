@@ -56,3 +56,23 @@ register_result "external-contextual-languages-with-choice-not-closed-under-comp
     property with constant 1 (drop the last letter, or else the first), so it lies in ECC \
     by Lemma 2.1, while ab⁺a does not (Corollary 2.2). The IC, EC, ICC and TC columns are not \
     covered."
+
+register_result "external-contextual-languages-with-choice-not-closed-under-intersection" where
+  title := "External contextual languages with choice are not closed under intersection"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, intersection, column ECC)",
+      locator := "Section 2.6, p. 250" }
+  ]
+  theorems := [
+    Cslib.Language.not_isContextualLanguage_external_inf
+  ]
+  corollaries := [
+    Cslib.Language.hasExternalBoundedStep_abPlus_add_abPlusA,
+    Cslib.Language.abPlus_add_abPlusA_inf_reverse
+  ]
+  review := .recorded
+  scope := "Over a finite alphabet with letters a ≠ b. ab⁺ ∪ ab⁺a has the EBS property \
+    (Lemma 2.1), and its mirror image is in ECC by closure under mirror image. Their \
+    intersection is ab⁺a, which is not in ECC (Corollary 2.2)."
