@@ -513,6 +513,7 @@ import CslibFrontierResults.Entries.CDGrammarSystems
 import CslibFrontierResults.Entries.ClassicalLanguageTheory
 import CslibFrontierResults.Entries.CombinatoricsOfWords
 import CslibFrontierResults.Entries.ContextualGrammars
+import CslibFrontierResults.Entries.ContextualBoundedChoice
 import CslibFrontierResults.Entries.ContextualBoundedStep
 import CslibFrontierResults.Entries.ContextualEmptinessFiniteness
 import CslibFrontierResults.Entries.ContextualExternalChoiceClosure

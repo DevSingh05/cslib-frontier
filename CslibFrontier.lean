@@ -11528,6 +11528,7 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.ExternalCh
 public import CslibFrontier.Computability.Languages.ContextualGrammar.FiniteChoice
 public import CslibFrontier.Computability.Languages.ContextualGrammar.FiniteSubstitution
 public import CslibFrontier.Computability.Languages.ContextualGrammar.SestierClosure
+public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedChoice
 public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
 public import CslibFrontier.Computability.Languages.ControlledGrammar.IndianParallelET0L
 public import CslibFrontier.Computability.Languages.Splicing.SimpleH
