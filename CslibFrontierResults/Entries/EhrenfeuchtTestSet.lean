@@ -17,8 +17,9 @@ register_result "ehrenfeucht-finite-test-set" where
   title := "Ehrenfeucht's Conjecture: finite test sets for morphism equality"
   topic := "combinatorics on words"
   sources := [
-    { paper := HarjuKarhumaki1997, theorem := "Theorem 6.1",
-      locator := "Chapter 7, Section 6.2" },
+    { paper := HarjuKarhumaki1997,
+      theorem := "Theorem 6.1 (Ehrenfeucht's Conjecture) and Theorem 6.2",
+      locator := "Section 6.2, pp. 478–479" },
     { paper := AlbertLawrence1985, theorem := unverified, locator := unverified },
     { paper := Guba1986, theorem := unverified, locator := unverified }
   ]
