@@ -111,8 +111,7 @@ theorem exists_borderCoveredBy_of_coveredBy_laurentPolynomial
       (L k).matrix p a c * LaurentPolynomial.T (Δ : ℤ) := by
     have hle : e ⟨k, p, a, c⟩ ≤ Δ := Finset.le_sup (mem_univ _)
     simp only [P, map_mul, Polynomial.toLaurent_X_pow, hg, entry, LaurentPolynomial.mul_T_assoc]
-    congr 2
-    lia
+    rw [← Nat.cast_add, Nat.add_sub_of_le hle]
   refine ⟨Fintype.card I * Δ, P, fun x i hi => ?_⟩
   have hsum : Polynomial.toLaurent (∑ k, (P k).eval (fun y => C ((b k).entry y)) x) =
       v x * LaurentPolynomial.T ((Fintype.card I * Δ : ℕ) : ℤ) := by
@@ -126,8 +125,8 @@ theorem exists_borderCoveredBy_of_coveredBy_laurentPolynomial
     rw [LaurentPolynomial.coeff_toLaurent]
     exact Finsupp.mapDomain_apply_of_injective Nat.castEmbedding.injective _ i
   rw [← hcoeff, hsum, LaurentPolynomial.T, AddMonoidAlgebra.coeff_mul_single_apply,
-    mul_one, ← sub_eq_add_neg, hv x _ (by lia)]
-  exact if_congr (by lia) rfl rfl
+    mul_one, ← sub_eq_add_neg, hv x _ (sub_nonpos.mpr (Nat.cast_le.mpr hi))]
+  exact if_congr (sub_eq_zero.trans Nat.cast_inj) rfl rfl
 
 end CommSemiring
 
