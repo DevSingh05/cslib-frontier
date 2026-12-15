@@ -31,12 +31,10 @@ import CslibFrontierResults.Entries.PointerChasing
 import CslibFrontierResults.Entries.MinimumSpanningTree
 import CslibFrontierResults.Entries.FactoringPPP
 import CslibFrontierResults.Entries.OmegaCodes
-import CslibFrontierResults.Entries.KraftMaximal
-import CslibFrontierResults.Entries.CodeHierarchy
-import CslibFrontierResults.Entries.CodeBasic
 import CslibFrontierResults.Entries.SergeevORComplement
 import CslibFrontierResults.Entries.HistreeRangeAvoidance
 import CslibFrontierResults.Entries.QRACApplications
+import CslibFrontierResults.Entries.CodeHierarchy
 import CslibFrontierResults.Entries.SymRes
 import CslibFrontierResults.Entries.TermMatching
 import CslibFrontierResults.Entries.LocallyDecodable
@@ -45,6 +43,7 @@ import CslibFrontierResults.Entries.ReplicableDecisions
 import CslibFrontierResults.Entries.ZPPNPCollapses
 import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.AFALanguageEquations
+import CslibFrontierResults.Entries.KraftMaximal
 import CslibFrontierResults.Entries.HiddenMatchingFourier
 import CslibFrontierResults.Entries.AtseriasMullerSparseMagnification
 import CslibFrontierResults.Entries.HadamardDeterminant
@@ -220,6 +219,7 @@ import CslibFrontierResults.Entries.TilesUPB
 import CslibFrontierResults.Entries.BlockPebblingTimeSpaceUB
 import CslibFrontierResults.Entries.PaturiSymmetricApproxDegree
 import CslibFrontierResults.Entries.EzraGarbuzMaximinShare
+import CslibFrontierResults.Entries.CodeBasic
 import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.Nepomnjascii
 import CslibFrontierResults.Entries.OracleQMAAdvice
@@ -477,6 +477,7 @@ import CslibFrontierResults.Entries.InformationTransfer
 import CslibFrontierResults.Entries.LocalityBoundedDegree
 import CslibFrontierResults.Entries.ParallelPPRF
 import CslibFrontierResults.Entries.TagCHK
+import CslibFrontierResults.Entries.CodeSyntacticMonoid
 import CslibFrontierResults.Entries.LeximinCommonOrderEFX
 import CslibFrontierResults.Entries.EvolutionaryStability
 import CslibFrontierResults.Entries.ODonnellFriedgutConcentration
