@@ -29,7 +29,7 @@ and finiteness of contextual languages by simple syntactic criteria.
   (Lemma 2.15).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

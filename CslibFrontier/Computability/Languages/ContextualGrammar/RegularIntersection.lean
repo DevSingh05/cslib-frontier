@@ -28,7 +28,7 @@ either mode, so it suffices to exhibit regular languages outside each family.
   (witness `ab⁺a`).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

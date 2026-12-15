@@ -28,7 +28,7 @@ bounds the length of the pumped core.
   in `ICC(FIN)` (Lemma 3.4, first strict inclusion).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

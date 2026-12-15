@@ -34,7 +34,7 @@ of `y` is mapped to one of `x`. If the latter removes only letters substituted b
 the argument is repeated on the shorter preimage (the printed proof overlooks this case).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

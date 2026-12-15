@@ -19,27 +19,6 @@ import CslibFrontier.Computability.Automata.Omega.PitermanDeterminization
 # Logical definability and automata (Thomas, Handbook Vol. III, Chapter 7)
 -/
 
-register_result "buchi-elgot-trakhtenbrot-theorem" where
-  title := "Büchi–Elgot–Trakhtenbrot: MSO-definable languages of finite words are the regular ones"
-  topic := "automata theory"
-  sources := [
-    { paper := Thomas1997, theorem := "Theorem 3.1",
-      locator := "Volume III, Chapter 7, Section 3.1, p. 396" }
-  ]
-  theorems := [
-    Cslib.Logic.WordMSO.definable_iff_isRegular
-  ]
-  corollaries := [
-    Cslib.Logic.WordMSO.definable_of_isRegular,
-    Cslib.Logic.WordMSO.dfaSentence_language
-  ]
-  review := .recorded
-  scope := "Over a finite alphabet, a language of finite words is definable by a monadic \
-    second-order sentence over the successor/order signature with letter predicates iff it is \
-    regular. The automaton-to-formula direction is the explicit sentence `dfaSentence` describing \
-    accepting runs of a DFA. Effectiveness of the conversions is not stated as a Mathlib \
-    `Computable` result."
-
 register_result "thatcher-wright-doner-tree-mso" where
   title := "Thatcher–Wright/Doner: MSO-definable finite ranked-tree languages are the regular ones"
   topic := "automata theory"

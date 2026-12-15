@@ -35,7 +35,7 @@ language. So the language is a finite language plus a finite language times the 
 of a finite language.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

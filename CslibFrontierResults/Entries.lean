@@ -4148,11 +4148,13 @@ register_result "buchi-elgot-trakhtenbrot" where
     { paper := Buchi1960, theorem := unverified, locator := unverified },
     { paper := Elgot1961, theorem := unverified, locator := unverified },
     { paper := Libkin2004, theorem := "Theorem 7.21", locator := unverified },
-    { paper := Thomas1997, theorem := unverified, locator := "Section 3" }
+    { paper := Thomas1997, theorem := "Theorem 3.1",
+      locator := "Volume III, Chapter 7, Section 3.1, p. 396" }
   ]
   theorems := [
     Cslib.Logic.WordMSO.definable_iff_isRegular,
-    Cslib.Logic.WordMSO.definable_of_isRegular
+    Cslib.Logic.WordMSO.definable_of_isRegular,
+    Cslib.Logic.WordMSO.dfaSentence_language
   ]
   scope := "Languages of finite words over a finite alphabet; MSO over word structures with \
     positions, <, letter predicates and set variables, including the empty word. Regularity \
