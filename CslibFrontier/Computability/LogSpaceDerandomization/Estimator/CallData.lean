@@ -40,8 +40,10 @@ from its caller without the cursor, and agrees with the mathematical task of the
   admissible descriptor reads the task of its line.
 * `Desc.firstRowCall_budget_add_slack_le`, `Desc.secondRowCall_budget_add_slack_le`: the calls of a
   descriptor pay its slack.
-* `RowCallData.acceptsMidpoint_of_left`, `VecCallData.walkCall_ofTask` and the `_ofTask` lemmas of
-  the vector calls: agreement with the lines of the estimator.
+* `RowCallData.acceptsMidpoint_of_left`, `RowCallData.sourceDetectorCall_ofTask`,
+  `VecCallData.walkCall_ofTask`, `VecCallData.scoreCall_ofTask`,
+  `VecCallData.correctionCall_ofTask`, `VecCallData.parentRewardCall_ofTask`,
+  `VecCallData.midpointRewardCall_ofTask`: agreement with the lines of the estimator.
 -/
 
 public section
