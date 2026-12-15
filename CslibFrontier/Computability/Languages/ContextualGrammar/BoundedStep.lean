@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar
+public import Mathlib.Computability.DFA
 import Mathlib.Data.Set.Finite.List
 import Mathlib.Basic.Finite.Prod
+import Mathlib.Data.Fintype.Pigeonhole
 
 /-!
 # The external bounded step property and other necessary conditions
@@ -35,6 +37,7 @@ with `|x| > p` is `x = uyv` for some `y ∈ L` and `0 < |uv| ≤ p`.
   languages with choice (Lemma 2.4), and `{aⁿbⁿcⁿ} ∉ ICC` (Corollary 2.4).
 * `Cslib.IsContextualLanguage.external_pumping`: pumping for external contextual languages
   without choice (Lemma 2.5).
+* `Cslib.isContextualLanguage_internal_of_isRegular`: `REG ⊆ ICC` (Lemma 2.10).
 -/
 
 @[expose] public section
@@ -390,6 +393,84 @@ theorem IsContextualLanguage.external_pumping {L : Language T}
         rw [hL, hR]
         convert hmem using 1
         simp [WordContext.adjoin, List.append_assoc]
+
+/-- **Lemma 2.10** [EhrenfeuchtPaunRozenberg1997]: over a finite alphabet, every regular language
+is an internal contextual language with choice. As in the Handbook, the contexts are `$v` with
+`1 ≤ |v| ≤ n₀` (the number of transition maps of a DFA), and `$v` may be adjoined to `w` when `w`
+and `wv` induce the same transition map. -/
+theorem isContextualLanguage_internal_of_isRegular [Finite T] {L : Language T}
+    (hL : _root_.Language.IsRegular L) : IsContextualLanguage .internal (fun _ => True) L := by
+  classical
+  obtain ⟨σ, hσ, M, rfl⟩ := hL
+  -- The transition map of a word.
+  let tr : List T → σ → σ := fun w q => M.evalFrom q w
+  have tr_mem : ∀ u x x' v, tr x = tr x' →
+      (u ++ x ++ v ∈ M.accepts ↔ u ++ x' ++ v ∈ M.accepts) := by
+    intro u x x' v h
+    simp only [DFA.mem_accepts, DFA.eval, DFA.evalFrom_of_append]
+    have := congrFun h (M.evalFrom M.start u)
+    simp only [tr] at this
+    rw [this]
+  set n := Fintype.card (σ → σ) with hn
+  have hB : {x : List T | x ∈ M.accepts ∧ x.length ≤ n}.Finite :=
+    (Set.finite_coe_iff.mp (List.finite_length_le T n)).subset fun _ hx => hx.2
+  have hC : {v : List T | 0 < v.length ∧ v.length ≤ n}.Finite :=
+    (Set.finite_coe_iff.mp (List.finite_length_le T n)).subset fun _ hv => hv.2
+  let G : ContextualGrammar T :=
+    ⟨hB.toFinset.toList, hC.toFinset.toList.map fun v => ⟨{x | tr x = tr (x ++ v)}, ⟨[], v⟩⟩⟩
+  refine ⟨G, fun _ _ => trivial, ?_⟩
+  ext x
+  constructor
+  · intro hx
+    refine G.language_ind (fun a ha => ?_) (fun u w hu hstep ih => ?_) hx
+    · simp only [G, Finset.mem_toList, Set.Finite.mem_toFinset] at ha
+      exact ha.1
+    · obtain ⟨p, y, s, rfl, r, hr, hy, rfl⟩ := G.internalStep_iff.mp hstep
+      obtain ⟨v, -, rfl⟩ := List.mem_map.mp hr
+      have := (tr_mem p y (y ++ v) s hy).mp ih
+      simpa [WordContext.adjoin, List.append_assoc] using this
+  · intro hx
+    induction hlen : x.length using Nat.strong_induction_on generalizing x with
+    | _ m ih =>
+      by_cases hxn : x.length ≤ n
+      · exact G.mem_language_of_mem_axioms
+          (by simp only [G, Finset.mem_toList, Set.Finite.mem_toFinset]; exact ⟨hx, hxn⟩)
+      -- Two prefixes of length at most `n` induce the same transition map.
+      obtain ⟨i, j, hne, hij⟩ := Fintype.exists_ne_map_eq_of_card_lt
+        (fun i : Fin (n + 1) => tr (x.take i)) (by simp [hn])
+      wlog hlt : i < j generalizing i j
+      · exact this j i hne.symm hij.symm (lt_of_le_of_ne (not_lt.mp hlt) hne.symm)
+      have hi : (i : ℕ) < j := hlt
+      have hj : (j : ℕ) ≤ x.length := by have := j.isLt; omega
+      set u₁ := x.take i
+      set u₃ := (x.take j).drop i
+      set rest := x.drop j
+      have h1 : x.take j = u₁ ++ u₃ := by
+        conv_lhs => rw [← List.take_append_drop i (x.take j)]
+        rw [List.take_take, min_eq_left hi.le]
+      have hsplit : x = u₁ ++ u₃ ++ rest := by
+        rw [← h1]
+        exact (List.take_append_drop j x).symm
+      have hu₃ : u₃.length = j - i := by
+        simp only [u₃, List.length_drop, List.length_take, min_eq_left hj]
+      have hsel : tr u₁ = tr (u₁ ++ u₃) := by rw [← h1]; exact hij
+      have hx' : [] ++ u₁ ++ rest ∈ M.accepts := by
+        rw [hsplit] at hx
+        exact (tr_mem [] (u₁ ++ u₃) u₁ rest hsel.symm).mp (by simpa using hx)
+      have hlen' : ([] ++ u₁ ++ rest).length < m := by
+        rw [← hlen, hsplit]
+        simp only [List.nil_append, List.length_append]
+        omega
+      have hmem := ih _ hlen' _ hx' rfl
+      have hstep : G.Step .internal ([] ++ u₁ ++ rest) x :=
+        G.internalStep_iff.mpr ⟨[], u₁, rest, rfl, ⟨{x | tr x = tr (x ++ u₃)}, ⟨[], u₃⟩⟩,
+          List.mem_map.mpr ⟨u₃, by
+            simp only [Finset.mem_toList, Set.Finite.mem_toFinset]
+            have := j.isLt
+            exact ⟨by omega, by omega⟩, rfl⟩, hsel, by
+            rw [hsplit]
+            simp [WordContext.adjoin]⟩
+      exact G.mem_language_of_step hmem hstep
 
 namespace Language
 

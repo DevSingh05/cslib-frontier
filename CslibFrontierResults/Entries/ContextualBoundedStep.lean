@@ -79,3 +79,22 @@ register_result "internal-contextual-pumping-and-anbncn" where
     taken equal). For distinct a, b, c, pumping aᵖ⁺¹bᵖ⁺¹cᵖ⁺¹ with i = 0 and i = 2 shows that \
     v and x each use one letter but together contain a, b and c, so {aⁿbⁿcⁿ | n ≥ 1} ∉ ICC. \
     External languages without choice (EC) pump as uⁱyvⁱ, again with 0 < |uv| ≤ p."
+
+register_result "regular-languages-are-internal-contextual" where
+  title := "Every regular language is an internal contextual language with choice"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Lemma 2.10",
+      locator := "Section 2.5, p. 247" }
+  ]
+  theorems := [
+    Cslib.isContextualLanguage_internal_of_isRegular
+  ]
+  review := .recorded
+  scope := "Over a finite alphabet, for a Mathlib-regular language (accepted by a DFA). As in \
+    the Handbook: axioms are the words of L of length at most n₀ (the number of maps from \
+    states to states), contexts are $v with 1 ≤ |v| ≤ n₀, and $v may be adjoined to w when w \
+    and wv induce the same transition map; the converse inclusion uses the pigeonhole \
+    principle on the prefixes of length at most n₀. The selectors here are not length-bounded \
+    and computability of the choice mapping is not formalized (the Handbook's REG ⊆ ICCc)."
