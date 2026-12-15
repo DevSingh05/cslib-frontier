@@ -22,6 +22,7 @@ channels need no identifier.
 
 * `Matrix.HierarchyParams.H4RankEnvironment.channelWord`: a channel moved by a word.
 * `Matrix.HierarchyParams.H4RankEnvironment.ChannelFits`: a word fits a channel at an identifier.
+* `Matrix.HierarchyParams.H4RankEnvironment.PairFits`: a word fits a pair of identifiers.
 
 ## Main results
 
@@ -129,16 +130,23 @@ theorem wordFits_iff [Nonempty (Fin J)] (L : Fin J → ℕ) (y : Fin J → ZMod 
     WordFits L y w z σ ↔ ∀ j, ChannelFits (L j) j (y j) (wrappedWord w z) (σ j) :=
   isValidComponentWord_iff_forall L y w z (σ, 0)
 
+/-- The test of a word for the identifiers `a` of the source `s` and `b` of the terminal `t`: the
+channels `s` and `t` at the sides `Ls` and `Lt`, and every other channel at the side `P` and the
+identifier zero. -/
+@[expose] def PairFits (s t : Fin J) (Ls Lt : ℕ) (a b : ZMod P) (l : List (WrappedStep J))
+    (σ : Environment P J) : Prop :=
+  ChannelFits Ls s a l (σ s) ∧ ChannelFits Lt t b l (σ t) ∧
+    ∀ j, j ≠ s → j ≠ t → ChannelFits P j 0 l (σ j)
+
 /-- **The tests of a pair of identifiers.** The identifier `a` of the source is read only with the
 channel `s`, the identifier `b` of the terminal only with the channel `t`, and the other channels
 are tested at the side `P` and the identifier zero. -/
 theorem wordFits_pair_iff [Fact P.Prime] {s t : Fin J} (hst : s ≠ t) (Ls Lt : ℕ) (a b : ZMod P)
     {n : ℕ} (w : Fin n → Step J) (z : Fin n → Fin 4 → ℤ) (σ : Environment P J) :
     WordFits (pairSide (P := P) s t Ls Lt) (pairId s t a b) w z σ ↔
-      ChannelFits Ls s a (wrappedWord w z) (σ s) ∧ ChannelFits Lt t b (wrappedWord w z) (σ t) ∧
-        ∀ j, j ≠ s → j ≠ t → ChannelFits P j 0 (wrappedWord w z) (σ j) := by
+      PairFits s t Ls Lt a b (wrappedWord w z) σ := by
   have : Nonempty (Fin J) := ⟨s⟩
-  rw [wordFits_iff]
+  rw [wordFits_iff, PairFits]
   refine ⟨fun h ↦ ⟨?_, ?_, fun j hs ht ↦ ?_⟩, fun ⟨hs, ht, h⟩ j ↦ ?_⟩
   · simpa [pairSide, pairId] using h s
   · simpa [pairSide, pairId, hst.symm] using h t

@@ -44,8 +44,8 @@ variable {P J : ℕ} {V : Type*}
 /-- The steps of a walk on environments. -/
 abbrev Step (J : ℕ) : Type := ComponentLazyStep 4 J
 
-/-- The sides that are in force when `s` is conditioned at side `Ls` and `t` at side `Lt` are moved
-by a word `w` with wraps `z`: the new environment does not depend on identifiers. -/
+/-- The environment moved by the word `w` of steps with the wraps `z`, each channel `j` at the side
+`L j`. It does not depend on identifiers. -/
 @[expose] def wordMove (L : Fin J → ℕ) {n : ℕ} (w : Fin n → Step J) (z : Fin n → Fin 4 → ℤ)
     (σ : Environment P J) : Environment P J :=
   (componentWordPerm (H := 4) (M := 1) (P := fun _ ↦ P) L w z (σ, 0)).1
@@ -64,16 +64,6 @@ variable [Fact P.Prime]
 /-- The words of `n` wraps. -/
 @[expose] def wraps (n : ℕ) : Finset (Fin n → Fin 4 → ℤ) :=
   Fintype.piFinset fun _ ↦ affineWrapBox 4
-
-private theorem walk_pow_reindex {W W' D : Type*} [Fintype D] (G : RotationMap W D) (e : W ≃ W')
-    (n : ℕ) (f : W' → ℝ) (w : W') :
-    ((G.reindex e).walk ^ n) f w = (G.walk ^ n) (f ∘ e) (e.symm w) := by
-  induction n generalizing w with
-  | zero => simp
-  | succ n ih =>
-    rw [pow_succ', mul_apply_eq_comp, walk_reindex, pow_succ', mul_apply_eq_comp]
-    refine congrFun (congrArg _ (funext fun v ↦ ?_)) _
-    rw [Function.comp_apply, ih, Equiv.symm_apply_apply]
 
 open Classical in
 /-- **The conditional walk over words and wraps.** -/
