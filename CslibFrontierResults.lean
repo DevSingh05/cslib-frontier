@@ -480,6 +480,7 @@ import CslibFrontierResults.Entries.TagCHK
 import CslibFrontierResults.Entries.CodeSyntacticMonoid
 import CslibFrontierResults.Entries.CombinatoricsOfWords
 import CslibFrontierResults.Entries.Splicing
+import CslibFrontierResults.Entries.TreeAdjoiningGrammars
 import CslibFrontierResults.Entries.LeximinCommonOrderEFX
 import CslibFrontierResults.Entries.EvolutionaryStability
 import CslibFrontierResults.Entries.ODonnellFriedgutConcentration
