@@ -29,6 +29,8 @@ and proves:
 * Example 3.1(3): `{101, 01}` is an ω-code.
 * (−ω)-codes (`IsNegOmegaCode`), via reversal: every (−ω)-code is a code, suffix codes are
   (−ω)-codes, and by Example 3.1(4) the classes of ω-codes and (−ω)-codes are incomparable.
+* Theorem 5.1 for η = ω: a letter-to-word encoding is injective on infinite words if and only if
+  it is injective on letters and its image is an ω-code (`injective_flatten_map_iff`).
 * Theorem 3.1, (a) ⇔ (b): a language of nonempty words is a code if and only if, for every
   `u ∈ K⁺`, the periodic word `u^ω` has a unique factorization over `K`
   (`isUniquelyDecodable_iff_forall_flatten_const`). For the forward direction, among any
@@ -420,5 +422,31 @@ theorem isOmegaCode_and_isNegOmegaCode_incomparable :
   ⟨⟨_, isNegOmegaCode_omegaCodeExample, not_isOmegaCode_omegaCodeExample⟩,
     ⟨Language.reverse omegaCodeExample, isNegOmegaCode_omegaCodeExample,
       fun h => not_isOmegaCode_omegaCodeExample ((isNegOmegaCode_reverse_iff _).mp h)⟩⟩
+
+/-! ### Theorem 5.1 for right-infinite words -/
+
+/-- **[JurgensenKonstantinidis1997, Theorem 5.1, η = ω]** An encoding `f : β → Y⁺` is uniquely
+ω-decodable, that is, every infinite word over `β` is determined by its encoding, if and only if
+`f` is injective and its image is an ω-code. The case η = * is
+`InformationTheory.injective_languageHom_lift_iff`. -/
+theorem injective_flatten_map_iff {β : Type*} {f : β → List α} (hf : ∀ b, f b ≠ []) :
+    Function.Injective (fun s : ωSequence β => (s.map f).flatten) ↔
+      Function.Injective f ∧ IsOmegaCode (Set.range f) := by
+  constructor
+  · intro hinj
+    refine ⟨fun a b hab => ?_, by simpa [eq_comm] using hf, fun ls ls' hls hls' hflat => ?_⟩
+    · have := congrArg (· 0) (hinj (a₁ := ωSequence.const a) (a₂ := ωSequence.const b)
+        (by simp only [map, get_const, hab]))
+      simpa [get_const] using this
+    · choose xs hxs using hls
+      choose ys hys using hls'
+      have hl : ls = (xs : ωSequence β).map f := ωSequence.ext fun k => (hxs k).symm
+      have hl' : ls' = (ys : ωSequence β).map f := ωSequence.ext fun k => (hys k).symm
+      have hxy : (xs : ωSequence β) = ys := hinj (by simpa only [hl, hl'] using hflat)
+      rw [hl, hl', hxy]
+  · rintro ⟨hinj, hK⟩ s t hst
+    have := hK.2 _ _ (fun k => ⟨s k, (get_map f k s).symm⟩)
+      (fun k => ⟨t k, (get_map f k t).symm⟩) hst
+    exact ωSequence.ext fun k => hinj (by simpa [get_map] using congrArg (· k) this)
 
 end Cslib.Language

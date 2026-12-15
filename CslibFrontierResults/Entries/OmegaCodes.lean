@@ -67,3 +67,21 @@ register_result "codes-via-periodic-infinite-words" where
     factorizations over `K` (ω-sequences of codewords) of `u^ω`, where `u = U.flatten`, are \
     equal. Conditions (c) and (d) of Theorem 3.1 (finitely many factorizations of \
     ultimately periodic words) are not formalized."
+
+register_result "unique-omega-decodability-of-encodings" where
+  title := "An encoding is uniquely ω-decodable iff it is injective with an ω-code as image"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Theorem 5.1, η = ω",
+      locator := "Section 5, p. 544" }
+  ]
+  theorems := [
+    Cslib.Language.injective_flatten_map_iff
+  ]
+  review := .recorded
+  scope := "For a map `f : β → List α` with nonempty values, proves that encoding ω-sequences \
+    over `β` letter by letter (`s ↦ (s.map f).flatten`) is injective if and only if `f` is \
+    injective and `Set.range f` is an ω-code. The case η = * is \
+    `InformationTheory.injective_languageHom_lift_iff`; the cases η = −ω, ζ and the bounded \
+    variants are not formalized."
