@@ -290,6 +290,7 @@ import CslibFrontierResults.Entries.RecognizableSeriesClosure
 import CslibFrontierResults.Entries.SestierClosure
 import CslibFrontierResults.Entries.IndianParallelGrammars
 import CslibFrontierResults.Entries.SimpleHSystems
+import CslibFrontierResults.Entries.LyndonCommutation
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.MarkovChainIsing

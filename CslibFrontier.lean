@@ -11509,6 +11509,7 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.CrossSeria
 public import CslibFrontier.Computability.Languages.ContextualGrammar.SestierClosure
 public import CslibFrontier.Computability.Languages.ControlledGrammar.IndianParallelET0L
 public import CslibFrontier.Computability.Languages.Splicing.SimpleH
+public import CslibFrontier.Computability.Languages.Lyndon
 public import CslibFrontier.Computability.Complexity.Classes.Ladner
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Tensorization
