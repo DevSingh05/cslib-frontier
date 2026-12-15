@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Languages.Code.OmegaCodes
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Set.Card
 import Mathlib.Order.Interval.Finset.Nat
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Uniformly synchronous codes
@@ -41,6 +42,8 @@ This file proves, for the noiseless channel:
   synchronization to circularity holds for arbitrary codes
   (`IsUniformlySynchronous.isCircularCode`); circular codes of nonempty words are codes
   (`IsCircularCode.isUniquelyDecodable`).
+* Example 4.2, noiseless part: `{0001, 01011}` is uniformly synchronous with delay `1`
+  (`isUniformlySynchronous_example42`).
 -/
 
 @[expose] public section
@@ -486,5 +489,87 @@ theorem isCircularCode_iff_exists_isUniformlySynchronous {K : Language α} (hfin
     (hnil : [] ∉ K) (hK : IsUniquelyDecodable K) :
     IsCircularCode K ↔ ∃ n, IsUniformlySynchronous K n :=
   ⟨IsCircularCode.exists_isUniformlySynchronous hfin hnil, fun ⟨_, h⟩ => h.isCircularCode hK⟩
+
+/-! ### Example 4.2 (noiseless channel) -/
+
+/-- A prefix code of nonempty words in which no codeword starts strictly inside a codeword of a
+message is uniformly synchronous with delay `1`. -/
+theorem isUniformlySynchronous_one_of_forall_drop {K : Language α} (hK : IsPrefixFree K)
+    (hnil : [] ∉ K)
+    (h : ∀ z ∈ K, ∀ k, 0 < k → k < z.length → ∀ F ∈ K, ∀ rest ∈ K∗, ∀ v,
+      z.drop k ++ rest ≠ F ++ v) :
+    IsUniformlySynchronous K 1 := by
+  have key : ∀ F ∈ K, ∀ (Ms : List (List α)), (∀ z ∈ Ms, z ∈ K) → ∀ u v,
+      u ++ F ++ v = Ms.flatten → u ∈ K∗ ∧ v ∈ K∗ := by
+    intro F hF Ms
+    induction Ms with
+    | nil =>
+      intro _ u v huv
+      exact (hnil ((List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp huv).1).2 ▸ hF)).elim
+    | cons z Ms ih =>
+      intro hMs u v huv
+      have hz := hMs z List.mem_cons_self
+      have hMs' := fun y hy => hMs y (List.mem_cons_of_mem z hy)
+      rw [List.flatten_cons] at huv
+      rcases Nat.eq_zero_or_pos u.length with hu | hu
+      · obtain rfl := List.length_eq_zero_iff.mp hu
+        rw [List.nil_append] at huv
+        have hFz : F = z := by
+          rcases List.prefix_or_prefix_of_prefix (huv ▸ List.prefix_append F v)
+            (List.prefix_append z Ms.flatten) with hp | hp
+          · exact hK F hF z hz hp
+          · exact (hK z hz F hF hp).symm
+        subst hFz
+        exact ⟨Language.nil_mem_kstar _, Language.mem_kstar.mpr
+          ⟨Ms, List.append_cancel_left huv, hMs'⟩⟩
+      have hpre : u <+: z ++ Ms.flatten :=
+        huv ▸ (List.prefix_append u F).trans (List.prefix_append _ v)
+      rcases le_or_gt z.length u.length with hle | hlt
+      · obtain ⟨u', rfl⟩ : z <+: u :=
+          List.prefix_of_prefix_length_le (List.prefix_append z Ms.flatten) hpre hle
+        obtain ⟨hu', hv⟩ := ih hMs' u' v
+          (List.append_cancel_left (by simpa only [List.append_assoc] using huv))
+        exact ⟨append_mem_kstar (Language.mem_kstar.mpr ⟨[z], by simp, by simpa using hz⟩) hu',
+          hv⟩
+      · obtain ⟨r, rfl⟩ : u <+: z :=
+          List.prefix_of_prefix_length_le hpre (List.prefix_append z Ms.flatten) hlt.le
+        refine (h _ hz u.length hu hlt F hF Ms.flatten
+          (Language.mem_kstar.mpr ⟨Ms, rfl, hMs'⟩) v ?_).elim
+        rw [List.drop_left]
+        exact (List.append_cancel_left (by simpa only [List.append_assoc] using huv)).symm
+  intro L hL hLK u v huv
+  obtain ⟨F, rfl⟩ := List.length_eq_one_iff.mp hL
+  have hF := hLK F List.mem_cons_self
+  have hFK : F ∈ K∗ := Language.mem_kstar.mpr ⟨[F], by simp, by simpa using hF⟩
+  simp only [List.flatten_cons, List.flatten_nil, List.append_nil] at huv ⊢
+  obtain ⟨Ms, hMs, hMsK⟩ := Language.mem_kstar.mp huv
+  obtain ⟨hu, hv⟩ := key F hF Ms hMsK u v hMs
+  exact ⟨append_mem_kstar hu hFK, append_mem_kstar hFK hv⟩
+
+/-- **[JurgensenKonstantinidis1997, Example 4.2]**, noiseless channel: the code
+`{0001, 01011}` is uniformly synchronous with delay `1`. -/
+theorem isUniformlySynchronous_example42 :
+    IsUniformlySynchronous
+      ({[false, false, false, true], [false, true, false, true, true]} : Set (List Bool)) 1 := by
+  refine isUniformlySynchronous_one_of_forall_drop ?_ ?_ ?_
+  · simp only [IsPrefixFree, Set.mem_insert_iff, Set.mem_singleton_iff]
+    rintro x (rfl | rfl) y (rfl | rfl) <;> decide
+  · intro h
+    change [] ∈ ({_, _} : Set (List Bool)) at h
+    simp at h
+  · intro z hz k hk hkz F hF rest hrest v heq
+    change z ∈ ({_, _} : Set (List Bool)) at hz
+    change F ∈ ({_, _} : Set (List Bool)) at hF
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hz hF
+    rcases hz with rfl | rfl <;> rcases hF with rfl | rfl <;>
+    · obtain ⟨Ms, rfl, hMs⟩ := Language.mem_kstar.mp hrest
+      simp only [List.length_cons, List.length_nil] at hkz
+      interval_cases k <;>
+      · cases Ms with
+        | nil => simp at heq
+        | cons c Ms =>
+          have hc : c ∈ ({_, _} : Set (List Bool)) := hMs c List.mem_cons_self
+          simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hc
+          rcases hc with rfl | rfl <;> simp at heq
 
 end Cslib.Language

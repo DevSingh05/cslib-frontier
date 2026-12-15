@@ -127,7 +127,8 @@ register_result "uniformly-synchronous-codes" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definitions 4.2–4.3, Theorems 4.3–4.4 (noiseless channel, η = *)",
+      theorem := "Definitions 4.2–4.3, Theorems 4.3–4.4, and Example 4.2 (noiseless channel, \
+        η = *)",
       locator := "Section 4, pp. 535–539" }
   ]
   theorems := [
@@ -137,17 +138,20 @@ register_result "uniformly-synchronous-codes" where
   corollaries := [
     Cslib.Language.IsUniformlySynchronous.isOmegaCode,
     Cslib.Language.IsUniformlySynchronous.reverse,
-    Cslib.Language.IsUniformlySynchronous.isNegOmegaCode
+    Cslib.Language.IsUniformlySynchronous.isNegOmegaCode,
+    Cslib.Language.isUniformlySynchronous_example42
   ]
   review := .recorded
   scope := "For the noiseless channel and finite messages, defines uniform synchronization with \
     delay `n` (`IsUniformlySynchronous K n`) and synchronizing pairs (`IsSynchronizingPair`), \
     proves that `K` is uniformly synchronous for some delay iff for some `n` every pair of \
     products of `n` codewords is synchronizing (Theorem 4.3; the converse direction uses delay \
-    `2n`, since the source's proof works with its own delay bookkeeping), and that a uniformly \
+    `2n`, as in the source's proof), and that a uniformly \
     synchronous uniquely decodable `K` with delay `n` has deciphering delay `n` (Theorem 4.4). \
     Consequently such codes of nonempty words are ω-codes and, by reversal symmetry, \
-    (−ω)-codes. P-channels with noise and the cases η ≠ * are not formalized."
+    (−ω)-codes. For Example 4.2, proves that `{0001, 01011}` is uniformly synchronous with \
+    delay `1` for the noiseless channel; its noisy-channel part, P-channels with noise in \
+    general, and the cases η ≠ * are not formalized."
 
 register_result "circular-codes-uniformly-synchronous" where
   title := "A finite code is circular iff it is uniformly synchronous"
