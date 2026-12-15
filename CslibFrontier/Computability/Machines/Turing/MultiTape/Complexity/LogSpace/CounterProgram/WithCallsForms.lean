@@ -37,6 +37,8 @@ rules.
   `Turing.CounterProgram.WithCalls.Triple.countSat`,
   `Turing.CounterProgram.WithCalls.Triple.search`: the rules of the loops, with an invariant
   indexed by the loop counter.
+* `Turing.CounterProgram.WithCalls.Triple.ite_of_lt`,
+  `Turing.CounterProgram.WithCalls.Triple.ite_of_ge`: branches from an exact start.
 * `Turing.CounterProgram.WithCalls.Triple.withMoved`: the restore law: if the body restores the
   moved global registers, the statement restores the global registers it started with.
 -/
@@ -272,6 +274,25 @@ theorem search {a z t : ℕ} {b : Expr} {m : ℕ} {T : ℕ → Bool}
       · have : ¬ 0 < tv := fun h => hT (ht.mp h)
         simp only [hT, Bool.false_eq_true, ↓reduceIte]
         omega]
+
+/-! ### Branches from an exact start -/
+
+/-- A triple from an exact start gives a run. -/
+theorem run {x : List ℕ × List ℕ} {Q : List ℕ × List ℕ → Prop}
+    (h : P.Triple w W G n (· = x) s Q) : ∃ x', P.Runs w W G s x n x' ∧ Q x' :=
+  h x rfl
+
+/-- A branch whose test holds at the exact start runs its first statement. -/
+theorem ite_of_lt {a b : Expr} {t : Stmt} {x : List ℕ × List ℕ} {Q : List ℕ × List ℕ → Prop}
+    (hc : a.eval x.2 < b.eval x.2) (h : P.Triple w W G n (· = x) s Q) :
+    P.Triple w W G n (· = x) (.ite a b s t) Q :=
+  ite (h.conseq (fun _ h => h.1) fun _ h => h) fun _ ⟨h, h'⟩ => by subst h; omega
+
+/-- A branch whose test fails at the exact start runs its second statement. -/
+theorem ite_of_ge {a b : Expr} {t : Stmt} {x : List ℕ × List ℕ} {Q : List ℕ × List ℕ → Prop}
+    (hc : b.eval x.2 ≤ a.eval x.2) (h : P.Triple w W G n (· = x) t Q) :
+    P.Triple w W G n (· = x) (.ite a b s t) Q :=
+  ite (fun _ ⟨h, h'⟩ => by subst h; omega) (h.conseq (fun _ h => h.1) fun _ h => h)
 
 /-! ### Invertible moves of global registers -/
 
