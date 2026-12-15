@@ -17,7 +17,8 @@ bibliography remains [references.bib](../references.bib); it is not copied into 
 manifest.
 
 The [Handbook of Formal Languages audit](rozenberg-salomaa-1997.md) maps 32 selected results
-across all three volumes to Frontier and its pinned dependencies (with a companion section map for
+across all three volumes to Frontier and its pinned dependencies (with companion section maps for
+Chapter II.6 in [handbook-2-6-contextual-grammars.md](handbook-2-6-contextual-grammars.md) and
 Chapter II.9 in
 [handbook-2-9-automata-for-matching-patterns.md](handbook-2-9-automata-for-matching-patterns.md)).
 The [Handbook project issue](https://github.com/cslib-community/cslib-frontier/issues/9974)
