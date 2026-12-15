@@ -281,6 +281,7 @@ import CslibFrontierResults.Entries.RightLinearGrammars
 import CslibFrontierResults.Entries.PhraseStructureLanguages
 import CslibFrontierResults.Entries.OmegaAcceptanceConditions
 import CslibFrontierResults.Entries.PeriodicityAndRepetitions
+import CslibFrontierResults.Entries.DictionaryMatching
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.MarkovChainIsing
