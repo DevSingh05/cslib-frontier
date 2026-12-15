@@ -33,3 +33,21 @@ register_result "internal-contextual-languages-without-choice-not-slender" where
     its own first letter c (which lengthens the block) or at the end of the word (which does \
     not), starting from a word with a letter other than c. This gives n + 1 words of equal \
     length with leading blocks of distinct lengths, for every n."
+
+register_result "deterministic-external-contextual-languages-are-slender" where
+  title := "Deterministic external contextual languages are slender"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 4.1",
+      locator := "Section 4.1, p. 275" }
+  ]
+  theorems := [
+    Cslib.ContextualGrammar.IsDeterministic.isSlender_external
+  ]
+  review := .recorded
+  scope := "A grammar is deterministic if every word lies in the selectors of rules with only \
+    one context (card φ(x) ≤ 1). Its external language has at most as many words of each length \
+    as there are axioms: the derivations from one axiom form a single chain whose word lengths \
+    increase until a step adjoins the empty context, after which the word no longer changes. \
+    The Handbook states the theorem without proof."

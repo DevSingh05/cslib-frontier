@@ -22,6 +22,8 @@ slender.
 
 * `Cslib.Language.IsSlender`: slender languages.
 * `Cslib.IsContextualLanguage.not_isSlender_internal_withoutChoice`: Lemma 2.7.
+* `Cslib.ContextualGrammar.IsDeterministic.isSlender_external`: languages generated externally
+  by deterministic grammars are slender (Theorem 4.1).
 
 ## Proof
 
@@ -204,5 +206,47 @@ theorem IsContextualLanguage.not_isSlender_internal_withoutChoice {L : _root_.La
     exact ⟨this.2.1, this.2.2⟩)
   rw [Finset.card_image_of_injOn hinj, Finset.card_range] at hcard
   omega
+
+/-- A contextual grammar is *deterministic* if at most one context can be adjoined to any word:
+whenever a word is in the selectors of two rules, their contexts coincide. -/
+def ContextualGrammar.IsDeterministic (G : ContextualGrammar T) : Prop :=
+  ∀ r₁ ∈ G.rules, ∀ r₂ ∈ G.rules, ∀ x, x ∈ r₁.selector → x ∈ r₂.selector →
+    r₁.context = r₂.context
+
+private theorem eq_of_externalDerives_of_length_eq {G : ContextualGrammar T} {u v : List T}
+    (h : Relation.ReflTransGen G.ExternalStep u v) (hlen : u.length = v.length) : u = v := by
+  induction h with
+  | refl => rfl
+  | @tail w v hprev hstep ih =>
+    obtain ⟨r, -, -, rfl⟩ := hstep
+    have h1 := ContextualGrammar.length_le_of_derives (m := .external) G hprev
+    simp only [WordContext.adjoin, List.length_append] at hlen
+    rw [ih (by omega)]
+    have hl : r.context.left = [] := List.eq_nil_of_length_eq_zero (by omega)
+    have hr : r.context.right = [] := List.eq_nil_of_length_eq_zero (by omega)
+    simp [WordContext.adjoin, hl, hr]
+
+/-- **Theorem 4.1** [EhrenfeuchtPaunRozenberg1997]: every language generated externally by a
+deterministic contextual grammar (`DECC`) is slender: each axiom derives a single chain of words
+of nondecreasing length, which contains at most one word of each length. -/
+theorem ContextualGrammar.IsDeterministic.isSlender_external {G : ContextualGrammar T}
+    (hG : G.IsDeterministic) : Language.IsSlender (G.language .external) := by
+  classical
+  have hU : Relator.RightUnique G.ExternalStep := by
+    rintro w v₁ v₂ ⟨r₁, hr₁, hw₁, rfl⟩ ⟨r₂, hr₂, hw₂, rfl⟩
+    rw [hG r₁ hr₁ r₂ hr₂ w hw₁ hw₂]
+  refine ⟨G.axioms.toFinset.card, fun n s hs => ?_⟩
+  have hax : ∀ w ∈ s, ∃ a ∈ G.axioms, Relation.ReflTransGen G.ExternalStep a w :=
+    fun w hw => (hs w hw).1
+  choose! f hf using hax
+  refine Finset.card_le_card_of_injOn f (fun w hw => List.mem_toFinset.mpr (hf w hw).1) ?_
+  intro w hw w' hw' hww
+  have h1 := (hf w hw).2
+  have h2 := (hf w' hw').2
+  rw [hww] at h1
+  have hlen : w.length = w'.length := ((hs w hw).2).trans (hs w' hw').2.symm
+  rcases Relation.ReflTransGen.total_of_right_unique hU h1 h2 with h | h
+  · exact eq_of_externalDerives_of_length_eq h hlen
+  · exact (eq_of_externalDerives_of_length_eq h hlen.symm).symm
 
 end Cslib
