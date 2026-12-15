@@ -10857,6 +10857,7 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.Mix
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Morphism
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RegularIntersection
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RightProlongation
+public import CslibFrontier.Computability.Languages.ContextualGrammar.Shuffle
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Window
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonsingularInverse
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Equivalence

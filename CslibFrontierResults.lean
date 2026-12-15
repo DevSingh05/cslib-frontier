@@ -521,6 +521,7 @@ import CslibFrontierResults.Entries.ContextualMixProperty
 import CslibFrontierResults.Entries.ContextualMorphism
 import CslibFrontierResults.Entries.ContextualRegularIntersection
 import CslibFrontierResults.Entries.ContextualRightProlongation
+import CslibFrontierResults.Entries.ContextualShuffle
 import CslibFrontierResults.Entries.RegularTreeGrammars
 import CslibFrontierResults.Entries.SmallSpaceAndKolmogorovRegular
 import CslibFrontierResults.Entries.SoficShifts
