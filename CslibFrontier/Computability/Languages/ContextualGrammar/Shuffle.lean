@@ -29,6 +29,8 @@ suffix without losing an `a`.
   concatenation.
 * `Cslib.Language.not_isContextualLanguage_external_kstar_balancedPower`: `EC` and `ECC` are not
   closed under Kleene closure.
+* `Cslib.Language.not_isContextualLanguage_external_substImage`: `EC` and `ECC` are not closed
+  under substitution.
 -/
 
 @[expose] public section
@@ -195,5 +197,41 @@ theorem not_isContextualLanguage_external_kstar_balancedPower {a b : T} (hab : a
   simp only [hw, List.count_append, List.count_replicate, beq_iff_eq, hab, hab.symm, ite_true,
     ite_false, List.length_replicate] at h1 h2
   omega
+
+/-- The image of a language under a substitution `σ` (a letter-to-language map). -/
+def substImage (L : _root_.Language T) (σ : T → _root_.Language T) : _root_.Language T :=
+  {w | ∃ x ∈ L, ∃ ws : List (List T), List.Forall₂ (fun t u => u ∈ σ t) x ws ∧ w = ws.flatten}
+
+/-- **Theorem 2.3, Figure 2** (substitution, `EC`, `ECC`) [EhrenfeuchtPaunRozenberg1997]: for
+distinct letters `a, b, c`, substituting `b⁺` (an external contextual language without choice)
+for `c` and `{a}` for `a` in the finite language `{aca}` gives `ab⁺a`, which is not an external
+contextual language with any choice. -/
+theorem not_isContextualLanguage_external_substImage [DecidableEq T] {a b c : T}
+    (hab : a ≠ b) (hac : a ≠ c) :
+    IsContextualLanguage .external (· = ⊤) ({[a, c, a]} : _root_.Language T) ∧
+      IsContextualLanguage .external (· = ⊤) (positivePower b) ∧
+      ∀ F : _root_.Language T → Prop, ¬ IsContextualLanguage .external F
+        (substImage {[a, c, a]} fun t => if t = c then positivePower b else {[t]}) := by
+  refine ⟨IsContextualLanguage.of_finite (Set.finite_singleton _),
+    isContextualLanguage_withoutChoice_positivePower b .external, fun F hF => ?_⟩
+  have : substImage {[a, c, a]} (fun t => if t = c then positivePower b else {[t]}) =
+      abPlusA a b := by
+    ext w
+    constructor
+    · rintro ⟨_, rfl, ws, hws, rfl⟩
+      obtain ⟨u₁, ws₁, h₁, hws₁, rfl⟩ := List.forall₂_cons_left_iff.mp hws
+      obtain ⟨u₂, ws₂, h₂, hws₂, rfl⟩ := List.forall₂_cons_left_iff.mp hws₁
+      obtain ⟨u₃, ws₃, h₃, hws₃, rfl⟩ := List.forall₂_cons_left_iff.mp hws₂
+      rw [List.forall₂_nil_left_iff.mp hws₃]
+      simp only [hac, ite_false, ite_true] at h₁ h₂ h₃
+      obtain ⟨n, rfl⟩ := h₂
+      rw [show u₁ = [a] from h₁, show u₃ = [a] from h₃]
+      exact ⟨n, by simp⟩
+    · rintro ⟨n, rfl⟩
+      refine ⟨[a, c, a], rfl, [[a], List.replicate (n + 1) b, [a]], ?_, by simp⟩
+      simp only [List.forall₂_cons, hac, ite_false, ite_true, List.Forall₂.nil, and_true]
+      exact ⟨rfl, ⟨n, rfl⟩, rfl⟩
+  rw [this] at hF
+  exact not_isContextualLanguage_external_abPlusA hab hF
 
 end Cslib.Language

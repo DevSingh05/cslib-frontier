@@ -65,3 +65,19 @@ register_result "external-contextual-languages-not-closed-under-kleene-closure" 
     at least as many a's as b's. Removing a bounded prefix and suffix from aᵖ⁺¹bᵖ⁺¹aᵖ⁺¹bᵖ⁺¹ \
     removes k ≥ 1 a's and k b's, leaving a prefix aᵖ⁺¹⁻ᵏbᵖ⁺¹, so the EBS property fails \
     (Lemma 2.1). The Handbook gives no explicit witness."
+
+register_result "external-contextual-languages-not-closed-under-substitution" where
+  title := "External contextual languages are not closed under substitution"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, substitution, columns EC and ECC)",
+      locator := "Section 2.6, p. 250" }
+  ]
+  theorems := [
+    Cslib.Language.not_isContextualLanguage_external_substImage
+  ]
+  review := .recorded
+  scope := "For distinct letters a, b, c: substituting b⁺ (in EC) for c and {a} for a in the \
+    finite language {aca} gives ab⁺a, which is in no external contextual class (Corollary \
+    2.2). The Handbook gives no explicit witness."
