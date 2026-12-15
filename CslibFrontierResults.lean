@@ -43,6 +43,7 @@ import CslibFrontierResults.Entries.ReplicableDecisions
 import CslibFrontierResults.Entries.ZPPNPCollapses
 import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.AFALanguageEquations
+import CslibFrontierResults.Entries.GrammarForms
 import CslibFrontierResults.Entries.GreibachAndDPDA
 import CslibFrontierResults.Entries.HyperedgeReplacement
 import CslibFrontierResults.Entries.KraftMaximal
