@@ -33,6 +33,8 @@ suffix without losing an `a`.
 * `Cslib.Language.not_isContextualLanguage_external_substImage`: `EC` and `ECC` are not closed
   under substitution.
 * `Cslib.Language.not_isContextualLanguage_internal_withoutChoice_substImage`: neither is `IC`.
+* `Cslib.Language.not_isContextualLanguage_internal_withoutChoice_kstar`: `IC` is not closed under
+  Kleene closure (`{ab}*`).
 -/
 
 @[expose] public section
@@ -262,5 +264,59 @@ theorem not_isContextualLanguage_internal_withoutChoice_substImage [DecidableEq 
       exact ⟨h₁, h₂⟩
   rw [this]
   exact (not_isContextualLanguage_internal_withoutChoice_mul hab).2.2
+
+private theorem le_sum_of_mem₃ {l : List ℕ} {x : ℕ} (h : x ∈ l) : x ≤ l.sum := by
+  induction l with
+  | nil => simp at h
+  | cons y l ih =>
+    rw [List.sum_cons]
+    rcases List.mem_cons.mp h with rfl | h
+    · omega
+    · have := ih h
+      omega
+
+private theorem kstar_pair_head {a b : T} {w : List T} (hw : w ∈ KStar.kstar ({[a, b]} :
+    _root_.Language T)) (hne : w ≠ []) : ∃ w', w = a :: b :: w' := by
+  obtain ⟨S, rfl, hS⟩ := _root_.Language.mem_kstar.mp hw
+  rcases S with _ | ⟨y, S⟩
+  · simp at hne
+  · rw [show y = [a, b] from hS y List.mem_cons_self]
+    exact ⟨S.flatten, by simp⟩
+
+/-- **Theorem 2.3, Figure 2** (Kleene closure, `IC`) [EhrenfeuchtPaunRozenberg1997]: for
+`a ≠ b`, the finite language `{ab}` is an internal contextual language without choice, but its
+Kleene closure `(ab)*` is not: a nonempty context inserted both in front of `ab` and between `a`
+and `b` would have to start with both `a` and `b`. -/
+theorem not_isContextualLanguage_internal_withoutChoice_kstar {a b : T} (hab : a ≠ b) :
+    IsContextualLanguage .internal (· = ⊤) ({[a, b]} : _root_.Language T) ∧
+      ¬ IsContextualLanguage .internal (· = ⊤) (KStar.kstar ({[a, b]} : _root_.Language T)) := by
+  refine ⟨IsContextualLanguage.of_finite (Set.finite_singleton _), ?_⟩
+  rintro ⟨G, hG, hL⟩
+  set N := (G.axioms.map List.length).sum with hN
+  have hmemS : ∀ n, (List.replicate n [a, b]).flatten ∈ G.language .internal := by
+    intro n
+    rw [hL]
+    exact _root_.Language.mem_kstar.mpr ⟨_, rfl, fun y hy => List.eq_of_mem_replicate hy⟩
+  rcases G.mem_axioms_or_exists_context (hmemS (N + 1)) with hax | ⟨r, hr, hne, -⟩
+  · have := le_sum_of_mem₃ (List.mem_map_of_mem (f := List.length) hax)
+    have hl : ((List.replicate (N + 1) [a, b]).flatten).length = 2 * (N + 1) := by
+      induction N + 1 with
+      | zero => simp
+      | succ k ih => simp [List.replicate_succ, ih]; omega
+    omega
+  have hins : ∀ p s, p ++ s = [a, b] →
+      p ++ (r.context.left ++ r.context.right) ++ s ∈
+        KStar.kstar ({[a, b]} : _root_.Language T) := by
+    intro p s hps
+    rw [← hL]
+    refine G.mem_language_of_step (by simpa using hmemS 1) ((G.internalStep_iff).mpr
+      ⟨p, [], s, by simp [hps], r, hr, by rw [hG r hr]; trivial, ?_⟩)
+    simp [WordContext.adjoin]
+  obtain ⟨d, w, hdw⟩ := List.exists_cons_of_ne_nil hne
+  obtain ⟨w₁, h₁⟩ := kstar_pair_head (hins [] [a, b] rfl) (by simp)
+  obtain ⟨w₂, h₂⟩ := kstar_pair_head (hins [a] [b] rfl) (by simp)
+  rw [hdw] at h₁ h₂
+  simp only [List.nil_append, List.cons_append, List.cons.injEq] at h₁ h₂
+  exact hab (h₁.1.symm.trans h₂.2.1)
 
 end Cslib.Language
