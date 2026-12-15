@@ -90,6 +90,32 @@ theorem write_write (r : List ℕ) (i a b : ℕ) : write (write r i a) i b = wri
 theorem width_le_self (a : ℕ) : (encNat a).length ≤ a :=
   length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
 
+/-- Registers with values below `2 ^ b` have width at most `2 * b + 1` each. -/
+theorem width_le_of_lt_two_pow {r : List ℕ} {b : ℕ} (h : ∀ v ∈ r, v < 2 ^ b) :
+    width r ≤ r.length * (2 * b + 1) := by
+  induction r with
+  | nil => simp
+  | cons a r ih =>
+    have ha := length_encNat_le_of_lt_two_pow (h a List.mem_cons_self)
+    have := ih fun v hv => h v (List.mem_cons_of_mem a hv)
+    rw [width_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
+    omega
+
+theorem length_write (r : List ℕ) (i v : ℕ) : (write r i v).length = max r.length (i + 1) := by
+  induction i generalizing r with
+  | zero => cases r <;> simp [write]
+  | succ i ih => cases r <;> simp [write, ih]
+
+/-- A property of all registers survives a write of a value with the property, if `0` has it. -/
+theorem forall_mem_write {p : ℕ → Prop} {r : List ℕ} {i v : ℕ} (hr : ∀ u ∈ r, p u) (h0 : p 0)
+    (hv : p v) : ∀ u ∈ write r i v, p u := by
+  induction i generalizing r with
+  | zero => cases r <;> simp_all [write]
+  | succ i ih =>
+    cases r with
+    | nil => simpa [write] using ⟨h0, ih (r := []) (by simp)⟩
+    | cons a r => simpa [write] using ⟨hr a List.mem_cons_self, ih fun u hu => hr u (by simp [hu])⟩
+
 /-- Registers with at most `k` values below `2 ^ M` have width at most `k * (2 * M + 1)`. -/
 theorem width_le_of_bound {r : List ℕ} {k M : ℕ} (hl : r.length ≤ k) (h : ∀ v ∈ r, v < 2 ^ M) :
     width r ≤ k * (2 * M + 1) :=
