@@ -24,12 +24,16 @@ an approximation of its value. This is a pure specification; no procedure comput
 * `Cslib.SignedDigitStream.Dig`: the signed digits `{-6, ..., 6}`.
 * `Cslib.SignedDigitStream.NumExpr.digits`: the digits of an expression.
 * `Cslib.SignedDigitStream.rankDigits`: the digits of a zero-padded order statistic.
+* `Cslib.SignedDigitStream.shiftClipDigit`, `Cslib.SignedDigitStream.unitBitDigit`,
+  `Cslib.SignedDigitStream.delayDigits`: shifted and clipped digits, a single bit, and delayed
+  digits.
 
 ## Main results
 
 * `Cslib.SignedDigitStream.NumExpr.streamVal_digits`: the digits of a normalized expression
   represent its value.
 * `Cslib.SignedDigitStream.streamVal_rankDigits`: the rank digits represent the order statistic.
+* `Cslib.SignedDigitStream.mul_streamVal_shiftClipDigit`: shifting and clipping changes the unit.
 -/
 
 public section
@@ -80,6 +84,77 @@ theorem streamVal_rankDigits (k n : ℕ) (x : ℕ → ℕ → Dig)
   exact streamVal_ofApprox hbound
     (zeroPaddedRankApprox_isScaledApprox k _ fun i _ => isSignedStream_val (x i))
 
+/-- **The rank digits in a unit.** If the operand streams are normalized and represent `value`
+in the unit `U`, the rank digits are normalized and represent the zero-padded order statistic
+of `value` in the same unit. -/
+theorem rankDigits_spec {U : ℝ} (hU : 0 < U) (k count : ℕ)
+    (operand : ℕ → ℕ → Dig) (value : ℕ → ℝ)
+    (hnorm : ∀ i < count, |streamVal (fun t => (operand i t).val)| ≤ 1)
+    (hval : ∀ i < count, U * streamVal (fun t => (operand i t).val) = value i) :
+    |streamVal (fun t => (rankDigits k count operand t).val)| ≤ 1 ∧
+      U * streamVal (fun t => (rankDigits k count operand t).val) =
+        Finset.kthLargest k (Finset.range count) value := by
+  rw [streamVal_rankDigits k count operand hnorm]
+  constructor
+  · rw [abs_of_nonneg Finset.kthLargest_nonneg]
+    exact Finset.kthLargest_le (by norm_num) fun i hi =>
+      (abs_le.mp (hnorm i (Finset.mem_range.mp hi))).2
+  · rw [← Finset.kthLargest_map_zero (f := (U * ·))
+      (fun a b hab => mul_lt_mul_of_pos_left hab hU) (mul_zero U)]
+    exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
+
+/-- The digits of a stream scaled by `2 ^ v` and clipped to `[-1, 1]`. -/
+@[expose] def shiftClipDigit (v : ℕ) (x : ℕ → Dig) : ℕ → Dig :=
+  ofApprox (shiftClipApprox (v : ℤ) fun j => (x j).val)
+
+/-- The shifted and clipped digits represent the shifted and clipped value. -/
+theorem streamVal_shiftClipDigit (v : ℕ) (x : ℕ → Dig) :
+    (streamVal fun t => (shiftClipDigit v x t).val) =
+      shiftClipVal (v : ℤ) (streamVal fun j => (x j).val) :=
+  streamVal_ofApprox (abs_shiftClipVal_le_one _ _)
+    (shiftClipApprox_isScaledApprox _ (isSignedStream_val x))
+
+/-- **Shifting and clipping changes the unit.** If `x` represents `z` in the unit `R * 2 ^ v`, the
+shifted and clipped digits represent `z` clamped to `[-R, R]` in the unit `R`. -/
+theorem mul_streamVal_shiftClipDigit {R z : ℝ} (v : ℕ) {x : ℕ → Dig} (hR : 0 ≤ R)
+    (hx : R * (2 : ℝ) ^ v * streamVal (fun t => (x t).val) = z) :
+    R * streamVal (fun t => (shiftClipDigit v x t).val) = max (-R) (min R z) := by
+  rw [streamVal_shiftClipDigit, shiftClipVal, zpow_natCast, mul_max_of_nonneg _ _ hR,
+    mul_min_of_nonneg _ _ hR, mul_neg, mul_one, ← mul_assoc, hx]
+
+/-- The stream with the digit one at `place` and zero elsewhere. -/
+@[expose] def unitBitDigit (place t : ℕ) : Dig :=
+  if t = place then toDig 1 else zeroDig
+
+/-- The single nonzero digit contributes its place value. -/
+theorem streamVal_unitBitDigit (place : ℕ) :
+    streamVal (fun t => (unitBitDigit place t).val) = ((2 : ℝ) ^ place)⁻¹ := by
+  unfold streamVal
+  rw [tsum_eq_single place]
+  · simp [unitBitDigit, toDig]
+  · intro t ht
+    simp [unitBitDigit, ht, zeroDig]
+
+/-- The stream delayed by `d` places, with zero digits in front. -/
+@[expose] def delayDigits (d : ℕ) (x : ℕ → Dig) (t : ℕ) : Dig :=
+  if d ≤ t then x (t - d) else zeroDig
+
+/-- Delaying a stream by `d` places divides its value by `2 ^ d`. -/
+theorem streamVal_delayDigits (d : ℕ) (x : ℕ → Dig) :
+    (streamVal fun t => (delayDigits d x t).val) =
+      ((2 : ℝ) ^ d)⁻¹ * streamVal (fun t => (x t).val) := by
+  have h := (isSignedStream_val (delayDigits d x)).summable.sum_add_tsum_nat_add d
+  have hzero : ∑ t ∈ Finset.range d, ((delayDigits d x t).val : ℝ) / (2 : ℝ) ^ t = 0 :=
+    Finset.sum_eq_zero fun t ht => by
+      simp [delayDigits, not_le_of_gt (Finset.mem_range.mp ht), zeroDig]
+  have htail (t : ℕ) : ((delayDigits d x (t + d)).val : ℝ) / (2 : ℝ) ^ (t + d) =
+      ((2 : ℝ) ^ d)⁻¹ * ((x t).val : ℝ) / (2 : ℝ) ^ t := by
+    simp only [delayDigits, Nat.le_add_left, ↓reduceIte, Nat.add_sub_cancel, pow_add]
+    ring
+  unfold streamVal
+  rw [← h, hzero, zero_add]
+  simp only [htail, mul_div_assoc, tsum_mul_left]
+
 private theorem streamVal_neg (x : ℕ → ℤ) : (streamVal fun j => -x j) = -streamVal x := by
   simp only [streamVal, Int.cast_neg, neg_div, tsum_neg]
 
@@ -108,7 +183,9 @@ theorem streamVal_digits (x : ι → ℕ → Dig) {e : NumExpr ι}
   | leaf i => rfl
   | const p q =>
     obtain ⟨hp, hq⟩ := he
-    have hval : (((p : ℚ) / q : ℚ) : ℝ) = (p : ℝ) / q := by push_cast; rfl
+    have hval : (((p : ℚ) / q : ℚ) : ℝ) = (p : ℝ) / q := by
+      push_cast
+      rfl
     have hz : |(((p : ℚ) / q : ℚ) : ℝ)| ≤ 1 := by
       rw [hval]
       exact abs_eval_le_one (e := (const p q : NumExpr ι)) (a := a) ⟨hp, hq⟩

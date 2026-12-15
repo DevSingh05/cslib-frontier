@@ -51,22 +51,6 @@ structure RetentionInputDigits (ι : Type) where
 private theorem clip_bounds (v : ℝ) : clip v ∈ Set.Icc (1 / 2 : ℝ) 1 :=
   ⟨le_max_left _ _, max_le (by norm_num) (min_le_left _ _)⟩
 
-private theorem rank_stream_spec {U : ℝ} (hU : 0 < U) (k count : ℕ)
-    (operand : ℕ → ℕ → Dig) (value : ℕ → ℝ)
-    (hnorm : ∀ i < count, |streamVal (fun t => (operand i t).val)| ≤ 1)
-    (hval : ∀ i < count, U * streamVal (fun t => (operand i t).val) = value i) :
-    |streamVal (fun t => (rankDigits k count operand t).val)| ≤ 1 ∧
-      U * streamVal (fun t => (rankDigits k count operand t).val) =
-        Finset.kthLargest k (Finset.range count) value := by
-  rw [streamVal_rankDigits k count operand hnorm]
-  constructor
-  · rw [abs_of_nonneg Finset.kthLargest_nonneg]
-    exact Finset.kthLargest_le (by norm_num) fun i hi =>
-      (abs_le.mp (hnorm i (Finset.mem_range.mp hi))).2
-  · rw [← Finset.kthLargest_map_zero (f := (U * ·))
-      (fun a b hab => mul_lt_mul_of_pos_left hab hU) (mul_zero U)]
-    exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
-
 namespace RetentionInputDigits
 
 variable {ι : Type} (x : RetentionInputDigits ι)
@@ -83,7 +67,7 @@ theorem firstRankDigits_spec {U : ℝ} {w : ι → Fin 2 → ℝ} (hU : 0 < U)
     let val := streamVal (fun t => (rankDigits k count (x.firstRankOperand pos) t).val)
     |val| ≤ 1 ∧ U * val = Finset.kthLargest k (Finset.range count)
       (Cslib.RowCompression.PosList.guarded pos (fun y => w y 0)) := by
-  apply rank_stream_spec hU
+  apply rankDigits_spec hU
   · intro i _
     cases hp : pos i with
     | none => simp [firstRankOperand, hp, streamVal, zeroDig]
