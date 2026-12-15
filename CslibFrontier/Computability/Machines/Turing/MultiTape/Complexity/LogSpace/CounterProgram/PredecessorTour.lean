@@ -304,8 +304,8 @@ inductive Run (b : Bool) : (σ × κ) × Ctl → List (σ × κ) → (σ × κ) 
 
 variable (t) in
 /-- Legal points of the search: a legal state and a candidate below the number of candidates. -/
-def LegalCtl (L : σ × κ → Prop) (c : (σ × κ) × Ctl) : Prop :=
-  L c.1 ∧ ∀ i, c.2 = .ask i → i < t.nc c.1.2
+def LegalCtl (L : σ × κ → Prop) : (σ × κ) × Ctl → Prop
+  | (z, ctl) => L z ∧ ∀ i, ctl = .ask i → i < t.nc z.2
 
 theorem Run.trans {b : Bool} {c c' c'' : (σ × κ) × Ctl} {l l' : List (σ × κ)}
     (h : t.Run b c l c') (h' : t.Run b c' l' c'') : t.Run b c (l ++ l') c'' := by
