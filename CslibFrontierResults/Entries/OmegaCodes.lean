@@ -93,7 +93,7 @@ register_result "unique-omega-decodability-of-encodings" where
   scope := "For a map `f : β → List α` with nonempty values, proves that encoding ω-sequences \
     over `β` letter by letter (`s ↦ (s.map f).flatten`) is injective if and only if `f` is \
     injective and `Set.range f` is an ω-code. The case η = * is \
-    `InformationTheory.injective_languageHom_lift_iff`; the cases η = −ω, ζ and the bounded \
+    `Cslib.Language.injective_languageHom_lift_iff`; the cases η = −ω, ζ and the bounded \
     variants are not formalized."
 
 register_result "finite-deciphering-delay-omega-codes" where

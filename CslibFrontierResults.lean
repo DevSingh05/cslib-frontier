@@ -33,6 +33,7 @@ import CslibFrontierResults.Entries.FactoringPPP
 import CslibFrontierResults.Entries.OmegaCodes
 import CslibFrontierResults.Entries.KraftMaximal
 import CslibFrontierResults.Entries.CodeHierarchy
+import CslibFrontierResults.Entries.CodeBasic
 import CslibFrontierResults.Entries.SergeevORComplement
 import CslibFrontierResults.Entries.HistreeRangeAvoidance
 import CslibFrontierResults.Entries.QRACApplications
