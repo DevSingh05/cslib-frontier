@@ -22,13 +22,14 @@ are computed by normalized expressions. The argument `t` is given by an expressi
 ## Main definitions
 
 * `Matrix.FourthRootHierarchyParams.exprQ`, `Matrix.FourthRootHierarchyParams.exprϕ`,
-  `Matrix.FourthRootHierarchyParams.exprρ`: the expressions of the correction ramp, the detector
-  cutoff and the row gate.
+  `Matrix.FourthRootHierarchyParams.exprρ`, `Matrix.FourthRootHierarchyParams.exprκ`: the
+  expressions of the correction ramp, the detector cutoff, the row gate and the copy cutoff.
 
 ## Main results
 
 * `Matrix.FourthRootHierarchyParams.exprQ_spec`, `Matrix.FourthRootHierarchyParams.exprϕ_spec`,
-  `Matrix.FourthRootHierarchyParams.exprρ_spec`: they are normalized, and their values.
+  `Matrix.FourthRootHierarchyParams.exprρ_spec`, `Matrix.FourthRootHierarchyParams.exprκ_spec`:
+  they are normalized, and their values.
 -/
 
 public section
@@ -48,6 +49,9 @@ def exprϕ : NumExpr ι := .switch (1 / 819200) (1 / 409600) s x
 
 /-- The row gate. -/
 def exprρ : NumExpr ι := .coSwitch (1 / 819200000) (1 / 409600000) s x
+
+/-- The copy cutoff. -/
+def exprκ : NumExpr ι := .switch (1 / 4) (1 / 2) s x
 
 
 
@@ -82,6 +86,13 @@ theorem exprρ_spec : (exprρ s x).Valid a ∧
     (exprρ s x).eval a = concreteParams.ρ (2 ^ s * x.eval a) := by
   refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).2, ?_⟩
   rw [exprρ, NumExpr.eval_coSwitch (by norm_num), concreteParams, concrete_ρ]
+  norm_num
+
+/-- The copy cutoff is normalized and computes `κ`. -/
+theorem exprκ_spec : (exprκ s x).Valid a ∧
+    (exprκ s x).eval a = concreteParams.κ (2 ^ s * x.eval a) := by
+  refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).1, ?_⟩
+  rw [exprκ, NumExpr.eval_switch (by norm_num), concreteParams, concrete_κ]
   norm_num
 
 
