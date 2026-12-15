@@ -2767,7 +2767,6 @@ public import CslibFrontier.Probability.PlantedClique.Problem
 public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 public import CslibFrontier.Foundations.Analysis.RealSInf
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.DepthOne
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTerms
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.RegularUB
 public import CslibFrontier.Foundations.Quantum.Algebra.TracialGNS
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKEConcrete

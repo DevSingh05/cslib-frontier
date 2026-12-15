@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.WalkTerms
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedTable
+public import CslibFrontier.Foundations.Algebra.BigOperators.SparseSum
 
 /-!
 # The lines of a row as finite sums of terms
@@ -19,7 +20,6 @@ a port of a correction and a port of a bin at its endpoint.
 ## Main definitions
 
 * `PortSystem`: ports of all tables and of the first matrix.
-* `childVertex`: the copy of a vertex with a symbol.
 * `PortSystem.linePt`, `PortSystem.lineVal`: the endpoint and the value of a term of a line.
 
 ## Main results
@@ -37,53 +37,6 @@ open scoped BigOperators
 
 variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
 
-variable (HP) in
-/-- The copy of a vertex with a symbol. -/
-@[expose] def childVertex (j : Fin (HP.m + 1)) (y : ZMod P) : Option (ZMod P) :=
-  if y.val * (HP.m + 1) + j.val < P then some ((y.val * (HP.m + 1) + j.val : ℕ) : ZMod P) else none
-
-theorem childVertex_eq_some {j : Fin (HP.m + 1)} {y z : ZMod P} :
-    childVertex HP j y = some z ↔
-      (if HierarchyBase.symbol HP z = j then some (HierarchyBase.parent HP z) else none) =
-        some y := by
-  have hm : 0 < HP.m + 1 := Nat.succ_pos _
-  have hz : z = ((HierarchyBase.parent HP z).val * (HP.m + 1) + (HierarchyBase.symbol HP z).val :
-      ℕ) := by
-    rw [parent_val]
-    simp only [HierarchyBase.symbol]
-    rw [mul_comm, Nat.div_add_mod, ZMod.natCast_zmod_val]
-  unfold childVertex
-  constructor
-  · intro h
-    split_ifs at h with hlt
-    obtain rfl := Option.some.inj h
-    have hval : (((y.val * (HP.m + 1) + j.val : ℕ) : ZMod P)).val =
-        y.val * (HP.m + 1) + j.val := ZMod.val_natCast_of_lt hlt
-    have hs : HierarchyBase.symbol HP ((y.val * (HP.m + 1) + j.val : ℕ) : ZMod P) = j := by
-      refine Fin.ext ?_
-      simp only [HierarchyBase.symbol, hval]
-      rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt j.isLt]
-    rw [ite_eq_left hs, Option.some.injEq]
-    refine ZMod.val_injective P ?_
-    rw [parent_val, hval, mul_comm, Nat.mul_add_div hm, Nat.div_eq_of_lt j.isLt, add_zero]
-  · intro h
-    split_ifs at h with hs
-    obtain rfl := Option.some.inj h
-    subst hs
-    have hlt : (HierarchyBase.parent HP z).val * (HP.m + 1) + (HierarchyBase.symbol HP z).val <
-        P := by
-      rw [parent_val]
-      simp only [HierarchyBase.symbol]
-      rw [mul_comm, Nat.div_add_mod]
-      exact ZMod.val_lt z
-    rw [ite_eq_left hlt, ← hz]
-
-/-- Whether a task has a preparation. -/
-@[expose] def RowTask.hasPrep (τ : RowTask P HP) : Bool :=
-  match τ.kind, τ.prep with
-  | .score _, _ => false
-  | _, prep => !prep
-
 /-- Port positions for the tables and the first matrix. Different ports have different positions.
 The first matrix is covered from the start. Table coverage is established at individual budgets
 by the evaluator's induction. -/
@@ -95,6 +48,18 @@ structure PortSystem (B : HierarchyBase HP) (E : ℕ → Estimates P HP) (N : �
   pos_inj (τ m σ x p p' y) : pos τ m σ x p = some y → pos τ m σ x p' = some y → p = p'
   base_inj (x p p' y) : base x p = some y → base x p' = some y → p = p'
   base_cover (x y) : B.stage P 0 x y ≠ 0 → ∃ p, base x p = some y
+
+/-- Every table and the first matrix have a port at every position. -/
+private example (B : HierarchyBase HP) (E : ℕ → Estimates P HP) : PortSystem B E P where
+  pos _ _ _ _ p := some (p.val : ZMod P)
+  base _ p := some (p.val : ZMod P)
+  pos_inj _ _ _ _ p p' _ h h' := Fin.ext (by
+    have := (Option.some.inj h).trans (Option.some.inj h').symm
+    rwa [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt p.isLt, Nat.mod_eq_of_lt p'.isLt] at this)
+  base_inj _ p p' _ h h' := Fin.ext (by
+    have := (Option.some.inj h).trans (Option.some.inj h').symm
+    rwa [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt p.isLt, Nat.mod_eq_of_lt p'.isLt] at this)
+  base_cover _ y _ := ⟨⟨y.val, ZMod.val_lt y⟩, by simp⟩
 
 namespace PortSystem
 
@@ -121,6 +86,7 @@ theorem sparse_row (τ : RowTask P HP) {m : ℕ} (h : Q.CoversRowsAt m)
     Option (ZMod P) := if c.2 = 0 then pt c.1 else none
 
 omit [Fact P.Prime] in
+/-- A function with terms of one port has the same terms with an empty second port. -/
 theorem sparse_single [NeZero N] {pt : Fin N → Option (ZMod P)} {v : Fin N → ℝ}
     {f : ZMod P → ℝ} (h : SparseSum pt v f) : SparseSum (single pt) (fun c => v c.1) f :=
   fun y => by
@@ -143,7 +109,8 @@ open Classical in
           Q.pos (τ.right k) m σ z c.2
     | none => fun _ => none
   | .copy k i j, m, σ, x => fun c => if HierarchyBase.symbol HP x = i then
-      (single (Q.pos (τ.copy k i j) m σ (HierarchyBase.parent HP x)) c).bind (childVertex HP j)
+      (single (Q.pos (τ.copy k i j) m σ (HierarchyBase.parent HP x)) c).bind
+        (HierarchyBase.child HP j)
     else none
   | .neg, m, σ, x => single (Q.pos τ.negative m σ x)
   | .exact k, m, σ, x => fun c => if m = 0 then none else
@@ -252,7 +219,8 @@ theorem sparse_line {n : ℕ} {ix : LineIx (Fin (HP.m + 1))}
     · exact SparseSum.zero
     · have hl := (Q.sparse_row (τ.left κ) hcover σ x).filter
         (τ.leftFrame.Y (copyBase P HP) τ.stage σ)
-      have h := (hl.comp fun z => Q.sparse_row (τ.right k) hcover σ z).smul (midScale P τ.stage)
+      have h := (hl.comp fun z => Q.sparse_row (τ.right k) hcover σ z).const_mul
+        (midScale P τ.stage)
       intro y
       refine Eq.trans ?_ (h y)
       dsimp only [productTable]
@@ -261,9 +229,9 @@ theorem sparse_line {n : ℕ} {ix : LineIx (Fin (HP.m + 1))}
       exact sum_congr rfl fun z _ => by split_ifs <;> simp
   | copy k i j =>
     have h := (((sparse_single (Q.sparse_row (τ.copy k i j) hcover σ
-      (HierarchyBase.parent HP x))).map (e := childVertex HP j) (r := fun z =>
+      (HierarchyBase.parent HP x))).map (e := HierarchyBase.child HP j) (r := fun z =>
         if HierarchyBase.symbol HP z = j then some (HierarchyBase.parent HP z) else none)
-          fun y z => childVertex_eq_some).smul (detectorWeight HP.κ (maxVec (fun i' =>
+          fun y z => child_eq_some).const_mul (detectorWeight HP.κ (maxVec (fun i' =>
             (E m).vec (sourceDetector (τ.copyFrame k i j) (τ.stage - 1) i')) HP.k σ) i
               (HierarchyBase.parent HP x))).ite (HierarchyBase.symbol HP x = i)
     intro y
