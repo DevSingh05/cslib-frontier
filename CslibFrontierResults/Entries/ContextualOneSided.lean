@@ -60,7 +60,7 @@ register_result "one-sided-external-contextual-languages-without-choice-are-regu
     and V the left and right contexts), which is regular; the inclusion in EC is by definition. \
     For a ≠ b, a*b is generated with the left context a$ but not by any external grammar with \
     right contexts only, with any choice, since those words keep an axiom as a prefix. The \
-    strictness of rlEC ⊆ REG ∩ EC is not covered."
+    Handbook does not claim the inclusion rlEC ⊆ REG ∩ EC to be strict."
 
 register_result "one-sided-external-regular-choice-languages-are-linear" where
   title := "External contextual languages with one-sided contexts and regular choice are linear"
