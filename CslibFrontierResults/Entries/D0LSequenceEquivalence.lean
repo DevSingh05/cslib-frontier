@@ -19,8 +19,9 @@ register_result "d0l-sequence-equivalence-decidable" where
   topic := "computability"
   sources := [
     { paper := CulikFris1977, theorem := unverified, locator := unverified },
-    { paper := KariRozenbergSalomaa1997, theorem := unverified,
-      locator := "Volume 1, Chapter 5, Section 4.2" },
+    { paper := KariRozenbergSalomaa1997,
+      theorem := "Theorems 4.4–4.7 (SE-D0L ⇔ LE-D0L; HD0L sequence equivalence decidable)",
+      locator := "Volume 1, Chapter 5, Sections 4.1–4.2, pp. 282–287" },
     { paper := Honkala2000, theorem := unverified, locator := unverified }
   ]
   theorems := [
