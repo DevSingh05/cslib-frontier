@@ -4966,6 +4966,7 @@ public import CslibFrontier.Computability.Complexity.Classes.EXP.Berman
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.Selection
 public import CslibFrontier.DataStructure.Dictionary.Memory
 public import CslibFrontier.Computability.Languages.ControlledGrammar.Parallel
+public import CslibFrontier.Computability.Languages.ControlledGrammar.KGrammar
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Lift
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.OddCycleTransversal
 public import CslibFrontier.Computability.Complexity.CookLevin.Clauses
