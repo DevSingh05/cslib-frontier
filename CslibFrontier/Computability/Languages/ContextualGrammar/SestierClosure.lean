@@ -284,11 +284,13 @@ theorem exists_grammaticalCategory_not_closed :
     rcases hx with rfl | rfl
     · have h₁ := hxy [] ['p'] (by simp [mem_exampleLanguage_iff])
       obtain ⟨d, rfl⟩ := eq_of_append_singleton_mem (by simpa using h₁)
-      simp [mem_exampleLanguage_iff] at h₁
+      simp only [List.nil_append, ↓Char.isValue, List.cons_append, mem_exampleLanguage_iff,
+        List.cons.injEq, and_true, Char.reduceEq, and_false, or_self, or_false] at h₁
       simp [h₁]
     · have h₁ := hxy [] ['r'] (by simp [mem_exampleLanguage_iff])
       obtain ⟨d, rfl⟩ := eq_of_append_singleton_mem (by simpa using h₁)
-      simp [mem_exampleLanguage_iff] at h₁
+      simp only [List.nil_append, ↓Char.isValue, List.cons_append, mem_exampleLanguage_iff,
+        List.cons.injEq, Char.reduceEq, and_true, and_false, or_false, false_or] at h₁
       simp [h₁]
   · intro h
     have hz : ['z'] ∈ sestierClosure exampleLanguage {['a'], ['b']} := by
