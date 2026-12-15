@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Splicing.Basic
+import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Set.Finite.Basic
 
 /-!
@@ -773,5 +774,94 @@ theorem not_isSimpleH_map_witness [DecidableEq α] {a b c d : α} (hab : a ≠ b
   · rw [map_add, map_unaryPlusApp, map_unaryPlusApp]
     simp only [List.map_cons, List.map_nil, hac, had, hbc, hbd, hcd.symm, ite_true, ite_false]
     exact (not_isSimpleH_union_witness hab).2.2
+
+/-- The words containing the letter `a` exactly once. -/
+def singleOccurrence (a : α) : _root_.Language α := {w | ∃ u v, a ∉ u ∧ a ∉ v ∧ w = u ++ a :: v}
+
+/-- `singleOccurrence a` is the inverse image of `{a}` under the morphism erasing every letter
+other than `a`. -/
+theorem flatMap_eq_singleton_iff [DecidableEq α] {a : α} {w : List α} :
+    w.flatMap (fun x => if x = a then [a] else []) = [a] ↔ w ∈ singleOccurrence a := by
+  have hnil : ∀ u : List α, u.flatMap (fun x => if x = a then [a] else []) = [] ↔ a ∉ u := by
+    intro u
+    simp only [List.flatMap_eq_nil_iff, ite_eq_right_iff, reduceCtorEq, imp_false]
+    exact ⟨fun h ha => h a ha rfl, fun h x hx hxa => h (hxa ▸ hx)⟩
+  constructor
+  · induction w with
+    | nil => simp
+    | cons x w ih =>
+      intro h
+      by_cases hx : x = a
+      · subst hx
+        have h' : w.flatMap (fun y => if y = x then [x] else []) = [] := by simpa using h
+        exact ⟨[], w, by simp, (hnil w).mp h', rfl⟩
+      · simp only [List.flatMap_cons, hx, ite_false, List.nil_append] at h
+        obtain ⟨u, v, hu, hv, rfl⟩ := ih h
+        exact ⟨x :: u, v, by simp [Ne.symm hx, hu], hv, rfl⟩
+  · rintro ⟨u, v, hu, hv, rfl⟩
+    rw [List.flatMap_append, List.flatMap_cons, (hnil u).mpr hu, (hnil v).mpr hv]
+    simp
+
+private theorem prefix_bound {a : α} (γ : SimpleHSystem α)
+    (hγ : γ.language = singleOccurrence a) :
+    ∀ w ∈ γ.language, ∃ x ∈ γ.axioms, ∃ u v x₂, a ∉ u ∧ w = u ++ a :: v ∧ x = u ++ a :: x₂ := by
+  have hsub : ∀ w ∈ γ.language, w ∈ singleOccurrence a := fun w hw => hγ ▸ hw
+  -- No marker other than `a` occurs in the language.
+  have hm : ∀ m ∈ γ.markers, m ≠ a → ∀ w ∈ γ.language, m ∉ w := by
+    intro m hm hma w hw hmw
+    have hma' : [m, a] ∈ γ.language := hγ ▸ ⟨[m], [], by simp [hma.symm], by simp, rfl⟩
+    have ham : [a, m] ∈ γ.language := hγ ▸ ⟨[], [m], by simp, by simp [hma.symm], rfl⟩
+    have h : [m] ∈ γ.language := spliceStep_spliceClosure_le _ _
+      (mem_spliceStep_markerRules.mpr ⟨m, hm, _, hma', _, ham,
+        markerRule_applies_iff.mpr ⟨[], [a], [a], [], rfl, rfl, rfl⟩⟩)
+    obtain ⟨u, v, -, -, huv⟩ := hsub _ h
+    have : a ∈ [m] := huv ▸ by simp
+    exact hma (List.mem_singleton.mp this).symm
+  intro w hw
+  suffices key : γ.language ≤ ({w | w ∈ γ.language ∧ ∃ x ∈ γ.axioms, ∃ u v x₂, a ∉ u ∧
+      w = u ++ a :: v ∧ x = u ++ a :: x₂} : _root_.Language α) by
+    obtain ⟨-, h⟩ := key hw
+    exact h
+  refine spliceClosure_le ?_ ?_
+  · intro w hw'
+    have hwl : w ∈ γ.language := subset_spliceClosure _ _ hw'
+    obtain ⟨u, v, hu, -, rfl⟩ := hsub _ hwl
+    exact ⟨hwl, _, hw', u, v, v, hu, rfl, rfl⟩
+  · intro z hz
+    obtain ⟨m, hmM, x, ⟨hxl, ex, hex, ux, vx, x₂', hux, rfl, rfl⟩, y, ⟨hyl, -⟩, happ⟩ :=
+      mem_spliceStep_markerRules.mp hz
+    obtain ⟨x₁, x₂, y₁, y₂, hx, rfl, rfl⟩ := markerRule_applies_iff.mp happ
+    by_cases hma : m = a
+    · subst hma
+      have hzl : x₁ ++ m :: y₂ ∈ γ.language := spliceStep_spliceClosure_le _ _
+        (mem_spliceStep_markerRules.mpr ⟨m, hmM, _, hxl, _, hyl, happ⟩)
+      obtain ⟨u, v, hu, hv, huv⟩ := hsub _ hxl
+      obtain ⟨-, -, rfl⟩ := (List.append_cons_inj_of_notMem hu hv).mp huv.symm
+      obtain ⟨rfl, -, -⟩ := (List.append_cons_inj_of_notMem hux hv).mp hx
+      exact ⟨hzl, _, hex, ux, y₂, x₂', hux, rfl, rfl⟩
+    · exact absurd (by simp : m ∈ y₁ ++ m :: y₂) (hm m hmM hma _ hyl)
+
+/-- **`SH` is not closed under inverse morphisms** (the witness in the proof of Theorem 4.1
+[HeadPaunPixton1997]): `{a}` is in `SH`, but its inverse image under the morphism erasing every
+other letter, the set of words with exactly one `a`, is not (for `a ≠ b`). The Handbook writes
+this inverse image as `b⁺ab⁺`; over `{a, b}` it is `b*ab*`. -/
+theorem not_isSimpleH_inverse_witness [DecidableEq α] {a b : α} (hab : a ≠ b) :
+    IsSimpleH ({[a]} : Set (List α)) ∧
+      ¬ IsSimpleH {w : List α | w.flatMap (fun x => if x = a then [a] else []) = [a]} := by
+  refine ⟨isSimpleH_of_finite (Set.finite_singleton _), ?_⟩
+  rintro ⟨γ, hγ⟩
+  have hγ' : γ.language = singleOccurrence a := by
+    rw [hγ]
+    ext w
+    exact flatMap_eq_singleton_iff
+  let B := γ.axioms.sup List.length
+  have hw : List.replicate (B + 1) b ++ [a] ∈ γ.language :=
+    hγ' ▸ ⟨List.replicate (B + 1) b, [], by simp [hab], by simp, rfl⟩
+  obtain ⟨x, hx, u, v, x₂, hu, huv, rfl⟩ := prefix_bound γ hγ' _ hw
+  have hb : a ∉ List.replicate (B + 1) b := by simp [hab]
+  obtain ⟨rfl, -, -⟩ := (List.append_cons_inj_of_notMem hb (by simp)).mp huv
+  have := Finset.le_sup (f := List.length) hx
+  simp at this
+  omega
 
 end Cslib.Language
