@@ -1,0 +1,41 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.Code.OmegaCodes
+
+/-!
+# Collected results: ω-codes
+-/
+
+register_result "omega-codes-are-codes" where
+  title := "Every ω-code is a code, and prefix codes are ω-codes"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Definitions 3.4–3.5, Proposition 3.1 (𝒦_ω ⊊ 𝒦_*), Example 3.1(2), (4)",
+      locator := "Section 3, pp. 525–527, and Section 6, p. 550" }
+  ]
+  theorems := [
+    Cslib.Language.IsOmegaCode.isUniquelyDecodable,
+    Cslib.Language.IsPrefixFree.isOmegaCode
+  ]
+  corollaries := [
+    Cslib.Language.isOmegaCode_of_forall_length_eq,
+    Cslib.Language.isUniquelyDecodable_omegaCodeExample,
+    Cslib.Language.not_isOmegaCode_omegaCodeExample
+  ]
+  review := .recorded
+  scope := "Defines ω-codes (`IsOmegaCode K`: `[] ∉ K` and `ωSequence.flatten` is injective on \
+    ω-sequences of codewords) over an inhabited alphabet, using Cslib's ω-sequences. Proves the \
+    inclusion 𝒦_ω ⊆ 𝒦_* of Proposition 3.1, that prefix codes of nonempty words and block \
+    codes of positive length are ω-codes, and Example 3.1(4): `{0, 01, 11}` over `Bool` is a \
+    code but not an ω-code, so the inclusion is proper. Equivalence of factorizations is \
+    plain equality of ω-sequences here, which agrees with the source's notion for right-infinite \
+    words. The ζ- and (−ω)-codes and the remaining inclusions of Proposition 3.1 are not \
+    formalized."
