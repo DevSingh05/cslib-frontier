@@ -11516,6 +11516,7 @@ public import CslibFrontier.Computability.QueryComplexity.Degree
 public import CslibFrontier.Computability.Languages.ContextualGrammar.CrossSerial
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Decidability
 public import CslibFrontier.Computability.Languages.ContextualGrammar.ExternalChoice
+public import CslibFrontier.Computability.Languages.ContextualGrammar.FiniteSubstitution
 public import CslibFrontier.Computability.Languages.ContextualGrammar.SestierClosure
 public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
 public import CslibFrontier.Computability.Languages.ControlledGrammar.IndianParallelET0L
