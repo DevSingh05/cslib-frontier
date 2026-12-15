@@ -26,15 +26,16 @@ register_result "total-contextual-languages-internal-bounded-step" where
   ]
   corollaries := [
     Cslib.IsTotalContextualLanguage.hasInternalBoundedStep,
-    Cslib.Language.not_isTotalContextualLanguage_powTwoPower
+    Cslib.Language.not_isTotalContextualLanguage_powTwoPower,
+    Cslib.Language.not_isTotalContextualLanguage_threeBlocks
   ]
   review := .recorded
   scope := "Defines total contextual grammars (finite axioms and contexts, an arbitrary choice \
     mapping on factorizations x₁x₂x₃) and the IBS property. The forward direction holds over any \
     alphabet; the converse needs a finite alphabet and uses the Handbook's grammar: the words of \
     length at most p as axioms, all u$v with 0 < |uv| ≤ p as contexts, and u$v ∈ φ(x₁, x₂, x₃) \
-    iff x₁ux₂vx₃ ∈ L. Also proves {a^(2ⁿ)} ∉ TC (Corollary 2.2, L₁) from the IBS property; \
-    L₃ = {aⁿbaⁿbaⁿ} is not covered."
+    iff x₁ux₂vx₃ ∈ L. Also proves {a^(2ⁿ)} ∉ TC and {aⁿbaⁿbaⁿ} ∉ TC for distinct a, b \
+    (Corollary 2.2, L₁ and L₃) from the IBS property."
 
 register_result "context-free-languages-are-total-contextual" where
   title := "Context-free and internal contextual languages are total contextual languages"
