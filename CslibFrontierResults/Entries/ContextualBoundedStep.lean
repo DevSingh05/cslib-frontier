@@ -118,3 +118,21 @@ register_result "plus-union-balanced-not-internal-contextual-with-choice" where
     nonempty context over {a} whose selector contains some aⁱ; adjoining it at the factor aⁱ of \
     aⁱ⁺¹bⁱ⁺¹ gives a word with b but more a's than b's. That this language is linear (so that \
     LIN ⊄ ICC) is not formalized here."
+
+register_result "one-letter-regular-language-not-contextual-without-choice" where
+  title := "The regular one-letter language {a²} ∪ {a³ⁿ | n ≥ 1} is not a contextual language \
+    without choice"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Remark on one-letter languages before Theorem 2.2",
+      locator := "Section 2.5, p. 249" }
+  ]
+  theorems := [
+    Cslib.Language.not_isContextualLanguage_withoutChoice_twoOrMultipleOfThree
+  ]
+  review := .recorded
+  scope := "In both derivation modes with all selectors ⊤: a context used to produce long words \
+    a³ⁿ adds a multiple of three letters, and adjoining it to a² leaves the language. Theorem \
+    2.2 itself (a one-letter language is regular iff it is in ICC) is not formalized; its \
+    'only if' half follows from Lemma 2.10."

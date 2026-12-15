@@ -40,6 +40,8 @@ with `|x| > p` is `x = uyv` for some `y ∈ L` and `0 < |uv| ≤ p`.
 * `Cslib.isContextualLanguage_internal_of_isRegular`: `REG ⊆ ICC` (Lemma 2.10).
 * `Cslib.Language.not_isContextualLanguage_internal_plusUnionBalanced`: the linear language
   `a⁺ ∪ {aⁿbⁿ}` is not in `ICC` (from the proof of Theorem 2.1).
+* `Cslib.Language.not_isContextualLanguage_withoutChoice_twoOrMultipleOfThree`: the regular
+  one-letter language `{a²} ∪ {a³ⁿ | n ≥ 1}` is not in `EC ∪ IC`.
 -/
 
 @[expose] public section
@@ -630,6 +632,54 @@ theorem not_isContextualLanguage_internal_plusUnionBalanced {F : _root_.Language
     simp only [List.count_append] at hcb hca
     simp only [List.length_append] at hpos hca
     omega
+
+/-- `{a²} ∪ {a³ⁿ | n ≥ 1}`. -/
+def twoOrMultipleOfThree (a : T) : _root_.Language T :=
+  {w | w = List.replicate 2 a ∨ ∃ n, w = List.replicate (3 * (n + 1)) a}
+
+/-- From **Section 2.5** [EhrenfeuchtPaunRozenberg1997]: the regular one-letter language
+`{a²} ∪ {a³ⁿ | n ≥ 1}` is neither an external nor an internal contextual language without
+choice. -/
+theorem not_isContextualLanguage_withoutChoice_twoOrMultipleOfThree (m : ContextualMode)
+    (a : T) : ¬ IsContextualLanguage m (· = ⊤) (twoOrMultipleOfThree a) := by
+  rintro ⟨G, hG, hL⟩
+  set N := (G.axioms.map List.length).sum with hN
+  have hlong : List.replicate (3 * (N + 1)) a ∈ G.language m := by rw [hL]; exact .inr ⟨N, rfl⟩
+  rcases G.mem_axioms_or_exists_context hlong with hax | ⟨r, hr, hne, hctx⟩
+  · have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) hax)
+    simp only [List.length_replicate] at this
+    omega
+  set k := (r.context.left ++ r.context.right).length with hk
+  have hkpos : 0 < k := List.length_pos_iff.mpr hne
+  -- Adjoining the context of `r` to `aʲ` gives `aʲ⁺ᵏ`.
+  have hadj : ∀ j, List.replicate j a ∈ G.language m →
+      List.replicate (j + k) a ∈ G.language m := by
+    intro j hj
+    have hstep : G.Step m (List.replicate j a) (r.context.adjoin (List.replicate j a)) := by
+      have hext : G.ExternalStep (List.replicate j a) (r.context.adjoin (List.replicate j a)) :=
+        ⟨r, hr, by rw [hG r hr]; trivial, rfl⟩
+      cases m
+      exacts [hext, hext.internalStep]
+    have heq : r.context.adjoin (List.replicate j a) = List.replicate (j + k) a := by
+      refine List.eq_replicate_iff.mpr ⟨?_, fun d hd => ?_⟩
+      · simp only [WordContext.adjoin, List.length_append, List.length_replicate, hk]
+        omega
+      · simp only [WordContext.adjoin, List.mem_append, List.mem_replicate] at hd
+        rcases hd with (hd | ⟨-, hd⟩) | hd
+        · exact List.eq_of_mem_replicate (hctx d (List.mem_append_left _ hd))
+        · exact hd
+        · exact List.eq_of_mem_replicate (hctx d (List.mem_append_right _ hd))
+    rw [← heq]
+    exact G.mem_language_of_step hj hstep
+  have len : ∀ j, List.replicate j a ∈ G.language m → j = 2 ∨ ∃ n, j = 3 * (n + 1) := by
+    intro j hj
+    rw [hL] at hj
+    rcases hj with hj | ⟨n, hj⟩
+    · exact .inl (by simpa using congrArg List.length hj)
+    · exact .inr ⟨n, by simpa using congrArg List.length hj⟩
+  have h3 := len _ (hadj _ hlong)
+  have h2 := len _ (hadj 2 (by rw [hL]; exact .inl rfl))
+  omega
 
 end Language
 
