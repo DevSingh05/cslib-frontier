@@ -10853,6 +10853,7 @@ public import CslibFrontier.Languages.Digital.Cone
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PointDeclarations
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Morphism
+public import CslibFrontier.Computability.Languages.ContextualGrammar.RightProlongation
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Window
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonsingularInverse
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Equivalence

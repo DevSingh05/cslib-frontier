@@ -515,6 +515,7 @@ import CslibFrontierResults.Entries.CombinatoricsOfWords
 import CslibFrontierResults.Entries.ContextualGrammars
 import CslibFrontierResults.Entries.ContextualBoundedStep
 import CslibFrontierResults.Entries.ContextualMorphism
+import CslibFrontierResults.Entries.ContextualRightProlongation
 import CslibFrontierResults.Entries.RegularTreeGrammars
 import CslibFrontierResults.Entries.SmallSpaceAndKolmogorovRegular
 import CslibFrontierResults.Entries.SoficShifts
