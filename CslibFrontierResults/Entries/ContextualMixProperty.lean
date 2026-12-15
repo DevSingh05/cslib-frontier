@@ -50,4 +50,5 @@ register_result "internal-contextual-languages-without-choice-not-closed-under-c
   review := .recorded
   scope := "For letters a ≠ b: a⁺ and b⁺ are in IC, but a⁺b⁺ is not. The words aᴺb need a \
     context containing a, and inserting that context at the end of aᴺb puts an a after a b. \
-    The Handbook gives no explicit witness; the EC, ICC and TC columns are not covered here."
+    The Handbook gives no explicit witness; the EC and ICC columns are not covered here, and the \
+    TC column (closure) is a separate group."

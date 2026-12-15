@@ -94,5 +94,4 @@ register_result "one-letter-regular-language-not-contextual-without-choice" wher
   review := .recorded
   scope := "In both derivation modes with all selectors ⊤: a context used to produce long words \
     a³ⁿ adds a multiple of three letters, and adjoining it to a² leaves the language. Theorem \
-    2.2 itself (a one-letter language is regular iff it is in ICC) is not formalized; its \
-    'only if' half follows from Lemma 2.10."
+    2.2 itself (a one-letter language is regular iff it is in ICC) is a separate group."

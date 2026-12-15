@@ -54,8 +54,8 @@ register_result "external-contextual-languages-with-choice-not-closed-under-comp
   review := .recorded
   scope := "Over a finite alphabet with letters a ≠ b: the complement of ab⁺a has the EBS \
     property with constant 1 (drop the last letter, or else the first), so it lies in ECC \
-    by Lemma 2.1, while ab⁺a does not (Corollary 2.2). The IC, EC, ICC and TC columns are not \
-    covered."
+    by Lemma 2.1, while ab⁺a does not (Corollary 2.2). The IC, EC and ICC columns are not \
+    covered; the TC column is a separate group."
 
 register_result "external-contextual-languages-with-choice-not-closed-under-intersection" where
   title := "External contextual languages with choice are not closed under intersection"
