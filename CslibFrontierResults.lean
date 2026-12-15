@@ -490,6 +490,7 @@ import CslibFrontierResults.Entries.CDGrammarSystems
 import CslibFrontierResults.Entries.ClassicalLanguageTheory
 import CslibFrontierResults.Entries.CombinatoricsOfWords
 import CslibFrontierResults.Entries.ContextualGrammars
+import CslibFrontierResults.Entries.SmallSpaceAndKolmogorovRegular
 import CslibFrontierResults.Entries.SoficShifts
 import CslibFrontierResults.Entries.Splicing
 import CslibFrontierResults.Entries.StaigerOmegaLanguages
