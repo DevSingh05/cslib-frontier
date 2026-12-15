@@ -33,6 +33,8 @@ with `|x| > p` is `x = uyv` for some `y ∈ L` and `0 < |uv| ≤ p`.
 * `Cslib.IsContextualLanguage.internal_pumping`,
   `Cslib.Language.not_isContextualLanguage_internal_anbncn`: pumping for internal contextual
   languages with choice (Lemma 2.4), and `{aⁿbⁿcⁿ} ∉ ICC` (Corollary 2.4).
+* `Cslib.IsContextualLanguage.external_pumping`: pumping for external contextual languages
+  without choice (Lemma 2.5).
 -/
 
 @[expose] public section
@@ -339,6 +341,52 @@ theorem IsContextualLanguage.internal_pumping {F : Language T → Prop} {L : Lan
         have hR : (List.replicate (i + 1) r.context.right).flatten =
             r.context.right ++ (List.replicate i r.context.right).flatten := by
           rw [List.replicate_succ, List.flatten_cons]
+        rw [hL, hR]
+        convert hmem using 1
+        simp [WordContext.adjoin, List.append_assoc]
+
+/-- **Lemma 2.5** [EhrenfeuchtPaunRozenberg1997]: external contextual languages without choice
+have a pumping property: there is `p` such that every `z ∈ L` with `|z| > p` is `z = uyv` with
+`0 < |uv| ≤ p` and `uⁱyvⁱ ∈ L` for all `i ≥ 0`. -/
+theorem IsContextualLanguage.external_pumping {L : Language T}
+    (h : IsContextualLanguage .external (· = ⊤) L) :
+    ∃ p : ℕ, ∀ z ∈ L, p < z.length → ∃ u y v : List T, z = u ++ y ++ v ∧
+      0 < (u ++ v).length ∧ (u ++ v).length ≤ p ∧
+      ∀ i : ℕ, (List.replicate i u).flatten ++ y ++ (List.replicate i v).flatten ∈ L := by
+  obtain ⟨G, hG, rfl⟩ := h
+  set p := (G.axioms.map List.length).sum +
+    (G.rules.map fun r => (r.context.left ++ r.context.right).length).sum with hp
+  refine ⟨p, fun z hz => ?_⟩
+  refine G.language_ind (P := fun z => p < z.length → ∃ u y v : List T, z = u ++ y ++ v ∧
+      0 < (u ++ v).length ∧ (u ++ v).length ≤ p ∧
+      ∀ i : ℕ, (List.replicate i u).flatten ++ y ++ (List.replicate i v).flatten ∈
+        G.language .external) ?_ ?_ hz
+  · intro a ha hlen
+    have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) ha)
+    omega
+  · intro u₀ v₀ hu₀ hstep ih hlen
+    obtain ⟨r, hr, -, rfl⟩ := hstep
+    have hc := le_sum_of_mem'
+      (List.mem_map_of_mem (f := fun r : ContextualRule T =>
+        (r.context.left ++ r.context.right).length) hr)
+    by_cases he : r.context.left ++ r.context.right = []
+    · obtain ⟨hl, hr'⟩ := List.append_eq_nil_iff.mp he
+      have hv : r.context.adjoin u₀ = u₀ := by simp [WordContext.adjoin, hl, hr']
+      rw [hv] at hlen ⊢
+      exact ih hlen
+    · refine ⟨r.context.left, u₀, r.context.right, rfl, List.length_pos_iff.mpr he, by omega,
+        fun i => ?_⟩
+      induction i with
+      | zero => simpa using hu₀
+      | succ i ih' =>
+        have hmem := G.mem_language_of_step (m := .external) ih' ⟨r, hr, by rw [hG r hr]; trivial,
+          rfl⟩
+        have hL : (List.replicate (i + 1) r.context.left).flatten =
+            r.context.left ++ (List.replicate i r.context.left).flatten := by
+          rw [List.replicate_succ, List.flatten_cons]
+        have hR : (List.replicate (i + 1) r.context.right).flatten =
+            (List.replicate i r.context.right).flatten ++ r.context.right := by
+          rw [List.replicate_succ', List.flatten_append, List.flatten_singleton]
         rw [hL, hR]
         convert hmem using 1
         simp [WordContext.adjoin, List.append_assoc]
