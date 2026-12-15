@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Languages.ContextualGrammar.Morphism
 # Collected results: contextual languages under morphisms
 -/
 
-register_result "external-contextual-languages-closed-under-nonerasing-morphisms" where
+register_result "external-contextual-languages-with-choice-closed-under-morphisms" where
   title := "External contextual languages with choice are closed under morphisms"
   topic := "formal languages"
   sources := [
