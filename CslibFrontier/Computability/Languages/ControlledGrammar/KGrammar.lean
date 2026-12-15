@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Computability.ContextFreeGrammar
+import CslibFrontier.Computability.Languages.ContextFreePumping
 
 /-!
 # `k`-grammars
@@ -30,6 +31,8 @@ parallel, each by some production (not necessarily the same one).
 * `ContextFreeGrammar.kLanguage_one`: a `1`-grammar generates its context-free language.
 * `ContextFreeGrammar.kLanguage_g12_three`: as a `3`-grammar, `G₁₂` generates
   `{aⁿbⁿcⁿ | n ≥ 1}` (Example 2.12).
+* `Cslib.Language.not_isContextFree_anbncn`, `Cslib.Language.not_isContextFree_kLanguage_g12_three`:
+  `{aⁿbⁿcⁿ | n ≥ 1}` is not context-free, so neither is `L₃(G₁₂)`.
 -/
 
 @[expose] public section
@@ -368,3 +371,88 @@ theorem kLanguage_g12_three :
 end Example
 
 end ContextFreeGrammar
+
+namespace Cslib.Language
+
+variable {T : Type*}
+
+private theorem getElem?_eq_of_eq_append {u s z w : List T} (hw : w = u ++ s ++ z) {k : ℕ}
+    (hk : k < s.length) : w[u.length + k]? = s[k]? := by
+  rw [hw, List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
+    List.getElem?_append_left hk]
+
+/-- For distinct letters, `{aⁿbⁿcⁿ | n ≥ 1}` is not context-free. -/
+theorem not_isContextFree_anbncn {a b c : T} (hab : a ≠ b) (hac : a ≠ c)
+    (hbc : b ≠ c) :
+    ¬ Language.IsContextFree ({w | ∃ n, w = List.replicate (n + 1) a ++
+      List.replicate (n + 1) b ++ List.replicate (n + 1) c} : _root_.Language T) := by
+  classical
+  intro hcf
+  obtain ⟨p, hp1, hpump⟩ := hcf.pumping_lemma
+  set w := List.replicate p a ++ List.replicate p b ++ List.replicate p c with hwdef
+  have hmem : w ∈ ({w | ∃ n, w = List.replicate (n + 1) a ++ List.replicate (n + 1) b ++
+      List.replicate (n + 1) c} : _root_.Language T) := ⟨p - 1, by rw [Nat.sub_add_cancel hp1]⟩
+  obtain ⟨u, v, x, y, z, hw, hvxy, hvy, hk⟩ :=
+    hpump w hmem (by simp only [w, List.length_append, List.length_replicate]; omega)
+  obtain ⟨m, hm⟩ := hk 0
+  simp only [List.replicate_zero, List.flatten_nil, List.append_nil] at hm
+  -- Letter counts before and after pumping down.
+  have hcount : ∀ d, (v ++ y).count d + (u ++ x ++ z).count d = w.count d := by
+    intro d
+    rw [hw]
+    simp only [List.count_append]
+    omega
+  have hca := hcount a
+  have hcc := hcount c
+  rw [hm] at hca hcc
+  simp only [w, List.count_append, List.count_replicate, beq_iff_eq, hab.symm, hac.symm, hac,
+    hbc, ite_true, ite_false] at hca hcc
+  have hlen := congrArg List.length hw
+  have hlen0 := congrArg List.length hm
+  simp only [w, List.length_append, List.length_replicate] at hlen hlen0
+  have hvy_pos : 0 < v.length + y.length := by
+    have := List.length_pos_of_ne_nil hvy
+    simpa only [List.length_append] using this
+  -- Both `a` and `c` occur in `v ++ x ++ y`.
+  have hmem_s : ∀ d, 0 < (v ++ y).count d → d ∈ v ++ x ++ y := by
+    intro d hd
+    rcases List.mem_append.mp (List.count_pos_iff.mp hd) with h | h <;> simp [h]
+  have ha := hmem_s a (by rw [List.count_append]; omega)
+  have hc := hmem_s c (by rw [List.count_append]; omega)
+  obtain ⟨k₁, hk₁, hka⟩ := List.getElem_of_mem ha
+  obtain ⟨k₂, hk₂, hkc⟩ := List.getElem_of_mem hc
+  have hw' : w = u ++ (v ++ x ++ y) ++ z := by rw [hw]; simp only [List.append_assoc]
+  have h₁ := getElem?_eq_of_eq_append hw' hk₁
+  have h₂ := getElem?_eq_of_eq_append hw' hk₂
+  rw [List.getElem?_eq_getElem hk₁, hka] at h₁
+  rw [List.getElem?_eq_getElem hk₂, hkc] at h₂
+  -- `a` occurs only before position `p`, and `c` only from position `2p` on.
+  have hpos₁ : u.length + k₁ < p := by
+    by_contra hge
+    have : (w.drop p)[u.length + k₁ - p]? = some a := by
+      rw [List.getElem?_drop, Nat.add_sub_cancel' (by omega), h₁]
+    have hmemd := List.mem_of_getElem? this
+    rw [hwdef, List.append_assoc, List.drop_left' (by simp)] at hmemd
+    simp only [List.mem_append, List.mem_replicate] at hmemd
+    rcases hmemd with ⟨-, h⟩ | ⟨-, h⟩
+    exacts [hab h, hac h]
+  have hpos₂ : 2 * p ≤ u.length + k₂ := by
+    by_contra hlt
+    have : (w.take (2 * p))[u.length + k₂]? = some c := by
+      rw [List.getElem?_take_of_lt (by omega), h₂]
+    have hmemt := List.mem_of_getElem? this
+    rw [hwdef, List.take_left' (by simp; omega)] at hmemt
+    simp only [List.mem_append, List.mem_replicate] at hmemt
+    rcases hmemt with ⟨-, h⟩ | ⟨-, h⟩
+    exacts [hac h.symm, hbc h.symm]
+  simp only [List.length_append] at hvxy hk₂
+  omega
+
+/-- **Example 2.12** [DassowPaunSalomaa1997]: for distinct letters, the language of `G₁₂` as a
+`3`-grammar is not context-free. -/
+theorem not_isContextFree_kLanguage_g12_three [DecidableEq T] {a b c : T} (hab : a ≠ b)
+    (hac : a ≠ c) (hbc : b ≠ c) : ¬ ((ContextFreeGrammar.g12 a b c).kLanguage 3).IsContextFree := by
+  rw [ContextFreeGrammar.kLanguage_g12_three]
+  exact not_isContextFree_anbncn hab hac hbc
+
+end Cslib.Language
