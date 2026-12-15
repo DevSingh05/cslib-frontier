@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextualGrammar.OneSided
 import CslibFrontier.Computability.Languages.ContextualGrammar.OneSidedLinear
 import CslibFrontier.Computability.Languages.ContextualGrammar.RightSidedChoice
+import CslibFrontier.Computability.Languages.ContextualGrammar.RightSidedInternal
 
 /-!
 # Collected results: contextual grammars with one-sided contexts
@@ -146,4 +147,28 @@ register_result "one-sided-internal-without-choice-equals-right-sided" where
   scope := "The Handbook states the theorem without proof. Without choice, a left context u$ \
     around a factor x inserts u where the right context $u inserts it around the empty factor \
     just before x, so replacing every one-sided context u$v by $uv gives the same internal \
-    derivation steps. The rest of item 3 (rlIC ⊂ CF ∩ IC, rlIC - LIN ≠ ∅) is not covered."
+    derivation steps. The inclusion rlIC ⊆ CF is a separate group."
+
+register_result "one-sided-internal-without-choice-languages-are-context-free" where
+  title := "Internal contextual languages without choice and with one-sided contexts are \
+    context-free"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 4.3, item 3 (rIC = rlIC ⊂ CF ∩ IC), the inclusion in CF",
+      locator := "Section 4.2, p. 277" }
+  ]
+  theorems := [
+    Cslib.ContextualGrammar.isContextFree_language_internal_withoutChoice_of_oneSided
+  ]
+  corollaries := [
+    Cslib.ContextualGrammar.isContextFree_language_internal_withoutChoice_of_isRightSided,
+    Cslib.ContextualGrammar.Derives.internal_append,
+    Cslib.ContextualGrammar.derives_internal_withoutChoice_insert
+  ]
+  review := .recorded
+  scope := "The Handbook states the theorem without proof. With right contexts $v and no choice, \
+    the internal mode inserts a context word anywhere. The context-free grammar has a start \
+    rule S → X a₁ X ⋯ aₙ X for every axiom a₁ ⋯ aₙ and rules X → λ and X → X v₁ X ⋯ vₖ X for \
+    every context word v₁ ⋯ vₖ. One-sided contexts reduce to right contexts by rlIC = rIC. The \
+    strictness of rlIC ⊂ CF ∩ IC and rlIC - LIN ≠ ∅ are not covered."

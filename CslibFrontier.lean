@@ -10865,6 +10865,7 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.RegularCho
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RightProlongation
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RightProlongationInternal
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RightSidedChoice
+public import CslibFrontier.Computability.Languages.ContextualGrammar.RightSidedInternal
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Shuffle
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Slender
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Total
