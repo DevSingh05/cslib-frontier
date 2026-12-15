@@ -19,16 +19,19 @@ register_result "indian-parallel-languages-not-contained-in-context-free" where
   topic := "formal languages"
   sources := [
     { paper := DassowPaunSalomaa1997,
-      theorem := "Definition 2.9 and Theorem 2.9 ii) (L(IP) ⊄ L(CF) half); remark in the proof \
-        of Theorem 2.16 iv) that CF and IP derivations coincide on single occurrences",
+      theorem := "Definition 2.9, Example 2.11 and Theorem 2.9 ii) (L(IP) ⊄ L(CF) half); \
+        remark in the proof of Theorem 2.16 iv) that CF and IP derivations coincide on single \
+        occurrences",
       locator := "Section 2.3, pp. 125–126; Section 2.5, p. 138" }
   ]
   theorems := [
     Cslib.Language.exists_isIndianParallel_not_isContextFree,
+    Cslib.Language.copyGrammar_indianParallelLanguage,
     ContextFreeRule.indianParallelStep_iff_rewrites_of_count_le_one
   ]
   corollaries := [
     Cslib.Language.isIndianParallel_powerOfTwo,
+    Cslib.Language.isIndianParallel_copy,
     Cslib.Language.powerOfTwoGrammar_indianParallelLanguage,
     Cslib.Language.powerOfTwoGrammar_language,
     ContextFreeGrammar.indianParallelLanguage_eq_language_of_isLinear
@@ -37,9 +40,10 @@ register_result "indian-parallel-languages-not-contained-in-context-free" where
   scope := "Formalizes Indian parallel derivation (Definition 2.9: one rule A → w rewrites every \
     occurrence of A at once) for Mathlib context-free grammars. Proves that S → SS, S → a \
     generates {a^(2^n)} in Indian parallel mode (but all of a⁺ sequentially), so some Indian \
-    parallel language is not context-free. The Handbook's own witness is Example 2.11, \
-    {ww}. Also proves that a step agrees with ordinary context-free rewriting when the rewritten \
-    nonterminal occurs at most once, and that the two modes generate the same language for \
-    linear grammars. The other half of Theorem 2.9 ii) (the Dyck language is not IP), parts \
-    i) and iii), and the module's Russian parallel grammars (not in the Handbook) are not \
-    claimed."
+    parallel language is not context-free. Also formalizes Example 2.11: the grammar \
+    S → AA, A → cA | c generates {ww | w ∈ Γ⁺}. The Handbook writes w ∈ {a,b}*, but ε is not \
+    generated since A has no erasing rule. Also proves that a step agrees with ordinary \
+    context-free rewriting when the rewritten nonterminal occurs at most once, and that the two \
+    modes generate the same language for linear grammars. The other half of Theorem 2.9 ii) \
+    (the Dyck language is not IP), parts i) and iii), and the module's Russian parallel \
+    grammars (not in the Handbook) are not claimed."
