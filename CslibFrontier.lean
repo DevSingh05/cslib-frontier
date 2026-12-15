@@ -10869,6 +10869,7 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.Shuffle
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Slender
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Total
 public import CslibFrontier.Computability.Languages.ContextualGrammar.TotalClosure
+public import CslibFrontier.Computability.Languages.ContextualGrammar.TotalOneSided
 public import CslibFrontier.Computability.Languages.ContextualGrammar.TotalSubstitution
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Unary
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Window
