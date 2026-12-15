@@ -501,6 +501,7 @@ import CslibFrontierResults.Entries.SuffixLinksAndBorders
 import CslibFrontierResults.Entries.TermRewritingBasics
 import CslibFrontierResults.Entries.ThomasLogicAutomata
 import CslibFrontierResults.Entries.TraceMonoids
+import CslibFrontierResults.Entries.WordProblemCryptosystems
 import CslibFrontierResults.Entries.TreeAdjoiningGrammars
 import CslibFrontierResults.Entries.LeximinCommonOrderEFX
 import CslibFrontierResults.Entries.EvolutionaryStability
