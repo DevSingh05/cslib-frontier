@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextualGrammar.OneSided
 import CslibFrontier.Computability.Languages.ContextualGrammar.OneSidedLinear
+import CslibFrontier.Computability.Languages.ContextualGrammar.RightSidedChoice
 
 /-!
 # Collected results: contextual grammars with one-sided contexts
@@ -100,4 +101,27 @@ register_result "one-sided-external-regular-choice-non-regular-language" where
   scope := "The Handbook states the theorem without proof and gives no witness. For a ≠ b, the \
     grammar with axiom λ, context a$ on words of even length and context $b on words of odd \
     length generates {aⁿbⁿ, aⁿ⁺¹bⁿ | n ≥ 0}, which is not regular (Myhill–Nerode fooling set \
-    a²ᵏ / b²ᵏ). The first half of item 5, rECC - CF ≠ ∅, is not covered."
+    a²ᵏ / b²ᵏ). The first half of item 5, rECC - CF ≠ ∅, is a separate group."
+
+register_result "right-sided-external-contextual-non-context-free-language" where
+  title := "A non-context-free external contextual language with right contexts"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 4.3, item 5 (rECC - CF ≠ ∅)",
+      locator := "Section 4.2, p. 277" }
+  ]
+  theorems := [
+    Cslib.Language.prefixesMarkedTriples_mem_rightSided_not_isContextFree
+  ]
+  corollaries := [
+    Cslib.Language.language_prefixesMarkedTriplesGrammar,
+    Cslib.Language.isRightSided_prefixesMarkedTriplesGrammar
+  ]
+  review := .recorded
+  scope := "The Handbook states the theorem without proof and gives no witness. For pairwise \
+    distinct a, b, c and a fresh letter # (`none` in `Option T`), the nonempty prefixes of the \
+    words aⁿbⁿcⁿ# (n ≥ 1) are generated from the axiom a by right contexts $x of one letter, \
+    each with the selector of words w of the language such that wx is also in it. The language \
+    is not context-free: its intersection with the regular Σ*#, with # erased, is \
+    {aⁿbⁿcⁿ | n ≥ 1}."
