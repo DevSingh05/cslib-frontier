@@ -171,7 +171,31 @@ register_result "one-sided-internal-without-choice-languages-are-context-free" w
     the internal mode inserts a context word anywhere. The context-free grammar has a start \
     rule S → X a₁ X ⋯ aₙ X for every axiom a₁ ⋯ aₙ and rules X → λ and X → X v₁ X ⋯ vₖ X for \
     every context word v₁ ⋯ vₖ. One-sided contexts reduce to right contexts by rlIC = rIC. The \
-    strictness of rlIC ⊂ CF ∩ IC and rlIC - LIN ≠ ∅ are not covered."
+    strictness of rlIC ⊂ CF ∩ IC is not covered; rlIC - LIN ≠ ∅ is a separate group."
+
+register_result "one-sided-internal-without-choice-non-linear-language" where
+  title := "An internal contextual language without choice and with right contexts that is not \
+    linear"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 4.3, item 3 (rlIC - LIN ≠ ∅)",
+      locator := "Section 4.2, p. 277" }
+  ]
+  theorems := [
+    Cslib.Language.insertAB_mem_rightSided_not_isLinear
+  ]
+  corollaries := [
+    ContextFreeGrammar.IsLinear.pumping,
+    Cslib.Language.prefix_count_of_mem_insertABGrammar
+  ]
+  review := .recorded
+  scope := "The Handbook states the theorem without proof; the witness is our own. For a ≠ b, \
+    inserting ab anywhere starting from λ (axiom λ, right context $ab, no choice) generates the \
+    Dyck language over a, b. No linear context-free grammar (every right-hand side has at most \
+    one nonterminal) generates it: by the pumping lemma for linear grammars, proved here from \
+    a shortest chain of linear rules, pumping aᴺbᴺaᴺbᴺ down removes a's from the first block \
+    and b's from the last, leaving a prefix with more b than a."
 
 register_result "regular-languages-are-right-sided-internal-contextual" where
   title := "Regular languages are internal contextual languages with right contexts, strictly"

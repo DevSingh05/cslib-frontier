@@ -13658,6 +13658,7 @@ public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.SpatialHashing
 public import CslibFrontier.Crypto.Computational.AuxiliaryInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearitySoundness
+public import CslibFrontier.Computability.Languages.LinearPumping
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.HorizontalTransport
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Compress
