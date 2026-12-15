@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
+public import CslibFrontier.Computability.Languages.ContextualGrammar.Mix
 public import CslibFrontier.Computability.Languages.ScatteredSubword
 import Mathlib.Data.Set.Finite.Basic
 
@@ -31,6 +32,7 @@ suffix without losing an `a`.
   closed under Kleene closure.
 * `Cslib.Language.not_isContextualLanguage_external_substImage`: `EC` and `ECC` are not closed
   under substitution.
+* `Cslib.Language.not_isContextualLanguage_internal_withoutChoice_substImage`: neither is `IC`.
 -/
 
 @[expose] public section
@@ -233,5 +235,32 @@ theorem not_isContextualLanguage_external_substImage [DecidableEq T] {a b c : T}
       exact ⟨rfl, ⟨n, rfl⟩, rfl⟩
   rw [this] at hF
   exact not_isContextualLanguage_external_abPlusA hab hF
+
+/-- **Theorem 2.3, Figure 2** (substitution, `IC`) [EhrenfeuchtPaunRozenberg1997]: for
+`a ≠ b`, substituting `a⁺` for `a` and `b⁺` for `b` (both internal contextual languages without
+choice) in the finite language `{ab}` gives `a⁺b⁺`, which is not an internal contextual language
+without choice. -/
+theorem not_isContextualLanguage_internal_withoutChoice_substImage [DecidableEq T] {a b : T}
+    (hab : a ≠ b) :
+    IsContextualLanguage .internal (· = ⊤) ({[a, b]} : _root_.Language T) ∧
+      ¬ IsContextualLanguage .internal (· = ⊤)
+        (substImage {[a, b]} fun t => if t = a then positivePower a else positivePower b) := by
+  refine ⟨IsContextualLanguage.of_finite (Set.finite_singleton _), ?_⟩
+  have : substImage {[a, b]} (fun t => if t = a then positivePower a else positivePower b) =
+      positivePower a * positivePower b := by
+    ext w
+    constructor
+    · rintro ⟨_, rfl, ws, hws, rfl⟩
+      obtain ⟨u₁, ws₁, h₁, hws₁, rfl⟩ := List.forall₂_cons_left_iff.mp hws
+      obtain ⟨u₂, ws₂, h₂, hws₂, rfl⟩ := List.forall₂_cons_left_iff.mp hws₁
+      rw [List.forall₂_nil_left_iff.mp hws₂]
+      simp only [hab.symm, ite_false, ite_true] at h₁ h₂
+      exact ⟨u₁, h₁, u₂, h₂, by simp⟩
+    · rintro ⟨u₁, h₁, u₂, h₂, rfl⟩
+      refine ⟨[a, b], rfl, [u₁, u₂], ?_, by simp⟩
+      simp only [List.forall₂_cons, hab.symm, ite_false, ite_true, List.Forall₂.nil, and_true]
+      exact ⟨h₁, h₂⟩
+  rw [this]
+  exact (not_isContextualLanguage_internal_withoutChoice_mul hab).2.2
 
 end Cslib.Language

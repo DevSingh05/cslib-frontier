@@ -67,17 +67,20 @@ register_result "external-contextual-languages-not-closed-under-kleene-closure" 
     (Lemma 2.1). The Handbook gives no explicit witness."
 
 register_result "external-contextual-languages-not-closed-under-substitution" where
-  title := "External contextual languages are not closed under substitution"
+  title := "External contextual languages and internal ones without choice are not closed under \
+    substitution"
   topic := "formal languages"
   sources := [
     { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Theorem 2.3 (Figure 2, substitution, columns EC and ECC)",
+      theorem := "Theorem 2.3 (Figure 2, substitution, columns IC, EC and ECC)",
       locator := "Section 2.6, p. 250" }
   ]
   theorems := [
-    Cslib.Language.not_isContextualLanguage_external_substImage
+    Cslib.Language.not_isContextualLanguage_external_substImage,
+    Cslib.Language.not_isContextualLanguage_internal_withoutChoice_substImage
   ]
   review := .recorded
   scope := "For distinct letters a, b, c: substituting b⁺ (in EC) for c and {a} for a in the \
     finite language {aca} gives ab⁺a, which is in no external contextual class (Corollary \
-    2.2). The Handbook gives no explicit witness."
+    2.2). For IC: substituting a⁺ and b⁺ in {ab} gives a⁺b⁺, which is not in IC. The \
+    Handbook gives no explicit witnesses."
