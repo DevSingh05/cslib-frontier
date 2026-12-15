@@ -172,3 +172,27 @@ register_result "one-sided-internal-without-choice-languages-are-context-free" w
     rule S → X a₁ X ⋯ aₙ X for every axiom a₁ ⋯ aₙ and rules X → λ and X → X v₁ X ⋯ vₖ X for \
     every context word v₁ ⋯ vₖ. One-sided contexts reduce to right contexts by rlIC = rIC. The \
     strictness of rlIC ⊂ CF ∩ IC and rlIC - LIN ≠ ∅ are not covered."
+
+register_result "regular-languages-are-right-sided-internal-contextual" where
+  title := "Regular languages are internal contextual languages with right contexts, strictly"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 4.3, item 6 (REG ⊂ rICC), first inclusion",
+      locator := "Section 4.2, p. 277; remark after Lemma 2.10, p. 247" }
+  ]
+  theorems := [
+    Cslib.ContextualGrammar.exists_isRightSided_internal_of_isRegular,
+    Cslib.Language.insertAB_mem_rightSided_not_isRegular
+  ]
+  corollaries := [
+    Cslib.exists_rightSided_internal_of_isRegular,
+    Cslib.Language.replicate_mem_insertABGrammar,
+    Cslib.Language.count_of_mem_insertABGrammar
+  ]
+  review := .recorded
+  scope := "Over a finite alphabet. The inclusion is the construction of Lemma 2.10, which the \
+    Handbook notes uses right contexts $v only. Strictness, with a witness of our own and \
+    already without choice: for a ≠ b, inserting ab anywhere starting from λ generates a \
+    language containing every aᵏbᵏ whose words have as many a as b, which is not regular \
+    (Myhill–Nerode fooling set aᵏ / bᵏ). The rest of item 6 is not covered."
