@@ -48,6 +48,9 @@ at its own numbers and the digit procedures at the numbers it calls.
 ## Main results
 
 * `Turing.CounterProgram.WithCalls.Digits.DigitProc.runs_call`: a call of a digit procedure.
+* `Turing.CounterProgram.WithCalls.Digits.DigitProc.of_holdsAt`,
+  `Turing.CounterProgram.WithCalls.Digits.DigitProc.holdsAt`: digit procedures and procedure
+  specifications (`Turing.CounterProgram.WithCalls.Spec`).
 * `Turing.CounterProgram.WithCalls.Digits.scanLoop_runs`: the run of a scan and its budget.
 * `Turing.CounterProgram.WithCalls.Digits.intPrefix_emod_eq_windowVal_emod`: modulo `2 ^ m`, a
   prefix depends only on a window of `m` digits.
@@ -130,6 +133,33 @@ theorem mono {b' : ℕ} (h : DigitProc P w W G pl d Ok x J D b) (hb : b ≤ b') 
 theorem le {J' : ℕ} (h : DigitProc P w W G pl d Ok x J D b) (hJ : J' ≤ J) :
     DigitProc P w W G pl d Ok x J' D b := fun g hg j hj =>
   h g hg j (hj.trans hJ)
+
+/-- **From specifications**: a procedure that meets a specification
+(`Turing.CounterProgram.WithCalls.Spec.HoldsAt`) at the starts of digit requests, whose
+precondition holds there, whose budget is at most `D * j + b` and whose postcondition gives the
+digit and the global registers back, answers the digits. -/
+theorem of_holdsAt {S : Spec} (hS : ∀ g, Ok g → ∀ j ≤ J, S.HoldsAt P w W G d (write g pl j) [])
+    (hpre : ∀ g, Ok g → ∀ j ≤ J, S.pre d (write g pl j) [])
+    (hneed : ∀ g, Ok g → ∀ j ≤ J, S.need d (write g pl j) [] ≤ D * j + b)
+    (hpost : ∀ g, Ok g → ∀ j ≤ J, ∀ g' v, S.post d (write g pl j) [] g' v →
+      g' = write g pl j ∧ v = code (x g j)) :
+    DigitProc P w W G pl d Ok x J D b := fun g hg j hj =>
+  ((hS g hg j hj (hpre g hg j hj)).mono (hneed g hg j hj)).conseq (fun _ h => h)
+    fun _ hy => hpost g hg j hj _ _ hy
+
+/-- **To specifications**: a digit procedure meets every specification whose precondition
+admits only digit requests, with a budget of at least `D * j + b` and a postcondition that the
+digit and the restored global registers satisfy. -/
+theorem holdsAt (h : DigitProc P w W G pl d Ok x J D b) {S : Spec}
+    (hpre : ∀ g' args, S.pre d g' args → ∃ g j, Ok g ∧ j ≤ J ∧ g' = write g pl j ∧ args = [] ∧
+      D * j + b ≤ S.need d g' args ∧ S.post d g' args g' (code (x g j)))
+    (g' args : List ℕ) : S.HoldsAt P w W G d g' args := by
+  intro hp
+  obtain ⟨g, j, hg, hj, rfl, rfl, hn, hq⟩ := hpre _ _ hp
+  refine ((h g hg j hj).mono hn).conseq (fun _ h => h) ?_
+  rintro ⟨g'', r⟩ ⟨rfl, hv⟩
+  dsimp only at hv ⊢
+  rwa [hv]
 
 end DigitProc
 
