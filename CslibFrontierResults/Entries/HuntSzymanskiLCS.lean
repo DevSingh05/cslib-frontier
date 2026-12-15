@@ -7,6 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.Lean.EditDistance.LCS
+import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 import CslibFrontier.Algorithms.Lean.EditDistance.HuntSzymanski
 import CslibFrontier.Algorithms.WordRAM.EditDistance.HuntSzymanski
 
@@ -62,3 +64,57 @@ register_result "hunt-szymanski-lcs-word-ram-time" where
     any word width admitting the input (logarithmic width in `m + n` suffices). The bound \
     absorbs the book's `n log s` preprocessing term into `n log n`; the space bound is not \
     formalized."
+
+register_result "lcs-dynamic-program-and-indel-edit-distance" where
+  title := "The LCS dynamic program is correct, and the insertion–deletion edit distance is \
+    n + m − 2·LCS"
+  topic := "algorithms"
+  sources := [
+    { paper := Apostolico1997,
+      theorem := "The LCS dynamic program and the relation e = n + m − 2l",
+      locator := "Section 1.3, pp. 364–365" }
+  ]
+  theorems := [
+    Cslib.Algorithms.Lean.EditDistance.isGreatest_lcsLength,
+    Cslib.Algorithms.Lean.EditDistance.lcs_spec,
+    Cslib.Algorithms.Lean.EditDistance.editDist_indel_add_two_mul
+  ]
+  corollaries := [
+    Cslib.Algorithms.Lean.EditDistance.length_le_lcsLength,
+    Cslib.Algorithms.Lean.EditDistance.lcsLength_cons_cons,
+    Cslib.Algorithms.Lean.EditDistance.isLeast_editDist_indel,
+    Cslib.Algorithms.Lean.EditDistance.lcsLength_comm
+  ]
+  review := .recorded
+  scope := "Defines the LCS length by the standard dynamic-programming recurrence and proves \
+    that it is the greatest length of a common subsequence (subsequences are `List.Sublist`), \
+    with a traceback returning an optimal common subsequence. With unit insertions and \
+    deletions and cost 2 for replacing a letter by a different one, proves that the edit \
+    distance equals `|x| + |y| − 2·LCS(x, y)` and is also the least cost of a script without \
+    replacements. This is the relationship stated in Section 1.3. Running time is not \
+    formalized."
+
+register_result "hirschberg-divide-and-conquer-alignment-correctness" where
+  title := "Correctness of Hirschberg's divide-and-conquer alignment and LCS reconstruction"
+  topic := "algorithms"
+  sources := [
+    { paper := Apostolico1997,
+      theorem := "Hirschberg's combination of dynamic programming and divide-and-conquer",
+      locator := "Section 1.3, pp. 365–366" },
+    { paper := Hirschberg1975, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Algorithms.Lean.EditDistance.hirschbergAlign_spec,
+    Cslib.Algorithms.Lean.EditDistance.hirschbergLCS_spec
+  ]
+  corollaries := [
+    Cslib.Algorithms.Lean.EditDistance.editDist_transpose,
+    Cslib.Algorithms.Lean.EditDistance.EditScript.transpose_spec
+  ]
+  review := .recorded
+  scope := "For arbitrary natural-number insertion, deletion, and substitution costs, proves \
+    that the divide-and-conquer procedure (forward and reverse score rows, optimal split \
+    column, recursion on both halves) returns an edit script of optimal cost, and that the \
+    LCS variant returns a common subsequence of maximum length. Only functional \
+    correctness is formalized: the procedure works on `List`s without a machine model, so \
+    the `Θ(nm)` time and linear-space bounds mentioned in the source are not proved."
