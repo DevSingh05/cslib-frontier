@@ -80,10 +80,10 @@ obligations they cannot prove as goals; their references say which.
 
 The tactics search simp sets and Aesop rule sets that modules extend by registering lemmas: the
 simp sets `wram_simps` (used by `wram_exec` and `wram_simp`), `cp_simps` (used by `cp_step`),
-`fo_realize` (used by `fo_simp`), `supp_norm` (used by `supp_cases`), `uc_norm` (for UC wrapper and
-router normalization in `Crypto.Protocols.UC.Norm`) and `runWith_norm` (used with
-`pmf_norm` on oracle experiments), and the Aesop rule sets
-`PolyTime`, `PPT`, `OraclePPT`, `LogSpace`, `FirstOrder` and `FODefinable`.
+`fo_realize` (used by `fo_simp`), `supp_norm` (used by `supp_cases`), `uc_norm` (declared in
+`Crypto.Protocols.UC.Norm.Init` and used with `pmf_norm` by the `uc_norm` tactic in
+`Crypto.Protocols.UC.Norm`) and `runWith_norm` (used with `pmf_norm` on oracle experiments), and
+the Aesop rule sets `PolyTime`, `PPT`, `OraclePPT`, `LogSpace`, `FirstOrder` and `FODefinable`.
 
 ## Assemble joint time and space bounds
 
@@ -806,47 +806,6 @@ from a lemma, leave the step as a goal with `refine Reaches.trans ?_ hrest` and 
 `cp_step`; the oblivious steps of the
 [counting loop](../../CslibFrontier/Computability/Complexity/Classes/LogSpace/FirstOrder/TransitiveClosure/Counting.lean)
 are written this way.
-
-## Designing `simp` and `grind` APIs
-
-Upstream `cslib` pairs `simp` normal forms with namespace-scoped `grind` attributes
-(`@[scoped grind =]`, `scoped grind_pattern`, and `register_grind_attr` in
-`Cslib/Tactic/GrindAttrs.lean`). Before writing a custom tactic or repeating `unfold` + `omega` or
-`erw` across a directory, build the four-tier interface
-([policy/taste.md](../../policy/taste.md#simp-and-grind-interfaces)):
-
-| Tier | Attribute / command | Use for | Do not use for |
-| --- | --- | --- | --- |
-| 1. Normal forms | `@[simp, scoped grind =]` | Round-trips (`dec_enc`), `length_*`, `mem_*`, `*_zero`/`*_succ`, projections | Parameter/offset `def`s (destroys abstract `simp` goals), `abbrev`-headed `∀` |
-| 2. Hidden equations | `@[scoped grind =]` (no `simp`) | Linear width/offset `def`s, conditional slice/lookup lemmas (`getD_*`, bit slices) | Exponential/nonlinear `def`s (`2 ^ τ`, nested products), machine step functions |
-| 3. Bound triggers | `scoped grind_pattern h => f x` | Positivity and range bounds (`2 ≤ n`, `idx t f < bound`) | Bare `@[scoped grind .]` on `a ≤ b` (misses derived goals such as `0 < b`) |
-| 4. Domain sets | `register_grind_attr name` (in an `Init.lean` via `public import Lean.Meta.Tactic.Grind.RegisterCommand`) | Cross-namespace theories (logics, proof systems, protocol calculi), called as `grind [name]` | Single-file helpers (use `@[local simp, local grind =]`) |
-
-Common Lean 4.37 pitfalls when adding `simp` and `grind` rules:
-
-- **Scope and `open scoped`:** Prefer `scoped grind` over global `grind` so unrelated importers pay
-  no E-matching cost. Rules declared inside `namespace Foo.Bar` only fire in sibling sections of
-  `namespace Foo` after `open scoped Bar` (or `open Bar`).
-- **Keep exponential/nonlinear `def`s opaque and add a bridge:** Leaving `N := 2 ^ τ` untagged and
-  marking a bridge such as `4 * N = 2 ^ W` with `@[scoped grind =_]` lets `grind` discharge
-  `N < 2 ^ W` without E-graph bloat. Keep `Fin (2 ^ τ)` and `Fin N` consistent across hypotheses so
-  `rw` remains type-correct at `implicit` transparency.
-- **One-line nonlinear hints:** When a goal depends on a product inequality such as
-  `(N - 1) * k ≤ N * k`, one `have` using `Nat.mul_le_mul_right` lets `grind` close all branches.
-- **`abbrev`-headed `∀` predicates fail both `grind` and `simpNF`:** For an `abbrev` expanding to
-  `∀ l ∈ lits, …`, `@[grind =]` rejects `∀` as a forbidden E-matching head, and `simpNF` flags
-  `@[simp]` when `Prod.forall` or `Bool.forall_bool` reduces the left-hand side through the
-  `abbrev`. Leave such lemmas untagged for explicit `simp only [h]`, or make the predicate a `def`
-  when it should own a normal form.
-- **E-matching respects `+` associativity:** A pattern `f (off + r)` does not match
-  left-associated `f (off + 2 + i)`. State slice lemmas in the shape callers write and prove them
-  directly from the definition with `grind [f]`.
-- **Run `#lint` on the module name, not the namespace:**
-  `#lint in CslibFrontier.Path.To.Module` (with `import Batteries.Linter`) checks `simpNF`,
-  `simpComm`, and `docBlame`; passing a namespace silently checks zero declarations.
-- **Avoid `simp only [def]` inside `ite` conditions before `rw [ite_eq_left …]`:** Unfolding inside
-  the `Prop` of an `ite` without updating its `Decidable` instance causes `implicit`-transparency
-  mismatches; prefer `split_ifs` or `rw [def]`.
 
 ## Proof style as interface maintenance
 

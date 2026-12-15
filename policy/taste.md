@@ -188,30 +188,68 @@ module needs it.
 
 When a module defines layouts, encodings, records, or domain operators that sibling files reason
 about, ship a small, namespace-scoped automation interface instead of forcing callers to repeat
-`unfold …; omega` or `erw` chains. Follow upstream `cslib`'s four-tier split (full recipe and
-pitfalls in
-[automation.md](../manual/design-and-assurance/automation.md#designing-simp-and-grind-apis)):
+`unfold …; omega` or `erw` chains. Follow this four-tier split (matching upstream `cslib`'s
+`simp`/`scoped grind` conventions):
 
 1. **`@[simp, scoped grind =]`** for confluent, strictly simplifying normal-form equations:
    encode/decode round-trips, `length_*`, `mem_*`, constructor/zero-succ equations, and concrete
-   field projections. Check new `@[simp]` lemmas with `#lint only simpNF in <Module>`.
+   field projections. Do not use on parameter/offset `def`s (destroys abstract `simp` goals) or
+   `abbrev`-headed `∀` predicates.
 2. **`@[scoped grind =]` (without `simp`)** for linear parameter/offset `def`s and conditional
    slice/indexing lemmas (`getD_*`, piecewise bit-field reads). This keeps `simp` normal forms
-   abstract while letting `grind` (E-graph + `lia`) discharge offset and bounds side goals.
+   abstract while letting `grind` (E-graph + `lia`) discharge offset and bounds side goals. Do not
+   use on exponential/nonlinear `def`s (`2 ^ τ`, nested products) or machine step functions.
 3. **`scoped grind_pattern lem => f x`** for inequality and range-bound lemmas (such as positivity
    or upper bounds on variable indices). Prefer an explicit term trigger over `@[scoped grind .]`,
    which indexes the whole inequality and misses derived goals such as `0 < n` from `2 ≤ n`.
-4. **Named sets (`register_simp_attr` / `register_grind_attr`)** for cross-file domain
-   normalization (mirroring upstream `Cslib/Tactic/GrindAttrs.lean`, invoked via `grind [attr]`),
-   rather than global `@[grind]` tags that pollute unrelated importers. Reuse existing domain
-   `simp` sets (`uc_norm`, `wram_simps`, `pmf_norm`, `runWith_norm`, `client_simps`, etc.) before
-   writing `erw` or adding a new set.
+4. **Named sets (`register_simp_attr` / `register_grind_attr`)** for cross-file domain theories
+   rather than global `@[grind]` tags that pollute unrelated importers (use
+   `@[local simp, local grind =]` for single-file helpers):
+   - `register_simp_attr` sets are declared in a `public meta section` of a dedicated `Init.lean`
+     (e.g. `Crypto/Protocols/UC/Norm/Init.lean`) and invoked via `simp only [attr]` or a wrapper
+     tactic (such as `uc_norm`, `wram_exec`/`wram_simp`, `cp_step`, `fo_simp`, `supp_cases`).
+     Reuse existing domain `simp` sets and tactics (`uc_norm`, `wram_simps`, `pmf_norm`,
+     `runWith_norm`, `client_simps`, etc.) before writing `erw` or adding a new set.
+   - `register_grind_attr` sets mirror upstream `Cslib/Tactic/GrindAttrs.lean` and are invoked via
+     `grind [attr]`. In `cslib-frontier`, an `Init.lean` declaring `register_grind_attr` still
+     requires `public import CslibFrontier.Init` ([File rules](build-and-files.md#file-rules) /
+     `checkInitImports`) alongside `public import Lean.Meta.Tactic.Grind.RegisterCommand`.
 
-Keep nonlinear or exponential definitions (such as `2 ^ τ` or multi-factor products) untagged and
-expose linear bridge equations (`@[scoped grind =_]`) instead. Do not tag `abbrev`-headed `∀`
-predicates with `@[simp]` or `@[grind =]`, and never add `@[simp]` to machine step functions or
-transition tables. When retrofitting an existing area, batch one cohesive subsystem (base module
-plus its related sibling consumers) into one atomic, net-negative PR rather than single-file
-micro-PRs. Every added interface lemma still obeys
-[A declaration has a caller](#a-declaration-has-a-caller): it is exercised by a real client
-(directly or via `simp`/`grind`) and shrinks or clarifies proofs.
+Common Lean 4.37 pitfalls when adding `simp` and `grind` rules:
+
+- **Scope and `open scoped`:** Prefer `scoped grind` over global `grind` so unrelated importers pay
+  no E-matching cost. Rules declared inside `namespace Foo.Bar` only fire in sibling sections of
+  `namespace Foo` after `open scoped Bar` (or `open Bar`).
+- **Opaque nonlinear/exponential `def`s, bridges, and one-line hints:** Keep nonlinear or
+  exponential `def`s (`N := 2 ^ τ`, multi-factor products) untagged and expose linear bridge
+  equations instead. `@[scoped grind =]` indexes the LHS while `@[scoped grind =_]` indexes the
+  RHS, so pick the orientation whose indexed side carries the trigger term (e.g.
+  `@[scoped grind =_]` on `4 * N = 2 ^ W` lets `grind` discharge `N < 2 ^ W` without E-graph
+  bloat). Keep `Fin (2 ^ τ)` and `Fin N` consistent across hypotheses so `rw` stays type-correct
+  at `implicit` transparency, and supply a one-line `have` hint (e.g. `Nat.mul_le_mul_right` for
+  `(N - 1) * k ≤ N * k`) when a product inequality is needed.
+- **`abbrev`-headed `∀` predicates fail both `grind` and `simpNF`:** For an `abbrev` expanding to
+  `∀ l ∈ lits, …`, `@[grind =]` rejects `∀` as a forbidden E-matching head, and `simpNF` flags
+  `@[simp]` when `Prod.forall` or `Bool.forall_bool` reduces the LHS through the `abbrev`. Leave
+  such lemmas untagged for explicit `simp only [h]`, or make the predicate a `def` when it should
+  own a normal form. Never add `@[simp]` to machine step functions or transition tables.
+- **E-matching respects `+` associativity:** A pattern `f (off + r)` does not match
+  left-associated `f (off + 2 + i)`. State slice lemmas in the shape callers write and prove them
+  directly from the definition with `grind [f]`.
+- **Avoid `simp only [def]` inside `ite` conditions before `rw [ite_eq_left …]`:** Unfolding inside
+  the `Prop` of an `ite` without updating its `Decidable` instance causes `implicit`-transparency
+  mismatches; prefer `split_ifs` or `rw [def]`.
+- **Linting new rules:** Because `linter.mathlibStandardSet = true` enables `linter.hashCommand`,
+  `#lint` (and an otherwise-unused `import Batteries.Linter`) cannot be committed in library
+  modules. Check `simpNF`, `simpComm`, and `docBlame` via the project lint runner
+  (`python3 -B scripts/quick_check.py --lint-only --no-full-fallback` or
+  `scripts/check.sh --quick --no-full-fallback`; see [File rules](build-and-files.md#file-rules)),
+  or interactively from an uncommitted scratch file importing the module and `Batteries.Linter`
+  with `#lint only simpNF in CslibFrontier.Path.To.Module` / `#lint in …` (pass the module name,
+  not a namespace: `in <Module>` checks `<Module>` and any imported submodules sharing that prefix,
+  whereas a namespace silently checks zero declarations).
+
+When retrofitting an existing area, batch one cohesive subsystem (base module plus its related
+sibling consumers) into one atomic, net-negative PR rather than single-file micro-PRs. Every added
+interface lemma still obeys [A declaration has a caller](#a-declaration-has-a-caller): it is
+exercised by a real client (directly or via `simp`/`grind`) and shrinks or clarifies proofs.
