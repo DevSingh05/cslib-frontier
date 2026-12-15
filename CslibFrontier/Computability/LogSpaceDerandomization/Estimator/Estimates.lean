@@ -67,6 +67,12 @@ variable (τ : RowTask P HP)
 /-- The preparation of a task. -/
 @[expose] def preparation : RowTask P HP := { τ with prep := true }
 
+/-- Whether a task has a preparation: every task but a score or a preparation itself. -/
+@[expose] def hasPrep : Bool :=
+  match τ.kind, τ.prep with
+  | .score _, _ => false
+  | _, prep => !prep
+
 /-- The frame of a child with the same endpoints, at the exponent `k`. -/
 @[expose] def childFrame (k : ℕ) : RowFrame P 3 :=
   { τ.frame with a := k, t := max τ.frame.a k, usage_le := le_max_right _ _ }

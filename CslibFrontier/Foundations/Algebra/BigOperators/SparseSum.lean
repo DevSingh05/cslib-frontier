@@ -26,8 +26,9 @@ endpoints and knows the values can evaluate the function without its domain.
 
 ## Main results
 
-* `Cslib.SparseSum.sum`, `Cslib.SparseSum.smul`, `Cslib.SparseSum.filter`,
-  `Cslib.SparseSum.comp`, `Cslib.SparseSum.map`, `Cslib.SparseSum.reindex`: the operations.
+* `Cslib.SparseSum.sum`, `Cslib.SparseSum.const_mul`, `Cslib.SparseSum.sub_bool`,
+  `Cslib.SparseSum.filter`, `Cslib.SparseSum.comp`, `Cslib.SparseSum.map`,
+  `Cslib.SparseSum.reindex`: the operations.
 * `Cslib.SparseSum.eq_zero`: a function vanishes where no term ends.
 -/
 
@@ -85,11 +86,21 @@ theorem sum_prod {pt : D → C → Option ι} {val : D → C → ℝ} {f : D →
   rw [Fintype.sum_prod_type]
   exact Finset.sum_congr rfl fun d _ => h d y
 
-theorem smul (h : SparseSum pt val f) (a : ℝ) :
+/-- A multiple of a function. -/
+theorem const_mul (h : SparseSum pt val f) (a : ℝ) :
     SparseSum pt (fun c => a * val c) fun y => a * f y := fun y => by
   dsimp only
   rw [h y, Finset.mul_sum]
   exact Finset.sum_congr rfl fun c _ => by split_ifs <;> simp
+
+/-- A difference of two functions: a term is a sign and a term of one of them. -/
+theorem sub_bool {pt : Bool → C → Option ι} {val : Bool → C → ℝ} {f : Bool → ι → ℝ}
+    (h : ∀ b, SparseSum (pt b) (val b) (f b)) :
+    SparseSum (C := Bool × C) (fun c => pt c.1 c.2) (fun c => (if c.1 then 1 else -1) * val c.1 c.2)
+      fun y => f true y - f false y := fun y => by
+  refine Eq.trans ?_ (sum_prod (fun b => (h b).const_mul (if b then 1 else -1)) y)
+  simp only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true]
+  rw [one_mul, neg_one_mul, ← sub_eq_add_neg]
 
 /-- The restriction of a function to a set. -/
 theorem filter (h : SparseSum pt val f) (Q : ι → Prop) [DecidablePred Q] :
