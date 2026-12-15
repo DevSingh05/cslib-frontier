@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCalls
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Tactic.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import Mathlib.Data.List.GetD
 
 /-!
@@ -237,19 +236,6 @@ private theorem step_inSpace (P : WithCalls) :
       fun y => (encStepIn y).length :=
   dispatch P.table .skip P.step (fun s _ => step_stmt_inSpace P s) (by space)
 
-/-- **Dispatching within a budget** on the element of a fixed list at a computed index. -/
-private theorem budget_dispatch {β γ κ : Type} {encIn : β ↪ List Bool} {encC : γ ↪ List Bool}
-    {Bs : β → ℕ} (l : List κ) (d : κ) (F : κ → β → γ)
-    (hF : ∀ x, ComputableInSpace (F x) encIn encC Bs) {i : β → ℕ}
-    (hi : ComputableInSpace i encIn encNat Bs) :
-    ComputableInSpace (fun b => F (l.getD (i b) d) b) encIn encC Bs := by
-  induction l generalizing i with
-  | nil => simpa using hF d
-  | cons x l ih =>
-    refine (budget_ite (budget_natIsZero hi) (hF x) (ih (budget_natPred hi))).of_enc_eq
-      fun b => ?_
-    rcases i b with _ | c <;> simp
-
 variable {α : Type}
 
 /-- A primitive applied to arguments and the input, next to stored registers. -/
@@ -298,21 +284,19 @@ private theorem stepBody_inSpace (P : WithCalls) (encA : α ↪ List Bool) :
   have hr := budget_comp_linear hloc hreg
   have hk : ComputableInSpace (fun q : ((Frame × Option Unit) × List Frame) × Regs => q.1.1.1.1)
       encRec encNat fun q => (encRec q).length := by space
-  have hans := budget_dispatch (encC := encNat) P.table .skip (P.answer encA) (fun s => ?_)
+  have hans := budget_dispatch (encB := encNat) P.table .skip (P.answer encA) (fun s _ => ?_)
     (budget_comp_linear hk hreg)
-  · have hb := budget_comp_linear (step_inSpace P) (budget_prod hcore hans)
-    exact hb
+  · exact (budget_comp_linear (step_inSpace P) (budget_prod hcore hans) :)
   cases s with
   | read i e =>
     exact budget_finite readCode (budget_inputBit (budget_comp_linear e.eval_inSpace hr) h)
   | prim i k args =>
     have hargs := budget_comp_linear (evalArgs_inSpace args) hr
-    have hl := budget_let (S := fun a => Nat.log2 (encA a).length)
+    exact budget_let (S := fun a => Nat.log2 (encA a).length)
       (f := fun p => args.map (·.eval p.1.2.2))
       (g := fun z : List ℕ × α => (P.prim k).f (z.1, encA z.2)) hargs
       ((P.prim k).inSpace_context encA) h
       (BigOLe.trans (.of_le fun _ => Nat.le_add_left _ _) h)
-    exact hl
   | _ => exact budget_const 0
 
 /-! ### Runs as calls of the recursion -/
@@ -343,101 +327,76 @@ private theorem mul_charge {M n w m : ℕ} (h : w + 1 + m ≤ n) : M * (w + 1) +
   exact Nat.mul_le_mul_left _ (by omega)
 
 /-- **A run is a call of the recursion**: its frames cost at most the program's constants times
-the budget of the run. -/
+the budget of the run. A statement with parts saves a frame of constant length when it calls a
+part, also when the budget `n` is zero; the term `P.frameCost.succ * s.height` pays for these
+frames, one for each level of nesting. -/
 private theorem calls_of_runs {encA : α ↪ List Bool} {a : α} {W G : ℕ} {s : Stmt} {x x' : Regs}
     {n : ℕ} (h : P.Runs (encA a) W G s x n x') (hs : s ∈ P.table) (o : Option Unit)
     (l : List Frame) :
     Calls (P.stepBody encA) encFrame encRegs a (W + (2 * G + 1) + P.frameCost) l
       (((P.idx s, 0, []), o), x)
       (P.frameCost.succ * (P.maxHeight + 1) * n + P.frameCost.succ * s.height) ((), x') := by
-  have hk {t : Stmt} (ht : t ∈ P.table) : P.idx t ≤ P.table.length := (idx_lt ht).le
-  have hf {t : Stmt} (ht : t ∈ P.table) {ph : ℕ} (hph : ph ≤ 2) :
-      (encFrame (P.idx t, ph, [])).length ≤ W + (2 * G + 1) + P.frameCost := by
-    have := length_encFrame_le (P := P) (hk ht) hph []
-    simp only [width, encList_nil, List.length_nil] at this
+  have hf {t : Stmt} (ht : t ∈ P.table) {ph : ℕ} (hph : ph ≤ 2) {saved : List ℕ}
+      (hw : width saved ≤ W) :
+      (encFrame (P.idx t, ph, saved)).length ≤ W + (2 * G + 1) + P.frameCost := by
+    have := length_encFrame_le (idx_lt ht).le hph saved
     omega
   have hst {y : Regs} (hy : Fits W G y) : (encRegs y).length ≤ W + (2 * G + 1) + P.frameCost := by
-    obtain ⟨hg, hr⟩ := hy
+    simp only [Fits, width] at hy
     simp only [length_encProd]
-    simp only [width] at hg hr
     omega
+  -- A statement `t` in phase `ph₀` calls its part `u`, saving phase `ph`.
+  have hpart {t u : Stmt} {ph₀ ph : ℕ} {o : Option Unit} {l : List Frame} {y : Regs} {m : ℕ}
+      {r₁ r : Unit × Regs} (ht : t ∈ P.table) (hu : u ∈ t.subs) (hh : u.height + 1 ≤ t.height)
+      (hph₀ : ph₀ ≤ 2) (hph : ph ≤ 2)
+      (hstep : P.stepBody encA (((((P.idx t, ph₀, []), o), l), y), a) =
+        (.inl ((P.idx t, ph, []), (P.idx u, 0, [])), y)) (hy : Fits W G y)
+      (hchild : u ∈ P.table → Calls (P.stepBody encA) encFrame encRegs a
+        (W + (2 * G + 1) + P.frameCost) ((P.idx t, ph, []) :: l) (((P.idx u, 0, []), none), y)
+        (P.frameCost.succ * (P.maxHeight + 1) * m + P.frameCost.succ * u.height) r₁)
+      (hrest : Calls (P.stepBody encA) encFrame encRegs a (W + (2 * G + 1) + P.frameCost) l
+        (((P.idx t, ph, []), some r₁.1), r₁.2)
+        (P.frameCost.succ * (P.maxHeight + 1) * m + P.frameCost.succ * t.height) r) :
+      Calls (P.stepBody encA) encFrame encRegs a (W + (2 * G + 1) + P.frameCost) l
+        (((P.idx t, ph₀, []), o), y)
+        (P.frameCost.succ * (P.maxHeight + 1) * m + P.frameCost.succ * t.height) r := by
+    refine .call hstep (hf ht hph₀ (by simp)) (hst hy) (hchild (mem_table_of_mem_subs ht hu))
+      hrest ?_ le_rfl
+    have h₁ := length_encFrame_le (idx_lt ht).le hph []
+    have h₂ := Nat.mul_le_mul_left P.frameCost.succ hh
+    simp only [width, encList_nil, List.length_nil, add_zero] at h₁
+    rw [Nat.mul_add] at h₂
+    omega
+  have hsub {t : Stmt} : t ∈ t.subs := Stmt.mem_subs_self t
   induction h generalizing o l with
-  | skip hx =>
-    exact .ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst hx)
-  | assign hx _ => exact .ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst hx)
-  | read hx _ => exact .ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst hx)
-  | load hx _ => exact .ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst hx)
-  | store hx _ => exact .ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst hx)
-  | prim hx _ => exact .ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst hx)
-  | @seq s t x x₁ x₂ n hs₁ ht₂ ih₁ ih₂ =>
-    have hms : s ∈ P.table := mem_table_of_mem_subs hs (by simp [Stmt.subs, Stmt.mem_subs_self])
-    have hmt : t ∈ P.table := mem_table_of_mem_subs hs (by simp [Stmt.subs, Stmt.mem_subs_self])
-    have hc₁ := length_encFrame_le (P := P) (hk hs) (show 1 ≤ 2 by omega) []
-    have hc₂ := length_encFrame_le (P := P) (hk hs) (show 2 ≤ 2 by omega) []
-    simp only [width, encList_nil, List.length_nil, add_zero] at hc₁ hc₂
-    have hsh : s.height + 1 ≤ (Stmt.seq s t).height := by simp [Stmt.height]
-    have hth : t.height + 1 ≤ (Stmt.seq s t).height := by simp [Stmt.height]
-    refine .call (saved := (P.idx (.seq s t), 1, [])) (child := (P.idx s, 0, []))
-      (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst hs₁.fits_start) (ih₁ hms none _)
-      (.call (saved := (P.idx (.seq s t), 2, [])) (child := (P.idx t, 0, []))
-        (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst ht₂.fits_start) (ih₂ hmt none _)
-        (.ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst ht₂.fits_end)) ?_ le_rfl)
-      ?_ le_rfl
-    · have := Nat.mul_le_mul_left P.frameCost.succ hth
-      rw [Nat.mul_add] at this
-      omega
-    · have := Nat.mul_le_mul_left P.frameCost.succ hsh
-      rw [Nat.mul_add] at this
-      omega
-  | @ite_lt e₁ e₂ s t x x' n hlt hs₁ ih =>
-    have hms : s ∈ P.table := mem_table_of_mem_subs hs (by simp [Stmt.subs, Stmt.mem_subs_self])
-    have hc₁ := length_encFrame_le (P := P) (hk hs) (show 1 ≤ 2 by omega) []
-    simp only [width, encList_nil, List.length_nil, add_zero] at hc₁
-    have hsh : s.height + 1 ≤ (Stmt.ite e₁ e₂ s t).height := by simp [Stmt.height]
-    refine .call (saved := (P.idx (.ite e₁ e₂ s t), 1, [])) (child := (P.idx s, 0, []))
-      (by rw [stepBody_eq hs]; simp [step, hlt]) (hf hs (by omega)) (hst hs₁.fits_start)
-      (ih hms none _) (.ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst hs₁.fits_end))
-      ?_ le_rfl
-    have := Nat.mul_le_mul_left P.frameCost.succ hsh
-    rw [Nat.mul_add] at this
-    omega
-  | @ite_ge e₁ e₂ s t x x' n hge ht₁ ih =>
-    have hmt : t ∈ P.table := mem_table_of_mem_subs hs (by simp [Stmt.subs, Stmt.mem_subs_self])
-    have hc₁ := length_encFrame_le (P := P) (hk hs) (show 1 ≤ 2 by omega) []
-    simp only [width, encList_nil, List.length_nil, add_zero] at hc₁
-    have hth : t.height + 1 ≤ (Stmt.ite e₁ e₂ s t).height := by simp [Stmt.height]
-    refine .call (saved := (P.idx (.ite e₁ e₂ s t), 1, [])) (child := (P.idx t, 0, []))
-      (by rw [stepBody_eq hs]; simp [step, Nat.not_lt.mpr hge]) (hf hs (by omega))
-      (hst ht₁.fits_start) (ih hmt none _)
-      (.ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst ht₁.fits_end)) ?_ le_rfl
-    have := Nat.mul_le_mul_left P.frameCost.succ hth
-    rw [Nat.mul_add] at this
-    omega
+  | skip hx | assign hx _ | read hx _ | load hx _ | store hx _ | prim hx _ =>
+    exact .ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega) (by simp)) (hst hx)
   | loop_ge hx hge =>
-    exact .ret (by rw [stepBody_eq hs]; simp [step, Nat.not_lt.mpr hge]) (hf hs (by omega))
-      (hst hx)
-  | @loop_lt e₁ e₂ s x x₁ x₂ n hlt hs₁ _ ih₁ ih₂ =>
-    have hms : s ∈ P.table := mem_table_of_mem_subs hs (by simp [Stmt.subs, Stmt.mem_subs_self])
-    have hc₀ := length_encFrame_le (P := P) (hk hs) (show 0 ≤ 2 by omega) []
-    simp only [width, encList_nil, List.length_nil, add_zero] at hc₀
-    have hsh : s.height + 1 ≤ (Stmt.loop e₁ e₂ s).height := by simp [Stmt.height]
-    refine .call (saved := (P.idx (.loop e₁ e₂ s), 0, [])) (child := (P.idx s, 0, []))
-      (by rw [stepBody_eq hs]; simp [step, hlt]) (hf hs (by omega)) (hst hs₁.fits_start)
-      (ih₁ hms none _) (ih₂ hs (some ()) l) ?_ le_rfl
-    have := Nat.mul_le_mul_left P.frameCost.succ hsh
-    rw [Nat.mul_add] at this
-    omega
+    exact .ret (by rw [stepBody_eq hs]; simp [step, Nat.not_lt.mpr hge])
+      (hf hs (by omega) (by simp)) (hst hx)
+  | seq hs₁ ht₂ ih₁ ih₂ =>
+    refine hpart (ph₀ := 0) (ph := 1) hs (by simp [Stmt.subs, hsub]) (by simp [Stmt.height])
+      (by omega) (by omega) (by rw [stepBody_eq hs]; rfl) hs₁.fits_start (ih₁ · none _) ?_
+    exact hpart (ph₀ := 1) (ph := 2) hs (by simp [Stmt.subs, hsub]) (by simp [Stmt.height])
+      (by omega) (by omega) (by rw [stepBody_eq hs]; rfl) ht₂.fits_start (ih₂ · none _)
+      (.ret (by rw [stepBody_eq hs]; rfl) (hf hs le_rfl (by simp)) (hst ht₂.fits_end))
+  | ite_lt hlt hs₁ ih | ite_ge hlt hs₁ ih =>
+    exact hpart (ph₀ := 0) (ph := 1) hs (by simp [Stmt.subs, hsub]) (by simp [Stmt.height])
+      (by omega) (by omega) (by rw [stepBody_eq hs]; simp [step, hlt, Nat.not_lt.mpr])
+      hs₁.fits_start (ih · none _)
+      (.ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega) (by simp)) (hst hs₁.fits_end))
+  | loop_lt hlt hs₁ _ ih₁ ih₂ =>
+    exact hpart (ph₀ := 0) (ph := 0) hs (by simp [Stmt.subs, hsub]) (by simp [Stmt.height])
+      (by omega) (by omega) (by rw [stepBody_eq hs]; simp [step, hlt]) hs₁.fits_start
+      (ih₁ · none _) (ih₂ hs _ l)
   | @call i p args g r g' r' n n₁ hx hbody hx' hn ih =>
     have hmb := body_mem_table (P := P) p
-    have hc := length_encFrame_le (P := P) (hk hs) (show 1 ≤ 2 by omega) r
+    have hc := length_encFrame_le (idx_lt hs).le (show 1 ≤ 2 by omega) r
     have hH : (P.body p).height ≤ P.maxHeight := le_listMax hmb
     have hr : width r ≤ W := hx.2
-    simp only [width] at hc hr
     refine .call (saved := (P.idx (.call i p args), 1, r)) (child := (P.idx (P.body p), 0, []))
-      (by rw [stepBody_eq hs]; rfl) (hf hs (by omega)) (hst hx) (ih hmb none _)
-      (.ret (by rw [stepBody_eq hs]; rfl)
-        (show (encFrame (P.idx (.call i p args), 1, r)).length ≤ _ by omega)
-        (hst hbody.fits_end)) ?_ le_rfl
+      (by rw [stepBody_eq hs]; rfl) (hf hs (by omega) (by simp)) (hst hx) (ih hmb none _)
+      (.ret (by rw [stepBody_eq hs]; rfl) (hf hs (by omega) hr) (hst hbody.fits_end)) ?_ le_rfl
     have hm := mul_charge (M := P.frameCost.succ * (P.maxHeight + 1)) hn
     have h₁ : width r + 1 + P.frameCost + P.frameCost.succ * P.maxHeight ≤
         P.frameCost.succ * (P.maxHeight + 1) * (width r + 1) := by
@@ -449,7 +408,6 @@ private theorem calls_of_runs {encA : α ↪ List Bool} {a : α} {W G : ℕ} {s 
       omega
     have h₂ := Nat.mul_le_mul_left P.frameCost.succ hH
     simp only [Stmt.height, Nat.mul_zero, Nat.add_zero]
-    simp only [width] at h₁ hm
     omega
 
 /-- **Running counter programs with calls.** If procedure `p` of `P` returns `f a` from the global
@@ -478,36 +436,11 @@ theorem computableInSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
       (encProd encUnit encRegs) encNat fun x => (encProd encUnit encRegs x).length := by space
   have hf : f = fun a => (rf a).2.getD 0 0 := funext fun a => (hrf a).2.symm
   subst hf
-  have hK₁ : 0 < P.frameCost.succ * (P.maxHeight + 1) :=
-    Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-  have hK : P.frameCost.succ ≤ P.frameCost.succ * (P.maxHeight + 1) :=
-    Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  refine (budget_comp_linear hget hrec).weaken ⟨P.frameCost.succ * (P.maxHeight + 1) *
-    (P.frameCost + (P.body p).height + (encUnit ()).length + 3), fun a => ?_⟩
-  dsimp only
-  generalize P.frameCost.succ * (P.maxHeight + 1) = K at hK hK₁ ⊢
-  generalize P.frameCost = c at hK ⊢
-  generalize (P.body p).height = h
-  generalize (encUnit ()).length = u
-  generalize Nat.log2 (encA a).length = g
-  have hX : 2 * K ≤ K * (c + h + u + 3) := by
-    rw [Nat.mul_comm 2 K]
-    exact Nat.mul_le_mul_left _ (by omega)
-  have hXG := Nat.mul_le_mul_right (S a + W a + G a + B a + g) hX
-  have hR : K * (c + h + u + 3) * (S a + W a + G a + B a + g + 1) =
-      K * (c + h + u + 3) * (S a + W a + G a + B a + g) + (K * c + K * h + K * u + 3 * K) := by
-    ring
-  have hG : 2 * K * (S a + W a + G a + B a + g) =
-      2 * (K * S a) + 2 * (K * W a) + 2 * (K * G a) + 2 * (K * B a) + 2 * (K * g) := by ring
-  have h₄ := Nat.mul_le_mul_right h hK
-  have h₅ := Nat.le_mul_of_pos_left (S a) hK₁
-  have h₆ := Nat.le_mul_of_pos_left (W a) hK₁
-  have h₇ := Nat.le_mul_of_pos_left g hK₁
-  have h₈ := Nat.le_mul_of_pos_left c hK₁
-  have h₉ := Nat.le_mul_of_pos_left u hK₁
-  have h₁₀ := Nat.le_mul_of_pos_left (G a) hK₁
-  rw [hR]
-  omega
+  refine (budget_comp_linear hget hrec).weaken (.of_le_linear
+    (P.frameCost.succ * (P.maxHeight + 1) + 2)
+    (P.frameCost + 1 + P.frameCost.succ * (P.body p).height + (encUnit ()).length) fun a => ?_)
+  generalize P.frameCost.succ * (P.maxHeight + 1) = K
+  nlinarith
 
 end WithCalls
 

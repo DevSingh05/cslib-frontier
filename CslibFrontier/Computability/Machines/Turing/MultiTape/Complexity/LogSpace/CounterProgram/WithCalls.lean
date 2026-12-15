@@ -27,6 +27,10 @@ registers are shared by all procedures: they are charged once, and calls do not 
 Primitives (`Turing.CounterProgram.WithCalls.Prim`) are fixed functions of arguments and the input
 word, computed in linear space without frames.
 
+The semantics is total. A call of a procedure that the program does not have runs the body
+`skip`, so its value is its first argument, or `0` without arguments; a primitive that the program
+does not have has value `0`.
+
 ## Main definitions
 
 * `Turing.CounterProgram.WithCalls.Stmt`: statements: assignment, input read, access to the global
@@ -48,8 +52,6 @@ public section
 namespace Turing
 
 namespace CounterProgram
-
-deriving instance DecidableEq for Expr
 
 /-- The registers `r` with `v` in register `i`, extended by zeros as needed. -/
 @[expose] def write (r : List ℕ) : ℕ → ℕ → List ℕ
@@ -95,7 +97,9 @@ inductive Stmt where
   | ite (a b : Expr) (s t : Stmt)
   /-- Repeat the body while the value of `a` is less than that of `b`. -/
   | loop (a b : Expr) (s : Stmt)
-  /-- Store in local register `i` the value of procedure `p` on the values of the arguments. -/
+  /-- Store in local register `i` the value of procedure `p` on the values of the arguments. If
+  the program has no procedure `p`, its body is `skip` (`Turing.CounterProgram.WithCalls.body`),
+  and the value is the first argument, or `0` without arguments. -/
   | call (i p : ℕ) (args : List Expr)
   deriving Inhabited, DecidableEq
 
@@ -127,7 +131,8 @@ namespace CounterProgram.WithCalls
 
 open MultiTapeTM
 
-/-- The body of procedure `p`; it does nothing if there is no such procedure. -/
+/-- The body of procedure `p`; it is `skip` if there is no such procedure, so that a call of it
+returns its first argument. -/
 @[expose] def body (P : WithCalls) (p : ℕ) : Stmt := P.procs.getD p .skip
 
 /-- Primitive `k`; it has value `0` if there is no such primitive. -/
