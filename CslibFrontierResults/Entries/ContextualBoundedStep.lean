@@ -98,3 +98,23 @@ register_result "regular-languages-are-internal-contextual" where
     and wv induce the same transition map; the converse inclusion uses the pigeonhole \
     principle on the prefixes of length at most n₀. The selectors here are not length-bounded \
     and computability of the choice mapping is not formalized (the Handbook's REG ⊆ ICCc)."
+
+register_result "plus-union-balanced-not-internal-contextual-with-choice" where
+  title := "a⁺ ∪ {aⁿbⁿ | n ≥ 1} is not an internal contextual language with choice"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.1 (the witness a⁺ ∪ {aⁿbⁿ | n ≥ 1} ∉ ICC in its proof)",
+      locator := "Section 2.5, p. 249" }
+  ]
+  theorems := [
+    Cslib.Language.not_isContextualLanguage_internal_plusUnionBalanced
+  ]
+  corollaries := [
+    Cslib.ContextualGrammar.mem_axioms_or_exists_rule
+  ]
+  review := .recorded
+  scope := "For a ≠ b and any selector family. As in the Handbook: long words aᴺ need a \
+    nonempty context over {a} whose selector contains some aⁱ; adjoining it at the factor aⁱ of \
+    aⁱ⁺¹bⁱ⁺¹ gives a word with b but more a's than b's. That this language is linear (so that \
+    LIN ⊄ ICC) is not formalized here."

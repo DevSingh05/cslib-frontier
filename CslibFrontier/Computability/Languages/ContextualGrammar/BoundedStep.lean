@@ -38,6 +38,8 @@ with `|x| > p` is `x = uyv` for some `y ∈ L` and `0 < |uv| ≤ p`.
 * `Cslib.IsContextualLanguage.external_pumping`: pumping for external contextual languages
   without choice (Lemma 2.5).
 * `Cslib.isContextualLanguage_internal_of_isRegular`: `REG ⊆ ICC` (Lemma 2.10).
+* `Cslib.Language.not_isContextualLanguage_internal_plusUnionBalanced`: the linear language
+  `a⁺ ∪ {aⁿbⁿ}` is not in `ICC` (from the proof of Theorem 2.1).
 -/
 
 @[expose] public section
@@ -546,6 +548,88 @@ theorem not_isContextualLanguage_internal_anbncn {F : _root_.Language T → Prop
   · have := hx _ ha _ hc; omega
   · have := hx _ ha _ hb; omega
   · have := hx _ ha _ hb; omega
+
+/-- In a contextual grammar, every generated word is an axiom, or contains every letter of some
+nonempty context of a rule together with every letter of a word selected by that rule. -/
+theorem _root_.Cslib.ContextualGrammar.mem_axioms_or_exists_rule (G : ContextualGrammar T)
+    {m : ContextualMode} {w : List T} (hw : w ∈ G.language m) :
+    w ∈ G.axioms ∨ ∃ r ∈ G.rules, ∃ x ∈ r.selector, r.context.left ++ r.context.right ≠ [] ∧
+      (∀ d ∈ r.context.left ++ r.context.right, d ∈ w) ∧ ∀ d ∈ x, d ∈ w := by
+  refine G.language_ind (P := fun w => w ∈ G.axioms ∨ ∃ r ∈ G.rules, ∃ x ∈ r.selector,
+    r.context.left ++ r.context.right ≠ [] ∧ (∀ d ∈ r.context.left ++ r.context.right, d ∈ w) ∧
+      ∀ d ∈ x, d ∈ w) (fun a ha => .inl ha) (fun u v _ hstep ih => ?_) hw
+  have key : ∀ r ∈ G.rules, ∀ p x s, x ∈ r.selector → u = p ++ x ++ s →
+      v = p ++ r.context.adjoin x ++ s →
+      (v ∈ G.axioms ∨ ∃ r ∈ G.rules, ∃ x ∈ r.selector,
+        r.context.left ++ r.context.right ≠ [] ∧
+        (∀ d ∈ r.context.left ++ r.context.right, d ∈ v) ∧ ∀ d ∈ x, d ∈ v) := by
+    intro r hr p x s hx hu hv
+    by_cases he : r.context.left ++ r.context.right = []
+    · obtain ⟨hl, hr'⟩ := List.append_eq_nil_iff.mp he
+      have : v = u := by rw [hv, hu]; simp [WordContext.adjoin, hl, hr']
+      rw [this]
+      exact ih
+    · refine .inr ⟨r, hr, x, hx, he, fun d hd => ?_, fun d hd => ?_⟩
+      · rw [hv]
+        rcases List.mem_append.mp hd with hd | hd <;> simp [WordContext.adjoin, hd]
+      · rw [hv]
+        simp [WordContext.adjoin, hd]
+  cases m with
+  | external =>
+    obtain ⟨r, hr, hu, rfl⟩ := hstep
+    exact key r hr [] u [] hu (by simp) (by simp)
+  | internal =>
+    obtain ⟨p, x, s, rfl, r, hr, hx, rfl⟩ := G.internalStep_iff.mp hstep
+    exact key r hr p x s hx rfl rfl
+
+/-- `a⁺ ∪ {aⁿbⁿ | n ≥ 1}`. -/
+def plusUnionBalanced (a b : T) : _root_.Language T :=
+  {w | ∃ n, w = List.replicate (n + 1) a ∨
+    w = List.replicate (n + 1) a ++ List.replicate (n + 1) b}
+
+/-- From the proof of **Theorem 2.1** [EhrenfeuchtPaunRozenberg1997]: for `a ≠ b`, the linear
+language `a⁺ ∪ {aⁿbⁿ | n ≥ 1}` is not an internal contextual language with choice. -/
+theorem not_isContextualLanguage_internal_plusUnionBalanced {F : _root_.Language T → Prop}
+    {a b : T} (hab : a ≠ b) : ¬ IsContextualLanguage .internal F (plusUnionBalanced a b) := by
+  classical
+  rintro ⟨G, -, hL⟩
+  set N := (G.axioms.map List.length).sum with hN
+  have hlong : List.replicate (N + 1) a ∈ G.language .internal := by rw [hL]; exact ⟨N, .inl rfl⟩
+  rcases G.mem_axioms_or_exists_rule hlong with hax | ⟨r, hr, x, hx, hne, hctx, hxa⟩
+  · have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) hax)
+    simp only [List.length_replicate] at this
+    omega
+  have hctx' : ∀ d ∈ r.context.left ++ r.context.right, d = a :=
+    fun d hd => List.eq_of_mem_replicate (hctx d hd)
+  have hxrep : x = List.replicate x.length a :=
+    List.eq_replicate_iff.mpr ⟨rfl, fun d hd => List.eq_of_mem_replicate (hxa d hd)⟩
+  set i := x.length
+  have hW : List.replicate (i + 1) a ++ List.replicate (i + 1) b ∈ G.language .internal := by
+    rw [hL]; exact ⟨i, .inr rfl⟩
+  have hstep : G.Step .internal (List.replicate (i + 1) a ++ List.replicate (i + 1) b)
+      ([a] ++ r.context.adjoin x ++ List.replicate (i + 1) b) :=
+    G.internalStep_iff.mpr ⟨[a], x, List.replicate (i + 1) b, by
+      rw [hxrep, List.replicate_succ]; simp, r, hr, hx, rfl⟩
+  have hW' := G.mem_language_of_step hW hstep
+  rw [hL] at hW'
+  have hbmem : b ∈ [a] ++ r.context.adjoin x ++ List.replicate (i + 1) b := by simp
+  have hcb : (r.context.left ++ r.context.right).count b = 0 :=
+    List.count_eq_zero.mpr fun h => hab (hctx' b h).symm
+  have hca : (r.context.left ++ r.context.right).count a =
+      (r.context.left ++ r.context.right).length :=
+    List.count_eq_length.mpr fun d hd => (hctx' d hd).symm
+  have hpos := List.length_pos_iff.mpr hne
+  obtain ⟨n, hW' | hW'⟩ := hW'
+  · rw [hW'] at hbmem
+    exact hab (List.eq_of_mem_replicate hbmem).symm
+  · have h1 := congrArg (List.count a) hW'
+    have h2 := congrArg (List.count b) hW'
+    rw [hxrep] at h1 h2
+    simp only [WordContext.adjoin, List.count_append, List.count_replicate, List.count_singleton,
+      beq_iff_eq, hab, hab.symm, ite_true, ite_false] at h1 h2
+    simp only [List.count_append] at hcb hca
+    simp only [List.length_append] at hpos hca
+    omega
 
 end Language
 
