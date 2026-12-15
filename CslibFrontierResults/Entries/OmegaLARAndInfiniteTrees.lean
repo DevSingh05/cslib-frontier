@@ -19,7 +19,9 @@ register_result "gurevich-harrington-lar-parity" where
   sources := [
     { paper := GurevichHarrington1982, theorem := unverified, locator := unverified },
     { paper := Thomas1990, theorem := unverified, locator := unverified },
-    { paper := Thomas1997, theorem := unverified, locator := unverified }
+    { paper := Thomas1997,
+      theorem := "Later appearance record (proof of Theorem 6.1)",
+      locator := "Volume III, Chapter 7, Section 6.1, p. 433" }
   ]
   theorems := [
     Cslib.Automata.DA.Muller.toParity_language_eq,
@@ -43,9 +45,9 @@ register_result "gurevich-harrington-lar-parity" where
     theorem (Cslib.ωLanguage.IsRegular.iff_da_muller in Omega/McNaughton.lean, #15169) to obtain \
     IsRegular.iff_da_parity and IsRegular.iff_da_streett. Handbook 3.7 word-MSO and S1S \
     decidability are already covered by Cslib.Logic.WordMSO.sentenceToFinBuchi and \
-    Cslib.Logic.WordMSO.decidableS1SValid; finite ranked-tree MSO (Theorem 3.6) is tracked in \
-    #14912, and Rabin infinite-tree complementation and S2S decidability in #14900. Exact \
-    primary-source theorem numbers and page locators remain unverified."
+    Cslib.Logic.WordMSO.decidableS1SValid (registered as `buchi-theorem-s1s`); finite ranked-tree \
+    MSO, Rabin infinite-tree complementation and S2S decidability are registered separately. \
+    Theorem numbers and locators of the original papers remain unverified."
 
 register_result "rabin-infinite-tree-automata" where
   title := "Infinite binary tree automata: parity-game emptiness, Rabin's regular-tree basis \
@@ -55,7 +57,8 @@ register_result "rabin-infinite-tree-automata" where
     { paper := Rabin1969, theorem := unverified, locator := unverified },
     { paper := Rabin1970, theorem := unverified, locator := unverified },
     { paper := EmersonJutla1991, theorem := unverified, locator := unverified },
-    { paper := Thomas1997, theorem := unverified, locator := unverified }
+    { paper := Thomas1997, theorem := "Examples 6.1–6.2 and Theorem 6.6 (Rabin basis theorem)",
+      locator := "Volume III, Chapter 7, Sections 6.1 and 6.3, pp. 432 and 444" }
   ]
   theorems := [
     Cslib.Automata.Tree.ParityTreeAutomaton.nonempty_iff_mem_winEven,
@@ -83,7 +86,7 @@ register_result "rabin-infinite-tree-automata" where
     parity tree automata. Handbook 3.7 word-MSO / S1S coverage is provided by \
     Cslib.Logic.WordMSO.sentenceToFinBuchi and Cslib.Logic.WordMSO.decidableS1SValid, and \
     McNaughton–Safra determinization is covered by \
-    CslibFrontier.Computability.Automata.Omega.McNaughton (#15169); deferred targets are tracked \
-    in #14900 (Rabin complementation 6.3, tree MSO 6.7, S2S decidability 6.8) and #14912 (finite \
-    ranked-tree MSO Theorem 3.6). Exact primary-source theorem numbers and locators remain \
-    unverified."
+    CslibFrontier.Computability.Automata.Omega.McNaughton (#15169); Rabin complementation \
+    (Theorem 6.3), tree MSO (Theorem 6.7), S2S decidability (Theorem 6.8) and finite ranked-tree \
+    MSO (Theorem 3.6) are registered separately. Theorem numbers and locators of the original \
+    papers remain unverified."
