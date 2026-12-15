@@ -520,6 +520,7 @@ import CslibFrontierResults.Entries.ContextualFiniteSubstitution
 import CslibFrontierResults.Entries.ContextualLinearOne
 import CslibFrontierResults.Entries.ContextualMinimalWords
 import CslibFrontierResults.Entries.ContextualMixProperty
+import CslibFrontierResults.Entries.ContextualPalindromes
 import CslibFrontierResults.Entries.ContextualMorphism
 import CslibFrontierResults.Entries.ContextualRegularIntersection
 import CslibFrontierResults.Entries.ContextualRightProlongation

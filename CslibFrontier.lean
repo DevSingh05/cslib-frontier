@@ -10855,6 +10855,7 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 public import CslibFrontier.Computability.Languages.ContextualGrammar.LinearOne
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Minimal
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Mix
+public import CslibFrontier.Computability.Languages.ContextualGrammar.Palindrome
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Morphism
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RegularIntersection
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RightProlongation
