@@ -75,8 +75,7 @@ register_result "external-contextual-languages-without-choice-closed-under-morph
   review := .recorded
   scope := "Covers arbitrary, possibly erasing, morphisms between arbitrary alphabets, using \
     the construction of Lemma 2.13: map the axioms and both sides of every context. Finite \
-    substitutions (whose ECC case has its own group) and the IC case (which fails, see the \
-    erratum entry) are not covered by this group."
+    substitutions are covered by separate groups; the IC case fails (see the erratum entry)."
 
 register_result "external-contextual-languages-not-closed-under-inverse-morphisms" where
   title := "External contextual languages are not closed under inverse morphisms"
