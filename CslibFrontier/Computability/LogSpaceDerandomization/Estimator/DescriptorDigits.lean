@@ -7,7 +7,6 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedRowDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorRow
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.PortDigits
 
@@ -29,8 +28,6 @@ numbered descriptors of the group.
 
 * `descriptorDigits_increment`: the increment digits represent the row increment in the clamp
   unit of its group.
-* `PortSystem.exists_at_of_digitStreams`: a port system covering below a budget extends to the
-  budget by the positions of the clamped row computed from the increment digits.
 -/
 
 public section
@@ -344,71 +341,5 @@ theorem descriptorDigits_increment (Q : PortSystem B E N) (p : EstimatorParams)
   rw [← hsum]
   unfold DescriptorRead.incrementDigits
   exact congrArg (U * ·) (streamVal_sumDigits _ hcount (fun i _ => (hterm i).2) hnorm)
-
-open Classical in
-/-- **The increment digits extend the port system**: a port system covering below `M` extends to
-cover `M` by the positions of the clamped row computed from the increment digits. -/
-theorem PortSystem.exists_at_of_digitStreams (p : EstimatorParams) (e₀ : ZMod P → ℝ)
-    (Q : PortSystem B (estimates p B e₀) N) (M ζBits ηBits c margin : ℕ)
-    (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
-    (hcap : compatibleCapacity concreteParams.K 1 0 ≤ N)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
-    (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
-    (hE : ∀ m, (estimates p B e₀ m).Shaped) (read : DescriptorRead concreteParams.m)
-    (hread : ∀ j < groups M, read.Agrees Q c M (dyadicSlack (groups M) j)) :
-    let E := estimates p B e₀
-    let b := c + 4 + margin
-    let row τ σ x :=
-      let X := descriptorCandidateRow Q p τ M hcover σ x (fun _ _ => false)
-      let inc (j : ℕ) (y : ZMod P) (ν : Fin 2) := read.incrementDigits p (.ofTask τ)
-        concreteParams.k N M P ζBits c margin (ofEnv σ) x.val j y.val ν
-      ClampedRowDigits.iterate X concreteParams.K b ηBits M inc (groups M)
-    (∀ τ σ x y, taskTable p B E M τ (taskFn p τ) σ x y =
-      taskClamped p B E M b τ (taskFn p τ) σ x y) →
-    ∃ Q' : PortSystem B E N, Q'.base = Q.base ∧
-      (∀ m < M, ∀ τ, Q'.pos τ m = Q.pos τ m) ∧ Q'.CoversRowsAt M ∧
-      ∀ τ σ x, τ.frame.X (copyBase P concreteParams) σ x →
-        ∀ i : Fin (compatibleCapacity concreteParams.K 1 0),
-          Q'.pos τ M σ x (Fin.castLE hcap i) = (row τ σ x).position i.val := by
-  intro E b row htable
-  let X (τ : RowTask P concreteParams) (σ : Environment P 3) (x : ZMod P) :=
-    descriptorCandidateRow Q p τ M hcover σ x (fun _ _ => false)
-  let inc (τ : RowTask P concreteParams) (σ : Environment P 3) (x : ZMod P) (j : ℕ)
-      (y : ZMod P) (ν : Fin 2) := read.incrementDigits p (.ofTask τ) concreteParams.k N M P ζBits
-    c margin (ofEnv σ) x.val j y.val ν
-  let Y (τ : RowTask P concreteParams) (σ : Environment P 3) (x : ZMod P) :=
-    ClampedRowDigits.candidateRow (X τ σ x) concreteParams.K b ηBits M (inc τ σ x)
-  let keep (τ : RowTask P concreteParams) (σ : Environment P 3) (x : ZMod P) := (Y τ σ x).keep
-  have hζ0 : 0 < p.ζ := by
-    rw [hζ]
-    positivity
-  have hζ1 : p.ζ ≤ 1 := by
-    rw [hζ]
-    exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
-  have hs τ σ x j (hj : j < groups M) :
-      (Y τ σ x).Tests (compatibleCapacity concreteParams.K (groups M))
-        (fun _ => concreteParams.K) (dyadicFloor p.η (groups M)) (clampRange b M) j := by
-    rw [hη]
-    have hΔ k (hk : k < groups M) y ν := abs_taskRowIncrement_le_clampRange
-      (B := B) (E := E) (p := p) (M := M) hb hζ0.le hζ1 hE τ σ x y hk ν
-    have hi k (hk : k < groups M) y ν := descriptorDigits_increment Q p τ σ x y ν hcover hk hc
-      hline hb hζ hE (hread k hk)
-    exact (ClampedRowDigits.iterate_spec (X τ σ x) concreteParams.K b ηBits M (inc τ σ x)
-      (NormalizedRow.rank_pos concreteParams) hΔ hi (groups M) le_rfl).1 j hj
-  have hy τ σ x : descriptorCandidateRow Q p τ M hcover σ x (keep τ σ x) = Y τ σ x :=
-    (ClampedRowDigits.candidateRow_eq (X τ σ x) concreteParams.K b ηBits M (inc τ σ x)).symm
-  obtain ⟨Q', hb', hp, hcov, hout⟩ :=
-    PortSystem.exists_at_of_retained p e₀ Q hcover hcap b hζ0 keep htable
-      (fun τ σ x _ j hj => by
-        change (descriptorCandidateRow Q p τ M hcover σ x (keep τ σ x)).Tests _ _ _ _ j
-        rw [hy τ σ x]
-        exact hs τ σ x j hj)
-  refine ⟨Q', hb', hp, hcov, fun τ σ x hx i =>
-    ((hout τ σ x (Fin.castLE hcap i)).trans (ite_eq_left ⟨hx, i.isLt⟩)).trans ?_⟩
-  change (descriptorCandidateRow Q p τ M hcover σ x (keep τ σ x)).pos _ _ _ = _
-  rw [hy τ σ x]
-  exact congrFun (ClampedRowDigits.iterate_position (X τ σ x)
-    concreteParams.K b ηBits M (inc τ σ x) (groups M)).symm i.val
 
 end Matrix.HierarchyParams.H4RankEnvironment
