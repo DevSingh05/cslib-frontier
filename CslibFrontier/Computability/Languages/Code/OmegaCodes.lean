@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import Cslib.Foundations.Data.OmegaSequence.Flatten
+public import Mathlib.Data.Fintype.Pigeonhole
 
 /-!
 # ω-codes
@@ -25,6 +26,12 @@ and proves:
   p. 550), and hence so is every block code (Example 3.1(2)).
 * Example 3.1(4): `{0, 01, 11}` is a code but not an ω-code, since
   `0 (11)^ω = 01 (11)^ω`; so the inclusion `𝒦_ω ⊆ 𝒦_*` is proper.
+* Theorem 3.1, (a) ⇔ (b): a language of nonempty words is a code if and only if, for every
+  `u ∈ K⁺`, the periodic word `u^ω` has a unique factorization over `K`
+  (`isUniquelyDecodable_iff_forall_flatten_const`). For the forward direction, among any
+  `|u| + 1` consecutive cut points of a factorization of `u^ω` two have the same residue modulo
+  `|u|`; unique decodability turns this into `P ++ B = U^t ++ P` for the factorization prefix
+  `P`, so `P` is a prefix of the periodic factorization.
 -/
 
 @[expose] public section
@@ -46,18 +53,23 @@ private theorem take_const (v : List α) (m : ℕ) :
     (ωSequence.const v).take m = List.replicate m v :=
   List.ext_getElem (by simp) fun i _ _ => by simp [get_const]
 
-private theorem flatten_append_const {L : List (List α)} {v : List α} (hv : v ≠ [])
-    (hL : ∀ w ∈ L, w ≠ []) :
-    (L ++ω ωSequence.const v).flatten = L.flatten ++ω (ωSequence.const v).flatten := by
-  have hpos : ∀ k, 0 < ((L ++ω ωSequence.const v) k).length := by
+private theorem flatten_append {L : List (List α)} {s : ωSequence (List α)}
+    (hs : ∀ k, 0 < (s k).length) (hL : ∀ w ∈ L, w ≠ []) :
+    (L ++ω s).flatten = L.flatten ++ω s.flatten := by
+  have hpos : ∀ k, 0 < ((L ++ω s) k).length := by
     intro k
     rcases lt_or_ge k L.length with hk | hk
     · rw [get_append_left _ _ _ hk]
       exact List.length_pos_iff.mpr (hL _ (List.getElem_mem hk))
-    · rw [get_append_right' hk, get_const]
-      exact List.length_pos_iff.mpr hv
+    · rw [get_append_right' hk]
+      exact hs _
   rw [← append_flatten hpos L.length, take_append_of_le_length (h := le_rfl), List.take_length,
     drop_append_ωSequence]
+
+private theorem flatten_append_const {L : List (List α)} {v : List α} (hv : v ≠ [])
+    (hL : ∀ w ∈ L, w ≠ []) :
+    (L ++ω ωSequence.const v).flatten = L.flatten ++ω (ωSequence.const v).flatten :=
+  flatten_append (fun k => by simpa [get_const] using List.length_pos_iff.mpr hv) hL
 
 /-- **[JurgensenKonstantinidis1997, Proposition 3.1]** Every ω-code is a code. -/
 theorem IsOmegaCode.isUniquelyDecodable {K : Set (List α)} (h : IsOmegaCode K) :
@@ -132,6 +144,189 @@ theorem isOmegaCode_of_forall_length_eq {K : Set (List α)} {n : ℕ} (hn : 0 < 
     (hK : ∀ w ∈ K, w.length = n) : IsOmegaCode K :=
   IsPrefixFree.isOmegaCode (fun x hx y hy hxy => hxy.eq_of_length (by rw [hK x hx, hK y hy]))
     fun h => absurd (hK [] h) (by simpa using hn.ne)
+
+/-! ### Theorem 3.1: codes and periodic infinite words -/
+
+/-- `l^ω` is a fixed point of `l ++ω ·`. -/
+private theorem flatten_const_eq_append {l : List α} (hl : l ≠ []) :
+    (ωSequence.const l).flatten = l ++ω (ωSequence.const l).flatten := by
+  have hpos : ∀ k, 0 < ((ωSequence.const l) k).length := fun k => by
+    simpa [get_const] using List.length_pos_iff.mpr hl
+  conv_lhs => rw [← cons_flatten hpos]
+  simp [head, get_const, tail_const]
+
+/-- The only fixed point of `l ++ω ·`, for a nonempty `l`, is `l^ω`. -/
+private theorem eq_flatten_const_of_eq_append {l : List α} (hl : l ≠ []) {s : ωSequence α}
+    (hs : s = l ++ω s) : s = (ωSequence.const l).flatten := by
+  have ht := flatten_const_eq_append hl
+  refine ωSequence.ext fun n => ?_
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    rw [hs, ht]
+    rcases lt_or_ge n l.length with h | h
+    · rw [get_append_left _ _ _ h, get_append_left _ _ _ h]
+    · rw [get_append_right' h, get_append_right' h]
+      exact ih _ (by have := List.length_pos_iff.mpr hl; omega)
+
+omit [Inhabited α] in
+private theorem eq_replicate_append_of_eq_append {l : List α} {s : ωSequence α}
+    (hs : s = l ++ω s) (t : ℕ) : s = (List.replicate t l).flatten ++ω s := by
+  induction t with
+  | zero => rfl
+  | succ t ih => rw [List.replicate_succ, List.flatten_cons, append_append_ωSequence, ← ih, ← hs]
+
+omit [Inhabited α] in
+/-- A list `P` with `P ++ B = Z ++ P` is a prefix of a power of `Z`. -/
+private theorem prefix_replicate_of_append_eq {Z : List α} :
+    ∀ (n : ℕ) {P B : List α}, P ++ B = Z ++ P → P.length ≤ n * Z.length →
+      P <+: (List.replicate n Z).flatten
+  | 0, P, _, _, hle => by simp_all
+  | n + 1, P, B, h, hle => by
+    rw [List.replicate_succ, List.flatten_cons]
+    have hP : P <+: Z ++ P := h ▸ List.prefix_append P B
+    rcases le_total P.length Z.length with h' | h'
+    · exact (List.prefix_of_prefix_length_le hP (List.prefix_append Z P) h').trans
+        (List.prefix_append _ _)
+    · obtain ⟨P', rfl⟩ := List.prefix_of_prefix_length_le (List.prefix_append Z P) hP h'
+      refine (List.prefix_append_right_inj _).mpr (prefix_replicate_of_append_eq n (B := B)
+        (by simpa using h) ?_)
+      simp only [List.length_append, Nat.succ_mul] at hle
+      omega
+
+/-- Over a code, the only factorization of `u^ω`, for `u = U.flatten` with `U` a nonempty list
+of codewords, is the periodic one `U^ω`. -/
+private theorem eq_flatten_const {K : Set (List α)}
+    (h : IsUniquelyDecodable K) (hK : [] ∉ K) {U : List (List α)} (hU : U ≠ [])
+    (hUK : ∀ w ∈ U, w ∈ K) {ls : ωSequence (List α)} (hls : ∀ k, ls k ∈ K)
+    (hflat : ls.flatten = (ωSequence.const U.flatten).flatten) :
+    ls = (ωSequence.const U).flatten := by
+  set c := (ωSequence.const U).flatten
+  set cf := (ωSequence.const U.flatten).flatten
+  have hne : ∀ w ∈ K, w ≠ [] := fun w hw h0 => hK (h0 ▸ hw)
+  have hu : U.flatten ≠ [] := by
+    obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil U hU
+    exact fun h0 => hne w (hUK w hw) (List.flatten_eq_nil_iff.mp h0 w hw)
+  have hm : 0 < U.flatten.length := List.length_pos_iff.mpr hu
+  have hc : c = U ++ω c := flatten_const_eq_append hU
+  have hcf : cf = U.flatten ++ω cf := flatten_const_eq_append hu
+  have hpos : ∀ k, 0 < (ls k).length := fun k => List.length_pos_iff.mpr (hne _ (hls k))
+  have hmemTake : ∀ n, ∀ w ∈ ls.take n, w ∈ K := by
+    intro n w hw
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hw
+    rw [take_get]
+    exact hls i
+  have hT : ∀ j, (ls.take j).flatten = cf.take (ls.take j).flatten.length := fun j => by
+    rw [← hflat, ← append_flatten hpos j, take_append_of_le_length (h := le_rfl),
+      List.take_length]
+  have key : ∀ N, ∃ j ≥ N, ls.take j = c.take j := by
+    intro N
+    let r : Fin (U.flatten.length + 1) → Fin U.flatten.length :=
+      fun i => ⟨(ls.take (N + i)).flatten.length % U.flatten.length, Nat.mod_lt _ hm⟩
+    obtain ⟨i, i', hii', hr⟩ := Fintype.exists_ne_map_eq_of_card_lt r (by simp)
+    wlog hlt : i < i' generalizing i i'
+    · exact this i' i hii'.symm hr.symm (lt_of_le_of_ne (not_lt.mp hlt) hii'.symm)
+    refine ⟨N + i, by omega, ?_⟩
+    set P := ls.take (N + i)
+    set B := (ls.drop (N + i)).take (i' - i)
+    have hPB : ls.take (N + i') = P ++ B := by rw [← take_add]; congr 1; omega
+    -- The two cut points have the same residue, so `B` is as long as a power of `u`.
+    have hmod : (P.flatten.length + B.flatten.length) % U.flatten.length =
+        P.flatten.length % U.flatten.length := by
+      have := congrArg Fin.val hr
+      simp only [r, hPB, List.flatten_append, List.length_append] at this
+      exact this.symm
+    obtain ⟨t, ht⟩ : U.flatten.length ∣ B.flatten.length := by
+      apply Nat.dvd_of_mod_eq_zero
+      simpa only [Nat.add_sub_cancel_left] using Nat.sub_mod_eq_zero_of_mod_eq hmod
+    set Ut := (List.replicate t U).flatten
+    have hUt : Ut.flatten = (List.replicate t U.flatten).flatten := by
+      simp [Ut, List.flatten_flatten, List.map_replicate]
+    have hlenUt : (List.replicate t U.flatten).flatten.length = U.flatten.length * t := by
+      simp [List.length_flatten, List.map_replicate, Nat.mul_comm]
+    have heq : P ++ B = Ut ++ P := by
+      refine h _ _ (by rw [← hPB]; exact hmemTake _) ?_ ?_
+      · intro w hw
+        rcases List.mem_append.mp hw with hw | hw
+        · obtain ⟨l, hl, hwl⟩ := List.mem_flatten.mp hw
+          exact hUK w (List.eq_of_mem_replicate hl ▸ hwl)
+        · exact hmemTake _ w hw
+      · have hq : (ls.take (N + i')).flatten.length =
+            (List.replicate t U.flatten).flatten.length + P.flatten.length := by
+          rw [hPB, List.flatten_append, List.length_append, hlenUt]
+          omega
+        rw [← hPB, hT, hq, List.flatten_append, hUt,
+          show P.flatten = cf.take P.flatten.length from hT _, append_take,
+          ← eq_replicate_append_of_eq_append hcf, length_take]
+    have hlenB : Ut.length = i' - i := by
+      have := congrArg List.length heq
+      simp only [List.length_append, B, length_take] at this
+      omega
+    have hPlen : P.length = N + i := length_take _ _
+    have hR := eq_replicate_append_of_eq_append (eq_replicate_append_of_eq_append hc t) (N + i)
+    have hpre := prefix_replicate_of_append_eq (N + i) heq
+      (hPlen ▸ Nat.le_mul_of_pos_right _ (by omega))
+    rw [List.prefix_iff_eq_take.mp hpre, hPlen, hR,
+      take_append_of_le_length (h := hPlen ▸ hpre.length_le)]
+  refine ωSequence.ext fun k => ?_
+  obtain ⟨j, hj, he⟩ := key (k + 1)
+  have := congrArg (fun l => l[k]?) he
+  simp only [getElem?_take (show k < j by omega)] at this
+  exact Option.some_inj.mp this
+
+/-- **[JurgensenKonstantinidis1997, Theorem 3.1, (a) ⇔ (b)]** A language `K` of nonempty words
+is a code if and only if, for every `u ∈ K⁺` (written as `u = U.flatten` for a nonempty list `U`
+of codewords), the infinite word `u^ω` has a unique factorization over `K`. -/
+theorem isUniquelyDecodable_iff_forall_flatten_const {K : Set (List α)} (hK : [] ∉ K) :
+    IsUniquelyDecodable K ↔ ∀ U : List (List α), U ≠ [] → (∀ w ∈ U, w ∈ K) →
+      ∀ ls ls' : ωSequence (List α), (∀ k, ls k ∈ K) → (∀ k, ls' k ∈ K) →
+        ls.flatten = (ωSequence.const U.flatten).flatten →
+        ls'.flatten = (ωSequence.const U.flatten).flatten → ls = ls' := by
+  refine ⟨fun h U hU hUK ls ls' hls hls' hf hf' =>
+    (eq_flatten_const h hK hU hUK hls hf).trans
+      (eq_flatten_const h hK hU hUK hls' hf').symm,
+    fun h L₁ L₂ h₁ h₂ hflat => ?_⟩
+  have hne : ∀ w ∈ K, w ≠ [] := fun w hw h0 => hK (h0 ▸ hw)
+  have hnil : ∀ L : List (List α), (∀ w ∈ L, w ∈ K) → L.flatten = [] → L = [] :=
+    fun L hL h0 => List.eq_nil_iff_forall_not_mem.mpr fun w hw =>
+      hne w (hL w hw) (List.flatten_eq_nil_iff.mp h0 w hw)
+  by_cases hL : L₁ = []
+  · subst hL
+    exact (hnil L₂ h₂ (by simpa using hflat.symm)).symm
+  set c := (ωSequence.const L₁).flatten
+  have hc : c = L₁ ++ω c := flatten_const_eq_append hL
+  have hcK : ∀ k, c k ∈ K := by
+    have hpos : ∀ k, 0 < ((ωSequence.const L₁) k).length := fun k => by
+      simpa [get_const] using List.length_pos_iff.mpr hL
+    intro k
+    have := (forall_flatten_iff hpos (· ∈ L₁)).mpr fun k => by
+      simp [get_const, List.forall_iff_forall_mem]
+    exact h₁ _ (this k)
+  have hcpos : ∀ k, 0 < (c k).length := fun k => List.length_pos_iff.mpr (hne _ (hcK k))
+  have hLne : ∀ L : List (List α), (∀ w ∈ L, w ∈ K) → ∀ w ∈ L, w ≠ [] :=
+    fun L hL w hw => hne w (hL w hw)
+  have hu : L₁.flatten ≠ [] := fun h0 => hL (hnil L₁ h₁ h0)
+  have hcflat : c.flatten = (ωSequence.const L₁.flatten).flatten :=
+    eq_flatten_const_of_eq_append hu (by rw [← flatten_append hcpos (hLne L₁ h₁), ← hc])
+  have hmem : ∀ k, (L₂ ++ω c) k ∈ K := by
+    intro k
+    rcases lt_or_ge k L₂.length with hk | hk
+    · rw [get_append_left _ _ _ hk]
+      exact h₂ _ (List.getElem_mem hk)
+    · rw [get_append_right' hk]
+      exact hcK _
+  have hseq := h L₁ hL h₁ c (L₂ ++ω c) hcK hmem hcflat (by
+    rw [flatten_append hcpos (hLne L₂ h₂), ← hflat, ← hcflat, ← flatten_append hcpos
+      (hLne L₁ h₁), ← hc])
+  rw [hc] at hseq
+  -- `L₁ ++ω c = L₂ ++ω c`, so one of `L₁`, `L₂` is a prefix of the other.
+  have hpre : ∀ A B : List (List α), (∀ w ∈ B, w ∈ K) → A.flatten = B.flatten → A <+: B →
+      A = B := by
+    rintro A B hB hAB ⟨R, rfl⟩
+    rw [hnil R (fun w hw => hB w (List.mem_append_right _ hw)) (by simpa using hAB),
+      List.append_nil]
+  rcases le_total L₁.length L₂.length with hle | hle
+  · exact hpre _ _ h₂ hflat (prefix_of_append_eq hseq hle)
+  · exact (hpre _ _ h₁ hflat.symm (prefix_of_append_eq hseq.symm hle)).symm
 
 /-! ### Example 3.1(4) -/
 

@@ -39,3 +39,21 @@ register_result "omega-codes-are-codes" where
     plain equality of ω-sequences here, which agrees with the source's notion for right-infinite \
     words. The ζ- and (−ω)-codes and the remaining inclusions of Proposition 3.1 are not \
     formalized."
+
+register_result "codes-via-periodic-infinite-words" where
+  title := "A language is a code iff every u^ω with u ∈ K⁺ factors uniquely"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Theorem 3.1, (a) ⇔ (b)",
+      locator := "Section 3, p. 527" }
+  ]
+  theorems := [
+    Cslib.Language.isUniquelyDecodable_iff_forall_flatten_const
+  ]
+  review := .recorded
+  scope := "For a language `K` of nonempty words over an inhabited alphabet, proves that `K` is \
+    uniquely decodable if and only if, for every nonempty list `U` of codewords, any two \
+    factorizations over `K` (ω-sequences of codewords) of `u^ω`, where `u = U.flatten`, are \
+    equal. Conditions (c) and (d) of Theorem 3.1 (finitely many factorizations of \
+    ultimately periodic words) are not formalized."
