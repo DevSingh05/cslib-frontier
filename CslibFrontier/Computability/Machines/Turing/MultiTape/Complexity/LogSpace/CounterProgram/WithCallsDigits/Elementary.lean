@@ -110,7 +110,7 @@ theorem divStep_iterate (p q k : ℕ) : (divStep q)^[k] (p % q) = 2 ^ k * p % q 
 theorem constBody_digitProc {c pl p q J D b M : ℕ} {Ok : List ℕ → Prop}
     (hc : P.body c = constBody pl p q) (hq : 0 < q) (hpq : p ≤ q) (hqJ : q ≤ J + 1023)
     (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G) (hM : J + 1024 ≤ 2 ^ M)
-    (hW : 8 * (2 * M + 1) ≤ W) :
+    (hW : 12 * (2 * M + 1) ≤ W) :
     DigitProc P w W G pl c Ok (fun _ => ratStream ((p : ℚ) / q)) J D b := by
   intro g hg t ht _ rfl
   rw [hc]
@@ -238,7 +238,7 @@ budget. -/
 theorem delayBody_digitProc {p pl d s J D b M : ℕ} {Ok : List ℕ → Prop} {x : List ℕ → ℕ → ℤ}
     (hp : P.body p = delayBody pl d s) (hd : DigitProc P w W G pl d Ok x J D b)
     (hx : ∀ g, Ok g → IsSignedStream (x g)) (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
-    (hM : J + 1024 ≤ 2 ^ M) (hW : 8 * (2 * M + 1) ≤ W) :
+    (hM : J + 1024 ≤ 2 ^ M) (hW : 12 * (2 * M + 1) ≤ W) :
     DigitProc P w W G pl p Ok (fun g => delayDigit s (x g)) J D (b + 2) := by
   intro g hg t ht _ rfl
   rw [hp]
@@ -283,7 +283,7 @@ sum modulo `1024` in local register `4` by the two digits. -/
     (.reg 1)) (.reg 2)) (.const 1012)) (.const 1024)))
 
 /-- The state update of `avgStep`. -/
-@[expose] def avgF (c₁ c₂ : ℕ) (st : List ℕ) : List ℕ :=
+@[expose] def avgF (_ c₁ c₂ : ℕ) (st : List ℕ) : List ℕ :=
   [(2 * st.getD 0 0 + c₁ + c₂ + 1012) % 1024, st.getD 0 0]
 
 /-- The output of the average: decode the digit from the window sums. -/
@@ -336,7 +336,7 @@ theorem avgBody_digitProc {p pl d₁ d₂ J J' D b M : ℕ} {Ok : List ℕ → P
     (hy : ∀ g, Ok g → IsSignedStream (y g)) (hvx : ∀ g, Ok g → |streamVal (x g)| ≤ 1)
     (hvy : ∀ g, Ok g → |streamVal (y g)| ≤ 1) (hD : 3 ≤ D)
     (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G) (hM : J + 1024 ≤ 2 ^ M)
-    (hW : 8 * (2 * M + 1) ≤ W) (hJ : J' + 5 ≤ J) :
+    (hW : 12 * (2 * M + 1) ≤ W) (hJ : J' + 5 ≤ J) :
     DigitProc P w W G pl p Ok (fun g => diffDigit (pairAvgApprox (x g) (y g))) J' D
       (b + 5 * D + 55) := by
   intro g hg t ht _ rfl
@@ -350,15 +350,15 @@ theorem avgBody_digitProc {p pl d₁ d₂ J J' D b M : ℕ} {Ok : List ℕ → P
     (fun st hst => by
       obtain ⟨a', c', rfl, ha', hc'⟩ := hst
       exact (width_le_of_bound (k := 2) (M := 10) (by simp) (by simp; omega)).trans (by omega))
-    (fun c₁ c₂ st _ _ hst => by
+    (fun _ c₁ c₂ st _ _ hst => by
       obtain ⟨a', c', rfl, ha', hc'⟩ := hst
       exact ⟨_, _, rfl, Nat.mod_lt _ (by omega), ha'⟩)
-    (fun g' c₁ c₂ r st N hst hc₁ hc₂ hr hg' => by
+    (fun i c₁ c₂ r st N hi hst hc₁ hc₂ hr => by
       obtain ⟨a', c', rfl, ha', hc'⟩ := hst
-      have hf : ∀ v ≤ 1023, Fits W G (g', 0 :: c₁ :: c₂ :: r :: v :: [c']) := fun v hv =>
-        fits_of_le hW hM hg' (by simp) (by bound_entries)
-      have hf' : ∀ v ≤ 1023, Fits W G (g', 0 :: c₁ :: c₂ :: r :: v :: [a']) := fun v hv =>
-        fits_of_le hW hM hg' (by simp) (by bound_entries)
+      have hf : ∀ v ≤ 1023, Fits W G (write g pl i, 0 :: c₁ :: c₂ :: r :: v :: [c']) :=
+        fun v hv => hR i hi.le _ (by simp) (by bound_entries)
+      have hf' : ∀ v ≤ 1023, Fits W G (write g pl i, 0 :: c₁ :: c₂ :: r :: v :: [a']) :=
+        fun v hv => hR i hi.le _ (by simp) (by bound_entries)
       exact runs_of_end_eq (.seq (.assign (hf a' (by omega)) (hf' a' (by omega)))
         (.assign (hf' a' (by omega)) (hf' ((2 * a' + c₁ + c₂ + 1012) % 1024) (by omega))))
         rfl)
@@ -399,7 +399,7 @@ private def demo : WithCalls where
   procs := [constBody 0 1 2, constBody 0 1 4, avgBody 0 0 1]
 
 private example (w : List Bool) :
-    DigitProc demo w 184 100 0 2 (· = []) (fun _ => diffDigit (pairAvgApprox
+    DigitProc demo w 276 100 0 2 (· = []) (fun _ => diffDigit (pairAvgApprox
       (ratStream ((1 : ℕ) / (2 : ℕ))) (ratStream ((1 : ℕ) / (4 : ℕ))))) 15 3 70 := by
   have hG : ∀ g : List ℕ, g = [] → ∀ j ≤ 20, width (write g 0 j) ≤ 100 := by
     rintro _ rfl j hj

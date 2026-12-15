@@ -187,23 +187,27 @@ positive. The local registers from `4` on hold the state. -/
   .loop (.const 0) (.reg 3) (scanStep pl d₁ d₂ step)
 
 /-- The state after a scan over `n` places from the place `j`, where the step takes the codes
-`e₁ i`, `e₂ i` at the place `i` and the state `st` to `f (e₁ i) (e₂ i) st`. -/
-@[expose] def scanFold (f : ℕ → ℕ → List ℕ → List ℕ) (e₁ e₂ : ℕ → ℕ) : ℕ → ℕ → List ℕ → List ℕ
+`e₁ i`, `e₂ i` at the place `i` and the state `st` to `f i (e₁ i) (e₂ i) st`. -/
+@[expose] def scanFold (f : ℕ → ℕ → ℕ → List ℕ → List ℕ) (e₁ e₂ : ℕ → ℕ) :
+    ℕ → ℕ → List ℕ → List ℕ
   | _, 0, st => st
-  | j, n + 1, st => scanFold f e₁ e₂ (j + 1) n (f (e₁ j) (e₂ j) st)
+  | j, n + 1, st => scanFold f e₁ e₂ (j + 1) n (f j (e₁ j) (e₂ j) st)
 
-theorem scanFold_succ' (f : ℕ → ℕ → List ℕ → List ℕ) (e₁ e₂ : ℕ → ℕ) (j n : ℕ) (st : List ℕ) :
-    scanFold f e₁ e₂ j (n + 1) st = f (e₁ (j + n)) (e₂ (j + n)) (scanFold f e₁ e₂ j n st) := by
+theorem scanFold_succ' (f : ℕ → ℕ → ℕ → List ℕ → List ℕ) (e₁ e₂ : ℕ → ℕ) (j n : ℕ)
+    (st : List ℕ) : scanFold f e₁ e₂ j (n + 1) st =
+      f (j + n) (e₁ (j + n)) (e₂ (j + n)) (scanFold f e₁ e₂ j n st) := by
   induction n generalizing j st with
   | zero => rfl
   | succ n ih => rw [scanFold, ih, scanFold, Nat.add_right_comm, Nat.add_assoc]
 
 /-- **The run of a scan.** If the operands `d₁`, `d₂` answer the digits of `x`, `y` and the step
-takes the state `st` with the codes `c₁`, `c₂` in local registers `1`, `2` to `f c₁ c₂ st`, then
+takes the state `st` with the codes `c₁`, `c₂` in local registers `1`, `2` at the place `i` to
+`f i c₁ c₂ st`, then
 the scan over `n` places from the place `j` ends at the place `j + n` with the state
 `scanFold f _ _ j n st`. It needs the budget `D * (j + n) + b + Ws + 13`, where `Ws` bounds the
 width of the state: the count of the remaining places is paid by `D` per place. -/
-theorem scanLoop_runs {pl d₁ d₂ J D b Ws : ℕ} {step : Stmt} {f : ℕ → ℕ → List ℕ → List ℕ}
+theorem scanLoop_runs {pl d₁ d₂ J D b Ws : ℕ} {step : Stmt}
+    {f : ℕ → ℕ → ℕ → List ℕ → List ℕ}
     {Inv : List ℕ → Prop} {Ok : List ℕ → Prop} {x y : List ℕ → ℕ → ℤ}
     (hd₁ : DigitProc P w W G pl d₁ Ok x J D b) (hd₂ : DigitProc P w W G pl d₂ Ok y J D b)
     (hD : 3 ≤ D) {g : List ℕ} (hg : Ok g) (hx : IsSignedStream (x g)) (hy : IsSignedStream (y g))
@@ -211,9 +215,10 @@ theorem scanLoop_runs {pl d₁ d₂ J D b Ws : ℕ} {step : Stmt} {f : ℕ → �
     (hW : ∀ a c₁ c₂ r st, Inv st → a ≤ J → c₁ ≤ 12 → c₂ ≤ 12 → r ≤ J →
       width (a :: c₁ :: c₂ :: r :: st) ≤ W)
     (hWs : ∀ st, Inv st → width st ≤ Ws)
-    (hInv : ∀ c₁ c₂ st, c₁ ≤ 12 → c₂ ≤ 12 → Inv st → Inv (f c₁ c₂ st))
-    (hstep : ∀ g' c₁ c₂ r st n, Inv st → c₁ ≤ 12 → c₂ ≤ 12 → r ≤ J → width g' ≤ G →
-      P.Runs w W G step (g', 0 :: c₁ :: c₂ :: r :: st) n (g', 0 :: c₁ :: c₂ :: r :: f c₁ c₂ st))
+    (hInv : ∀ i c₁ c₂ st, c₁ ≤ 12 → c₂ ≤ 12 → Inv st → Inv (f i c₁ c₂ st))
+    (hstep : ∀ i c₁ c₂ r st n, i < J → Inv st → c₁ ≤ 12 → c₂ ≤ 12 → r ≤ J →
+      P.Runs w W G step (write g pl i, 0 :: c₁ :: c₂ :: r :: st) n
+        (write g pl i, 0 :: c₁ :: c₂ :: r :: f i c₁ c₂ st))
     {n N : ℕ} :
     ∀ {j : ℕ} {st : List ℕ}, j + n ≤ J → Inv st → D * (j + n) + b + Ws + 13 ≤ N →
     P.Runs w W G (scanLoop pl d₁ d₂ step) (write g pl j, 0 :: 0 :: 0 :: n :: st) N
@@ -253,8 +258,8 @@ theorem scanLoop_runs {pl d₁ d₂ J D b Ws : ℕ} {step : Stmt} {f : ℕ → �
       (by simp only [write, List.headD, List.tail]
           exact ⟨hG j (by omega), hW _ _ _ _ _ hst (by omega) hc₁ hc₂ (by omega)⟩) hwn'
     simp only [write, List.headD, List.tail] at h₁ h₂
-    have hs := hstep (write g pl j) _ _ (n + 1) st N hst hc₁ hc₂ (by omega) (hG j (by omega))
-    have hst' := hInv _ _ st hc₁ hc₂ hst
+    have hs := hstep j _ _ (n + 1) st N (by omega) hst hc₁ hc₂ (by omega)
+    have hst' := hInv j _ _ st hc₁ hc₂ hst
     have hDn₁ : D * (j + 1 + n) = D * j + D * (n + 1) := by ring
     have hrest := ih (j := j + 1) (by omega) hst' (by omega)
     rw [show j + 1 + n = j + (n + 1) by omega] at hrest
@@ -333,9 +338,9 @@ theorem code_diffDigit {N : ℕ → ℤ} {t : ℕ} (hd : IsSignedDigit (diffDigi
 @[simp] theorem eval_decodeExpr (t m₁ m₀ : ℕ) (r : List ℕ) :
     decodeExpr.eval (t :: m₁ :: m₀ :: r) = decodeCode m₁ m₀ t := rfl
 
-/-- Local registers fit if there are at most `8` and they are at most `J + 1023`. -/
-theorem fits_of_le {M J : ℕ} (hW : 8 * (2 * M + 1) ≤ W) (hM : J + 1024 ≤ 2 ^ M) {g r : List ℕ}
-    (hg : width g ≤ G) (hl : r.length ≤ 8) (hr : ∀ v ∈ r, v ≤ J + 1023) : Fits W G (g, r) :=
+/-- Local registers fit if there are at most `12` and they are at most `J + 1023`. -/
+theorem fits_of_le {M J : ℕ} (hW : 12 * (2 * M + 1) ≤ W) (hM : J + 1024 ≤ 2 ^ M) {g r : List ℕ}
+    (hg : width g ≤ G) (hl : r.length ≤ 12) (hr : ∀ v ∈ r, v ≤ J + 1023) : Fits W G (g, r) :=
   ⟨hg, (width_le_of_bound hl fun v hv => by have := hr v hv; omega).trans hW⟩
 
 /-- Prove the bounds `∀ v ∈ r, …` on the registers of an explicit list by `omega`. -/
@@ -344,11 +349,11 @@ macro "bound_entries" : tactic =>
       and_true, IsEmpty.forall_iff] <;> omega))
 
 /-- `Room W G pl J g`: the global registers `g` with any place up to `J` in the place register and
-at most `8` local registers of values at most `J + 1023` fit the widths `W` and `G`. -/
+at most `12` local registers of values at most `J + 1023` fit the widths `W` and `G`. -/
 @[expose] def Room (W G pl J : ℕ) (g : List ℕ) : Prop :=
-  ∀ j ≤ J, ∀ r : List ℕ, r.length ≤ 8 → (∀ v ∈ r, v ≤ J + 1023) → Fits W G (write g pl j, r)
+  ∀ j ≤ J, ∀ r : List ℕ, r.length ≤ 12 → (∀ v ∈ r, v ≤ J + 1023) → Fits W G (write g pl j, r)
 
-theorem room_of_le {pl J M : ℕ} {g : List ℕ} (hW : 8 * (2 * M + 1) ≤ W) (hM : J + 1024 ≤ 2 ^ M)
+theorem room_of_le {pl J M : ℕ} {g : List ℕ} (hW : 12 * (2 * M + 1) ≤ W) (hM : J + 1024 ≤ 2 ^ M)
     (hG : ∀ j ≤ J, width (write g pl j) ≤ G) : Room W G pl J g :=
   fun j hj _ hl hr => fits_of_le hW hM (hG j hj) hl hr
 
