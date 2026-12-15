@@ -482,6 +482,7 @@ import CslibFrontierResults.Entries.ParallelPPRF
 import CslibFrontierResults.Entries.TagCHK
 import CslibFrontierResults.Entries.CodeSyntacticMonoid
 import CslibFrontierResults.Entries.CDGrammarSystems
+import CslibFrontierResults.Entries.ClassicalLanguageTheory
 import CslibFrontierResults.Entries.CombinatoricsOfWords
 import CslibFrontierResults.Entries.ContextualGrammars
 import CslibFrontierResults.Entries.Splicing
