@@ -9,7 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 import CslibFrontier.Computability.Languages.ContextualGrammar.Uncountability
-import CslibFrontier.Computability.Languages.ContextualGrammar.CrossSerial
+import CslibFrontier.Computability.Languages.ContextualGrammar.FiniteChoice
 
 /-!
 # Collected results: Marcus contextual grammars
@@ -127,5 +127,28 @@ register_result "internal-contextual-grammar-cross-serial-dependencies" where
     `{aⁿbᵐcⁿdᵐ | n, m ≥ 1}` in internal mode, with no distinctness assumption; the source's \
     `G₁` is the instance `c = a`, `d = b`. Also proves that this language is regular iff all \
     four letters coincide, and that the external language of the same grammar is strictly \
-    smaller unless they do. The source uses `Lin(G₁)` to separate `ICC(REG)` from `ICC(FIN)` \
-    by its pumping Lemma 3.1, which is not formalized here."
+    smaller unless they do. The separation of `ICC(REG)` from `ICC(FIN)` via Lemma 3.1 is a \
+    separate group."
+
+register_result "internal-contextual-finite-choice-pumping-and-separation" where
+  title := "Pumping for internal contextual languages with finite choice; ICC(FIN) ⊊ ICC(REG)"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Lemma 3.1 and Lemma 3.4 (ICC(FIN) ⊂ ICC(REG))",
+      locator := "Section 3.1, p. 257" }
+  ]
+  theorems := [
+    Cslib.IsContextualLanguage.internal_pumping_finite,
+    Cslib.Language.crossSerial_mem_iccReg_not_mem_iccFin
+  ]
+  corollaries := [
+    Cslib.Language.not_isContextualLanguage_internal_finite_crossSerial
+  ]
+  review := .recorded
+  scope := "Lemma 3.1 with p = q (the bound of Lemma 2.4) and r the longest selector word. For \
+    distinct letters a, b, the word (aᴺbᴺ)² with N > p + r cannot be pumped down within \
+    {aⁿbᵐaⁿbᵐ}: if the window vwx lies in one half, the other half aᴺbᴺ of the result would \
+    contain the factor ba; otherwise u and y are longer than N, fix n = m = N, and the result \
+    would be as long as the original. Together with the regular-selector grammar G₁ this gives \
+    the first strict inclusion of Lemma 3.4; the other inclusions are not covered."
