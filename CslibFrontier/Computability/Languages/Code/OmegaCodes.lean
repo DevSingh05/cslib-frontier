@@ -198,22 +198,22 @@ private theorem prefix_replicate_of_append_eq {Z : List α} :
       simp only [List.length_append, Nat.succ_mul] at hle
       omega
 
-/-- Over a code, the only factorization of `u^ω`, for `u = U.flatten` with `U` a nonempty list
-of codewords, is the periodic one `U^ω`. -/
-private theorem eq_flatten_const {K : Set (List α)}
-    (h : IsUniquelyDecodable K) (hK : [] ∉ K) {U : List (List α)} (hU : U ≠ [])
-    (hUK : ∀ w ∈ U, w ∈ K) {ls : ωSequence (List α)} (hls : ∀ k, ls k ∈ K)
-    (hflat : ls.flatten = (ωSequence.const U.flatten).flatten) :
-    ls = (ωSequence.const U).flatten := by
+/-- Over a code, if the cut points after `j` and after `j + d` codewords of a factorization of
+`u^ω`, for `u = U.flatten` with `U` a nonempty list of codewords, have the same residue modulo
+`|u|`, then the first `j` codewords agree with the periodic factorization `U^ω`. -/
+private theorem take_eq_of_mod_eq {K : Set (List α)} (h : IsUniquelyDecodable K) (hK : [] ∉ K)
+    {U : List (List α)} (hU : U ≠ []) (hUK : ∀ w ∈ U, w ∈ K) {ls : ωSequence (List α)}
+    (hls : ∀ k, ls k ∈ K) (hflat : ls.flatten = (ωSequence.const U.flatten).flatten)
+    {j d : ℕ} (hd : 0 < d)
+    (hmod : (ls.take (j + d)).flatten.length % U.flatten.length =
+      (ls.take j).flatten.length % U.flatten.length) :
+    ls.take j = (ωSequence.const U).flatten.take j := by
   set c := (ωSequence.const U).flatten
   set cf := (ωSequence.const U.flatten).flatten
   have hne : ∀ w ∈ K, w ≠ [] := fun w hw h0 => hK (h0 ▸ hw)
   have hu : U.flatten ≠ [] := by
     obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil U hU
     exact fun h0 => hne w (hUK w hw) (List.flatten_eq_nil_iff.mp h0 w hw)
-  have hm : 0 < U.flatten.length := List.length_pos_iff.mpr hu
-  have hc : c = U ++ω c := flatten_const_eq_append hU
-  have hcf : cf = U.flatten ++ω cf := flatten_const_eq_append hu
   have hpos : ∀ k, 0 < (ls k).length := fun k => List.length_pos_iff.mpr (hne _ (hls k))
   have hmemTake : ∀ n, ∀ w ∈ ls.take n, w ∈ K := by
     intro n w hw
@@ -223,55 +223,66 @@ private theorem eq_flatten_const {K : Set (List α)}
   have hT : ∀ j, (ls.take j).flatten = cf.take (ls.take j).flatten.length := fun j => by
     rw [← hflat, ← append_flatten hpos j, take_append_of_le_length (h := le_rfl),
       List.take_length]
-  have key : ∀ N, ∃ j ≥ N, ls.take j = c.take j := by
+  set P := ls.take j
+  set B := (ls.drop j).take d
+  have hPB : ls.take (j + d) = P ++ B := take_add _ _ _
+  -- The two cut points have the same residue, so `B` is as long as a power of `u`.
+  rw [hPB, List.flatten_append, List.length_append] at hmod
+  obtain ⟨t, ht⟩ : U.flatten.length ∣ B.flatten.length := by
+    apply Nat.dvd_of_mod_eq_zero
+    simpa only [Nat.add_sub_cancel_left] using Nat.sub_mod_eq_zero_of_mod_eq hmod
+  set Ut := (List.replicate t U).flatten
+  have hUt : Ut.flatten = (List.replicate t U.flatten).flatten := by
+    simp [Ut, List.flatten_flatten, List.map_replicate]
+  have hlenUt : (List.replicate t U.flatten).flatten.length = U.flatten.length * t := by
+    simp [List.length_flatten, List.map_replicate, Nat.mul_comm]
+  have heq : P ++ B = Ut ++ P := by
+    refine h _ _ (by rw [← hPB]; exact hmemTake _) ?_ ?_
+    · intro w hw
+      rcases List.mem_append.mp hw with hw | hw
+      · obtain ⟨l, hl, hwl⟩ := List.mem_flatten.mp hw
+        exact hUK w (List.eq_of_mem_replicate hl ▸ hwl)
+      · exact hmemTake _ w hw
+    · have hq : (ls.take (j + d)).flatten.length =
+          (List.replicate t U.flatten).flatten.length + P.flatten.length := by
+        rw [hPB, List.flatten_append, List.length_append, hlenUt]
+        omega
+      rw [← hPB, hT, hq, List.flatten_append, hUt,
+        show P.flatten = cf.take P.flatten.length from hT _, append_take,
+        ← eq_replicate_append_of_eq_append (flatten_const_eq_append hu), length_take]
+  have hlenB : Ut.length = d := by
+    have := congrArg List.length heq
+    simp only [List.length_append, B, length_take] at this
+    omega
+  have hPlen : P.length = j := length_take _ _
+  have hc : c = U ++ω c := flatten_const_eq_append hU
+  have hR := eq_replicate_append_of_eq_append (eq_replicate_append_of_eq_append hc t) j
+  have hpre := prefix_replicate_of_append_eq j heq (hPlen ▸ Nat.le_mul_of_pos_right _ (by omega))
+  rw [List.prefix_iff_eq_take.mp hpre, hPlen, hR,
+    take_append_of_le_length (h := hPlen ▸ hpre.length_le)]
+
+/-- Over a code, the only factorization of `u^ω`, for `u = U.flatten` with `U` a nonempty list
+of codewords, is the periodic one `U^ω`: among any `|u| + 1` consecutive cut points two have the
+same residue modulo `|u|`. -/
+private theorem eq_flatten_const {K : Set (List α)}
+    (h : IsUniquelyDecodable K) (hK : [] ∉ K) {U : List (List α)} (hU : U ≠ [])
+    (hUK : ∀ w ∈ U, w ∈ K) {ls : ωSequence (List α)} (hls : ∀ k, ls k ∈ K)
+    (hflat : ls.flatten = (ωSequence.const U.flatten).flatten) :
+    ls = (ωSequence.const U).flatten := by
+  have hm : 0 < U.flatten.length := by
+    obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil U hU
+    refine List.length_pos_iff.mpr fun h0 => hK ?_
+    exact List.flatten_eq_nil_iff.mp h0 w hw ▸ hUK w hw
+  have key : ∀ N, ∃ j ≥ N, ls.take j = (ωSequence.const U).flatten.take j := by
     intro N
     let r : Fin (U.flatten.length + 1) → Fin U.flatten.length :=
       fun i => ⟨(ls.take (N + i)).flatten.length % U.flatten.length, Nat.mod_lt _ hm⟩
     obtain ⟨i, i', hii', hr⟩ := Fintype.exists_ne_map_eq_of_card_lt r (by simp)
     wlog hlt : i < i' generalizing i i'
     · exact this i' i hii'.symm hr.symm (lt_of_le_of_ne (not_lt.mp hlt) hii'.symm)
-    refine ⟨N + i, by omega, ?_⟩
-    set P := ls.take (N + i)
-    set B := (ls.drop (N + i)).take (i' - i)
-    have hPB : ls.take (N + i') = P ++ B := by rw [← take_add]; congr 1; omega
-    -- The two cut points have the same residue, so `B` is as long as a power of `u`.
-    have hmod : (P.flatten.length + B.flatten.length) % U.flatten.length =
-        P.flatten.length % U.flatten.length := by
-      have := congrArg Fin.val hr
-      simp only [r, hPB, List.flatten_append, List.length_append] at this
-      exact this.symm
-    obtain ⟨t, ht⟩ : U.flatten.length ∣ B.flatten.length := by
-      apply Nat.dvd_of_mod_eq_zero
-      simpa only [Nat.add_sub_cancel_left] using Nat.sub_mod_eq_zero_of_mod_eq hmod
-    set Ut := (List.replicate t U).flatten
-    have hUt : Ut.flatten = (List.replicate t U.flatten).flatten := by
-      simp [Ut, List.flatten_flatten, List.map_replicate]
-    have hlenUt : (List.replicate t U.flatten).flatten.length = U.flatten.length * t := by
-      simp [List.length_flatten, List.map_replicate, Nat.mul_comm]
-    have heq : P ++ B = Ut ++ P := by
-      refine h _ _ (by rw [← hPB]; exact hmemTake _) ?_ ?_
-      · intro w hw
-        rcases List.mem_append.mp hw with hw | hw
-        · obtain ⟨l, hl, hwl⟩ := List.mem_flatten.mp hw
-          exact hUK w (List.eq_of_mem_replicate hl ▸ hwl)
-        · exact hmemTake _ w hw
-      · have hq : (ls.take (N + i')).flatten.length =
-            (List.replicate t U.flatten).flatten.length + P.flatten.length := by
-          rw [hPB, List.flatten_append, List.length_append, hlenUt]
-          omega
-        rw [← hPB, hT, hq, List.flatten_append, hUt,
-          show P.flatten = cf.take P.flatten.length from hT _, append_take,
-          ← eq_replicate_append_of_eq_append hcf, length_take]
-    have hlenB : Ut.length = i' - i := by
-      have := congrArg List.length heq
-      simp only [List.length_append, B, length_take] at this
-      omega
-    have hPlen : P.length = N + i := length_take _ _
-    have hR := eq_replicate_append_of_eq_append (eq_replicate_append_of_eq_append hc t) (N + i)
-    have hpre := prefix_replicate_of_append_eq (N + i) heq
-      (hPlen ▸ Nat.le_mul_of_pos_right _ (by omega))
-    rw [List.prefix_iff_eq_take.mp hpre, hPlen, hR,
-      take_append_of_le_length (h := hPlen ▸ hpre.length_le)]
+    refine ⟨N + i, by omega, take_eq_of_mod_eq h hK hU hUK hls hflat (d := i' - i) (by omega) ?_⟩
+    rw [show N + i + (i' - i) = N + i' by omega]
+    exact (congrArg Fin.val hr).symm
   refine ωSequence.ext fun k => ?_
   obtain ⟨j, hj, he⟩ := key (k + 1)
   have := congrArg (fun l => l[k]?) he
