@@ -51,3 +51,23 @@ register_result "deterministic-external-contextual-languages-are-slender" where
     as there are axioms: the derivations from one axiom form a single chain whose word lengths \
     increase until a step adjoins the empty context, after which the word no longer changes. \
     The Handbook states the theorem without proof."
+
+register_result "deterministic-internal-contextual-language-not-slender" where
+  title := "Deterministic internal contextual languages need not be slender"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Remark after Theorem 4.1 (a⁺b⁺ ∈ DICC)",
+      locator := "Section 4.1, p. 275" }
+  ]
+  theorems := [
+    Cslib.ContextualGrammar.not_isSlender_language_plusPlus
+  ]
+  corollaries := [
+    Cslib.ContextualGrammar.language_plusPlus,
+    Cslib.ContextualGrammar.isDeterministic_plusPlus
+  ]
+  review := .recorded
+  scope := "For distinct letters a, b, the Handbook's grammar ({a, b}, {ab}, {({a}, $a), \
+    ({b}, $b)}) is deterministic, generates a⁺b⁺ in internal mode, and a⁺b⁺ has n + 1 words of \
+    length n + 2, so it is not slender."

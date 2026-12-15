@@ -24,6 +24,8 @@ slender.
 * `Cslib.IsContextualLanguage.not_isSlender_internal_withoutChoice`: Lemma 2.7.
 * `Cslib.ContextualGrammar.IsDeterministic.isSlender_external`: languages generated externally
   by deterministic grammars are slender (Theorem 4.1).
+* `Cslib.ContextualGrammar.not_isSlender_language_plusPlus`: in internal mode they need not be
+  (`a⁺b⁺`).
 
 ## Proof
 
@@ -248,5 +250,161 @@ theorem ContextualGrammar.IsDeterministic.isSlender_external {G : ContextualGram
   rcases Relation.ReflTransGen.total_of_right_unique hU h1 h2 with h | h
   · exact eq_of_externalDerives_of_length_eq h hlen
   · exact (eq_of_externalDerives_of_length_eq h hlen.symm).symm
+
+/-- `a⁺b⁺`. -/
+def Language.plusPlus (a b : T) : _root_.Language T :=
+  {w | ∃ n m, w = List.replicate (n + 1) a ++ List.replicate (m + 1) b}
+
+/-- The deterministic grammar `({a, b}, {ab}, {({a}, $a), ({b}, $b)})`. -/
+def ContextualGrammar.plusPlus (a b : T) : ContextualGrammar T :=
+  ⟨[[a, b]], [⟨{[a]}, ⟨[], [a]⟩⟩, ⟨{[b]}, ⟨[], [b]⟩⟩]⟩
+
+theorem ContextualGrammar.isDeterministic_plusPlus {a b : T} (hab : a ≠ b) :
+    (ContextualGrammar.plusPlus a b).IsDeterministic := by
+  intro r₁ hr₁ r₂ hr₂ x hx₁ hx₂
+  simp only [plusPlus, List.mem_cons, List.not_mem_nil, or_false] at hr₁ hr₂
+  rcases hr₁ with rfl | rfl <;> rcases hr₂ with rfl | rfl
+  all_goals first
+    | rfl
+    | (exfalso
+       have h1 : x = _ := hx₁
+       have h2 : x = _ := hx₂
+       rw [h1] at h2
+       simp only [List.cons.injEq, and_true] at h2
+       exact hab (by first | exact h2 | exact h2.symm))
+
+private theorem insert_a {a b : T} (hab : a ≠ b) {p s : List T} {n m : ℕ}
+    (h : p ++ [a] ++ s = List.replicate (n + 1) a ++ List.replicate (m + 1) b) :
+    p ++ ([] ++ [a] ++ [a]) ++ s = List.replicate (n + 2) a ++ List.replicate (m + 1) b := by
+  rw [List.append_assoc p [a] s] at h
+  rcases List.append_eq_append_iff.mp h with ⟨c, hA, hB⟩ | ⟨c, hp, hB⟩
+  · rcases c with _ | ⟨d, c⟩
+    · simp only [List.append_nil, List.nil_append] at hA hB
+      have : a ∈ List.replicate (m + 1) b := by
+        rw [← hB]
+        simp
+      exact absurd (List.eq_of_mem_replicate this) hab
+    · simp only [List.cons_append, List.cons.injEq] at hB
+      obtain ⟨rfl, rfl⟩ := hB
+      have hall : ∀ t ∈ p ++ a :: a :: c, t = a := by
+        intro t ht
+        have : t ∈ p ++ a :: c ∨ t = a := by
+          simp only [List.mem_append, List.mem_cons] at ht ⊢
+          tauto
+        rcases this with h | h
+        · exact List.eq_of_mem_replicate (hA ▸ h)
+        · exact h
+      have hlen := congrArg List.length hA
+      simp only [List.length_append, List.length_cons, List.length_replicate] at hlen
+      have := List.eq_replicate_iff.mpr ⟨rfl, hall⟩
+      rw [List.length_append, List.length_cons, List.length_cons] at this
+      rw [show n + 2 = p.length + (c.length + 1 + 1) by omega, ← this]
+      simp
+  · have : a ∈ List.replicate (m + 1) b := hB ▸ List.mem_append_right _ (List.mem_cons_self ..)
+    exact absurd (List.eq_of_mem_replicate this) hab
+
+private theorem insert_b {a b : T} (hab : a ≠ b) {p s : List T} {n m : ℕ}
+    (h : p ++ [b] ++ s = List.replicate (n + 1) a ++ List.replicate (m + 1) b) :
+    p ++ ([] ++ [b] ++ [b]) ++ s = List.replicate (n + 1) a ++ List.replicate (m + 2) b := by
+  rw [List.append_assoc p [b] s] at h
+  rcases List.append_eq_append_iff.mp h with ⟨c, hA, hB⟩ | ⟨c, hp, hB⟩
+  · rcases c with _ | ⟨d, c⟩
+    · simp only [List.append_nil, List.nil_append] at hA hB
+      subst hA
+      rw [show List.replicate (m + 2) b = [b] ++ List.replicate (m + 1) b by
+        simp [List.replicate_succ], ← hB]
+      simp
+    · simp only [List.cons_append, List.cons.injEq] at hB
+      obtain ⟨rfl, -⟩ := hB
+      have : b ∈ List.replicate (n + 1) a := hA ▸ List.mem_append_right _ (List.mem_cons_self ..)
+      exact absurd (List.eq_of_mem_replicate this).symm hab
+  · subst hp
+    have hall : ∀ t ∈ c ++ b :: b :: s, t = b := by
+      intro t ht
+      have : t ∈ c ++ b :: s ∨ t = b := by
+        simp only [List.mem_append, List.mem_cons] at ht ⊢
+        tauto
+      rcases this with h | h
+      · have : t ∈ List.replicate (m + 1) b := by
+          rw [hB]
+          simp only [List.mem_append, List.mem_cons] at h ⊢
+          tauto
+        exact List.eq_of_mem_replicate this
+      · exact h
+    have hlen := congrArg List.length hB
+    simp only [List.length_append, List.length_cons, List.length_replicate,
+      List.singleton_append] at hlen
+    have := List.eq_replicate_iff.mpr ⟨rfl, hall⟩
+    rw [List.length_append, List.length_cons, List.length_cons] at this
+    rw [show m + 2 = c.length + (s.length + 1 + 1) by omega, ← this]
+    simp
+
+/-- The deterministic grammar `({a, b}, {ab}, {({a}, $a), ({b}, $b)})` generates `a⁺b⁺` in
+internal mode. -/
+theorem ContextualGrammar.language_plusPlus {a b : T} (hab : a ≠ b) :
+    (ContextualGrammar.plusPlus a b).language .internal = Language.plusPlus a b := by
+  let G := ContextualGrammar.plusPlus a b
+  ext w
+  constructor
+  · intro hw
+    refine G.language_ind (P := fun w => w ∈ Language.plusPlus a b) ?_ ?_ hw
+    · intro x hx
+      simp only [G, plusPlus, List.mem_singleton] at hx
+      exact ⟨0, 0, by simp [hx]⟩
+    · rintro u v - hstep ⟨n, m, hu⟩
+      obtain ⟨p, x, s, rfl, r, hr, hx, rfl⟩ := G.internalStep_iff.mp hstep
+      simp only [G, plusPlus, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · have hx : x = [a] := hx
+        subst hx
+        exact ⟨n + 1, m, insert_a hab hu⟩
+      · have hx : x = [b] := hx
+        subst hx
+        exact ⟨n, m + 1, insert_b hab hu⟩
+  · rintro ⟨n, m, rfl⟩
+    have hrule : ∀ c : T, ⟨{[c]}, ⟨[], [c]⟩⟩ ∈ G.rules → ∀ p s,
+        p ++ [c] ++ s ∈ G.language .internal → p ++ [c, c] ++ s ∈ G.language .internal := by
+      intro c hc p s h
+      refine G.mem_language_of_step (m := .internal) h
+        (G.internalStep_iff.mpr ⟨p, [c], s, rfl, _, hc, rfl, ?_⟩)
+      simp [WordContext.adjoin]
+    have ha : (⟨{[a]}, ⟨[], [a]⟩⟩ : ContextualRule T) ∈ G.rules := by simp [G, plusPlus]
+    have hb : (⟨{[b]}, ⟨[], [b]⟩⟩ : ContextualRule T) ∈ G.rules := by simp [G, plusPlus]
+    have hm : ∀ m, [a] ++ List.replicate (m + 1) b ∈ G.language .internal := by
+      intro m
+      induction m with
+      | zero => exact G.mem_language_of_mem_axioms (by simp [G, plusPlus])
+      | succ m ih =>
+        have := hrule b hb [a] (List.replicate m b) (by simpa [List.replicate_succ] using ih)
+        simpa [List.replicate_succ] using this
+    induction n with
+    | zero => simpa using hm m
+    | succ n ih =>
+      have := hrule a ha [] (List.replicate n a ++ List.replicate (m + 1) b)
+        (by simpa [G, List.replicate_succ] using ih)
+      simpa [List.replicate_succ] using this
+
+/-- **Section 4.1** [EhrenfeuchtPaunRozenberg1997]: in contrast with Theorem 4.1, languages
+generated internally by deterministic grammars need not be slender: `a⁺b⁺` is one. -/
+theorem ContextualGrammar.not_isSlender_language_plusPlus {a b : T} (hab : a ≠ b) :
+    (ContextualGrammar.plusPlus a b).IsDeterministic ∧
+      ¬ Language.IsSlender ((ContextualGrammar.plusPlus a b).language .internal) := by
+  classical
+  refine ⟨isDeterministic_plusPlus hab, ?_⟩
+  rw [language_plusPlus hab]
+  rintro ⟨k, hk⟩
+  let f : ℕ → List T := fun i => List.replicate (i + 1) a ++ List.replicate (k - i + 1) b
+  have hinj : Set.InjOn f (Finset.range (k + 1) : Set ℕ) := by
+    intro i hi j hj hij
+    have := congrArg (List.count a) hij
+    simp [f, List.count_replicate, Ne.symm hab] at this
+    omega
+  have := hk (k + 2) ((Finset.range (k + 1)).image f) (by
+    intro w hw
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hw
+    simp only [Finset.mem_range] at hi
+    exact ⟨⟨i, k - i, rfl⟩, by simp only [f, List.length_append, List.length_replicate]; omega⟩)
+  rw [Finset.card_image_of_injOn hinj, Finset.card_range] at this
+  omega
 
 end Cslib
