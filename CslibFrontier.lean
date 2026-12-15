@@ -1713,6 +1713,7 @@ public import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.InsFresh
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Agnostic
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.DualCertificate
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsSpace
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.Basic
 public import CslibFrontier.Crypto.Computational.BBGHIBE
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyWidths
@@ -4183,6 +4184,7 @@ public import CslibFrontier.Tactic.FinIndex.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Parity
 public import CslibFrontier.Algorithms.Lean.Matroid.Greedy
 public import CslibFrontier.Computability.Complexity.FineGrained.Diameter
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsModules
 public import CslibFrontier.Probability.MarkovChain.RotationMap
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Amplification
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain
@@ -5132,6 +5134,7 @@ public import CslibFrontier.Probability.BitString
 public import CslibFrontier.Foundations.NumberTheory.AKS.Criterion
 public import CslibFrontier.Computability.Complexity.Problems.SharpDNF.KarpLubyMadras
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.LloydRoots
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCalls
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.SweepSpace
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.DEMCCA
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
@@ -6302,6 +6305,7 @@ public import CslibFrontier.Computability.Complexity.Problems.XSAT
 public import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianFamily
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Cleanup
 public import CslibFrontier.Crypto.Protocols.MPC.ICSignature.CutAndChoose
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsCap
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSoundness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Correct
@@ -10645,6 +10649,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.JordanCa
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorEnergyPath
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.CarlitzFrobenius
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.PredecessorTour
 public import CslibFrontier.Foundations.Quantum.StabilizerProjective3Design
 public import CslibFrontier.Computability.Circuit.Boolean.ConstDepth.Closure
 public import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
@@ -12600,6 +12605,7 @@ public import CslibFrontier.Computability.Machines.AuxPDA.PrefixQuery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Communication.Asymmetric.CellProbe
 public import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
 public import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SimonSearch
 public import CslibFrontier.Foundations.Quantum.AGSPEntanglement
@@ -12884,6 +12890,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank
 public import CslibFrontier.Computability.Communication.Protocol.Balancing
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsCapTour
 public import CslibFrontier.Foundations.Data.List.Finset
 public import CslibFrontier.Computability.Communication.ViewProtocol
 public import CslibFrontier.MachineLearning.OnlineLearning.EntropicFTRL
@@ -13660,6 +13667,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearitySoundness
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.HorizontalTransport
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Compress
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaInitProg
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaThree
@@ -14261,6 +14269,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Verifier
 public import CslibFrontier.Foundations.Data.MvPolynomial.ParameterDegree
 public import CslibFrontier.Crypto.Primitives.AllOrNothing.Concrete
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTour
 public import CslibFrontier.Crypto.Protocols.Labrador.FinalBase
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Trusted
 public import CslibFrontier.Computability.Automata.Omega.Konig
