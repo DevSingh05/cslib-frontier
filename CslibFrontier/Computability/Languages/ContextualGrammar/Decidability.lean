@@ -24,6 +24,9 @@ and finiteness of contextual languages by simple syntactic criteria.
 * `Cslib.ContextualGrammar.language_withoutChoice_infinite_iff`: a contextual grammar without
   choice generates an infinite language, in either mode, iff it has an axiom and a nonempty
   context (Lemma 2.15).
+* `Cslib.ContextualGrammar.language_internal_infinite_iff`: an internal contextual language
+  (with choice) is infinite iff some rule with a nonempty context selects a factor of an axiom
+  (Lemma 2.15).
 -/
 
 @[expose] public section
@@ -97,6 +100,55 @@ theorem language_withoutChoice_infinite_iff (B : List (List T)) (C : List (WordC
     have := congrArg List.length hnk
     rw [hlen, hlen] at this
     exact Nat.eq_of_mul_eq_mul_right hpos (by omega)
+
+/-- **Lemma 2.15** (internal grammars with choice) [EhrenfeuchtPaunRozenberg1997]: the internal
+language of a contextual grammar is infinite iff some rule with a nonempty context selects a
+factor of some axiom. -/
+theorem language_internal_infinite_iff (G : ContextualGrammar T) :
+    (G.language .internal).Infinite ↔ ∃ a ∈ G.axioms, ∃ r ∈ G.rules,
+      r.context.left ++ r.context.right ≠ [] ∧ ∃ x ∈ r.selector, x <:+: a := by
+  constructor
+  · intro hinf
+    by_contra hcon
+    push Not at hcon
+    refine hinf ((List.finite_toSet G.axioms).subset fun w hw => ?_)
+    refine G.language_ind (P := fun w => w ∈ G.axioms) (fun a ha => ha) ?_ hw
+    intro u v _ hstep hu
+    obtain ⟨p, x, s, rfl, r, hr, hx, rfl⟩ := G.internalStep_iff.mp hstep
+    by_cases he : r.context.left ++ r.context.right = []
+    · obtain ⟨hl, hr'⟩ := List.append_eq_nil_iff.mp he
+      simpa [WordContext.adjoin, hl, hr'] using hu
+    · exact absurd ⟨p, s, rfl⟩ (hcon _ hu r hr he x hx)
+  · rintro ⟨_, ha, r, hr, hne, x, hx, p, s, rfl⟩
+    let f : ℕ → List T := fun n => p ++ (List.replicate n r.context.left).flatten ++ x ++
+      (List.replicate n r.context.right).flatten ++ s
+    have hL : ∀ n, (List.replicate (n + 1) r.context.left).flatten =
+        (List.replicate n r.context.left).flatten ++ r.context.left := by
+      intro n
+      rw [List.replicate_succ', List.flatten_append, List.flatten_singleton]
+    have hR : ∀ n, (List.replicate (n + 1) r.context.right).flatten =
+        r.context.right ++ (List.replicate n r.context.right).flatten := by
+      intro n
+      rw [List.replicate_succ, List.flatten_cons]
+    have hmem : ∀ n, f n ∈ G.language .internal := by
+      intro n
+      induction n with
+      | zero => simpa [f] using G.mem_language_of_mem_axioms ha
+      | succ n ih =>
+        refine G.mem_language_of_step ih (G.internalStep_iff.mpr
+          ⟨p ++ (List.replicate n r.context.left).flatten, x,
+            (List.replicate n r.context.right).flatten ++ s, by simp [f], r, hr, hx, ?_⟩)
+        simp only [f, hL, hR, WordContext.adjoin, List.append_assoc]
+    have hlen : ∀ n,
+        (f (n + 1)).length = (f n).length + (r.context.left ++ r.context.right).length := by
+      intro n
+      simp only [f, hL, hR, List.length_append]
+      omega
+    have hpos := List.length_pos_iff.mpr hne
+    have hmono : StrictMono fun n => (f n).length :=
+      strictMono_nat_of_lt_succ fun n => by rw [hlen]; omega
+    refine Set.infinite_of_injective_forall_mem (f := f) (fun n k hnk => ?_) hmem
+    exact hmono.injective (congrArg List.length hnk)
 
 end ContextualGrammar
 

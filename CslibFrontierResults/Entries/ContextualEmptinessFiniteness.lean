@@ -24,11 +24,13 @@ register_result "contextual-grammar-emptiness-and-finiteness-criteria" where
   ]
   theorems := [
     Cslib.ContextualGrammar.language_nonempty_iff,
-    Cslib.ContextualGrammar.language_withoutChoice_infinite_iff
+    Cslib.ContextualGrammar.language_withoutChoice_infinite_iff,
+    Cslib.ContextualGrammar.language_internal_infinite_iff
   ]
   review := .recorded
-  scope := "Emptiness holds for every grammar, mode and selector family. Finiteness is the \
-    without-choice case (IC, EC) of Lemma 2.15, in both modes; empty contexts are allowed and \
-    simply do not count. The case of ICC grammars with computable selectors is not \
-    formalized, and the criteria are stated as characterizations rather than as decision \
-    procedures."
+  scope := "Emptiness holds for every grammar, mode and selector family. Finiteness covers the \
+    without-choice case (IC, EC) of Lemma 2.15 in both modes, and internal grammars with \
+    arbitrary choice: the language is infinite iff some rule with a nonempty context selects \
+    a factor of an axiom (the Handbook's condition for ICC with computable selectors). Empty \
+    contexts are allowed and simply do not count. The criteria are stated as \
+    characterizations rather than as decision procedures."
