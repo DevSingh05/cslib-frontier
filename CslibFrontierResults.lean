@@ -478,6 +478,7 @@ import CslibFrontierResults.Entries.LocalityBoundedDegree
 import CslibFrontierResults.Entries.ParallelPPRF
 import CslibFrontierResults.Entries.TagCHK
 import CslibFrontierResults.Entries.CodeSyntacticMonoid
+import CslibFrontierResults.Entries.CDGrammarSystems
 import CslibFrontierResults.Entries.CombinatoricsOfWords
 import CslibFrontierResults.Entries.Splicing
 import CslibFrontierResults.Entries.TreeAdjoiningGrammars
