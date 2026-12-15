@@ -2048,6 +2048,7 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotMarkers
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.Formula
 public import CslibFrontier.Algorithms.Lean.CDCL.Watched
 public import CslibFrontier.Foundations.Geometry.CAT0.GridLawDisplacement
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TaskOutputDigits
 public import CslibFrontier.Computability.Interactive.Basic
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.ShirshovTokens
 public import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
@@ -3628,6 +3629,7 @@ public import CslibFrontier.Computability.MCSP.FormulaMagnification
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.ReconnectContext
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Hintikka
 public import CslibFrontier.Computability.Distributed.LocalGraph.Coloring.Reduction
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.BinOutputDigits
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.PartialProduct.PolyTime
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.ScopeReindex
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Uncountability
@@ -4382,6 +4384,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Basic
 public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import CslibFrontier.Languages.Probabilistic.SampleEach
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowEstimateDigits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.VariableGeometry
 public import CslibFrontier.Algorithms.Lean.MaxFlow.PushRelabel
@@ -6950,6 +6953,7 @@ public import CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell.Action
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliRecursiveFamily
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.ScoreRank
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.A0PPContainment
 public import CslibFrontier.Foundations.Algebra.Group.IteratedPowEqOne
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic

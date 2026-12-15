@@ -22,14 +22,15 @@ are computed by normalized expressions. The argument `t` is given by an expressi
 ## Main definitions
 
 * `Matrix.FourthRootHierarchyParams.exprQ`, `Matrix.FourthRootHierarchyParams.exprϕ`,
-  `Matrix.FourthRootHierarchyParams.exprρ`, `Matrix.FourthRootHierarchyParams.exprκ`: the
-  expressions of the correction ramp, the detector cutoff, the row gate and the copy cutoff.
+  `Matrix.FourthRootHierarchyParams.exprρ`, `Matrix.FourthRootHierarchyParams.exprγ`,
+  `Matrix.FourthRootHierarchyParams.exprκ`: the expressions of the correction ramp, the detector
+  cutoff, the row gate, the terminal multiplier and the copy cutoff.
 
 ## Main results
 
 * `Matrix.FourthRootHierarchyParams.exprQ_spec`, `Matrix.FourthRootHierarchyParams.exprϕ_spec`,
-  `Matrix.FourthRootHierarchyParams.exprρ_spec`, `Matrix.FourthRootHierarchyParams.exprκ_spec`:
-  they are normalized, and their values.
+  `Matrix.FourthRootHierarchyParams.exprρ_spec`, `Matrix.FourthRootHierarchyParams.exprγ_spec`,
+  `Matrix.FourthRootHierarchyParams.exprκ_spec`: they are normalized, and their values.
 -/
 
 public section
@@ -49,6 +50,9 @@ def exprϕ : NumExpr ι := .switch (1 / 819200) (1 / 409600) s x
 
 /-- The row gate. -/
 def exprρ : NumExpr ι := .coSwitch (1 / 819200000) (1 / 409600000) s x
+
+/-- The terminal multiplier. -/
+def exprγ : NumExpr ι := .coSwitch (1 / 2) (4 / 5) s x
 
 /-- The copy cutoff. -/
 def exprκ : NumExpr ι := .switch (1 / 4) (1 / 2) s x
@@ -86,6 +90,13 @@ theorem exprρ_spec : (exprρ s x).Valid a ∧
     (exprρ s x).eval a = concreteParams.ρ (2 ^ s * x.eval a) := by
   refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).2, ?_⟩
   rw [exprρ, NumExpr.eval_coSwitch (by norm_num), concreteParams, concrete_ρ]
+  norm_num
+
+/-- The terminal multiplier is normalized and computes `γ`. -/
+theorem exprγ_spec : (exprγ s x).Valid a ∧
+    (exprγ s x).eval a = concreteParams.γ (2 ^ s * x.eval a) := by
+  refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).2, ?_⟩
+  rw [exprγ, NumExpr.eval_coSwitch (by norm_num), concreteParams, concrete_γ]
   norm_num
 
 /-- The copy cutoff is normalized and computes `κ`. -/
