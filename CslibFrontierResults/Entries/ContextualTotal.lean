@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Languages.ContextualGrammar.Total
+import CslibFrontier.Computability.Languages.ContextualGrammar.TotalSubstitution
 
 /-!
 # Collected results: total contextual grammars
@@ -53,3 +53,25 @@ register_result "context-free-languages-are-total-contextual" where
     in TC, by the Bar-Hillel pumping lemma with no pumping and Lemma 2.2. The Handbook's \
     stronger claim CF ⊆ TCc, with a computable choice mapping, is not formalized. Every \
     internal contextual language, with any selectors, is in TC over any alphabet."
+
+register_result "total-contextual-languages-closed-under-substitution" where
+  title := "Total contextual languages are closed under substitution"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Lemma 2.12",
+      locator := "Section 2.6, p. 251" }
+  ]
+  theorems := [
+    Cslib.IsTotalContextualLanguage.substImage
+  ]
+  corollaries := [
+    Cslib.HasInternalBoundedStep.substImage
+  ]
+  review := .recorded
+  scope := "Over a finite alphabet, substituting total contextual languages over the same \
+    alphabet for the letters of a total contextual language. As in the Handbook, the proof \
+    goes through the IBS property (Lemma 2.2), with constant p₀·q + q, where p₀ is the constant \
+    of L and q bounds those of the substituted languages. The printed proof does not treat a \
+    reduction step of the preimage whose removed letters are all substituted by the empty \
+    word; the formal proof then repeats the argument on the shorter preimage."
