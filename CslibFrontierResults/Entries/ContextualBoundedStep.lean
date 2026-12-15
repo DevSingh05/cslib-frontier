@@ -58,3 +58,21 @@ register_result "plus-union-not-contextual-without-choice" where
     ⊤ generates a⁺ ∪ b⁺. The Handbook derives this from the mix property (Lemma 2.3), which is \
     not formalized; the proof here argues directly that long words aᴺ and bᴺ force nonempty \
     contexts over {a} and over {b}, and adjoining a b-context to aᴺ leaves the language."
+
+register_result "internal-contextual-pumping-and-anbncn" where
+  title := "Internal contextual languages with choice can be pumped, so {aⁿbⁿcⁿ} is not one"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Lemma 2.4 and Corollary 2.4",
+      locator := "Section 2.4, p. 244" }
+  ]
+  theorems := [
+    Cslib.IsContextualLanguage.internal_pumping,
+    Cslib.Language.not_isContextualLanguage_internal_anbncn
+  ]
+  review := .recorded
+  scope := "For any selector family: there is p such that every z ∈ L with |z| > p is uvwxy \
+    with 0 < |vx| ≤ p and uvⁱwxⁱy ∈ L for all i ≥ 0 (the Handbook's two constants p, q are \
+    taken equal). For distinct a, b, c, pumping aᵖ⁺¹bᵖ⁺¹cᵖ⁺¹ with i = 0 and i = 2 shows that \
+    v and x each use one letter but together contain a, b and c, so {aⁿbⁿcⁿ | n ≥ 1} ∉ ICC."

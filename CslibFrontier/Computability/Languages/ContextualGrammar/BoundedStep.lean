@@ -12,7 +12,7 @@ import Mathlib.Data.Set.Finite.List
 import Mathlib.Basic.Finite.Prod
 
 /-!
-# The external bounded step property
+# The external bounded step property and other necessary conditions
 
 A language `L` has the *external bounded step* (EBS) property [Ehrenfeucht, Păun, and Rozenberg,
 Section 2.4][EhrenfeuchtPaunRozenberg1997] if there is a constant `p` such that every `x ∈ L`
@@ -30,6 +30,9 @@ with `|x| > p` is `x = uyv` for some `y ∈ L` and `0 < |uv| ≤ p`.
   `a*ba*ba* ∉ ECC` (Corollary 2.5).
 * `Cslib.Language.not_isContextualLanguage_withoutChoice_plusUnion`: `a⁺ ∪ b⁺ ∉ EC ∪ IC`
   (Corollary 2.3).
+* `Cslib.IsContextualLanguage.internal_pumping`,
+  `Cslib.Language.not_isContextualLanguage_internal_anbncn`: pumping for internal contextual
+  languages with choice (Lemma 2.4), and `{aⁿbⁿcⁿ} ∉ ICC` (Corollary 2.4).
 -/
 
 @[expose] public section
@@ -282,6 +285,138 @@ theorem not_isContextualLanguage_withoutChoice_plusUnion (m : ContextualMode) {a
       simp [WordContext.adjoin]
     rw [hv] at this
     exact hab (List.eq_of_mem_replicate this)
+
+end Language
+
+/-- **Lemma 2.4** [EhrenfeuchtPaunRozenberg1997]: internal contextual languages with choice have
+a pumping property: there is `p` such that every `z ∈ L` with `|z| > p` is `z = uvwxy` with
+`0 < |vx| ≤ p` and `uvⁱwxⁱy ∈ L` for all `i ≥ 0`. -/
+theorem IsContextualLanguage.internal_pumping {F : Language T → Prop} {L : Language T}
+    (h : IsContextualLanguage .internal F L) :
+    ∃ p : ℕ, ∀ z ∈ L, p < z.length → ∃ u v w x y : List T, z = u ++ v ++ w ++ x ++ y ∧
+      0 < (v ++ x).length ∧ (v ++ x).length ≤ p ∧
+      ∀ i : ℕ, u ++ (List.replicate i v).flatten ++ w ++ (List.replicate i x).flatten ++ y ∈ L := by
+  obtain ⟨G, -, rfl⟩ := h
+  set p := (G.axioms.map List.length).sum +
+    (G.rules.map fun r => (r.context.left ++ r.context.right).length).sum with hp
+  refine ⟨p, fun z hz => ?_⟩
+  refine G.language_ind (P := fun z => p < z.length → ∃ u v w x y : List T,
+    z = u ++ v ++ w ++ x ++ y ∧ 0 < (v ++ x).length ∧ (v ++ x).length ≤ p ∧
+      ∀ i : ℕ, u ++ (List.replicate i v).flatten ++ w ++ (List.replicate i x).flatten ++ y ∈
+        G.language .internal) ?_ ?_ hz
+  · intro a ha hlen
+    have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) ha)
+    omega
+  · intro u₀ v₀ hu₀ hstep ih hlen
+    obtain ⟨pre, x₂, suf, rfl, r, hr, hsel, rfl⟩ := G.internalStep_iff.mp hstep
+    have hc := le_sum_of_mem'
+      (List.mem_map_of_mem (f := fun r : ContextualRule T =>
+        (r.context.left ++ r.context.right).length) hr)
+    by_cases he : r.context.left ++ r.context.right = []
+    · obtain ⟨hl, hr'⟩ := List.append_eq_nil_iff.mp he
+      have hv : pre ++ r.context.adjoin x₂ ++ suf = pre ++ x₂ ++ suf := by
+        simp [WordContext.adjoin, hl, hr']
+      rw [hv] at hlen ⊢
+      exact ih hlen
+    · refine ⟨pre, r.context.left, x₂, r.context.right, suf,
+        by simp [WordContext.adjoin, List.append_assoc], List.length_pos_iff.mpr he,
+        by omega, fun i => ?_⟩
+      induction i with
+      | zero => simpa using hu₀
+      | succ i ih' =>
+        have hstep' : G.Step .internal
+            (pre ++ (List.replicate i r.context.left).flatten ++ x₂ ++
+              (List.replicate i r.context.right).flatten ++ suf)
+            (pre ++ (List.replicate i r.context.left).flatten ++ r.context.adjoin x₂ ++
+              (List.replicate i r.context.right).flatten ++ suf) :=
+          G.internalStep_iff.mpr ⟨pre ++ (List.replicate i r.context.left).flatten, x₂,
+            (List.replicate i r.context.right).flatten ++ suf, by simp [List.append_assoc], r,
+            hr, hsel, by simp [List.append_assoc]⟩
+        have hmem := G.mem_language_of_step ih' hstep'
+        have hL : (List.replicate (i + 1) r.context.left).flatten =
+            (List.replicate i r.context.left).flatten ++ r.context.left := by
+          rw [List.replicate_succ', List.flatten_append, List.flatten_singleton]
+        have hR : (List.replicate (i + 1) r.context.right).flatten =
+            r.context.right ++ (List.replicate i r.context.right).flatten := by
+          rw [List.replicate_succ, List.flatten_cons]
+        rw [hL, hR]
+        convert hmem using 1
+        simp [WordContext.adjoin, List.append_assoc]
+
+namespace Language
+
+/-- **Corollary 2.4** [EhrenfeuchtPaunRozenberg1997]: for distinct letters, `{aⁿbⁿcⁿ | n ≥ 1}` is
+not an internal contextual language with choice. -/
+theorem not_isContextualLanguage_internal_anbncn {F : _root_.Language T → Prop} {a b c : T}
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    ¬ IsContextualLanguage .internal F {w | ∃ n, w = List.replicate (n + 1) a ++
+      List.replicate (n + 1) b ++ List.replicate (n + 1) c} := by
+  classical
+  intro h
+  obtain ⟨p, hp⟩ := h.internal_pumping
+  obtain ⟨u, v, w, x, y, hz, hpos, -, hi⟩ :=
+    hp (List.replicate (p + 1) a ++ List.replicate (p + 1) b ++ List.replicate (p + 1) c)
+      ⟨p, rfl⟩ (by simp only [List.length_append, List.length_replicate]; omega)
+  obtain ⟨n₀, e₀⟩ := hi 0
+  obtain ⟨n₂, e₂⟩ := hi 2
+  simp only [List.replicate_zero, List.flatten_nil, List.append_nil] at e₀
+  have r₂ : ∀ l : List T, (List.replicate 2 l).flatten = l ++ l := fun l => by
+    simp [List.replicate_succ]
+  rw [r₂, r₂] at e₂
+  -- Each of `a, b, c` occurs equally often in `v ++ x`, and at least once.
+  have hcount : ∀ d, d = a ∨ d = b ∨ d = c → (v ++ x).count d = p - n₀ := by
+    intro d hd
+    have cnt : ∀ n, (List.replicate (n + 1) a ++ List.replicate (n + 1) b ++
+        List.replicate (n + 1) c).count d = n + 1 := by
+      intro n
+      rcases hd with rfl | rfl | rfl <;>
+        simp [List.count_replicate, hab, hac, hbc, hab.symm, hac.symm, hbc.symm]
+    have h1 := congrArg (List.count d) hz
+    have h2 := congrArg (List.count d) e₀
+    rw [cnt] at h1 h2
+    simp only [List.count_append] at h1 h2 ⊢
+    omega
+  have hk : 0 < p - n₀ := by
+    obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil _ (List.ne_nil_of_length_pos hpos)
+    have hez : e ∈ List.replicate (p + 1) a ++ List.replicate (p + 1) b ++
+        List.replicate (p + 1) c := by
+      rw [hz]
+      rcases List.mem_append.mp he with h | h <;> simp [h]
+    have hd : e = a ∨ e = b ∨ e = c := by
+      simp only [List.mem_append, List.mem_replicate] at hez
+      rcases hez with (⟨-, h⟩ | ⟨-, h⟩) | ⟨-, h⟩ <;> simp [h]
+    rw [← hcount e hd]
+    exact List.count_pos_iff.mpr he
+  have hmem : ∀ d, d = a ∨ d = b ∨ d = c → d ∈ v ∨ d ∈ x := fun d hd =>
+    List.mem_append.mp (List.count_pos_iff.mp (by rw [hcount d hd]; exact hk))
+  -- In a word of the language, letters appear in the order `a`, `b`, `c`.
+  let rk : T → ℕ := fun d => if d = a then 0 else if d = b then 1 else 2
+  have hsorted : (List.replicate (n₂ + 1) a ++ List.replicate (n₂ + 1) b ++
+      List.replicate (n₂ + 1) c).Pairwise (fun s t => rk s ≤ rk t) := by
+    simp [List.pairwise_append, List.pairwise_replicate, rk, hab.symm, hac.symm, hbc.symm]
+  rw [← e₂] at hsorted
+  have hpure : ∀ l : List T, (l ++ l).Pairwise (fun s t => rk s ≤ rk t) →
+      ∀ s ∈ l, ∀ t ∈ l, rk s = rk t := by
+    intro l hl s hs t ht
+    have := (List.pairwise_append.mp hl).2.2
+    exact le_antisymm (this s hs t ht) (this t ht s hs)
+  have hv := hpure v (hsorted.sublist (List.IsInfix.sublist
+    ⟨u, w ++ (x ++ x) ++ y, by simp only [List.append_assoc]⟩))
+  have hx := hpure x (hsorted.sublist (List.IsInfix.sublist
+    ⟨u ++ (v ++ v) ++ w, y, by simp only [List.append_assoc]⟩))
+  have rka : rk a = 0 := by simp [rk]
+  have rkb : rk b = 1 := by simp [rk, hab.symm]
+  have rkc : rk c = 2 := by simp [rk, hac.symm, hbc.symm]
+  rcases hmem a (.inl rfl) with ha | ha <;> rcases hmem b (.inr (.inl rfl)) with hb | hb <;>
+    rcases hmem c (.inr (.inr rfl)) with hc | hc
+  · have := hv _ ha _ hb; omega
+  · have := hv _ ha _ hb; omega
+  · have := hv _ ha _ hc; omega
+  · have := hx _ hb _ hc; omega
+  · have := hv _ hb _ hc; omega
+  · have := hx _ ha _ hc; omega
+  · have := hx _ ha _ hb; omega
+  · have := hx _ ha _ hb; omega
 
 end Language
 
