@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar.CrossSerial
+import Cslib.Computability.Languages.RegularLanguage
 import Mathlib.Data.Set.Finite.Lattice
 
 /-!
@@ -21,6 +22,8 @@ bounds the length of the pumped core.
 ## Main results
 
 * `Cslib.IsContextualLanguage.internal_pumping_finite`: Lemma 3.1.
+* `Cslib.IsContextualLanguage.isRegular_of_withoutChoice`: `IC ⊆ ICC(REG)` and
+  `EC ⊆ ECC(REG)` (Lemma 3.3).
 * `Cslib.Language.crossSerial_mem_iccReg_not_mem_iccFin`: `{aⁿbᵐaⁿbᵐ}` is in `ICC(REG)` but not
   in `ICC(FIN)` (Lemma 3.4, first strict inclusion).
 -/
@@ -301,5 +304,12 @@ theorem crossSerial_mem_iccReg_not_mem_iccFin {a b : T} (hab : a ≠ b) :
     not_isContextualLanguage_internal_finite_crossSerial hab⟩
 
 end Language
+
+/-- **Lemma 3.3** [EhrenfeuchtPaunRozenberg1997]: `IC ⊆ ICC(REG)` and `EC ⊆ ECC(REG)`, since the
+selector `V*` of a grammar without choice is regular. -/
+theorem IsContextualLanguage.isRegular_of_withoutChoice {m : ContextualMode}
+    {L : _root_.Language T} (h : IsContextualLanguage m (· = ⊤) L) :
+    IsContextualLanguage m _root_.Language.IsRegular L :=
+  h.mono_family fun S (hS : S = ⊤) => hS ▸ Language.IsRegular.top
 
 end Cslib

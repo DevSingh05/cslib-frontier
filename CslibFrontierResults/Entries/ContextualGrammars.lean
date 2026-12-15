@@ -152,3 +152,18 @@ register_result "internal-contextual-finite-choice-pumping-and-separation" where
     contain the factor ba; otherwise u and y are longer than N, fix n = m = N, and the result \
     would be as long as the original. Together with the regular-selector grammar G₁ this gives \
     the first strict inclusion of Lemma 3.4; the other inclusions are not covered."
+
+register_result "contextual-without-choice-in-regular-choice" where
+  title := "Contextual languages without choice have regular choice"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Lemma 3.3",
+      locator := "Section 3.1, p. 257" }
+  ]
+  theorems := [
+    Cslib.IsContextualLanguage.isRegular_of_withoutChoice
+  ]
+  review := .recorded
+  scope := "IC ⊆ ICC(REG) and EC ⊆ ECC(REG), in both modes at once: the selector V* of a \
+    grammar without choice is regular."
