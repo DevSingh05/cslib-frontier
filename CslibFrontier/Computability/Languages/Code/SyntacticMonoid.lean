@@ -26,7 +26,7 @@ reflected by surjective non-erasing ones.
 * `PointedPredicate.IsInvariant.iff_syntacticMonoid` (Proposition 8.1(1)): for an invariant `P`
   and a language whose syntactic morphism is non-erasing, `P` holds on `(X*, L)` iff it holds on
   the syntactic monoid pointed by the image of `L`.
-* `isInvariant_infixCondition` (Proposition 8.2 for `I_i`): the implicational condition of infix
+* `isInvariant_infixCondition` (Proposition 8.2 for the class of infix codes): the implicational condition of infix
   codes is invariant; `infixCondition_iff` shows that it defines the infix codes.
 * `exists_mulEquiv_syntacticMonoid_iff` (Theorem 8.1, (1) ⇔ (2)): for an invariant `P` whose
   languages are infix codes, the syntactic monoids of the nonempty codes satisfying `P` are, up
