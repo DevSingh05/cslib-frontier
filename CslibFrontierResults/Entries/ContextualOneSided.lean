@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextualGrammar.OneSided
+import CslibFrontier.Computability.Languages.ContextualGrammar.OneSidedLinear
 
 /-!
 # Collected results: contextual grammars with one-sided contexts
@@ -33,7 +34,7 @@ register_result "right-sided-external-regular-choice-languages-are-regular" wher
     of all selectors by the prefix read so far (finitely many, by Myhill–Nerode) with the \
     pending part of the current axiom or context. Strictness uses ab⁺a, which is regular but \
     in no external contextual class (Corollary 2.2). The item's other half, \
-    rlECC(REG) ⊂ LIN, is not covered."
+    rlECC(REG) ⊂ LIN, is a separate group."
 
 register_result "one-sided-external-contextual-languages-without-choice-are-regular" where
   title := "External contextual languages without choice and with one-sided contexts are regular"
@@ -58,3 +59,45 @@ register_result "one-sided-external-contextual-languages-without-choice-are-regu
     For a ≠ b, a*b is generated with the left context a$ but not by any external grammar with \
     right contexts only, with any choice, since those words keep an axiom as a prefix. The \
     strictness of rlEC ⊆ REG ∩ EC is not covered."
+
+register_result "one-sided-external-regular-choice-languages-are-linear" where
+  title := "External contextual languages with one-sided contexts and regular choice are linear"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 4.3, item 4 (rlECC(REG) ⊂ LIN)",
+      locator := "Section 4.2, p. 277" }
+  ]
+  theorems := [
+    Cslib.ContextualGrammar.exists_isLinear_of_isOneSided
+  ]
+  corollaries := [
+    Cslib.Language.abPlusA_isLinear_not_mem_oneSided
+  ]
+  review := .recorded
+  scope := "The Handbook states the theorem without proof. The inclusion is the special case of \
+    Lemma 3.6 (ECC(REG) ⊆ LIN) for one-sided grammars. Strictness, over a finite alphabet, uses \
+    ab⁺a: it is regular and hence linear, but it is in no external contextual class \
+    (Corollary 2.2)."
+
+register_result "one-sided-external-regular-choice-non-regular-language" where
+  title := "A non-regular external contextual language with one-sided contexts and regular choice"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 4.3, item 5 (rlECC(REG) - REG ≠ ∅)",
+      locator := "Section 4.2, p. 277" }
+  ]
+  theorems := [
+    Cslib.Language.parityStaircase_mem_oneSided_not_isRegular
+  ]
+  corollaries := [
+    Cslib.Language.language_parityStaircaseGrammar,
+    Cslib.Language.not_isRegular_parityStaircase,
+    Cslib.Language.isRegular_evenLength
+  ]
+  review := .recorded
+  scope := "The Handbook states the theorem without proof and gives no witness. For a ≠ b, the \
+    grammar with axiom λ, context a$ on words of even length and context $b on words of odd \
+    length generates {aⁿbⁿ, aⁿ⁺¹bⁿ | n ≥ 0}, which is not regular (Myhill–Nerode fooling set \
+    a²ᵏ / b²ᵏ). The first half of item 5, rECC - CF ≠ ∅, is not covered."
