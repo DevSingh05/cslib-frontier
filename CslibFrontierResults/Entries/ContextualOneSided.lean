@@ -125,3 +125,25 @@ register_result "right-sided-external-contextual-non-context-free-language" wher
     each with the selector of words w of the language such that wx is also in it. The language \
     is not context-free: its intersection with the regular Σ*#, with # erased, is \
     {aⁿbⁿcⁿ | n ≥ 1}."
+
+register_result "one-sided-internal-without-choice-equals-right-sided" where
+  title := "Internal contextual grammars without choice with one-sided contexts reduce to right \
+    contexts"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 4.3, item 3 (rIC = rlIC)",
+      locator := "Section 4.2, p. 277" }
+  ]
+  theorems := [
+    Cslib.ContextualGrammar.language_internal_withoutChoice_rightSided
+  ]
+  corollaries := [
+    Cslib.ContextualGrammar.internalStep_withoutChoice_rightSided_iff,
+    Cslib.ContextualGrammar.isRightSided_withoutChoice_rightSided
+  ]
+  review := .recorded
+  scope := "The Handbook states the theorem without proof. Without choice, a left context u$ \
+    around a factor x inserts u where the right context $u inserts it around the empty factor \
+    just before x, so replacing every one-sided context u$v by $uv gives the same internal \
+    derivation steps. The rest of item 3 (rlIC ⊂ CF ∩ IC, rlIC - LIN ≠ ∅) is not covered."

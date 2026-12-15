@@ -31,6 +31,8 @@ read so far, which decides whether the next context may be adjoined.
   (Theorem 4.3, item 2), via `Cslib.ContextualGrammar.language_external_eq_of_isOneSided`
   (such a grammar generates `U*BV*`).
 * `Cslib.Language.starThen_mem_oneSided_not_mem_rightSided`: `rEC ⊂ rlEC`.
+* `Cslib.ContextualGrammar.language_internal_withoutChoice_rightSided`: `rlIC = rIC`
+  (Theorem 4.3, item 3, first equality).
 -/
 
 @[expose] public section
@@ -277,6 +279,49 @@ theorem exists_axiom_prefix_of_isRightSided {G : ContextualGrammar T} (hG : G.Is
   refine ⟨x, hx, ?_⟩
   rw [WordContext.adjoin, hG r hr, List.nil_append]
   exact hpre.trans (List.prefix_append _ _)
+
+/-- Every internal step of a grammar without choice whose contexts are one-sided is an internal
+step of the grammar replacing each context `u$v` by `$uv`, and conversely: a left context `u$`
+inserts `u` where the right context `$u` does around the empty factor before. -/
+theorem internalStep_withoutChoice_rightSided_iff {B : List (List T)} {cs : List (WordContext T)}
+    (hcs : ∀ c ∈ cs, c.left = [] ∨ c.right = []) {u v : List T} :
+    (withoutChoice B (cs.map fun c => ⟨[], c.left ++ c.right⟩)).InternalStep u v ↔
+      (withoutChoice B cs).InternalStep u v := by
+  simp only [internalStep_iff, withoutChoice, List.map_map, List.mem_map, Function.comp_def]
+  constructor
+  · rintro ⟨p, x, s, rfl, r, ⟨c, hc, rfl⟩, -, rfl⟩
+    rcases hcs c hc with hl | hr
+    · exact ⟨p, x, s, rfl, _, ⟨c, hc, rfl⟩, trivial, by
+        simp [ContextualRule.unrestricted, WordContext.adjoin, hl]⟩
+    · exact ⟨p ++ x, [], s, by simp, _, ⟨c, hc, rfl⟩, trivial, by
+        simp [ContextualRule.unrestricted, WordContext.adjoin, hr]⟩
+  · rintro ⟨p, x, s, rfl, r, ⟨c, hc, rfl⟩, -, rfl⟩
+    rcases hcs c hc with hl | hr
+    · exact ⟨p, x, s, rfl, _, ⟨c, hc, rfl⟩, trivial, by
+        simp [ContextualRule.unrestricted, WordContext.adjoin, hl]⟩
+    · exact ⟨p, [], x ++ s, by simp, _, ⟨c, hc, rfl⟩, trivial, by
+        simp [ContextualRule.unrestricted, WordContext.adjoin, hr]⟩
+
+/-- **Theorem 4.3, item 3** (`rIC = rlIC`) [EhrenfeuchtPaunRozenberg1997]: an internal grammar
+without choice whose contexts are one-sided generates the same language as the grammar with right
+contexts only obtained by replacing each context `u$v` by `$uv`. -/
+theorem language_internal_withoutChoice_rightSided {B : List (List T)}
+    {cs : List (WordContext T)} (hcs : ∀ c ∈ cs, c.left = [] ∨ c.right = []) :
+    (withoutChoice B (cs.map fun c => ⟨[], c.left ++ c.right⟩)).language .internal =
+      (withoutChoice B cs).language .internal := by
+  have h : (withoutChoice B (cs.map fun c => ⟨[], c.left ++ c.right⟩)).Step .internal =
+      (withoutChoice B cs).Step .internal :=
+    funext fun _ => funext fun _ => propext (internalStep_withoutChoice_rightSided_iff hcs)
+  change {w | ∃ a ∈ B, Relation.ReflTransGen _ a w} =
+    {w | ∃ a ∈ B, Relation.ReflTransGen _ a w}
+  rw [h]
+
+theorem isRightSided_withoutChoice_rightSided (B : List (List T)) (cs : List (WordContext T)) :
+    (withoutChoice B (cs.map fun c => ⟨[], c.left ++ c.right⟩)).IsRightSided := by
+  intro r hr
+  simp only [withoutChoice, List.map_map, List.mem_map, Function.comp_def] at hr
+  obtain ⟨c, -, rfl⟩ := hr
+  rfl
 
 end ContextualGrammar
 
