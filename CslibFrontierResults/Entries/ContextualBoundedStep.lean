@@ -39,26 +39,6 @@ register_result "external-contextual-languages-bounded-step-characterization" wh
     in ECC. The Handbook proves the a*ba*ba* case from Lemma 2.6 (finiteness of the Min sets), \
     which is not formalized; we use EBS instead."
 
-register_result "plus-union-not-contextual-without-choice" where
-  title := "a⁺ ∪ b⁺ is neither an external nor an internal contextual language without choice"
-  topic := "formal languages"
-  sources := [
-    { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Corollary 2.3",
-      locator := "Section 2.4, p. 244" }
-  ]
-  theorems := [
-    Cslib.Language.not_isContextualLanguage_withoutChoice_plusUnion
-  ]
-  corollaries := [
-    Cslib.ContextualGrammar.mem_axioms_or_exists_context
-  ]
-  review := .recorded
-  scope := "For a ≠ b and either derivation mode, no contextual grammar whose selectors are all \
-    ⊤ generates a⁺ ∪ b⁺. The Handbook derives this from the mix property (Lemma 2.3), which is \
-    not formalized; the proof here argues directly that long words aᴺ and bᴺ force nonempty \
-    contexts over {a} and over {b}, and adjoining a b-context to aᴺ leaves the language."
-
 register_result "internal-contextual-pumping-and-anbncn" where
   title := "Pumping for internal contextual languages with choice and external ones without \
     choice; {aⁿbⁿcⁿ} is not an internal contextual language with choice"
@@ -98,26 +78,6 @@ register_result "regular-languages-are-internal-contextual" where
     and wv induce the same transition map; the converse inclusion uses the pigeonhole \
     principle on the prefixes of length at most n₀. The selectors here are not length-bounded \
     and computability of the choice mapping is not formalized (the Handbook's REG ⊆ ICCc)."
-
-register_result "plus-union-balanced-not-internal-contextual-with-choice" where
-  title := "a⁺ ∪ {aⁿbⁿ | n ≥ 1} is not an internal contextual language with choice"
-  topic := "formal languages"
-  sources := [
-    { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Theorem 2.1 (the witness a⁺ ∪ {aⁿbⁿ | n ≥ 1} ∉ ICC in its proof)",
-      locator := "Section 2.5, p. 249" }
-  ]
-  theorems := [
-    Cslib.Language.not_isContextualLanguage_internal_plusUnionBalanced
-  ]
-  corollaries := [
-    Cslib.ContextualGrammar.mem_axioms_or_exists_rule
-  ]
-  review := .recorded
-  scope := "For a ≠ b and any selector family. As in the Handbook: long words aᴺ need a \
-    nonempty context over {a} whose selector contains some aⁱ; adjoining it at the factor aⁱ of \
-    aⁱ⁺¹bⁱ⁺¹ gives a word with b but more a's than b's. That this language is linear (so that \
-    LIN ⊄ ICC) is not formalized here."
 
 register_result "one-letter-regular-language-not-contextual-without-choice" where
   title := "The regular one-letter language {a²} ∪ {a³ⁿ | n ≥ 1} is not a contextual language \
