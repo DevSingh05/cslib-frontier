@@ -46,6 +46,7 @@ import CslibFrontierResults.Entries.AFALanguageEquations
 import CslibFrontierResults.Entries.HyperedgeReplacement
 import CslibFrontierResults.Entries.KraftMaximal
 import CslibFrontierResults.Entries.KuichSemirings
+import CslibFrontierResults.Entries.LSystems
 import CslibFrontierResults.Entries.HiddenMatchingFourier
 import CslibFrontierResults.Entries.AtseriasMullerSparseMagnification
 import CslibFrontierResults.Entries.HadamardDeterminant
