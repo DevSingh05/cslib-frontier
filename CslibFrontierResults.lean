@@ -492,6 +492,7 @@ import CslibFrontierResults.Entries.CombinatoricsOfWords
 import CslibFrontierResults.Entries.ContextualGrammars
 import CslibFrontierResults.Entries.SoficShifts
 import CslibFrontierResults.Entries.Splicing
+import CslibFrontierResults.Entries.ThomasLogicAutomata
 import CslibFrontierResults.Entries.TraceMonoids
 import CslibFrontierResults.Entries.TreeAdjoiningGrammars
 import CslibFrontierResults.Entries.LeximinCommonOrderEFX
