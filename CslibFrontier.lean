@@ -17614,5 +17614,5 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Polar
 public import CslibFrontier.Foundations.Data.List.Filter
 public import CslibFrontier.Algorithms.ShortestPaths.Walk
 public import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.RegisterProgram.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.RegisterProgram.Realize
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCalls
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsSpace
