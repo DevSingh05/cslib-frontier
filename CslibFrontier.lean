@@ -8691,6 +8691,7 @@ public import CslibFrontier.Foundations.Combinatorics.CubeRectangles
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
 public import CslibFrontier.Probability.ShiftMixtureHellinger
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePhase
+public import CslibFrontier.Computability.StreamArithmetic.NumStream
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure.Loop
 public import CslibFrontier.Computability.Circuit.Quantum.PoorMansCat
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.StepCoordProg
@@ -11657,6 +11658,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Pre
 public import CslibFrontier.Computability.Circuit.Boolean.DepthThree.PPSZCodeLowerBound
 public import CslibFrontier.Foundations.Order.TwoChains
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputDigits
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Correct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Verdict
 public import CslibFrontier.Computability.PCP.AffineLabelReads
