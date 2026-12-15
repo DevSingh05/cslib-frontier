@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
+public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 
 /-!
 # The mix property of contextual languages without choice
@@ -23,6 +24,8 @@ more than `p` occurrences of `a` and some word of `L` has more than `p` occurren
   either mode, has the mix property (Lemma 2.3).
 * `Cslib.Language.not_hasMixProperty_plusUnion`: `a⁺ ∪ b⁺` lacks the mix property, which gives
   Corollary 2.3 again.
+* `Cslib.Language.not_isContextualLanguage_internal_withoutChoice_mul`: `IC` is not closed under
+  concatenation (`a⁺ · b⁺`), using the same counting argument.
 -/
 
 @[expose] public section
@@ -118,6 +121,49 @@ theorem IsContextualLanguage.hasMixProperty [DecidableEq T] {m : ContextualMode}
       omega
 
 namespace Language
+
+/-- **Theorem 2.3, Figure 2** (concatenation, `IC`) [EhrenfeuchtPaunRozenberg1997]: for
+`a ≠ b`, `a⁺` and `b⁺` are internal contextual languages without choice, but `a⁺b⁺` is not: a
+context containing `a` is needed for the words `aᴺb`, and inserting it at the end of `aᴺb` puts
+an `a` after a `b`. -/
+theorem not_isContextualLanguage_internal_withoutChoice_mul {a b : T} (hab : a ≠ b) :
+    IsContextualLanguage .internal (· = ⊤) (positivePower a) ∧
+      IsContextualLanguage .internal (· = ⊤) (positivePower b) ∧
+      ¬ IsContextualLanguage .internal (· = ⊤) (positivePower a * positivePower b) := by
+  classical
+  refine ⟨isContextualLanguage_withoutChoice_positivePower a .internal,
+    isContextualLanguage_withoutChoice_positivePower b .internal, ?_⟩
+  rintro ⟨G, hG, hL⟩
+  set N := (G.axioms.map List.length).sum with hN
+  have hw : List.replicate (N + 1) a ++ [b] ∈ G.language .internal := by
+    rw [hL]
+    exact ⟨_, ⟨N, rfl⟩, [b], ⟨0, rfl⟩, rfl⟩
+  obtain ⟨r, hr, ha⟩ := (G.count_le_or_exists_context a hw).resolve_left (by
+    simp only [List.count_append, List.count_replicate_self]
+    omega)
+  have hv := G.mem_language_of_step hw ((G.internalStep_iff).mpr
+    ⟨List.replicate (N + 1) a ++ [b], [], [], by simp, r, hr, by rw [hG r hr]; trivial, rfl⟩)
+  rw [hL] at hv
+  obtain ⟨_, ⟨i, rfl⟩, _, ⟨j, rfl⟩, hv⟩ := hv
+  have hd := congrArg (List.drop (N + 1)) hv
+  simp only [WordContext.adjoin, List.append_nil, List.append_assoc] at hd
+  have hR : List.drop (N + 1) (List.replicate (N + 1) a ++ ([b] ++ (r.context.left ++
+      r.context.right))) = b :: (r.context.left ++ r.context.right) :=
+    List.drop_left' (by simp)
+  rw [hR] at hd
+  -- `hd : drop (N + 1) (aⁱ⁺¹ bʲ⁺¹) = b :: (context)`, which contains `a`.
+  have hmem : a ∈ List.drop (N + 1) (List.replicate (i + 1) a ++ List.replicate (j + 1) b) := by
+    rw [hd]
+    exact List.mem_cons_of_mem _ ha
+  by_cases hi : i + 1 ≤ N + 1
+  · rw [List.drop_append, List.drop_replicate, List.drop_replicate, List.length_replicate] at hmem
+    have : i + 1 - (N + 1) = 0 := by omega
+    rw [this, List.replicate_zero, List.nil_append] at hmem
+    exact hab (List.eq_of_mem_replicate hmem)
+  · rw [List.drop_append_of_le_length (by simp; omega), List.drop_replicate] at hd
+    obtain ⟨k, hk⟩ : ∃ k, i + 1 - (N + 1) = k + 1 := ⟨i + 1 - (N + 1) - 1, by omega⟩
+    rw [hk, List.replicate_succ, List.cons_append] at hd
+    exact hab (List.head_eq_of_cons_eq hd)
 
 /-- For `a ≠ b`, `a⁺ ∪ b⁺` lacks the mix property. -/
 theorem not_hasMixProperty_plusUnion [DecidableEq T] {a b : T} (hab : a ≠ b) :
