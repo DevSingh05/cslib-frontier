@@ -50,6 +50,7 @@ import CslibFrontierResults.Entries.HuntSzymanskiLCS
 import CslibFrontierResults.Entries.HyperedgeReplacement
 import CslibFrontierResults.Entries.KraftMaximal
 import CslibFrontierResults.Entries.KuichSemirings
+import CslibFrontierResults.Entries.KuichStarIdentities
 import CslibFrontierResults.Entries.LSystems
 import CslibFrontierResults.Entries.BracketedLSystems
 import CslibFrontierResults.Entries.HiddenMatchingFourier
