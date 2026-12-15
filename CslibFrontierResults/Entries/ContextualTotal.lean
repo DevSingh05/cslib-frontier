@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.ContextualGrammar.TotalClosure
 import CslibFrontier.Computability.Languages.ContextualGrammar.TotalSubstitution
 
 /-!
@@ -76,3 +77,33 @@ register_result "total-contextual-languages-closed-under-substitution" where
     of L and q bounds those of the substituted languages. The printed proof does not treat a \
     reduction step of the preimage whose removed letters are all substituted by the empty \
     word; the formal proof then repeats the argument on the shorter preimage."
+
+register_result "total-contextual-languages-closed-under-regular-operations-and-mirror" where
+  title := "Total contextual languages are closed under union, concatenation, Kleene closure, \
+    and mirror image"
+  topic := "formal languages"
+  sources := [
+    { paper := EhrenfeuchtPaunRozenberg1997,
+      theorem := "Theorem 2.3 (Figure 2, union, concatenation, Kleene closure, mirror image, \
+        column TC)",
+      locator := "Section 2.6, pp. 249–250" }
+  ]
+  theorems := [
+    Cslib.IsTotalContextualLanguage.add,
+    Cslib.IsTotalContextualLanguage.mul,
+    Cslib.IsTotalContextualLanguage.kstar,
+    Cslib.IsTotalContextualLanguage.reverse
+  ]
+  corollaries := [
+    Cslib.HasInternalBoundedStep.add,
+    Cslib.HasInternalBoundedStep.mul,
+    Cslib.HasInternalBoundedStep.kstar,
+    Cslib.HasInternalBoundedStep.reverse
+  ]
+  review := .recorded
+  scope := "Over a finite alphabet, through the IBS property (Lemma 2.2); the Handbook leaves \
+    these positive cases without proof. Union and concatenation take the sum of the constants; \
+    for the Kleene closure, a long word either has a factor longer than the constant, which is \
+    shortened, or a short nonempty factor, which is deleted. The morphism and finite \
+    substitution cells of the column follow from the substitution group; the negative cells of \
+    the column are not covered."
