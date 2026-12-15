@@ -46,6 +46,7 @@ import CslibFrontierResults.Entries.AFALanguageEquations
 import CslibFrontierResults.Entries.EqualitySetsAndPCPVariants
 import CslibFrontierResults.Entries.GrammarForms
 import CslibFrontierResults.Entries.GreibachAndDPDA
+import CslibFrontierResults.Entries.HuntSzymanskiLCS
 import CslibFrontierResults.Entries.HyperedgeReplacement
 import CslibFrontierResults.Entries.KraftMaximal
 import CslibFrontierResults.Entries.KuichSemirings
