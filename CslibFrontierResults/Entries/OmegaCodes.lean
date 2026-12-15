@@ -51,22 +51,29 @@ register_result "omega-codes-are-codes" where
     of Example 3.1(3) that `{101, 01}` is also a (−ω)- and ζ-code are not formalized."
 
 register_result "codes-via-periodic-infinite-words" where
-  title := "A language is a code iff every u^ω with u ∈ K⁺ factors uniquely"
+  title := "A language is a code iff periodic infinite words have few factorizations"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Theorem 3.1, (a) ⇔ (b)",
+      theorem := "Theorem 3.1",
       locator := "Section 3, p. 527" }
   ]
   theorems := [
-    Cslib.Language.isUniquelyDecodable_iff_forall_flatten_const
+    Cslib.Language.isUniquelyDecodable_iff_forall_subsingleton_factorizations,
+    Cslib.Language.isUniquelyDecodable_iff_forall_finite_factorizations,
+    Cslib.Language.isUniquelyDecodable_iff_forall_finite_factorizations_append
+  ]
+  corollaries := [
+    Cslib.Language.finite_factorizations_of_isUniquelyDecodable
   ]
   review := .recorded
-  scope := "For a language `K` of nonempty words over an inhabited alphabet, proves that `K` is \
-    uniquely decodable if and only if, for every nonempty list `U` of codewords, any two \
-    factorizations over `K` (ω-sequences of codewords) of `u^ω`, where `u = U.flatten`, are \
-    equal. Conditions (c) and (d) of Theorem 3.1 (finitely many factorizations of \
-    ultimately periodic words) are not formalized."
+  scope := "For a language `K` of nonempty words over an inhabited alphabet, with \
+    `factorizations K s` the set of ω-sequences of words of `K` concatenating to `s`, proves \
+    that `K` is uniquely decodable iff (b) `u^ω` has at most one factorization for every \
+    `u = U.flatten` with `U` a nonempty list of codewords, iff (c) `u^ω` has finitely many \
+    factorizations for every nonempty `u`, iff (d) `x v^ω` has finitely many factorizations for \
+    all `x` and nonempty `v`. The source's side conditions `u^ω ∈ K^ω` and `u v^ω ∈ K^ω` in \
+    (c), (d) are dropped, since otherwise the set of factorizations is empty."
 
 register_result "unique-omega-decodability-of-encodings" where
   title := "An encoding is uniquely ω-decodable iff it is injective with an ω-code as image"

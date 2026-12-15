@@ -31,12 +31,20 @@ and proves:
   (−ω)-codes, and by Example 3.1(4) the classes of ω-codes and (−ω)-codes are incomparable.
 * Theorem 5.1 for η = ω: a letter-to-word encoding is injective on infinite words if and only if
   it is injective on letters and its image is an ω-code (`injective_flatten_map_iff`).
-* Theorem 3.1, (a) ⇔ (b): a language of nonempty words is a code if and only if, for every
-  `u ∈ K⁺`, the periodic word `u^ω` has a unique factorization over `K`
-  (`isUniquelyDecodable_iff_forall_flatten_const`). For the forward direction, among any
-  `|u| + 1` consecutive cut points of a factorization of `u^ω` two have the same residue modulo
-  `|u|`; unique decodability turns this into `P ++ B = U^t ++ P` for the factorization prefix
-  `P`, so `P` is a prefix of the periodic factorization.
+* Theorem 3.1: for a language `K` of nonempty words, with `factorizations K s` the set of
+  factorizations of an infinite word `s` over `K`, the following are equivalent: (a) `K` is a
+  code; (b) for every `u ∈ K⁺`, `u^ω` has at most one factorization
+  (`isUniquelyDecodable_iff_forall_subsingleton_factorizations`); (c) for every nonempty `u`,
+  `u^ω` has finitely many factorizations (`isUniquelyDecodable_iff_forall_finite_factorizations`);
+  (d) every `x v^ω` with `v` nonempty has finitely many factorizations
+  (`isUniquelyDecodable_iff_forall_finite_factorizations_append`). The key step, (a) ⇒ (b), uses
+  that among any `|u| + 1` consecutive cut points of a factorization of `u^ω` two have the same
+  residue modulo `|u|`; unique decodability turns this into `P ++ B = U^t ++ P` for the
+  factorization prefix `P`, so `P` is a prefix of the periodic factorization. For (a) ⇒ (d),
+  every factorization of `x v^ω` continues, from some cut point, with the unique factorization of
+  a periodic word, and is determined by the residues of that cut point. Conversely, two different
+  factorizations `L₁ ≠ L₂` of a word `w` give the infinitely many factorizations `L₁ⁿ L₂ L₁^ω` of
+  `w^ω`.
 -/
 
 @[expose] public section
@@ -289,26 +297,47 @@ private theorem eq_flatten_const {K : Set (List α)}
   simp only [getElem?_take (show k < j by omega)] at this
   exact Option.some_inj.mp this
 
-/-- **[JurgensenKonstantinidis1997, Theorem 3.1, (a) ⇔ (b)]** A language `K` of nonempty words
-is a code if and only if, for every `u ∈ K⁺` (written as `u = U.flatten` for a nonempty list `U`
-of codewords), the infinite word `u^ω` has a unique factorization over `K`. -/
-theorem isUniquelyDecodable_iff_forall_flatten_const {K : Set (List α)} (hK : [] ∉ K) :
-    IsUniquelyDecodable K ↔ ∀ U : List (List α), U ≠ [] → (∀ w ∈ U, w ∈ K) →
-      ∀ ls ls' : ωSequence (List α), (∀ k, ls k ∈ K) → (∀ k, ls' k ∈ K) →
-        ls.flatten = (ωSequence.const U.flatten).flatten →
-        ls'.flatten = (ωSequence.const U.flatten).flatten → ls = ls' := by
-  refine ⟨fun h U hU hUK ls ls' hls hls' hf hf' =>
-    (eq_flatten_const h hK hU hUK hls hf).trans
-      (eq_flatten_const h hK hU hUK hls' hf').symm,
-    fun h L₁ L₂ h₁ h₂ hflat => ?_⟩
-  have hne : ∀ w ∈ K, w ≠ [] := fun w hw h0 => hK (h0 ▸ hw)
-  have hnil : ∀ L : List (List α), (∀ w ∈ L, w ∈ K) → L.flatten = [] → L = [] :=
-    fun L hL h0 => List.eq_nil_iff_forall_not_mem.mpr fun w hw =>
-      hne w (hL w hw) (List.flatten_eq_nil_iff.mp h0 w hw)
-  by_cases hL : L₁ = []
-  · subst hL
-    exact (hnil L₂ h₂ (by simpa using hflat.symm)).symm
+omit [Inhabited α] in
+private theorem forall_mem_append {K : Set (List α)} {L : List (List α)} {s : ωSequence (List α)}
+    (hL : ∀ w ∈ L, w ∈ K) (hs : ∀ k, s k ∈ K) : ∀ k, (L ++ω s) k ∈ K := by
+  intro k
+  rcases lt_or_ge k L.length with hk | hk
+  · rw [get_append_left _ _ _ hk]
+    exact hL _ (List.getElem_mem hk)
+  · rw [get_append_right' hk]
+    exact hs _
+
+omit [Inhabited α] in
+/-- Lists of codewords with the same concatenation, one a prefix of the other, are equal. -/
+private theorem eq_of_append_eq_of_flatten_eq {K : Set (List α)} (hK : [] ∉ K)
+    {A B : List (List α)} (hA : ∀ w ∈ A, w ∈ K) (hB : ∀ w ∈ B, w ∈ K)
+    (hAB : A.flatten = B.flatten) {a b : ωSequence (List α)} (h : A ++ω a = B ++ω b) : A = B := by
+  have key : ∀ {A B : List (List α)}, (∀ w ∈ B, w ∈ K) → A.flatten = B.flatten → A <+: B →
+      A = B := by
+    rintro A B hB hAB ⟨R, rfl⟩
+    have hR : R.flatten = [] := by simpa using hAB
+    rw [List.eq_nil_iff_forall_not_mem.mpr fun w hw => hK (List.flatten_eq_nil_iff.mp hR w hw ▸
+      hB w (List.mem_append_right _ hw)), List.append_nil]
+  rcases le_total A.length B.length with hle | hle
+  · exact key hB hAB (prefix_of_append_eq h hle)
+  · exact (key hA hAB.symm (prefix_of_append_eq h.symm hle)).symm
+
+/-- The factorizations of an infinite word `s` over `K`: the ω-sequences of words of `K` whose
+concatenation is `s`. -/
+def factorizations (K : Set (List α)) (s : ωSequence α) : Set (ωSequence (List α)) :=
+  {ls | (∀ k, ls k ∈ K) ∧ ls.flatten = s}
+
+/-- If two different lists `L₁ ≠ L₂` of codewords have the same concatenation `w`, then the
+words `L₁ⁿ L₂ L₁^ω` are pairwise different factorizations of `w^ω`. -/
+private theorem injective_factorizations_of_ne {K : Set (List α)} (hK : [] ∉ K)
+    {L₁ L₂ : List (List α)} (h₁ : ∀ w ∈ L₁, w ∈ K) (h₂ : ∀ w ∈ L₂, w ∈ K)
+    (hflat : L₁.flatten = L₂.flatten) (hne : L₁ ≠ L₂) (hL : L₁ ≠ []) :
+    Function.Injective (fun n => (List.replicate n L₁).flatten ++ω
+        (L₂ ++ω (ωSequence.const L₁).flatten)) ∧
+      ∀ n, (List.replicate n L₁).flatten ++ω (L₂ ++ω (ωSequence.const L₁).flatten) ∈
+        factorizations K (ωSequence.const L₁.flatten).flatten := by
   set c := (ωSequence.const L₁).flatten
+  have hnK : ∀ w ∈ K, w ≠ [] := fun w hw h0 => hK (h0 ▸ hw)
   have hc : c = L₁ ++ω c := flatten_const_eq_append hL
   have hcK : ∀ k, c k ∈ K := by
     have hpos : ∀ k, 0 < ((ωSequence.const L₁) k).length := fun k => by
@@ -317,32 +346,281 @@ theorem isUniquelyDecodable_iff_forall_flatten_const {K : Set (List α)} (hK : [
     have := (forall_flatten_iff hpos (· ∈ L₁)).mpr fun k => by
       simp [get_const, List.forall_iff_forall_mem]
     exact h₁ _ (this k)
-  have hcpos : ∀ k, 0 < (c k).length := fun k => List.length_pos_iff.mpr (hne _ (hcK k))
-  have hLne : ∀ L : List (List α), (∀ w ∈ L, w ∈ K) → ∀ w ∈ L, w ≠ [] :=
-    fun L hL w hw => hne w (hL w hw)
-  have hu : L₁.flatten ≠ [] := fun h0 => hL (hnil L₁ h₁ h0)
+  have hu : L₁.flatten ≠ [] := by
+    obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil L₁ hL
+    exact fun h0 => hnK w (h₁ w hw) (List.flatten_eq_nil_iff.mp h0 w hw)
+  have hRK : ∀ n, ∀ w ∈ (List.replicate n L₁).flatten, w ∈ K := fun n w hw => by
+    obtain ⟨l, hl, hwl⟩ := List.mem_flatten.mp hw
+    exact h₁ w (List.eq_of_mem_replicate hl ▸ hwl)
+  have hpos : ∀ {s : ωSequence (List α)}, (∀ k, s k ∈ K) → ∀ k, 0 < (s k).length :=
+    fun hs k => List.length_pos_iff.mpr (hnK _ (hs k))
   have hcflat : c.flatten = (ωSequence.const L₁.flatten).flatten :=
-    eq_flatten_const_of_eq_append hu (by rw [← flatten_append hcpos (hLne L₁ h₁), ← hc])
-  have hmem : ∀ k, (L₂ ++ω c) k ∈ K := by
-    intro k
-    rcases lt_or_ge k L₂.length with hk | hk
-    · rw [get_append_left _ _ _ hk]
-      exact h₂ _ (List.getElem_mem hk)
-    · rw [get_append_right' hk]
-      exact hcK _
-  have hseq := h L₁ hL h₁ c (L₂ ++ω c) hcK hmem hcflat (by
-    rw [flatten_append hcpos (hLne L₂ h₂), ← hflat, ← hcflat, ← flatten_append hcpos
-      (hLne L₁ h₁), ← hc])
-  rw [hc] at hseq
-  -- `L₁ ++ω c = L₂ ++ω c`, so one of `L₁`, `L₂` is a prefix of the other.
-  have hpre : ∀ A B : List (List α), (∀ w ∈ B, w ∈ K) → A.flatten = B.flatten → A <+: B →
-      A = B := by
-    rintro A B hB hAB ⟨R, rfl⟩
-    rw [hnil R (fun w hw => hB w (List.mem_append_right _ hw)) (by simpa using hAB),
-      List.append_nil]
-  rcases le_total L₁.length L₂.length with hle | hle
-  · exact hpre _ _ h₂ hflat (prefix_of_append_eq hseq hle)
-  · exact (hpre _ _ h₁ hflat.symm (prefix_of_append_eq hseq.symm hle)).symm
+    eq_flatten_const_of_eq_append hu (by
+      rw [← flatten_append (hpos hcK) fun w hw => hnK w (h₁ w hw), ← hc])
+  have hX : ∀ k, (L₂ ++ω c) k ∈ K := forall_mem_append h₂ hcK
+  refine ⟨fun n n' heq => ?_, fun n => ⟨forall_mem_append (hRK n) hX, ?_⟩⟩
+  · by_contra hnn
+    wlog hlt : n < n' generalizing n n'
+    · exact this n' n heq.symm (Ne.symm hnn) (by omega)
+    obtain ⟨d, rfl⟩ : ∃ d, n' = n + (d + 1) := ⟨n' - n - 1, by omega⟩
+    simp only at heq
+    rw [List.replicate_add, List.flatten_append, append_append_ωSequence] at heq
+    have h' := (append_left_right_injective _ _ _ _ heq rfl).2
+    rw [List.replicate_succ, List.flatten_cons, append_append_ωSequence] at h'
+    exact hne (eq_of_append_eq_of_flatten_eq hK h₂ h₁ hflat.symm h').symm
+  · rw [flatten_append (hpos hX) fun w hw => hnK w (hRK n w hw), flatten_append (hpos hcK)
+      fun w hw => hnK w (h₂ w hw), hcflat, ← hflat, ← flatten_const_eq_append hu]
+    have : (List.replicate n L₁).flatten.flatten = (List.replicate n L₁.flatten).flatten := by
+      simp [List.flatten_flatten, List.map_replicate]
+    rw [this, ← eq_replicate_append_of_eq_append (flatten_const_eq_append hu)]
+
+/-- **[JurgensenKonstantinidis1997, Theorem 3.1, (a) ⇔ (b)]** A language `K` of nonempty words
+is a code if and only if, for every `u ∈ K⁺` (written as `u = U.flatten` for a nonempty list `U`
+of codewords), the infinite word `u^ω` has a unique factorization over `K`. -/
+theorem isUniquelyDecodable_iff_forall_subsingleton_factorizations {K : Set (List α)}
+    (hK : [] ∉ K) :
+    IsUniquelyDecodable K ↔ ∀ U : List (List α), U ≠ [] → (∀ w ∈ U, w ∈ K) →
+      (factorizations K (ωSequence.const U.flatten).flatten).Subsingleton := by
+  refine ⟨fun h U hU hUK ls hls ls' hls' =>
+    (eq_flatten_const h hK hU hUK hls.1 hls.2).trans
+      (eq_flatten_const h hK hU hUK hls'.1 hls'.2).symm, fun h L₁ L₂ h₁ h₂ hflat => ?_⟩
+  by_contra hne
+  have hL : L₁ ≠ [] := by
+    rintro rfl
+    refine hne (List.eq_nil_iff_forall_not_mem.mpr fun w hw => hK ?_).symm
+    exact List.flatten_eq_nil_iff.mp hflat.symm w hw ▸ h₂ w hw
+  obtain ⟨hinj, hmem⟩ := injective_factorizations_of_ne hK h₁ h₂ hflat hne hL
+  exact absurd (hinj (h L₁ hL h₁ (hmem 0) (hmem 1))) (by simp)
+
+/-- Cutting a factorization of `s` after `j` codewords leaves a factorization of the
+corresponding suffix of `s`. -/
+private theorem flatten_drop_eq_drop {K : Set (List α)} (hK : [] ∉ K) {s : ωSequence α}
+    {ls : ωSequence (List α)} (hls : ls ∈ factorizations K s) (j : ℕ) :
+    (ls.drop j).flatten = s.drop (ls.take j).flatten.length := by
+  rw [← hls.2, ← append_flatten (fun k => List.length_pos_iff.mpr fun h0 => hK (h0 ▸ hls.1 k)) j,
+    drop_append_ωSequence]
+
+private theorem flatten_take_eq_take {K : Set (List α)} (hK : [] ∉ K) {s : ωSequence α}
+    {ls : ωSequence (List α)} (hls : ls ∈ factorizations K s) (j : ℕ) :
+    (ls.take j).flatten = s.take (ls.take j).flatten.length := by
+  rw [← hls.2, ← append_flatten (fun k => List.length_pos_iff.mpr fun h0 => hK (h0 ▸ hls.1 k)) j,
+    take_append_of_le_length (h := le_rfl), List.take_length]
+
+omit [Inhabited α] in
+private theorem drop_add_mul_of_eq_append {v : List α} {c : ωSequence α} (hc : c = v ++ω c)
+    (n k : ℕ) : c.drop (n + k * v.length) = c.drop n := by
+  have h1 : c.drop v.length = c := by
+    conv_lhs => rw [hc]
+    exact drop_append_ωSequence v c
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [show n + (k + 1) * v.length = v.length + (n + k * v.length) by rw [Nat.succ_mul]; omega,
+      ← drop_drop, h1, ih]
+
+/-- The infinite word `x v^ω` is `|v|`-periodic after position `|x|`. -/
+private theorem drop_append_const_add_mul {x v : List α} (hv : v ≠ []) {p : ℕ}
+    (hp : x.length ≤ p) (k : ℕ) :
+    (x ++ω (ωSequence.const v).flatten).drop (p + k * v.length) =
+      (x ++ω (ωSequence.const v).flatten).drop p := by
+  rw [drop_append_of_ge_length hp, drop_append_of_ge_length (by omega),
+    show p + k * v.length - x.length = p - x.length + k * v.length by omega,
+    drop_add_mul_of_eq_append (flatten_const_eq_append hv)]
+
+/-- Every factorization of `x v^ω` over a code has a cut point after `|x|` from which on the
+rest of the word is `w^ω` for some `w ∈ K⁺`: two of the cut points after `|x|, …, |x| + |v|`
+codewords have the same residue modulo `|v|`. -/
+private theorem exists_periodic_cut {K : Set (List α)} (hK : [] ∉ K) {x v : List α}
+    (hv : v ≠ []) {ls : ωSequence (List α)}
+    (hls : ls ∈ factorizations K (x ++ω (ωSequence.const v).flatten)) :
+    ∃ j, x.length ≤ (ls.take j).flatten.length ∧ ∃ B : List (List α), B ≠ [] ∧
+      (∀ w ∈ B, w ∈ K) ∧ (x ++ω (ωSequence.const v).flatten).drop (ls.take j).flatten.length =
+        (ωSequence.const B.flatten).flatten := by
+  have hnK : ∀ w ∈ K, w ≠ [] := fun w hw h0 => hK (h0 ▸ hw)
+  have hm : 0 < v.length := List.length_pos_iff.mpr hv
+  have hmemTake : ∀ n, ∀ w ∈ ls.take n, w ∈ K := by
+    intro n w hw
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hw
+    rw [take_get]
+    exact hls.1 i
+  have hlen : ∀ n, n ≤ (ls.take n).flatten.length := fun n => by
+    simpa [List.length_flatten] using List.length_le_sum_of_one_le ((ls.take n).map List.length)
+      (by
+        simp only [List.mem_map]
+        rintro _ ⟨w, hw, rfl⟩
+        exact List.length_pos_iff.mpr (hnK w (hmemTake n w hw)))
+  let r : Fin (v.length + 1) → Fin v.length :=
+    fun i => ⟨((ls.take (x.length + i)).flatten.length - x.length) % v.length, Nat.mod_lt _ hm⟩
+  obtain ⟨i, i', hii', hr⟩ := Fintype.exists_ne_map_eq_of_card_lt r (by simp)
+  wlog hlt : i < i' generalizing i i'
+  · exact this i' i hii'.symm hr.symm (lt_of_le_of_ne (not_lt.mp hlt) hii'.symm)
+  set j := x.length + i
+  set B := (ls.drop j).take (i' - i)
+  have hj' : x.length + i' = j + (i' - i) := by omega
+  have hPB : ls.take (x.length + i') = ls.take j ++ B := by rw [hj']; exact take_add _ _ _
+  have hpj : x.length ≤ (ls.take j).flatten.length := (Nat.le_add_right _ _).trans (hlen j)
+  have hBK : ∀ w ∈ B, w ∈ K := fun w hw => hmemTake _ w (hPB ▸ List.mem_append_right _ hw)
+  have hBne : B ≠ [] := by
+    rw [← List.length_pos_iff]
+    simp only [B, length_take]
+    omega
+  have hBflat : B.flatten ≠ [] := by
+    obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil B hBne
+    exact fun h0 => hnK w (hBK w hw) (List.flatten_eq_nil_iff.mp h0 w hw)
+  refine ⟨j, hpj, B, hBne, hBK, eq_flatten_const_of_eq_append hBflat ?_⟩
+  have hmod := congrArg Fin.val hr
+  simp only [r, hPB, List.flatten_append, List.length_append] at hmod
+  obtain ⟨t, ht⟩ : v.length ∣ B.flatten.length := by
+    apply Nat.dvd_of_mod_eq_zero
+    have := Nat.sub_mod_eq_zero_of_mod_eq hmod.symm
+    rwa [show (ls.take j).flatten.length + B.flatten.length - x.length -
+      ((ls.take j).flatten.length - x.length) = B.flatten.length by omega] at this
+  have hD : ls.drop j = B ++ω ls.drop (x.length + i') := by
+    rw [hj', ← drop_drop (i' - i) j ls]
+    exact (append_take_drop _ _).symm
+  have hX : ∀ k, 0 < ((ls.drop (x.length + i')) k).length := fun k => by
+    rw [get_drop]
+    exact List.length_pos_iff.mpr (hnK _ (hls.1 _))
+  calc (x ++ω (ωSequence.const v).flatten).drop (ls.take j).flatten.length
+      = (ls.drop j).flatten := (flatten_drop_eq_drop hK hls j).symm
+    _ = B.flatten ++ω (x ++ω (ωSequence.const v).flatten).drop
+          (ls.take (x.length + i')).flatten.length := by
+      rw [hD, flatten_append hX fun w hw => hnK w (hBK w hw), flatten_drop_eq_drop hK hls]
+    _ = _ := by
+      rw [hPB, List.flatten_append, List.length_append, ht, Nat.mul_comm,
+        drop_append_const_add_mul hv hpj]
+
+/-- Two factorizations that, from cut points at positions `p` and `p + k |B.flatten|`, both
+continue with the periodic factorization `B^ω`, are equal. -/
+private theorem eq_of_drop_eq_flatten_const {K : Set (List α)} (h : IsUniquelyDecodable K)
+    (hK : [] ∉ K) {s : ωSequence α} {B : List (List α)} (hB : B ≠ [])
+    {ls ls' : ωSequence (List α)} (hls : ls ∈ factorizations K s)
+    (hls' : ls' ∈ factorizations K s) {j j' k : ℕ} (hd : ls.drop j = (ωSequence.const B).flatten)
+    (hd' : ls'.drop j' = (ωSequence.const B).flatten)
+    (hk : (ls'.take j').flatten.length = (ls.take j).flatten.length + k * B.flatten.length) :
+    ls = ls' := by
+  have hc := flatten_const_eq_append hB
+  have hmemTake : ∀ {ls : ωSequence (List α)}, ls ∈ factorizations K s → ∀ n, ∀ w ∈ ls.take n,
+      w ∈ K := by
+    intro ls hls n w hw
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hw
+    rw [take_get]
+    exact hls.1 i
+  have hR : ls.drop (j + k * B.length) = (ωSequence.const B).flatten := by
+    rw [← drop_drop, hd]
+    simpa using drop_add_mul_of_eq_append hc 0 k
+  have hRt : (ls.drop j).take (k * B.length) = (List.replicate k B).flatten := by
+    rw [hd, eq_replicate_append_of_eq_append hc k, take_append_of_le_length (h := by simp)]
+    simp
+  have hlen : (ls.take (j + k * B.length)).flatten.length =
+      (ls.take j).flatten.length + k * B.flatten.length := by
+    rw [take_add, hRt, List.flatten_append, List.length_append]
+    simp [List.flatten_flatten, List.map_replicate, List.length_flatten]
+  have hpre : ls.take (j + k * B.length) = ls'.take j' :=
+    h _ _ (hmemTake hls _) (hmemTake hls' _) (by
+      rw [flatten_take_eq_take hK hls, flatten_take_eq_take hK hls', hlen, hk])
+  rw [← append_take_drop (j + k * B.length) ls, ← append_take_drop j' ls', hpre, hR, hd']
+
+/-- **[JurgensenKonstantinidis1997, Theorem 3.1, (a) ⇒ (d)]** Over a code, every ultimately
+periodic infinite word `x v^ω` has only finitely many factorizations. -/
+theorem finite_factorizations_of_isUniquelyDecodable {K : Set (List α)}
+    (h : IsUniquelyDecodable K) (hK : [] ∉ K) (x : List α) {v : List α} (hv : v ≠ []) :
+    (factorizations K (x ++ω (ωSequence.const v).flatten)).Finite := by
+  have hnK : ∀ w ∈ K, w ≠ [] := fun w hw h0 => hK (h0 ▸ hw)
+  have hm : 0 < v.length := List.length_pos_iff.mpr hv
+  -- For each residue `r` modulo `|v|`, fix a periodic factorization `(B r)^ω` of the suffix
+  -- of `x v^ω` from position `|x| + r`, if there is one.
+  have hB : ∀ r : ℕ, ∃ B : List (List α), (∃ B' : List (List α), B' ≠ [] ∧ (∀ w ∈ B', w ∈ K) ∧
+      (x ++ω (ωSequence.const v).flatten).drop (x.length + r) =
+        (ωSequence.const B'.flatten).flatten) → B ≠ [] ∧ (∀ w ∈ B, w ∈ K) ∧
+      (x ++ω (ωSequence.const v).flatten).drop (x.length + r) =
+        (ωSequence.const B.flatten).flatten := fun r => by
+    by_cases hr : ∃ B' : List (List α), B' ≠ [] ∧ (∀ w ∈ B', w ∈ K) ∧
+        (x ++ω (ωSequence.const v).flatten).drop (x.length + r) =
+          (ωSequence.const B'.flatten).flatten
+    · obtain ⟨B', hB'⟩ := hr
+      exact ⟨B', fun _ => hB'⟩
+    · exact ⟨[], fun h' => absurd h' hr⟩
+  choose B hB using hB
+  -- A factorization is determined by the residue `r` of a periodic cut point `p` modulo `|v|`
+  -- and by the residue of `p` modulo the period `|(B r).flatten|`.
+  let S : ℕ → ℕ → Set (ωSequence (List α)) := fun r q =>
+    {ls | ls ∈ factorizations K (x ++ω (ωSequence.const v).flatten) ∧ B r ≠ [] ∧ ∃ j,
+      x.length ≤ (ls.take j).flatten.length ∧
+      ((ls.take j).flatten.length - x.length) % (B r).flatten.length = q ∧
+      ls.drop j = (ωSequence.const (B r)).flatten}
+  have key : ∀ r q {ls ls'} {j j' : ℕ}, ls ∈ S r q → ls' ∈ S r q →
+      ls.drop j = (ωSequence.const (B r)).flatten → ls'.drop j' = (ωSequence.const (B r)).flatten →
+      x.length ≤ (ls.take j).flatten.length →
+      ((ls.take j).flatten.length - x.length) % (B r).flatten.length = q →
+      ((ls'.take j').flatten.length - x.length) % (B r).flatten.length = q →
+      (ls.take j).flatten.length ≤ (ls'.take j').flatten.length → ls = ls' := by
+    intro r q ls ls' j j' hls hls' hd hd' hj hq hq' hle
+    obtain ⟨k, hk⟩ : (B r).flatten.length ∣
+        (ls'.take j').flatten.length - (ls.take j).flatten.length := by
+      apply Nat.dvd_of_mod_eq_zero
+      have := Nat.sub_mod_eq_zero_of_mod_eq (hq'.trans hq.symm)
+      rwa [show (ls'.take j').flatten.length - x.length - ((ls.take j).flatten.length - x.length)
+        = (ls'.take j').flatten.length - (ls.take j).flatten.length by omega] at this
+    rw [Nat.mul_comm] at hk
+    exact eq_of_drop_eq_flatten_const h hK hls.2.1 hls.1 hls'.1 hd hd' (k := k) (by omega)
+  have hsub : ∀ r q, (S r q).Subsingleton := by
+    rintro r q ls hls ls' hls'
+    obtain ⟨j, hj, hq, hd⟩ := hls.2.2
+    obtain ⟨j', hj', hq', hd'⟩ := hls'.2.2
+    rcases le_total (ls.take j).flatten.length (ls'.take j').flatten.length with hle | hle
+    · exact key r q hls hls' hd hd' hj hq hq' hle
+    · exact (key r q hls' hls hd' hd hj' hq' hq hle).symm
+  refine Set.Finite.subset (Set.Finite.biUnion (Set.finite_lt_nat v.length) fun r _ =>
+    Set.Finite.biUnion (Set.finite_lt_nat (B r).flatten.length) fun q _ => (hsub r q).finite) ?_
+  intro ls hls
+  obtain ⟨j, hj, B', hB'ne, hB'K, hdrop⟩ := exists_periodic_cut hK hv hls
+  set p := (ls.take j).flatten.length
+  have hp : (x ++ω (ωSequence.const v).flatten).drop (x.length + (p - x.length) % v.length) =
+      (x ++ω (ωSequence.const v).flatten).drop p := by
+    rw [← drop_append_const_add_mul hv (Nat.le_add_right _ _) ((p - x.length) / v.length)]
+    congr 1
+    have := Nat.mod_add_div' (p - x.length) v.length
+    omega
+  obtain ⟨hBne, hBK, hBdrop⟩ := hB ((p - x.length) % v.length) ⟨B', hB'ne, hB'K, hp ▸ hdrop⟩
+  have hT : 0 < (B ((p - x.length) % v.length)).flatten.length := by
+    obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil _ hBne
+    exact List.length_pos_iff.mpr fun h0 => hnK w (hBK w hw) (List.flatten_eq_nil_iff.mp h0 w hw)
+  have hd : ls.drop j = (ωSequence.const (B ((p - x.length) % v.length))).flatten :=
+    eq_flatten_const h hK hBne hBK (fun k => by rw [get_drop]; exact hls.1 _)
+      (by rw [flatten_drop_eq_drop hK hls, ← hp, hBdrop])
+  exact Set.mem_iUnion₂.mpr ⟨_, Nat.mod_lt _ hm, Set.mem_iUnion₂.mpr ⟨_, Nat.mod_lt _ hT, hls,
+    hBne, j, hj, rfl, hd⟩⟩
+
+/-- **[JurgensenKonstantinidis1997, Theorem 3.1, (a) ⇔ (c)]** A language `K` of nonempty words
+is a code if and only if, for every nonempty word `u`, the infinite word `u^ω` has only finitely
+many factorizations over `K`. -/
+theorem isUniquelyDecodable_iff_forall_finite_factorizations {K : Set (List α)} (hK : [] ∉ K) :
+    IsUniquelyDecodable K ↔
+      ∀ u : List α, u ≠ [] → (factorizations K (ωSequence.const u).flatten).Finite := by
+  refine ⟨fun h u hu => by simpa using finite_factorizations_of_isUniquelyDecodable h hK [] hu,
+    fun h L₁ L₂ h₁ h₂ hflat => ?_⟩
+  by_contra hne
+  have hL : L₁ ≠ [] := by
+    rintro rfl
+    refine hne (List.eq_nil_iff_forall_not_mem.mpr fun w hw => hK ?_).symm
+    exact List.flatten_eq_nil_iff.mp hflat.symm w hw ▸ h₂ w hw
+  have hu : L₁.flatten ≠ [] := by
+    obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil L₁ hL
+    exact fun h0 => hK (List.flatten_eq_nil_iff.mp h0 w hw ▸ h₁ w hw)
+  obtain ⟨hinj, hmem⟩ := injective_factorizations_of_ne hK h₁ h₂ hflat hne hL
+  exact Set.infinite_of_injective_forall_mem hinj hmem (h _ hu)
+
+/-- **[JurgensenKonstantinidis1997, Theorem 3.1, (a) ⇔ (d)]** A language `K` of nonempty words
+is a code if and only if every ultimately periodic infinite word `x v^ω` has only finitely many
+factorizations over `K`. -/
+theorem isUniquelyDecodable_iff_forall_finite_factorizations_append {K : Set (List α)}
+    (hK : [] ∉ K) :
+    IsUniquelyDecodable K ↔ ∀ x v : List α, v ≠ [] →
+      (factorizations K (x ++ω (ωSequence.const v).flatten)).Finite :=
+  ⟨fun h x _ hv => finite_factorizations_of_isUniquelyDecodable h hK x hv, fun h =>
+    (isUniquelyDecodable_iff_forall_finite_factorizations hK).mpr fun u hu => by
+      simpa using h [] u hu⟩
 
 /-! ### Example 3.1(4) -/
 
