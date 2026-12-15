@@ -6,6 +6,7 @@ import CslibFrontierResults.Entries.ODonnellLowDegreePart
 import CslibFrontierResults.Entries.CDCLSimulation
 import CslibFrontierResults.Entries.GabberGalil
 import CslibFrontierResults.Entries.McNaughton
+import CslibFrontierResults.Entries.MatrixMultiplicationSpectrum
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
 import CslibFrontierResults.Entries.DeltaSigma
 import CslibFrontierResults.Entries.BasisPartitions
@@ -34,6 +35,7 @@ import CslibFrontierResults.Entries.SergeevORComplement
 import CslibFrontierResults.Entries.HistreeRangeAvoidance
 import CslibFrontierResults.Entries.QRACApplications
 import CslibFrontierResults.Entries.SymRes
+import CslibFrontierResults.Entries.TermMatching
 import CslibFrontierResults.Entries.LocallyDecodable
 import CslibFrontierResults.Entries.ListDecodingCertificateBound
 import CslibFrontierResults.Entries.ReplicableDecisions
@@ -123,6 +125,7 @@ import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient
 import CslibFrontierResults.Entries.HasseBound
 import CslibFrontierResults.Entries.TopologicalDepthLB
+import CslibFrontierResults.Entries.MarkovChainHardCore
 import CslibFrontierResults.Entries.SardinasPatterson
 import CslibFrontierResults.Entries.ResKLowerBounds
 import CslibFrontierResults.Entries.ParityPCircuitLowerBound
@@ -197,6 +200,7 @@ import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.MatchingCut
 import CslibFrontierResults.Entries.StateComplexityStar
 import CslibFrontierResults.Entries.LupanovFormula
+import CslibFrontierResults.Entries.TensorRestriction
 import CslibFrontierResults.Entries.RuzsaTriangle
 import CslibFrontierResults.Entries.KhinchinFlatness
 import CslibFrontierResults.Entries.CombinatoricsCodesQuantum
@@ -231,6 +235,7 @@ import CslibFrontierResults.Entries.Thinning
 import CslibFrontierResults.Entries.CarryChain
 import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.ClosedSubgroupUnitary
+import CslibFrontierResults.Entries.KabanetsImpagliazzo
 import CslibFrontierResults.Entries.LogCFLUnambiguity
 import CslibFrontierResults.Entries.DirectProductDiscrepancy
 import CslibFrontierResults.Entries.AndrewsConjecture
@@ -247,6 +252,7 @@ import CslibFrontierResults.Entries.MarcusTardos
 import CslibFrontierResults.Entries.DFSWordRAM
 import CslibFrontierResults.Entries.CarterWegman
 import CslibFrontierResults.Entries.CircuitImbalance
+import CslibFrontierResults.Entries.ReverseReachability
 import CslibFrontierResults.Entries.WeightedProduct
 import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.LocalityBarrierMajority
@@ -358,6 +364,7 @@ import CslibFrontierResults.Entries.ProtocolBalancing
 import CslibFrontierResults.Entries.D0LSequenceEquivalence
 import CslibFrontierResults.Entries.InductionNS
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
+import CslibFrontierResults.Entries.MarkovMatthews
 import CslibFrontierResults.Entries.RandomizedResponse
 import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.LinearNondeterministicTime
@@ -464,6 +471,7 @@ import CslibFrontierResults.Entries.Algebrization
 import CslibFrontierResults.Entries.ParetoInefficiencyEFX
 import CslibFrontierResults.Entries.USTCONAdviceLogSpace
 import CslibFrontierResults.Entries.ODonnellCondorcet
+import CslibFrontierResults.Entries.BayesianPrivacy
 import CslibFrontierResults.Entries.InformationTransfer
 import CslibFrontierResults.Entries.LocalityBoundedDegree
 import CslibFrontierResults.Entries.ParallelPPRF
@@ -513,6 +521,7 @@ import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.BarendregtBetaConfluence
 import CslibFrontierResults.Entries.UtilityGame
+import CslibFrontierResults.Entries.PartitionRank
 import CslibFrontierResults.Entries.RegularFactors
 import CslibFrontierResults.Entries.ControlledGrammars
 import CslibFrontierResults.Entries.BlackWhitePebbling

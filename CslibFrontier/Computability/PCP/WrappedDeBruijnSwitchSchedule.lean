@@ -60,8 +60,8 @@ This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457).
   the permutation, carry every source coloring when `(k + 1) ^ 2 ≤ m`.
 * `Cslib.PCP.exists_wrappedDeBruijnRoute_gatePorts`: route a matching of ports between the
   layers immediately after and before the gate layer.
-* `Cslib.PCP.wrappedDeBruijnGateAt_eq_some_iff`: the executable gate lookup places each
-  gate at its label's vertex on the last layer.
+* `Cslib.PCP.wrappedDeBruijnWireGateInstance_gatePorts_iff`: a wire assignment that follows
+  the routes and final supplier edges enforces exactly the gate equations.
 * `Cslib.PCP.exists_wrappedDeBruijnWireGateInstance_gatePorts`: place a Boolean circuit with
   at most two uses of each gate's output, preserving exactly its valid gate assignments.
 * `Cslib.PCP.exists_wrappedDeBruijnCNF_gatePorts`: compile the placement to local clauses
@@ -589,8 +589,8 @@ every vertex, and still has color `val w` at step `(k + 1) ^ 2`. The word there 
 `(k + 1) ^ 2 ≤ m` is stricter than the routing hypothesis `(k + 1) ^ 2 ≤ m + 1`. Equality
 with `m + 1` puts that endpoint on the layer of `ℓ₀`, and the wire into it forces the color
 of `π w` to equal the color of `w`. Step `0` is wired and lies on the starting layer either
-way. The gate-port placement uses a shorter segment and places gates on the final layer.
-This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457). -/
+way. The compiled copy-chain placement uses a shorter segment and places gates on the final
+layer. This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457). -/
 theorem exists_color_wrappedDeBruijnRoute_perm.{u}
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (hm : (k + 1) ^ 2 ≤ m) :
     ∃ (dir : WrappedDeBruijnVertex k m → ZMod 2)
@@ -640,6 +640,12 @@ theorem exists_color_wrappedDeBruijnRoute_perm.{u}
   toFun w := Fin.snoc (Fin.cons 0 w) 0
   inj' := (Fin.snoc_left_injective 0).comp (Fin.cons_right_injective 0)
 
+/-- Removing both end bits from a gate word recovers its label. -/
+theorem tail_init_wrappedDeBruijnGateWord {n : ℕ} (g : Fin n → ZMod 2) :
+    Fin.tail (Fin.init (wrappedDeBruijnGateWord n g)) = g := by
+  change Fin.tail (Fin.init (Fin.snoc (Fin.cons 0 g) 0 : Fin (n + 2) → ZMod 2)) = g
+  rw [Fin.init_snoc, Fin.tail_cons]
+
 /-- Identify each input port by the edge bit from its gate. -/
 @[expose] def wrappedDeBruijnGateInputWord (n : ℕ) :
     ((Fin n → ZMod 2) × ZMod 2) ↪ (Fin (n + 2) → ZMod 2) where
@@ -678,10 +684,7 @@ theorem wrappedDeBruijnGateAt_eq_some_iff {n m : ℕ}
       exact fun hf => ⟨_, h.symm, hf⟩
     · exact fun h => nomatch h
   · rintro ⟨g, rfl, hg⟩
-    have hl : Fin.tail (Fin.init (wrappedDeBruijnGateWord n g)) = g := by
-      change Fin.tail (Fin.init (Fin.snoc (Fin.cons 0 g) 0 : Fin (n + 2) → ZMod 2)) = g
-      rw [Fin.init_snoc, Fin.tail_cons]
-    simp only [wrappedDeBruijnGateAt, hl, ite_true, hg]
+    simp only [wrappedDeBruijnGateAt, tail_init_wrappedDeBruijnGateWord, ite_true, hg]
 
 /-- Even a gate word carrying an AND gate is inactive one layer before the gates. -/
 private example :
@@ -757,7 +760,7 @@ private theorem exists_of_extend_eq_some {α β γ : Type*} {index : α → β} 
 /-- With disjoint routes from the input pins to their supplying ports, the
 placement with a final wire to each supplier satisfies exactly the gate
 equations. The given wire must follow precisely these routes and final edges. -/
-private theorem wrappedDeBruijnWireGateInstance_gatePorts_iff {n m : ℕ}
+theorem wrappedDeBruijnWireGateInstance_gatePorts_iff {n m : ℕ}
     (gate : (Fin n → ZMod 2) → Option (Bool → Bool → Bool))
     (supply : ({g // (gate g).isSome} × ZMod 2) → (Fin n → ZMod 2) × ZMod 2)
     (hm : 0 < m) (dir : WrappedDeBruijnVertex (n + 1) m → ZMod 2)
@@ -924,25 +927,12 @@ theorem exists_wrappedDeBruijnCNF_gatePorts {n m : ℕ}
   let vertices : List Vertex := Finset.univ.toList
   let out : Vertex := ⟨wrappedDeBruijnGateWord n output, Fin.last _⟩
   obtain ⟨wire, gateAt, hcolor⟩ := exists_wrappedDeBruijnWireGateInstance_gatePorts gate supply hm
-  let gates := wrappedDeBruijnWireGateClauses vertices wire gateAt
-  let forceTrue (_ : Vertex) : Option (Bool → Bool → Bool) := some (fun _ _ => true)
-  let pin := wrappedDeBruijnWireGateClauses [out] (fun _ => none) forceTrue
-  have hlen := length_wrappedDeBruijnWireGateClauses_le vertices wire gateAt
-  have hpinLen := length_wrappedDeBruijnWireGateClauses_le [out] (fun _ => none) forceTrue
-  refine ⟨gates ++ pin, ?_, fun val => ?_⟩
-  · rw [List.length_append, Nat.add_mul]
-    exact Nat.add_le_add (by simpa [vertices] using hlen) hpinLen
-  have heval (color : Vertex → Bool) :
-      (wrappedDeBruijnCNFOfClauses (gates ++ pin)).eval color = true ↔
-        (∀ v, (wrappedDeBruijnWireGateInstance _ _ wire gateAt).Valid color v) ∧
-          color out = true := by
-    rw [show wrappedDeBruijnCNFOfClauses (gates ++ pin) =
-      wrappedDeBruijnCNFOfClauses gates ++ wrappedDeBruijnCNFOfClauses pin from List.map_append,
-      Cslib.Logic.PL.CNF.eval_append, Bool.and_eq_true]
-    dsimp only [gates, pin]
-    rw [eval_wrappedDeBruijnWireGateClauses_iff, eval_wrappedDeBruijnWireGateClauses_iff]
-    simp [vertices, forceTrue, wrappedDeBruijnWireGateInstance,
-      WrappedDeBruijnColoringInstance.Valid, wrappedDeBruijnWireAccepts]
+  refine ⟨wrappedDeBruijnWireGateClausesWithOutput vertices wire gateAt out, ?_, fun val => ?_⟩
+  · simpa [vertices] using
+      length_wrappedDeBruijnWireGateClausesWithOutput_le vertices wire gateAt out
+  have heval (color : Vertex → Bool) :=
+    eval_wrappedDeBruijnWireGateClausesWithOutput_iff vertices wire gateAt out color
+  simp only [vertices, Finset.mem_toList, Finset.mem_univ, true_implies] at heval
   constructor
   · rintro ⟨color, hlabels, hworks⟩
     obtain ⟨hvalid, hout⟩ := (heval color).mp hworks
