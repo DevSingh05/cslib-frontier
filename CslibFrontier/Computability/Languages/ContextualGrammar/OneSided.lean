@@ -16,7 +16,8 @@ import Mathlib.Data.Set.Finite.Lattice
 # Contextual grammars with one-sided contexts
 
 Section 4.2 of [Ehrenfeucht, Păun, and Rozenberg] [EhrenfeuchtPaunRozenberg1997] considers
-grammars whose contexts are all of the form `$v` (right contexts). An external grammar of this kind
+grammars whose contexts are all of the form `$v` (right contexts, family prefix `r`), or each of the
+form `u$` or `$v` (one-sided contexts, family prefix `rl`). An external grammar with right contexts
 with regular selectors generates a regular language: a finite automaton reads the axiom and then the
 adjoined contexts from left to right, tracking the left quotients of all selectors by the prefix
 read so far, which decides whether the next context may be adjoined.
@@ -26,6 +27,10 @@ read so far, which decides whether the next context may be adjoined.
 * `Cslib.ContextualGrammar.isRegular_language_external_of_isRightSided`: `rECC(REG) ⊆ REG`
   (Theorem 4.3, item 4).
 * `Cslib.Language.abPlusA_isRegular_not_mem_rightSided`: the inclusion is strict.
+* `Cslib.ContextualGrammar.isRegular_language_external_of_isOneSided`: `rlEC ⊆ REG`
+  (Theorem 4.3, item 2), via `Cslib.ContextualGrammar.language_external_eq_of_isOneSided`
+  (such a grammar generates `U*BV*`).
+* `Cslib.Language.starThen_mem_oneSided_not_mem_rightSided`: `rEC ⊂ rlEC`.
 -/
 
 @[expose] public section
@@ -160,6 +165,119 @@ theorem isRegular_language_external_of_isRightSided (G : ContextualGrammar T)
     rw [show p'.val.2 = [] from hp'] at h
     simpa using h
 
+/-- Every context of the grammar is one-sided: a left context `u$` or a right context `$v`. -/
+def IsOneSided (G : ContextualGrammar T) : Prop :=
+  ∀ r ∈ G.rules, r.context.left = [] ∨ r.context.right = []
+
+/-- The left parts `u` of the left contexts `u$` of a grammar. -/
+def leftContexts (G : ContextualGrammar T) : _root_.Language T :=
+  {x | ∃ r ∈ G.rules, r.context.right = [] ∧ r.context.left = x}
+
+/-- The right parts `v` of the right contexts `$v` of a grammar. -/
+def rightContexts (G : ContextualGrammar T) : _root_.Language T :=
+  {x | ∃ r ∈ G.rules, r.context.left = [] ∧ r.context.right = x}
+
+/-- The axioms of a grammar, as a language. -/
+def axiomLanguage (G : ContextualGrammar T) : _root_.Language T :=
+  {x | x ∈ G.axioms}
+
+private theorem append_flatten_mem {G : ContextualGrammar T}
+    (hsel : G.HasSelectorFamily (· = ⊤)) {w : List T} (hw : w ∈ G.language .external)
+    (vs : List (List T)) (hvs : ∀ v ∈ vs, v ∈ G.rightContexts) :
+    w ++ vs.flatten ∈ G.language .external := by
+  induction vs generalizing w with
+  | nil => simpa using hw
+  | cons v vs ih =>
+    obtain ⟨r, hr, hl, rfl⟩ := hvs v List.mem_cons_self
+    have hstep := G.mem_language_of_step hw
+      ⟨r, hr, by rw [show r.selector = ⊤ from hsel r hr]; trivial, rfl⟩
+    rw [WordContext.adjoin, hl, List.nil_append] at hstep
+    simpa using ih hstep fun v hv => hvs v (List.mem_cons_of_mem _ hv)
+
+private theorem flatten_append_mem {G : ContextualGrammar T}
+    (hsel : G.HasSelectorFamily (· = ⊤)) {w : List T} (hw : w ∈ G.language .external)
+    (us : List (List T)) (hus : ∀ u ∈ us, u ∈ G.leftContexts) :
+    us.flatten ++ w ∈ G.language .external := by
+  induction us with
+  | nil => simpa using hw
+  | cons u us ih =>
+    obtain ⟨r, hr, hrt, rfl⟩ := hus u List.mem_cons_self
+    have hstep := G.mem_language_of_step (ih fun u hu => hus u (List.mem_cons_of_mem _ hu))
+      ⟨r, hr, by rw [show r.selector = ⊤ from hsel r hr]; trivial, rfl⟩
+    rw [WordContext.adjoin, hrt, List.append_nil] at hstep
+    simpa using hstep
+
+/-- A grammar without choice whose contexts are one-sided generates `U* B V*`, where `B` is the
+set of axioms, `U` the left contexts and `V` the right contexts. -/
+theorem language_external_eq_of_isOneSided {G : ContextualGrammar T} (hG : G.IsOneSided)
+    (hsel : G.HasSelectorFamily (· = ⊤)) :
+    G.language .external =
+      KStar.kstar G.leftContexts * G.axiomLanguage * KStar.kstar G.rightContexts := by
+  ext w
+  constructor
+  · intro hw
+    refine G.language_ind (fun a ha => ?_) (fun u v _ hstep ih => ?_) hw
+    · exact _root_.Language.mem_mul.mpr ⟨[] ++ a, _root_.Language.mem_mul.mpr
+        ⟨[], _root_.Language.nil_mem_kstar _, a, ha, rfl⟩, [],
+        _root_.Language.nil_mem_kstar _, by simp⟩
+    · obtain ⟨r, hr, -, rfl⟩ := hstep
+      obtain ⟨pb, hpb, s, hs, rfl⟩ := _root_.Language.mem_mul.mp ih
+      obtain ⟨p, hp, b, hb, rfl⟩ := _root_.Language.mem_mul.mp hpb
+      obtain ⟨lp, rfl, hlp⟩ := _root_.Language.mem_kstar.mp hp
+      obtain ⟨ls, rfl, hls⟩ := _root_.Language.mem_kstar.mp hs
+      rcases hG r hr with hl | hrt
+      · refine _root_.Language.mem_mul.mpr ⟨lp.flatten ++ b, _root_.Language.mem_mul.mpr
+          ⟨_, _root_.Language.mem_kstar.mpr ⟨lp, rfl, hlp⟩, b, hb, rfl⟩,
+          (ls ++ [r.context.right]).flatten, _root_.Language.mem_kstar.mpr
+          ⟨_, rfl, fun y hy => ?_⟩, by simp [WordContext.adjoin, hl]⟩
+        rcases List.mem_append.mp hy with hy | hy
+        · exact hls y hy
+        · rw [List.mem_singleton.mp hy]
+          exact ⟨r, hr, hl, rfl⟩
+      · refine _root_.Language.mem_mul.mpr ⟨(r.context.left :: lp).flatten ++ b,
+          _root_.Language.mem_mul.mpr ⟨_, _root_.Language.mem_kstar.mpr
+            ⟨_, rfl, fun y hy => ?_⟩, b, hb, rfl⟩,
+          ls.flatten, _root_.Language.mem_kstar.mpr ⟨ls, rfl, hls⟩,
+          by simp [WordContext.adjoin, hrt]⟩
+        rcases List.mem_cons.mp hy with rfl | hy
+        · exact ⟨r, hr, hrt, rfl⟩
+        · exact hlp y hy
+  · intro hw
+    obtain ⟨pb, hpb, s, hs, rfl⟩ := _root_.Language.mem_mul.mp hw
+    obtain ⟨p, hp, b, hb, rfl⟩ := _root_.Language.mem_mul.mp hpb
+    obtain ⟨lp, rfl, hlp⟩ := _root_.Language.mem_kstar.mp hp
+    obtain ⟨ls, rfl, hls⟩ := _root_.Language.mem_kstar.mp hs
+    have h := flatten_append_mem hsel
+      (append_flatten_mem hsel (G.mem_language_of_mem_axioms hb) ls hls) lp hlp
+    simpa using h
+
+/-- **Theorem 4.3, item 2** (`rlEC ⊆ REG ∩ EC`) [EhrenfeuchtPaunRozenberg1997]: an external
+contextual grammar without choice whose contexts are one-sided generates a regular language. -/
+theorem isRegular_language_external_of_isOneSided {G : ContextualGrammar T} (hG : G.IsOneSided)
+    (hsel : G.HasSelectorFamily (· = ⊤)) : (G.language .external).IsRegular := by
+  have hfin : ∀ f : ContextualRule T → List T,
+      Set.Finite (α := List T) {x | ∃ r ∈ G.rules, f r = x} := fun f =>
+    (List.finite_toSet (G.rules.map f)).subset fun x ⟨r, hr, hx⟩ =>
+      List.mem_map.mpr ⟨r, hr, hx⟩
+  rw [language_external_eq_of_isOneSided hG hsel]
+  refine Language.IsRegular.mul (Language.IsRegular.mul
+    (Language.IsRegular.kstar (Language.IsRegular.of_finite ?_))
+    (Language.IsRegular.of_finite (List.finite_toSet G.axioms)))
+    (Language.IsRegular.kstar (Language.IsRegular.of_finite ?_))
+  · exact (hfin fun r => r.context.left).subset fun x ⟨r, hr, _, hx⟩ => ⟨r, hr, hx⟩
+  · exact (hfin fun r => r.context.right).subset fun x ⟨r, hr, _, hx⟩ => ⟨r, hr, hx⟩
+
+/-- Every word generated externally with right contexts only has an axiom as a prefix. -/
+theorem exists_axiom_prefix_of_isRightSided {G : ContextualGrammar T} (hG : G.IsRightSided)
+    {w : List T} (hw : w ∈ G.language .external) : ∃ x ∈ G.axioms, x <+: w := by
+  refine G.language_ind (P := fun w => ∃ x ∈ G.axioms, x <+: w)
+    (fun a ha => ⟨a, ha, List.prefix_refl a⟩) (fun u v _ hstep ih => ?_) hw
+  obtain ⟨x, hx, hpre⟩ := ih
+  obtain ⟨r, hr, -, rfl⟩ := hstep
+  refine ⟨x, hx, ?_⟩
+  rw [WordContext.adjoin, hG r hr, List.nil_append]
+  exact hpre.trans (List.prefix_append _ _)
+
 end ContextualGrammar
 
 namespace Language
@@ -172,6 +290,77 @@ theorem abPlusA_isRegular_not_mem_rightSided {a b : T} (hab : a ≠ b) :
       ¬ ∃ G : ContextualGrammar T, G.IsRightSided ∧ G.language .external = abPlusA a b :=
   ⟨isRegular_abPlusA a b, fun ⟨G, _, hG⟩ =>
     not_isContextualLanguage_external_abPlusA hab (F := fun _ => True) ⟨G, fun _ _ => trivial, hG⟩⟩
+
+/-- The language `a*b`. -/
+def starThen (a b : T) : _root_.Language T :=
+  KStar.kstar {[a]} * {[b]}
+
+/-- **Theorem 4.3, item 2** (`rEC ⊂ rlEC`) [EhrenfeuchtPaunRozenberg1997]: for `a ≠ b`, `a*b` is
+generated externally without choice by the axiom `b` and the left context `a$`, but by no
+external grammar with right contexts only, with any choice. -/
+theorem starThen_mem_oneSided_not_mem_rightSided {a b : T} (hab : a ≠ b) :
+    (∃ G : ContextualGrammar T, G.IsOneSided ∧ G.HasSelectorFamily (· = ⊤) ∧
+        G.language .external = starThen a b) ∧
+      ¬ ∃ G : ContextualGrammar T, G.IsRightSided ∧ G.language .external = starThen a b := by
+  refine ⟨⟨ContextualGrammar.withoutChoice [[b]] [⟨[a], []⟩], ?_,
+    ContextualGrammar.hasSelectorFamily_withoutChoice _ _, ?_⟩, ?_⟩
+  · intro r hr
+    simp only [ContextualGrammar.withoutChoice, List.map_cons, List.map_nil,
+      List.mem_singleton] at hr
+    exact .inr (by rw [hr]; rfl)
+  · rw [ContextualGrammar.language_external_eq_of_isOneSided
+      (fun r hr => by
+        simp only [ContextualGrammar.withoutChoice, List.map_cons, List.map_nil,
+          List.mem_singleton] at hr
+        exact .inr (by rw [hr]; rfl))
+      (ContextualGrammar.hasSelectorFamily_withoutChoice _ _)]
+    have hU : (ContextualGrammar.withoutChoice [[b]] [⟨[a], []⟩]).leftContexts = {[a]} := by
+      ext x
+      constructor
+      · rintro ⟨r, hr, -, rfl⟩
+        simp only [ContextualGrammar.withoutChoice, List.map_cons, List.map_nil,
+          List.mem_singleton] at hr
+        rw [hr]
+        rfl
+      · intro h
+        rw [show x = [a] from h]
+        exact ⟨_, List.mem_singleton_self _, rfl, rfl⟩
+    have hV : (ContextualGrammar.withoutChoice [[b]] [⟨[a], []⟩]).rightContexts = 0 := by
+      ext x
+      constructor
+      · rintro ⟨r, hr, hl, -⟩
+        simp only [ContextualGrammar.withoutChoice, List.map_cons, List.map_nil,
+          List.mem_singleton] at hr
+        rw [hr] at hl
+        exact List.cons_ne_nil _ _ hl
+      · intro h
+        exact h.elim
+    have hB : (ContextualGrammar.withoutChoice [[b]] [⟨[a], []⟩]).axiomLanguage = {[b]} := by
+      ext x
+      change x ∈ [[b]] ↔ x = [b]
+      exact List.mem_singleton
+    rw [hU, hV, hB, kstar_zero, mul_one]
+    rfl
+  · rintro ⟨G, hG, hL⟩
+    let N := (G.axioms.map List.length).sum + 1
+    have hmem : List.replicate N a ++ [b] ∈ G.language .external := by
+      rw [hL]
+      refine _root_.Language.mem_mul.mpr ⟨List.replicate N a, ?_, [b], rfl, rfl⟩
+      refine _root_.Language.mem_kstar.mpr ⟨List.replicate N [a], by simp, fun y hy => ?_⟩
+      exact (List.eq_of_mem_replicate hy : y = [a])
+    obtain ⟨x, hx, hpre⟩ := ContextualGrammar.exists_axiom_prefix_of_isRightSided hG hmem
+    have hxlen : x.length < N := by
+      have : x.length ≤ (G.axioms.map List.length).sum :=
+        List.le_sum_of_mem (List.mem_map_of_mem hx)
+      omega
+    have hxa : x <+: List.replicate N a :=
+      List.prefix_of_prefix_length_le hpre (List.prefix_append _ _) (by simp; omega)
+    have hbx : b ∈ x := by
+      have hxL : x ∈ starThen a b := hL ▸ G.mem_language_of_mem_axioms hx
+      obtain ⟨p, -, q, hq, rfl⟩ := _root_.Language.mem_mul.mp hxL
+      rw [show q = [b] from hq]
+      simp
+    exact hab (List.eq_of_mem_replicate (hxa.subset hbx)).symm
 
 end Language
 
