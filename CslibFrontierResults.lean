@@ -288,6 +288,7 @@ import CslibFrontierResults.Entries.ContextFreeProperAndPumping
 import CslibFrontierResults.Entries.StarHeight
 import CslibFrontierResults.Entries.RecognizableSeriesClosure
 import CslibFrontierResults.Entries.SestierClosure
+import CslibFrontierResults.Entries.IndianParallelGrammars
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.MarkovChainIsing

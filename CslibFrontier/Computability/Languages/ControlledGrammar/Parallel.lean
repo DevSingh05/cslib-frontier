@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Computability.ContextFreeGrammar
 import Mathlib.Tactic.IntervalCases
+import CslibFrontier.Computability.Languages.ContextFreePumping
 
 /-!
 # Parallel rules: Indian parallel and Russian parallel grammars
@@ -59,6 +60,8 @@ This module formalizes parallel rewriting regimes—kept separate from rule-sequ
   the two-rule grammar `S → S S`, `S → a` generates `{a^(2^n) | n : ℕ}` under Indian parallel
   semantics (witnessing `IsIndianParallel`, hence `IsRussianParallel`) versus `{a^k | k ≥ 1}`
   under unconstrained context-free semantics.
+* `Cslib.Language.exists_isIndianParallel_not_isContextFree`: some Indian parallel language is
+  not context-free (one half of Theorem 2.9 ii) in [DassowPaunSalomaa1997]).
 
 ## References
 
@@ -506,5 +509,12 @@ private example : [true, true, true] ∈ (powerOfTwoGrammar true).language ∧
     have : 2 ^ 3 ≤ 2 ^ n := Nat.pow_le_pow_right (by omega) (by omega)
     omega
   interval_cases n <;> simp at hlen
+
+/-- **Indian parallel languages need not be context-free** ([Dassow, Păun, and Salomaa,
+Theorem 2.9 ii)][DassowPaunSalomaa1997], one half of the incomparability): over any alphabet,
+`{a^(2^n) | n : ℕ}` is Indian parallel but not context-free. -/
+theorem exists_isIndianParallel_not_isContextFree (a : T) :
+    ∃ L : _root_.Language T, IsIndianParallel L ∧ ¬ L.IsContextFree :=
+  ⟨_, isIndianParallel_powerOfTwo a, not_isContextFree_pow2 a⟩
 
 end Cslib.Language
