@@ -496,7 +496,8 @@ theorem eBody_runs {pl dx dy J D b N B t m i a : ℕ} {Ok : List ℕ → Prop}
   rw [← hval]
   refine runs_assign_eq (F _ (by frame_bound)) (F { f with
     r0 := 0, m := m, e := i + 1, P := 2 ^ (i + 1), A := a₂ } (by frame_bound)) ?_
-  simp [-List.getD_eq_getElem?_getD, pow_succ]
+  simp only [Expr.eval_mul, Expr.eval_const, Expr.eval_reg, Frame.getD_regs_8,
+    Frame.write_regs_8, pow_succ]
   ring_nf
 
 /-- The loop over the offsets `e < E` from the top diagonal for the smaller index `m`. -/
