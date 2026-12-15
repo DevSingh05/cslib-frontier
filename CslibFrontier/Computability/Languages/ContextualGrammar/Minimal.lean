@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.ContextualGrammar
+public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -23,6 +23,8 @@ belongs to `L`.
   contextual language is an axiom or has a proper factor in the language.
 * `Cslib.IsContextualLanguage.finite_minZero`: `Min₀(L)` is finite for every external contextual
   language `L` with choice (Lemma 2.6, case `i = 0`).
+* `Cslib.Language.not_isContextualLanguage_external_twoB_of_minZero`: `a*ba*ba* ∉ ECC`, because
+  `Min₀(a*ba*ba*) ⊇ ba*b` is infinite (Corollary 2.5).
 -/
 
 @[expose] public section
@@ -67,5 +69,57 @@ theorem IsContextualLanguage.finite_minZero {F : _root_.Language T → Prop}
   rcases G.mem_axioms_or_exists_properFactor hx with hax | ⟨y, hy, hyx, hne⟩
   · exact hax
   · exact absurd (hmin y hy hyx) hne
+
+namespace Language
+
+/-- For `a ≠ b`, the words `baⁿb` have no proper factor in `a*ba*ba*`, so `Min₀(a*ba*ba*)` is
+infinite. -/
+theorem infinite_minZero_twoB {a b : T} (hab : a ≠ b) :
+    Set.Infinite (α := List T) (minZero (twoB a b)) := by
+  classical
+  let f : ℕ → List T := fun n => b :: List.replicate n a ++ [b]
+  have hcount : ∀ y ∈ twoB a b, y.count b = 2 := by
+    rintro _ ⟨i, j, k, rfl⟩
+    simp [List.count_replicate, hab]
+  have hmem : ∀ n, f n ∈ minZero (twoB a b) := by
+    intro n
+    have hfn : f n ∈ twoB a b := ⟨0, n, 0, by simp [f]⟩
+    refine ⟨hfn, fun y hy ⟨s, t, hst⟩ => ?_⟩
+    have h2 := hcount _ hfn
+    rw [← hst, List.count_append, List.count_append, hcount y hy] at h2
+    have hs : s = [] := by
+      rcases s with _ | ⟨d, s⟩
+      · rfl
+      · have : d = b := by
+          have := congrArg List.head? hst
+          simpa [f] using this
+        subst this
+        simp only [List.count_cons_self] at h2
+        omega
+    have ht : t = [] := by
+      by_contra ht
+      obtain ⟨t', e, rfl⟩ : ∃ t' e, t = t' ++ [e] := by
+        rcases List.eq_nil_or_concat t with h | ⟨t', e, h⟩
+        · exact absurd h ht
+        · exact ⟨t', e, by rw [h, List.concat_eq_append]⟩
+      have : e = b := by
+        have h3 : (s ++ y ++ t') ++ [e] = (b :: List.replicate n a) ++ [b] := by
+          simpa only [List.append_assoc] using hst
+        exact List.head_eq_of_cons_eq (List.append_inj' h3 rfl).2
+      subst this
+      simp only [List.count_append, List.count_singleton_self] at h2
+      omega
+    simpa [hs, ht] using hst
+  refine Set.infinite_of_injective_forall_mem (f := f) (fun n k hnk => ?_) hmem
+  simpa [f] using congrArg List.length hnk
+
+/-- **Corollary 2.5** via **Lemma 2.6** [EhrenfeuchtPaunRozenberg1997]: for `a ≠ b`,
+`a*ba*ba*` is not an external contextual language with any choice, because `Min₀(a*ba*ba*)`
+contains all the words `baⁿb`. -/
+theorem not_isContextualLanguage_external_twoB_of_minZero {F : _root_.Language T → Prop}
+    {a b : T} (hab : a ≠ b) : ¬ IsContextualLanguage .external F (twoB a b) :=
+  fun h => infinite_minZero_twoB hab h.finite_minZero
+
+end Language
 
 end Cslib

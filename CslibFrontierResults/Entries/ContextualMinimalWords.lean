@@ -15,21 +15,24 @@ import CslibFrontier.Computability.Languages.ContextualGrammar.Minimal
 
 register_result "external-contextual-languages-finitely-many-factor-minimal-words" where
   title := "An external contextual language has only finitely many words without a proper \
-    factor in the language"
+    factor in the language; a*ba*ba* is not external contextual"
   topic := "formal languages"
   sources := [
     { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Lemma 2.6 (case i = 0)",
+      theorem := "Lemma 2.6 (case i = 0) and Corollary 2.5",
       locator := "Section 2.4, p. 245" }
   ]
   theorems := [
-    Cslib.IsContextualLanguage.finite_minZero
+    Cslib.IsContextualLanguage.finite_minZero,
+    Cslib.Language.not_isContextualLanguage_external_twoB_of_minZero
   ]
   corollaries := [
-    Cslib.ContextualGrammar.mem_axioms_or_exists_properFactor
+    Cslib.ContextualGrammar.mem_axioms_or_exists_properFactor,
+    Cslib.Language.infinite_minZero_twoB
   ]
   review := .recorded
   scope := "For any selector family. Min₀(L) is contained in the axiom set, because every \
     non-axiom word arises from a shorter generated word by adjoining a nonempty context (steps \
-    with the empty context do not change the word). The higher levels Minᵢ(L), i ≥ 1, are not \
-    formalized."
+    with the empty context do not change the word). As in the Handbook, a*ba*ba* ∉ ECC \
+    follows for a ≠ b, since every word baⁿb lies in Min₀. The higher levels Minᵢ(L), i ≥ 1, \
+    are not formalized."
