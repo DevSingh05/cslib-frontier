@@ -15,7 +15,9 @@ register_result "brzozowski-derivatives-residual-automaton" where
   title := "Brzozowski derivatives: finiteness of normalized derivatives and certified residual DFA"
   topic := "automata theory"
   sources := [
-    { paper := Yu1997, theorem := unverified, locator := unverified },
+    { paper := Yu1997,
+      theorem := "Section 4.3 (derivatives; Theorem 4.7 and the remark on Brzozowski's result)",
+      locator := "Volume 1, Chapter 2, Section 4.3, pp. 92–93" },
     { paper := Brzozowski1964, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -41,5 +43,5 @@ register_result "brzozowski-derivatives-residual-automaton" where
     (r.derivAtoms.card ≤ r.size + 1) and exponential state bound (≤ 2 ^ r.derivAtoms.card) over \
     any alphabet with [DecidableEq α], and constructs completely computable residual automata \
     (brzozowskiDA over arbitrary [DecidableEq α], and accessible reachableDerivDA via \
-    DFA.finsetClosure over [Fintype α]) accepting r.matches'. Primary texts of Yu1997 (Vol. 1, \
-    Ch. 2, §4.3) and Brzozowski1964 were not inspected locally."
+    DFA.finsetClosure over [Fintype α]) accepting r.matches'. Yu1997 only surveys Brzozowski's \
+    finiteness result; Brzozowski1964 was not inspected locally."
