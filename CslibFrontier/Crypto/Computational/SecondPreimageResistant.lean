@@ -83,7 +83,7 @@ open scoped NNReal ENNReal
 abbrev SecondPreimageFinder := ℕ → List Bool → ProbComp (List Bool)
 
 /-- Second-preimage search on an explicit source with a common challenge and answer domain. -/
-noncomputable def secondPreimageGameFrom (f : List Bool → List Bool)
+@[expose] noncomputable def secondPreimageGameFrom (f : List Bool → List Bool)
     (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool))
     (adversary : SecondPreimageFinder) (n : ℕ) : ProbComp Bool := do
   let x ← sample n

@@ -703,11 +703,13 @@ private theorem succProbability_doubleSpendAndDoubleRefund_zero :
   have heval :
       ProbComp.eval (consExperiment toyActScheme .priv doubleSpendAndDoubleRefundAdversary) =
         PMF.pure false := by
+    have h := replay_and_refund_replies
+    dsimp only at h
+    rcases h with ⟨_, _, hspend, hreplay, hrefund, hrefundAgain, _, _⟩
     simp only [consExperiment, doubleSpendAndDoubleRefundAdversary,
       ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
       StateT.run_bind, StateT.run_pure]
-    simp [StateT.run, consOracle, toyActScheme, consAccept, ConsState.totalIssued,
-      ConsState.totalSpent, ConsState.totalRefunded, sumForCtx]
+    exact ⟨hspend, hreplay, hrefund, hrefundAgain⟩
   simp [Experiment.succProbability, Game.succProbability, heval]
 
 /-! ### 7. `ACT-ChalBind`: MitM challenge-hijack witness on a challenge-ignoring scheme -/
@@ -778,11 +780,11 @@ private theorem advantage_leakyBalanceAdversary :
   have h0 : ProbComp.eval (unlinkExperiment toyActScheme leakyBalanceAdversary false) =
       PMF.pure false := by
     simp [unlinkExperiment, toyActScheme, leakyBalanceAdversary, unlinkOracle,
-      Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
+      Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
   have h1 : ProbComp.eval (unlinkExperiment toyActScheme leakyBalanceAdversary true) =
       PMF.pure true := by
     simp [unlinkExperiment, toyActScheme, leakyBalanceAdversary, unlinkOracle,
-      Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
+      Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
   simp [Experiment.advantage, Game.advantage, Game.succProbability, h0, h1]
 
 /-- Boundary witness exercising dual-world balance depletion (`debit = 8 > bal1 = 5`),
@@ -810,12 +812,14 @@ private def guardsAndStallingWitness : UnlinkAdversary toyActTypes :=
     return over?.isNone && spL?.isSome && !finOver && spR?.isSome && retry?.isNone && finL
 
 private theorem guardsAndStallingWitness_holds_false :
-    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness false) = PMF.pure true := by
+    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness false) =
+      PMF.pure true := by
   simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
     Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
 
 private theorem guardsAndStallingWitness_holds_true :
-    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness true) = PMF.pure true := by
+    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness true) =
+      PMF.pure true := by
   simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
     Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
 
