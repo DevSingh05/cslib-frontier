@@ -40,6 +40,8 @@ invert the encodings (`RowCall.ofArgs_of_stores`).
   of a task code, a budget and a port at the global registers.
 * `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.RowCallIdx.Stores`: the global
   registers store an environment and the suffixes of a task.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.RowArgIdx.call`: the row call
+  of arguments that a caller has put into registers.
 
 ## Main results
 
@@ -282,5 +284,39 @@ theorem ofArgs_congr {m : ℕ} {Y : RowCallIdx} {task M port : ℕ} {g g' : List
     (ofArgs m Y task M port g).environment = Y.envAt g := rfl
 
 end RowCall
+
+/-- Registers that hold the arguments of a row call: the task code, the budget and the port. -/
+structure RowArgIdx where
+  /-- The task code (`RowCall.taskCode`). -/
+  task : ℕ
+  /-- The budget. -/
+  budget : ℕ
+  /-- The port. -/
+  port : ℕ
+
+namespace RowArgIdx
+
+/-- The row call of the arguments in the registers `A` at the global registers `Y`. -/
+@[expose] def call (A : RowArgIdx) (m : ℕ) (Y : RowCallIdx) (g : List ℕ) : RowCallData m :=
+  RowCall.ofArgs m Y (g.getD A.task 0) (g.getD A.budget 0) (g.getD A.port 0) g
+
+/-- The registers the call reads. -/
+@[expose] def regs (A : RowArgIdx) (Y : RowCallIdx) : List ℕ :=
+  [A.task, A.budget, A.port, Y.sfx, Y.env 0, Y.env 1, Y.env 2]
+
+/-- The call depends only on the registers it reads. -/
+theorem call_congr {A : RowArgIdx} {m : ℕ} {Y : RowCallIdx} {g g' : List ℕ}
+    (h : ∀ r ∈ A.regs Y, g'.getD r 0 = g.getD r 0) : A.call m Y g' = A.call m Y g := by
+  simp only [regs, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+    forall_eq] at h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+  rw [call, call, h1, h2, h3]
+  refine RowCall.ofArgs_congr (fun j => ?_) h4
+  fin_cases j
+  · exact h5
+  · exact h6
+  · exact h7
+
+end RowArgIdx
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
