@@ -727,7 +727,7 @@ variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Pro
 include hRbw hlen hfit hfitb in
 /-- Facts on the global registers of a state: they fit, they fit without the node, and storing
 the node back restores them. -/
-private theorem globals {g : List ℕ} {z : σ × Node}
+theorem globals {g : List ℕ} {z : σ × Node}
     (hR : EdgeR Rb' a.node (D.pk root B) g z) (hz : D.Legal root Lb z) :
     width g ≤ G ∧ EdgeRb Rb' a.node (write g a.node 0) z.1 ∧ width (write g a.node 0) ≤ G ∧
       write (write g a.node 0) a.node (D.pk root B z.2) = g := by
@@ -737,7 +737,7 @@ private theorem globals {g : List ℕ} {z : σ × Node}
 
 include hRbw in
 /-- Storing a legal next node in the global registers without a node. -/
-private theorem store_next {g : List ℕ} {y : σ} {k : Node} (hb : EdgeRb Rb' a.node g y) :
+theorem store_next {g : List ℕ} {y : σ} {k : Node} (hb : EdgeRb Rb' a.node g y) :
     EdgeR Rb' a.node (D.pk root B) (write g a.node (D.pk root B k)) (y, k) :=
   ⟨hRbw hb.1, by simp⟩
 
