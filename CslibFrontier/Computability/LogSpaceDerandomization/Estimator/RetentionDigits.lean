@@ -41,7 +41,8 @@ here.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib.RowCompression Cslib.SignedDigitStream
 
@@ -432,4 +433,4 @@ theorem tests_of_retains {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
 
 end RetentionInputDigits
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

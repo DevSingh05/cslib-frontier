@@ -35,7 +35,8 @@ terminal tests.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.Probability NormalizedMoments
 
@@ -248,4 +249,4 @@ end Agreement
 
 end Desc
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

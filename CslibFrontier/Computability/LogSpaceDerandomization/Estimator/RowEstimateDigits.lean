@@ -42,10 +42,11 @@ terminal detectors of the row at the previous budget.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
-open Matrix.FourthRootHierarchyParams Finset NormalizedMoments
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams Finset NormalizedMoments
 
 /-! ### The terminal multiplier -/
 
@@ -334,4 +335,4 @@ theorem rowEstimateDigit_value {P : ℕ} [Fact P.Prime] {B : HierarchyBase concr
       simpa only [hfalse, Bool.false_eq_true, ↓reduceIte, rowEstimateDigit, mul_one] using hrow he
   · simp [hopen, rowEstimateDigit, streamVal, zeroDig]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
