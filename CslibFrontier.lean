@@ -3206,6 +3206,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibi
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.ConstructionCompiler
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticBias
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CompileEdge
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentTourBounds
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Composition
 public import CslibFrontier.Computability.Circuit.Synthesis
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryIdentify
