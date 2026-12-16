@@ -5937,6 +5937,7 @@ public import CslibFrontier.GameTheory.FairDivision.Indivisible.Basic
 public import CslibFrontier.Foundations.Data.List.FoldMax
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.ModifiedInner
 public import CslibFrontier.Computability.PolyTime.Int.DotProduct
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentTour
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.OffMedian
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
