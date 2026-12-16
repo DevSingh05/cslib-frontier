@@ -34,7 +34,8 @@ public section
 
 namespace Cslib.Complexity.PairedTimeLayerFamily
 
-open Matrix Matrix.HierarchyParams Matrix.HierarchyParams.H4RankEnvironment
+open Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.HierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 variable {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc)
   {HP : FourthRootHierarchyParams 16 1 16 32 8} (a : α)

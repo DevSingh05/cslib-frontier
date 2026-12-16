@@ -32,9 +32,11 @@ parent line, a cursor with a different copy symbol reads zero.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Cslib Cslib.Probability Cslib.SignedDigitStream Finset Matrix.FourthRootHierarchyParams
+open Cslib Cslib.Probability Cslib.SignedDigitStream Finset
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 open scoped BigOperators
 
 /-- The digits of the sum over the `N ≤ 2 ^ r` ports of the midpoint products: the digits `row`
@@ -276,4 +278,4 @@ theorem VecCallData.midpointRewardDigit_value {B : HierarchyBase concreteParams}
     VecTask.weights]
   exact h
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

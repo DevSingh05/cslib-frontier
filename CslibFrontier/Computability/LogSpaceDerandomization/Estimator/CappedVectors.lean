@@ -47,10 +47,11 @@ system whose positions are `cappedPos`.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
-open NormalizedMoments Matrix.FourthRootHierarchyParams
+open NormalizedMoments Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
 variable {P : ℕ} [Fact P.Prime]
 
@@ -422,4 +423,4 @@ theorem PortSystem.exists_cappedPos_readAgrees (p : EstimatorParams) (e₀ : ZMo
   exact cappedVecRead_value p e₀ Q (fun hk => hcov _ hk) hc hline hb hθ hζ hη hE hcapN hN base
     hbase _ hagree v σ x
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

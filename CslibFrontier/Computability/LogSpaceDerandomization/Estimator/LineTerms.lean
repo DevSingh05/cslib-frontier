@@ -30,7 +30,8 @@ a port of a correction and a port of a bin at its endpoint.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation
 open scoped BigOperators
@@ -274,4 +275,4 @@ theorem sparse_prep {m : ℕ} (h : Q.CoversRowsAt E m) (σ : Environment P 3) (x
 
 end PortSystem
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

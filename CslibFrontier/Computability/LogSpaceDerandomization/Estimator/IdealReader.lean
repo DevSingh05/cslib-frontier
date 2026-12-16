@@ -31,9 +31,9 @@ digit prefix is computed by a machine in logarithmic space.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.ReaderParams`,
-  `Matrix.HierarchyParams.H4RankEnvironment.ReaderParams.Valid`: the constants of the reads and
-  their precision conditions.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ReaderParams`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ReaderParams.Valid`: the
+  constants of the reads and their precision conditions.
 * `Cslib.Complexity.PairedTimeLayerFamily.rewardDigits`: the digits of the reward of an input.
 * `Cslib.Complexity.PairedTimeLayerFamily.idealReads`: the reads of an input built budget by
   budget.
@@ -41,7 +41,8 @@ digit prefix is computed by a machine in logarithmic space.
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.ReaderParams.exists_valid`: valid constants exist.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ReaderParams.exists_valid`: valid
+  constants exist.
 * `Cslib.Complexity.PairedTimeLayerFamily.streamVal_rewardDigits`: the reward digits represent
   the reward.
 * `Cslib.Complexity.PairedTimeLayerFamily.streamVal_idealStartDigits`: the digits represent the
@@ -52,9 +53,10 @@ digit prefix is computed by a machine in logarithmic space.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Matrix.FourthRootHierarchyParams Cslib.RowCompression NormalizedMoments
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams Cslib.RowCompression NormalizedMoments
 
 /-- The constants of the reads built budget by budget. They do not depend on the input. -/
 structure ReaderParams where
@@ -131,12 +133,14 @@ theorem exists_valid : ∃ q : ReaderParams, q.Valid := by
 
 end ReaderParams
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 namespace Cslib.Complexity.PairedTimeLayerFamily
 
-open Matrix Cslib.Probability Matrix.HierarchyParams Matrix.HierarchyParams.H4RankEnvironment
-  Matrix.FourthRootHierarchyParams Cslib.SignedDigitStream NormalizedMoments
+open Matrix Cslib.LogSpaceDerandomization Cslib.Probability
+  Cslib.LogSpaceDerandomization.HierarchyParams
+      Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams Cslib.SignedDigitStream NormalizedMoments
   Cslib.RowCompression
 
 variable {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc)
