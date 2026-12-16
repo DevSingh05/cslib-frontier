@@ -8,7 +8,6 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextualGrammar.ExternalChoice
-import CslibFrontier.Computability.Languages.ContextualGrammar.Mirror
 
 /-!
 # Collected results: union and concatenation of external contextual languages with choice, and
@@ -87,17 +86,10 @@ register_result "contextual-languages-closed-under-mirror-image" where
       theorem := "Theorem 2.3 (Figure 2, mirror image, columns IC, EC, ICC and ECC)",
       locator := "Section 2.6, p. 250" }
   ]
-  theorems := [
-    Cslib.IsContextualLanguage.reverse_withoutChoice,
-    Cslib.IsContextualLanguage.reverse_arbitraryChoice
-  ]
-  corollaries := [
-    Cslib.IsContextualLanguage.reverse_regularChoice,
-    Cslib.IsContextualLanguage.reverse,
-    Cslib.ContextualGrammar.language_reverse
-  ]
+  theorems := [Cslib.IsContextualLanguage.reverse]
+  corollaries := [Cslib.ContextualGrammar.language_reverse]
   review := .recorded
-  scope := "Both modes (internal and external), without choice and with arbitrary choice, and \
-    also with regular selectors. Reversing the axioms and selectors and turning each context \
-    (u, v) into (vᴿ, uᴿ) reverses the generated language. The TC column is in the group \
-    total-contextual-languages-closed-under-regular-operations-and-mirror."
+  scope := "Reversing the axioms, selectors and contexts reverses the generated language in \
+    either mode. A reversal-closed selector family therefore defines a reversal-closed class \
+    of languages. This applies to the all-words selector and to arbitrary selectors, giving \
+    the IC, EC, ICC and ECC cells of Figure 2. The TC column has its own entry."

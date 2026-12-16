@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
+public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 public import CslibFrontier.Computability.Languages.RegularLanguage
 
 /-!
@@ -171,31 +171,26 @@ a word ending with a letter may be prolonged by that letter. -/
 def plusUnionGrammar (a b : T) : ContextualGrammar T :=
   ⟨[[a], [b]], [⟨prefixSuffix [] [a], ⟨[], [a]⟩⟩, ⟨prefixSuffix [] [b], ⟨[], [b]⟩⟩]⟩
 
-private theorem append_mem_plusUnion {a b c : T} {x m : List T} (hx : x ∈ plusUnion a b)
-    (hm : x = [] ++ m ++ [c]) : x ++ [c] ∈ plusUnion a b := by
-  obtain ⟨n, hn | hn⟩ := hx
-  · have hc : c = a := by
-      have := congrArg List.getLast? (hn.symm.trans hm)
-      rw [List.replicate_succ', List.getLast?_concat, List.getLast?_concat] at this
-      exact (Option.some.inj this).symm
-    subst hc
-    exact ⟨n + 1, .inl (by rw [hn, List.replicate_succ' (n := n + 1)])⟩
-  · have hc : c = b := by
-      have := congrArg List.getLast? (hn.symm.trans hm)
-      rw [List.replicate_succ', List.getLast?_concat, List.getLast?_concat] at this
-      exact (Option.some.inj this).symm
-    subst hc
-    exact ⟨n + 1, .inr (by rw [hn, List.replicate_succ' (n := n + 1)])⟩
+private theorem append_mem_plusUnion {a b c : T} {x m : List T}
+    (hx : x ∈ positivePower a + positivePower b) (hm : x = [] ++ m ++ [c]) :
+    x ++ [c] ∈ positivePower a + positivePower b := by
+  have extend {d : T} (hd : x ∈ positivePower d) : x ++ [c] ∈ positivePower d := by
+    obtain ⟨n, hn⟩ := hd
+    have hc := congrArg List.getLast? (hn.symm.trans hm)
+    rw [List.replicate_succ', List.getLast?_concat, List.getLast?_concat] at hc
+    obtain rfl := Option.some.inj hc
+    exact ⟨n + 1, by rw [hn, List.replicate_succ' (n := n + 1)]⟩
+  exact hx.elim (fun h => Or.inl (extend h)) (fun h => Or.inr (extend h))
 
 theorem language_plusUnionGrammar (a b : T) :
-    (plusUnionGrammar a b).language .external = plusUnion a b := by
+    (plusUnionGrammar a b).language .external = (positivePower a + positivePower b) := by
   ext w
   constructor
   · intro hw
     refine (plusUnionGrammar a b).language_ind (fun u hu => ?_) (fun u v _ hstep ih => ?_) hw
     · simp only [plusUnionGrammar, List.mem_cons, List.not_mem_nil, or_false] at hu
       rcases hu with rfl | rfl
-      exacts [⟨0, .inl rfl⟩, ⟨0, .inr rfl⟩]
+      exacts [.inl ⟨0, rfl⟩, .inr ⟨0, rfl⟩]
     · obtain ⟨r, hr, hu, rfl⟩ := hstep
       simp only [plusUnionGrammar, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl
@@ -215,17 +210,18 @@ theorem language_plusUnionGrammar (a b : T) :
           rcases hc with rfl | rfl <;> simp [plusUnionGrammar]
         · simp [List.replicate_succ']
         · simp [WordContext.adjoin, List.replicate_succ' (n := n + 1)]
-    obtain ⟨n, rfl | rfl⟩ := hw
+    rcases hw with ⟨n, rfl⟩ | ⟨n, rfl⟩
     · exact ⟨[a], by simp [plusUnionGrammar], hpow a (by simp) n⟩
     · exact ⟨[b], by simp [plusUnionGrammar], hpow b (by simp) n⟩
 
 /-- **Theorem 3.2** (`ECC(0) ⊊ ECC(1)`) [EhrenfeuchtPaunRozenberg1997]: for `a ≠ b`, `a⁺ ∪ b⁺` is
 generated with bounded choice of depth `1` but not of depth `0`. -/
 theorem plusUnion_mem_boundedChoice_one_not_mem_zero {a b : T} (hab : a ≠ b) :
-    IsContextualLanguage .external (IsBoundedChoiceSelector 1) (plusUnion a b) ∧
-      ¬ IsContextualLanguage .external (IsBoundedChoiceSelector 0) (plusUnion a b) := by
+    IsContextualLanguage .external (IsBoundedChoiceSelector 1) (positivePower a + positivePower b) ∧
+      ¬ IsContextualLanguage .external (IsBoundedChoiceSelector 0)
+        (positivePower a + positivePower b) := by
   refine ⟨⟨plusUnionGrammar a b, fun r hr => ?_, language_plusUnionGrammar a b⟩, fun h =>
-    not_isContextualLanguage_withoutChoice_plusUnion .external hab
+    not_isContextualLanguage_withoutChoice_positivePower_add hab .external
       (isContextualLanguage_external_withoutChoice_iff_boundedChoice_zero.mpr h)⟩
   simp only [plusUnionGrammar, List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl

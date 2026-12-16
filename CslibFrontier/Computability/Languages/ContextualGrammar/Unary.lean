@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Languages.Lyndon
 import CslibFrontier.Computability.Languages.RegularLanguage
 import Mathlib.Data.Set.Finite.List
 
+import Mathlib.Algebra.Order.BigOperators.Group.List
+
 /-!
 # One-letter internal contextual languages
 
@@ -41,16 +43,6 @@ namespace Cslib
 
 variable {T : Type*}
 
-private theorem le_sum_of_mem_unary {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    rw [List.sum_cons]
-    rcases List.mem_cons.mp h with rfl | h
-    · omega
-    · have := ih h
-      omega
-
 private theorem finite_unary_lt (a : T) (M : ℕ) (P : ℕ → Prop) :
     Set.Finite {w : List T | ∃ n, P n ∧ n < M ∧ w = List.replicate n a} := by
   refine ((Set.finite_lt_nat M).image fun n => List.replicate n a).subset ?_
@@ -73,10 +65,10 @@ theorem IsContextualLanguage.isRegular_of_unary {F : _root_.Language T → Prop}
   let M := (G.axioms.map List.length).sum + (G.rules.map jr).sum + 1
   let K := (G.rules.map kr).sum + 1
   have hjM : ∀ r ∈ G.rules, jr r < M := fun r hr => by
-    have := le_sum_of_mem_unary (List.mem_map_of_mem (f := jr) hr)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := jr) hr)
     omega
   have hkK : ∀ r ∈ G.rules, kr r < K := fun r hr => by
-    have := le_sum_of_mem_unary (List.mem_map_of_mem (f := kr) hr)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := kr) hr)
     omega
   -- (F1) a step from `aⁿ` adds the length of a context of an applicable rule
   have hF1 : ∀ u v, u ∈ G.language .internal → v ∈ G.language .internal →
@@ -144,7 +136,7 @@ theorem IsContextualLanguage.isRegular_of_unary {F : _root_.Language T → Prop}
             n₀ < M + K ∧ s ∈ AddSubmonoid.closure {m | List.replicate m a ∈ Kc} ∧
               v.length = n₀ + s) ?_ ?_ hv hv
         · intro x hx _ hlen
-          have := le_sum_of_mem_unary (List.mem_map_of_mem (f := List.length) hx)
+          have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) hx)
           omega
         · intro u v hu hstep ih hv hlen
           obtain ⟨r, hr, hJ, -, hvlen⟩ := hF1 u v hu hv hstep

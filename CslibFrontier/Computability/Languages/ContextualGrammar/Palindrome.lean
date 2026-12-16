@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar
 
+import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Algebra.Order.Group.Nat
+
 /-!
 # Even palindromes are not internal contextual languages
 
@@ -42,16 +45,6 @@ variable {T : Type*}
 
 namespace ContextualGrammar
 
-private theorem le_sum_of_mem_pal {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    rw [List.sum_cons]
-    rcases List.mem_cons.mp h with rfl | h
-    · omega
-    · have := ih h
-      omega
-
 /-- If an internal contextual language contains a word longer than the total length of the
 axioms, then some rule with a nonempty context selects a factor of a word of the language. -/
 theorem exists_useful_internal_context (G : ContextualGrammar T) {w : List T}
@@ -62,7 +55,7 @@ theorem exists_useful_internal_context (G : ContextualGrammar T) {w : List T}
     ∃ y ∈ G.language .internal, ∃ p x s, y = p ++ x ++ s ∧ ∃ r ∈ G.rules, x ∈ r.selector ∧
       r.context.left ++ r.context.right ≠ []) ?_ ?_ hw hlen
   · intro a ha hlt
-    have := le_sum_of_mem_pal (List.mem_map_of_mem (f := List.length) ha)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) ha)
     omega
   · intro u v hu hstep ih hlt
     obtain ⟨p, x, s, rfl, r, hr, hx, rfl⟩ := G.internalStep_iff.mp hstep

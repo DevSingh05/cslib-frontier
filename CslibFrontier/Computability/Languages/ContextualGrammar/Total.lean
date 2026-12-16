@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Languages.ContextFreePumping
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Set.Finite.List
 
+import Mathlib.Algebra.Order.BigOperators.Group.List
+
 /-!
 # Total contextual grammars and the internal bounded step property
 
@@ -96,16 +98,6 @@ def HasInternalBoundedStep (L : _root_.Language T) : Prop :=
     x = x₁ ++ u ++ x₂ ++ v ++ x₃ ∧ x₁ ++ x₂ ++ x₃ ∈ L ∧ 0 < (u ++ v).length ∧
       (u ++ v).length ≤ p
 
-private theorem le_sum_of_mem_tc {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    rw [List.sum_cons]
-    rcases List.mem_cons.mp h with rfl | h
-    · omega
-    · have := ih h
-      omega
-
 /-- **Lemma 2.2** (`⇒`) [EhrenfeuchtPaunRozenberg1997]: every total contextual language has the
 IBS property. -/
 theorem IsTotalContextualLanguage.hasInternalBoundedStep {L : _root_.Language T}
@@ -118,7 +110,7 @@ theorem IsTotalContextualLanguage.hasInternalBoundedStep {L : _root_.Language T}
     x = x₁ ++ u ++ x₂ ++ v ++ x₃ ∧ x₁ ++ x₂ ++ x₃ ∈ G.language ∧ 0 < (u ++ v).length ∧
       (u ++ v).length ≤ p) ?_ ?_ hx
   · intro a ha hlen
-    have := le_sum_of_mem_tc (List.mem_map_of_mem (f := List.length) ha)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) ha)
     omega
   · intro u v hu hstep ih hlen
     obtain ⟨x₁, x₂, x₃, c, rfl, hc, -, rfl⟩ := hstep
@@ -127,7 +119,7 @@ theorem IsTotalContextualLanguage.hasInternalBoundedStep {L : _root_.Language T}
       simp only [hl, hr, List.append_nil] at hlen ⊢
       exact ih hlen
     · refine ⟨x₁, c.left, x₂, c.right, x₃, rfl, hu, List.length_pos_iff.mpr he, ?_⟩
-      have := le_sum_of_mem_tc
+      have := List.le_sum_of_mem
         (List.mem_map_of_mem (f := fun c : WordContext T => (c.left ++ c.right).length) hc)
       omega
 

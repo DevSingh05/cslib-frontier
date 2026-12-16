@@ -44,7 +44,7 @@ register_result "context-free-languages-are-total-contextual" where
   topic := "formal languages"
   sources := [
     { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Lemma 2.11 (CF ⊆ TC) and Definition 2.3 (ICC ⊆ TC)",
+      theorem := "Consequence of Lemma 2.11 and Definition 2.3 (ICC ⊆ TC)",
       locator := "Section 2.2, p. 239, and Section 2.5, p. 248" }
   ]
   theorems := [
@@ -53,9 +53,9 @@ register_result "context-free-languages-are-total-contextual" where
   ]
   review := .recorded
   scope := "Over a finite alphabet, every context-free language (Mathlib's `IsContextFree`) is \
-    in TC, by the Bar-Hillel pumping lemma with no pumping and Lemma 2.2. The Handbook's \
-    stronger claim CF ⊆ TCc, with a computable choice mapping, is not formalized. Every \
-    internal contextual language, with any selectors, is in TC over any alphabet."
+    in TC by the Bar-Hillel pumping lemma and Lemma 2.2. Every internal contextual language, \
+    with any selectors, is in TC over any alphabet. Issue #14868 tracks the computable-choice \
+    inclusion CF ⊆ TCc."
 
 register_result "total-contextual-languages-closed-under-substitution" where
   title := "Total contextual languages are closed under substitution"

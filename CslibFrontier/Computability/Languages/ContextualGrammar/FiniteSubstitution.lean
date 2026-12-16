@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Shuffle
 import Mathlib.Data.Set.Finite.Lattice
 
+import CslibFrontier.Foundations.Data.List.Append
+
 /-!
 # External contextual languages with choice under finite substitution
 
@@ -33,17 +35,6 @@ constant `p` becomes `M · p`.
 namespace Cslib
 
 variable {T : Type*}
-
-private theorem forall₂_append_left {R : T → List T → Prop} {u v : List T}
-    {ws : List (List T)} (h : List.Forall₂ R (u ++ v) ws) :
-    ∃ wu wv, ws = wu ++ wv ∧ List.Forall₂ R u wu ∧ List.Forall₂ R v wv := by
-  induction u generalizing ws with
-  | nil => exact ⟨[], ws, rfl, .nil, h⟩
-  | cons a u ih =>
-    cases h with
-    | cons hab hrest =>
-      obtain ⟨wu, wv, rfl, hu, hv⟩ := ih hrest
-      exact ⟨_ :: wu, wv, rfl, .cons hab hu, hv⟩
 
 private theorem length_flatten_le {σ : T → _root_.Language T} {M : ℕ}
     (hM : ∀ t, ∀ w ∈ σ t, w.length ≤ M) {x : List T} {ws : List (List T)}
@@ -82,8 +73,8 @@ theorem HasExternalBoundedStep.substImage [Finite T] {L : _root_.Language T}
     have := Nat.mul_le_mul_left M (Nat.le_of_not_lt hcon)
     omega
   obtain ⟨y, hy, u, v, rfl, hpos, hle⟩ := hp x hx hxlen
-  obtain ⟨wuy, wv, rfl, huy, hv⟩ := forall₂_append_left hws
-  obtain ⟨wu, wy, rfl, hu, hy'⟩ := forall₂_append_left huy
+  obtain ⟨wuy, wv, rfl, huy, hv⟩ := List.Forall₂.exists_append_right hws
+  obtain ⟨wu, wy, rfl, hu, hy'⟩ := List.Forall₂.exists_append_right huy
   have hlu := length_flatten_le hM' hu
   have hlv := length_flatten_le hM' hv
   simp only [List.flatten_append] at hlen ⊢
@@ -177,8 +168,8 @@ theorem ContextualGrammar.language_external_substGrammar {G : ContextualGrammar 
       exact (G.substGrammar σ).mem_language_of_mem_axioms
         (List.mem_flatMap.mpr ⟨a, ha, mem_substWords.mpr ⟨ws, hws, rfl⟩⟩)
     · rintro u v - ⟨r, hr, -, rfl⟩ ih ws hws
-      obtain ⟨wlu, wr, rfl, hlu, hwr⟩ := forall₂_append_left hws
-      obtain ⟨wl, wu, rfl, hwl, hwu⟩ := forall₂_append_left hlu
+      obtain ⟨wlu, wr, rfl, hlu, hwr⟩ := List.Forall₂.exists_append_right hws
+      obtain ⟨wl, wu, rfl, hwl, hwu⟩ := List.Forall₂.exists_append_right hlu
       refine (G.substGrammar σ).mem_language_of_step (ih wu hwu)
         ⟨⟨⊤, ⟨wl.flatten, wr.flatten⟩⟩, ?_, trivial, by simp [WordContext.adjoin]⟩
       simp only [substGrammar, List.mem_flatMap, List.mem_map]

@@ -13,6 +13,8 @@ import Mathlib.Data.Set.Finite.List
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Fintype.Pigeonhole
 
+import Mathlib.Algebra.Order.BigOperators.Group.List
+
 /-!
 # The external bounded step property and other necessary conditions
 
@@ -30,8 +32,6 @@ with `|x| > p` is `x = uyv` for some `y ∈ L` and `0 < |uv| ≤ p`.
 * `Cslib.Language.not_isContextualLanguage_external_abPlusA`,
   `Cslib.Language.not_isContextualLanguage_external_twoB`: `ab⁺a ∉ ECC` (Corollary 2.2) and
   `a*ba*ba* ∉ ECC` (Corollary 2.5).
-* `Cslib.Language.not_isContextualLanguage_withoutChoice_plusUnion`: `a⁺ ∪ b⁺ ∉ EC ∪ IC`
-  (Corollary 2.3).
 * `Cslib.IsContextualLanguage.internal_pumping`,
   `Cslib.Language.not_isContextualLanguage_internal_anbncn`: pumping for internal contextual
   languages with choice (Lemma 2.4), and `{aⁿbⁿcⁿ} ∉ ICC` (Corollary 2.4).
@@ -54,16 +54,6 @@ def HasExternalBoundedStep (L : Language T) : Prop :=
   ∃ p : ℕ, ∀ x ∈ L, p < x.length →
     ∃ y ∈ L, ∃ u v : List T, x = u ++ y ++ v ∧ 0 < (u ++ v).length ∧ (u ++ v).length ≤ p
 
-private theorem le_sum_of_mem' {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    rw [List.sum_cons]
-    rcases List.mem_cons.mp h with rfl | h
-    · omega
-    · have := ih h
-      omega
-
 /-- **Lemma 2.1, "only if" part** [EhrenfeuchtPaunRozenberg1997]: every external contextual
 language with choice has the EBS property. -/
 theorem IsContextualLanguage.hasExternalBoundedStep {F : Language T → Prop} {L : Language T}
@@ -75,11 +65,11 @@ theorem IsContextualLanguage.hasExternalBoundedStep {F : Language T → Prop} {L
   refine G.language_ind (P := fun x => p < x.length → ∃ y ∈ G.language .external,
     ∃ u v : List T, x = u ++ y ++ v ∧ 0 < (u ++ v).length ∧ (u ++ v).length ≤ p) ?_ ?_ hx
   · intro a ha hlen
-    have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) ha)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) ha)
     omega
   · intro u v hu hstep ih hlen
     obtain ⟨r, hr, -, rfl⟩ := hstep
-    have hc := le_sum_of_mem'
+    have hc := List.le_sum_of_mem
       (List.mem_map_of_mem (f := fun r : ContextualRule T =>
         (r.context.left ++ r.context.right).length) hr)
     by_cases he : (r.context.left ++ r.context.right).length = 0
@@ -247,55 +237,6 @@ theorem _root_.Cslib.ContextualGrammar.mem_axioms_or_exists_context (G : Context
     obtain ⟨p, x, s, rfl, r, hr, -, rfl⟩ := G.internalStep_iff.mp hstep
     exact key r hr p x s rfl rfl
 
-/-- `a⁺ ∪ b⁺`. -/
-def plusUnion (a b : T) : _root_.Language T :=
-  {w | ∃ n, w = List.replicate (n + 1) a ∨ w = List.replicate (n + 1) b}
-
-/-- **Corollary 2.3** [EhrenfeuchtPaunRozenberg1997]: for `a ≠ b`, `a⁺ ∪ b⁺` is neither an
-external nor an internal contextual language without choice (`L ∉ EC ∪ IC`). The Handbook derives
-this from the mix property (Lemma 2.3) (see `Cslib.IsContextualLanguage.hasMixProperty`); the
-same statement is `Cslib.Language.not_isContextualLanguage_withoutChoice_positivePower_add`. Here
-we argue directly: long words `aᴺ` and `bᴺ` force nonempty contexts over `{a}` and over `{b}`,
-and adjoining a `b`-context to `aᴺ` leaves `L`. -/
-theorem not_isContextualLanguage_withoutChoice_plusUnion (m : ContextualMode) {a b : T}
-    (hab : a ≠ b) : ¬ IsContextualLanguage m (· = ⊤) (plusUnion a b) := by
-  rintro ⟨G, hG, hL⟩
-  set N := (G.axioms.map List.length).sum with hN
-  have hlong : ∀ c : T, List.replicate (N + 1) c ∈ G.language m →
-      ∃ r ∈ G.rules, r.context.left ++ r.context.right ≠ [] ∧
-        ∀ d ∈ r.context.left ++ r.context.right, d = c := by
-    intro c hc
-    rcases G.mem_axioms_or_exists_context hc with hax | ⟨r, hr, hne, hd⟩
-    · have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) hax)
-      simp only [List.length_replicate] at this
-      omega
-    · exact ⟨r, hr, hne, fun d hdr => List.eq_of_mem_replicate (hd d hdr)⟩
-  have hmem : ∀ c, c = a ∨ c = b → List.replicate (N + 1) c ∈ G.language m := by
-    rintro c (rfl | rfl) <;> rw [hL]
-    exacts [⟨N, .inl rfl⟩, ⟨N, .inr rfl⟩]
-  obtain ⟨r, hr, hne, hd⟩ := hlong b (hmem b (.inr rfl))
-  -- Adjoin the `b`-context of `r` around `aᴺ⁺¹`.
-  have hstep : G.Step m (List.replicate (N + 1) a) (r.context.adjoin (List.replicate (N + 1) a)) :=
-    by
-    have hext : G.ExternalStep (List.replicate (N + 1) a)
-        (r.context.adjoin (List.replicate (N + 1) a)) :=
-      ⟨r, hr, by rw [hG r hr]; trivial, rfl⟩
-    cases m
-    exacts [hext, hext.internalStep]
-  have hv := G.mem_language_of_step (hmem a (.inl rfl)) hstep
-  rw [hL] at hv
-  obtain ⟨n, hv | hv⟩ := hv
-  · obtain ⟨d, hdr⟩ := List.exists_mem_of_ne_nil _ hne
-    have hdb := hd d hdr
-    have : d ∈ r.context.adjoin (List.replicate (N + 1) a) := by
-      rcases List.mem_append.mp hdr with h | h <;> simp [WordContext.adjoin, h]
-    rw [hv] at this
-    exact hab ((List.eq_of_mem_replicate this).symm.trans hdb)
-  · have : a ∈ r.context.adjoin (List.replicate (N + 1) a) := by
-      simp [WordContext.adjoin]
-    rw [hv] at this
-    exact hab (List.eq_of_mem_replicate this)
-
 end Language
 
 /-- **Lemma 2.4** [EhrenfeuchtPaunRozenberg1997]: internal contextual languages with choice have
@@ -315,11 +256,11 @@ theorem IsContextualLanguage.internal_pumping {F : Language T → Prop} {L : Lan
       ∀ i : ℕ, u ++ (List.replicate i v).flatten ++ w ++ (List.replicate i x).flatten ++ y ∈
         G.language .internal) ?_ ?_ hz
   · intro a ha hlen
-    have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) ha)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) ha)
     omega
   · intro u₀ v₀ hu₀ hstep ih hlen
     obtain ⟨pre, x₂, suf, rfl, r, hr, hsel, rfl⟩ := G.internalStep_iff.mp hstep
-    have hc := le_sum_of_mem'
+    have hc := List.le_sum_of_mem
       (List.mem_map_of_mem (f := fun r : ContextualRule T =>
         (r.context.left ++ r.context.right).length) hr)
     by_cases he : r.context.left ++ r.context.right = []
@@ -370,11 +311,11 @@ theorem IsContextualLanguage.external_pumping {L : Language T}
       ∀ i : ℕ, (List.replicate i u).flatten ++ y ++ (List.replicate i v).flatten ∈
         G.language .external) ?_ ?_ hz
   · intro a ha hlen
-    have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) ha)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) ha)
     omega
   · intro u₀ v₀ hu₀ hstep ih hlen
     obtain ⟨r, hr, -, rfl⟩ := hstep
-    have hc := le_sum_of_mem'
+    have hc := List.le_sum_of_mem
       (List.mem_map_of_mem (f := fun r : ContextualRule T =>
         (r.context.left ++ r.context.right).length) hr)
     by_cases he : r.context.left ++ r.context.right = []
@@ -575,7 +516,7 @@ theorem not_isContextualLanguage_withoutChoice_twoOrMultipleOfThree (m : Context
   set N := (G.axioms.map List.length).sum with hN
   have hlong : List.replicate (3 * (N + 1)) a ∈ G.language m := by rw [hL]; exact .inr ⟨N, rfl⟩
   rcases G.mem_axioms_or_exists_context hlong with hax | ⟨r, hr, hne, hctx⟩
-  · have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) hax)
+  · have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) hax)
     simp only [List.length_replicate] at this
     omega
   set k := (r.context.left ++ r.context.right).length with hk

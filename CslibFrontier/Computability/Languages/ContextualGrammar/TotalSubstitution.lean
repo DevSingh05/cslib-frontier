@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.Shuffle
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Data.Set.Finite.Range
 
+import CslibFrontier.Foundations.Data.List.Append
+
 /-!
 # Total contextual languages are closed under substitution
 
@@ -39,17 +41,6 @@ public section
 namespace Cslib
 
 variable {T : Type*}
-
-private theorem forall₂_append_left' {R : T → List T → Prop} {u v : List T}
-    {ws : List (List T)} (h : List.Forall₂ R (u ++ v) ws) :
-    ∃ wu wv, ws = wu ++ wv ∧ List.Forall₂ R u wu ∧ List.Forall₂ R v wv := by
-  induction u generalizing ws with
-  | nil => exact ⟨[], ws, rfl, .nil, h⟩
-  | cons a u ih =>
-    cases h with
-    | cons hab hrest =>
-      obtain ⟨wu, wv, rfl, hu, hv⟩ := ih hrest
-      exact ⟨_ :: wu, wv, rfl, .cons hab hu, hv⟩
 
 /-- Either some substituted word is longer than the bound for its letter, or all of them are
 within their bounds. -/
@@ -125,10 +116,10 @@ theorem HasInternalBoundedStep.substImage [Finite T] {L : _root_.Language T}
       rw [Nat.mul_comm q p₀] at this
       omega
     obtain ⟨y₁, u, y₂, v, y₃, rfl, hy', hpos, hle⟩ := hp₀ y hy hyp
-    obtain ⟨W₁uy₂v, W₃, rfl, h₁, h₃⟩ := forall₂_append_left' hbound
-    obtain ⟨W₁uy₂, V, rfl, h₂, hV⟩ := forall₂_append_left' h₁
-    obtain ⟨W₁u, W₂, rfl, h₄, hW₂⟩ := forall₂_append_left' h₂
-    obtain ⟨W₁, U, rfl, hW₁, hU⟩ := forall₂_append_left' h₄
+    obtain ⟨W₁uy₂v, W₃, rfl, h₁, h₃⟩ := List.Forall₂.exists_append_right hbound
+    obtain ⟨W₁uy₂, V, rfl, h₂, hV⟩ := List.Forall₂.exists_append_right h₁
+    obtain ⟨W₁u, W₂, rfl, h₄, hW₂⟩ := List.Forall₂.exists_append_right h₂
+    obtain ⟨W₁, U, rfl, hW₁, hU⟩ := List.Forall₂.exists_append_right h₄
     have hlU := length_flatten_le' hq' hU
     have hlV := length_flatten_le' hq' hV
     have hmem : (W₁ ++ W₂ ++ W₃).flatten ∈ Language.substImage L σ :=

@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.Mix
 public import CslibFrontier.Computability.Languages.ScatteredSubword
 import Mathlib.Data.Set.Finite.Basic
 
+import Mathlib.Algebra.Order.BigOperators.Group.List
+
 /-!
 # External contextual languages under shuffle, concatenation and Kleene closure
 
@@ -265,16 +267,6 @@ theorem not_isContextualLanguage_internal_withoutChoice_substImage [DecidableEq 
   rw [this]
   exact (not_isContextualLanguage_internal_withoutChoice_mul hab).2.2
 
-private theorem le_sum_of_mem₃ {l : List ℕ} {x : ℕ} (h : x ∈ l) : x ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons y l ih =>
-    rw [List.sum_cons]
-    rcases List.mem_cons.mp h with rfl | h
-    · omega
-    · have := ih h
-      omega
-
 private theorem kstar_pair_head {a b : T} {w : List T} (hw : w ∈ KStar.kstar ({[a, b]} :
     _root_.Language T)) (hne : w ≠ []) : ∃ w', w = a :: b :: w' := by
   obtain ⟨S, rfl, hS⟩ := _root_.Language.mem_kstar.mp hw
@@ -298,7 +290,7 @@ theorem not_isContextualLanguage_internal_withoutChoice_kstar {a b : T} (hab : a
     rw [hL]
     exact _root_.Language.mem_kstar.mpr ⟨_, rfl, fun y hy => List.eq_of_mem_replicate hy⟩
   rcases G.mem_axioms_or_exists_context (hmemS (N + 1)) with hax | ⟨r, hr, hne, -⟩
-  · have := le_sum_of_mem₃ (List.mem_map_of_mem (f := List.length) hax)
+  · have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) hax)
     have hl : ((List.replicate (N + 1) [a, b]).flatten).length = 2 * (N + 1) := by
       induction N + 1 with
       | zero => simp

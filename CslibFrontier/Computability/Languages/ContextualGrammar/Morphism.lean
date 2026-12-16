@@ -12,6 +12,10 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Data.Set.Finite.Range
 
+import CslibFrontier.Foundations.Data.List.Counting
+
+import Mathlib.Algebra.Order.BigOperators.Group.List
+
 /-!
 # Contextual languages under morphisms
 
@@ -46,25 +50,6 @@ variable {T U : Type*}
 def Language.flatMapImage (L : _root_.Language T) (h : T → List U) : _root_.Language U :=
   {w | ∃ x ∈ L, x.flatMap h = w}
 
-private theorem le_sum_of_mem'' {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    rw [List.sum_cons]
-    rcases List.mem_cons.mp h with rfl | h
-    · omega
-    · have := ih h
-      omega
-
-private theorem length_flatMap_le {h : T → List U} {M : ℕ} (hM : ∀ a, (h a).length ≤ M)
-    (x : List T) : (x.flatMap h).length ≤ M * x.length := by
-  induction x with
-  | nil => simp
-  | cons a x ih =>
-    have := hM a
-    simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.mul_succ]
-    omega
-
 /-- Morphisms (even erasing ones) on a finite alphabet preserve the external bounded step
 property. If a reduction step of the EBS property only removes letters that the morphism erases,
 the reduction is repeated on the shorter preimage. -/
@@ -86,7 +71,8 @@ theorem HasExternalBoundedStep.flatMap [Finite T] {L : _root_.Language T}
   intro x hx hn hlen
   have hxlen : p < x.length := by
     by_contra hcon
-    have := length_flatMap_le hM' x
+    have hlen := List.length_flatMap_le (l := x) (fun a _ => hM' a)
+    rw [Nat.mul_comm] at hlen
     have := Nat.mul_le_mul_left M (Nat.le_of_not_lt hcon)
     omega
   obtain ⟨y, hy, u, v, rfl, hpos, hle⟩ := hp x hx hxlen
@@ -100,8 +86,9 @@ theorem HasExternalBoundedStep.flatMap [Finite T] {L : _root_.Language T}
   · refine ⟨y.flatMap h, ⟨y, hy, rfl⟩, u.flatMap h, v.flatMap h, by simp, ?_, ?_⟩
     · rw [List.flatMap_append] at hz
       omega
-    · have := length_flatMap_le hM' (u ++ v)
-      rw [List.flatMap_append] at this
+    · have hlen := List.length_flatMap_le (l := u ++ v) (fun a _ => hM' a)
+      rw [Nat.mul_comm] at hlen
+      rw [List.flatMap_append] at hlen
       have := Nat.mul_le_mul_left M hle
       omega
 
@@ -192,7 +179,7 @@ theorem not_isContextualLanguage_internal_withoutChoice_positivePowerPair {b c :
     rw [hL]
     exact ⟨N, rfl⟩
   rcases G.mem_axioms_or_exists_context hlong with hax | ⟨r, hr, hne, -⟩
-  · have := le_sum_of_mem'' (List.mem_map_of_mem (f := List.length) hax)
+  · have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) hax)
     have hl : ((List.replicate (N + 1) [b, c]).flatten).length = 2 * (N + 1) := by
       induction N + 1 with
       | zero => simp
@@ -344,8 +331,7 @@ theorem not_isContextualLanguage_external_preimage [DecidableEq T] {a b c : T} (
       exacts [.inl rfl, .inr rfl]
     rw [List.flatMap_append, List.getLast?_append] at hlast
     rcases he with rfl | rfl
-    · simp [invHomWitness, hac.symm, hbc.symm, hbc] at hlast
-      exact hab hlast.symm
+    · exact hab.symm (by simpa [invHomWitness, hac.symm, hbc.symm, hbc] using hlast)
     · simp [invHomWitness, hab.symm, hbc] at hlast
   · -- `u ≠ []`: the first letter of `y` is `a` or `b`, so `h(y)` starts with `a`.
     simp only [List.cons_append, List.cons.injEq] at huv

@@ -18,12 +18,11 @@ register_result "contextual-languages-without-choice-mix-property" where
   topic := "formal languages"
   sources := [
     { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Lemma 2.3 and Corollary 2.3",
+      theorem := "Lemma 2.3",
       locator := "Section 2.4, p. 244" }
   ]
   theorems := [
-    Cslib.IsContextualLanguage.hasMixProperty,
-    Cslib.Language.not_isContextualLanguage_withoutChoice_plusUnion_of_mix
+    Cslib.IsContextualLanguage.hasMixProperty
   ]
   corollaries := [
     Cslib.ContextualGrammar.count_le_or_exists_context,
@@ -33,8 +32,7 @@ register_result "contextual-languages-without-choice-mix-property" where
   scope := "For both derivation modes with all selectors ⊤ (EC ∪ IC). The constant is the \
     total axiom length: a word with more occurrences of a letter than that was derived with a \
     context containing the letter, and without choice the contexts for a and for b can be \
-    adjoined alternately n times. Corollary 2.3 (a⁺ ∪ b⁺ ∉ EC ∪ IC, for a ≠ b) is derived \
-    from the lemma, as in the Handbook."
+    adjoined alternately n times. The language a⁺ ∪ b⁺ fails the mix property for a ≠ b."
 
 register_result "internal-contextual-languages-without-choice-not-closed-under-concatenation" where
   title := "Internal contextual languages without choice are not closed under concatenation"

@@ -36,8 +36,8 @@ register_result "external-contextual-languages-bounded-step-characterization" wh
     Over a finite alphabet, ECC (external mode, arbitrary selectors) is exactly the class of \
     languages with EBS; the only-if half holds over any alphabet and allows empty contexts \
     (Convention 2.1 is not needed). For a ≠ b, ab⁺a and a*ba*ba* violate EBS, so neither is \
-    in ECC. The Handbook proves the a*ba*ba* case from Lemma 2.6 (finiteness of the Min sets), \
-    which is not formalized; we use EBS instead."
+    in ECC. The proof uses the EBS characterization. The Handbook uses the finiteness of \
+    the Min sets, covered by the separate minimal-words entry."
 
 register_result "internal-contextual-pumping-and-anbncn" where
   title := "Pumping for internal contextual languages with choice and external ones without \
@@ -65,7 +65,7 @@ register_result "regular-languages-are-internal-contextual" where
   topic := "formal languages"
   sources := [
     { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Lemma 2.10",
+      theorem := "Construction underlying Lemma 2.10",
       locator := "Section 2.5, p. 247" }
   ]
   theorems := [
@@ -77,7 +77,7 @@ register_result "regular-languages-are-internal-contextual" where
     states to states), contexts are $v with 1 ≤ |v| ≤ n₀, and $v may be adjoined to w when w \
     and wv induce the same transition map; the converse inclusion uses the pigeonhole \
     principle on the prefixes of length at most n₀. The selectors here are not length-bounded \
-    and computability of the choice mapping is not formalized (the Handbook's REG ⊆ ICCc)."
+    and the theorem has no choice-computability conclusion. Issue #14868 tracks REG ⊆ ICCc."
 
 register_result "one-letter-regular-language-not-contextual-without-choice" where
   title := "The regular one-letter language {a²} ∪ {a³ⁿ | n ≥ 1} is not a contextual language \

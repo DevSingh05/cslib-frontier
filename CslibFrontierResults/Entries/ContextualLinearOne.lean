@@ -15,22 +15,23 @@ import CslibFrontier.Computability.Languages.ContextualGrammar.LinearOne
 -/
 
 register_result "simple-linear-languages-are-external-contextual" where
-  title := "Simple linear languages are external contextual languages without choice"
+  title := "External contextual languages without choice are exactly the simple linear languages"
   topic := "formal languages"
   sources := [
     { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Lemma 2.9, LIN₁ ⊆ EC (converse inclusion)",
+      theorem := "Lemma 2.9, EC = LIN₁",
       locator := "Section 2.5, p. 247" }
   ]
-  theorems := [
+  theorems := [Cslib.isContextualLanguage_external_withoutChoice_iff_exists_isLinOneGrammar]
+  corollaries := [
+    Cslib.IsContextualLanguage.exists_isLinOneGrammar,
     Cslib.IsLinOneGrammar.isContextualLanguage
   ]
   review := .recorded
   scope := "A simple linear grammar is a context-free grammar (Mathlib's `ContextFreeGrammar`) \
     with at most one nonterminal whose rules all produce a terminal word `x` or a word `uSv` \
-    with terminal `u, v`. Its language is generated externally by the grammar without choice \
-    whose axioms are the terminal right-hand sides and whose contexts are the pairs `(u, v)`. \
-    Together with the inclusion `EC ⊆ LIN₁` (a separate group) this gives `EC = LIN₁`."
+    with terminal `u, v`. The two simulations identify terminal right-hand sides with axioms \
+    and rules of the form `S → uSv` with unrestricted contexts `(u, v)`."
 
 register_result "external-contextual-regular-choice-languages-are-linear" where
   title := "External contextual languages with regular choice are linear"

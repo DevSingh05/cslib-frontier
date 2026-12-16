@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar.CrossSeria
 import Cslib.Computability.Languages.RegularLanguage
 import Mathlib.Data.Set.Finite.Lattice
 
+import Mathlib.Algebra.Order.BigOperators.Group.List
+
 /-!
 # Internal contextual grammars with finite choice
 
@@ -33,16 +35,6 @@ public section
 namespace Cslib
 
 variable {T : Type*}
-
-private theorem le_sum_of_mem_fc {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    rw [List.sum_cons]
-    rcases List.mem_cons.mp h with rfl | h
-    · omega
-    · have := ih h
-      omega
 
 /-- Finitely many finite selectors have a common bound on the lengths of their words. -/
 private theorem exists_selector_bound (rules : List (ContextualRule T))
@@ -77,11 +69,11 @@ theorem IsContextualLanguage.internal_pumping_finite {L : _root_.Language T}
       ∀ i : ℕ, u ++ (List.replicate i v).flatten ++ w ++ (List.replicate i x).flatten ++ y ∈
         G.language .internal) ?_ ?_ hz
   · intro a ha hlen
-    have := le_sum_of_mem_fc (List.mem_map_of_mem (f := List.length) ha)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) ha)
     omega
   · intro u₀ v₀ hu₀ hstep ih hlen
     obtain ⟨pre, x₂, suf, rfl, r, hr, hsel, rfl⟩ := G.internalStep_iff.mp hstep
-    have hc := le_sum_of_mem_fc
+    have hc := List.le_sum_of_mem
       (List.mem_map_of_mem (f := fun r : ContextualRule T =>
         (r.context.left ++ r.context.right).length) hr)
     by_cases he : r.context.left ++ r.context.right = []

@@ -62,18 +62,6 @@ end ContextualGrammar
 
 namespace Language
 
-theorem isRegular_plusUnion (a b : T) : (plusUnion a b).IsRegular := by
-  have : plusUnion a b = positivePower a + positivePower b := by
-    ext w
-    simp only [plusUnion, positivePower]
-    constructor
-    · rintro ⟨n, h | h⟩
-      exacts [.inl ⟨n, h⟩, .inr ⟨n, h⟩]
-    · rintro (⟨n, h⟩ | ⟨n, h⟩)
-      exacts [⟨n, .inl h⟩, ⟨n, .inr h⟩]
-  rw [this]
-  exact (isRegular_positivePower a).add (isRegular_positivePower b)
-
 theorem isRegular_abPlusA (a b : T) : (abPlusA a b).IsRegular := by
   have : abPlusA a b = {[a]} * (positivePower b * {[a]}) := by
     ext w
@@ -94,12 +82,13 @@ theorem isRegular_abPlusA (a b : T) : (abPlusA a b).IsRegular := by
 not a contextual language without choice. -/
 theorem not_isContextualLanguage_withoutChoice_inf_isRegular [Finite T] (m : ContextualMode)
     {a b : T} (hab : a ≠ b) :
-    IsContextualLanguage m (· = ⊤) (⊤ : _root_.Language T) ∧ (plusUnion a b).IsRegular ∧
-      ¬ IsContextualLanguage m (· = ⊤) (⊤ ⊓ plusUnion a b) := by
-  refine ⟨ContextualGrammar.isContextualLanguage_withoutChoice_top m, isRegular_plusUnion a b,
-    ?_⟩
+    IsContextualLanguage m (· = ⊤) (⊤ : _root_.Language T) ∧
+      (positivePower a + positivePower b).IsRegular ∧
+      ¬ IsContextualLanguage m (· = ⊤) (⊤ ⊓ (positivePower a + positivePower b)) := by
+  refine ⟨ContextualGrammar.isContextualLanguage_withoutChoice_top m,
+    (isRegular_positivePower a).add (isRegular_positivePower b), ?_⟩
   rw [top_inf_eq]
-  exact not_isContextualLanguage_withoutChoice_plusUnion m hab
+  exact not_isContextualLanguage_withoutChoice_positivePower_add hab m
 
 /-- **Theorem 2.3, Figure 2** (intersection with regular sets, `ECC`)
 [EhrenfeuchtPaunRozenberg1997]: over a finite alphabet with letters `a ≠ b`, `V*` is an external

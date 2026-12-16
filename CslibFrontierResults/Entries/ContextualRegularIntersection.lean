@@ -28,7 +28,6 @@ register_result "contextual-languages-not-closed-under-regular-intersection" whe
   ]
   corollaries := [
     Cslib.ContextualGrammar.isContextualLanguage_withoutChoice_top,
-    Cslib.Language.isRegular_plusUnion,
     Cslib.Language.isRegular_abPlusA
   ]
   review := .recorded

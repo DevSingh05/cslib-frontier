@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Total
 
+import Mathlib.Algebra.Order.BigOperators.Group.List
+
 /-!
 # Total contextual grammars with one-sided contexts
 
@@ -103,16 +105,6 @@ namespace TotalContextualGrammar
 
 variable {G : TotalContextualGrammar T}
 
-private theorem le_sum_of_mem' {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    rw [List.sum_cons]
-    rcases List.mem_cons.mp h with rfl | h
-    · omega
-    · have := ih h
-      omega
-
 /-- [EhrenfeuchtPaunRozenberg1997, Section 4.2]: every language of a total contextual grammar
 with one-sided contexts has the one-sided bounded step property. -/
 theorem IsOneSided.hasOneSidedBoundedStep (hG : G.IsOneSided) :
@@ -123,11 +115,11 @@ theorem IsOneSided.hasOneSidedBoundedStep (hG : G.IsOneSided) :
   refine G.language_ind (P := fun x => p < x.length → ∃ x₁ u x₂ : List T,
     x = x₁ ++ u ++ x₂ ∧ x₁ ++ x₂ ∈ G.language ∧ 0 < u.length ∧ u.length ≤ p) ?_ ?_ hx
   · intro a ha hlen
-    have := le_sum_of_mem' (List.mem_map_of_mem (f := List.length) ha)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) ha)
     omega
   · intro u v hu hstep ih hlen
     obtain ⟨x₁, x₂, x₃, c, rfl, hc, -, rfl⟩ := hstep
-    have hle := le_sum_of_mem'
+    have hle := List.le_sum_of_mem
       (List.mem_map_of_mem (f := fun c : WordContext T => (c.left ++ c.right).length) hc)
     by_cases he : c.left ++ c.right = []
     · obtain ⟨hl, hr⟩ := List.append_eq_nil_iff.mp he

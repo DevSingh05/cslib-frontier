@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
 public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 
+import Mathlib.Algebra.Order.BigOperators.Group.List
+
 /-!
 # The mix property of contextual languages without choice
 
@@ -39,16 +41,6 @@ def HasMixProperty [DecidableEq T] (L : _root_.Language T) : Prop :=
   ∃ p : ℕ, ∀ a b : T, ∀ x ∈ L, ∀ y ∈ L, p < x.count a → p < y.count b →
     ∀ n, ∃ z ∈ L, n ≤ z.count a ∧ n ≤ z.count b
 
-private theorem le_sum_of_mem'' {l : List ℕ} {a : ℕ} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    rw [List.sum_cons]
-    rcases List.mem_cons.mp h with rfl | h
-    · omega
-    · have := ih h
-      omega
-
 namespace ContextualGrammar
 
 variable [DecidableEq T]
@@ -67,7 +59,7 @@ theorem count_le_or_exists_context (G : ContextualGrammar T) {m : ContextualMode
   refine G.language_ind (P := fun w => w.count a ≤ (G.axioms.map List.length).sum ∨
       ∃ r ∈ G.rules, a ∈ r.context.left ++ r.context.right) ?_ ?_ hw
   · intro x hx
-    have := le_sum_of_mem'' (List.mem_map_of_mem (f := List.length) hx)
+    have := List.le_sum_of_mem (List.mem_map_of_mem (f := List.length) hx)
     exact .inl ((List.count_le_length).trans this)
   · intro u v _ hstep ih
     have key : ∀ r ∈ G.rules, ∀ p x s, u = p ++ x ++ s → v = p ++ r.context.adjoin x ++ s →
@@ -167,19 +159,12 @@ theorem not_isContextualLanguage_internal_withoutChoice_mul {a b : T} (hab : a �
 
 /-- For `a ≠ b`, `a⁺ ∪ b⁺` lacks the mix property. -/
 theorem not_hasMixProperty_plusUnion [DecidableEq T] {a b : T} (hab : a ≠ b) :
-    ¬ HasMixProperty (plusUnion a b) := by
+    ¬ HasMixProperty ((positivePower a + positivePower b)) := by
   rintro ⟨p, hp⟩
-  obtain ⟨z, ⟨k, hz | hz⟩, h1, h2⟩ := hp a b (List.replicate (p + 1) a) ⟨p, .inl rfl⟩
-    (List.replicate (p + 1) b) ⟨p, .inr rfl⟩ (by simp) (by simp) 1 <;>
-    · subst hz
-      simp [List.count_replicate, hab, hab.symm] at h1 h2
-
-/-- **Corollary 2.3** via **Lemma 2.3** [EhrenfeuchtPaunRozenberg1997]: `a⁺ ∪ b⁺` is not a
-contextual language without choice, because it lacks the mix property. -/
-theorem not_isContextualLanguage_withoutChoice_plusUnion_of_mix (m : ContextualMode) {a b : T}
-    (hab : a ≠ b) : ¬ IsContextualLanguage m (· = ⊤) (plusUnion a b) := by
-  classical
-  exact fun h => not_hasMixProperty_plusUnion hab h.hasMixProperty
+  obtain ⟨z, hz, h₁, h₂⟩ := hp a b (List.replicate (p + 1) a) (.inl ⟨p, rfl⟩)
+    (List.replicate (p + 1) b) (.inr ⟨p, rfl⟩) (by simp) (by simp) 1
+  rcases hz with ⟨k, rfl⟩ | ⟨k, rfl⟩ <;>
+    simp [List.count_replicate, hab, hab.symm] at h₁ h₂
 
 end Language
 

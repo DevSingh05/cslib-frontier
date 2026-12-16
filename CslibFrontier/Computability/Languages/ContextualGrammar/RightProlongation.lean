@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar.BoundedStep
+public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 import Mathlib.Data.Set.Finite.Basic
 
 /-!
@@ -47,9 +48,6 @@ inductive RightProlongation (L₁ L₂ : _root_.Language T) : List T → Prop
 def rightProlongation (L₁ L₂ : _root_.Language T) : _root_.Language T :=
   {w | RightProlongation L₁ L₂ w}
 
-theorem le_rightProlongation (L₁ L₂ : _root_.Language T) : L₁ ≤ rightProlongation L₁ L₂ :=
-  fun _ hx => .base hx
-
 end Language
 
 /-- **Theorem 2.4, `ECC` part** [EhrenfeuchtPaunRozenberg1997]: the right prolongation of a
@@ -78,18 +76,19 @@ namespace Language
 
 /-- `rp({a, b}, {aa, bb}) = a⁺ ∪ b⁺`. -/
 theorem rightProlongation_pair (a b : T) :
-    rightProlongation {w | w = [a] ∨ w = [b]} {w | w = [a, a] ∨ w = [b, b]} = plusUnion a b := by
+    rightProlongation {w | w = [a] ∨ w = [b]} {w | w = [a, a] ∨ w = [b, b]} =
+      positivePower a + positivePower b := by
   ext w
   constructor
   · intro hw
     induction hw with
     | base hx =>
       rcases hx with rfl | rfl
-      exacts [⟨0, .inl rfl⟩, ⟨0, .inr rfl⟩]
+      exacts [.inl ⟨0, rfl⟩, .inr ⟨0, rfl⟩]
     | @step x₁ x₂ c _ hne hmem ih =>
       -- `x₂c ∈ {aa, bb}` forces `x₂ = [d]` and `c = d`, with `d` the last letter of `x₁x₂`.
-      have key : ∀ d : T, x₂ ++ [c] = [d, d] → x₁ ++ x₂ ∈ plusUnion a b →
-          x₁ ++ x₂ ++ [c] ∈ plusUnion a b := by
+      have key : ∀ d : T, x₂ ++ [c] = [d, d] → x₁ ++ x₂ ∈ (positivePower a + positivePower b) →
+          x₁ ++ x₂ ++ [c] ∈ (positivePower a + positivePower b) := by
         intro d hd hx
         obtain ⟨rfl, rfl⟩ : x₂ = [d] ∧ c = d := by
           rcases x₂ with _ | ⟨e, _ | ⟨f, x₂⟩⟩
@@ -104,9 +103,9 @@ theorem rightProlongation_pair (a b : T) :
             have : c ∈ List.replicate (n + 1) e := by rw [← he]; simp
             exact List.eq_of_mem_replicate this
           rw [he, hce, List.replicate_succ' (n := n + 1)]
-        obtain ⟨n, hn | hn⟩ := hx
-        · exact ⟨n + 1, .inl (hlast a n hn)⟩
-        · exact ⟨n + 1, .inr (hlast b n hn)⟩
+        rcases hx with ⟨n, hn⟩ | ⟨n, hn⟩
+        · exact .inl ⟨n + 1, hlast a n hn⟩
+        · exact .inr ⟨n + 1, hlast b n hn⟩
       rcases hmem with hd | hd
       exacts [key a hd ih, key b hd ih]
   · have hrep : ∀ (c : T), [c] ∈ ({w | w = [a] ∨ w = [b]} : _root_.Language T) →
@@ -120,7 +119,7 @@ theorem rightProlongation_pair (a b : T) :
         have := RightProlongation.step (x₁ := List.replicate n c) (x₂ := [c]) (a := c)
           (by rwa [← List.replicate_succ']) (by simp) h2
         rwa [← List.replicate_succ', ← List.replicate_succ'] at this
-    rintro ⟨n, rfl | rfl⟩
+    rintro (⟨n, rfl⟩ | ⟨n, rfl⟩)
     · exact hrep a (.inl rfl) (.inl rfl) n
     · exact hrep b (.inr rfl) (.inr rfl) n
 
@@ -137,7 +136,7 @@ theorem not_isContextualLanguage_withoutChoice_rightProlongation (m : Contextual
     rintro w (rfl | rfl)
     exacts [.inl rfl, .inr rfl]
   · rw [rightProlongation_pair]
-    exact not_isContextualLanguage_withoutChoice_plusUnion m hab
+    exact not_isContextualLanguage_withoutChoice_positivePower_add hab m
 
 end Language
 
