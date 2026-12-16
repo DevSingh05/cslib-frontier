@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Contribution
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Copy
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Decode
 
 /-!
 # The contribution of a descriptor as a digit procedure
@@ -48,11 +49,6 @@ namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 open Cslib.SignedDigitStream Turing.CounterProgram Turing.CounterProgram.WithCalls
 open Turing.CounterProgram.WithCalls.Digits Turing.MultiTapeTM
-
-/-- Whether a kind is a copy. -/
-@[expose] def DescKind.isCopy {S : Type} : DescKind S → Bool
-  | .copy _ _ => true
-  | _ => false
 
 namespace Desc
 
