@@ -27,7 +27,7 @@ converse, so that `EC = LIN₁` [Ehrenfeucht, Păun, and Rozenberg, Section 2]
 * `Cslib.isContextualLanguage_external_withoutChoice_iff_exists_isLinOneGrammar`: `EC = LIN₁`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

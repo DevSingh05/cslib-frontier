@@ -36,7 +36,7 @@ The Handbook's proof uses pairs of automaton states for the obligations instead 
 * `Cslib.Language.abPlusA_isLinear_not_mem_eccReg`: the inclusion is strict.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

@@ -41,7 +41,7 @@ suffix without losing an `a`.
   Kleene closure (`{ab}*`).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
