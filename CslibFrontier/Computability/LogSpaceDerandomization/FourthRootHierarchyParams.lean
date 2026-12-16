@@ -45,7 +45,9 @@ integer ranks here is an existence argument.
 * `Matrix.FourthRootHierarchyParams`: reduced algebraic-stage data together with the strict
   core threshold ladder, monotone cutoffs, and fourth-root regularity.
 * `Matrix.FourthRootHierarchyParams.concrete`: concrete parameters for `q > 0` and `cπ > 0`, with
-  their functions (`Matrix.FourthRootHierarchyParams.concrete_Q` and so on).
+  their correction ramp, detector cutoff and row gate
+  (`Matrix.FourthRootHierarchyParams.concrete_Q`, `Matrix.FourthRootHierarchyParams.concrete_ϕ`,
+  `Matrix.FourthRootHierarchyParams.concrete_ρ`).
 * `Matrix.FourthRootHierarchyParams.concreteParams`: those with the constants of the hierarchy.
 
 ## Main results
@@ -250,15 +252,12 @@ variable (hq : 0 < q) (hcπ : 0 < cπ)
 theorem concrete_Q : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).Q =
     rationalRamp4 (1 / (128 * q)) (1 / (384 * q)) := by rfl
 
-
 theorem concrete_ϕ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).ϕ =
     polynomialSwitch4 (1 / (128 * q) / 400) (1 / (128 * q) / 200) := by rfl
 
 theorem concrete_ρ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).ρ =
     fun t => 1 - polynomialSwitch4 (1 / (128 * q) / 400 / 1000) (1 / (128 * q) / 400 / 500) t := by
   rfl
-
-
 
 end Concrete
 
