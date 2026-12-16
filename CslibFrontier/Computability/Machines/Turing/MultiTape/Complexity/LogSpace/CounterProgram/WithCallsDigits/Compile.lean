@@ -125,6 +125,12 @@ theorem DigitProc.anti {pl d J J' D b : ℕ} {Ok : List ℕ → Prop} {x : List 
     DigitProc P w W G pl d Ok x J' D b :=
   fun g hg j hj => h g hg j (hj.trans hJ)
 
+/-- A digit procedure answers on fewer global registers. -/
+theorem DigitProc.of_imp {pl d J D b : ℕ} {Ok Ok' : List ℕ → Prop} {x : List ℕ → ℕ → ℤ}
+    (h : DigitProc P w W G pl d Ok x J D b) (hOk : ∀ g, Ok' g → Ok g) :
+    DigitProc P w W G pl d Ok' x J D b :=
+  fun g hg => h g (hOk g hg)
+
 private theorem abs_le_of_valid {x : List ℕ → ι → ℕ → Dig} {g : List ℕ} {e : NumExpr ι}
     (h : e.Valid fun i => streamVal fun j => (x g i j).val) :
     |streamVal fun j => (e.digits (x g) j).val| ≤ 1 := by

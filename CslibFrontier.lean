@@ -14190,6 +14190,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compile
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Contribution
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Copy
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Leaf
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Computability.PCP.TwoProverGame.Sequential
 public import CslibFrontier.Crypto.Computational.Lattice.DualAttack
