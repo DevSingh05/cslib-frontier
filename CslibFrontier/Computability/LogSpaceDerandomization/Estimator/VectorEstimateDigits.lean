@@ -46,10 +46,11 @@ and a copy symbol.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression Cslib.SignedDigitStream
-open Finset Matrix.FourthRootHierarchyParams NormalizedMoments
+open Finset Cslib.LogSpaceDerandomization.FourthRootHierarchyParams NormalizedMoments
 open scoped BigOperators
 
 /-! ### The prefix -/
@@ -399,4 +400,4 @@ theorem vectorEstimateDigit_value {P : ℕ} [Fact P.Prime]
     split_ifs at * <;>
     simp_all [streamVal, zeroDig, V]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

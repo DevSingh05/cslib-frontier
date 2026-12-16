@@ -43,10 +43,11 @@ these digits, and only the vector reads remain to be supplied.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
-open NormalizedMoments Matrix.FourthRootHierarchyParams
+open NormalizedMoments Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
 variable {P : ℕ} [Fact P.Prime]
 
@@ -287,4 +288,4 @@ theorem PortSystem.exists_cappedPos_readAgrees_of_vectors (p : EstimatorParams)
   exact cappedRowDigits_value p e₀ Q (fun hk => hcov _ hk) hc hline hb hθ hζ hη hE hs hrounds
     hcE hcQ (htable M) _ hagree (fun τ => hpos M le_rfl τ) τ σ port x
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

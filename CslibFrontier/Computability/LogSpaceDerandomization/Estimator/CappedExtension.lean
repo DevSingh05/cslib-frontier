@@ -47,10 +47,11 @@ preserves coverage.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
-open NormalizedMoments Matrix.FourthRootHierarchyParams
+open NormalizedMoments Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
 variable {P : ℕ} [Fact P.Prime]
 
@@ -399,4 +400,4 @@ theorem PortSystem.exists_capAt_coversRowsAt (p : EstimatorParams) (e₀ : ZMod 
     (fun τ σ _ x _ => (encodedStreams_approx Q p τ σ x hcover hc hline hb hζ hη hE hread
       hprec).2) hK hcov
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
