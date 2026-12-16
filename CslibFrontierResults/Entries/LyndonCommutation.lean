@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Lyndon
+import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
 
 /-!
 # Collected results: Lyndon's theorems, conjugates, and stars of imprimitive words
@@ -24,16 +25,15 @@ register_result "lyndon-commutation-and-conjugates-of-primitive-words" where
   ]
   theorems := [
     Cslib.Language.exists_of_append_eq_append,
-    Cslib.Language.exists_pow_of_append_comm,
     Cslib.Language.isPrimitive_iff_card_conjugates
   ]
   corollaries := [
+    Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root,
     Cslib.Language.card_conjugates_le
   ]
   review := .recorded
   scope := "Theorem 2.1: xy = yz with x ≠ ε gives x = uv, y = (uv)ᵏu, z = vu. Theorem 2.2: \
-    xy = yx gives x = wⁱ, y = wʲ; the proof uses strong induction directly on the \
-    commutation equation, not Theorem 2.1, and also covers empty words. Theorem 2.3: \
+    xy = yx gives x = wⁱ, y = wʲ, including when either word is empty. Theorem 2.3: \
     conjugates are the rotations w.rotate k (k < |w|), and a nonempty w is primitive (not uᵏ \
     with k ≥ 2) iff it has exactly |w| distinct conjugates."
 
@@ -51,8 +51,7 @@ register_result "kleene-star-of-word-star-free-iff-primitive" where
     Cslib.Language.isStarFree_kstar_of_isPrimitive
   ]
   corollaries := [
-    Cslib.Language.isPrimitive_of_isStarFree_kstar,
-    Cslib.Language.mem_kstar_singleton_iff
+    Cslib.Language.isPrimitive_of_isStarFree_kstar
   ]
   review := .recorded
   scope := "Over a finite alphabet, the Mathlib Kleene star {w}∗ of a nonempty word is \
@@ -76,7 +75,6 @@ register_result "unary-language-star-finitely-generated" where
     Cslib.Language.exists_finite_subset_kstar_eq_of_unary
   ]
   corollaries := [
-    Cslib.Language.exists_finset_subset_closure_eq,
     Cslib.Language.mem_kstar_iff_of_unary
   ]
   review := .recorded

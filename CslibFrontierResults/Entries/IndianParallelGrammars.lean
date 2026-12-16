@@ -63,10 +63,6 @@ register_result "indian-parallel-languages-are-edt0l" where
     ContextFreeGrammar.language_toET0L,
     ContextFreeGrammar.ipTable_deterministic
   ]
-  corollaries := [
-    ContextFreeGrammar.eq_flatMap_of_tableStep,
-    ContextFreeGrammar.tableStep_of_subset
-  ]
   review := .recorded
   scope := "Follows the Handbook construction: for each production p = A → w, the table h_p \
     maps A to w and copies every other symbol. The working alphabet is the start symbol plus \

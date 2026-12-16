@@ -4148,13 +4148,11 @@ register_result "buchi-elgot-trakhtenbrot" where
     { paper := Buchi1960, theorem := unverified, locator := unverified },
     { paper := Elgot1961, theorem := unverified, locator := unverified },
     { paper := Libkin2004, theorem := "Theorem 7.21", locator := unverified },
-    { paper := Thomas1997, theorem := "Theorem 3.1",
-      locator := "Volume III, Chapter 7, Section 3.1, p. 396" }
+    { paper := Thomas1997, theorem := unverified, locator := "Section 3" }
   ]
   theorems := [
     Cslib.Logic.WordMSO.definable_iff_isRegular,
-    Cslib.Logic.WordMSO.definable_of_isRegular,
-    Cslib.Logic.WordMSO.dfaSentence_language
+    Cslib.Logic.WordMSO.definable_of_isRegular
   ]
   scope := "Languages of finite words over a finite alphabet; MSO over word structures with \
     positions, <, letter predicates and set variables, including the empty word. Regularity \
@@ -7056,11 +7054,11 @@ register_result "ofb-mode-cpa" where
     blocks; here any number is admitted, which implies the statement for every ℓ. The PRF \
     reductions ofbToPrfDistinguisher are certified oracle PPT. Concrete bounds: \
     advantage_ofbWordCPAGame_le, in the same module, bounds the advantage by the PRF advantages \
-    of the two fixed-bit reductions plus 2 (Q L) (Q L + L) / 2^n for Q requests of at most L \
-    bits; the exercise states no bound. advantage_ofbCpaGame_le, in OFBMode.lean, gives the \
-    typed bound of two PRF advantages plus 2 K (K + ℓ) / 2^n for block-mode adversaries asking \
-    at most K blocks in total and at most ℓ per query, over a finite key set; it charges no \
-    running time."
+    of the two fixed-bit reductions plus 2 (Q B) (Q B + B) / 2^n for Q requests whose left \
+    messages have at most B blocks; the exercise states no bound. advantage_ofbCpaGame_le, in \
+    OFBMode.lean, gives the typed bound of two PRF advantages plus 2 K (K + ℓ) / 2^n for \
+    block-mode adversaries asking at most K blocks in total and at most ℓ per query, over a \
+    finite key set; it charges no running time."
 
 register_result "iv-stream-cipher-malleability" where
   title := "XORing a mask at least as long as the message into the body of a random-IV stream \

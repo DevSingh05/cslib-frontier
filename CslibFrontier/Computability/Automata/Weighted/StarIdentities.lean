@@ -27,7 +27,7 @@ Items (iii) and (iv) are derived from (i) and (ii), as in the Handbook; for (iv)
 identity `c* = (cc)*(1 + c)` instead of splitting the sum into even and odd powers.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Automata.Weighted
 
@@ -36,7 +36,7 @@ variable {F : Type*} [OmegaContinuousSemiring F]
 /-! ### Theorem 2.2 -/
 
 /-- The quasi-inverse `a⁺ = ∑_{j ≥ 1} aʲ`. -/
-noncomputable def scalarPlus (a : F) : F := ωSum fun n => a ^ (n + 1)
+@[expose] noncomputable def scalarPlus (a : F) : F := ωSum fun n => a ^ (n + 1)
 
 /-- **Theorem 2.2 (i)** [Kuich1997]: `a⁺ = aa*`. -/
 theorem scalarPlus_eq_mul_scalarStar (a : F) : scalarPlus a = a * scalarStar a := by

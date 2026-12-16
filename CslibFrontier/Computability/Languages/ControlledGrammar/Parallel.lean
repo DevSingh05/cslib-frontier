@@ -166,6 +166,26 @@ end ReplaceAll
 @[simp] theorem nonterminalCount_nonterminal (A : N) :
     nonterminalCount ([Symbol.nonterminal A] : List (Symbol T N)) = 1 := rfl
 
+@[simp] theorem nonterminalCount_cons_terminal (a : T) (u : List (Symbol T N)) :
+    nonterminalCount (.terminal a :: u) = nonterminalCount u := by
+  simp [nonterminalCount]
+
+@[simp] theorem nonterminalCount_cons_nonterminal (A : N) (u : List (Symbol T N)) :
+    nonterminalCount (.nonterminal A :: u) = nonterminalCount u + 1 := by
+  simp [nonterminalCount]
+
+@[simp] theorem nonterminalCount_replicate_terminal (n : ℕ) (a : T) :
+    nonterminalCount (List.replicate n (Symbol.terminal a : Symbol T N)) = 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [List.replicate_succ, nonterminalCount_cons_terminal, ih]
+
+@[simp] theorem nonterminalCount_map_terminal (w : List T) :
+    nonterminalCount (w.map (Symbol.terminal : T → Symbol T N)) = 0 := by
+  induction w with
+  | nil => rfl
+  | cons a w ih => rw [List.map_cons, nonterminalCount_cons_terminal, ih]
+
 end Cslib.Language
 
 /-! ### Indian parallel derivations -/

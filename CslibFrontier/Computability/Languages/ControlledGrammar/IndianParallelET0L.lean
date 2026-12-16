@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.ControlledGrammar.Parallel
 public import CslibFrontier.Computability.Languages.ET0L
-public import Mathlib.Data.Finset.Union
+import Mathlib.Data.Finset.Union
 
 /-!
 # Indian parallel languages are ET0L languages
@@ -42,7 +42,7 @@ language-class statement, since no separate EDT0L family is defined here.
   Languages, Vol. 2, Ch. 3][DassowPaunSalomaa1997]
 -/
 
-@[expose] public section
+public section
 
 namespace ContextFreeGrammar
 
@@ -63,18 +63,19 @@ noncomputable def ipTable (p : ContextFreeRule T g.NT) : Finset (ET0LRule T g.NT
   g.ipAlphabet.image fun s => if s = .nonterminal p.input then ⟨s, p.output⟩ else ⟨s, [s]⟩
 
 /-- The identity pseudo-production `S → S`, used for the extra identity table. -/
-def ipIdRule : ContextFreeRule T g.NT := ⟨g.initial, [.nonterminal g.initial]⟩
+private def ipIdRule : ContextFreeRule T g.NT := ⟨g.initial, [.nonterminal g.initial]⟩
 
 /-- The production behind table `j`: the `j`-th production, or `ipIdRule` past the end. -/
-noncomputable def ipRuleAt (j : ℕ) : ContextFreeRule T g.NT :=
+private noncomputable def ipRuleAt (j : ℕ) : ContextFreeRule T g.NT :=
   (g.rules.toList[j]?).getD g.ipIdRule
 
 open Classical in
 /-- The substitution `h_p` as a function on symbols. -/
-noncomputable def ipSubst (p : ContextFreeRule T g.NT) (s : Symbol T g.NT) :
+private noncomputable def ipSubst (p : ContextFreeRule T g.NT) (s : Symbol T g.NT) :
     List (Symbol T g.NT) :=
   if s = .nonterminal p.input then p.output else [s]
 
+/-- The symbols of a production occur in the working alphabet. -/
 theorem mem_ipAlphabet_of_mem_rules {r : ContextFreeRule T g.NT} (hr : r ∈ g.rules) :
     Symbol.nonterminal r.input ∈ g.ipAlphabet ∧ ∀ s ∈ r.output, s ∈ g.ipAlphabet := by
   classical
@@ -83,13 +84,13 @@ theorem mem_ipAlphabet_of_mem_rules {r : ContextFreeRule T g.NT} (hr : r ∈ g.r
   · exact Finset.mem_insert_self _ _
   · exact Finset.mem_insert_of_mem (List.mem_toFinset.mpr hs)
 
-theorem ipRuleAt_cases (j : ℕ) : g.ipRuleAt j ∈ g.rules ∨ g.ipRuleAt j = g.ipIdRule := by
+private theorem ipRuleAt_cases (j : ℕ) : g.ipRuleAt j ∈ g.rules ∨ g.ipRuleAt j = g.ipIdRule := by
   unfold ipRuleAt
   rcases h : g.rules.toList[j]? with _ | p
   · exact Or.inr rfl
   · exact Or.inl (Finset.mem_toList.mp (List.mem_of_getElem? h))
 
-theorem ipRuleAt_output_mem (j : ℕ) : ∀ s ∈ (g.ipRuleAt j).output, s ∈ g.ipAlphabet := by
+private theorem ipRuleAt_output_mem (j : ℕ) : ∀ s ∈ (g.ipRuleAt j).output, s ∈ g.ipAlphabet := by
   rcases g.ipRuleAt_cases j with h | h
   · exact (g.mem_ipAlphabet_of_mem_rules h).2
   · rw [h]
@@ -121,7 +122,7 @@ noncomputable def toET0L : ET0LSystem T where
 
 /-! ### Table steps are applications of `h_p` -/
 
-theorem ipTable_mem_iff {p : ContextFreeRule T g.NT} {r : ET0LRule T g.NT} :
+private theorem ipTable_mem_iff {p : ContextFreeRule T g.NT} {r : ET0LRule T g.NT} :
     r ∈ g.ipTable p ↔ r.input ∈ g.ipAlphabet ∧ r.output = g.ipSubst p r.input := by
   classical
   constructor
@@ -144,14 +145,14 @@ theorem ipTable_deterministic (p : ContextFreeRule T g.NT) {s : Symbol T g.NT}
   simp only at hr
   rw [hr.2]
 
-theorem eq_flatMap_of_tableStep {p : ContextFreeRule T g.NT} {u v : List (Symbol T g.NT)}
+private theorem eq_flatMap_of_tableStep {p : ContextFreeRule T g.NT} {u v : List (Symbol T g.NT)}
     (h : ET0LRule.TableStep (g.ipTable p) u v) : v = u.flatMap (g.ipSubst p) := by
   induction h with
   | nil => rfl
   | cons hr _ ih =>
     rw [ih, List.flatMap_cons, (g.ipTable_mem_iff.mp hr).2]
 
-theorem tableStep_of_subset {p : ContextFreeRule T g.NT} {u : List (Symbol T g.NT)}
+private theorem tableStep_of_subset {p : ContextFreeRule T g.NT} {u : List (Symbol T g.NT)}
     (hu : ∀ s ∈ u, s ∈ g.ipAlphabet) :
     ET0LRule.TableStep (g.ipTable p) u (u.flatMap (g.ipSubst p)) := by
   induction u with
@@ -161,7 +162,7 @@ theorem tableStep_of_subset {p : ContextFreeRule T g.NT} {u : List (Symbol T g.N
     exact .cons (r := ⟨s, g.ipSubst p s⟩)
       (g.ipTable_mem_iff.mpr ⟨hu s (by simp), rfl⟩) (ih fun t ht => hu t (by simp [ht]))
 
-theorem flatMap_ipSubst_of_notMem {p : ContextFreeRule T g.NT} {u : List (Symbol T g.NT)}
+private theorem flatMap_ipSubst_of_notMem {p : ContextFreeRule T g.NT} {u : List (Symbol T g.NT)}
     (hu : Symbol.nonterminal p.input ∉ u) : u.flatMap (g.ipSubst p) = u := by
   classical
   induction u with
@@ -171,7 +172,7 @@ theorem flatMap_ipSubst_of_notMem {p : ContextFreeRule T g.NT} {u : List (Symbol
     rw [List.flatMap_cons, ih hu.2]
     simp [ipSubst, Ne.symm hu.1]
 
-theorem flatMap_ipSubst_ipIdRule (u : List (Symbol T g.NT)) :
+private theorem flatMap_ipSubst_ipIdRule (u : List (Symbol T g.NT)) :
     u.flatMap (g.ipSubst g.ipIdRule) = u := by
   classical
   induction u with
@@ -181,7 +182,7 @@ theorem flatMap_ipSubst_ipIdRule (u : List (Symbol T g.NT)) :
     unfold ipSubst
     split_ifs with h <;> simp [ipIdRule, h]
 
-theorem replaceAll_iff_eq_flatMap_ipSubst {p : ContextFreeRule T g.NT}
+private theorem replaceAll_iff_eq_flatMap_ipSubst {p : ContextFreeRule T g.NT}
     {u v : List (Symbol T g.NT)} :
     ReplaceAll (.nonterminal p.input) p.output u v ↔ v = u.flatMap (g.ipSubst p) := by
   classical
