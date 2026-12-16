@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Ring.Finset
-public import Mathlib.Algebra.BigOperators.Option
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Basic.Real.Basic
+import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Functions as finite sums of terms with endpoints
