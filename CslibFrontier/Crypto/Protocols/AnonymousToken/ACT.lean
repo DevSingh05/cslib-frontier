@@ -34,7 +34,7 @@ security and privacy experiments using `Cslib.Crypto.Experiment` and
 `Cslib.ProbOracleComp.runState`:
 
 * **Modular multi-round correctness (`Scheme.ReachableToken`, `Scheme.IssueCorrect`,
-  `Scheme.SpendCorrect`, `Scheme.RefundCorrect`, `Scheme.Correct`)**: decomposes local correctness across
+  `Scheme.SpendCorrect`, `Scheme.RefundCorrect`, `Scheme.Correct`)**: splits correctness across
   the full iterative token lifecycle (issuance followed by arbitrary spend-and-refund rounds).
 * **Credit conservation (`consExperiment`, `CreditConserving`)**: parameterized by
   `mode : VerifiabilityMode` (`pub` gives the adversary `some vk`, `priv` gives `none`), enforces
@@ -310,9 +310,9 @@ structure IssueCorrect (S : Scheme T) : Prop where
       ∃ tok, S.finalizeIssue pending kt.pk c₀ ctxIss iresp = some tok ∧ S.balance tok = c₀
 
 /-- Spend-phase correctness: any reachable token with tracked balance `bal` can spend any
-`0 < debit` and `S.DebitFits bal debit`, and `verifySpend` accepts with exact debit `vs.spent = debit`. -/
+`0 < debit` and `S.DebitFits bal debit`, and `verifySpend` reports `vs.spent = debit`. -/
 structure SpendCorrect (S : Scheme T) : Prop where
-  /-- `spendReq` succeeds on every reachable token whenever `0 < debit` and `S.DebitFits bal debit`. -/
+  /-- `spendReq` succeeds on reachable tokens when `0 < debit` and `S.DebitFits bal debit`. -/
   spendReq_isSome :
     ∀ {kt ctxIss bal tok chal debit sreq?},
       S.ReachableToken kt ctxIss bal tok →
@@ -1060,7 +1060,8 @@ def unlinkOracle [DecidableEq T.PK] [DecidableEq T.Context]
     let some cp := st.pairs[pid]? | return none
     let ss := cp.getSlot slot
     let .live tok := ss.status | return none
-    if !(decide (0 < debit ∧ S.DebitFits ss.bal0 debit ∧ S.DebitFits ss.bal1 debit)) then return none
+    if !(decide (0 < debit ∧ S.DebitFits ss.bal0 debit ∧ S.DebitFits ss.bal1 debit)) then
+      return none
     let some (psp, sreq) ← StateT.lift (S.spendReq tok cp.pk cp.ctxIss chal debit) | return none
     let ss' : PairSlotState T := ⟨.held psp, ss.bal0 - debit, ss.bal1 - debit⟩
     set { st with pairs := st.pairs.set pid (cp.setSlot slot ss') }

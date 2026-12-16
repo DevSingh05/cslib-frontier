@@ -230,7 +230,8 @@ theorem IsZK.isCRSIndist {N : WordCRSNIZK} {Rel : ℕ → List Bool → List Boo
     intro n crs x w st h
     supp_cases h [Z] with ⟨p, hp, rfl, -⟩
     exact hRel n _ hp
-  refine (hZK.negligible_of_eventually_valid Z hZ (Filter.Eventually.of_forall hvalid)).congr fun n => ?_
+  refine (hZK.negligible_of_eventually_valid Z hZ
+    (Filter.Eventually.of_forall hvalid)).congr fun n => ?_
   simp only [CRSNIZK.zkAdvantage, CRSNIZK.crsAdvantage, distAdvantage, Experiment.advantage,
     CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment, Z, pmf_norm, PMF.bind_const]
 

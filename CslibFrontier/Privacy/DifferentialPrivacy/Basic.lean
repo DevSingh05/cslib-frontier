@@ -70,7 +70,7 @@ variable {D : Type u} {R : Type v} {R' : Type w}
 `Adj` when, for all adjacent datasets `x`, `y` and every event `S`,
 `Pr[M x ∈ S] ≤ exp ε · Pr[M y ∈ S] + δ` [DworkRoth2014, Definition 2.4].
 This is the raw inequality, useful for monotonicity and composition even when the accumulated
-budget is vacuous. For a guarantee with a valid budget use `DifferentiallyPrivateWithValidBudget`. -/
+budget is vacuous. For validated parameters use `DifferentiallyPrivateWithValidBudget`. -/
 @[expose] def DifferentiallyPrivate (Adj : D → D → Prop) (M : D → PMF R) (ε : ℝ) (δ : ℝ≥0∞) :
     Prop :=
   ∀ ⦃x y⦄, Adj x y → ∀ S : Set R,

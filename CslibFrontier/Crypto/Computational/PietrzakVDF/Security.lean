@@ -127,8 +127,8 @@ This definition is **novel to this library**: it captures low-order hardness in 
 `SignedUnit N = (ZMod N)ˣ ⧸ {±1}` (background context in [BonehBunzFisch2018] and [Pietrzak2019];
 eliminating the unconditional order-2 element `-1 ∈ (ZMod N)ˣ`), quantifies over an arbitrary
 modulus sampler `setup : ℕ → PMF ℕ`, allows binary-encoded exponents `2 ≤ e`, and charges uniform
-strict-PPT adversaries (`SignedLowOrderAdversary.IsPPT`). For a product of distinct Blum primes, the image
-of the quadratic residues in this quotient has odd order and index two. There is an involution
+strict-PPT adversaries (`SignedLowOrderAdversary.IsPPT`). For a product of distinct Blum primes,
+the image of quadratic residues has odd order and index two. There is an involution
 represented by a mixed-sign CRT root `u² ≡ 1 mod N`, with `u ≢ ±1 mod N`. Computing
 `gcd(u - 1, N)` then yields a proper factor. This reasoning does not apply to arbitrary moduli
 or representatives satisfying `u² ≡ -1 mod N`. Related to

@@ -609,7 +609,8 @@ private theorem toyActScheme_twoRound_balance :
       (by simp [toyActScheme]) (by simp [toyActScheme])
   have h2 : toyActScheme.ReachableToken ⟨1, 1, 1⟩ 0 (8 - 3 + 1) (6, 106) :=
     Scheme.ReachableToken.of_spend_refund (S := toyActScheme) (chal := 2) (psp := 5)
-      (sreq := (108, 3, 2, 8)) (vs := ⟨108, 3, 3⟩) (sresp := 1) h1 (by omega) (by decide) (by decide)
+      (sreq := (108, 3, 2, 8)) (vs := ⟨108, 3, 3⟩) (sresp := 1) h1
+      (by omega) (by decide) (by decide)
       (by simp [toyActScheme]) (by simp [toyActScheme])
       (by simp [toyActScheme]) (by simp [toyActScheme])
   exact toyActScheme_correct.balance_eq_of_reachable h2

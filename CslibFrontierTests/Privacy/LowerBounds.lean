@@ -334,7 +334,8 @@ example : ∃ A : Fin 80 → Fin 5 → Bool,
     refine hdp.mul_card_sub_mul_le_of_answersWithin ENNReal.zero_ne_top (by norm_num) hA
       (fun d j => signDot (A j) d) (by norm_num) (fun d => ?_)
     refine le_trans (b := p.toOuterMeasure {d}) ?_
-      (p.toOuterMeasure.mono (Set.singleton_subset_iff.mpr (answersWithin_signDot A d le_rfl le_rfl)))
+      (p.toOuterMeasure.mono (Set.singleton_subset_iff.mpr
+        (answersWithin_signDot A d le_rfl le_rfl)))
     rw [PMF.toOuterMeasure_apply_singleton]
     norm_num [p, Probability.PMF.uniformOfFintype_apply, Fintype.card_fun, ENNReal.ofReal_inv]
 
@@ -432,7 +433,8 @@ example {n : ℕ} [NeZero n] (M : (Fin n → Fin 1296 → Bool) → PMF (Fin 129
   omega
 
 /-- Arithmetic specialization only. The one-coordinate Laplace witness at a feasible row count
-and error appears in `DifferentialPrivacy.lean`. Here, for `n = 12` rows, `ε = 1 / 2`, `E = 1`, `β = 1 / 12`,
+and error appears in `DifferentialPrivacy.lean`. Here, for `n = 12` rows,
+ `ε = 1 / 2`, `E = 1`, `β = 1 / 12`,
 and `δ = 1 / 576`, every `(ε, δ)`-DP mechanism answering `k` one-way marginals within additive
 error `1` satisfies `√k ≤ 234`. -/
 example {κ : Type*} [Fintype κ] (M : (Fin 12 → κ → Bool) → PMF (κ → ℝ))

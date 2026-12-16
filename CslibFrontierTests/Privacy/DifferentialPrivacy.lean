@@ -364,7 +364,7 @@ example {n : ℕ} (qs : List ((Fin n → Bool) → ℝ))
   differentiallyPrivate_sparse_sparseStream_discreteLaplace one_pos (by exact_mod_cast hqs)
     two_pos hε
 
-/-- An adaptive analyst: each round asks two consecutive shifts of the count, starting at the index the
+/-- Each round asks two consecutive shifts of the count, starting at the index the
 previous round reported. The round's query depends on the transcript, and Sparse with cutoff `3`
 stays `(ε, 0)`-private. -/
 noncomputable def shiftedCount {n : ℕ} (history : List (Option ℕ)) :

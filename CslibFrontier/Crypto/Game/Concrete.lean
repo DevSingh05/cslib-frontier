@@ -417,8 +417,8 @@ hardwired lookup/trie machine meets `t` once `t` covers full I/O (reading the en
 writing queries at `≤ 1` symbol per ordinary step per channel, `1` `.query` step per submission,
 reading replies, writing output) and halting, collapsing non-trivial computational error bounds
 (statistical and implied `t`-query bounds are unaffected). A computational oracle application
-must separately bound the description of the same oracle machine. See `AttackResources` (budget record
-needing caller-supplied size/execution certificates, not a `Within` predicate) and quantum
+must separately bound the description of the same oracle machine. See `AttackResources` (budget
+record needing caller-supplied size/execution certificates, not a `Within` predicate) and quantum
 `WithinOracleCircuits` (`Within` predicate bounding generated `encOracleCircuitDescription` length,
 excluding static generator code and offline generation). -/
 @[expose] def WithinOracleTimeUpTo {Operation β : Type} [DecidableEq Operation]
