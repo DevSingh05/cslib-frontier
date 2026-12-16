@@ -271,14 +271,14 @@ end Desc
 
 /-- The digits of the increment of the group `j` of a row at the endpoint `y` and the signal `ν`,
 in the clamp unit of the group: the digits of the sum of the contributions of the numbered
-descriptors of the group. -/
+descriptors of the group, by a halving tree of depth `Nat.log2` of their count. -/
 @[expose] noncomputable def DescriptorRead.incrementDigits {m : ℕ} (read : DescriptorRead m)
     (p : EstimatorParams) (τ : RowTaskData m) (rounds N M P ζBits c margin : ℕ) (σ : EnvData 3)
     (x j y : ℕ) (ν : Fin 2) : ℕ → Dig :=
   let d := dyadicSlack (groups M) j
   let count := descCount m p.walk N d
-  sumDigits count count fun i => (Desc.ofNat m N d i).contributionDigits read p τ rounds N M d P
-    ζBits c margin σ x y ν
+  sumDigits count count.log2 fun i =>
+    (Desc.ofNat m N d i).contributionDigits read p τ rounds N M d P ζBits c margin σ x y ν
 
 variable {P N : ℕ} [Fact P.Prime] [NeZero N] {B : HierarchyBase concreteParams}
   {E : ℕ → Estimates P concreteParams}
@@ -328,8 +328,7 @@ theorem descriptorDigits_increment (Q : PortSystem P B N) (p : EstimatorParams)
   have hnorm : |∑ i ∈ range count, term i| ≤ 1 := by
     rw [← hsum, abs_mul, abs_of_pos hU] at hbound
     exact (mul_le_mul_iff_right₀ hU).mp (by simpa only [mul_one] using hbound)
-  have hcount : count ≤ 2 ^ (count + 1) :=
-    (Nat.lt_two_pow_self).le.trans (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _))
+  have hcount : count ≤ 2 ^ (count.log2 + 1) := Nat.lt_log2_self.le
   rw [← hsum]
   unfold DescriptorRead.incrementDigits
   exact congrArg (U * ·) (streamVal_sumDigits _ hcount (fun i _ => (hterm i).2) hnorm)
