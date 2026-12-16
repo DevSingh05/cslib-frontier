@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTour
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Nested capped moves as counter programs with calls
