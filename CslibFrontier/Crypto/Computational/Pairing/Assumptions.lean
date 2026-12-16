@@ -538,13 +538,15 @@ theorem not_ddh_of_symmetric (h : P.G₁ = P.G₀.self) (setup : ℕ → PMF P.G
   have hrand (n : ℕ) :
       Game.succProbability (P.G₀.ddhRandomGame setup P.symmetricDDHDistinguisher n) ≤
         (1 / 2 : ℝ≥0) := by
+    rw [PrimeOrderGroupFamily.ddhRandomGame_eq]
     refine Game.succProbability_withSetup_le _ _ fun d _ => ?_
+    let _ : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
     simp only [Experiment.succProbability, Game.succProbability, eval_ddhRandomExperiment,
       symmetricDDHDistinguisher, ProbComp.eval_pure, P.symmetricDDHCheck_eq_of_symmetric h]
     have hinner (x : ZMod (P.G₀.order d)) :
         ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun c =>
           PMF.pure (decide (x = c))) true = (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-      simpa only [ZMod.card, eq_comm] using
+      simpa only [ZMod.card] using
         Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true x
     have hconst {f : ZMod (P.G₀.order d) → PMF Bool}
         (hf : ∀ x, f x true = (P.G₀.order d : ℝ≥0∞)⁻¹) :

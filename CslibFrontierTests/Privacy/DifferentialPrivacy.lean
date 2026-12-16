@@ -246,7 +246,7 @@ example : ∃ M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ),
   let noise := discreteLaplace (1 / (1 / 2)) (by norm_num)
   let project (x : Fin 576 → Unit → Bool) := fun i => x i ()
   let M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ) := fun x =>
-    (addNoise countTrue noise (project x)).map fun z (_ : Unit) => (z : ℝ)
+    (addNoise countTrue noise (project x)).map fun (z : ℤ) (_ : Unit) => (z : ℝ)
   have hdp : DifferentiallyPrivate HammingAdjacent M (1 / 2) 0 := by
     have h := differentiallyPrivate_addNoise_discreteLaplace one_pos
       (sensitivity_countTrue (n := 576)) (ε := 1 / 2) (by norm_num)
@@ -269,7 +269,7 @@ example : ∃ M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ),
       norm_cast
     rw [ENNReal.ofReal_sub _ (by norm_num), ENNReal.ofReal_one]
     rw [show M x = noise.map (fun z (_ : Unit) => ((countTrue (project x) + z : ℤ) : ℝ)) by
-      simp only [M, addNoise, PMF.map_comp, Function.comp_apply]]
+      simp only [M, addNoise, PMF.map_comp, Function.comp_def]]
     rw [PMF.toOuterMeasure_map_apply]
     refine (Probability.PMF.one_sub_le_toOuterMeasure_compl noise _ he).trans
       (noise.toOuterMeasure.mono fun z hz => ?_)

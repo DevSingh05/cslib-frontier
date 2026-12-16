@@ -679,8 +679,8 @@ private theorem replay_and_refund_replies :
       ⟨[], [], [], [], [], []⟩) = PMF.pure (some ⟨10, 7, 0⟩, bound) ∧
     ProbComp.eval ((chalBindOracle toyActScheme key (.spend (10, 7, 2, 10) 0 2)).run bound) =
       PMF.pure (none, bound) := by
-  simp [StateT.run, consOracle, chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
-    ConsState.totalSpent, ConsState.totalRefunded, sumForCtx]
+  simp [consOracle, chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
+    ConsState.totalSpent, ConsState.totalRefunded, sumForCtx, StateT.run_bind]
 
 /-- Honest client adversary issuing 10 credits, spending 4 twice with the SAME nullifier (second
 rejected), and calling `refund` twice on `rid = 0` (second rejected): conservation holds
@@ -703,13 +703,11 @@ private theorem succProbability_doubleSpendAndDoubleRefund_zero :
   have heval :
       ProbComp.eval (consExperiment toyActScheme .priv doubleSpendAndDoubleRefundAdversary) =
         PMF.pure false := by
-    have h := replay_and_refund_replies
-    dsimp only at h
-    rcases h with ⟨_, _, hspend, hreplay, hrefund, hrefundAgain, _, _⟩
     simp only [consExperiment, doubleSpendAndDoubleRefundAdversary,
       ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
       StateT.run_bind, StateT.run_pure]
-    simp [hspend, hreplay, hrefund, hrefundAgain]
+    simp [StateT.run, consOracle, toyActScheme, consAccept, ConsState.totalIssued,
+      ConsState.totalSpent, ConsState.totalRefunded, sumForCtx]
   simp [Experiment.succProbability, Game.succProbability, heval]
 
 /-! ### 7. `ACT-ChalBind`: MitM challenge-hijack witness on a challenge-ignoring scheme -/

@@ -113,11 +113,7 @@ theorem readPoint_wins (setup : ℕ → PMF primeFields.Desc) (n : ℕ) :
     simp only [smul_eq_mul, mul_one, ofBits_bits, ZMod.natCast_zmod_val]
   rw [Game.succProbability_eq_one_iff]
   simp only [PrimeOrderGroupFamily.discreteLogGame, readPoint, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, ProbComp.eval_pure]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun d _ => ?_
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun a _ => ?_
-  rw [h d a]
-  simp
+    PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind, h, decide_true, PMF.bind_const]
 
 theorem not_discreteLog (setup : ℕ → PMF primeFields.Desc) : ¬ primeFields.DiscreteLog setup :=
   fun h => not_negligible_const one_ne_zero (negligible_of_le (h readPoint readPoint_isPPT)
