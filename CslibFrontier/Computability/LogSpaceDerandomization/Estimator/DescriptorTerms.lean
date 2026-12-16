@@ -348,7 +348,9 @@ structure Admissible (p : EstimatorParams) (τ : RowTask P HP) (M d : ℕ) : Pro
 
 variable {D} in
 omit [Fact P.Prime] in
-private theorem admissible_iff {p : EstimatorParams} {τ : RowTask P HP} {M d : ℕ} :
+/-- Admissibility as the conjunction of its four conditions, grouped as the stored descriptor test
+of the digit specification evaluates them. -/
+theorem admissible_iff {p : EstimatorParams} {τ : RowTask P HP} {M d : ℕ} :
     D.Admissible p τ M d ↔
       (d ≤ τ.frame.a + D.offset ∧ D.kind.Fits p τ (D.exponent τ.frame.a d)) ∧
         D.diff < slackCount M (lineOffset τ.frame.a) d (D.exponent τ.frame.a d) ∧
@@ -357,10 +359,7 @@ private theorem admissible_iff {p : EstimatorParams} {τ : RowTask P HP} {M d : 
 
 instance (p : EstimatorParams) (τ : RowTask P HP) (M d : ℕ) :
     Decidable (D.Admissible p τ M d) :=
-  decidable_of_iff ((d ≤ τ.frame.a + D.offset ∧ D.kind.Fits p τ (D.exponent τ.frame.a d)) ∧
-      D.diff < slackCount M (lineOffset τ.frame.a) d (D.exponent τ.frame.a d) ∧
-        D.word < letterCount 3 ^ D.steps p.walk τ.frame.a M d)
-    ⟨fun ⟨⟨h₁, h₂⟩, h₃, h₄⟩ => ⟨h₁, h₂, h₃, h₄⟩, fun ⟨h₁, h₂, h₃, h₄⟩ => ⟨⟨h₁, h₂⟩, h₃, h₄⟩⟩
+  decidable_of_iff _ admissible_iff.symm
 
 section Facts
 
