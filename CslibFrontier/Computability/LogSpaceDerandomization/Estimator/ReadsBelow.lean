@@ -41,9 +41,11 @@ themselves.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Cslib.RowCompression Cslib.SignedDigitStream Matrix.FourthRootHierarchyParams
+open Cslib.RowCompression Cslib.SignedDigitStream
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
 namespace DescriptorRead
 
@@ -308,4 +310,4 @@ theorem encodedRowDigits_congr {read read' : DescriptorRead concreteParams.m} {M
   unfold encodedRowDigits
   rw [encodedCandidateRow_congr h, DescriptorRead.incrementDigits_congr h]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

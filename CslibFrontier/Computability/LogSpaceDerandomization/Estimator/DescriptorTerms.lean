@@ -45,7 +45,8 @@ without the endpoint, and if it fits the endpoint.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
   NormalizedMoments
@@ -734,4 +735,4 @@ end Main
 
 end Term
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

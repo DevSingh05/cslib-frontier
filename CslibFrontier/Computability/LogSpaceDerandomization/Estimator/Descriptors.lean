@@ -40,7 +40,8 @@ exponent `a`.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 /-! ### Kinds -/
 
@@ -245,4 +246,4 @@ theorem descCount_le (m l N d : ℕ) :
         gcongr <;> exact hself _
     _ = _ := by ring
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

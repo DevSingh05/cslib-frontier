@@ -32,10 +32,11 @@ numbered descriptors of the group.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
-open NormalizedMoments Matrix.FourthRootHierarchyParams
+open NormalizedMoments Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
 /-! ### Contributions -/
 
@@ -333,4 +334,4 @@ theorem descriptorDigits_increment (Q : PortSystem P B N) (p : EstimatorParams)
   unfold DescriptorRead.incrementDigits
   exact congrArg (U * ·) (streamVal_sumDigits _ hcount (fun i _ => (hterm i).2) hnorm)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
