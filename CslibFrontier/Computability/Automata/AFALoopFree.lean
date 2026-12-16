@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Automata.AFA
 public import CslibFrontier.Computability.Languages.StarFree
-import Mathlib.Data.Set.Card
+import CslibFrontier.Computability.Automata.AFAEquations
 
 /-!
 # Loop-free AFA
@@ -28,8 +28,8 @@ the remaining input and combines the results of the states on the rest. In a loo
 largest state therefore sees only the first letter, the next state only the first two letters,
 and so on: whether a loop-free AFA with `n` states accepts a word depends only on the first `n`
 letters of the word (`AFA.IsLoopFree.mem_accepts_iff_of_take_eq`). The words containing a given
-letter `a` form a star-free language over a finite alphabet, but if there is a second letter `b`
-then `bⁿ a` contains `a` and `bⁿ⁺¹` does not, so no loop-free AFA accepts this language
+letter `a` form a star-free language. For any second letter `b`, a loop-free AFA with `n` states
+would have to distinguish `bⁿ a` from `bⁿ⁺¹`, despite their identical first `n` letters
 (`AFA.not_isLoopFree_accepts_eq_setOf_mem`).
 
 ## Main definitions
@@ -54,19 +54,6 @@ then `bⁿ a` contains `a` and `bⁿ⁺¹` does not, so no loop-free AFA accepts
 -/
 
 public section
-
-namespace Cslib.Language.IsStarFree
-
-variable {α : Type*}
-
-/-- Over a finite alphabet, the words containing the letter `a` form a star-free language. -/
-theorem setOf_mem [Finite α] (a : α) : IsStarFree {w : List α | a ∈ w} := by
-  have h : ({w | a ∈ w} : _root_.Language α) = {w : List α | ∀ c ∈ w, c ≠ a}ᶜ := by
-    ext w
-    simp
-  exact h ▸ (setOf_forall_mem fun c : α => c ≠ a).compl
-
-end Cslib.Language.IsStarFree
 
 namespace AFA
 
@@ -124,23 +111,20 @@ theorem mem_accepts_iff_of_take_eq [Finite σ] (hA : A.IsLoopFree) {w w' : List 
   exact Set.ncard_lt_ncard ⟨Set.subset_univ _, fun hsub =>
     lt_irrefl (r A.start) (hsub (Set.mem_univ A.start))⟩
 
-/-- The words on which the state `j` computes `true`. -/
-private def lang (B : AFA α σ) (j : σ) : _root_.Language α := {w | j ∈ B.evalVec w B.accept}
-
-private theorem isStarFree_lang [Finite α] [Finite σ] {r : σ → ℕ}
+private theorem isStarFree_stateLang [Finite α] [Finite σ] {r : σ → ℕ}
     (hr : ∀ j, A.DependsOnly j {i | r j < r i}) (m : ℕ) :
-    ∀ j, (above r j).ncard < m → IsStarFree (lang A j) := by
+    ∀ j, (above r j).ncard < m → IsStarFree (A.stateLang j) := by
   classical
   induction m with
   | zero => intro j hj; omega
   | succ m ih =>
   intro j hj
-  have hi : ∀ i, r j < r i → IsStarFree (lang A i) := fun i hi =>
+  have hi : ∀ i, r j < r i → IsStarFree (A.stateLang i) := fun i hi =>
     ih i ((ncard_above_lt r hi).trans_le (by omega))
   -- the words `v` with `g j a (A.evalVec v A.accept)`
   let K : α → _root_.Language α := fun a =>
     ⨆ S : {S : Set σ // S ⊆ above r j ∧ A.g j a S},
-      ⨅ i : above r j, if i.val ∈ S.val then lang A i else (lang A i)ᶜ
+      ⨅ i : above r j, if i.val ∈ S.val then A.stateLang i else (A.stateLang i)ᶜ
   have hK : ∀ a, IsStarFree (K a) := fun a =>
     IsStarFree.iSup fun S => IsStarFree.iInf fun i => by
       split_ifs
@@ -162,9 +146,9 @@ private theorem isStarFree_lang [Finite α] [Finite σ] {r : σ → ℕ}
       refine ⟨⟨A.evalVec v A.accept ∩ above r j, Set.inter_subset_right,
         (hr j a _ (A.evalVec v A.accept ∩ above r j) fun i hi' =>
           ⟨fun h => ⟨h, hi'⟩, fun h => h.1⟩).mp hg⟩, Set.mem_iInter.mpr fun i => ?_⟩
-      exact (@hite _ (Classical.propDecidable _) (lang A i) v).mpr
+      exact (@hite _ (Classical.propDecidable _) (A.stateLang i) v).mpr
         ⟨fun h => h.1, fun h => ⟨h, i.property⟩⟩
-  have heq : lang A j = (if j ∈ A.accept then 1 else 0) + ⨆ a, {[a]} * K a := by
+  have heq : A.stateLang j = (if j ∈ A.accept then 1 else 0) + ⨆ a, {[a]} * K a := by
     ext w
     rw [_root_.Language.mem_add, _root_.Language.mem_iSup]
     rcases w with _ | ⟨a, v⟩
@@ -194,7 +178,7 @@ private theorem isStarFree_lang [Finite α] [Finite σ] {r : σ → ℕ}
 loop-free AFA with finitely many states over a finite alphabet accepts a star-free language. -/
 theorem isStarFree_accepts [Finite α] [Finite σ] (hA : A.IsLoopFree) : IsStarFree A.accepts := by
   obtain ⟨r, -, hr⟩ := hA
-  exact isStarFree_lang hr _ A.start (Nat.lt_succ_self _)
+  exact isStarFree_stateLang hr _ A.start (Nat.lt_succ_self _)
 
 end IsLoopFree
 

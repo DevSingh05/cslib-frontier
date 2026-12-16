@@ -39,7 +39,7 @@ register_result "loop-free-afa-star-free" where
     and combines the results of the states on the rest of the word, so acceptance by a \
     loop-free AFA with n states depends only on the first n letters \
     (mem_accepts_iff_of_take_eq). Over an alphabet with letters a ≠ b, the words containing a \
-    form a star-free language (IsStarFree.setOf_mem, over a finite alphabet), but b^n a \
+    form a star-free language (IsStarFree.setOf_mem), but b^n a \
     contains a and b^(n+1) does not, so no loop-free AFA with finitely many states accepts it. \
     The definition of loop-free AFA in [110] may differ from the one Yu states; the refutation \
     is for Yu's statement."
