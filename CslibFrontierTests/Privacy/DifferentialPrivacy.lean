@@ -250,9 +250,10 @@ example : ∃ M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ),
   have hdp : DifferentiallyPrivate HammingAdjacent M (1 / 2) 0 := by
     have h := differentiallyPrivate_addNoise_discreteLaplace one_pos
       (sensitivity_countTrue (n := 576)) (ε := 1 / 2) (by norm_num)
-    exact (h.comp (Adj' := HammingAdjacent) project (fun _ _ hxy _ hi _ hj =>
-      hxy (fun e => hi (congrFun e ())) (fun e => hj (congrFun e ())))).map
-      (fun z (_ : Unit) => (z : ℝ))
+    simpa only [M, Function.comp_apply] using
+      (h.comp (Adj' := HammingAdjacent) project (fun _ _ hxy _ hi _ hj =>
+        hxy (fun e => hi (congrFun e ())) (fun e => hj (congrFun e ())))).map
+        (fun z (_ : Unit) => (z : ℝ))
   have hacc : ∀ x j, ENNReal.ofReal (1 - 1 / 12) ≤
       (M x).toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ 48} := by
     intro x j
@@ -264,15 +265,21 @@ example : ∃ M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ),
       rw [neg_div, Real.exp_neg, ← div_eq_mul_inv, div_le_iff₀ (Real.exp_pos _)]
       linarith [Real.add_one_le_exp (48 / (1 / (1 / 2)))]
     have heq : (countTrue (project x) : ℝ) = oneWayMarginals x () := by
-      simp [project, countTrue, Finset.sum_boole, oneWayMarginals]
+      rw [oneWayMarginals_apply, countTrue, Int.cast_sum]
+      norm_cast
+      rw [Finset.sum_boole]
+      rfl
     rw [ENNReal.ofReal_sub _ (by norm_num), ENNReal.ofReal_one]
-    simp only [M, addNoise, PMF.toOuterMeasure_map_apply]
+    rw [show M x = noise.map (fun z (_ : Unit) => ((countTrue (project x) + z : ℤ) : ℝ)) by
+      simp only [M, addNoise, PMF.map_comp, Function.comp_apply]
+      congr]
+    rw [PMF.toOuterMeasure_map_apply]
     refine (Probability.PMF.one_sub_le_toOuterMeasure_compl noise _ he).trans
       (noise.toOuterMeasure.mono fun z hz => ?_)
     simpa [heq] using hz
   exact ⟨M, hdp, hacc, hdp.sqrt_card_le_of_oneWayMarginals_unnormalized (E := 48) (β := 1 / 12)
     (by norm_num) (by norm_num) ENNReal.zero_ne_top (by norm_num) (by simp)
-    le_rfl (by simp) hacc⟩
+    le_rfl (by norm_num) hacc⟩
 
 end CslibFrontierTests.Privacy.DifferentialPrivacy
 

@@ -943,8 +943,9 @@ private theorem padBitNIZK_isZK {Rel : ℕ → List Bool → List Bool → Prop}
     have := hD.choose
     have := hD.guess
     exact ⟨by realize_ppt [D'], by realize_ppt [D']⟩
-  simpa [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment, padBitNIZK, D',
-    CRSNIZK.ValidZKAdversary, pmf_norm] using hZK D' hD'
+  convert hZK D' hD' using 1 <;>
+    simp [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment, padBitNIZK, D',
+      CRSNIZK.ValidZKAdversary, pmf_norm]
 
 private theorem padBitNIZK_isSound {Rel : ℕ → List Bool → List Bool → Prop}
     (hSnd : N.IsSound Rel) : (padBitNIZK N).IsSound Rel := by

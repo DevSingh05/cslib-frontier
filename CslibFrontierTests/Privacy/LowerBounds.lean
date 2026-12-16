@@ -337,7 +337,8 @@ example : ∃ A : Fin 80 → Fin 5 → Bool,
       (p.toOuterMeasure.mono (Set.singleton_subset_iff.mpr
         (answersWithin_signDot A d le_rfl le_rfl)))
     rw [PMF.toOuterMeasure_apply_singleton]
-    norm_num [p, Probability.PMF.uniformOfFintype_apply, Fintype.card_fun, ENNReal.ofReal_inv]
+    norm_num [p, Probability.PMF.uniformOfFintype_apply, Fintype.card_fun,
+      ENNReal.ofReal_of_nonneg]
 
 end CslibFrontierTests.Privacy.RandomReconstruction
 

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -110,8 +111,9 @@ theorem readPoint_wins (setup : ℕ → PMF primeFields.Desc) (n : ℕ) :
     have : NeZero d.val := ⟨d.property.ne_zero⟩
     change (ofBits ((a • (1 : ZMod d.val)).val.bits) : ZMod d.val) = a
     simp only [smul_eq_mul, mul_one, ofBits_bits, ZMod.natCast_zmod_val]
+  rw [Game.succProbability_eq_one_iff]
   simp [PrimeOrderGroupFamily.discreteLogGame, readPoint, h, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.bind_const, Game.succProbability]
+    PMF.monad_pure_eq_pure, ProbComp.eval_pure]
 
 theorem not_discreteLog (setup : ℕ → PMF primeFields.Desc) : ¬ primeFields.DiscreteLog setup :=
   fun h => not_negligible_const one_ne_zero (negligible_of_le (h readPoint readPoint_isPPT)

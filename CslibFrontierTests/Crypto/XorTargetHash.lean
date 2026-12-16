@@ -56,8 +56,8 @@ example :
   intro valid flip
   constructor
   · intro b
-    cases b <;> simp [secondPreimageGameFrom, valid, flip]
-  · simp [secondPreimageGameFrom, valid]
+    cases b <;> simp [valid, flip]
+  · simp [valid]
 
 /-- The identity on bit strings satisfies Definition 8.6 (`SecondPreimageResistantOn` on
 `{0, 1}ⁿ`). -/

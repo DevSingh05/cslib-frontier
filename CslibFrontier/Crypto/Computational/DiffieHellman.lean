@@ -202,6 +202,8 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 variable (F : PrimeOrderGroupFamily)
 
+attribute [instance] addCommGroup module
+
 /-! ### Adversary inputs and their encodings -/
 
 /-- A CDH challenge specialized to a prime-order family. -/

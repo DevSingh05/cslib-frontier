@@ -679,7 +679,7 @@ private theorem replay_and_refund_replies :
       ⟨[], [], [], [], [], []⟩) = PMF.pure (some ⟨10, 7, 0⟩, bound) ∧
     ProbComp.eval ((chalBindOracle toyActScheme key (.spend (10, 7, 2, 10) 0 2)).run bound) =
       PMF.pure (none, bound) := by
-  simp [StateT.run, consOracle, chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
+  simp [consOracle, chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
     ConsState.totalSpent, ConsState.totalRefunded, sumForCtx]
 
 /-- Honest client adversary issuing 10 credits, spending 4 twice with the SAME nullifier (second
@@ -809,11 +809,21 @@ private def guardsAndStallingWitness : UnlinkAdversary toyActTypes :=
       (UnlinkQuery.pairFinalize 0 .left 1)
     return over?.isNone && spL?.isSome && !finOver && spR?.isSome && retry?.isNone && finL
 
+private theorem guardsAndStallingWitness_holds_false :
+    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness false) = PMF.pure true := by
+  simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
+    Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
+
+private theorem guardsAndStallingWitness_holds_true :
+    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness true) = PMF.pure true := by
+  simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
+    Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
+
 private theorem guardsAndStallingWitness_holds (b : Bool) :
     ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness b) = PMF.pure true := by
-  cases b <;>
-    simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
-      Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
+  cases b
+  · exact guardsAndStallingWitness_holds_false
+  · exact guardsAndStallingWitness_holds_true
 
 end ACTTests
 

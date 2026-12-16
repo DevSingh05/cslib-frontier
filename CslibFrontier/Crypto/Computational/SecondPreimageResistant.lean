@@ -90,6 +90,16 @@ noncomputable def secondPreimageGameFrom (f : List Bool → List Bool)
   let x' ← adversary n x
   return valid n x && valid n x' && (x' != x && f x' == f x)
 
+/-- The explicit source game unfolds to sampling a challenge and checking both domain guards. -/
+@[simp] theorem secondPreimageGameFrom_apply (f : List Bool → List Bool)
+    (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool))
+    (adversary : SecondPreimageFinder) (n : ℕ) :
+    secondPreimageGameFrom f valid sample adversary n = do
+      let x ← sample n
+      let x' ← adversary n x
+      return valid n x && valid n x' && (x' != x && f x' == f x) :=
+  rfl
+
 /-- Second-preimage resistance on a specified distribution of valid challenges. -/
 structure SecondPreimageResistantFrom (f : List Bool → List Bool)
     (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool)) : Prop where
