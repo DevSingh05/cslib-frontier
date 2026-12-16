@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateList
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyNumExpr
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCutoffs
+import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 
 /-!
 # Outputs from the final clamped row
@@ -238,7 +239,7 @@ theorem rowDecoderExpr_spec (s ζBits : ℕ) {entry : NumExpr RowOutputInput}
     rw [hval, abs_div, abs_of_pos hdenpos, div_le_one hdenpos]
     exact ha.trans hdenlo
   have hvalid : (NumExpr.scale 64 inner).Valid a :=
-    NumExpr.valid_scale (by norm_num) hi (by exact_mod_cast hb)
+    NumExpr.valid_scale hi (by exact_mod_cast hb)
   refine ⟨hvalid, ?_⟩
   change (NumExpr.scale 64 inner).eval a = _
   rw [NumExpr.eval_scale]
@@ -296,7 +297,7 @@ theorem correctionEntryExpr_spec (s c : ℕ) {a : RowOutputInput → ℝ}
       (by positivity)), div_le_iff₀ (by positivity)]
     linarith [concreteParams.toHierarchyParams.atomCutoff_le (2 ^ s * a .first)]
   change (NumExpr.scale (2 ^ s / 2 ^ c) (exprQ s bounded)).Valid a ∧ _ ∧ _
-  refine ⟨NumExpr.valid_scale (by positivity) hQ (hnorm.trans (by norm_num)), ?_, ?_⟩
+  refine ⟨NumExpr.valid_scale hQ (hnorm.trans (by norm_num)), ?_, ?_⟩
   · rw [correctionEntryExpr, NumExpr.eval_scale]
     exact hnorm
   · rw [correctionEntryExpr, NumExpr.eval_scale]

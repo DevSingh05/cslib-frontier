@@ -444,7 +444,7 @@ theorem DescKind.firstRowTask_ofTask {HP : FourthRootHierarchyParams 16 1 16 32 
     {P : ℕ} (κ : DescKind (Fin (HP.m + 1))) (τ : RowTask P HP) (k : ℕ) :
     κ.firstRowTask (.ofTask τ) HP.k P k =
       (match κ with
-      | .prep => if τ.hasPrep then some τ.preparation else none
+      | .prep => if τ.masked then some τ.preparation else none
       | .direct => some (τ.direct k)
       | .product => τ.leftKind.map τ.left
       | .neg => some τ.negative
@@ -452,7 +452,7 @@ theorem DescKind.firstRowTask_ofTask {HP : FourthRootHierarchyParams 16 1 16 32 
       | .copy i j => some (τ.copy k i j)).map RowTaskData.ofTask := by
   cases κ with
   | prep =>
-    have h : (RowTaskData.ofTask τ).hasPrep = τ.hasPrep := by
+    have h : (RowTaskData.ofTask τ).hasPrep = τ.masked := by
       rcases τ with ⟨_, _, kind, _⟩
       cases kind <;> rfl
     simp only [firstRowTask, h]

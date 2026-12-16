@@ -57,8 +57,8 @@ theorem child_map_val {HP : FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ} [F
 /-- A natural-number lookup reads the positions of the ports of the rows of a port system, at
 budgets below the caller's budget `M` by at least the slack `d`. -/
 abbrev PortSystem.PositionReadAgrees {HP : FourthRootHierarchyParams 16 1 16 32 8}
-    {P N : ℕ} [Fact P.Prime] {B : HierarchyBase HP} {E : ℕ → Estimates P HP}
-    (Q : PortSystem B E N) (M d : ℕ) (lookup : RowCallData HP.m → ℕ → Option ℕ) : Prop :=
+    {P N : ℕ} [Fact P.Prime] {B : HierarchyBase HP}
+    (Q : PortSystem P B N) (M d : ℕ) (lookup : RowCallData HP.m → ℕ → Option ℕ) : Prop :=
   ∀ (task : RowTask P HP) (clock : ℕ) (env : Environment P 3) (port : Fin N) (z : ZMod P),
     clock + d ≤ M →
       lookup ⟨.ofTask task, clock, ofEnv env, port.val⟩ z.val =
@@ -108,8 +108,8 @@ original environment. -/
 section Agreement
 
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ} [Fact P.Prime]
-  {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ} [NeZero N]
-  (Q : PortSystem B E N) {port : ℕ → ℕ → Option ℕ}
+  {B : HierarchyBase HP} {N : ℕ} [NeZero N]
+  (Q : PortSystem P B N) {port : ℕ → ℕ → Option ℕ}
   (hbase : ∀ x q, (Q.base x q).map ZMod.val = port x.val q.val)
   (D : Desc HP.m) (p : EstimatorParams) (τ : RowTask P HP) {M d : ℕ}
   {lookup : RowCallData HP.m → ℕ → Option ℕ} (hlookup : Q.PositionReadAgrees M d lookup)
@@ -143,7 +143,7 @@ theorem lineEndpoint_eq_termPt (b c : ℕ) (w : List (Letter 3)) (σ : Environme
   cases hk : D.kind with
   | prep =>
     simp only [lineEndpoint, hk, hscale, hfirst, Desc.line, DescKind.line, PortSystem.termPt]
-    by_cases hprep : τ.hasPrep
+    by_cases hprep : τ.masked
     · simpa only [hprep, ↓reduceIte, Option.map_some, Option.bind_some] using
         hsingle τ.preparation
     · simp [hprep]
