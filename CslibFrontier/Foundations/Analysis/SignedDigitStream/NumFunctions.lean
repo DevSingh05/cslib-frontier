@@ -23,7 +23,8 @@ constants. The argument `t` of a function is given by an expression with the val
 
 ## Main definitions
 
-* `Cslib.SignedDigitStream.NumExpr.rat`: rational constants.
+* `Cslib.SignedDigitStream.NumExpr.scale`: the product with a rational constant.
+* `Cslib.SignedDigitStream.NumExpr.compl`: the complement `1 - x`.
 * `Cslib.SignedDigitStream.NumExpr.clip`: clipping of an affine function to `[0, 1]`.
 * `Cslib.SignedDigitStream.NumExpr.switch`, `Cslib.SignedDigitStream.NumExpr.coSwitch`: polynomial
   switches and their complements.
@@ -38,25 +39,27 @@ constants. The argument `t` of a function is given by an expression with the val
   `Cslib.SignedDigitStream.NumExpr.eval_ramp`: they are normalized, and their values.
 
 The reciprocal in the ramp has arguments in a long interval `[c, 1]`. It is computed as a product of
-reciprocals of factors `max (1 / 2) (min 1 (2 ^ j * x))`, each in `[1 / 2, 1]` for every input.
-So every reciprocal of the expression has its argument in `[1 / 4, 1]` unconditionally, as
-`NumExpr.Valid` requires; a sum of reciprocals weighted by a partition of unity would have its
-arguments in range only where the weights are nonzero.
+the reciprocals of `octaves c` factors `max (1 / 2) (min 1 (2 ^ j * x))`, each in `[1 / 2, 1]`.
+Every octave costs one clipping and one reciprocal, and the product needs no sum. A dyadic partition
+of unity (a sum over the octaves of reciprocals of arguments clamped to `[1 / 4, 1]`, weighted by
+differences of polynomial switches) would also be normalized, but it costs a degree-seven switch per
+octave and a normalized sum over all octaves. The product has depth linear in `octaves c`, which is
+`s + 14` for the correction ramp of the hierarchy.
 -/
 
 public section
 
 namespace Cslib.SignedDigitStream.NumExpr
 
-variable {ι : Type} {a : ι → ℝ}
+variable {ι : Type*} {a : ι → ℝ}
 
 /-! ### Constants, scaling and complements -/
 
 /-- The constant `r`. -/
-def rat (r : ℚ) : NumExpr ι :=
+private def rat (r : ℚ) : NumExpr ι :=
   if 0 ≤ r then const r.num.natAbs r.den else neg (const r.num.natAbs r.den)
 
-theorem eval_rat (r : ℚ) : (rat r : NumExpr ι).eval a = r := by
+private theorem eval_rat (r : ℚ) : (rat r : NumExpr ι).eval a = r := by
   have h : ((r.num.natAbs : ℕ) : ℝ) / (r.den : ℝ) = |(r : ℝ)| := by
     rw [Rat.cast_def, abs_div, Nat.abs_cast, Nat.cast_natAbs, Int.cast_abs]
   rw [rat]
@@ -64,7 +67,7 @@ theorem eval_rat (r : ℚ) : (rat r : NumExpr ι).eval a = r := by
   · rw [eval, h, abs_of_nonneg (by exact_mod_cast hr)]
   · rw [eval, eval, h, abs_of_neg (by exact_mod_cast not_le.1 hr), neg_neg]
 
-theorem valid_rat {r : ℚ} (hr : |r| ≤ 1) : (rat r : NumExpr ι).Valid a := by
+private theorem valid_rat {r : ℚ} (hr : |r| ≤ 1) : (rat r : NumExpr ι).Valid a := by
   have h : r.num.natAbs ≤ r.den := by
     have h₁ : |(r.num : ℚ)| ≤ r.den := by
       have hd : (0 : ℚ) < r.den := by exact_mod_cast r.den_pos
@@ -79,15 +82,16 @@ theorem valid_rat {r : ℚ} (hr : |r| ≤ 1) : (rat r : NumExpr ι).Valid a := b
   rw [rat]
   split_ifs <;> exact ⟨h, r.den_pos⟩
 
-/-- The exponent of a power of two that is at least `c`. -/
-private def scaleExp (c : ℚ) : ℕ := Nat.clog 2 ⌈c⌉₊
+/-- The exponent of a power of two that is at least `|c|`. -/
+private def scaleExp (c : ℚ) : ℕ := Nat.clog 2 ⌈|c|⌉₊
 
-private theorem le_two_pow_scaleExp (c : ℚ) : c ≤ 2 ^ scaleExp c := by
-  refine (Nat.le_ceil c).trans ?_
-  have h := Nat.le_pow_clog (b := 2) (by norm_num) ⌈c⌉₊
+private theorem abs_le_two_pow_scaleExp (c : ℚ) : |c| ≤ 2 ^ scaleExp c := by
+  refine (Nat.le_ceil |c|).trans ?_
+  have h := Nat.le_pow_clog (b := 2) (by norm_num) ⌈|c|⌉₊
   exact_mod_cast h
 
-/-- The product with a rational constant `c`, if its value is in `[-1, 1]`. -/
+/-- The product with a rational constant `c`. It is normalized if `x` is and the value is in
+`[-1, 1]` (`valid_scale`). -/
 def scale (c : ℚ) (x : NumExpr ι) : NumExpr ι :=
   add (scaleExp c + 1) 1 (mul (rat (c / 2 ^ scaleExp c)) x) (rat 0)
 
@@ -97,11 +101,11 @@ theorem eval_scale (c : ℚ) (x : NumExpr ι) : (scale c x).eval a = c * x.eval 
   field_simp
   ring
 
-theorem valid_scale {c : ℚ} {x : NumExpr ι} (hc : 0 ≤ c) (hx : x.Valid a)
-    (h : |c * x.eval a| ≤ 1) : (scale c x).Valid a := by
+theorem valid_scale {c : ℚ} {x : NumExpr ι} (hx : x.Valid a) (h : |c * x.eval a| ≤ 1) :
+    (scale c x).Valid a := by
   refine ⟨⟨valid_rat ?_, hx⟩, valid_rat (by norm_num), le_rfl, ?_⟩
-  · rw [abs_of_nonneg (by positivity), div_le_one (by positivity)]
-    exact le_two_pow_scaleExp c
+  · rw [abs_div, abs_of_pos (by positivity : (0 : ℚ) < 2 ^ scaleExp c), div_le_one (by positivity)]
+    exact abs_le_two_pow_scaleExp c
   · have h' := eval_scale (a := a) c x
     simp only [scale] at h'
     rw [eval] at h'
@@ -144,7 +148,8 @@ private theorem valid_halfSub {p : ℚ} {x : NumExpr ι} (hx : x.Valid a) (hp : 
   rw [h', abs_le]
   constructor <;> linarith [h₁.1, h₁.2, h₂.1, h₂.2]
 
-/-- **The affine function `c * (x - p)`, clipped** to `[0, 1]`. -/
+/-- **The affine function `c * (x - p)`, clipped** to `[0, 1]`, for `0 < c` (`eval_clip`); it is
+normalized for `1 / 2 ≤ c` (`valid_clip`). -/
 def clip (p c : ℚ) (x : NumExpr ι) : NumExpr ι :=
   scale (2 * c) (maximum (rat 0) (minimum (rat (1 / (2 * c))) (halfSub p x)))
 
@@ -158,7 +163,7 @@ theorem eval_clip {p c : ℚ} (hc : 0 < c) (x : NumExpr ι) :
   congr 2
   ring
 
-theorem eval_clip_mem {p c : ℚ} (hc : 0 < c) (x : NumExpr ι) :
+private theorem eval_clip_mem {p c : ℚ} (hc : 0 < c) (x : NumExpr ι) :
     (clip p c x).eval a ∈ Set.Icc (0 : ℝ) 1 := by
   rw [eval_clip hc]
   exact ⟨le_max_left _ _, max_le zero_le_one (min_le_left _ _)⟩
@@ -166,7 +171,7 @@ theorem eval_clip_mem {p c : ℚ} (hc : 0 < c) (x : NumExpr ι) :
 theorem valid_clip {p c : ℚ} {x : NumExpr ι} (hx : x.Valid a) (hp : |p| ≤ 1) (hc : 1 / 2 ≤ c) :
     (clip p c x).Valid a := by
   have hc' : 0 < c := by linarith
-  refine valid_scale (by positivity) ⟨valid_rat (by norm_num), valid_rat ?_,
+  refine valid_scale ⟨valid_rat (by norm_num), valid_rat ?_,
     valid_halfSub hx hp⟩ ?_
   · rw [abs_of_nonneg (by positivity), div_le_one (by positivity)]
     linarith
@@ -229,7 +234,7 @@ private theorem valid_transition {u : NumExpr ι} (hu : u.Valid a)
   have hc : 0 ≤ (compl u).eval a := by
     rw [eval_compl]
     linarith [h.2]
-  refine valid_scale (by norm_num) ⟨⟨⟨hu, hu⟩, hu, hu⟩, valid_transitionFactor
+  refine valid_scale ⟨⟨⟨hu, hu⟩, hu, hu⟩, valid_transitionFactor
     (valid_compl hu h.1) hc⟩ ?_
   have h' := eval_transition (a := a) u
   rw [transition, eval_scale] at h'
@@ -341,7 +346,7 @@ private theorem valid_invProd (K : ℕ) {x : NumExpr ι} (hx : x.Valid a) (h : 0
   | zero => exact valid_rat (by norm_num)
   | succ j ih =>
     have hm := octave_mem (a := a) j h
-    refine ⟨ih, valid_scale (by norm_num) ⟨valid_octave j hx, (by norm_num : (1 / 4 : ℝ) ≤ 1 / 2)
+    refine ⟨ih, valid_scale ⟨valid_octave j hx, (by norm_num : (1 / 4 : ℝ) ≤ 1 / 2)
       |>.trans hm.1, hm.2⟩ ?_⟩
     have h' := eval_invFactor (a := a) j x
     rw [eval_scale] at h'
@@ -379,7 +384,7 @@ private theorem valid_frac {c : ℚ} (hc : 0 < c) {x : NumExpr ι} (hv : x.Valid
     (hx : x.eval a ∈ Set.Icc (c : ℝ) 1) : (frac c x).Valid a := by
   have hc' : (0 : ℝ) < c := by exact_mod_cast hc
   have hpos : 0 < x.eval a := hc'.trans_le hx.1
-  refine valid_scale (by positivity) (valid_invProd _ hv hpos.le) ?_
+  refine valid_scale (valid_invProd _ hv hpos.le) ?_
   have h := eval_frac (a := a) hc hx
   rw [frac, eval_scale] at h
   rw [h, abs_of_nonneg (by positivity), div_le_one hpos]
@@ -506,7 +511,7 @@ theorem valid_ramp {θ w : ℚ} {s : ℕ} {x : NumExpr ι} (hx : x.Valid a) (hθ
   have hb' : w / 2 ^ s ≤ 1 := (div_le_one hs).2 hw'
   have hr := valid_compl_rampFrac hx hp hp' hb hb'
   have hm := halfPos_mem hx hp
-  refine valid_scale (by norm_num) ⟨valid_halfPos hx hp hp', hr, hr, hr⟩ ?_
+  refine valid_scale ⟨valid_halfPos hx hp hp', hr, hr, hr⟩ ?_
   have h := abs_eval_le_one (a := a) (e := mul (compl (rampFrac (θ / 2 ^ s) (w / 2 ^ s) x))
     (mul (compl (rampFrac (θ / 2 ^ s) (w / 2 ^ s) x))
       (compl (rampFrac (θ / 2 ^ s) (w / 2 ^ s) x)))) ⟨hr, hr, hr⟩
