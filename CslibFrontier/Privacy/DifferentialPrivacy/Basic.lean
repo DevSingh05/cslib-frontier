@@ -68,11 +68,24 @@ variable {D : Type u} {R : Type v} {R' : Type w}
 
 /-- A mechanism `M` is `(ε, δ)`-differentially private with respect to the adjacency relation
 `Adj` when, for all adjacent datasets `x`, `y` and every event `S`,
-`Pr[M x ∈ S] ≤ exp ε · Pr[M y ∈ S] + δ` [DworkRoth2014, Definition 2.4]. -/
+`Pr[M x ∈ S] ≤ exp ε · Pr[M y ∈ S] + δ` [DworkRoth2014, Definition 2.4].
+This is the raw inequality, useful for monotonicity and composition even when the accumulated
+budget is vacuous. For a guarantee with a valid budget use `DifferentiallyPrivateWithValidBudget`. -/
 @[expose] def DifferentiallyPrivate (Adj : D → D → Prop) (M : D → PMF R) (ε : ℝ) (δ : ℝ≥0∞) :
     Prop :=
   ∀ ⦃x y⦄, Adj x y → ∀ S : Set R,
     (M x).toOuterMeasure S ≤ ENNReal.ofReal (Real.exp ε) * (M y).toOuterMeasure S + δ
+
+/-- Differential privacy with a nonnegative privacy loss and a failure bound below one.
+The choice of a suitably small failure probability still depends on the application. -/
+structure DifferentiallyPrivateWithValidBudget (Adj : D → D → Prop) (M : D → PMF R)
+    (ε : ℝ) (δ : ℝ≥0∞) : Prop where
+  /-- Nonnegative privacy loss. -/
+  epsilon_nonneg : 0 ≤ ε
+  /-- Excludes the automatic event bound at failure probability one. -/
+  delta_lt_one : δ < 1
+  /-- Privacy inequality at these parameters. -/
+  privateAtBudget : DifferentiallyPrivate Adj M ε δ
 
 namespace DifferentiallyPrivate
 

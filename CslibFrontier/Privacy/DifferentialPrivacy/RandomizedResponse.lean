@@ -202,10 +202,17 @@ theorem differentiallyPrivate_randomizedResponseSurveyLaw {p : I} (hp0 : 0 < (p 
     differentiallyPrivate_randomizedResponseLaw hp0 hp1
 
 /-- The debiased estimator of the true fraction of "Yes" answers from `n` randomized responses
-with truthful probability `p`: `((fraction of "Yes" answers) - (1 - p)) / (2p - 1)`. -/
+with truthful probability `p`: `((fraction of "Yes" answers) - (1 - p)) / (2p - 1)`.
+This raw expression uses total division and has statistical meaning only for a nonempty survey
+with `p ≠ 1/2`. Use `randomizedResponseEstimator?` to check those conditions. -/
 @[expose] noncomputable def randomizedResponseEstimator (p : I) {n : ℕ}
     (answers : Fin n → Bool) : ℝ :=
   ((Finset.univ.filter fun i => answers i = true).card / n - (1 - (p : ℝ))) / (2 * (p : ℝ) - 1)
+
+/-- Return no estimate on an empty survey or when responses contain no signal. -/
+noncomputable def randomizedResponseEstimator? (p : I) {n : ℕ}
+    (answers : Fin n → Bool) : Option ℝ :=
+  if 0 < n ∧ (p : ℝ) ≠ 1 / 2 then some (randomizedResponseEstimator p answers) else none
 
 /-- The expected number of "Yes" answers under `randomizedResponseSurveyLaw p x` is
 `n · (1 - p) + (2p - 1) · (number of true "Yes")`. -/
