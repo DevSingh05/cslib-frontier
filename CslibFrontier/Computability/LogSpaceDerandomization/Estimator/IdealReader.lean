@@ -87,7 +87,7 @@ structure ReaderParams.Valid (q : ReaderParams) : Prop where
   atom : 2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ q.c
   /-- The clamping range covers the increments and the saturation threshold of the decoders. -/
   clamp : max 1 (max concreteParams.toHierarchyParams.atomCap (max (entryCap concreteParams) 16)) +
-      64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+      2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
     (2 : ℝ) ^ (q.c + 4 + q.margin)
   /-- The rounds of the score ranks fit into the clamped range. -/
   rounds : concreteParams.k + 2 ≤ 2 ^ (q.c + 4 + q.margin + 3)
@@ -106,7 +106,7 @@ theorem exists_valid : ∃ q : ReaderParams, q.Valid := by
       (2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap))) one_lt_two
   obtain ⟨margin, hmargin⟩ := pow_unbounded_of_one_lt
     (max 1 (max concreteParams.toHierarchyParams.atomCap (max (entryCap concreteParams) 16)) +
-      64 * (scaleCount concreteParams + 1) * lineCap concreteParams) one_lt_two
+      2 * (scaleCount concreteParams + 1) * lineCap concreteParams) one_lt_two
   set c := c₀ + concreteParams.k + 3
   have hθ : 0 < concreteParams.θ / 10000 := by
     have := concreteParams.θ_pos
@@ -194,10 +194,11 @@ private theorem idealSetup (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
     let B := F.hierarchyBase concreteParams a
     let E := estimates p B (F.fieldReward P a)
     (∀ m, (E m).Shaped) ∧
-    32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (q.c + 4 + q.margin) ∧
-    concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+    2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (q.c + 4 + q.margin) ∧
+    concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (q.c + 4 + q.margin) ∧
-    ∃ Q : PortSystem B E q.N, ∀ M, Q.CoversRowsAt M ∧ (F.idealReads q s a).Agrees Q q.c M 1 := by
+    ∃ Q : PortSystem P B q.N, ∀ M, Q.CoversRowsAt E M ∧
+    (F.idealReads q s a).Agrees Q E q.c M 1 := by
   intro P p B E
   let L := F.logSize a
   have hN := two_le_N hq
@@ -215,7 +216,7 @@ private theorem idealSetup (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
     unfold fieldReward
     cases F.acceptBool a y.val <;> simp
   have hE (m : ℕ) := shaped_estimates (B := B) hζ0 he m
-  let Q₀ : PortSystem B E q.N :=
+  let Q₀ : PortSystem P B q.N :=
     { pos := fun _ _ _ _ _ => none
       base := fun x i => F.basePort a P x i.val
       pos_inj := by simp
@@ -223,7 +224,7 @@ private theorem idealSetup (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
       base_cover := fun _ _ h => by
         obtain ⟨i, hi, h⟩ := basePort_cover h0 h
         exact ⟨⟨i, by omega⟩, h⟩ }
-  have h₀ : (F.idealReads q s a).Agrees Q₀ q.c 0 1 :=
+  have h₀ : (F.idealReads q s a).Agrees Q₀ E q.c 0 1 :=
     { basePort := fun x i => by
         simp only [idealReads, cappedReads, DescriptorRead.ofSteps, ZMod.natCast_zmod_val]
         rfl
@@ -242,15 +243,16 @@ private theorem idealSetup (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
   have hscale : (0 : ℝ) ≤ scaleCount concreteParams := Nat.cast_nonneg _
   have hc7 : (2 : ℝ) ^ q.c ≤ 2 ^ (q.c + 4 + q.margin + 3) :=
     pow_le_pow_right₀ one_le_two (by omega)
-  have hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+  have hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       2 ^ (q.c + 4 + q.margin) := by
     nlinarith [le_max_left (1 : ℝ) (max concreteParams.toHierarchyParams.atomCap
       (max (entryCap concreteParams) 16))]
-  have hθc : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+  have hθc : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (q.c + 4 + q.margin) := by
     nlinarith
   have htable (M : ℕ) (τ : RowTask P concreteParams) (σ : Environment P 3) (x y : ZMod P) :=
-    taskTable_eq_taskClamped_of_le (B := B) (M := M) hcap hζ0 hζ1 hE τ σ x y
+    taskTable_eq_taskClamped_of_le (B := B) (M := M)
+      ((add_le_add_left (le_max_right _ _) _).trans hcap) hζ0 hζ1 hE τ σ x y
   obtain ⟨Q, -, -, hQ⟩ := PortSystem.exists_cappedPos_readAgrees p (F.fieldReward P a) Q₀
     hq.capacity hq.ports hq.three_le hq.line hb hθc rfl rfl hE hq.precision hq.columns
     (by linarith [hq.entry, le_max_right (entryCap concreteParams) 16]) hq.rounds hq.entry hq.atom
