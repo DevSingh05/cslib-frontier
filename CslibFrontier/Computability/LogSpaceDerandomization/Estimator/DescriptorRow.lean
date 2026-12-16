@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedTable
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorTerms
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateRow
 
@@ -33,7 +34,8 @@ current budget.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression NormalizedMoments
 
@@ -44,8 +46,8 @@ open Classical in
 /-- **The candidates of a row from the numbered descriptors**: group `j` enumerates the
 endpoints `descPos` of its descriptors, which use port coverage at strictly smaller budgets, with
 the supplied retention bits. -/
-@[expose] noncomputable def descriptorCandidateRow (Q : PortSystem B E N) (p : EstimatorParams)
-    (τ : RowTask P HP) (M : ℕ) (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+@[expose] noncomputable def descriptorCandidateRow (Q : PortSystem P B N) (p : EstimatorParams)
+    (τ : RowTask P HP) (M : ℕ) (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
     (σ : Environment P 3) (x : ZMod P) (keep : ℕ → ℕ → Bool) :
     CandidateRow {y | τ.frame.Y (copyBase P HP) τ.frame.a σ y}
       (rowIncrement τ.frame (copyBase P HP) p.walk p.ζ (lineSet p.roof p.pad τ)
@@ -69,22 +71,22 @@ the supplied retention bits. -/
 
 /-- A candidate row at the current budget reads only the first matrix and the earlier ports, so
 it agrees for two port systems that agree below the budget. -/
-theorem descriptorCandidateRow_congr_below (Q Q' : PortSystem B E N) (p : EstimatorParams)
-    (τ : RowTask P HP) {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
-    (hcover' : ∀ {m}, m < M → Q'.CoversRowsAt m)
+theorem descriptorCandidateRow_congr_below (Q Q' : PortSystem P B N) (p : EstimatorParams)
+    (τ : RowTask P HP) {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
+    (hcover' : ∀ {m}, m < M → Q'.CoversRowsAt E m)
     (hbase : Q.base = Q'.base) (hpos : ∀ m < M, ∀ task, Q.pos task m = Q'.pos task m)
     (σ : Environment P 3) (x : ZMod P) (keep : ℕ → ℕ → Bool) :
     descriptorCandidateRow Q p τ M hcover σ x keep =
       descriptorCandidateRow Q' p τ M hcover' σ x keep := by
   refine CandidateRow.eq_of_data rfl (funext fun j => funext fun c => ?_) rfl
-  exact Desc.pos_congr_below _ Q p τ M _ σ x Q' (dyadicSlack_pos _ _) hbase hpos
+  exact Desc.pos_congr_below _ Q p τ M _ σ x Q' hbase hpos
 
 open Classical in
 /-- **The final retained positions list the clamped state** when the retention bits pass the
 tests of every group. The capacity does not depend on the budget, since the final group has
 slack one. -/
-theorem descriptorCandidateRow_final_posList (Q : PortSystem B E N) (p : EstimatorParams)
-    (τ : RowTask P HP) {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+theorem descriptorCandidateRow_final_posList (Q : PortSystem P B N) (p : EstimatorParams)
+    (τ : RowTask P HP) {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
     (σ : Environment P 3) (x : ZMod P) (keep : ℕ → ℕ → Bool) (b : ℕ)
     (hkeep : ∀ j < groups M, (descriptorCandidateRow Q p τ M hcover σ x keep).Tests
       (compatibleCapacity HP.K (groups M)) (fun _ => HP.K) (dyadicFloor p.η (groups M))
@@ -111,8 +113,8 @@ open Classical in
 /-- Every nonzero estimator entry has exactly one final retained port when the retention bits
 pass the tests and the table is the clamped table. The usage mask and the column operations
 can only remove entries. -/
-theorem rowEst_existsUnique_port (Q : PortSystem B E N) (p : EstimatorParams)
-    (τ : RowTask P HP) {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+theorem rowEst_existsUnique_port (Q : PortSystem P B N) (p : EstimatorParams)
+    (τ : RowTask P HP) {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
     (σ : Environment P 3) (x : ZMod P) (keep : ℕ → ℕ → Bool) (b : ℕ)
     (hζ : 0 < p.ζ)
     (htable : ∀ y, taskTable p B E M τ (taskFn p τ) σ x y =
@@ -146,8 +148,8 @@ open Classical in
 /-- To cover the rows of the current budget, it suffices that the retention bits pass the tests
 and the ports at the budget are the final retained positions. -/
 theorem PortSystem.coversRowsAt_of_retained (p : EstimatorParams) (e₀ : ZMod P → ℝ)
-    (Q : PortSystem B (estimates p B e₀) N)
-    {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+    (Q : PortSystem P B N)
+    {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
     (hcap : compatibleCapacity HP.K 1 0 ≤ N)
     (b : ℕ) (hζ : 0 < p.ζ)
     (keep : RowTask P HP → Environment P 3 → ZMod P → ℕ → ℕ → Bool) :
@@ -161,7 +163,8 @@ theorem PortSystem.coversRowsAt_of_retained (p : EstimatorParams) (e₀ : ZMod P
     (∀ τ σ x, τ.frame.X (copyBase P HP) σ x → ∀ i : Fin (compatibleCapacity HP.K 1 0),
       Q.pos τ M σ x (Fin.castLE hcap i) =
         (descriptorCandidateRow Q p τ M hcover σ x (keep τ σ x)).pos
-          (compatibleCapacity HP.K (groups M)) (groups M) i.val) → Q.CoversRowsAt M := by
+          (compatibleCapacity HP.K (groups M)) (groups M) i.val) → Q.CoversRowsAt
+          (estimates p B e₀) M := by
   intro E htable hkeep hports τ σ x y hy
   rw [estimates_row_eq] at hy
   have hx : τ.frame.X (copyBase P HP) σ x := by
@@ -177,8 +180,9 @@ extends to `M` by the final retained positions of each row, cut at the capacity 
 mask, when the retention bits pass the tests. The new ports are injective, and the extension
 covers the rows of budget `M`. -/
 theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P → ℝ)
-    (Q : PortSystem B (estimates p B e₀) N) {M : ℕ}
-    (hcover : ∀ {m}, m < M → Q.CoversRowsAt m) (hcap : compatibleCapacity HP.K 1 0 ≤ N)
+    (Q : PortSystem P B N) {M : ℕ}
+    (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
+    (hcap : compatibleCapacity HP.K 1 0 ≤ N)
     (b : ℕ) (hζ : 0 < p.ζ)
     (keep : RowTask P HP → Environment P 3 → ZMod P → ℕ → ℕ → Bool) :
     let E := estimates p B e₀
@@ -188,8 +192,8 @@ theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P �
     (∀ τ σ x, τ.frame.X (copyBase P HP) σ x → ∀ j < groups M,
       (X τ σ x).Tests (compatibleCapacity HP.K (groups M)) (fun _ => HP.K)
         (dyadicFloor p.η (groups M)) (clampRange b M) j) →
-    ∃ Q' : PortSystem B E N, Q'.base = Q.base ∧
-      (∀ m < M, ∀ τ, Q'.pos τ m = Q.pos τ m) ∧ Q'.CoversRowsAt M ∧
+    ∃ Q' : PortSystem P B N, Q'.base = Q.base ∧
+      (∀ m < M, ∀ τ, Q'.pos τ m = Q.pos τ m) ∧ Q'.CoversRowsAt (estimates p B e₀) M ∧
       ∀ τ σ x (i : Fin N), Q'.pos τ M σ x i =
         if τ.frame.X (copyBase P HP) σ x ∧ i.val < compatibleCapacity HP.K 1 0 then
           (X τ σ x).pos (compatibleCapacity HP.K (groups M)) (groups M) i.val
@@ -206,7 +210,7 @@ theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P �
     · have hlist := descriptorCandidateRow_final_posList Q p τ hcover σ x (keep τ σ x) b
         (hkeep τ σ x h.1)
       exact Fin.ext (hlist.inj i.val h.2 i'.val h'.2 y hi hi')
-  let Q' : PortSystem B E N :=
+  let Q' : PortSystem P B N :=
     { Q with
       pos := fun τ m σ x i => if m = M then atM τ σ x i else Q.pos τ m σ x i
       pos_inj := by
@@ -219,7 +223,7 @@ theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P �
   have hsame (m : ℕ) (hm : m < M) (τ : RowTask P HP) : Q'.pos τ m = Q.pos τ m := by
     funext σ x i
     exact ite_eq_right hm.ne
-  have hprior {m : ℕ} (hm : m < M) : Q'.CoversRowsAt m := by
+  have hprior {m : ℕ} (hm : m < M) : Q'.CoversRowsAt (estimates p B e₀) m := by
     intro τ σ x y hy
     obtain ⟨i, hi⟩ := hcover hm τ σ x y hy
     exact ⟨i, by rwa [hsame m hm τ]⟩
@@ -242,4 +246,4 @@ theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P �
     rw [hx τ σ x]
     exact hout τ σ x hsrc i
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

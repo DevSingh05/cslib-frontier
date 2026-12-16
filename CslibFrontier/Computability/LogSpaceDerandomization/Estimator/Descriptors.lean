@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Estimates
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentNumbers
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -41,7 +40,8 @@ exponent `a`.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 /-! ### Kinds -/
 
@@ -237,15 +237,13 @@ end Desc
 
 /-- **The number of descriptors** of a group of slack `d` is `2 ^ O(d)`. -/
 theorem descCount_le (m l N d : ℕ) :
-    descCount m l N d ≤ 2 ^ ((80 * l + 2 * N + kindCount m + 2) * d +
-      (80 * l + 2 * N + kindCount m + 2)) := by
+    descCount m l N d ≤ 2 ^ ((80 * l + 2) * d + (2 * N + kindCount m + 2)) := by
   have hword := wordCount_le l d
   have hself (n : ℕ) : n ≤ 2 ^ n := Nat.lt_two_pow_self.le
   calc descCount m l N d
       ≤ 2 * (2 ^ kindCount m * (2 * 2 ^ d * (2 ^ d * (2 ^ N * (2 ^ N * 2 ^ (80 * l * d)))))) := by
         unfold descCount
         gcongr <;> exact hself _
-    _ = 2 ^ (80 * l * d + 2 * d + 2 * N + kindCount m + 2) := by ring
-    _ ≤ _ := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+    _ = _ := by ring
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

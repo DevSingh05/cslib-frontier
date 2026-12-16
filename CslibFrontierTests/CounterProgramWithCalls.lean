@@ -380,6 +380,7 @@ example : ComputableInLogSpace
   refine countProgram.computableInLogSpace 0 (glob := fun _ => []) (args := fun _ => [])
     (S := fun _ => 0) (W := fun w => modW (encBits w).length) (G := fun _ => 0)
     (B := fun w => modW (encBits w).length + 1)
+    (by simpa [countProgram] using inputLength_inSpace encBits)
     (ComputableInSpace.budget_const []) (ComputableInSpace.budget_const []) (fun w => ?_)
     (.const 0 _) ?_ (.const 0 _) ?_
   · obtain ⟨v, hv, -, -, rfl⟩ := (countProgram_holdsAt (encBits w)).returns ⟨rfl, rfl⟩
@@ -489,7 +490,7 @@ def capDigitSpec (J : ℕ) : Spec where
   need _ _ _ := 0
 
 /-- The primitive with value `1`, the port of every level. -/
-def one : Prim := ⟨fun _ => 1, ComputableInSpace.budget_const 1⟩
+def one : Prim := ⟨fun _ => 1⟩
 
 /-- The cap instance: the nested capped digit at `0`, the move at `1`, the digit at `2`, the port
 at primitive `0` and the level in global register `1`. -/

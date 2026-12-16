@@ -32,9 +32,11 @@ parent.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Cslib.Probability Cslib.SignedDigitStream Matrix.FourthRootHierarchyParams
+open Cslib.Probability Cslib.SignedDigitStream
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
 /-- Enter a copy line through the symbol `j`: move to the parent of the cursor `v` if its symbol
 is `j`, and otherwise reject and keep the cursor. -/
@@ -115,4 +117,4 @@ theorem parentRewardDigit_value [Fact P.Prime] (E : Estimates P concreteParams)
 
 end VecCallData
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

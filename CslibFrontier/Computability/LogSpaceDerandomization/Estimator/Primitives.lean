@@ -57,8 +57,10 @@ A port lookup has an optional pair as value; a primitive returns one number, its
 
 public section
 
-open Matrix Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
-  Turing.CounterProgram.WithCalls Matrix.HierarchyParams Matrix.HierarchyParams.H4RankEnvironment
+open Matrix Cslib.LogSpaceDerandomization Turing Turing.MultiTapeTM
+  Turing.MultiTapeTM.ComputableInSpace Turing.CounterProgram.WithCalls
+  Cslib.LogSpaceDerandomization.HierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 namespace Cslib.Complexity
 

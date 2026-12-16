@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Lines
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.SlackRange
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.ClampedRow
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.SlackRange
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -35,10 +35,12 @@ exponent is linear in the slack of the group. The tables of the estimator do not
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  NormalizedMoments Cslib.RotationMap Matrix.FourthRootHierarchyParams.NormalizedRow
+  NormalizedMoments Cslib.RotationMap
+      Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 variable {P : ℕ} [Fact P.Prime]
@@ -53,13 +55,6 @@ section Table
 variable {J : ℕ} (F : RowFrame P J) (D : ZMod P) (l K : ℕ) (η ζ : ℝ) {I : Type} (S : Finset I)
   (ℓ : I → RowLine P J) (A : ℕ → Environment P J → ZMod P → ZMod P → ℝ)
   (H : ℝ → ℝ → ℝ → ℝ) (b : ℕ)
-
-/-- The increment of a group. -/
-@[expose] noncomputable def rowIncrement (M : ℕ) (σ : Environment P J) (x : ZMod P) :
-    ℕ → ZMod P → Fin 2 → ℝ :=
-  prefixIncrement (fun j => scheduledPrefix (F.walk D F.a) (F.walk D F.t) l M 2 S
-    (fun i => lineOffset F.a (ℓ i).k) (fun i m => (ℓ i).table F.a m) ζ A
-    (dyadicSlack (groups M) j)) σ x
 
 open Classical in
 /-- The clamped compressed row of a source, after `j` groups. -/
@@ -108,7 +103,7 @@ theorem slackPrefix_prev {Ω V E I : Type*} [Fintype Ω] [Fintype E] {X Y : Ω �
 
 open Classical in
 /-- **The range of the increments.** -/
-theorem abs_rowIncrement_le {R : ℕ} {C : ℝ} (hC : 0 ≤ C)
+theorem abs_rowIncrement_le {R : ℕ} {C : ℝ}
     (hR : ∀ z, #{i ∈ S | lineOffset F.a (ℓ i).k = z} ≤ R) {σ : Environment P J} {x y : ZMod P}
     (hℓ : ∀ i ∈ S, ∀ m σ, |(ℓ i).table F.a (m + 1) σ x y - (ℓ i).table F.a m σ x y| ≤
       C * 2 ^ (lineOffset F.a (ℓ i).k).natAbs)
@@ -117,8 +112,9 @@ theorem abs_rowIncrement_le {R : ℕ} {C : ℝ} (hC : 0 ≤ C)
       2 * (R + 1) * C * 2 ^ (3 * dyadicSlack (groups M) j) := by
   set d := dyadicSlack (groups M) j with hd
   have hd1 : (d : ℝ) ≤ 2 ^ d := by exact_mod_cast Nat.lt_two_pow_self.le
+  have hC : 0 ≤ C := (abs_nonneg _).trans (hA 0 σ)
   -- one signal
-  have key {E E' : Type} [Fintype E] [Fintype E'] {X Y : Environment P J → ZMod P → Prop}
+  have key {E : Type} [Fintype E] {X Y : Environment P J → ZMod P → Prop}
       [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)] {I : Type}
       (G : ∀ x y, RotationMap (RetainedPairSlice X Y x y) E) (S : Finset I) (h : I → ℤ)
       (Z : I → ℕ → Environment P J → ZMod P → ZMod P → ℝ) {r : ℕ} (hr : r ≤ R + 1)
@@ -136,9 +132,9 @@ theorem abs_rowIncrement_le {R : ℕ} {C : ℝ} (hC : 0 ≤ C)
   unfold rowIncrement prefixIncrement scheduledPrefix
   by_cases hν : ν = 0
   · subst hν
-    exact key (E' := Unit) (F.walk D F.a) S _ _ (Nat.le_succ R) hR hℓ
+    exact key (F.walk D F.a) S _ _ (Nat.le_succ R) hR hℓ
   · simp only [hν, ↓reduceIte]
-    refine key (E' := Unit) (F.walk D F.t) {()} _ _ (Nat.le_add_left 1 R) (fun z => ?_)
+    refine key (F.walk D F.t) {()} _ _ (Nat.le_add_left 1 R) (fun z => ?_)
       fun _ _ m σ => ?_
     · exact (card_filter_le _ _).trans (by simp)
     · simpa using hA m σ
@@ -149,19 +145,20 @@ the second signal on both sides. -/
 theorem rowTable_eq_clampedTable {e g η₀ T R₀ Lip L : ℝ} (h : RowFunction H e g η₀ T R₀ Lip)
     (hK : 0 < K) (hTL : T ≤ L)
     (hsat : ∀ x v v' q, (L ≤ v ∧ L ≤ v') ∨ (v ≤ -L ∧ v' ≤ -L) → H x v q = H x v' q)
-    {R : ℕ} {C : ℝ} (hC : 0 ≤ C) (hb : L + 4 * (R + 1) * C ≤ 2 ^ b)
+    {R : ℕ} {C : ℝ} (hb : L + 2 * (R + 1) * C ≤ 2 ^ b)
     (hR : ∀ z, #{i ∈ S | lineOffset F.a (ℓ i).k = z} ≤ R) {M : ℕ} {σ : Environment P J}
     {x : ZMod P} (hℓ : ∀ i ∈ S, ∀ m σ y, |(ℓ i).table F.a (m + 1) σ x y -
       (ℓ i).table F.a m σ x y| ≤ C * 2 ^ (lineOffset F.a (ℓ i).k).natAbs)
     (hA : ∀ m σ y, |ζ * A (m + 1) σ x y - ζ * A m σ x y| ≤ C) (y : ZMod P) :
     rowTable F D l K η ζ S ℓ A H M σ x y = clampedTable F D l K η ζ S ℓ A H b M σ x y := by
   have hL : 0 ≤ L := h.cap_pos.le.trans hTL
+  have hC : 0 ≤ C := (abs_nonneg _).trans (hA 0 σ y)
   have hdef : (⟨0, fun _ _ => 0⟩ : State (ZMod P)) = ⟨0, 0⟩ := rfl
   unfold rowTable clampedTable clampedState rowState
   rw [hdef]
   refine (h.clamped_eq_all (δ := fun j => 2 * (R + 1) * C * 2 ^ (3 * dyadicSlack (groups M) j))
     hTL hsat (fun j _ => hK.trans_le (compatibleCapacity_bounds K _ j).1) (fun _ _ => hK)
-    (fun j _ => by positivity) (fun j hj y _ ν => abs_rowIncrement_le hC hR
+    (fun j _ => by positivity) (fun j hj y _ ν => abs_rowIncrement_le hR
       (fun i hi m σ => hℓ i hi m σ y) (fun m σ => hA m σ y) hj ν) (fun j hj => ?_)
     (fun j _ y hy => rowIncrement_off
       (Or.inr fun h => hy (by simpa using h)) j) hK y).symm
@@ -174,10 +171,7 @@ theorem rowTable_eq_clampedTable {e g η₀ T R₀ Lip L : ℝ} (h : RowFunction
         refine add_le_add (le_mul_of_one_le_right hL h1) (mul_le_mul_of_nonneg_left hsum
           (by positivity))
     _ = (L + 2 * (R + 1) * C) * 2 ^ (3 * dyadicSlack (groups M) j) := by ring
-    _ ≤ _ := by
-        refine mul_le_mul_of_nonneg_right (le_trans ?_ hb) (by positivity)
-        have : (0 : ℝ) ≤ (R + 1) * C := by positivity
-        linarith
+    _ ≤ _ := mul_le_mul_of_nonneg_right hb (by positivity)
 
 end Table
 
@@ -217,7 +211,7 @@ private theorem abs_line_table_sub_le (hE : ∀ m, (E m).Shaped) (τ : RowTask P
     (ix : LineIx (Fin (HP.m + 1))) (m : ℕ) (σ : Environment P 3) (x y : ZMod P) :
     |(lineOf B p.roof E τ ix).table τ.frame.a (m + 1) σ x y -
       (lineOf B p.roof E τ ix).table τ.frame.a m σ x y| ≤
-        16 * lineCap HP * 2 ^ (lineOffset τ.frame.a (lineOf B p.roof E τ ix).k).natAbs := by
+        lineCap HP * 2 ^ (lineOffset τ.frame.a (lineOf B p.roof E τ ix).k).natAbs := by
   obtain ⟨h₀, h₁⟩ := (line_est_mem (B := B) (n := p.roof) (τ := τ) (hE (m + 1)) ix σ x y).1
   obtain ⟨h₀', h₁'⟩ := (line_est_mem (B := B) (n := p.roof) (τ := τ) (hE m) ix σ x y).1
   have hd := abs_sub_le_of_nonneg_of_le h₀ h₁ h₀' h₁'
@@ -225,53 +219,45 @@ private theorem abs_line_table_sub_le (hE : ∀ m, (E m).Shaped) (τ : RowTask P
   have hs0 := lineScale_nonneg (P := P) τ.frame.a (lineOf B p.roof E τ ix).k
   unfold RowLine.table
   rw [← mul_sub, ← mul_sub, abs_mul, line_sign, one_mul, abs_mul, abs_of_nonneg hs0]
-  calc _ ≤ 16 * 2 ^ (lineOffset τ.frame.a (lineOf B p.roof E τ ix).k).natAbs * lineCap HP :=
+  calc _ ≤ 2 ^ (lineOffset τ.frame.a (lineOf B p.roof E τ ix).k).natAbs * lineCap HP :=
         mul_le_mul hs hd (abs_nonneg _) (by positivity)
-    _ = _ := by ring
+    _ = _ := mul_comm _ _
 
 private theorem abs_prep_table_sub_le (hζ0 : 0 ≤ p.ζ) (hζ : p.ζ ≤ 1) (hE : ∀ m, (E m).Shaped)
     (τ : RowTask P HP) (m : ℕ) (σ : Environment P 3) (x y : ZMod P) :
-    |p.ζ * prepEst E τ (m + 1) σ x y - p.ζ * prepEst E τ m σ x y| ≤ 16 * lineCap HP := by
-  have hcap := lineCap_nonneg (HP := HP)
+    |p.ζ * prepEst E τ (m + 1) σ x y - p.ζ * prepEst E τ m σ x y| ≤ lineCap HP := by
   obtain ⟨h₀, h₁⟩ := prepEst_mem (hE (m + 1)) τ σ x y
   obtain ⟨h₀', h₁'⟩ := prepEst_mem (hE m) τ σ x y
   have hd := abs_sub_le_of_nonneg_of_le h₀ h₁ h₀' h₁'
   rw [← mul_sub, abs_mul, abs_of_nonneg hζ0]
   calc p.ζ * _ ≤ 1 * lineCap HP := mul_le_mul hζ hd (abs_nonneg _) zero_le_one
-    _ ≤ _ := by linarith
+    _ = _ := one_mul _
 
 /-- The clamping range bounds every increment of a task with shaped estimates. -/
 theorem abs_taskRowIncrement_le_clampRange {b j : ℕ}
-    (hb : 32 * (scaleCount HP + 1) * lineCap HP ≤ 2 ^ b) (hζ0 : 0 ≤ p.ζ) (hζ : p.ζ ≤ 1)
+    (hb : 2 * (scaleCount HP + 1) * lineCap HP ≤ 2 ^ b) (hζ0 : 0 ≤ p.ζ) (hζ : p.ζ ≤ 1)
     (hE : ∀ m, (E m).Shaped) (τ : RowTask P HP) (σ : Environment P 3) (x y : ZMod P)
     (hj : j < groups M) (ν : Fin 2) :
     |rowIncrement τ.frame (copyBase P HP) p.walk p.ζ (lineSet p.roof p.pad τ)
       (lineOf B p.roof E τ) (prepEst E τ) M σ x j y ν| ≤ clampRange b M j := by
-  have hcap := lineCap_nonneg (HP := HP)
-  refine (abs_rowIncrement_le (C := 16 * lineCap HP) (R := scaleCount HP) (by positivity)
+  refine (abs_rowIncrement_le (C := lineCap HP) (R := scaleCount HP)
     (fun z => card_offset_le E _ _ z) (fun ix _ m σ' => abs_line_table_sub_le hE τ ix m σ' x y)
     (fun m σ' => abs_prep_table_sub_le hζ0 hζ hE τ m σ' x y) hj ν).trans ?_
   rw [clampRange, pow_add]
-  refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-  calc
-    _ = 32 * (scaleCount HP + 1) * lineCap HP := by ring
-    _ ≤ _ := hb
+  exact mul_le_mul_of_nonneg_right hb (by positivity)
 
 /-- **The tables of the tasks from clamped rows**, for a row function with the cap `T` that
 saturates in the second signal beyond `L`. -/
 theorem taskTable_eq_taskClamped {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ Lip L : ℝ}
     (h : RowFunction H e g η₀ T R₀ Lip) (hTL : T ≤ L)
     (hsat : ∀ x v v' q, (L ≤ v ∧ L ≤ v') ∨ (v ≤ -L ∧ v' ≤ -L) → H x v q = H x v' q) {b : ℕ}
-    (hb : L + 64 * (scaleCount HP + 1) * lineCap HP ≤ 2 ^ b) (hζ0 : 0 ≤ p.ζ) (hζ : p.ζ ≤ 1)
+    (hb : L + 2 * (scaleCount HP + 1) * lineCap HP ≤ 2 ^ b) (hζ0 : 0 ≤ p.ζ) (hζ : p.ζ ≤ 1)
     (hE : ∀ m, (E m).Shaped) (τ : RowTask P HP) (σ : Environment P 3) (x y : ZMod P) :
     taskTable p B E M τ H σ x y = taskClamped p B E M b τ H σ x y := by
-  have hcap := lineCap_nonneg (HP := HP)
-  refine rowTable_eq_clampedTable h (FourthRootHierarchyParams.NormalizedRow.rank_pos HP) hTL hsat
-    (R := scaleCount HP) (C := 16 * lineCap HP) (by positivity) ?_
+  exact rowTable_eq_clampedTable h (FourthRootHierarchyParams.NormalizedRow.rank_pos HP) hTL hsat
+    (R := scaleCount HP) (C := lineCap HP) hb
     (fun z => card_offset_le E _ _ z) (fun ix _ m σ y => abs_line_table_sub_le hE τ ix m σ x y)
     (fun m σ y => abs_prep_table_sub_le hζ0 hζ hE τ m σ x y) y
-  · refine le_trans (le_of_eq ?_) hb
-    ring
 
 omit [Fact P.Prime] in
 private theorem taskFn_second_saturates (τ : RowTask P HP) {L : ℝ}
@@ -318,15 +304,16 @@ covers the increments and the saturation threshold of the decoders, for all tabl
 positive denominator scales at most one. The condition on `b` depends only on the hierarchy
 parameters. -/
 theorem taskTable_eq_taskClamped_of_le {b : ℕ}
-    (hb : max 1 (max HP.toHierarchyParams.atomCap (max (entryCap HP) 16)) +
-      64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hb : max HP.toHierarchyParams.atomCap (max (entryCap HP) 16) +
+      2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
     (hζ : 0 < p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (E m).Shaped) (τ : RowTask P HP)
     (σ : Environment P 3) (x y : ZMod P) :
     taskTable p B E M τ (taskFn p τ) σ x y = taskClamped p B E M b τ (taskFn p τ) σ x y := by
   obtain ⟨e, T, R₀, K, hH, _, hT⟩ := exists_taskFn_rowFunction p hζ τ
-  exact taskTable_eq_taskClamped hH (hT.trans (le_max_right _ _))
-    (taskFn_second_saturates τ hζ (hζ1.trans (le_max_left _ _))) hb hζ.le hζ1 hE τ σ x y
+  exact taskTable_eq_taskClamped hH hT
+    (taskFn_second_saturates τ hζ (hζ1.trans ((by norm_num : (1 : ℝ) ≤ 16).trans
+      ((le_max_right _ _).trans (le_max_right _ _))))) hb hζ.le hζ1 hE τ σ x y
 
 end Task
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -43,8 +43,10 @@ conditional-walk dependencies (which live in `HierarchyRankWalk`).
 -/
 
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 
 variable {P J : ℕ} [Fact P.Prime]
@@ -129,14 +131,14 @@ instance side_neZero (k : ℕ) : NeZero (side P k) :=
 /-- Exact grid frame mass; all prime and rounding dependence is visible. -/
 @[expose] noncomputable def gridMass (P k : ℕ) : ℝ := ((side P k : ℝ) / P) ^ 4
 
-/-- The masses of two exponents differ by at most the fourth power of twice the ratio of their
+/-- The masses of two exponents differ by at most the fourth power of the ratio of their
 scales. -/
 theorem gridMass_div_le {a k : ℕ} (h : a ≤ k) :
-    gridMass P a / gridMass P k ≤ 16 * ((2 : ℝ) ^ (k - a)) ^ 4 := by
+    gridMass P a / gridMass P k ≤ ((2 : ℝ) ^ (k - a)) ^ 4 := by
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hk := side_pos P k (Fact.out : P.Prime).pos
   have hk' : (0 : ℝ) < side P k := by exact_mod_cast hk
-  have hside : (side P a : ℝ) ≤ 2 * 2 ^ (k - a) * side P k := by
+  have hside : (side P a : ℝ) ≤ 2 ^ (k - a) * side P k := by
     have h₁ : side P a ≤ 2 ^ (k - a) * side P k := by
       refine (ceilDiv_le_iff_le_mul (by positivity)).2 ?_
       have h₂ : P ≤ 2 ^ k * side P k := by
@@ -146,14 +148,9 @@ theorem gridMass_div_le {a k : ℕ} (h : a ≤ k) :
       rw [← mul_assoc, ← pow_add]
       congr 2
       omega
-    have h₁' : (side P a : ℝ) ≤ 2 ^ (k - a) * side P k := by exact_mod_cast h₁
-    have : (0 : ℝ) ≤ 2 ^ (k - a) * side P k := by positivity
-    linarith
+    exact_mod_cast h₁
   rw [gridMass, gridMass, ← div_pow, div_div_div_cancel_right₀ hP.ne']
-  have : (side P a : ℝ) / side P k ≤ 2 * 2 ^ (k - a) := (div_le_iff₀ hk').2 hside
-  calc ((side P a : ℝ) / side P k) ^ 4 ≤ (2 * 2 ^ (k - a)) ^ 4 :=
-        pow_le_pow_left₀ (by positivity) this 4
-    _ = _ := by ring
+  exact pow_le_pow_left₀ (by positivity) ((div_le_iff₀ hk').2 hside) 4
 
 /-- Retention with exact natural exponents, existing padded identifiers, fixed roles. -/
 @[expose] def retains (D : ZMod P) (role : Fin J) (k : ℕ) (suffix : List (ZMod P))
@@ -565,4 +562,4 @@ theorem padding_law {D : ZMod P} (hD : D ≠ 0) (suffix : List (ZMod P))
   exact congrArg dens <| filter_congr fun σ _ => iff_of_eq <| congrArg E <|
     funext₂ fun c x => congrArg (σ c).eval (CopyPadding.identifier_affine D suffix x)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

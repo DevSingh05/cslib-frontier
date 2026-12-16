@@ -48,7 +48,8 @@ from its caller without the cursor, and agrees with the mathematical task of the
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 
@@ -444,7 +445,7 @@ theorem DescKind.firstRowTask_ofTask {HP : FourthRootHierarchyParams 16 1 16 32 
     {P : ℕ} (κ : DescKind (Fin (HP.m + 1))) (τ : RowTask P HP) (k : ℕ) :
     κ.firstRowTask (.ofTask τ) HP.k P k =
       (match κ with
-      | .prep => if τ.hasPrep then some τ.preparation else none
+      | .prep => if τ.masked then some τ.preparation else none
       | .direct => some (τ.direct k)
       | .product => τ.leftKind.map τ.left
       | .neg => some τ.negative
@@ -452,7 +453,7 @@ theorem DescKind.firstRowTask_ofTask {HP : FourthRootHierarchyParams 16 1 16 32 
       | .copy i j => some (τ.copy k i j)).map RowTaskData.ofTask := by
   cases κ with
   | prep =>
-    have h : (RowTaskData.ofTask τ).hasPrep = τ.hasPrep := by
+    have h : (RowTaskData.ofTask τ).hasPrep = τ.masked := by
       rcases τ with ⟨_, _, kind, _⟩
       cases kind <;> rfl
     simp only [firstRowTask, h]
@@ -679,7 +680,7 @@ stage. -/
   let stage := v.stage - 1
   ⟨⟨v.role + 1, stage, [], stage, .reward⟩, r.clock, r.environment⟩
 
-variable {HP : Matrix.FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ}
+variable {HP : Cslib.LogSpaceDerandomization.FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ}
 
 theorem scoreCall_ofTask (v : VecTask P) (M i port : ℕ) (σ : Environment P 3) :
     (⟨.ofTask v, M, ofEnv σ⟩ : VecCallData).scoreCall i port =
@@ -748,4 +749,4 @@ theorem VecCallData.walkCall_ofTask {P : ℕ} [Fact P.Prime]
   rw [ZMod.val_zero] at h0
   simp only [RowFrameData.sourceFits_ofFrame (HP := HP), h0]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

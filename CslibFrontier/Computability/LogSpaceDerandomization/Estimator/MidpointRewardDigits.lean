@@ -32,9 +32,11 @@ parent line, a cursor with a different copy symbol reads zero.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Cslib Cslib.Probability Cslib.SignedDigitStream Finset Matrix.FourthRootHierarchyParams
+open Cslib Cslib.Probability Cslib.SignedDigitStream Finset
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 open scoped BigOperators
 
 /-- The digits of the sum over the `N ≤ 2 ^ r` ports of the midpoint products: the digits `row`
@@ -52,15 +54,15 @@ variable {P N : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8
 open Classical in
 /-- The sum over the ports with a position in `s` of the port value times `reward` is the sum
 over `s` of the row times `reward`. -/
-private theorem sum_filter_ports (Q : PortSystem B E N) (τ : RowTask P HP) {M : ℕ}
-    (hcover : Q.CoversRowsAt M) (σ : Environment P 3) (x : ZMod P) (s : Finset (ZMod P))
+private theorem sum_filter_ports (Q : PortSystem P B N) (τ : RowTask P HP) {M : ℕ}
+    (hcover : Q.CoversRowsAt E M) (σ : Environment P 3) (x : ZMod P) (s : Finset (ZMod P))
     (reward : ZMod P → ℝ) :
     ∑ i : Fin N, ((Q.pos τ M σ x i).filter (fun z => decide (z ∈ s))).elim 0
-      (fun z => Q.val τ M σ x i * reward z) =
+      (fun z => Q.val E τ M σ x i * reward z) =
     ∑ z ∈ s, (E M).row τ σ x z * reward z := by
   have hrow := Q.sparse_row τ hcover σ x
   have h (z : ZMod P) : (E M).row τ σ x z * reward z =
-      ∑ i : Fin N, if Q.pos τ M σ x i = some z then Q.val τ M σ x i * reward z else 0 := by
+      ∑ i : Fin N, if Q.pos τ M σ x i = some z then Q.val E τ M σ x i * reward z else 0 := by
     rw [hrow z, sum_mul]
     exact sum_congr rfl fun i _ => by split_ifs <;> simp
   simp only [h, sum_comm (s := s)]
@@ -74,9 +76,9 @@ open Classical in
 correction with a midpoint in the terminal mask, the rows are read in the unit `2 ^ c` bounding
 the table, and the rewards at the midpoints are read correctly, then the digits are in `[0, 1]`
 and represent the correction sum of the midpoint line in the unit `2 ^ (c + r)`. -/
-theorem midpointRewardSumDigits_spec (Q : PortSystem B E N) (v : VecTask P) (M c r : ℕ)
+theorem midpointRewardSumDigits_spec (Q : PortSystem P B N) (v : VecTask P) (M c r : ℕ)
     (σ : Environment P 3) (x : ZMod P) (i : Fin (HP.m + 1))
-    (hcover : Q.CoversRowsAt M) (hE : (E M).Shaped) (hN : N ≤ 2 ^ r)
+    (hcover : Q.CoversRowsAt E M) (hE : (E M).Shaped) (hN : N ≤ 2 ^ r)
     (hcap : tableCap HP ≤ (2 : ℝ) ^ c)
     (position : ℕ → Option ℕ) (row reward : ℕ → ℕ → Dig) :
     let τ := v.corr i
@@ -84,7 +86,7 @@ theorem midpointRewardSumDigits_spec (Q : PortSystem B E N) (v : VecTask P) (M c
     let s : Finset (ZMod P) := {z | τ.frame.Y (copyBase P HP) l σ z}
     (∀ p : Fin N, position p.val =
       ((Q.pos τ M σ x p).filter (fun z => decide (z ∈ s))).map ZMod.val) →
-    (∀ p : Fin N, (2 : ℝ) ^ c * streamVal (fun t => (row p.val t).val) = Q.val τ M σ x p) →
+    (∀ p : Fin N, (2 : ℝ) ^ c * streamVal (fun t => (row p.val t).val) = Q.val E τ M σ x p) →
     (∀ z : ZMod P, (streamVal fun t => (reward z.val t).val) = (E M).vec v.next σ z) →
     let value := streamVal fun t => (midpointRewardSumDigits P l N r position row reward t).val
     value ∈ Set.Icc (0 : ℝ) 1 ∧
@@ -101,7 +103,7 @@ theorem midpointRewardSumDigits_spec (Q : PortSystem B E N) (v : VecTask P) (M c
   let value p := (pos p).elim 0 fun z => midScale P l * (a p * W z)
   have ha (p : Fin N) : a p ∈ Set.Icc (0 : ℝ) 1 := by
     obtain ⟨hn, hu⟩ := Q.val_mem hE τ σ x p
-    have hv : U * a p = Q.val τ M σ x p := hrow p
+    have hv : U * a p = Q.val E τ M σ x p := hrow p
     constructor
     · exact nonneg_of_mul_nonneg_right (by rwa [hv]) hU
     · apply (mul_le_mul_iff_left₀ hU).mp
@@ -165,14 +167,14 @@ theorem midpointRewardSumDigits_spec (Q : PortSystem B E N) (v : VecTask P) (M c
     mul_sum]
   calc
     ∑ p : Fin N, U * value p =
-        midScale P l * ∑ p : Fin N, (pos p).elim 0 (fun z => Q.val τ M σ x p * W z) := by
+        midScale P l * ∑ p : Fin N, (pos p).elim 0 (fun z => Q.val E τ M σ x p * W z) := by
       rw [mul_sum]
       refine sum_congr rfl fun p _ => ?_
       cases hz : pos p with
       | none => simp [value, hz]
       | some z =>
         simp only [value, hz, Option.elim_some]
-        have hv : U * a p = Q.val τ M σ x p := hrow p
+        have hv : U * a p = Q.val E τ M σ x p := hrow p
         rw [← hv]
         ring
     _ = _ := congrArg (midScale P l * ·) (sum_filter_ports Q τ hcover σ x s W)
@@ -199,11 +201,11 @@ unit `2 ^ (c + r)`, if the positions and rows of the correction at the parent ar
 in the unit `2 ^ c` bounding the table, and the vectors at the call's clock and environment are
 read correctly. -/
 theorem VecCallData.midpointRewardDigit_value {B : HierarchyBase concreteParams}
-    {E : ℕ → Estimates P concreteParams} (Q : PortSystem B E N) (v : VecTask P)
+    {E : ℕ → Estimates P concreteParams} (Q : PortSystem P B N) (v : VecTask P)
     (M c r : ℕ) (σ : Environment P 3) (x : ZMod P) (i : Fin (concreteParams.m + 1))
     (hkind : v.kind = .reward)
     (hi : HierarchyBase.symbol concreteParams x = i)
-    (hcover : Q.CoversRowsAt M) (hE : (E M).Shaped) (hN : N ≤ 2 ^ r)
+    (hcover : Q.CoversRowsAt E M) (hE : (E M).Shaped) (hN : N ≤ 2 ^ r)
     (hcap : tableCap concreteParams ≤ (2 : ℝ) ^ c)
     (position : RowCallData concreteParams.m → ℕ → Option ℕ)
     (readRow : RowCallData concreteParams.m → ℕ → ℕ → Dig)
@@ -214,7 +216,7 @@ theorem VecCallData.midpointRewardDigit_value {B : HierarchyBase concreteParams}
     (∀ p : Fin N, position (a.correctionCall P concreteParams.k i p.val) u.val =
       (Q.pos τ M σ u p).map ZMod.val) →
     (∀ p : Fin N, (2 : ℝ) ^ c * streamVal (fun t =>
-      (readRow (a.correctionCall P concreteParams.k i p.val) u.val t).val) = Q.val τ M σ u p) →
+      (readRow (a.correctionCall P concreteParams.k i p.val) u.val t).val) = Q.val E τ M σ u p) →
     (∀ (w : VecTask P) (z : ZMod P),
       (streamVal fun t => (readVec ⟨.ofTask w, M, ofEnv σ⟩ z.val t).val) =
         (E M).vec w σ z) →
@@ -276,4 +278,4 @@ theorem VecCallData.midpointRewardDigit_value {B : HierarchyBase concreteParams}
     VecTask.weights]
   exact h
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

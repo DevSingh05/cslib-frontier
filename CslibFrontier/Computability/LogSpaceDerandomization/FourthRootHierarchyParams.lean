@@ -21,11 +21,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Concrete hierarchy parameters with Lipschitz fourth roots
 
-This module supplies an actual regular witness extending `Matrix.HierarchyParams`. Its correction
-ramp is rational, its five bounded cutoffs are polynomial switches, and all required fourth roots
-and complementary fourth roots are globally Lipschitz. The strict threshold ladder is
-`0 < θ < θ₂ < 1/(32q)`, `0 < δ₀ < δ₁ < θ/100`, and
-`0 < η < η₂ < δ₀/3`, with copy thresholds `1/(8q)` and `1/(4q)`.
+This module supplies an actual regular witness extending
+`Cslib.LogSpaceDerandomization.HierarchyParams`. Its correction ramp is rational, its five bounded
+cutoffs are polynomial switches, and all required fourth roots and complementary fourth roots are
+globally Lipschitz. The strict threshold ladder is `0 < θ < θ₂ < 1/(32q)`, `0 < δ₀ < δ₁ < θ/100`,
+and `0 < η < η₂ < δ₀/3`, with copy thresholds `1/(8q)` and `1/(4q)`.
 
 The construction fixes `θ = 1/(128q)` and width `a = 1/(384q)`, giving
 `θ₂ = θ + 3a = 1/(64q)` for the rational ramp. It then chooses a positive iteration count from
@@ -42,16 +42,20 @@ integer ranks here is an existence argument.
 
 ## Main definitions
 
-* `Matrix.FourthRootHierarchyParams`: reduced algebraic-stage data together with the strict
-  core threshold ladder, monotone cutoffs, and fourth-root regularity.
-* `Matrix.FourthRootHierarchyParams.concrete`: concrete parameters for `q > 0` and `cπ > 0`, with
-  their functions (`Matrix.FourthRootHierarchyParams.concrete_Q` and so on).
-* `Matrix.FourthRootHierarchyParams.concreteParams`: those with the constants of the hierarchy.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams`: reduced algebraic-stage data together
+  with the strict core threshold ladder, monotone cutoffs, and fourth-root regularity.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete`: concrete parameters for
+  `q > 0` and `cπ > 0`, with their correction ramp, detector cutoff and row gate
+  (`Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete_Q`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete_ϕ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete_ρ`).
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concreteParams`: those with the constants
+  of the hierarchy.
 
 ## Main results
 
-* `Matrix.FourthRootHierarchyParams.nonempty`: a concrete regular witness exists for `q > 0`
-  and `cπ > 0`.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.nonempty`: a concrete regular witness
+  exists for `q > 0` and `cπ > 0`.
 
 ## References
 
@@ -61,7 +65,8 @@ integer ranks here is an existence argument.
 
 public section
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 open Cslib
 
@@ -250,7 +255,6 @@ variable (hq : 0 < q) (hcπ : 0 < cπ)
 theorem concrete_Q : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).Q =
     rationalRamp4 (1 / (128 * q)) (1 / (384 * q)) := by rfl
 
-
 theorem concrete_ϕ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).ϕ =
     polynomialSwitch4 (1 / (128 * q) / 400) (1 / (128 * q) / 200) := by rfl
 
@@ -278,8 +282,6 @@ theorem concrete_γ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq 
 theorem concrete_κ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).κ =
     polynomialSwitch4 (1 / 4) (1 / 2) := by rfl
 
-
-
 end Concrete
 
 /-- Concrete parameters with rational thresholds, for the constants of the hierarchy. -/
@@ -288,4 +290,4 @@ end Concrete
 
 end FourthRootHierarchyParams
 
-end Matrix
+end Cslib.LogSpaceDerandomization

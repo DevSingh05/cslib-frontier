@@ -32,10 +32,11 @@ numbered descriptors of the group.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
-open NormalizedMoments Matrix.FourthRootHierarchyParams
+open NormalizedMoments Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
 /-! ### Contributions -/
 
@@ -139,15 +140,7 @@ theorem scaleNum_div_scaleDen (τ : RowTask P HP) (p : EstimatorParams) (ζBits 
     rw [hζ]
     exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
   have hcoeff := abs_termCoef_le τ (D.line τ.frame.a d) hD.lineOffset_lt.le hζ0 hζ1
-  have hu : 16 * (2 : ℝ) ^ d ≤ 2 ^ u := by
-    have hu' : d + 4 ≤ u := by
-      dsimp only [u]
-      omega
-    calc 16 * (2 : ℝ) ^ d = 2 ^ (d + 4) := by
-          rw [pow_add]
-          norm_num
-          ring
-      _ ≤ _ := pow_le_pow_right₀ (by norm_num) hu'
+  have hu : (2 : ℝ) ^ d ≤ 2 ^ u := pow_le_pow_right₀ (by norm_num) (by dsimp only [u]; omega)
   have hp : (0 : ℝ) < D.scaleDen ζBits margin P τ.frame.a p.walk M d := by exact_mod_cast hpos
   have hnum : (D.scaleNum P τ.frame.a d : ℝ) ≤ D.scaleDen ζBits margin P τ.frame.a p.walk M d := by
     have h1 : |termCoef p.ζ τ k (D.line τ.frame.a d)| / (2 : ℝ) ^ u ≤ 1 :=
@@ -172,17 +165,17 @@ variable {N : ℕ} [NeZero N] {B : HierarchyBase concreteParams}
 open Classical in
 /-- **The digits of the contribution of a descriptor** represent its term at the endpoint `y`, in
 the clamp unit of its group with clamp exponent `c + 4 + margin`, and are normalized. -/
-theorem contributionDigits_value (Q : PortSystem B E N) (p : EstimatorParams)
+theorem contributionDigits_value (Q : PortSystem P B N) (p : EstimatorParams)
     (τ : RowTask P concreteParams) (D : Desc concreteParams.m) {M j c ζBits margin : ℕ}
     (σ : Environment P 3) (x y : ZMod P) (ν : Fin 2) (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹)
     (hc : 3 ≤ c) (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c) (hE : ∀ m, (E m).Shaped)
     {read : DescriptorRead concreteParams.m}
-    (hread : read.Agrees Q c M (dyadicSlack (groups M) j)) :
+    (hread : read.Agrees Q E c M (dyadicSlack (groups M) j)) :
     let d := dyadicSlack (groups M) j
     let v := streamVal fun t => (D.contributionDigits read p (.ofTask τ) concreteParams.k N M d P
       ζBits c margin (ofEnv σ) x.val y.val ν t).val
     clampRange (c + 4 + margin) M j * v =
-        (if D.pos Q p τ M d σ x = some y then D.val Q p τ M d σ x ν else 0) ∧ |v| ≤ 1 := by
+        (if D.pos Q p τ M d σ x = some y then D.val Q E p τ M d σ x ν else 0) ∧ |v| ≤ 1 := by
   intro d v
   have hend := D.encodedEndpoint_eq_pos Q hread.basePort p τ hread.position σ x
   have heq : D.encodedEndpoint read.basePort p (.ofTask τ) concreteParams.k N M d P (ofEnv σ)
@@ -195,7 +188,7 @@ theorem contributionDigits_value (Q : PortSystem B E N) (p : EstimatorParams)
       unfold Desc.pos at hpos
       split_ifs at hpos with h
       exact h.1
-    let T := Q.termVal τ (D.line τ.frame.a d) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ)
+    let T := Q.termVal E τ (D.line τ.frame.a d) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ)
       x (D.ports N)
     obtain ⟨hratio, hle, hden⟩ := scaleNum_div_scaleDen (P := P) τ p ζBits margin D hD hζ
     have hval := D.portDigits_value Q τ hread hc hcap p σ (hE _) hpos
@@ -279,14 +272,14 @@ end Desc
 
 /-- The digits of the increment of the group `j` of a row at the endpoint `y` and the signal `ν`,
 in the clamp unit of the group: the digits of the sum of the contributions of the numbered
-descriptors of the group. -/
+descriptors of the group, by a halving tree of depth `Nat.log2` of their count. -/
 @[expose] noncomputable def DescriptorRead.incrementDigits {m : ℕ} (read : DescriptorRead m)
     (p : EstimatorParams) (τ : RowTaskData m) (rounds N M P ζBits c margin : ℕ) (σ : EnvData 3)
     (x j y : ℕ) (ν : Fin 2) : ℕ → Dig :=
   let d := dyadicSlack (groups M) j
   let count := descCount m p.walk N d
-  sumDigits count count fun i => (Desc.ofNat m N d i).contributionDigits read p τ rounds N M d P
-    ζBits c margin σ x y ν
+  sumDigits count count.log2 fun i =>
+    (Desc.ofNat m N d i).contributionDigits read p τ rounds N M d P ζBits c margin σ x y ν
 
 variable {P N : ℕ} [Fact P.Prime] [NeZero N] {B : HierarchyBase concreteParams}
   {E : ℕ → Estimates P concreteParams}
@@ -294,14 +287,14 @@ variable {P N : ℕ} [Fact P.Prime] [NeZero N] {B : HierarchyBase concreteParams
 open Classical in
 /-- **The increment digits represent the row increment** in the clamp unit of the group, with
 clamp exponent `c + 4 + margin`, when the earlier answers agree below the group's slack. -/
-theorem descriptorDigits_increment (Q : PortSystem B E N) (p : EstimatorParams)
+theorem descriptorDigits_increment (Q : PortSystem P B N) (p : EstimatorParams)
     (τ : RowTask P concreteParams) {M j ζBits c margin : ℕ} (σ : Environment P 3) (x y : ZMod P)
-    (ν : Fin 2) (hcover : ∀ {m}, m < M → Q.CoversRowsAt m) (hj : j < groups M)
+    (ν : Fin 2) (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m) (hj : j < groups M)
     (hc : 3 ≤ c) (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hE : ∀ m, (E m).Shaped)
     {read : DescriptorRead concreteParams.m}
-    (hread : read.Agrees Q c M (dyadicSlack (groups M) j)) :
+    (hread : read.Agrees Q E c M (dyadicSlack (groups M) j)) :
     clampRange (c + 4 + margin) M j * streamVal (fun t =>
       (read.incrementDigits p (.ofTask τ) concreteParams.k N M P ζBits c margin (ofEnv σ) x.val j
         y.val ν t).val) =
@@ -320,7 +313,7 @@ theorem descriptorDigits_increment (Q : PortSystem B E N) (p : EstimatorParams)
     have hs := sparse_rowIncrement Q p τ σ x hcover hj ν y
     dsimp only at hs
     rw [hs, Fin.sum_univ_eq_sum_range (fun i =>
-        if descPos Q p τ M σ x j i = some y then descVal Q p τ M σ x j i ν else 0) count,
+        if descPos Q p τ M σ x j i = some y then descVal Q E p τ M σ x j i ν else 0) count,
       mul_sum]
     exact sum_congr rfl fun i _ => (hterm i).1
   have hζ0 : 0 ≤ p.ζ := by
@@ -336,10 +329,9 @@ theorem descriptorDigits_increment (Q : PortSystem B E N) (p : EstimatorParams)
   have hnorm : |∑ i ∈ range count, term i| ≤ 1 := by
     rw [← hsum, abs_mul, abs_of_pos hU] at hbound
     exact (mul_le_mul_iff_right₀ hU).mp (by simpa only [mul_one] using hbound)
-  have hcount : count ≤ 2 ^ (count + 1) :=
-    (Nat.lt_two_pow_self).le.trans (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _))
+  have hcount : count ≤ 2 ^ (count.log2 + 1) := Nat.lt_log2_self.le
   rw [← hsum]
   unfold DescriptorRead.incrementDigits
   exact congrArg (U * ·) (streamVal_sumDigits _ hcount (fun i _ => (hterm i).2) hnorm)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

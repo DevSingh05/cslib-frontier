@@ -26,38 +26,47 @@ on its own.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.ChannelData`,
-  `Matrix.HierarchyParams.H4RankEnvironment.EnvData`: channels and environments as numbers.
-* `Matrix.HierarchyParams.H4RankEnvironment.toChannel`,
-  `Matrix.HierarchyParams.H4RankEnvironment.ofChannel`: the channel of data and the data of a
-  channel.
-* `Matrix.HierarchyParams.H4RankEnvironment.IsChannelData`: the data of channels.
-* `Matrix.HierarchyParams.H4RankEnvironment.wordData`,
-  `Matrix.HierarchyParams.H4RankEnvironment.fitsData`: the move by a word and the test of a word.
-* `Matrix.HierarchyParams.H4RankEnvironment.retainsData`: the test of an identifier.
-* `Matrix.HierarchyParams.H4RankEnvironment.sideData`,
-  `Matrix.HierarchyParams.H4RankEnvironment.identifierData`: sides and padded identifiers.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ChannelData`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.EnvData`: channels and
+  environments as numbers.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.toChannel`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ofChannel`: the channel of data
+  and the data of a channel.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.IsChannelData`: the data of
+  channels.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.wordData`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.fitsData`: the move by a word and
+  the test of a word.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.retainsData`: the test of an
+  identifier.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.sideData`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.identifierData`: sides and padded
+  identifiers.
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.toChannel_ofChannel`,
-  `Matrix.HierarchyParams.H4RankEnvironment.ofChannel_toChannel`: channels are their data.
-* `Matrix.HierarchyParams.H4RankEnvironment.wordData_ofChannel`,
-  `Matrix.HierarchyParams.H4RankEnvironment.fitsData_ofChannel`,
-  `Matrix.HierarchyParams.H4RankEnvironment.retainsData_ofChannel`: the operations on the data of a
-  channel.
-* `Matrix.HierarchyParams.H4RankEnvironment.pairMoveData_ofEnv`,
-  `Matrix.HierarchyParams.H4RankEnvironment.pairFitsData_ofEnv`: the operations on the data of an
-  environment.
-* `Matrix.HierarchyParams.H4RankEnvironment.sideData_eq_side`,
-  `Matrix.HierarchyParams.H4RankEnvironment.identifierData_val`: sides and identifiers.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.toChannel_ofChannel`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ofChannel_toChannel`: channels
+  are their data.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.wordData_ofChannel`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.fitsData_ofChannel`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.retainsData_ofChannel`: the
+  operations on the data of a channel.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.pairMoveData_ofEnv`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.pairFitsData_ofEnv`: the
+  operations on the data of an environment.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.sideData_eq_side`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.identifierData_val`: sides and
+  identifiers.
 -/
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Finset Cslib Cslib.Probability RotationMap Matrix Matrix.HierarchyParams NormalizedMoments
+open Finset Cslib Cslib.Probability RotationMap Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams NormalizedMoments
 open scoped BigOperators
 
 variable {P J : ℕ}
@@ -469,4 +478,4 @@ theorem val_copyBase : (copyBase P HP).val = modData P (HP.m + 1) := by
 
 end Vertices
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateList
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyNumExpr
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCutoffs
+import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 
 /-!
 # Outputs from the final clamped row
@@ -22,24 +23,26 @@ signals and this rank in the same fixed dyadic unit.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.RetentionInputDigits`: the digits of a row in a
-  common unit.
-* `Matrix.HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowOutputDigits`: the digits of
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.RetentionInputDigits`: the digits
+  of a row in a common unit.
+* `HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowOutputDigits`: the digits of
   a row output.
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.RetentionInputDigits.unitRowDigits_value`,
-  `Matrix.HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowDecoderDigits_value`: the
+* `HierarchyParams.H4RankEnvironment.RetentionInputDigits.unitRowDigits_value`,
+  `HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowDecoderDigits_value`: the
   digits represent the row outputs of the estimator.
 -/
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.RowCompression Cslib.SignedDigitStream
-open Matrix.FourthRootHierarchyParams Matrix.FourthRootHierarchyParams.NormalizedRow
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 
 /-- Digits for the input row in a common unit, before taking its order statistics. -/
 structure RetentionInputDigits (ι : Type) where
@@ -238,7 +241,7 @@ theorem rowDecoderExpr_spec (s ζBits : ℕ) {entry : NumExpr RowOutputInput}
     rw [hval, abs_div, abs_of_pos hdenpos, div_le_one hdenpos]
     exact ha.trans hdenlo
   have hvalid : (NumExpr.scale 64 inner).Valid a :=
-    NumExpr.valid_scale (by norm_num) hi (by exact_mod_cast hb)
+    NumExpr.valid_scale hi (by exact_mod_cast hb)
   refine ⟨hvalid, ?_⟩
   change (NumExpr.scale 64 inner).eval a = _
   rw [NumExpr.eval_scale]
@@ -296,7 +299,7 @@ theorem correctionEntryExpr_spec (s c : ℕ) {a : RowOutputInput → ℝ}
       (by positivity)), div_le_iff₀ (by positivity)]
     linarith [concreteParams.toHierarchyParams.atomCutoff_le (2 ^ s * a .first)]
   change (NumExpr.scale (2 ^ s / 2 ^ c) (exprQ s bounded)).Valid a ∧ _ ∧ _
-  refine ⟨NumExpr.valid_scale (by positivity) hQ (hnorm.trans (by norm_num)), ?_, ?_⟩
+  refine ⟨NumExpr.valid_scale hQ (hnorm.trans (by norm_num)), ?_, ?_⟩
   · rw [correctionEntryExpr, NumExpr.eval_scale]
     exact hnorm
   · rw [correctionEntryExpr, NumExpr.eval_scale]
@@ -379,4 +382,4 @@ theorem rowDecoderDigits_value (b c ζBits : ℕ) {mask : Finset ι}
 
 end RetentionInputDigits
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

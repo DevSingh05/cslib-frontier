@@ -29,10 +29,11 @@ rounded scores.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
-open Matrix.FourthRootHierarchyParams Finset
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams Finset
 
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ} [Fact P.Prime]
 
@@ -67,7 +68,7 @@ clamped row. -/
 theorem rowEst_score_eq_clamped (p : EstimatorParams) (B : HierarchyBase HP)
     (R : ℕ → Estimates P HP) (M b i : ℕ) (v : VecTask P) (σ : Environment P 3) (x y : ZMod P)
     (hopen : Open p.A M (v.score (HP := HP) i).rank v.scoreFrame.a v.scoreFrame.u)
-    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
     (hζ0 : 0 ≤ p.ζ) (hζ1 : p.ζ ≤ 1) (hR : ∀ j, (R j).Shaped) :
     let τ := v.score (HP := HP) i
     let state := taskClampedState p B R M b τ σ x
@@ -105,4 +106,4 @@ theorem detectorBucketRankDigit_value (B : HierarchyBase HP) (p : EstimatorParam
   rw [VecTask.line, hkind, hval]
   exact kthLargest_congr hread
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

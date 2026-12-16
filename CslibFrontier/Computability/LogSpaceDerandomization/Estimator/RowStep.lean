@@ -42,7 +42,8 @@ scales and budgets.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
   NormalizedMoments Cslib.RotationMap
@@ -179,15 +180,19 @@ theorem sum_slack_le {m : ℕ} (j : ℕ) : ∑ i ∈ Ico (j + 1) m, (2 : ℝ) ^ 
     · rw [Ico_eq_empty (by omega), sum_empty]
       positivity
 
+/-- The increment of a group. -/
+@[expose] noncomputable def rowIncrement (M : ℕ) (σ : Environment P J) (x : ZMod P) :
+    ℕ → ZMod P → Fin 2 → ℝ :=
+  prefixIncrement (fun j => scheduledPrefix (F.walk D F.a) (F.walk D F.t) l M 2 S
+    (fun i => lineOffset F.a (ℓ i).k) (fun i m => (ℓ i).table F.a m) ζ A
+    (dyadicSlack (groups M) j)) σ x
+
 open Classical in
 /-- The compressed row of a source. -/
 @[expose] noncomputable def rowState (M : ℕ) (σ : Environment P J) (x : ZMod P) :
     State (ZMod P) :=
   iterate {z | F.Y D F.a σ z} (compatibleCapacity K (groups M)) (fun _ => K)
-    (dyadicFloor η (groups M))
-    (prefixIncrement (fun j => scheduledPrefix (F.walk D F.a) (F.walk D F.t) l M 2 S
-      (fun i => lineOffset F.a (ℓ i).k) (fun i m => (ℓ i).table F.a m) ζ A
-      (dyadicSlack (groups M) j)) σ x) ⟨0, fun _ _ => 0⟩ (groups M)
+    (dyadicFloor η (groups M)) (rowIncrement F D l ζ S ℓ A M σ x) ⟨0, fun _ _ => 0⟩ (groups M)
 
 open Classical in
 /-- Replacing tables at the current or a later budget leaves every compressed group unchanged. -/
@@ -441,4 +446,4 @@ theorem rowTable_rootDistPow_le {e g η₀ T R₀ L ζ scale τ Mass : ℝ} {K :
       _ ≤ κ * (δ * 2 ^ (M - (m + 1))) := by gcongr
       _ = _ := by ring
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

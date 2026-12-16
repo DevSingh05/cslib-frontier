@@ -8,42 +8,50 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
-public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumExpr
+import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
 # The functions of the hierarchy as normalized expressions
 
-The functions of `Matrix.FourthRootHierarchyParams.concreteParams` have rational thresholds. So they
-are computed by normalized expressions. The argument `t` is given by an expression with the value
-`2 ^ (-s) * t`. The correction ramp is divided by `2 ^ s`.
+The correction ramp `Q`, the detector cutoff `ϕ` and the row gate `ρ` of
+`Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concreteParams` have rational thresholds.
+So they are computed by normalized expressions. The argument `t` is given by an expression with the
+value `2 ^ (-s) * t`. The correction ramp is divided by `2 ^ s`. This file gives the expressions,
+with their values and normalization only.
 
 ## Main definitions
 
-* `Matrix.FourthRootHierarchyParams.exprQ`, `Matrix.FourthRootHierarchyParams.exprϕ`,
-  `Matrix.FourthRootHierarchyParams.exprρ`, `Matrix.FourthRootHierarchyParams.exprγ`,
-  `Matrix.FourthRootHierarchyParams.exprκ`: the expressions of the correction ramp, the detector
-  cutoff, the row gate, the terminal multiplier and the copy cutoff.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprγ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprκ`: the expressions of the correction
+  ramp, the detector cutoff, the row gate, the terminal multiplier and the copy cutoff.
 
 ## Main results
 
-* `Matrix.FourthRootHierarchyParams.exprQ_spec`, `Matrix.FourthRootHierarchyParams.exprϕ_spec`,
-  `Matrix.FourthRootHierarchyParams.exprρ_spec`, `Matrix.FourthRootHierarchyParams.exprγ_spec`,
-  `Matrix.FourthRootHierarchyParams.exprκ_spec`: they are normalized, and their values.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprγ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprκ_spec`: they are normalized, and
+  their values.
 -/
 
 public section
 
-namespace Matrix.FourthRootHierarchyParams
+namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Matrix
 
 open Cslib Cslib.SignedDigitStream
 
-variable {ι : Type} {a : ι → ℝ} (s : ℕ) (x : NumExpr ι)
+variable {ι : Type*} {a : ι → ℝ} (s : ℕ) (x : NumExpr ι)
 
 /-- The correction ramp, divided by `2 ^ s`. -/
 def exprQ : NumExpr ι := .ramp (1 / 2048) (1 / 6144) s x
-
 
 /-- The cutoff of detectors. -/
 def exprϕ : NumExpr ι := .switch (1 / 819200) (1 / 409600) s x
@@ -56,8 +64,6 @@ def exprγ : NumExpr ι := .coSwitch (1 / 2) (4 / 5) s x
 
 /-- The copy cutoff. -/
 def exprκ : NumExpr ι := .switch (1 / 4) (1 / 2) s x
-
-
 
 variable {x} (hx : x.Valid a)
 include hx
@@ -78,7 +84,6 @@ theorem exprQ_spec : (exprQ s x).Valid a ∧
   rw [exprQ, NumExpr.eval_ramp hx (by norm_num) (by norm_num) (by linarith), concreteParams,
     concrete_Q]
   norm_num
-
 
 theorem exprϕ_spec : (exprϕ s x).Valid a ∧
     (exprϕ s x).eval a = concreteParams.ϕ (2 ^ s * x.eval a) := by
@@ -106,6 +111,4 @@ theorem exprκ_spec : (exprκ s x).Valid a ∧
   rw [exprκ, NumExpr.eval_switch (by norm_num), concreteParams, concrete_κ]
   norm_num
 
-
-
-end Matrix.FourthRootHierarchyParams
+end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
