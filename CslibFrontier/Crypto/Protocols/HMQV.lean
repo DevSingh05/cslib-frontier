@@ -358,7 +358,8 @@ theorem isPPT_hmqvEavToDDH (F : PrimeOrderGroupFamily) {Id : Type*}
   unfold Eavesdropper.IsPPT at hA
   have _ := (computableInPolyTime_hmqvDDHShift F H idA idB hHB hHA).comp'
     (g := fun ((ddh, a), b) => (⟨ddh, a, b⟩ : HMQVShiftIn F)) (by realize_ppt)
-  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, hmqvEavToDDH]
+  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, hmqvEavToDDH]
 
 /-- Ideal key distribution for passive HMQV: uniform group element in `F.Carrier`. -/
 @[expose] noncomputable def hmqvIdealKey (F : PrimeOrderGroupFamily)

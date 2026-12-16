@@ -528,7 +528,8 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
       caller.2 request.2 cache result hcache hresult
     exact ⟨hcache', hlen.trans (by dsimp only [resources, elemBound]; lia), hgrowth⟩
   dsimp only [ddhCallerEncoding, runFrontier] at hrun
-  realize_ppt [DDHDistinguisher.IsPPT, naorReingoldDescToDDHDistinguisher]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, naorReingoldDescToDDHDistinguisher]
 
 private theorem isOraclePPTOn_adversary_encDesc {F : PrimeOrderGroupFamily}
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :

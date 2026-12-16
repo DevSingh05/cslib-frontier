@@ -212,7 +212,8 @@ theorem isPPT_seededDDHDistinguisher {seedLen : ℕ → F.Desc → ℕ}
         (f := fun p : F.DDHInput × List Bool => (p.1.secParam, (p.1.groupParameters, p.2),
           F.encode _ p.1.leftPublic, F.encode _ p.1.rightPublic, F.encode _ p.1.candidateShared))
         (by realize_ppt) fun _ => rfl)
-  realize_ppt [DDHDistinguisher.IsPPT, seededDDHDistinguisher]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, seededDDHDistinguisher]
 
 /-- **Preservation of `DDH` under public-seed augmentation**: if `F.DDH setup` holds and
 `seedLen` is polynomial-time computable in unary, then `F.withSeed.DDH (F.seededSetup setup

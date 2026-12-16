@@ -381,7 +381,8 @@ theorem isPPT_bmOTSemiHonestToDDHDistinguisher (F : DecodablePrimeOrderGroupFami
     (env : BMOTSemiHonestEnv F.toPrimeOrderGroupFamily) (henv : env.IsPPT) :
     PrimeOrderGroupFamily.DDHDistinguisher.IsPPT (bmOTSemiHonestToDDHDistinguisher F env) := by
   obtain ⟨hc, hd⟩ := henv
-  rw [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT]
+  rw [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith]
   realize_ppt [bmOTSemiHonestToDDHDistinguisher]
 
 /-- Exact algebraic equivalence between the honest sender response and the DDH reduction's

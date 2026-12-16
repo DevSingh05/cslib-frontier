@@ -400,7 +400,8 @@ theorem isPPT_dhSampledDistinguisher (F : DecodablePrimeOrderGroupFamily)
       (by realize_ppt [ddhEnc]) (by realize_ppt) (by realize_ppt [tupleOf, ddhEnc])).congr
       fun _ => rfl
   realize_ppt [dhSampledDistinguisher, dhDistinguisher,
-    PrimeOrderGroupFamily.DDHDistinguisher.IsPPT]
+    PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith]
 
 /-! ### Lifting the concrete DDH advantage bound over a sampled auxiliary input -/
 

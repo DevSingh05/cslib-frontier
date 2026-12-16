@@ -530,7 +530,7 @@ theorem keyDerivation_secure_additivePrimeGroups :
         (additivePrimeGroups.withSeed.kdfSecret
           (additivePrimeGroups.seededSetup bertrandSetup
             (additivePrimeGroups.linearHashSeedLen (fun n => n + 1) orderBitsBound)))
-        PrimeOrderGroupFamily.DDHInput.toCDHInput
+        CyclicGroupFamily.DDHInputFor.toCDHInput
         (fun x => additivePrimeGroups.linearHashKDF halfOrderBitsLen orderBitsBound
           (x.groupParameters,
             additivePrimeGroups.withSeed.encode x.groupParameters x.candidateShared))
@@ -718,7 +718,7 @@ example (F : PrimeOrderGroupFamily) {setup : ℕ → PMF F.Desc} {keyLen bound :
     {msgLen qMin : ℕ → ℕ} (h : F.LinearHashKDFConditions setup keyLen bound msgLen qMin) :
     SecureAgainstTarget F.withSeed.encCDHInput encBits
       (F.withSeed.kdfSecret (F.seededSetup setup (F.linearHashSeedLen msgLen bound)))
-      PrimeOrderGroupFamily.DDHInput.toCDHInput
+      CyclicGroupFamily.DDHInputFor.toCDHInput
       (fun x => F.linearHashKDF keyLen bound
         (x.groupParameters, F.withSeed.encode x.groupParameters x.candidateShared))
       (fun n => Cslib.BitString.uniformList (msgLen n)) :=

@@ -26,7 +26,7 @@ This module shows (`secureKDF_iff_keyDerivation`) that `F.SecureKDF setup H msgL
 of `KeyDerivation.SecureAgainstTarget`: the secret `F.kdfSecret setup n` packages a random
 `F.DDHInput` drawing
 `d ← setup n` and independent uniform `a, b, c` (via `F.ddhRandomTupleLaw`), the public side
-information is `DDHInput.toCDHInput`, the derived key is
+information is `CyclicGroupFamily.DDHInputFor.toCDHInput`, the derived key is
 `fun x => H (x.groupParameters, F.encode x.groupParameters x.candidateShared)`, and the ideal key
 law is `BitString.uniformList (msgLen n)`. Combined with
 `PrimeOrderGroupFamily.secureKDF_linearHashKDF`
@@ -72,7 +72,7 @@ theorem secureKDF_iff_keyDerivation (setup : ℕ → PMF F.Desc)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) :
     F.SecureKDF setup H msgLen ↔
       KeyDerivation.SecureAgainstTarget F.encCDHInput encBits (F.kdfSecret setup)
-        DDHInput.toCDHInput
+        CyclicGroupFamily.DDHInputFor.toCDHInput
         (fun x => H (x.groupParameters, F.encode x.groupParameters x.candidateShared))
         (fun n => Cslib.BitString.uniformList (msgLen n)) := by
   refine ⟨fun h D hD => (h (fun n d u v key => D n ⟨n, d, u, v⟩ key)

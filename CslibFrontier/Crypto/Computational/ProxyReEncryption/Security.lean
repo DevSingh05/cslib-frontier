@@ -853,7 +853,8 @@ theorem isPPT_bbsSingleMsgDDHDistinguisher {F : PrimeOrderGroupFamily}
     (hm : ComputableInPolyTime (fun ⟨n, d⟩ => m n d) (encProd encUnary F.encDesc) encBits)
     (hD : IsPPTOn (encKeyedInput encBits) encBool (fun ⟨n, pk, ct⟩ => D n pk ct)) :
     (bbsSingleMsgDDHDistinguisher F m D).IsPPT := by
-  dsimp only [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, bbsSingleMsgDDHDistinguisher]
+  dsimp only [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, bbsSingleMsgDDHDistinguisher]
   have hD' : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
       (fun x : ℕ × List Bool × List Bool => D x.1 x.2.1 x.2.2) := hD
   have hm' : ComputableInPolyTime (fun x : ℕ × F.Desc => m x.1 x.2)

@@ -2357,7 +2357,8 @@ private theorem isPPT_dhpsiSpecToDDH (F : DecodablePrimeOrderGroupFamily) {V : T
     (spec : DHPSIHybridSpec F V) {Q : ℕ → ℕ}
     (hQ : ComputableInPolyTime Q encUnary encUnary) :
     (dhpsiSpecToDDH F spec Q).IsPPT := by
-  unfold PrimeOrderGroupFamily.DDHDistinguisher.IsPPT dhpsiSpecToDDH
+  unfold PrimeOrderGroupFamily.DDHDistinguisher.IsPPT
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith dhpsiSpecToDDH
   have ddx := ComputableInPolyTime.id' (encIn := F.encDDHInput)
   have hn := F.encDDHInput_secParam_polyTime ddx
   have hQb := ComputableInPolyTime.unary_to_binary.comp (hQ.comp hn)

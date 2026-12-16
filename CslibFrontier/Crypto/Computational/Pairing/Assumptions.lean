@@ -504,7 +504,8 @@ theorem DecisionBDH.negligible_inv_order {P : PairingGroupFamily} {d : ℕ → P
 
 /-- `symmetricDDHDistinguisher` is uniform strict PPT. -/
 theorem isPPT_symmetricDDHDistinguisher : P.symmetricDDHDistinguisher.IsPPT := by
-  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, symmetricDDHDistinguisher,
+  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, symmetricDDHDistinguisher,
     symmetricDDHCheck]
 
 private theorem symmetricDDHCheck_eq_of_symmetric (h : P.G₁ = P.G₀.self) (d : P.G₀.Desc)

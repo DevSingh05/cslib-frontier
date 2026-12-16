@@ -570,7 +570,8 @@ theorem isPPT_thresholdToDDHDistinguisher {F : PrimeOrderGroupFamily}
     (computableInPolyTime_simulateViewFromExps F (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (by realize_ppt)).encoding_comp
   have _ := hsim
-  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, thresholdToDDHDistinguisher]
+  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, thresholdToDDHDistinguisher]
 
 private noncomputable def thresholdElGamalSimGame (F : PrimeOrderGroupFamily) {Msg : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)

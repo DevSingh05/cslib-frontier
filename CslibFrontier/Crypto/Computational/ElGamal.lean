@@ -447,7 +447,8 @@ theorem isPPT_elGamalMsgToDDHDistinguisher {Msg : Type} {encMsg : Msg ↪ List B
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit).IsPPT := by
-  realize_ppt [DDHDistinguisher.IsPPT, elGamalMsgToDDHDistinguisher]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, elGamalMsgToDDHDistinguisher]
 
 /-- Ideal-sampling step toward `DDH.indcpaOn_elGamalEncryptProb`, not the cited result: under DDH,
 when `valid` admits only group elements under `encodeMsg` on groups supported by `setup`, every
@@ -555,7 +556,7 @@ noncomputable def kdfIdealGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → �
 
 /-- The input of a key-derivation distinguisher: a CDH input and a candidate key word, which is
 `H (d, encode (c • g))` in the real experiment and uniform in the ideal one. -/
-structure KDFInput extends F.CDHInput where
+structure KDFInput extends toCDHInput : CyclicGroupFamily.CDHInputFor F.Desc F.Carrier where
   /-- The candidate key word. -/
   key : List Bool
 

@@ -850,7 +850,9 @@ membership, samples an independent random ciphertext pair `ct₁ = (v₁ • g, 
 theorem isPPT_equalPlaintextsReencryptToDDH {A : WordEqualPlaintextsReencryptAdversary F}
     (hA : A.IsPPT) : (F.equalPlaintextsReencryptToDDH A).IsPPT := by
   rcases hA with ⟨_, _⟩
-  realize_ppt [DDHDistinguisher.IsPPT, equalPlaintextsReencryptToDDH, reencryptSimProof]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, equalPlaintextsReencryptToDDH,
+    reencryptSimProof]
 
 private theorem encScalar_sub_val_mod (d : F.Desc) (β : ZMod (F.order d)) :
     ((F.order d - β.val) % F.order d).bits = F.encScalar d (-β) := by

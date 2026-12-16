@@ -327,7 +327,8 @@ their `Game.advantage`. Over a parameter family, `realGame` and `idealGame` run
 [`ElGamal/KeyDerivation.lean`](../../CslibFrontier/Crypto/Computational/ElGamal/KeyDerivation.lean)
 connects the prime-order group notion: `F.secureKDF_iff_keyDerivation` proves `F.SecureKDF setup H
 msgLen` equivalent to `KeyDerivation.SecureAgainstTarget` for the secret `F.kdfSecret setup` (a random
-`F.DDHInput`), side information `DDHInput.toCDHInput` (`F.encCDHInput`), derived key
+`F.DDHInput`), side information `CyclicGroupFamily.DDHInputFor.toCDHInput` (`F.encCDHInput`),
+derived key
 `fun x => H (x.groupParameters, F.encode x.groupParameters x.candidateShared)`, and ideal key law
 `fun n => Cslib.BitString.uniformList (msgLen n)`. The
 [key-derivation client](../../CslibFrontierTests/Crypto/KeyDerivation.lean) checks the printed

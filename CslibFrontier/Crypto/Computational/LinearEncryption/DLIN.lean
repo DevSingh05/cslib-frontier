@@ -280,7 +280,8 @@ theorem isPPT_ddhToDLINDistinguisher {D : DLINDistinguisher F} (hD : D.IsPPT) :
         split_ifs <;> rfl
       rw [hite]
       realize_ppt
-  realize_ppt [DDHDistinguisher.IsPPT, ddhToDLINDistinguisher]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, ddhToDLINDistinguisher]
 
 private theorem advantage_dlin_ddh_hop (setup : ℕ → PMF F.Desc) (n : ℕ)
     (dlinG ddhG : (d : F.Desc) → ProbComp Bool)

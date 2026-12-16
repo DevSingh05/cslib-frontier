@@ -134,14 +134,45 @@ not theorems.
 
 namespace Cslib.Crypto.CyclicGroupFamily
 
-open Probability
+open Probability Turing.MultiTapeTM
 
 variable (F : CyclicGroupFamily)
+
+/-- The input of a CDH adversary: the security parameter, public group parameters `d` and two
+elements of `Carrier d`, which are `a • g` and `b • g` in the experiment. -/
+structure CDHInputFor (Desc : Type) (Carrier : Desc → Type) where
+  /-- The security parameter, given to machines in unary. -/
+  secParam : ℕ
+  /-- Public parameters selecting the group, its order and generator within the family.
+  For Schnorr groups these contain the modulus `p`, subgroup order `q` and generator `g`. -/
+  groupParameters : Desc
+  /-- The first public element, `a • g` in the experiment. -/
+  leftPublic : Carrier groupParameters
+  /-- The second public element, `b • g` in the experiment. -/
+  rightPublic : Carrier groupParameters
+
+/-- The input of a DDH distinguisher: a CDH input and a candidate shared element, which is
+`(a * b) • g` in the real experiment and an independent `c • g` in the random one. -/
+structure DDHInputFor (Desc : Type) (Carrier : Desc → Type)
+    extends toCDHInput : CDHInputFor Desc Carrier where
+  /-- The candidate shared element. -/
+  candidateShared : Carrier groupParameters
+
+/-- A DDH challenge specialized to a cyclic family. -/
+abbrev DDHInput := DDHInputFor F.Desc F.Carrier
 
 /-- A distinguisher reads a security parameter, group description and three group elements.
 The interface needs only the dependent carrier, independently of any order hypothesis. -/
 abbrev DDHDistinguisherFor (Desc : Type) (Carrier : Desc → Type) : Type :=
   ℕ → (d : Desc) → Carrier d → Carrier d → Carrier d → ProbComp Bool
+
+/-- Uniform strict PPT on the challenge encoding. Both families supply the same flattened
+layout. Only the prime-order encoding generates an additional projection rule for CDH. -/
+abbrev DDHDistinguisherFor.IsPPTWith {Desc : Type} {Carrier : Desc → Type}
+    (enc : DDHInputFor Desc Carrier ↪ List Bool)
+    (distinguisher : DDHDistinguisherFor Desc Carrier) : Prop :=
+  IsPPTOn enc encBool fun x =>
+    distinguisher x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared
 
 /-- DDH distinguishers over a cyclic family. -/
 abbrev DDHDistinguisher : Type := DDHDistinguisherFor F.Desc F.Carrier
@@ -173,36 +204,25 @@ variable (F : PrimeOrderGroupFamily)
 
 /-! ### Adversary inputs and their encodings -/
 
-/-- The input of a CDH adversary: the security parameter, public group parameters `d` and two
-elements of `F.Carrier d`, which are `a • g` and `b • g` in the experiment. -/
-structure CDHInput where
-  /-- The security parameter, given to machines in unary. -/
-  secParam : ℕ
-  /-- Public parameters selecting the group, its prime order and generator within the family.
-  For Schnorr groups these contain the modulus `p`, subgroup order `q` and generator `g`. -/
-  groupParameters : F.Desc
-  /-- The first public element, `a • g` in the experiment. -/
-  leftPublic : F.Carrier groupParameters
-  /-- The second public element, `b • g` in the experiment. -/
-  rightPublic : F.Carrier groupParameters
+/-- A CDH challenge specialized to a prime-order family. -/
+abbrev CDHInput := CyclicGroupFamily.CDHInputFor F.Desc F.Carrier
 
-/-- The input of a DDH distinguisher: a CDH input and a candidate shared element, which is
-`(a * b) • g` in the real experiment and an independent `c • g` in the random one. -/
-structure DDHInput extends F.CDHInput where
-  /-- The candidate shared element. -/
-  candidateShared : F.Carrier groupParameters
+/-- A DDH challenge specialized to a prime-order family. -/
+abbrev DDHInput := CyclicGroupFamily.DDHInputFor F.Desc F.Carrier
 
 /-- The encoding of a CDH input: the unary security parameter, the group parameters and the words
 `F.encode d u`, `F.encode d v` of the public elements, each framed except the last
 (`encCDHInput_apply`). -/
-enc_structure encCDHInput (F : PrimeOrderGroupFamily) : CDHInput F where
+enc_structure encCDHInput (F : PrimeOrderGroupFamily) :
+    CyclicGroupFamily.CDHInputFor F.Desc F.Carrier where
   secParam : encUnary, groupParameters : F.encDesc,
   leftPublic : (F.encode groupParameters) using (F.encode_injective groupParameters),
   rightPublic : (F.encode groupParameters) using (F.encode_injective groupParameters)
 
 /-- The encoding of a DDH input: the fields of its CDH input followed by the word of the candidate
 shared element, each framed except the last (`encDDHInput_apply`). -/
-enc_structure encDDHInput (F : PrimeOrderGroupFamily) : DDHInput F
+enc_structure encDDHInput (F : PrimeOrderGroupFamily) :
+    CyclicGroupFamily.DDHInputFor F.Desc F.Carrier
     flattened toCDHInput : (F.encCDHInput) where
   secParam : encUnary, groupParameters : F.encDesc,
   leftPublic : (F.encode groupParameters) using (F.encode_injective groupParameters),
@@ -369,8 +389,7 @@ variable {F} in
 /-- A DDH distinguisher is PPT when one uniform strict PPT machine reads `encDDHInput` and writes
 the distinguisher's output bit. -/
 def DDHDistinguisher.IsPPT (distinguisher : F.DDHDistinguisher) : Prop :=
-  IsPPTOn F.encDDHInput encBool fun x =>
-    distinguisher x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared
+  CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith F.encDDHInput distinguisher
 
 /-- The real DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 0): choose group parameters
 `d` using the arbitrary setup law, then run `Cslib.Crypto.ddhRealExperiment` in `F.Carrier d`. -/
@@ -486,7 +505,8 @@ theorem succProbability_cdhGame_le_advantage_ddh_add (setup : ℕ → PMF F.Desc
 /-- The CDH-to-DDH reduction is uniform strict PPT when the CDH adversary is. -/
 theorem isPPT_cdhToDDHDistinguisher {adversary : F.CDHAdversary} (hA : adversary.IsPPT) :
     (F.cdhToDDHDistinguisher adversary).IsPPT := by
-  refine ((IsPPTOn.preprocess hA (prepare := DDHInput.toCDHInput) (by fun_prop)).map_with
+  refine ((IsPPTOn.preprocess hA (prepare :=
+      CyclicGroupFamily.DDHInputFor.toCDHInput) (by fun_prop)).map_with
     (f := fun x z => decide (z = F.encode x.groupParameters x.candidateShared))
     (by fun_prop)).congr fun x => ?_
   simp [cdhToDDHDistinguisher, cdhToDDH, (F.encode_injective _).eq_iff]
@@ -678,7 +698,8 @@ theorem isPPT_ddhSelfReduceDistinguisher {distinguisher : F.DDHDistinguisher}
     simp only [ddhRerandomize, ← Nat.cast_mul]
     exact hD.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   dsimp only at hbody
-  realize_ppt [DDHDistinguisher.IsPPT, ddhSelfReduceDistinguisher]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, ddhSelfReduceDistinguisher]
 
 /-- **Sampling loss of the DDH self-reduction**: on any fixed triple, replacing the three exact
 uniform exponents of `ddhRerandomizeLaw` by the `sampleExp` draws of
@@ -896,7 +917,8 @@ theorem isPPT_ddhAmplifiedDecider {distinguisher : F.DDHDistinguisher} (hD : dis
   have _ : IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 (F.generator p.2)) :=
     hself.comp (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  dsimp only [DDHDistinguisher.IsPPT] at hself ⊢
+  dsimp only [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith] at hself ⊢
   realize_ppt [ddhAmplifiedDecider]
 
 private theorem cast_sub_add_sub_eq_abs (a b : ℕ) :

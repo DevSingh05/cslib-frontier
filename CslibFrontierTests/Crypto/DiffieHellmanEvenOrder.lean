@@ -349,6 +349,12 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (D : F.DDHDisti
     F.ddhRandomGame setup D = F.toCyclicGroupFamily.ddhRandomGame setup D :=
   ⟨rfl, rfl⟩
 
+-- No encoding equivalence or transport of Turing-machine witnesses is needed.
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (D : F.DDHDistinguisher) :
+    (CyclicGroupFamily.DDHDistinguisher.IsPPT (F := F.toCyclicGroupFamily) D ↔ D.IsPPT) ∧
+    (F.toCyclicGroupFamily.DDH setup ↔ F.DDH setup) :=
+  ⟨Iff.rfl, Iff.rfl⟩
+
 /-- A prime-order family whose setup law only produces groups of order `2` fails DDH:
 `ddh_toCyclicGroupFamily_iff` transfers `not_ddh_of_even_order`. -/
 theorem not_ddh_of_order_eq_two (F : PrimeOrderGroupFamily) {setup : ℕ → PMF F.Desc}
