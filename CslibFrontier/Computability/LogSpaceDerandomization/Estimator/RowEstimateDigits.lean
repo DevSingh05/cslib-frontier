@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Capp
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.PortDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TaskOutputDigits
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.ScoreRank
+import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 
 /-!
 # Guarded row estimates
@@ -180,7 +181,7 @@ is applied. The score streams evaluate the clamped rows. -/
 theorem taskGateDigits_value {P : ℕ} [Fact P.Prime] {B : HierarchyBase concreteParams}
     {E : ℕ → Estimates P concreteParams} (p : EstimatorParams) (M b : ℕ)
     (τ : RowTask P concreteParams) (σ : Environment P 3) (y : ZMod P)
-    (hb : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+    (hb : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ b) (hζ0 : 0 ≤ p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (E m).Shaped)
     (count : ℕ → ℕ → ℕ) (read : ZMod P → ℕ → Dig) :
     let score x := taskClamped p B E M b τ

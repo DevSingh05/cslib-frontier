@@ -208,7 +208,7 @@ theorem eventually_visits_mem_Icc (hG : G.toSimpleGraph.Connected) (u v : V) {ε
         cast_linarith
       · have := (abs_sum_le_sum_abs _ _).trans
           (sum_le_card_nsmul (range (s + 1)) (fun j => |(G.walk ^ j) f w|) 1 fun j _ =>
-            G.abs_walk_pow_le zero_le_one hf1 j w)
+            G.abs_walk_pow_le hf1 j w)
         simp only [card_range, nsmul_eq_mul, mul_one, Nat.cast_add, Nat.cast_one] at this
         cast_linarith [Nat.lt_of_not_le h]
     rw [expect_visitSum, hshift]

@@ -36,23 +36,18 @@ variable {Ω V E I : Type*} [Fintype Ω] [Fintype V] [Fintype E] {X Y : Ω → V
 omit [Fintype V] in
 /-- Walks keep bounds. -/
 theorem abs_conditionalWalk_le (G : ∀ x y, RotationMap (RetainedPairSlice X Y x y) E)
-    (t : V → V → ℕ) {F : Ω → V → V → ℝ} {C : ℝ} (hC : 0 ≤ C) {x y : V}
+    (t : V → V → ℕ) {F : Ω → V → V → ℝ} {C : ℝ} {x y : V}
     (hF : ∀ σ, |F σ x y| ≤ C) (σ : Ω) : |conditionalWalk X Y G t F σ x y| ≤ C := by
   rw [conditionalWalk]
   split_ifs with h
-  · exact RotationMap.abs_walk_pow_le _ hC (fun τ : RetainedPairSlice X Y x y => hF τ.val) _ _
-  · simpa using hC
+  · exact RotationMap.abs_walk_pow_le _ (fun τ : RetainedPairSlice X Y x y => hF τ.val) _ _
+  · simpa using (abs_nonneg _).trans (hF σ)
 
 /-! ### The differences between two slacks -/
 
 section Window
 
 variable (l M : ℕ) (h : I → ℤ) (d : ℕ)
-
-/-- The budgets of the slack `2 * d` end before those of the slack `d`. -/
-theorem lastBudget_two_mul_le (c : ℕ) (z : ℤ) : lastBudget M (2 * d) c z ≤ lastBudget M d c z := by
-  unfold lastBudget
-  omega
 
 /-- The budget of the difference `r` of the line `i`, counted from the last one. -/
 @[expose] def slackBudget (i : I) (r : ℕ) : ℕ := lastBudget M d 2 (h i) - 1 - r
@@ -72,7 +67,9 @@ theorem slackCount_le (i : I) : slackCount M h d i ≤ d := by
 theorem sum_slack_eq {g : ℕ → ℝ} (i : I) :
     ∑ m ∈ range (lastBudget M d 2 (h i)), g m - ∑ m ∈ range (lastBudget M (2 * d) 2 (h i)), g m =
       ∑ r : Fin d, if r.val < slackCount M h d i then g (slackBudget M h d i r.val) else 0 := by
-  rw [← sum_range_add_sum_Ico _ (lastBudget_two_mul_le M d 2 (h i)), add_sub_cancel_left,
+  have hle : lastBudget M (2 * d) 2 (h i) ≤ lastBudget M d 2 (h i) :=
+    lastBudget_antitone M 2 (h i) (by omega)
+  rw [← sum_range_add_sum_Ico _ hle, add_sub_cancel_left,
     Fin.sum_univ_eq_sum_range (fun r => if r < slackCount M h d i then
       g (slackBudget M h d i r) else 0), ← sum_filter]
   symm
@@ -137,13 +134,15 @@ theorem abs_slackPrefix_sub_le {R d : ℕ} {B : ℝ} (hB : 0 ≤ B)
   let D (i : I) (m : ℕ) : ℝ := conditionalWalk X Y G (fun _ _ => l * (M - (m + 1)))
     (fun σ x y => Z i (m + 1) σ x y - Z i m σ x y) σ x y
   have hD (i : I) (hi : i ∈ S) (m : ℕ) : |D i m| ≤ B * 2 ^ (h i).natAbs :=
-    abs_conditionalWalk_le G _ (by positivity) (fun σ => hZ i hi m σ) σ
+    abs_conditionalWalk_le G _ (fun σ => hZ i hi m σ) σ
   -- the lines that are read have small scales
   have hline (i : I) (hi : i ∈ S) :
       |∑ m ∈ range (lastBudget M d 2 (h i)), D i m -
         ∑ m ∈ range (lastBudget M (2 * d) 2 (h i)), D i m| ≤
       if (h i).natAbs < d then d * (B * 2 ^ d) else 0 := by
-    rw [← sum_range_add_sum_Ico _ (lastBudget_two_mul_le M d 2 (h i)), add_sub_cancel_left]
+    have hle : lastBudget M (2 * d) 2 (h i) ≤ lastBudget M d 2 (h i) :=
+      lastBudget_antitone M 2 (h i) (by omega)
+    rw [← sum_range_add_sum_Ico _ hle, add_sub_cancel_left]
     split_ifs with hz
     · refine (abs_sum_le_sum_abs _ _).trans ((sum_le_card_nsmul _ _ (B * 2 ^ d) fun m _ =>
         (hD i hi m).trans (mul_le_mul_of_nonneg_left
