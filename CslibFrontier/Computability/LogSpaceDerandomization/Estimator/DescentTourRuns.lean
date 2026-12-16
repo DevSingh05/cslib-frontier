@@ -27,7 +27,8 @@ descent tour.
 
 ## Main definitions
 
-* `PositionDescent.termVal`: the endpoint of a term from the values of the child rows.
+* `DescentLine.endpoint`, `PositionDescent.termVal`: the endpoint of a line or of a term from the
+  values of the child rows.
 * `PositionDescent.Solves`: the equations of the descent at the replayed rows.
 
 ## Main results
@@ -42,18 +43,23 @@ namespace Matrix.HierarchyParams.H4RankEnvironment
 
 open Turing.CounterProgram.WithCalls
 
+/-- The endpoint of a line at the cursor `x`: its move, then the value of the entered child row at
+its port (or the moved cursor at a leaf), then the final map and the terminal test. -/
+def DescentLine.endpoint {ρ σ : Type*} (l : DescentLine ρ σ) (val : ρ → σ → ℕ → ℕ → Option σ)
+    (x : σ) : Option σ :=
+  (l.move.up l.port x).bind fun tx =>
+    ((match l.child with
+      | none => some tx.2
+      | some (c', q) => val c' tx.2 0 q).bind l.post).filter l.fits
+
 namespace PositionDescent
 
 variable {ρ σ : Type*} (D : PositionDescent ρ σ) (root : ρ)
 
-/-- The endpoint of the term `e` of group code `ℓ` of the row `c` at the cursor `x`: the move of
-its line, then the value of the entered child row at its port (or the moved cursor at a leaf),
-then the final map and the terminal test. -/
+/-- The endpoint of the term `e` of group code `ℓ` of the row `c` at the cursor `x`: the endpoint
+of its line. -/
 def termVal (val : ρ → σ → ℕ → ℕ → Option σ) (c : ρ) (ℓ e : ℕ) (x : σ) : Option σ :=
-  (D.line c ℓ e).bind fun l => (l.move.up l.port x).bind fun tx =>
-    ((match l.child with
-      | none => some tx.2
-      | some (c', q) => val c' tx.2 0 q).bind l.post).filter l.fits
+  (D.line c ℓ e).bind fun l => l.endpoint val x
 
 /-- The values `val c x ℓ o` of the number `o` after the group code `ℓ` satisfy the equations of
 the descent at every row replayed from the root. -/
@@ -152,17 +158,19 @@ private theorem runs_walk {Lb : σ → Prop} (hv : D.Valid root Lb) (c : ρ) :
       (D.termVal val c ℓ e x = none → Stuck D root (x, .chosen rs ℓ e)) := by
     have hla : D.lineAt root rs ℓ e = D.line c ℓ e := by simp [lineAt, hrow]
     rcases hl : D.line c ℓ e with _ | l
-    · refine ⟨fun y h => by simp [termVal, hl] at h, fun _ => stuck_self ?_ (by simp)⟩
+    · refine ⟨fun y h => by simp [termVal, DescentLine.endpoint, hl] at h,
+        fun _ => stuck_self ?_ (by simp)⟩
       simp [step, hla, hl]
     rcases hu : l.move.up l.port x with _ | ⟨t, x'⟩
-    · refine ⟨fun y h => by simp [termVal, hl, hu] at h, fun _ => stuck_self ?_ (by simp)⟩
+    · refine ⟨fun y h => by simp [termVal, DescentLine.endpoint, hl, hu] at h,
+        fun _ => stuck_self ?_ (by simp)⟩
       simp [step, hla, hl, hu]
     have hcl := close_cases (r := ⟨ℓ, e, t⟩) hrow hl
     rcases hch : l.child with _ | ⟨c', q⟩
     · have hst : D.step root (x, .chosen rs ℓ e) = some (x', .arrived rs ⟨ℓ, e, t⟩) := by
         simp [step, hla, hl, hu, hch]
       have hval : D.termVal val c ℓ e x = (l.post x').filter l.fits := by
-        simp [termVal, hl, hu, hch]
+        simp [termVal, DescentLine.endpoint, hl, hu, hch]
       rw [hval]
       refine ⟨fun y h => ?_, fun h => ?_⟩
       · obtain ⟨z, hz, hr⟩ := (hcl x').1 y h
@@ -174,7 +182,7 @@ private theorem runs_walk {Lb : σ → Prop} (hv : D.Valid root Lb) (c : ρ) :
         row_cons_eq_some.mpr ⟨l, by simpa [hla] using hl, q, hch⟩
       have ih := ihk (rank c') (hrank hl hch) c' rfl hrow' x' 0 q
       have hval : D.termVal val c ℓ e x = ((val c' x' 0 q).bind l.post).filter l.fits := by
-        simp [termVal, hl, hu, hch]
+        simp [termVal, DescentLine.endpoint, hl, hu, hch]
       rw [hval]
       rcases hc' : val c' x' 0 q with _ | y'
       · exact ⟨fun y h => by simp at h, fun _ => Stuck.head hst (ih.2 hc')⟩
