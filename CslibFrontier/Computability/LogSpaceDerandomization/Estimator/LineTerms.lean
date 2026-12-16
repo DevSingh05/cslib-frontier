@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedTable
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Lines
 public import CslibFrontier.Foundations.Algebra.BigOperators.SparseSum
 
 /-!
@@ -40,7 +40,7 @@ variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
 /-- Port positions for the tables and the first matrix. Different ports have different positions.
 The first matrix is covered from the start. Table coverage is established at individual budgets
 by the evaluator's induction. -/
-structure PortSystem (B : HierarchyBase HP) (E : ℕ → Estimates P HP) (N : ℕ) where
+structure PortSystem (P : ℕ) [Fact P.Prime] (B : HierarchyBase HP) (N : ℕ) where
   /-- The position of a port of a table. -/
   pos : RowTask P HP → ℕ → Environment P 3 → ZMod P → Fin N → Option (ZMod P)
   /-- The position of a port of the first matrix. -/
@@ -50,7 +50,7 @@ structure PortSystem (B : HierarchyBase HP) (E : ℕ → Estimates P HP) (N : �
   base_cover (x y) : B.stage P 0 x y ≠ 0 → ∃ p, base x p = some y
 
 /-- Every table and the first matrix have a port at every position. -/
-private example (B : HierarchyBase HP) (E : ℕ → Estimates P HP) : PortSystem B E P where
+private example (B : HierarchyBase HP) : PortSystem P B P where
   pos _ _ _ _ p := some (p.val : ZMod P)
   base _ p := some (p.val : ZMod P)
   pos_inj _ _ _ _ p p' _ h h' := Fin.ext (by
@@ -63,22 +63,24 @@ private example (B : HierarchyBase HP) (E : ℕ → Estimates P HP) : PortSystem
 
 namespace PortSystem
 
-variable {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ} (Q : PortSystem B E N)
+variable {B : HierarchyBase HP} {N : ℕ} (Q : PortSystem P B N) (E : ℕ → Estimates P HP)
 
-/-- Every nonzero entry of a table at this budget has a port. -/
+/-- Every nonzero entry of a table of the estimates `E` at this budget has a port. -/
 @[expose] def CoversRowsAt (m : ℕ) : Prop :=
   ∀ (τ : RowTask P HP) (σ : Environment P 3) (x y : ZMod P), (E m).row τ σ x y ≠ 0 →
     ∃ p, Q.pos τ m σ x p = some y
 
-/-- The value of a port. -/
+/-- The value of a port in the estimates `E`. -/
 @[expose] noncomputable def val (τ : RowTask P HP) (m : ℕ) (σ : Environment P 3) (x : ZMod P)
     (p : Fin N) : ℝ :=
   (Q.pos τ m σ x p).elim 0 ((E m).row τ σ x)
 
+variable {E}
+
 /-- A row is the sum of its ports. -/
-theorem sparse_row (τ : RowTask P HP) {m : ℕ} (h : Q.CoversRowsAt m)
+theorem sparse_row (τ : RowTask P HP) {m : ℕ} (h : Q.CoversRowsAt E m)
     (σ : Environment P 3) (x : ZMod P) :
-    SparseSum (Q.pos τ m σ x) (Q.val τ m σ x) ((E m).row τ σ x) :=
+    SparseSum (Q.pos τ m σ x) (Q.val E τ m σ x) ((E m).row τ σ x) :=
   SparseSum.of_ports (Q.pos_inj τ m σ x) (h τ σ x)
 
 /-- A term with one port, as a term with two ports. -/
@@ -121,7 +123,7 @@ open Classical in
 open Classical in
 /-- The endpoints of one line use only the table ports at that line's clock
 and the ports of the first matrix. -/
-theorem linePt_congr {E' : ℕ → Estimates P HP} (Q' : PortSystem B E' N)
+theorem linePt_congr (Q' : PortSystem P B N)
     (hbase : Q.base = Q'.base) (m : ℕ)
     (hpos : ∀ task, Q.pos task m = Q'.pos task m) (ix : LineIx (Fin (HP.m + 1)))
     (σ : Environment P 3) (x : ZMod P) (c : Fin N × Fin N) :
@@ -131,22 +133,23 @@ theorem linePt_congr {E' : ℕ → Estimates P HP} (Q' : PortSystem B E' N)
     cases h : τ.leftKind <;> simp only [linePt, h, hpos]
   | direct | copy | neg | exact | tail => simp only [linePt, hbase, hpos]
 
+variable (E) in
 open Classical in
-/-- The value of a term of a line. -/
+/-- The value of a term of a line in the estimates `E`. -/
 @[expose] noncomputable def lineVal : LineIx (Fin (HP.m + 1)) → ℕ → Environment P 3 → ZMod P →
     Fin N × Fin N → ℝ
-  | .direct k, m, σ, x => fun c => Q.val (τ.direct k) m σ x c.1
+  | .direct k, m, σ, x => fun c => Q.val E (τ.direct k) m σ x c.1
   | .product k, m, σ, x =>
     match τ.leftKind with
     | some κ => fun c => midScale P τ.stage *
         (((Q.pos (τ.left κ) m σ x c.1).filter fun z =>
           decide (τ.leftFrame.Y (copyBase P HP) τ.stage σ z)).elim 0 fun z =>
-            Q.val (τ.left κ) m σ x c.1 * Q.val (τ.right k) m σ z c.2)
+            Q.val E (τ.left κ) m σ x c.1 * Q.val E (τ.right k) m σ z c.2)
     | none => fun _ => 0
   | .copy k i j, m, σ, x => fun c => detectorWeight HP.κ (maxVec (fun i' =>
       (E m).vec (sourceDetector (τ.copyFrame k i j) (τ.stage - 1) i')) HP.k σ) i
-        (HierarchyBase.parent HP x) * Q.val (τ.copy k i j) m σ (HierarchyBase.parent HP x) c.1
-  | .neg, m, σ, x => fun c => Q.val τ.negative m σ x c.1
+        (HierarchyBase.parent HP x) * Q.val E (τ.copy k i j) m σ (HierarchyBase.parent HP x) c.1
+  | .neg, m, σ, x => fun c => Q.val E τ.negative m σ x c.1
   | .exact k, _, _, x => fun c => (Q.base x c.1).elim 0 fun y =>
       binFn HP k (fun _ => 1) (B.stage P 0 x y / rate k)
   | .tail, _, _, _ => fun _ => 0
@@ -154,7 +157,7 @@ open Classical in
 omit [NeZero N] in
 /-- A port of a shaped table has the same bounds as a table entry, including an empty port. -/
 theorem val_mem {m : ℕ} (hE : (E m).Shaped) (τ : RowTask P HP) (σ : Environment P 3) (x : ZMod P)
-    (i : Fin N) : Q.val τ m σ x i ∈ Set.Icc 0 (tableCap HP) := by
+    (i : Fin N) : Q.val E τ m σ x i ∈ Set.Icc 0 (tableCap HP) := by
   rw [val]
   cases Q.pos τ m σ x i with
   | none => exact ⟨le_rfl, zero_le_one.trans one_le_tableCap⟩
@@ -164,7 +167,7 @@ omit [NeZero N] in
 /-- The nonnegative terms of a shaped line fit in the line cap. -/
 theorem lineVal_mem {m : ℕ} (hE : (E m).Shaped) (ix : LineIx (Fin (HP.m + 1)))
     (σ : Environment P 3) (x : ZMod P) (c : Fin N × Fin N) :
-    Q.lineVal τ ix m σ x c ∈ Set.Icc 0 (lineCap HP) := by
+    Q.lineVal E τ ix m σ x c ∈ Set.Icc 0 (lineCap HP) := by
   classical
   have hz : (0 : ℝ) ∈ Set.Icc 0 (lineCap HP) := ⟨le_rfl, lineCap_nonneg⟩
   have cap {v : ℝ} (h : v ∈ Set.Icc 0 (tableCap HP)) : v ∈ Set.Icc 0 (lineCap HP) :=
@@ -205,9 +208,9 @@ theorem lineVal_mem {m : ℕ} (hE : (E m).Shaped) (ix : LineIx (Fin (HP.m + 1)))
 
 /-- **A line is the sum of its terms.** -/
 theorem sparse_line {n : ℕ} {ix : LineIx (Fin (HP.m + 1))}
-    (hix : ∀ k, ix = .exact k → τ.stage = 0) {m : ℕ} (hcover : Q.CoversRowsAt m)
+    (hix : ∀ k, ix = .exact k → τ.stage = 0) {m : ℕ} (hcover : Q.CoversRowsAt E m)
     (σ : Environment P 3) (x : ZMod P) :
-    SparseSum (Q.linePt τ ix m σ x) (Q.lineVal τ ix m σ x) ((lineOf B n E τ ix).est m σ x) := by
+    SparseSum (Q.linePt τ ix m σ x) (Q.lineVal E τ ix m σ x) ((lineOf B n E τ ix).est m σ x) := by
   classical
   cases ix with
   | direct k => exact sparse_single (Q.sparse_row _ hcover σ x)
@@ -257,16 +260,16 @@ theorem sparse_line {n : ℕ} {ix : LineIx (Fin (HP.m + 1))}
       simp only [exactTable, h0]
 
 /-- **The preparation is the sum of its terms.** -/
-theorem sparse_prep {m : ℕ} (h : Q.CoversRowsAt m) (σ : Environment P 3) (x : ZMod P) :
-    SparseSum (fun c => if τ.hasPrep then single (Q.pos τ.preparation m σ x) c else none)
-      (fun c => Q.val τ.preparation m σ x c.1) (prepEst E τ m σ x) := by
+theorem sparse_prep {m : ℕ} (h : Q.CoversRowsAt E m) (σ : Environment P 3) (x : ZMod P) :
+    SparseSum (fun c => if τ.masked then single (Q.pos τ.preparation m σ x) c else none)
+      (fun c => Q.val E τ.preparation m σ x c.1) (prepEst E τ m σ x) := by
   have h1 := sparse_single (Q.sparse_row τ.preparation h σ x)
   intro y
   have h1' := h1 y
   obtain ⟨F, l, κ, b⟩ := τ
   cases κ <;> cases b <;> first
-    | simpa only [RowTask.hasPrep, prepEst, Bool.not_false, ↓reduceIte] using h1'
-    | simp only [RowTask.hasPrep, prepEst, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    | simpa only [RowTask.masked, prepEst, Bool.not_false, ↓reduceIte] using h1'
+    | simp only [RowTask.masked, prepEst, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
         Pi.zero_apply, reduceCtorEq, sum_const_zero]
 
 end PortSystem

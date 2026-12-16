@@ -203,7 +203,7 @@ variable {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ} [NeZero N
 @[expose] noncomputable def termPt (o : Option (LineIx (Fin (HP.m + 1)))) (m : ℕ)
     (σ : Environment P 3) (x : ZMod P) (c : Fin N × Fin N) : Option (ZMod P) :=
   match o with
-  | none => if τ.hasPrep then single (Q.pos τ.preparation m σ x) c else none
+  | none => if τ.masked then single (Q.pos τ.preparation m σ x) c else none
   | some ix => Q.linePt τ ix m σ x c
 
 /-- The value of a term of a line, or of the preparation. -/
