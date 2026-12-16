@@ -14193,6 +14193,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Prog
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Copy
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Leaf
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Decode
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Increment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Computability.PCP.TwoProverGame.Sequential
 public import CslibFrontier.Crypto.Computational.Lattice.DualAttack
