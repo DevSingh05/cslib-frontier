@@ -224,7 +224,8 @@ Common Lean 4.37 pitfalls when adding `simp` and `grind` rules:
   exponential `def`s (`N := 2 ^ τ`, multi-factor products) untagged and expose linear bridge
   equations instead. `@[scoped grind =]` indexes the LHS while `@[scoped grind =_]` indexes the
   RHS, so pick the orientation whose indexed side carries the trigger term (e.g.
-  `@[scoped grind =_]` on `4 * N = 2 ^ W` lets `grind` discharge `N < 2 ^ W` without E-graph
+  `@[scoped grind =_]` on `4 * N = 2 ^ W`, paired with `0 < N` from a hypothesis or a
+  `scoped grind_pattern` positivity bound, lets `grind` discharge `N < 2 ^ W` without E-graph
   bloat). Keep `Fin (2 ^ τ)` and `Fin N` consistent across hypotheses so `rw` stays type-correct
   at `implicit` transparency, and supply a one-line `have` hint (e.g. `Nat.mul_le_mul_right` for
   `(N - 1) * k ≤ N * k`) when a product inequality is needed.
@@ -232,10 +233,12 @@ Common Lean 4.37 pitfalls when adding `simp` and `grind` rules:
   `∀ l ∈ lits, …`, `@[grind =]` rejects `∀` as a forbidden E-matching head, and `simpNF` flags
   `@[simp]` when `Prod.forall` or `Bool.forall_bool` reduces the LHS through the `abbrev`. Leave
   such lemmas untagged for explicit `simp only [h]`, or make the predicate a `def` when it should
-  own a normal form. Never add `@[simp]` to machine step functions or transition tables.
-- **E-matching respects `+` associativity:** A pattern `f (off + r)` does not match
-  left-associated `f (off + 2 + i)`. State slice lemmas in the shape callers write and prove them
-  directly from the definition with `grind [f]`.
+  own a normal form.
+- **E-matching respects `+` associativity for fixed base terms:** A pattern `f (Λ.offPos j + r)`
+  where `Λ.offPos j` is a fixed base term (rather than a bare pattern variable) does not match
+  left-associated `f (Λ.offPos j + 2 + i)` (parsed `f ((Λ.offPos j + 2) + i)`), whereas a bare
+  variable `off` in `f (off + r)` would bind `off := off + 2`. State fixed-offset slice lemmas in
+  the shape callers write and prove them directly from the definition with `grind [f]`.
 - **Avoid `simp only [def]` inside `ite` conditions before `rw [ite_eq_left …]`:** Unfolding inside
   the `Prop` of an `ite` without updating its `Decidable` instance causes `implicit`-transparency
   mismatches; prefer `split_ifs` or `rw [def]`.
