@@ -39,7 +39,7 @@ descent tour.
 
 @[expose] public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 open Turing.CounterProgram.WithCalls
 
@@ -242,4 +242,4 @@ theorem reaches_done_iff {Lb : σ → Prop} (hv : D.Valid root Lb) {x y : σ} {i
 
 end PositionDescent
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
