@@ -178,9 +178,13 @@ private theorem polynomiallyBounded_bertrandPrime :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
-/-- The concrete sequence checks parameter arithmetic only. -/
-example : ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
-  PrimeFieldGroups.not_discreteLog _
+/-- The additive family meets the size and order conditions but exposes every exponent. -/
+example :
+    (PolynomiallyBounded fun n => (primeFields.encDesc (bertrandPrime n)).length) ∧
+    (∀ n, 2 ^ n ≤ primeFields.order (bertrandPrime n)) ∧
+    ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
+  ⟨polynomiallyBounded_bertrandPrime, two_pow_le_order_bertrandPrime,
+    PrimeFieldGroups.not_discreteLog _⟩
 
 /-- Reduction over an abstract family, independent of the insecure additive fixture. -/
 example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
@@ -328,16 +332,19 @@ private theorem isOraclePPT_adaptiveExtProver :
 
 -- Finite-control `WithinDiscreteLogControl` asymptotic recovery for both PoK and adaptive SIM-EXT
 -- applied to the concrete adaptive provers `nativeProver` and `adaptiveExtProver`.
-example {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (primeFields.discreteLogGame fun n => PMF.pure (bertrandPrime n))
-      primeFields.WithinDiscreteLogControl ε_dl)
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ n ≤ G.order (desc n))
+    {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (G.discreteLogGame fun n => PMF.pure (desc n))
+      G.WithinDiscreteLogControl ε_dl)
     (hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => ε_dl n b) :
     Negligible fun n => Game.succProbability
-      (primeFields.wordNIZKPokGame n (bertrandPrime n) n (nativeProver n)) :=
-  primeFields.negligible_wordNIZKPokGame_of_controlWithin hdlog hneg
-    polynomiallyBounded_bertrandPrime (by fun_prop) two_pow_le_order_bertrandPrime
-    negligible_one_div_two_pow nativeProver isOraclePPT_nativeProver
+      (G.wordNIZKPokGame n (desc n) n (nativeProver n)) :=
+  G.negligible_wordNIZKPokGame_of_controlWithin hdlog hneg
+    hsize (by fun_prop) horder negligible_one_div_two_pow
+    nativeProver isOraclePPT_nativeProver
 
 example (description : ℕ → schnorrDecodableGroups.Desc)
     {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}

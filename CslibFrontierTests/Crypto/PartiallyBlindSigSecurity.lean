@@ -283,7 +283,7 @@ example (n : ℕ) (D₁ : PbsCommitPairWord → PMF (List Bool × Unit))
   ⟨schnorrGroups.advantage_pbsWitnessIndistWordGame_le n d23 rfl rfl D₁ D₂,
    schnorrGroups.advantage_pbsTwoSessionWordGame_le n d23 _ _ m₀ m₁ H concreteWordSigner D⟩
 
-/-- Bertrand prime witness `2 ^ n < p ≤ 2 * 2 ^ n` for asymptotic `primeFields` instantiation. -/
+/-- Bertrand prime witness `2 ^ n < p ≤ 2 * 2 ^ n` for the additive parameter test. -/
 theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
 
@@ -310,7 +310,7 @@ theorem negligible_inv_two_pow : Negligible fun n => (1 / 2 ^ n : ℝ≥0) := by
   simpa only [one_div, inv_pow] using negligible_geometric (ratio := 2⁻¹) (by norm_num)
 
 -- Asymptotic `DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme` and
--- `negligible_pbsTwoSessionWordGame` over `schnorrGroups` and Bertrand-prime `primeFields`.
+-- `negligible_pbsTwoSessionWordGame` over `schnorrGroups`.
 example {description : ℕ → schnorrGroups.Desc}
     (hDL : schnorrGroups.DiscreteLog fun n => PMF.pure (description n))
     (hdesc : PolynomiallyBounded fun n => (schnorrGroups.encDesc (description n)).length)
@@ -331,9 +331,13 @@ example {description : ℕ → schnorrGroups.Desc}
       (ComputableInPolyTime.of_eq fun _ => rfl) hwq negligible_inv_two_pow,
    schnorrGroups.negligible_pbsTwoSessionWordGame description pk z m₀ m₁ H signer D⟩
 
-/-- The concrete sequence checks parameter arithmetic only. -/
-example : ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
-  PrimeFieldGroups.not_discreteLog _
+/-- The additive family meets the size and order conditions but exposes every exponent. -/
+example :
+    (PolynomiallyBounded fun n => (primeFields.encDesc (bertrandPrime n)).length) ∧
+    (∀ n, 2 ^ n ≤ primeFields.order (bertrandPrime n)) ∧
+    ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
+  ⟨polynomiallyBounded_bertrandPrime, fun n => (exists_bertrandPrime n).choose_spec.2.1.le,
+    PrimeFieldGroups.not_discreteLog _⟩
 
 /-- Reduction over an abstract family, independent of the insecure additive fixture. -/
 example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
@@ -396,17 +400,20 @@ example {ε : ℕ → Unit → ℝ≥0} {n₀ : ℕ} (hlt : ε n₀ () < 1) :
      (z₀ := fun _ => 0) (z₁ := fun _ => schnorrGroups.generator d23)
      (by decide : (0 : schnorrGroups.Carrier d23) ≠ schnorrGroups.generator d23) trivial hlt⟩
 
-example {ε_DL : ℕ → Cslib.Probability.ControlTime.ControlProfile → ℝ≥0}
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ n ≤ G.order (desc n))
+    {ε_DL : ℕ → Cslib.Probability.ControlTime.ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin
-      (primeFields.discreteLogGame fun m => PMF.pure (bertrandPrime m))
-      primeFields.WithinDiscreteLogControl ε_DL)
+      (G.discreteLogGame fun m => PMF.pure (desc m))
+      G.WithinDiscreteLogControl ε_DL)
     (hneg : ∀ b : Cslib.Probability.ControlTime.ControlProfile,
       PolynomiallyBounded b.profile → Negligible fun n => ε_DL n b) :
     ROMSignature.EUFCMA (fun n => encBitString n)
-      (fun n => primeFields.pbsStaticInfoNativeROMScheme n (bertrandPrime n) n) :=
-  primeFields.eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin
-    polynomiallyBounded_bertrandPrime (ComputableInPolyTime.of_eq fun _ => rfl)
-    (fun n => le_of_lt (exists_bertrandPrime n).choose_spec.2.1) negligible_inv_two_pow hdlog hneg
+      (fun n => G.pbsStaticInfoNativeROMScheme n (desc n) n) :=
+  G.eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin
+    hsize (ComputableInPolyTime.of_eq fun _ => rfl)
+    horder negligible_inv_two_pow hdlog hneg
 
 example {ε : ℕ → ℕ → ℝ≥0} {n₀ : ℕ} (hlt : ε n₀ 1 < 1) :
     Game.WithinAllQueries n₀ 1 (schnorrGroups.pbsConstGroupForger d23 (fun _ => 2)) ∧
