@@ -385,4 +385,86 @@ theorem edgeHyp {E : ℕ} (hb : P.body E = edgeBody a B eStart sinkVal) :
 
 end Edge
 
+/-! ### A layout of the global registers -/
+
+section Layout
+
+/-- The global registers have the fixed length `Lg`, hold the cursor `x` in register `cur` and
+`0` in the scratch registers `Z`. With `EdgeRb` the node register is `0` too. -/
+def LayoutRb (Lg cur : ℕ) (Z : ℕ → Prop) (g : List ℕ) (x : ℕ) : Prop :=
+  g.length = Lg ∧ g.getD cur 0 = x ∧ ∀ j, Z j → g.getD j 0 = 0
+
+variable {Lg cur node : ℕ} {Z : ℕ → Prop}
+
+theorem getD_write_ne {g : List ℕ} {i j v : ℕ} (h : j ≠ i) :
+    (write g i v).getD j 0 = g.getD j 0 := by
+  rw [getD_write, ite_eq_right_iff.mpr fun e => absurd e h]
+
+theorem length_write_of_lt {g : List ℕ} {j v : ℕ} (hj : j < g.length) :
+    (write g j v).length = g.length := by
+  induction j generalizing g with
+  | zero => cases g <;> simp_all [write]
+  | succ j ih => cases g <;> simp_all [write]
+
+/-- Lists of the same length that agree at every register are equal. -/
+theorem eq_of_getD {g g' : List ℕ} (hl : g.length = g'.length)
+    (h : ∀ j, g.getD j 0 = g'.getD j 0) : g = g' :=
+  List.ext_getElem hl fun j h₁ h₂ => by
+    have := h j
+    simpa [List.getD_eq_getElem?_getD, h₁, h₂] using this
+
+/-- Storing in the node register keeps the cursor and the scratch registers. -/
+theorem LayoutRb.write_node {g : List ℕ} {x v : ℕ} (h : LayoutRb Lg cur Z g x)
+    (hn : node < Lg) (hc : node ≠ cur) (hz : ¬ Z node) :
+    LayoutRb Lg cur Z (write g node v) x := by
+  refine ⟨by rw [length_write_of_lt (h.1 ▸ hn), h.1], ?_, fun j hj => ?_⟩
+  · rw [getD_write_ne (Ne.symm hc), h.2.1]
+  · rw [getD_write_ne (fun e => hz (by rw [← e]; exact hj)), h.2.2 j hj]
+
+/-- The cursor of the layout is unique. -/
+theorem LayoutRb.unique {g : List ℕ} {x x' : ℕ} (h : LayoutRb Lg cur Z g x)
+    (h' : LayoutRb Lg cur Z g x') : x = x' :=
+  h.2.1.symm.trans h'.2.1
+
+theorem EdgeRb.unique {g : List ℕ} {x x' : ℕ} (h : EdgeRb (LayoutRb Lg cur Z) node g x)
+    (h' : EdgeRb (LayoutRb Lg cur Z) node g x') : x = x' :=
+  h.1.unique h'.1
+
+/-- With an injective packing, the state in the layout is unique. -/
+theorem EdgeR.unique {pk : κ → ℕ} (hpk : Function.Injective pk) {g : List ℕ}
+    {z z' : ℕ × κ} (h : EdgeR (LayoutRb Lg cur Z) node pk g z)
+    (h' : EdgeR (LayoutRb Lg cur Z) node pk g z') : z = z' :=
+  Prod.ext (h.1.unique h'.1) (hpk (h.2.symm.trans h'.2))
+
+/-- **The layout determines the global registers**: two global registers in the layout with the
+same cursor that agree outside the registers `St` that some procedure stores are equal, if
+`St` holds only the cursor, the node and scratch registers. -/
+theorem EdgeRb.eq_of_agree {St : ℕ → Prop} (hSt : ∀ j, St j → j = cur ∨ j = node ∨ Z j)
+    {g g' : List ℕ} {x : ℕ} (h : EdgeRb (LayoutRb Lg cur Z) node g x)
+    (h' : EdgeRb (LayoutRb Lg cur Z) node g' x)
+    (hag : ∀ j, ¬ St j → g.getD j 0 = g'.getD j 0) : g = g' := by
+  refine eq_of_getD (h.1.1.trans h'.1.1.symm) fun j => ?_
+  by_cases hj : St j
+  · rcases hSt j hj with rfl | rfl | hz
+    · rw [h.1.2.1, h'.1.2.1]
+    · rw [h.2, h'.2]
+    · rw [h.1.2.2 j hz, h'.1.2.2 j hz]
+  · exact hag j hj
+
+/-- Writing the cursor changes only the cursor register. -/
+theorem getD_write_cur {St : ℕ → Prop} (hcur : St cur) {g : List ℕ} {z : ℕ} (j : ℕ)
+    (hj : ¬ St j) : (write g cur z).getD j 0 = g.getD j 0 := by
+  exact getD_write_ne fun e => hj (e ▸ hcur)
+
+/-- Writing the cursor, below the length, moves the layout to the new cursor. -/
+theorem EdgeRb.write_cur {g : List ℕ} {x z : ℕ} (h : EdgeRb (LayoutRb Lg cur Z) node g x)
+    (hc : cur < Lg) (hn : node ≠ cur) (hz : ¬ Z cur) :
+    EdgeRb (LayoutRb Lg cur Z) node (write g cur z) z := by
+  refine ⟨⟨by rw [length_write_of_lt (h.1.1 ▸ hc), h.1.1], by simp [getD_write], fun j hj => ?_⟩,
+    ?_⟩
+  · rw [getD_write_ne (fun e => hz (by rw [← e]; exact hj)), h.1.2.2 j hj]
+  · rw [getD_write_ne hn, h.2]
+
+end Layout
+
 end Turing.CounterProgram.WithCalls.Tour
