@@ -34,7 +34,8 @@ current budget.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression NormalizedMoments
 
@@ -245,4 +246,4 @@ theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P �
     rw [hx τ σ x]
     exact hout τ σ x hsrc i
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -43,7 +43,8 @@ gate, since every exposed port has auxiliary score one.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.RowCompression
 
@@ -370,4 +371,4 @@ theorem coversRowsAt_capAt (p : EstimatorParams) {e₀ : ZMod P → ℝ}
 
 end PortSystem
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

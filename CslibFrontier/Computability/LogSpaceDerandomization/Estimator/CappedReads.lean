@@ -49,10 +49,11 @@ and vector digits do.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
-open NormalizedMoments Matrix.FourthRootHierarchyParams
+open NormalizedMoments Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
 variable {P : ℕ} [Fact P.Prime]
 
@@ -335,4 +336,4 @@ theorem PortSystem.exists_cappedPos_readAgrees_of_rows (p : EstimatorParams) (e�
     exact ⟨q, (hpos (M + 1) M (Nat.lt_succ_self M) τ ▸ hq :)⟩
   · exact (hagree M).of_pos_eq (hQb M).symm fun k hk τ => (hpos M k (by omega) τ).symm
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

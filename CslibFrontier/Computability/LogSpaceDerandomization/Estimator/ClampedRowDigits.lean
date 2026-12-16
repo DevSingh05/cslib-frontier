@@ -33,7 +33,8 @@ specifies these digits group by group; no procedure computes them here.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib.RowCompression Cslib.SignedDigitStream NormalizedMoments
 
@@ -314,4 +315,4 @@ theorem candidateRow_keep_congr {s s' : Finset ι} {Δ Δ' : ℕ → ι → Fin 
 
 end ClampedRowDigits
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
