@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedTable
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineTerms
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowFns
 import Mathlib.Tactic.Linarith
@@ -105,7 +106,7 @@ variable {HP : FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ} [Fact P.Prime]
 /-- The auxiliary table can be read from clamped rows at the same scale as the other row
 functions. Its output ignores the second signal, so clamping that signal is harmless. -/
 theorem taskAuxClamped_eq (p : EstimatorParams) (M b : ℕ) (τ : RowTask P HP)
-    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
     (hζ0 : 0 ≤ p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (E m).Shaped) :
     taskTable p B E M τ (fun v _ r => polynomialAuxCutoff4 HP.θ v r) =
       taskClamped p B E M b τ (fun v _ r => polynomialAuxCutoff4 HP.θ v r) := by
@@ -119,7 +120,7 @@ whose approximations pass the correction test, close the incoming gate, since ea
 auxiliary score one. -/
 theorem rowEst_zero_of_correction_overfull (p : EstimatorParams) (M b : ℕ) (τ : RowTask P HP)
     (hτ : τ.detectors.isSome = true)
-    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
     (hζ0 : 0 ≤ p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (E m).Shaped)
     (σ : Environment P 3) (y : ZMod P) (entry rank : ZMod P → ℝ) :
     let a (x : ZMod P) := taskClampedState p B E M b τ σ x
@@ -154,7 +155,7 @@ theorem RowTask.detectors_isSome (τ : RowTask P HP) :
 
 namespace PortSystem
 
-variable (Q : PortSystem B E N) (τ : RowTask P HP) (m : ℕ) (σ : Environment P 3)
+variable (Q : PortSystem P B N) (τ : RowTask P HP) (m : ℕ) (σ : Environment P 3)
   (entry : ZMod P → ZMod P → ℝ) (rank : ZMod P → ℝ)
 
 /-- A port from `x` to `y` is exposed when `x` is in the source mask and the approximations
@@ -213,7 +214,7 @@ A port failing the source or correction test has a zero entry. A column with mor
 score one. -/
 theorem rowEst_eq_zero_of_capPos_eq_none (p : EstimatorParams) (b : ℕ)
     (hτ : τ.detectors.isSome = true)
-    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
     (hζ : 0 < p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (E m).Shaped)
     (htable : ∀ x y, taskTable p B E m τ (taskFn p τ) σ x y =
       taskClamped p B E m b τ (taskFn p τ) σ x y)
@@ -256,8 +257,8 @@ open Classical in
 /-- **A nonzero entry of a narrow row keeps its port** in the capped view, under the hypotheses
 of `rowEst_eq_zero_of_capPos_eq_none` and if the port system covers the row's budget. -/
 theorem exists_capPos_eq_some (p : EstimatorParams) {e₀ : ZMod P → ℝ}
-    {Q : PortSystem B (estimates p B e₀) N} (b : ℕ) (hτ : τ.detectors.isSome = true)
-    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    {Q : PortSystem P B N} (b : ℕ) (hτ : τ.detectors.isSome = true)
+    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
     (hζ : 0 < p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (estimates p B e₀ m).Shaped)
     (htable : ∀ x y, taskTable p B (estimates p B e₀) m τ (taskFn p τ) σ x y =
       taskClamped p B (estimates p B e₀) m b τ (taskFn p τ) σ x y)
@@ -268,7 +269,8 @@ theorem exists_capPos_eq_some (p : EstimatorParams) {e₀ : ZMod P → ℝ}
       |firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K
           (taskClampedState p B (estimates p B e₀) m b τ σ x).defaultValue
           (taskClampedState p B (estimates p B e₀) m b τ σ x).row - rank x| ≤ HP.θ / 10000)
-    {K : ℕ} (hK : HP.incomingCap ≤ K + 1) (hcover : Q.CoversRowsAt m) {x y : ZMod P}
+    {K : ℕ} (hK : HP.incomingCap ≤ K + 1) (hcover : Q.CoversRowsAt (estimates p B e₀) m)
+    {x y : ZMod P}
     (hy : (estimates p B e₀ m).row τ σ x y ≠ 0) :
     ∃ q, Q.capPos τ m σ entry rank K x q = some y := by
   obtain ⟨q, hq⟩ := hcover τ σ x y hy
@@ -284,8 +286,8 @@ open Classical in
 /-- **A narrow row of the estimates is the sum of its capped ports**, under the hypotheses of
 `rowEst_eq_zero_of_capPos_eq_none` and if the port system covers the row's budget. -/
 theorem sparse_row_capPos (p : EstimatorParams) {e₀ : ZMod P → ℝ}
-    {Q : PortSystem B (estimates p B e₀) N} (b : ℕ) (hτ : τ.detectors.isSome = true)
-    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    {Q : PortSystem P B N} (b : ℕ) (hτ : τ.detectors.isSome = true)
+    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
     (hζ : 0 < p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (estimates p B e₀ m).Shaped)
     (htable : ∀ x y, taskTable p B (estimates p B e₀) m τ (taskFn p τ) σ x y =
       taskClamped p B (estimates p B e₀) m b τ (taskFn p τ) σ x y)
@@ -296,15 +298,16 @@ theorem sparse_row_capPos (p : EstimatorParams) {e₀ : ZMod P → ℝ}
       |firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K
           (taskClampedState p B (estimates p B e₀) m b τ σ x).defaultValue
           (taskClampedState p B (estimates p B e₀) m b τ σ x).row - rank x| ≤ HP.θ / 10000)
-    {K : ℕ} (hK : HP.incomingCap ≤ K + 1) (hcover : Q.CoversRowsAt m) (x : ZMod P) :
-    SparseSum (Q.capPos τ m σ entry rank K x) (Q.val τ m σ x)
+    {K : ℕ} (hK : HP.incomingCap ≤ K + 1) (hcover : Q.CoversRowsAt (estimates p B e₀) m)
+    (x : ZMod P) :
+    SparseSum (Q.capPos τ m σ entry rank K x) (Q.val (estimates p B e₀) τ m σ x)
       ((estimates p B e₀ m).row τ σ x) := by
   have hzero {q : Fin N} {y : ZMod P} (hpos : Q.pos τ m σ x q = some y)
       (hcap : Q.capPos τ m σ entry rank K x q = none) : (estimates p B e₀ m).row τ σ x y = 0 := by
     rw [estimates_row_eq]
     exact rowEst_eq_zero_of_capPos_eq_none p b hτ hb hζ hζ1 hE htable he hr hK hpos hcap
   have hval : (fun q => (Q.capPos τ m σ entry rank K x q).elim 0
-      ((estimates p B e₀ m).row τ σ x)) = Q.val τ m σ x := by
+      ((estimates p B e₀ m).row τ σ x)) = Q.val (estimates p B e₀) τ m σ x := by
     funext q
     unfold val
     cases hcap : Q.capPos τ m σ entry rank K x q with
@@ -320,9 +323,9 @@ theorem sparse_row_capPos (p : EstimatorParams) {e₀ : ZMod P → ℝ}
 open Classical in
 /-- The port system `Q` with the rows of correction kind at budget `M` replaced by their capped
 ports, with column cap `K` and the approximations `entry τ σ` and `rank τ σ` of each row. -/
-@[expose] noncomputable def capAt (Q : PortSystem B E N) (M K : ℕ)
+@[expose] noncomputable def capAt (Q : PortSystem P B N) (M K : ℕ)
     (entry : RowTask P HP → Environment P 3 → ZMod P → ZMod P → ℝ)
-    (rank : RowTask P HP → Environment P 3 → ZMod P → ℝ) : PortSystem B E N :=
+    (rank : RowTask P HP → Environment P 3 → ZMod P → ℝ) : PortSystem P B N :=
   { Q with
     pos := fun τ m σ =>
       if m = M ∧ τ.kind.isCorrection = true then Q.capPos τ M σ (entry τ σ) (rank τ σ) K
@@ -337,10 +340,10 @@ open Classical in
 /-- **Capping the correction rows of a budget preserves coverage**, under the hypotheses of
 `rowEst_eq_zero_of_capPos_eq_none` at every correction row of that budget. -/
 theorem coversRowsAt_capAt (p : EstimatorParams) {e₀ : ZMod P → ℝ}
-    {Q : PortSystem B (estimates p B e₀) N} {M K : ℕ}
+    {Q : PortSystem P B N} {M K : ℕ}
     {entry : RowTask P HP → Environment P 3 → ZMod P → ZMod P → ℝ}
     {rank : RowTask P HP → Environment P 3 → ZMod P → ℝ} (b : ℕ)
-    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
     (hζ : 0 < p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (estimates p B e₀ m).Shaped)
     (htable : ∀ τ σ, τ.kind.isCorrection = true → ∀ x y,
       taskTable p B (estimates p B e₀) M τ (taskFn p τ) σ x y =
@@ -353,8 +356,8 @@ theorem coversRowsAt_capAt (p : EstimatorParams) {e₀ : ZMod P → ℝ}
           (taskClampedState p B (estimates p B e₀) M b τ σ x).defaultValue
           (taskClampedState p B (estimates p B e₀) M b τ σ x).row - rank τ σ x| ≤
         HP.θ / 10000)
-    (hK : HP.incomingCap ≤ K + 1) {m : ℕ} (hcover : Q.CoversRowsAt m) :
-    (Q.capAt M K entry rank).CoversRowsAt m := by
+    (hK : HP.incomingCap ≤ K + 1) {m : ℕ} (hcover : Q.CoversRowsAt (estimates p B e₀) m) :
+    (Q.capAt M K entry rank).CoversRowsAt (estimates p B e₀) m := by
   intro τ σ x y hy
   by_cases hc : m = M ∧ τ.kind.isCorrection = true
   · obtain ⟨rfl, hc⟩ := hc
