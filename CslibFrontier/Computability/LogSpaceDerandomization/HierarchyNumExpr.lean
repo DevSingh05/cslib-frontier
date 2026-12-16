@@ -8,16 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
-public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumExpr
+import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
 # The functions of the hierarchy as normalized expressions
 
-The functions of `Matrix.FourthRootHierarchyParams.concreteParams` have rational thresholds. So they
-are computed by normalized expressions. The argument `t` is given by an expression with the value
-`2 ^ (-s) * t`. The correction ramp is divided by `2 ^ s`.
+The correction ramp `Q`, the detector cutoff `ϕ` and the row gate `ρ` of
+`Matrix.FourthRootHierarchyParams.concreteParams` have rational thresholds. So they are computed by
+normalized expressions. The argument `t` is given by an expression with the value `2 ^ (-s) * t`.
+The correction ramp is divided by `2 ^ s`. This file gives the expressions, with their values and
+normalization only.
 
 ## Main definitions
 
@@ -39,11 +42,10 @@ namespace Matrix.FourthRootHierarchyParams
 
 open Cslib Cslib.SignedDigitStream
 
-variable {ι : Type} {a : ι → ℝ} (s : ℕ) (x : NumExpr ι)
+variable {ι : Type*} {a : ι → ℝ} (s : ℕ) (x : NumExpr ι)
 
 /-- The correction ramp, divided by `2 ^ s`. -/
 def exprQ : NumExpr ι := .ramp (1 / 2048) (1 / 6144) s x
-
 
 /-- The cutoff of detectors. -/
 def exprϕ : NumExpr ι := .switch (1 / 819200) (1 / 409600) s x
@@ -56,8 +58,6 @@ def exprγ : NumExpr ι := .coSwitch (1 / 2) (4 / 5) s x
 
 /-- The copy cutoff. -/
 def exprκ : NumExpr ι := .switch (1 / 4) (1 / 2) s x
-
-
 
 variable {x} (hx : x.Valid a)
 include hx
@@ -78,7 +78,6 @@ theorem exprQ_spec : (exprQ s x).Valid a ∧
   rw [exprQ, NumExpr.eval_ramp hx (by norm_num) (by norm_num) (by linarith), concreteParams,
     concrete_Q]
   norm_num
-
 
 theorem exprϕ_spec : (exprϕ s x).Valid a ∧
     (exprϕ s x).eval a = concreteParams.ϕ (2 ^ s * x.eval a) := by
@@ -105,7 +104,5 @@ theorem exprκ_spec : (exprκ s x).Valid a ∧
   refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).1, ?_⟩
   rw [exprκ, NumExpr.eval_switch (by norm_num), concreteParams, concrete_κ]
   norm_num
-
-
 
 end Matrix.FourthRootHierarchyParams

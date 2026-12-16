@@ -269,22 +269,22 @@ theorem walk_pow_const [Nonempty D] (t : ℕ) (c : ℝ) : (G.walk ^ t) (fun _ �
   | succ t ih => rw [pow_succ, mul_apply_eq_comp, walk_const, ih]
 
 /-- The walk operator keeps a bound on the absolute values. -/
-theorem abs_walk_le {C : ℝ} (hC : 0 ≤ C) {f : V → ℝ} (hf : ∀ w, |f w| ≤ C) (v : V) :
+theorem abs_walk_le {C : ℝ} {f : V → ℝ} (hf : ∀ w, |f w| ≤ C) (v : V) :
     |G.walk f v| ≤ C := by
   rw [walk_apply]
   refine (abs_expect_le _ _).trans ?_
   rcases isEmpty_or_nonempty D with hD | hD
-  · simpa using hC
+  · simpa using (abs_nonneg _).trans (hf v)
   · exact expect_le univ_nonempty fun i _ ↦ hf _
 
 /-- Walks of every length keep a bound on the absolute values. -/
-theorem abs_walk_pow_le {C : ℝ} (hC : 0 ≤ C) {f : V → ℝ} (hf : ∀ w, |f w| ≤ C) (t : ℕ) (v : V) :
+theorem abs_walk_pow_le {C : ℝ} {f : V → ℝ} (hf : ∀ w, |f w| ≤ C) (t : ℕ) (v : V) :
     |(G.walk ^ t) f v| ≤ C := by
   induction t generalizing v with
   | zero => simpa using hf v
   | succ t ih =>
     rw [pow_succ', mul_apply_eq_comp]
-    exact G.abs_walk_le hC ih v
+    exact G.abs_walk_le ih v
 
 /-- **Jensen's inequality for the walk**: the square of an average of neighbors is at most the
 average of the squares. -/

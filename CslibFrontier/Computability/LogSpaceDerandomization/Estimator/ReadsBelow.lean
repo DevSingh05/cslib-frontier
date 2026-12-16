@@ -157,10 +157,10 @@ namespace DescriptorRead.Agrees
 
 variable {P N : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
   {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {read : DescriptorRead HP.m}
-  {Q Q' : PortSystem B E N} {c M d : ℕ}
+  {Q Q' : PortSystem P B N} {c M d : ℕ}
 
 /-- Agreement at a slack gives agreement at every larger slack. -/
-theorem mono {d' : ℕ} (h : read.Agrees Q c M d) (hd : d ≤ d') : read.Agrees Q c M d' where
+theorem mono {d' : ℕ} (h : read.Agrees Q E c M d) (hd : d ≤ d') : read.Agrees Q E c M d' where
   basePort := h.basePort
   baseCount_le := h.baseCount_le
   stage := h.stage
@@ -170,8 +170,8 @@ theorem mono {d' : ℕ} (h : read.Agrees Q c M d) (hd : d ≤ d') : read.Agrees 
 
 /-- Agreement transfers to a port system with the same base ports, and the same ports at the
 clocks read. -/
-theorem of_pos_eq (h : read.Agrees Q c M d) (hbase : Q'.base = Q.base)
-    (hpos : ∀ k, k + d ≤ M → ∀ τ, Q'.pos τ k = Q.pos τ k) : read.Agrees Q' c M d where
+theorem of_pos_eq (h : read.Agrees Q E c M d) (hbase : Q'.base = Q.base)
+    (hpos : ∀ k, k + d ≤ M → ∀ τ, Q'.pos τ k = Q.pos τ k) : read.Agrees Q' E c M d where
   basePort x q := by
     rw [hbase]
     exact h.basePort x q
