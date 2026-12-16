@@ -17,12 +17,14 @@ program, with leaves answered by digit procedures, is answered by one procedure 
 constant (`constBody`), the negation (`negBody`), the scaled sum (`avgBody` and `clipBody`), the
 product (`prodBody`), and the maximum and the minimum (`selBody`). The procedures are numbered
 by the paths of the nodes (`Compiled`): the node at the path `π` is the procedure `ix π`, its
-operands are at `0 :: π` and `1 :: π`, and the average of a scaled sum at `2 :: π`. Reciprocals
-are not compiled, and a scaled sum `add v r` needs `r ≤ v + 1`, so that it shifts to the left.
+operands are at `0 :: π` and `1 :: π`, and the average of a scaled sum at `2 :: π`. The
+expression must be plain (`Cslib.SignedDigitStream.NumExpr.Plain`): reciprocals are not compiled,
+and a scaled sum `add v r` needs `r ≤ v + 1`, so that it shifts to the left.
 
 The places that a node can answer fall short of those of its operands by a fixed amount
 (`exprNeed`), and its budget exceeds theirs by a fixed amount (`exprCost`); both add up
-along the deepest path of the expression.
+along the deepest path of the expression. A constant `p / q` keeps its remainder below `q` in a
+register that is bounded through the places, so it loses `q - 1023` places.
 
 ## Main definitions
 
@@ -34,6 +36,8 @@ along the deepest path of the expression.
 
 * `Turing.CounterProgram.WithCalls.Digits.Compiled.digitProc`: the procedure of the root answers
   the digits of the expression (`Cslib.SignedDigitStream.NumExpr.digits`).
+* `Turing.CounterProgram.WithCalls.Digits.exprCost_le_mul`: the budget lost is at most linear in
+  the cost of a place.
 -/
 
 public section
@@ -49,9 +53,9 @@ the path `π`, with the leaf `i` answered by the procedure `lf i`. -/
 @[expose] def Compiled (P : WithCalls) (pl : ℕ) (ix : List ℕ → ℕ) (lf : ι → ℕ) :
     List ℕ → NumExpr ι → Prop
   | π, .leaf i => ix π = lf i
-  | π, .const p q => P.body (ix π) = constBody pl p q ∧ q ≤ 1023 ∧ p ≤ q ∧ 0 < q
+  | π, .const p q => P.body (ix π) = constBody pl p q
   | π, .neg e => P.body (ix π) = negBody (ix (0 :: π)) ∧ Compiled P pl ix lf (0 :: π) e
-  | π, .add v r a b => r ≤ v + 1 ∧ P.body (ix π) = clipBody pl (ix (2 :: π)) (v + 1 - r) ∧
+  | π, .add v r a b => P.body (ix π) = clipBody pl (ix (2 :: π)) (v + 1 - r) ∧
       P.body (ix (2 :: π)) = avgBody pl (ix (0 :: π)) (ix (1 :: π)) ∧
       Compiled P pl ix lf (0 :: π) a ∧ Compiled P pl ix lf (1 :: π) b
   | π, .mul a b => P.body (ix π) = prodBody pl (ix (0 :: π)) (ix (1 :: π)) ∧
@@ -62,10 +66,14 @@ the path `π`, with the leaf `i` answered by the procedure `lf i`. -/
       Compiled P pl ix lf (0 :: π) a ∧ Compiled P pl ix lf (1 :: π) b
   | _, .recip _ => False
 
+/-- The places that the procedure of a constant `p / q` answers fewer than the place range: the
+remainder below `q` must fit the registers. -/
+@[expose] def constNeed (q : ℕ) : ℕ := q - 1023
+
 /-- The places that the procedure of an expression answers fewer than its leaves. -/
 @[expose] def exprNeed : NumExpr ι → ℕ
   | .leaf _ => 0
-  | .const _ _ => 0
+  | .const _ q => constNeed q
   | .neg e => exprNeed e
   | .add v r a b => max (exprNeed a) (exprNeed b) + (v + 1 - r) + 10
   | .mul a b => max (exprNeed a) (exprNeed b) + 18
@@ -84,6 +92,24 @@ a place. -/
   | .maximum a b => max (exprCost D a) (exprCost D b) + 5 * D + 127
   | .minimum a b => max (exprCost D a) (exprCost D b) + 5 * D + 127
   | .recip _ => 0
+
+/-- The budget of an expression grows at most linearly in the cost of a place. -/
+theorem exprCost_le_mul {D : ℕ} (hD : 1 ≤ D) (e : NumExpr ι) : exprCost D e ≤ D * exprCost 1 e := by
+  induction e with
+  | leaf => simp [exprCost]
+  | const => simp [exprCost]
+  | neg e ih => simp only [exprCost]; nlinarith
+  | recip => simp [exprCost]
+  | add v r a b iha ihb =>
+    simp only [exprCost]
+    have h := max_le_max iha ihb
+    rw [← mul_max_of_nonneg _ _ (Nat.zero_le D)] at h
+    nlinarith
+  | mul a b iha ihb | maximum a b iha ihb | minimum a b iha ihb =>
+    simp only [exprCost]
+    have h := max_le_max iha ihb
+    rw [← mul_max_of_nonneg _ _ (Nat.zero_le D)] at h
+    nlinarith
 
 /-- A digit procedure answers equal streams. -/
 theorem DigitProc.congr {pl d J D b : ℕ} {Ok : List ℕ → Prop} {x y : List ℕ → ℕ → ℤ}
@@ -109,18 +135,21 @@ private theorem abs_mul_le_one {a b : ℝ} (ha : |a| ≤ 1) (hb : |b| ≤ 1) : |
   rw [abs_mul]
   exact (mul_le_mul ha hb (abs_nonneg _) zero_le_one).trans (by norm_num)
 
-/-- **A compiled expression** is answered by the procedure of its root: if the leaves are digit
-procedures of their digits at the places up to `J` within the budget `D * t + b`, the expression
-is valid for the values of the leaves, and the places `J'` leave the room `exprNeed e`, then the
-root answers the digits of `e` at the places up to `J'` within the budget
-`D * t + (b + exprCost D e)`. -/
+/-- **A compiled expression** is answered by the procedure of its root: if the expression is plain
+with leaves `i` with `L i`, these leaves are digit procedures of their digits at the places up to
+`J` within the budget `D * t + b`, the expression is valid for the values of the leaves, and the
+places `J'` leave the room `exprNeed e`, then the root answers the digits of `e` at the places up
+to `J'` within the budget `D * t + (b + exprCost D e)`. -/
 theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι → ℕ}
-    {Ok : List ℕ → Prop} {x : List ℕ → ι → ℕ → Dig}
-    (hleaf : ∀ i, DigitProc P w W G pl (lf i) Ok (fun g t => (x g i t).val) J D b)
-    (hD : 8 ≤ D) (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    {Ok : List ℕ → Prop} {x : List ℕ → ι → ℕ → Dig} {L : ι → Prop}
+    (hleaf : ∀ i, L i → DigitProc P w W G pl (lf i) Ok (fun g t => (x g i t).val) J D b)
+    (hD : 8 ≤ D)
+    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
     (hM : J + 1024 ≤ 2 ^ M) (hWM : 12 * (2 * M + 1) ≤ W) (hWB : 16 * (2 * B + 1) ≤ W)
     (hJB : J < 2 ^ B) (hB : J / 4 + 24 ≤ B) :
-    ∀ (e : NumExpr ι) (π : List ℕ) (J' : ℕ), Compiled P pl ix lf π e →
+    ∀ (e : NumExpr ι) (π : List ℕ) (J' : ℕ),
+      e.Plain L →
+      Compiled P pl ix lf π e →
       (∀ g, Ok g → e.Valid fun i => streamVal fun j => (x g i j).val) → J' + exprNeed e ≤ J →
       DigitProc P w W G pl (ix π) Ok (fun g t => (e.digits (x g) t).val) J' D
         (b + exprCost D e) := by
@@ -131,39 +160,43 @@ theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι
   intro e
   induction e with
   | leaf i =>
-    intro π J' hc _ hJ
+    intro π J' hp hc _ hJ
     rw [show ix π = lf i from hc]
-    exact (hleaf i).anti (by simpa [exprNeed] using hJ)
+    exact (hleaf i hp).anti (by simpa [exprNeed] using hJ)
   | const p q =>
-    intro π J' hc _ hJ
-    obtain ⟨hb, hq, hpq, hq0⟩ := hc
-    have hJ' : J' ≤ J := by simpa [exprNeed] using hJ
+    intro π J' _ hb hv hJ g hg
+    obtain ⟨hpq, hq0⟩ : p ≤ q ∧ 0 < q := hv g hg
+    have hq : q ≤ J' + constNeed q + 1023 := by unfold constNeed; omega
+    have hJ' : J' + constNeed q ≤ J := hJ
     have hr : |((p : ℚ) / (q : ℕ))| ≤ 1 := by
       rw [abs_of_nonneg (by positivity), div_le_one (by exact_mod_cast hq0)]
       exact_mod_cast hpq
-    refine (constBody_digitProc (w := w) (D := D)
-      (b := b + exprCost D (NumExpr.const p q : NumExpr ι))
-      (Ok := Ok) hb hq0 hpq (by omega) (hGJ hJ') (by omega) hWM).congr fun g _ => ?_
+    refine DigitProc.congr (y := fun g t => ((NumExpr.const p q).digits (x g) t).val)
+      ((constBody_digitProc (w := w) (D := D) (J := J' + constNeed q)
+        (b := b + exprCost D (NumExpr.const p q : NumExpr ι))
+        (Ok := Ok) hb hq0 hpq hq (hGJ hJ') (by omega) hWM).anti
+          (Nat.le_add_right J' _)) (fun g _ => ?_) g hg
     funext t
     simp only [NumExpr.digits, ofApprox]
     exact (toDig_val (ratStream_isSignedStream hr t)).symm
   | neg e ih =>
-    intro π J' hc hv hJ
+    intro π J' hp hc hv hJ
     obtain ⟨hb, hc⟩ := hc
-    have h := ih (0 :: π) J' hc hv (by simpa [exprNeed] using hJ)
+    have h := ih (0 :: π) J' hp hc hv (by simpa [exprNeed] using hJ)
     have hJ' : J' ≤ J := by have := hJ; simp only [exprNeed] at this; omega
     refine (negBody_digitProc hb h (fun g _ => hsig e g) (hGJ hJ') (by omega)).congr
       fun g _ => ?_
     funext t
     exact (digits_neg_val (x g) e t).symm
   | add v r a c iha ihc =>
-    intro π J' hc hv hJ
-    obtain ⟨hrv, hb, havg, hca, hcc⟩ := hc
+    intro π J' hp hc hv hJ
+    obtain ⟨hrv, hpa, hpc⟩ := hp
+    obtain ⟨hb, havg, hca, hcc⟩ := hc
     simp only [exprNeed] at hJ
     set s := v + 1 - r
-    have ha := (iha (0 :: π) (J' + s + 10) hca (fun g hg => (hv g hg).1)
+    have ha := (iha (0 :: π) (J' + s + 10) hpa hca (fun g hg => (hv g hg).1)
       (by omega)).mono (Nat.add_le_add_left (le_max_left _ (exprCost D c)) b)
-    have hc' := (ihc (1 :: π) (J' + s + 10) hcc (fun g hg => (hv g hg).2.1)
+    have hc' := (ihc (1 :: π) (J' + s + 10) hpc hcc (fun g hg => (hv g hg).2.1)
       (by omega)).mono (Nat.add_le_add_left (le_max_right (exprCost D a) _) b)
     have hav := avgBody_digitProc (J' := J' + s + 5) havg ha hc' (fun g _ => hsig a g)
       (fun g _ => hsig c g)
@@ -189,12 +222,12 @@ theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι
       push_cast [s, Nat.cast_sub hrv]
       ring
   | mul a c iha ihc =>
-    intro π J' hc hv hJ
+    intro π J' hp hc hv hJ
     obtain ⟨hb, hca, hcc⟩ := hc
     simp only [exprNeed] at hJ
-    have ha := (iha (0 :: π) (J' + 18) hca (fun g hg => (hv g hg).1)
+    have ha := (iha (0 :: π) (J' + 18) hp.1 hca (fun g hg => (hv g hg).1)
       (by omega)).mono (Nat.add_le_add_left (le_max_left _ (exprCost D c)) b)
-    have hc' := (ihc (1 :: π) (J' + 18) hcc (fun g hg => (hv g hg).2)
+    have hc' := (ihc (1 :: π) (J' + 18) hp.2 hcc (fun g hg => (hv g hg).2)
       (by omega)).mono (Nat.add_le_add_left (le_max_right (exprCost D a) _) b)
     refine ((prodBody_digitProc (J' := J') hb ha hc' (fun g _ => hsig a g) (fun g _ => hsig c g)
       (fun g hg => abs_le_of_valid (hv g hg).1) (fun g hg => abs_le_of_valid (hv g hg).2) hD
@@ -204,12 +237,12 @@ theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι
       exact (toDig_val (diffDigit_isSignedStream (abs_mul_le_one (abs_le_of_valid (hv g hg).1)
         (abs_le_of_valid (hv g hg).2)) (mulApprox_isScaledApprox (hsig a g) (hsig c g)) t)).symm
   | maximum a c iha ihc =>
-    intro π J' hc hv hJ
+    intro π J' hp hc hv hJ
     obtain ⟨hb, hca, hcc⟩ := hc
     simp only [exprNeed] at hJ
-    have ha := (iha (0 :: π) (J' + 5) hca (fun g hg => (hv g hg).1)
+    have ha := (iha (0 :: π) (J' + 5) hp.1 hca (fun g hg => (hv g hg).1)
       (by omega)).mono (Nat.add_le_add_left (le_max_left _ (exprCost D c)) b)
-    have hc' := (ihc (1 :: π) (J' + 5) hcc (fun g hg => (hv g hg).2)
+    have hc' := (ihc (1 :: π) (J' + 5) hp.2 hcc (fun g hg => (hv g hg).2)
       (by omega)).mono (Nat.add_le_add_left (le_max_right (exprCost D a) _) b)
     refine ((selBody_digitProc (J' := J') true hb ha hc' (fun g _ => hsig a g)
       (fun g _ => hsig c g) (fun g hg => abs_le_of_valid (hv g hg).1)
@@ -222,12 +255,12 @@ theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι
           (hv g hg).1)).2 (abs_le.1 (abs_le_of_valid (hv g hg).2)).2⟩)
         (maxApprox_isScaledApprox (hsig a g) (hsig c g)) t)).symm
   | minimum a c iha ihc =>
-    intro π J' hc hv hJ
+    intro π J' hp hc hv hJ
     obtain ⟨hb, hca, hcc⟩ := hc
     simp only [exprNeed] at hJ
-    have ha := (iha (0 :: π) (J' + 5) hca (fun g hg => (hv g hg).1)
+    have ha := (iha (0 :: π) (J' + 5) hp.1 hca (fun g hg => (hv g hg).1)
       (by omega)).mono (Nat.add_le_add_left (le_max_left _ (exprCost D c)) b)
-    have hc' := (ihc (1 :: π) (J' + 5) hcc (fun g hg => (hv g hg).2)
+    have hc' := (ihc (1 :: π) (J' + 5) hp.2 hcc (fun g hg => (hv g hg).2)
       (by omega)).mono (Nat.add_le_add_left (le_max_right (exprCost D a) _) b)
     refine ((selBody_digitProc (J' := J') false hb ha hc' (fun g _ => hsig a g)
       (fun g _ => hsig c g) (fun g hg => abs_le_of_valid (hv g hg).1)
@@ -240,7 +273,7 @@ theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι
           (abs_le.1 (abs_le_of_valid (hv g hg).1)).2⟩)
         (minApprox_isScaledApprox (hsig a g) (hsig c g)) t)).symm
   | recip a _ =>
-    intro π J' hc
-    exact hc.elim
+    intro π J' hp
+    exact hp.elim
 
 end Turing.CounterProgram.WithCalls.Digits
