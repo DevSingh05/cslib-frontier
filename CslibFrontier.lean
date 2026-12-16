@@ -9812,6 +9812,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ReducedLaplacian
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenZeroPatterns.ZeroPatterns
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTourEdge
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Checker
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Util
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RowIndexPolyTime
