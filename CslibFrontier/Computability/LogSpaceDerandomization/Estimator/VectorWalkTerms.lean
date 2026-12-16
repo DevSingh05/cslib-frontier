@@ -381,7 +381,7 @@ theorem abs_vectorPrefixIncrement_le {P L : ℕ} [Fact P.Prime]
     (v.frame.Y (copyBase P HP) 0) G (fun _ _ => walk * (M - (m + 1)))
     (fun env z y => vecTable (Z i (m + 1)) env z y - vecTable (Z i m) env z y) σ x 0
   have hg (i m) : |g i m| ≤ 2 := by
-    refine abs_conditionalWalk_le G _ (by norm_num) (fun env => ?_) σ
+    refine abs_conditionalWalk_le G _ (fun env => ?_) σ
     simp only [vecTable, ↓reduceIte]
     exact (abs_sub _ _).trans (by linarith [hZ i (m + 1) env, hZ i m env])
   change |(∑ i : Fin L, ∑ m ∈ range (lastBudget M d 2 0), g i m) -
