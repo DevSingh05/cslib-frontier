@@ -10736,6 +10736,7 @@ public import CslibFrontier.Computability.Automata.Omega.LAR
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Security
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsNums
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Conditioning
 public import CslibFrontier.Algorithms.Lean.Arborescence.ChuLiuEdmonds
 public import CslibFrontier.Foundations.Algebra.Tropical
