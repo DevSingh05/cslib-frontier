@@ -172,11 +172,11 @@ clamped rows, in the stream unit `2 ^ (c + 7 + margin)`, and these are the table
 `htable`. The hypotheses `hs`, `hrounds`, `hcE` and `hcQ` fit the row functions into these
 units. -/
 theorem cappedRowDigits_value (p : EstimatorParams) (e₀ : ZMod P → ℝ)
-    (Q : PortSystem B (estimates p B e₀) N) {M ζBits ηBits c margin precision K : ℕ}
-    (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+    (Q : PortSystem P B N) {M ζBits ηBits c margin precision K : ℕ}
+    (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
     (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
-    (hθ : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (estimates p B e₀ m).Shaped)
@@ -187,12 +187,12 @@ theorem cappedRowDigits_value (p : EstimatorParams) (e₀ : ZMod P → ℝ)
     (htable : ∀ τ σ x y,
       taskTable p B (estimates p B e₀) M τ (taskFn p τ) σ x y =
         taskClamped p B (estimates p B e₀) M (c + 4 + margin) τ (taskFn p τ) σ x y)
-    (read : DescriptorRead concreteParams.m) (hread : read.Agrees Q c M 1)
+    (read : DescriptorRead concreteParams.m) (hread : read.Agrees Q (estimates p B e₀) c M 1)
     (hpos : ∀ τ, Q.pos τ M = cappedPos read p N ζBits ηBits c margin precision K τ M)
     (τ : RowTask P concreteParams) (σ : Environment P 3) (port : Fin N) (x : ZMod P) :
     (2 : ℝ) ^ c * streamVal (fun t =>
       (cappedRowDigits read p N ζBits ηBits c margin precision K τ M σ port x t).val) =
-      Q.val τ M σ x port := by
+      Q.val (estimates p B e₀) τ M σ x port := by
   have hζ0 : 0 < p.ζ := by
     rw [hζ]
     positivity
@@ -244,12 +244,12 @@ their vectors agree with every port system that covers below `M`, has the positi
 `cappedPos` through `M`, and agrees with the reads below `M`. Then the port system with the
 positions `cappedPos` covers every budget and agrees with the reads at every budget. -/
 theorem PortSystem.exists_cappedPos_readAgrees_of_vectors (p : EstimatorParams)
-    (e₀ : ZMod P → ℝ) (Q₀ : PortSystem B (estimates p B e₀) N)
+    (e₀ : ZMod P → ℝ) (Q₀ : PortSystem P B N)
     {ζBits ηBits c margin precision K : ℕ}
     (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N)
     (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
-    (hθ : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (estimates p B e₀ m).Shaped)
@@ -267,17 +267,17 @@ theorem PortSystem.exists_cappedPos_readAgrees_of_vectors (p : EstimatorParams)
     (read : DescriptorRead concreteParams.m)
     (hread : read = cappedReads P p N ζBits ηBits c margin precision K basePort baseCount
       (fun _ read => cappedRowRead P read p N ζBits ηBits c margin precision K) vecStep)
-    (h₀ : read.Agrees Q₀ c 0 1)
-    (hvecs : ∀ M (Q : PortSystem B (estimates p B e₀) N), Q.base = Q₀.base →
-      (∀ k < M, Q.CoversRowsAt k) →
+    (h₀ : read.Agrees Q₀ (estimates p B e₀) c 0 1)
+    (hvecs : ∀ M (Q : PortSystem P B N), Q.base = Q₀.base →
+      (∀ k < M, Q.CoversRowsAt (estimates p B e₀) k) →
       (∀ k ≤ M, ∀ τ, Q.pos τ k = cappedPos read p N ζBits ηBits c margin precision K τ k) →
-      read.Agrees Q c M 1 →
+      read.Agrees Q (estimates p B e₀) c M 1 →
       ∀ v σ (x : ZMod P),
         (streamVal fun t => (read.vector ⟨.ofTask v, M, ofEnv σ⟩ x.val t).val) =
           (estimates p B e₀ M).vec v σ x) :
-    ∃ Q : PortSystem B (estimates p B e₀) N, Q.base = Q₀.base ∧
+    ∃ Q : PortSystem P B N, Q.base = Q₀.base ∧
       (∀ M τ, Q.pos τ M = cappedPos read p N ζBits ηBits c margin precision K τ M) ∧
-      ∀ M, Q.CoversRowsAt M ∧ read.Agrees Q c M 1 := by
+      ∀ M, Q.CoversRowsAt (estimates p B e₀) M ∧ read.Agrees Q (estimates p B e₀) c M 1 := by
   subst hread
   refine PortSystem.exists_cappedPos_readAgrees_of_rows p e₀ Q₀ hcapN hc hline hb hθ hζ hη hE
     hprec hK htable _ h₀
