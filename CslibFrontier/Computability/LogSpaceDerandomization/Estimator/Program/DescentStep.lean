@@ -30,9 +30,14 @@ as one argument, from which it replays the rows. Before a call the procedure cle
 register, since a row procedure may run a tour of its own, and keeps the node in its local
 registers; it stores the next node at the end, or the old one if there is no step.
 
-The local registers hold the node and the numbers of the next node, so the budget of the step is
-the width of about sixteen numbers of the size of the node, plus the budget of the row procedure
-that it calls (`PositionDescent.stepNeed`).
+While it calls a row procedure, the local registers hold only the node, numbers read from it and a
+token (`PositionDescent.sCall`); the numbers of the next node enter after the last call, so they
+cost width but no budget. The budget of the step is the width of sixteen such numbers plus the
+budget of the row procedure that it calls (`PositionDescent.stepNeed`). With the budgets of the
+rows (`PositionDescent.Budgeted`), the digits of a legal node are paid by the budget spent since the
+root and the slack of its group, so the step needs at most a multiple of the budget of the root
+plus a constant, if the row procedures need at most that multiple of the budget of their row less
+a multiple of the slack of their group (`PositionDescent.step_need_le`).
 
 ## Main definitions
 
@@ -324,6 +329,24 @@ def bnd : Node → ℕ
 noncomputable def sz (B : ℕ) (k : Node) : ℕ :=
   Nums.len (D.pk root B k) + 16 * Nums.len (D.bnd root k) + 4 * Nums.len B + 64
 
+/-- The binary digits of the local registers of the step procedure while it calls a row
+procedure: the node, the numbers read from it, a token, and constants. The numbers of the next
+node (`sz`) only enter after the last call, so they cost width but no budget. -/
+noncomputable def sCall (B : ℕ) (k : Node) : ℕ :=
+  Nums.len (D.pk root B k) + 16 * Nums.len D.tokens + 4 * Nums.len B + 64
+
+theorem tokens_le_bnd (k : Node) : D.tokens ≤ D.bnd root k := by
+  cases k with
+  | done rs => cases rs <;> simp [bnd]
+  | _ => simp only [bnd]; omega
+
+theorem sCall_le_sz (B : ℕ) (k : Node) : D.sCall root B k ≤ D.sz root B k := by
+  have : Nums.len D.tokens ≤ Nums.len (D.bnd root k) := by
+    rw [Nums.len_eq_size, Nums.len_eq_size]
+    exact Nat.size_le_size (D.tokens_le_bnd root k)
+  simp only [sCall, sz]
+  omega
+
 /-- The budget of the row procedure that the step calls at a node. -/
 def stepNeed (nRow : List Record → ℕ → ℕ) : Node → ℕ
   | .start _ => nRow [] 0
@@ -570,16 +593,30 @@ theorem tPair {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hpair : P.prim a.p
       Nat.pair (r.getD j 0) (r.getD m 0) := by simp [hpair, Nums.pairPrim]
   exact tPrim hW hg hr hi (he ▸ hv) (he ▸ k)
 
-theorem tCallC {S : Spec} (hW : 16 * (2 * s + 1) ≤ W) {i p : ℕ} {args : List Expr}
-    {vals : List ℕ} (hargs : args.map (·.eval r) = vals) {m : ℕ} {R : List ℕ → ℕ → Prop}
-    (hC : Call S P w W G p g vals m R) (hg : width g ≤ G) (hr : Small s r)
-    (hn : 16 * (2 * s + 1) + 1 + m ≤ n) (hi : i < 16)
-    (k : ∀ g' v, R g' v → width g' ≤ G ∧ v < 2 ^ s ∧
-      (Small s (write r i v) → P.Triple w W G n (· = (g', write r i v)) st Q)) :
+theorem small_mono {s s' : ℕ} {r : List ℕ} (h : Small s r) (hs : s ≤ s') : Small s' r :=
+  ⟨h.1, fun v hv => lt_of_lt_of_le (h.2 v hv) (Nat.pow_le_pow_right (by omega) hs)⟩
+
+/-- A call charged with the registers bounded by `s`, continued with the registers bounded by
+the larger `s'`. -/
+theorem tCallC {S : Spec} {s' : ℕ} (hW : 16 * (2 * s' + 1) ≤ W) (hs : s ≤ s') {i p : ℕ}
+    {args : List Expr} {vals : List ℕ} (hargs : args.map (·.eval r) = vals) {m : ℕ}
+    {R : List ℕ → ℕ → Prop} (hC : Call S P w W G p g vals m R) (hg : width g ≤ G)
+    (hr : Small s r) (hn : 16 * (2 * s + 1) + 1 + m ≤ n) (hi : i < 16)
+    (k : ∀ g' v, R g' v → width g' ≤ G ∧ v < 2 ^ s' ∧
+      (Small s' (write r i v) → P.Triple w W G n (· = (g', write r i v)) st Q)) :
     P.Triple w W G n (· = (g, r)) (.seq (.call i p args) st) Q := by
   subst hargs
-  exact tCall hW hC.1 hC.2.1 hg hr (by have := hC.2.2.1; omega) hi
-    fun g' v hp => k g' v (hC.2.2.2 g' v hp)
+  have hW' : 16 * (2 * s + 1) ≤ W := le_trans (by omega) hW
+  refine Triple.seq (post := Q) (mid := fun x => ∃ g' v, R g' v ∧ Small s' x.2 ∧
+      x = (g', write r i v)) (Spec.call_of_holdsAt (S := S) fun _ _ h => ?_) ?_
+  · cases h
+    refine ⟨fits_of_small hW' hg hr, hC.1, hC.2.1,
+      by have := hr.width_le; have := hC.2.2.1; omega, fun g' v hp => ?_⟩
+    obtain ⟨hg', hv, -⟩ := k g' v (hC.2.2.2 g' v hp)
+    have hr' := (small_mono hr hs).write hi hv
+    exact ⟨fits_of_small hW hg' hr', g', v, hC.2.2.2 g' v hp, hr', rfl⟩
+  · rintro x ⟨g', v, hp, hs', rfl⟩
+    exact (k g' v hp).2.2 hs' _ rfl
 
 theorem lt_of_le_len {v U s : ℕ} (h : v ≤ U) (hs : Nums.len U ≤ s) : v < 2 ^ s :=
   lt_of_le_of_lt h (lt_of_lt_of_le (Nums.lt_two_pow_len U) (Nat.pow_le_pow_right (by omega) hs))
@@ -684,7 +721,8 @@ variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Pro
   (hfit : ∀ {g z}, EdgeR Rb' a.node (D.pk root B) g z → D.Legal root Lb z → width g ≤ G)
   (hfitb : ∀ {g x}, EdgeRb Rb' a.node g x → Lb x → width g ≤ G)
   (hW : ∀ {z}, D.Legal root Lb z → 16 * (2 * D.sz root B z.2 + 1) ≤ W)
-  (hn : ∀ {z}, D.Legal root Lb z → 16 * (2 * D.sz root B z.2 + 1) + 1 + stepNeed nRow z.2 ≤ nS)
+  (hn : ∀ {z}, D.Legal root Lb z →
+    16 * (2 * D.sCall root B z.2 + 1) + 1 + stepNeed nRow z.2 ≤ nS)
 
 include hRbw hlen hfit hfitb in
 /-- Facts on the global registers of a state: they fit, they fit without the node, and storing
@@ -706,7 +744,7 @@ private theorem store_next {g : List ℕ} {y : σ} {k : Node} (hb : EdgeRb Rb' a
 include hv hrow hB hnth hdrop hcons hRbw hlen hfit hfitb hW hn in
 private theorem walk_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ o : ℕ}
     (hR : EdgeR Rb' a.node (D.pk root B) g (x, .walk rs ℓ o))
-    (hz : D.Legal root Lb (x, .walk rs ℓ o)) (hr : Small (D.sz root B (.walk rs ℓ o)) r)
+    (hz : D.Legal root Lb (x, .walk rs ℓ o)) (hr : Small (D.sCall root B (.walk rs ℓ o)) r)
     (h1 : r.getD 1 0 = D.pk root B (.walk rs ℓ o))
     (h4 : r.getD 4 0 = Nums.cons ℓ (Nums.cons o (recEnc rs))) :
     P.Triple w W G nS (· = (g, r)) (walkStep a B)
@@ -715,6 +753,10 @@ private theorem walk_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ o : 
   have hWs := hW hz
   have hns := hn hz
   simp only at hWs hns
+  have hsc := D.sCall_le_sz root B (.walk rs ℓ o)
+  have hWc : 16 * (2 * D.sCall root B (.walk rs ℓ o) + 1) ≤ W := le_trans (by omega) hWs
+  have hsC : Nums.len (D.pk root B (.walk rs ℓ o)) + 16 * Nums.len D.tokens + 4 * Nums.len B + 64 =
+      D.sCall root B (.walk rs ℓ o) := rfl
   obtain ⟨hg, hb0, hg0, hres⟩ := globals hRbw hlen hfit hfitb hR hz
   obtain ⟨-, c, hc, hℓ, ho⟩ := hz.2
   simp only [stepNeed] at hns
@@ -729,9 +771,9 @@ private theorem walk_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ o : 
       4 * Nums.len B + 64 = D.sz root B (.walk rs ℓ o) := rfl
   have hlb : ∀ {v}, v ≤ D.bnd root (.walk rs ℓ o) + 7 →
       v < 2 ^ (Nums.len (D.bnd root (.walk rs ℓ o)) + 3) := fun h => lt_len_three h le_rfl
-  refine tNth hWs hnth hg hr (by omega) fun hr₁ => tNth hWs hnth hg hr₁ (by omega) fun hr₂ =>
-    tDrop hWs hdrop hg hr₂ (by omega) fun hr₃ => tStore hWs hg hg0 hr₃ ?_
-  refine tCallC hWs (vals := [ℓ, o, recEnc rs]) (by simp [getD_write, h4])
+  refine tNth hWc hnth hg hr (by omega) fun hr₁ => tNth hWc hnth hg hr₁ (by omega) fun hr₂ =>
+    tDrop hWc hdrop hg hr₂ (by omega) fun hr₃ => tStore hWc hg hg0 hr₃ ?_
+  refine tCallC hWs hsc (vals := [ℓ, o, recEnc rs]) (by simp [getD_write, h4])
     (hrow.route hb0 hz.1) hg0 hr₃ (by omega) (by omega) ?_
   rintro g' v ⟨rfl, rfl⟩
   simp only [hc, Option.bind_some]
@@ -809,7 +851,7 @@ private theorem walk_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ o : 
 include hv hrow hB hnth hdrop hcons hRbw hlen hfit hfitb hW hn in
 private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ}
     (hR : EdgeR Rb' a.node (D.pk root B) g (x, .chosen rs ℓ e))
-    (hz : D.Legal root Lb (x, .chosen rs ℓ e)) (hr : Small (D.sz root B (.chosen rs ℓ e)) r)
+    (hz : D.Legal root Lb (x, .chosen rs ℓ e)) (hr : Small (D.sCall root B (.chosen rs ℓ e)) r)
     (h1 : r.getD 1 0 = D.pk root B (.chosen rs ℓ e))
     (h4 : r.getD 4 0 = Nums.cons ℓ (Nums.cons e (recEnc rs))) :
     P.Triple w W G nS (· = (g, r)) (chosenStep a B)
@@ -818,6 +860,11 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
   have hWs := hW hz
   have hns := hn hz
   simp only at hWs hns
+  have hsc := D.sCall_le_sz root B (.chosen rs ℓ e)
+  have hWc : 16 * (2 * D.sCall root B (.chosen rs ℓ e) + 1) ≤ W := le_trans (by omega) hWs
+  have hsC : Nums.len (D.pk root B (.chosen rs ℓ e)) + 16 * Nums.len D.tokens +
+      4 * Nums.len B + 64 =
+      D.sCall root B (.chosen rs ℓ e) := rfl
   obtain ⟨hg, hb0, hg0, hres⟩ := globals hRbw hlen hfit hfitb hR hz
   obtain ⟨-, c, hc, hℓ, he⟩ := hz.2
   simp only [stepNeed] at hns
@@ -841,9 +888,9 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
     have : e ≤ D.rowBnd c ℓ := by simp only [rowBnd]; omega
     omega
   have htU : D.tokens ≤ D.bnd root (.chosen rs ℓ e) := by simp [bnd]; omega
-  refine tNth hWs hnth hg hr (by omega) fun hr₁ => tNth hWs hnth hg hr₁ (by omega) fun hr₂ =>
-    tDrop hWs hdrop hg hr₂ (by omega) fun hr₃ => tStore hWs hg hg0 hr₃ ?_
-  refine tCallC hWs (vals := [ℓ, e, recEnc rs]) (by simp [getD_write, h4])
+  refine tNth hWc hnth hg hr (by omega) fun hr₁ => tNth hWc hnth hg hr₁ (by omega) fun hr₂ =>
+    tDrop hWc hdrop hg hr₂ (by omega) fun hr₃ => tStore hWc hg hg0 hr₃ ?_
+  refine tCallC hWc le_rfl (vals := [ℓ, e, recEnc rs]) (by simp [getD_write, h4])
     (hrow.up hb0 hz.1) hg0 hr₃ (by omega) (by omega) ?_
   intro g' v hm
   cases hl : D.lineAt root rs ℓ e with
@@ -852,8 +899,8 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
     obtain ⟨rfl, rfl⟩ := hm
     refine ⟨hg0, by simp, fun hr₄ => ?_⟩
     refine Triple.ite_of_lt (by simp) ?_
-    refine tStore hWs hg0 (by simpa [getD_write, h1, hres] using hg) hr₄
-      (tAssignEnd hWs (by simpa [getD_write, h1, hres] using hg) hr₄ (by omega) (by simp)
+    refine tStore hWc hg0 (by simpa [getD_write, h1, hres] using hg) hr₄
+      (tAssignEnd hWc (by simpa [getD_write, h1, hres] using hg) hr₄ (by omega) (by simp)
         fun _ => ?_)
     simp [StepPost, step, hl, getD_write, h1, hres]
   | some l =>
@@ -866,8 +913,8 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
       obtain ⟨rfl, rfl⟩ := hm
       refine ⟨hg0, by simp, fun hr₄ => ?_⟩
       refine Triple.ite_of_lt (by simp) ?_
-      refine tStore hWs hg0 (by simpa [getD_write, h1, hres] using hg) hr₄
-        (tAssignEnd hWs (by simpa [getD_write, h1, hres] using hg) hr₄ (by omega) (by simp)
+      refine tStore hWc hg0 (by simpa [getD_write, h1, hres] using hg) hr₄
+        (tAssignEnd hWc (by simpa [getD_write, h1, hres] using hg) hr₄ (by omega) (by simp)
           fun _ => ?_)
       simp [StepPost, step, hl, hup, getD_write, h1, hres]
     | some ty =>
@@ -877,9 +924,9 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
       obtain ⟨-, htok⟩ := hv.down_up hl₀ hup
       have hy : Lb y := (hv.cursor_up hl₀ hup).mp hz.1
       have hg' := hfitb hb' hy
-      refine ⟨hg', hls (by omega), fun hr₄ => ?_⟩
+      refine ⟨hg', lt_of_le_len (U := D.tokens) (by omega) (by omega), fun hr₄ => ?_⟩
       refine Triple.ite_of_ge (by simp) ?_
-      refine tCallC hWs (vals := [ℓ, e, recEnc rs]) (by simp [getD_write, h4])
+      refine tCallC hWs hsc (vals := [ℓ, e, recEnc rs]) (by simp [getD_write, h4])
         (hrow.child hb' hy) hg' hr₄ (by omega) (by omega) ?_
       rintro g'' v ⟨rfl, rfl⟩
       cases hch : l.child with
@@ -943,7 +990,7 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
 include hv hrow hB hnth hdrop hcons hpair hRbw hlen hfit hfitb hW hn in
 private theorem close_case {g r : List ℕ} {x : σ} {rs : List Record} {rc : Record} {k : Node}
     (hk : k = .arrived rs rc ∨ k = .done (rc :: rs)) (hR : EdgeR Rb' a.node (D.pk root B) g (x, k))
-    (hz : D.Legal root Lb (x, k)) (hr : Small (D.sz root B k) r)
+    (hz : D.Legal root Lb (x, k)) (hr : Small (D.sCall root B k) r)
     (h1 : r.getD 1 0 = D.pk root B k)
     (h4 : r.getD 4 0 = Nums.cons rc.code (Nums.cons rc.term (Nums.cons rc.token (recEnc rs)))) :
     P.Triple w W G nS (· = (g, r)) (readRecord a (closeStep a B))
@@ -951,6 +998,10 @@ private theorem close_case {g r : List ℕ} {x : σ} {rs : List Record} {rc : Re
   have hWs := hW hz
   have hns := hn hz
   simp only at hWs hns
+  have hsc := D.sCall_le_sz root B k
+  have hWc : 16 * (2 * D.sCall root B k + 1) ≤ W := le_trans (by omega) hWs
+  have hsC : Nums.len (D.pk root B k) + 16 * Nums.len D.tokens + 4 * Nums.len B + 64 =
+      D.sCall root B k := rfl
   obtain ⟨hg, hb0, hg0, hres⟩ := globals hRbw hlen hfit hfitb hR hz
   have hk₀ : ∀ j, k ≠ .start j := by rcases hk with rfl | rfl <;> simp
   have hstepk : D.step root (x, k) = D.close root rs rc x := by rcases hk with rfl | rfl <;> rfl
@@ -997,10 +1048,10 @@ private theorem close_case {g r : List ℕ} {x : σ} {rs : List Record} {rc : Re
   have hlb : ∀ {v}, v ≤ D.bnd root k + 7 → v < 2 ^ (2 * T + 3) := fun h =>
     lt_len_three h (by omega)
   unfold readRecord closeStep
-  refine tNth hWs hnth hg hr (by omega) fun hr₁ => tNth hWs hnth hg hr₁ (by omega) fun hr₂ =>
-    tNth hWs hnth hg hr₂ (by omega) fun hr₃ => tDrop hWs hdrop hg hr₃ (by omega) fun hr₄ =>
-      tStore hWs hg hg0 hr₄ ?_
-  refine tCallC hWs (vals := [rc.code, rc.term, recEnc rs]) (by simp [getD_write, h4])
+  refine tNth hWc hnth hg hr (by omega) fun hr₁ => tNth hWc hnth hg hr₁ (by omega) fun hr₂ =>
+    tNth hWc hnth hg hr₂ (by omega) fun hr₃ => tDrop hWc hdrop hg hr₃ (by omega) fun hr₄ =>
+      tStore hWc hg hg0 hr₄ ?_
+  refine tCallC hWs hsc (vals := [rc.code, rc.term, recEnc rs]) (by simp [getD_write, h4])
     (hrow.close hb0 hz.1) hg0 hr₄ (by omega) (by omega) ?_
   intro g' v hm
   have hfail : ∀ {g'' : List ℕ} {r' : List ℕ}, Small (D.sz root B k) r' →
@@ -1173,7 +1224,7 @@ private theorem pop_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ n : �
 include hv hrow hB hcons hRbw hlen hfit hfitb hW hn in
 private theorem start_case {g r : List ℕ} {x : σ} {i : ℕ}
     (hR : EdgeR Rb' a.node (D.pk root B) g (x, .start i))
-    (hz : D.Legal root Lb (x, .start i)) (hr : Small (D.sz root B (.start i)) r)
+    (hz : D.Legal root Lb (x, .start i)) (hr : Small (D.sCall root B (.start i)) r)
     (h1 : r.getD 1 0 = D.pk root B (.start i)) :
     P.Triple w W G nS (· = (g, r)) (startStep a B)
       (D.StepPost root Rb' a.node B g (x, .start i)) := by
@@ -1181,6 +1232,10 @@ private theorem start_case {g r : List ℕ} {x : σ} {i : ℕ}
   have hWs := hW hz
   have hns := hn hz
   simp only [stepNeed] at hWs hns
+  have hsc := D.sCall_le_sz root B (.start i)
+  have hWc : 16 * (2 * D.sCall root B (.start i) + 1) ≤ W := le_trans (by omega) hWs
+  have hsC : Nums.len (D.pk root B (.start i)) + 16 * Nums.len D.tokens + 4 * Nums.len B + 64 =
+      D.sCall root B (.start i) := rfl
   obtain ⟨hg, hb0, hg0, hres⟩ := globals hRbw hlen hfit hfitb hR hz
   have hi : i < D.ports := hz.2
   have hsz : Nums.len (D.pk root B (.start i)) + 16 * Nums.len (D.bnd root (.start i)) +
@@ -1191,12 +1246,16 @@ private theorem start_case {g r : List ℕ} {x : σ} {i : ℕ}
   have hdiv : (Expr.div (.reg 1) (.const (2 * B * B))).eval r = i := by
     simp only [Expr.eval, h1, pk_start]
     rw [show B * (B * (2 * i)) = i * (2 * B * B) by ring, Nat.mul_div_cancel _ (by positivity)]
-  have hib : i < 2 ^ D.sz root B (.start i) :=
-    lt_len_three (U := D.bnd root (.start i)) (by omega) (by omega)
-  refine tAssign hWs hg hr (by omega) (by rw [hdiv]; exact hib)
-    fun hr₁ => tStore hWs hg hg0 hr₁ ?_
+  have hib : i < 2 ^ D.sCall root B (.start i) := by
+    refine lt_of_le_len (U := D.pk root B (.start i)) ?_ (by omega)
+    rw [pk_start]
+    exact le_trans (by omega : i ≤ 2 * i) (le_trans (Nat.le_mul_of_pos_left _ (by omega))
+      (Nat.le_mul_of_pos_left _ (by omega)))
+  refine tAssign hWc hg hr (by omega) (by rw [hdiv]; exact hib)
+    fun hr₁ => tStore hWc hg hg0 hr₁ ?_
   rw [hdiv] at hr₁ ⊢
-  refine tCallC hWs (vals := [i]) (by simp) (hrow.admits hb0 hz.1) hg0 hr₁ (by omega) (by omega) ?_
+  refine tCallC hWs hsc (vals := [i]) (by simp) (hrow.admits hb0 hz.1) hg0 hr₁ (by omega)
+    (by omega) ?_
   rintro g' v ⟨rfl, rfl⟩
   refine ⟨hg0, lt_len_three (U := D.bnd root (.start i)) (by cases D.admits x i <;> simp)
     (by omega), fun hr₂ => ?_⟩
@@ -1231,13 +1290,17 @@ theorem step_triple {g : List ℕ} {z : σ × Node} (hR : EdgeR Rb' a.node (D.pk
   obtain ⟨x, k⟩ := z
   have hWs := hW hz
   simp only at hWs
+  have hsc := D.sCall_le_sz root B k
+  have hWc : 16 * (2 * D.sCall root B k + 1) ≤ W := le_trans (by omega) hWs
+  have hsC : Nums.len (D.pk root B k) + 16 * Nums.len D.tokens + 4 * Nums.len B + 64 =
+      D.sCall root B k := rfl
   have hg := hfit hR hz
   have hsz : Nums.len (D.pk root B k) + 16 * Nums.len (D.bnd root k) +
       4 * Nums.len B + 64 = D.sz root B k := rfl
-  have hpk : D.pk root B k < 2 ^ D.sz root B k :=
+  have hpk : D.pk root B k < 2 ^ D.sCall root B k :=
     lt_of_lt_of_le (Nums.lt_two_pow_len _) (Nat.pow_le_pow_right (by omega) (by omega))
   unfold stepBody
-  refine tLoad hWs hg (s := D.sz root B k) ⟨by simp, by simp⟩ (i := 1) (by omega)
+  refine tLoad hWc hg (s := D.sCall root B k) ⟨by simp, by simp⟩ (i := 1) (by omega)
     (by rw [hR.2]; exact hpk) fun hr => ?_
   rw [hR.2] at hr ⊢
   have h1 : (write [] 1 (D.pk root B k)).getD 1 0 = D.pk root B k := by simp
@@ -1249,11 +1312,11 @@ theorem step_triple {g : List ℕ} {z : σ × Node} (hR : EdgeR Rb' a.node (D.pk
   obtain ⟨hmod, hdiv⟩ := pk_mod_div (D := D) (root := root) hB hs
   have hE := enc_le_pk (D := D) (root := root) hB hs
   refine Triple.ite_of_ge (by simp only [Expr.eval, h1, hmod]; omega) ?_
-  refine tAssign hWs hg hr (i := 2) (by omega)
+  refine tAssign hWc hg hr (i := 2) (by omega)
     (by simp only [Expr.eval, h1, hdiv]; omega) fun hr₂ => ?_
   simp only [Expr.eval, h1, hdiv] at hr₂ ⊢
-  refine tNth hWs hnth hg hr₂ (i := 3) (by omega) fun hr₃ => ?_
-  refine tDrop hWs hdrop hg hr₃ (i := 4) (by omega) fun hr₄ => ?_
+  refine tNth hWc hnth hg hr₂ (i := 3) (by omega) fun hr₃ => ?_
+  refine tDrop hWc hdrop hg hr₃ (i := 4) (by omega) fun hr₄ => ?_
   have e2 : (write (write [] 1 (D.pk root B k)) 2 (Nums.enc k.nums)).getD 2 0 =
       Nums.enc k.nums := by simp
   rw [e2] at hr₄ ⊢
@@ -1294,7 +1357,7 @@ theorem step_triple {g : List ℕ} {z : σ × Node} (hR : EdgeR Rb' a.node (D.pk
     cases rs with
     | nil =>
       refine Triple.ite_of_lt (by simp [r4, Node.nums, Nums.enc, recNums]) ?_
-      refine tAssignEnd hWs hg hr₄ (by omega) (by simp) fun _ => ?_
+      refine tAssignEnd hWc hg hr₄ (by omega) (by simp) fun _ => ?_
       simp [StepPost, step]
     | cons rc rs =>
       refine Triple.ite_of_ge (by
@@ -1309,10 +1372,57 @@ theorem step_triple {g : List ℕ} {z : σ × Node} (hR : EdgeR Rb' a.node (D.pk
         (Triple.ite_of_ge (by simp [r3, Node.nums, Nums.enc])
           (Triple.ite_of_ge (by simp [r3, Node.nums, Nums.enc])
             (Triple.ite_of_lt (by simp [r3, Node.nums, Nums.enc])
-              (pop_case hv hB hcons hRbw hfit hW hR hz hr₄ ?_ hnth hdrop)))))
+              (pop_case hv hB hcons hRbw hfit hW hR hz (small_mono hr₄ hsc) ?_ hnth hdrop)))))
     simp [r4, Node.nums, Nums.enc, recEnc]
 
 end Step
+
+/-! ### The need of the step -/
+
+section Need
+
+variable {D root}
+
+theorem len_mono {a b : ℕ} (h : a ≤ b) : Nums.len a ≤ Nums.len b := by
+  rw [Nums.len_eq_size, Nums.len_eq_size]
+  exact Nat.size_le_size h
+
+/-- The packing of a node is below `2 * B ^ 3` times its encoded numbers plus one. -/
+theorem pk_lt {B : ℕ} (hB : 7 ≤ B) (k : Node) :
+    D.pk root B k < 2 * B * B * B * (Nums.enc k.nums + 1) := by
+  by_cases hs : ∃ i, k = .start i
+  · obtain ⟨i, rfl⟩ := hs
+    have hi : i ≤ Nums.enc (Node.start i).nums := by
+      simpa [Node.nums, Nums.enc] using Nums.le_cons_left i 0 |>.trans (Nums.le_cons_right 0 _)
+    rw [pk_start]
+    have h1 : B * (B * (2 * i)) ≤ B * (B * (2 * i)) * B := Nat.le_mul_of_pos_right _ (by omega)
+    have h2 : B * (B * (2 * i)) * B ≤ 2 * B * B * B * Nums.enc (Node.start i).nums := by
+      have := Nat.mul_le_mul_left (2 * B * B * B) hi
+      nlinarith
+    have h3 : 0 < 2 * B * B * B := by positivity
+    nlinarith
+  · push Not at hs
+    have hc : nc k + 1 < B := by
+      have : nc k ≤ 5 := by cases k <;> simp [nc]
+      omega
+    have hi := idx_lt (D := D) (root := root) hB k
+    have hf := Bool.toNat_le ((D.tour root).final k)
+    rw [pk_eq hs rfl rfl rfl]
+    set E := Nums.enc k.nums
+    set i := idx k
+    set f := ((D.tour root).final k).toNat
+    have hlow : nc k + 1 + B * i + B * B * f < 2 * B * B * B := by
+      have h1 := Nat.mul_le_mul_left B (show i + 1 ≤ B from hi)
+      rw [mul_add, mul_one] at h1
+      have h2 : B * B * f ≤ B * B * 1 := Nat.mul_le_mul_left (B * B) hf
+      have h3 : 2 * (B * B) ≤ 2 * B * B * B := by nlinarith
+      omega
+    have : nc k + 1 + B * (i + B * (f + 2 * (B * E))) =
+        (nc k + 1 + B * i + B * B * f) + 2 * B * B * B * E := by ring
+    rw [this, mul_add, mul_one]
+    omega
+
+end Need
 
 end PositionDescent
 
