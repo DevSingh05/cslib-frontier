@@ -17,26 +17,30 @@ import Mathlib.Tactic.NormNum
 # The functions of the hierarchy as normalized expressions
 
 The correction ramp `Q`, the detector cutoff `ϕ` and the row gate `ρ` of
-`Matrix.FourthRootHierarchyParams.concreteParams` have rational thresholds. So they are computed by
-normalized expressions. The argument `t` is given by an expression with the value `2 ^ (-s) * t`.
-The correction ramp is divided by `2 ^ s`. This file gives the expressions, with their values and
-normalization only.
+`Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concreteParams` have rational thresholds.
+So they are computed by normalized expressions. The argument `t` is given by an expression with the
+value `2 ^ (-s) * t`. The correction ramp is divided by `2 ^ s`. This file gives the expressions,
+with their values and normalization only.
 
 ## Main definitions
 
-* `Matrix.FourthRootHierarchyParams.exprQ`, `Matrix.FourthRootHierarchyParams.exprϕ`,
-  `Matrix.FourthRootHierarchyParams.exprρ`: the expressions of the correction ramp, the detector
-  cutoff and the row gate.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ`: the expressions of the correction
+  ramp, the detector cutoff and the row gate.
 
 ## Main results
 
-* `Matrix.FourthRootHierarchyParams.exprQ_spec`, `Matrix.FourthRootHierarchyParams.exprϕ_spec`,
-  `Matrix.FourthRootHierarchyParams.exprρ_spec`: they are normalized, and their values.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ_spec`: they are normalized, and
+  their values.
 -/
 
 public section
 
-namespace Matrix.FourthRootHierarchyParams
+namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Matrix
 
 open Cslib Cslib.SignedDigitStream
 
@@ -83,4 +87,4 @@ theorem exprρ_spec : (exprρ s x).Valid a ∧
   rw [exprρ, NumExpr.eval_coSwitch (by norm_num), concreteParams, concrete_ρ]
   norm_num
 
-end Matrix.FourthRootHierarchyParams
+end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
