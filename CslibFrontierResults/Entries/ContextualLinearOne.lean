@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.ContextualGrammar.RegularChoiceLinear
 import CslibFrontier.Computability.Languages.ContextualGrammar.LinearOne
+import CslibFrontier.Computability.Languages.RegularLanguage
 
 /-!
 # Collected results: simple linear grammars and external contextual languages
@@ -38,8 +39,8 @@ register_result "external-contextual-regular-choice-languages-are-linear" where
   topic := "formal languages"
   sources := [
     { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Lemma 3.6",
-      locator := "Section 3.1, pp. 258–259" }
+      theorem := "Lemma 3.6 and Theorem 4.3, item 4 (rlECC(REG) ⊂ LIN)",
+      locator := "Section 3.1, pp. 258–259, and Section 4.2, p. 277" }
   ]
   theorems := [
     Cslib.IsContextualLanguage.exists_isLinear_of_isRegular,

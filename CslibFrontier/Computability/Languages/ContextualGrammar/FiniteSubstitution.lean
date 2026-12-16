@@ -12,6 +12,8 @@ import Mathlib.Data.Set.Finite.Lattice
 
 import CslibFrontier.Foundations.Data.List.Append
 
+public import CslibFrontier.Computability.Languages.LanguageHom
+
 /-!
 # External contextual languages with choice under finite substitution
 
@@ -51,7 +53,7 @@ reduction step whose removed letters are all replaced by the empty word is repea
 preimage. -/
 theorem HasExternalBoundedStep.substImage [Finite T] {L : _root_.Language T}
     (hL : HasExternalBoundedStep L) (σ : T → _root_.Language T) (hσ : ∀ t, (σ t).Finite) :
-    HasExternalBoundedStep (Language.substImage L σ) := by
+    HasExternalBoundedStep (_root_.Language.subst σ L) := by
   obtain ⟨M, hM⟩ := ((Set.finite_iUnion hσ).image List.length).bddAbove
   have hM' : ∀ t, ∀ w ∈ σ t, w.length ≤ M :=
     fun t w hw => hM ⟨w, Set.mem_iUnion.mpr ⟨t, hw⟩, rfl⟩
@@ -59,9 +61,11 @@ theorem HasExternalBoundedStep.substImage [Finite T] {L : _root_.Language T}
   refine ⟨M * p, ?_⟩
   suffices key : ∀ n, ∀ x ∈ L, x.length = n → ∀ ws : List (List T),
       List.Forall₂ (fun t u => u ∈ σ t) x ws → M * p < ws.flatten.length →
-      ∃ y ∈ Language.substImage L σ, ∃ u v : List T, ws.flatten = u ++ y ++ v ∧
+      ∃ y ∈ _root_.Language.subst σ L, ∃ u v : List T, ws.flatten = u ++ y ++ v ∧
         0 < (u ++ v).length ∧ (u ++ v).length ≤ M * p by
-    rintro _ ⟨x, hx, ws, hws, rfl⟩ hlen
+    intro w hw hlen
+    simp only [_root_.Language.mem_subst, _root_.Language.mem_substWord_iff] at hw
+    obtain ⟨x, hx, ws, hws, rfl⟩ := hw
     exact key _ x hx rfl ws hws hlen
   intro n
   induction n using Nat.strong_induction_on with
@@ -85,7 +89,9 @@ theorem HasExternalBoundedStep.substImage [Finite T] {L : _root_.Language T}
     simp only [h1, h2, List.nil_append, List.append_nil] at hlen ⊢
     simp only [List.length_append] at hpos hn
     exact ih y.length (by omega) y hy rfl wy hy' hlen
-  · refine ⟨wy.flatten, ⟨y, hy, wy, hy', rfl⟩, wu.flatten, wv.flatten, rfl, by omega, ?_⟩
+  · refine ⟨wy.flatten, _root_.Language.mem_subst.mpr ⟨y, hy,
+      _root_.Language.mem_substWord_iff.mpr ⟨wy, hy', rfl⟩⟩, wu.flatten, wv.flatten,
+      rfl, by omega, ?_⟩
     have := Nat.mul_le_mul_left M hle
     simp only [List.length_append, Nat.mul_add] at this ⊢
     omega
@@ -96,7 +102,7 @@ erasing) substitution. The proof goes through the EBS characterization (Lemma 2.
 theorem IsContextualLanguage.external_substImage [Finite T] {L : _root_.Language T}
     (hL : IsContextualLanguage .external (fun _ => True) L) (σ : T → _root_.Language T)
     (hσ : ∀ t, (σ t).Finite) :
-    IsContextualLanguage .external (fun _ => True) (Language.substImage L σ) :=
+    IsContextualLanguage .external (fun _ => True) (_root_.Language.subst σ L) :=
   isContextualLanguage_external_iff_hasExternalBoundedStep.mpr
     ((isContextualLanguage_external_iff_hasExternalBoundedStep.mp hL).substImage σ hσ)
 
@@ -140,12 +146,18 @@ substitution image of the external language. -/
 theorem ContextualGrammar.language_external_substGrammar {G : ContextualGrammar T}
     (hG : G.HasSelectorFamily (· = ⊤)) (σ : T → List (List T)) :
     (G.substGrammar σ).language .external =
-      Language.substImage (G.language .external) (fun t => {w | w ∈ σ t}) := by
-  ext z
+      _root_.Language.subst (fun t => {w | w ∈ σ t}) (G.language .external) := by
+  let τ : T → _root_.Language T := fun t => {w | w ∈ σ t}
+  refine _root_.Language.ext fun z => ?_
+  change z ∈ (G.substGrammar σ).language .external ↔
+    z ∈ _root_.Language.subst τ (G.language .external)
+  rw [_root_.Language.mem_subst (τ := τ) (L := G.language .external) (v := z)]
+  simp only [_root_.Language.mem_substWord_iff]
   constructor
   · intro hz
     refine (G.substGrammar σ).language_ind
-      (P := fun z => z ∈ Language.substImage (G.language .external) (fun t => {w | w ∈ σ t}))
+      (P := fun z => ∃ x ∈ G.language .external, ∃ ws : List (List T),
+        List.Forall₂ (fun t w => w ∈ σ t) x ws ∧ ws.flatten = z)
       ?_ ?_ hz
     · intro a' ha'
       obtain ⟨a, ha, hz⟩ := List.mem_flatMap.mp ha'
@@ -181,7 +193,7 @@ contextual languages without choice are closed under finite (even erasing) subst
 theorem IsContextualLanguage.external_withoutChoice_substImage {L : _root_.Language T}
     (hL : IsContextualLanguage .external (· = ⊤) L) (σ : T → _root_.Language T)
     (hσ : ∀ t, (σ t).Finite) :
-    IsContextualLanguage .external (· = ⊤) (Language.substImage L σ) := by
+    IsContextualLanguage .external (· = ⊤) (_root_.Language.subst σ L) := by
   obtain ⟨G, hG, rfl⟩ := hL
   let σ' : T → List (List T) := fun t => (hσ t).toFinset.toList
   have hσ' : (fun t => {w | w ∈ σ' t}) = σ := by

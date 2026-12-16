@@ -10,7 +10,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Computability.Language
 public import Mathlib.Data.List.Rotate
-public import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
+public import CslibFrontier.Computability.Languages.StarFree
+import CslibFrontier.Computability.Languages.RegularLanguage
+import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
+import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
 import Mathlib.Data.List.PeriodicityLemma
 import Mathlib.Data.Set.Finite.List
 
@@ -21,12 +24,13 @@ This module formalizes the results on commuting words in [Mateescu and Salomaa,
 Section 2.2][MateescuSalomaa1997Intro], often called Lyndon's theorems:
 
 * **Theorem 2.1**: if `xy = yz` with `x ≠ ε`, then `x = uv`, `y = (uv)ᵏu`, and `z = vu`.
-* **Theorem 2.2**: if `xy = yx`, then `x` and `y` are powers of a common word.
 * **Theorem 2.3**: a nonempty word `w` has `|w|` distinct conjugates iff it is primitive.
 
+The commuting-words theorem (Theorem 2.2) appears in the combinatorics of words library.
+
 From Section 2.3 it proves **Theorem 2.4** (for every unary language `L` there is a finite
-`L_F ⊆ L` with `L* = L_F*`) and the "only if" half of **Theorem 2.5**: if `w = uⁱ` with `i ≥ 2`,
-then `w*` is not star-free, because it is not noncounting (Lemma 2.2).
+`L_F ⊆ L` with `L* = L_F*`) and **Theorem 2.5**: the star of a nonempty word is star-free
+exactly when the word is primitive.
 
 Powers are written `(List.replicate k u).flatten`. The conjugates of `w` are its rotations
 `w.rotate k` for `k < |w|`.
@@ -39,13 +43,9 @@ Powers are written `(List.replicate k u).flatten`. The conjugates of `w` are its
 ## Main results
 
 * `Cslib.Language.exists_of_append_eq_append`: Theorem 2.1.
-* `Cslib.Language.exists_pow_of_append_comm`: Theorem 2.2.
 * `Cslib.Language.isPrimitive_iff_card_conjugates`: Theorem 2.3.
-* `Cslib.Language.exists_finite_subset_kstar_eq_of_unary`: Theorem 2.4, via
-  `Cslib.Language.exists_finset_subset_closure_eq` (finite generation of submonoids of `ℕ` by a
-  subset of the given generators).
-* `Cslib.Language.not_isStarFree_kstar_of_pow`, `Cslib.Language.isPrimitive_of_isStarFree_kstar`:
-  the "only if" half of Theorem 2.5.
+* `Cslib.Language.exists_finite_subset_kstar_eq_of_unary`: Theorem 2.4.
+* `Cslib.Language.isStarFree_kstar_iff_isPrimitive`: Theorem 2.5.
 
 ## References
 
@@ -53,7 +53,7 @@ Powers are written `(List.replicate k u).flatten`. The conjugates of `w` are its
   Formal Languages, Vol. 1, Ch. 1][MateescuSalomaa1997Intro]
 -/
 
-@[expose] public section
+public section
 
 open scoped Computability
 
@@ -95,46 +95,16 @@ theorem exists_of_append_eq_append {x y z : List α} (hx : x ≠ []) (h : x ++ y
       simp only [List.replicate_succ, List.flatten_cons, List.append_assoc]
     · exact ⟨y, c, 0, hxc, by simp, hz⟩
 
-/-- **Theorem 2.2** [MateescuSalomaa1997Intro]: if `xy = yx`, then `x` and `y` are powers of
-a common word. -/
-theorem exists_pow_of_append_comm {x y : List α} (h : x ++ y = y ++ x) :
-    ∃ w : List α, ∃ i j : ℕ, x = (List.replicate i w).flatten ∧
-      y = (List.replicate j w).flatten := by
-  induction hn : x.length + y.length using Nat.strong_induction_on generalizing x y with
-  | _ n ih =>
-    rcases eq_or_ne x [] with rfl | hx
-    · exact ⟨y, 0, 1, by simp, by simp⟩
-    rcases eq_or_ne y [] with rfl | hy
-    · exact ⟨x, 1, 0, by simp, by simp⟩
-    rcases List.append_eq_append_iff.mp h with ⟨a, hya, hya'⟩ | ⟨c, hxc, hxc'⟩
-    · have ha : x ++ a = a ++ x := hya.symm.trans hya'
-      have hlt : x.length + a.length < n := by
-        rw [← hn, hya, List.length_append]
-        have := List.length_pos_iff.mpr hx
-        omega
-      obtain ⟨w, i, j, rfl, rfl⟩ := ih _ hlt ha rfl
-      refine ⟨w, i, i + j, rfl, ?_⟩
-      rw [hya]
-      exact (pw_add i j w).symm
-    · have hc : c ++ y = y ++ c := hxc'.symm.trans hxc
-      have hlt : c.length + y.length < n := by
-        rw [← hn, hxc, List.length_append]
-        have := List.length_pos_iff.mpr hy
-        omega
-      obtain ⟨w, i, j, rfl, rfl⟩ := ih _ hlt hc rfl
-      refine ⟨w, j + i, j, ?_, rfl⟩
-      rw [hxc]
-      exact (pw_add j i w).symm
-
 /-- A word is **primitive** if it is not a proper power `uᵏ` with `k ≥ 2`. -/
-def IsPrimitive (w : List α) : Prop :=
+@[expose] def IsPrimitive (w : List α) : Prop :=
   ∀ (u : List α) (k : ℕ), w = (List.replicate k u).flatten → k ≤ 1
 
 open Classical in
 /-- The conjugates of `w`: its rotations `w.rotate k` for `k < |w|`. -/
-noncomputable def conjugates (w : List α) : Finset (List α) :=
+@[expose] noncomputable def conjugates (w : List α) : Finset (List α) :=
   (Finset.range w.length).image w.rotate
 
+/-- A word has at most as many distinct rotations as it has positions. -/
 theorem card_conjugates_le (w : List α) : (conjugates w).card ≤ w.length := by
   classical
   unfold conjugates
@@ -159,7 +129,8 @@ private theorem rotate_ne_self_of_isPrimitive {w : List α} (hprim : IsPrimitive
   rw [List.rotate_eq_drop_append_take hdn.le] at hd
   have hcomm : w.take d ++ w.drop d = w.drop d ++ w.take d := by
     rw [List.take_append_drop]; exact hd.symm
-  obtain ⟨t, a, b, ha, hb⟩ := exists_pow_of_append_comm hcomm
+  obtain ⟨t, a, b, ha, hb⟩ :=
+    (Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root _ _).mp hcomm
   have hta : w.take d ≠ [] := List.ne_nil_of_length_pos (by rw [List.length_take]; omega)
   have htb : w.drop d ≠ [] := List.ne_nil_of_length_pos (by rw [List.length_drop]; omega)
   have ha1 : 1 ≤ a := by
@@ -227,16 +198,6 @@ theorem isPrimitive_iff_card_conjugates {w : List α} (hw : w ≠ []) :
 
 /-! ### Powers of an imprimitive word are not star-free -/
 
-/-- The language `w* = {wⁿ | n ≥ 0}` written with Mathlib's Kleene star of `{w}`. -/
-theorem mem_kstar_singleton_iff {w v : List α} :
-    v ∈ ({w} : _root_.Language α)∗ ↔ ∃ n, v = (List.replicate n w).flatten := by
-  rw [_root_.Language.mem_kstar]
-  constructor
-  · rintro ⟨S, rfl, hS⟩
-    exact ⟨S.length, by rw [List.eq_replicate_iff.mpr ⟨rfl, fun y hy => hS y hy⟩]; simp⟩
-  · rintro ⟨n, rfl⟩
-    exact ⟨List.replicate n w, rfl, fun y hy => List.eq_of_mem_replicate hy⟩
-
 private theorem pw_mul (r i : ℕ) (u : List α) : pw (r * i) u = pw r (pw i u) := by
   induction r with
   | zero => simp [pw]
@@ -302,7 +263,7 @@ theorem isPrimitive_of_isStarFree_kstar {w : List α} (hw : w ≠ [])
 /-! ### Stars of unary languages are finitely generated (Theorem 2.4) -/
 
 /-- Every additive submonoid of `ℕ` generated by `S` is generated by a finite subset of `S`. -/
-theorem exists_finset_subset_closure_eq (S : Set ℕ) :
+private theorem exists_finset_subset_closure_eq (S : Set ℕ) :
     ∃ T : Finset ℕ, (T : Set ℕ) ⊆ S ∧
       AddSubmonoid.closure (T : Set ℕ) = AddSubmonoid.closure S := by
   classical
@@ -500,7 +461,7 @@ theorem isStarFree_kstar_of_isPrimitive [Finite α] {w : List α} (hw : w ≠ []
           omega
         -- The rotation of `w` by `|x₁| mod |w|` is `w` itself.
         have hrot : w.rotate (x₁.length % w.length) = w := by
-          apply List.ext_getElem? 
+          apply List.ext_getElem?
           intro j
           by_cases hj : j < w.length
           · rw [List.getElem?_rotate hj, Nat.add_comm j, Nat.mod_add_mod]

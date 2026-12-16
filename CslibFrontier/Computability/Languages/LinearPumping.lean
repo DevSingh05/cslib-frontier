@@ -38,7 +38,7 @@ namespace ContextFreeGrammar
 
 variable {T : Type*}
 
-open Cslib.Language (nonterminalCount)
+open Cslib.Language (nonterminalCount nonterminalCount_map_terminal)
 
 /-- One step `src → left dst right` of a linear derivation chain. -/
 private structure LStep (T N : Type*) where
@@ -148,14 +148,6 @@ private theorem mem_language_of_valid {B : g.NT} {p : List (LStep T g.NT)} {x : 
   have := ((hfin.single.append_left ((outL p).map .terminal)).append_right
     ((outR p).map .terminal))
   simpa [List.append_assoc] using h.derives.trans (by simpa [List.append_assoc] using this)
-
-private theorem nonterminalCount_map_terminal {N : Type*} (x : List T) :
-    nonterminalCount (x.map (Symbol.terminal (N := N))) = 0 := by
-  induction x with
-  | nil => rfl
-  | cons a x ih =>
-    rw [List.map_cons, ← List.singleton_append, Cslib.Language.nonterminalCount_append, ih]
-    rfl
 
 /-- A sentential form with at most one nonterminal is terminal or has exactly one nonterminal. -/
 private theorem shape_of_nonterminalCount_le_one {N : Type*} :

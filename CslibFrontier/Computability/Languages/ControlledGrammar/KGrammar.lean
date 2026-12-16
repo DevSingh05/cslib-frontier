@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Computability.ContextFreeGrammar
+public import CslibFrontier.Computability.Languages.ControlledGrammar.Parallel
 import CslibFrontier.Computability.Languages.ContextFreePumping
 
 /-!
@@ -31,11 +31,13 @@ parallel, each by some production (not necessarily the same one).
 * `ContextFreeGrammar.kLanguage_one`: a `1`-grammar generates its context-free language.
 * `ContextFreeGrammar.kLanguage_g12_three`: as a `3`-grammar, `G₁₂` generates
   `{aⁿbⁿcⁿ | n ≥ 1}` (Example 2.12).
-* `Cslib.Language.not_isContextFree_anbncn`, `Cslib.Language.not_isContextFree_kLanguage_g12_three`:
+* `Cslib.Language.not_isContextFree_kLanguage_g12_three`:
   `{aⁿbⁿcⁿ | n ≥ 1}` is not context-free, so neither is `L₃(G₁₂)`.
 -/
 
-@[expose] public section
+public section
+
+open Cslib.Language
 
 namespace ContextFreeGrammar
 
@@ -56,54 +58,24 @@ inductive KRewrites : ℕ → List (Symbol T g.NT) → List (Symbol T g.NT) → 
 
 /-- One derivation step of `g` as a `k`-grammar (Definition 2.10): the axiom is rewritten by a
 single production, and otherwise exactly `k` nonterminal occurrences are rewritten in parallel. -/
-def KProduces (k : ℕ) (u v : List (Symbol T g.NT)) : Prop :=
+@[expose] def KProduces (k : ℕ) (u v : List (Symbol T g.NT)) : Prop :=
   (u = [.nonterminal g.initial] ∧ ∃ r ∈ g.rules, r.input = g.initial ∧ v = r.output) ∨
     g.KRewrites k u v
 
 /-- The language `L_k(G)` of `g` as a `k`-grammar. -/
-def kLanguage (k : ℕ) : Language T :=
+@[expose] def kLanguage (k : ℕ) : Language T :=
   {w | Relation.ReflTransGen (g.KProduces k) [.nonterminal g.initial] (w.map .terminal)}
-
-/-- The number of nonterminal occurrences in a sentential form. -/
-def ntCount {N : Type*} (u : List (Symbol T N)) : ℕ :=
-  u.countP fun s => match s with
-    | .terminal _ => false
-    | .nonterminal _ => true
 
 variable {g}
 
-@[simp] theorem ntCount_nil {N : Type*} : ntCount ([] : List (Symbol T N)) = 0 := rfl
-
-@[simp] theorem ntCount_cons_terminal {N : Type*} (a : T) (u : List (Symbol T N)) :
-    ntCount (.terminal a :: u) = ntCount u := by
-  simp [ntCount]
-
-@[simp] theorem ntCount_cons_nonterminal {N : Type*} (A : N) (u : List (Symbol T N)) :
-    ntCount (.nonterminal A :: u) = ntCount u + 1 := by
-  simp [ntCount]
-
-@[simp] theorem ntCount_append {N : Type*} (u v : List (Symbol T N)) :
-    ntCount (u ++ v) = ntCount u + ntCount v := by
-  simp [ntCount, List.countP_append]
-
-@[simp] theorem ntCount_replicate_terminal {N : Type*} (n : ℕ) (a : T) :
-    ntCount (List.replicate n (Symbol.terminal a : Symbol T N)) = 0 := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [List.replicate_succ, ntCount_cons_terminal, ih]
-
-@[simp] theorem ntCount_map_terminal {N : Type*} (w : List T) :
-    ntCount (w.map (Symbol.terminal : T → Symbol T N)) = 0 := by
-  induction w with
-  | nil => rfl
-  | cons a w ih => rw [List.map_cons, ntCount_cons_terminal, ih]
-
 namespace KRewrites
 
+/-- Rewriting zero positions leaves the sentential form intact. -/
 theorem refl : ∀ u : List (Symbol T g.NT), g.KRewrites 0 u u
   | [] => .nil
   | s :: u => .cons s (refl u)
 
+/-- Any parallel rewrite at zero positions leaves the sentential form intact. -/
 theorem eq_of_eq_zero {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewrites n u v)
     (hn : n = 0) : u = v := by
   induction h with
@@ -111,22 +83,24 @@ theorem eq_of_eq_zero {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewrites n 
   | cons s _ ih => rw [ih hn]
   | rule _ _ _ => omega
 
-theorem le_ntCount {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewrites n u v) :
-    n ≤ ntCount u := by
+/-- A parallel rewrite can change at most the number of nonterminal occurrences. -/
+theorem le_nonterminalCount {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewrites n u v) :
+    n ≤ nonterminalCount u := by
   induction h with
   | nil => exact le_rfl
   | cons s _ ih =>
     cases s with
-    | terminal a => rw [ntCount_cons_terminal]; exact ih
-    | nonterminal A => rw [ntCount_cons_nonterminal]; omega
-  | rule _ _ ih => rw [ntCount_cons_nonterminal]; omega
+    | terminal a => rw [nonterminalCount_cons_terminal]; exact ih
+    | nonterminal A => rw [nonterminalCount_cons_nonterminal]; omega
+  | rule _ _ ih => rw [nonterminalCount_cons_nonterminal]; omega
 
+/-- An untouched prefix can be prepended to a parallel rewrite. -/
 theorem append_left {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewrites n u v) :
     ∀ t : List (Symbol T g.NT), g.KRewrites n (t ++ u) (t ++ v)
   | [] => h
   | s :: t => .cons s (append_left h t)
 
-theorem of_replicate_terminal {n : ℕ} {a : T} {u v : List (Symbol T g.NT)} (m : ℕ)
+private theorem of_replicate_terminal {n : ℕ} {a : T} {u v : List (Symbol T g.NT)} (m : ℕ)
     (h : g.KRewrites n (List.replicate m (.terminal a) ++ u) v) :
     ∃ v', v = List.replicate m (.terminal a) ++ v' ∧ g.KRewrites n u v' := by
   induction m generalizing v with
@@ -138,7 +112,7 @@ theorem of_replicate_terminal {n : ℕ} {a : T} {u v : List (Symbol T g.NT)} (m 
       obtain ⟨v', rfl, h'⟩ := ih h
       exact ⟨v', rfl, h'⟩
 
-theorem of_nonterminal_cons {n : ℕ} {A : g.NT} {u v : List (Symbol T g.NT)}
+private theorem of_nonterminal_cons {n : ℕ} {A : g.NT} {u v : List (Symbol T g.NT)}
     (h : g.KRewrites n (.nonterminal A :: u) v) :
     (∃ v', v = .nonterminal A :: v' ∧ g.KRewrites n u v') ∨
       ∃ r ∈ g.rules, ∃ m v', r.input = A ∧ n = m + 1 ∧ v = r.output ++ v' ∧
@@ -172,6 +146,7 @@ theorem kRewrites_one_iff {u v : List (Symbol T g.NT)} :
     | head s => exact .rule hr (KRewrites.refl s)
     | cons x _ ih => exact .cons x ih
 
+/-- A step of a 1-grammar is an ordinary context-free step. -/
 theorem kProduces_one_iff {u v : List (Symbol T g.NT)} :
     g.KProduces 1 u v ↔ g.Produces u v := by
   rw [KProduces, kRewrites_one_iff]
@@ -183,19 +158,13 @@ theorem kProduces_one_iff {u v : List (Symbol T g.NT)} :
     · exact h
   · exact .inr
 
-private theorem rtg_mono {α : Type*} {r p : α → α → Prop} (hrp : ∀ a b, r a b → p a b) {a b : α}
-    (h : Relation.ReflTransGen r a b) : Relation.ReflTransGen p a b := by
-  induction h with
-  | refl => exact .refl
-  | tail _ hs ih => exact ih.tail (hrp _ _ hs)
-
 /-- A `1`-grammar generates exactly its context-free language. -/
 theorem kLanguage_one : g.kLanguage 1 = g.language := by
   ext w
-  change Relation.ReflTransGen _ _ _ ↔ Relation.ReflTransGen _ _ _
-  constructor
-  · exact rtg_mono fun _ _ h => kProduces_one_iff.mp h
-  · exact rtg_mono fun _ _ h => kProduces_one_iff.mpr h
+  have hrel : g.KProduces 1 = g.Produces :=
+    funext fun _ => funext fun _ => propext kProduces_one_iff
+  change Relation.ReflTransGen (g.KProduces 1) _ _ ↔ Relation.ReflTransGen g.Produces _ _
+  rw [hrel]
 
 end KGrammar
 
@@ -224,7 +193,8 @@ abbrev g12 : ContextFreeGrammar T where
 
 variable {a b c}
 
-theorem g12_rules : (g12 a b c).rules = ({⟨.S, [.nonterminal .A, .nonterminal .B, .nonterminal .C]⟩,
+private theorem g12_rules :
+    (g12 a b c).rules = ({⟨.S, [.nonterminal .A, .nonterminal .B, .nonterminal .C]⟩,
     ⟨.A, [.terminal a, .nonterminal .A]⟩, ⟨.A, [.terminal a]⟩,
     ⟨.B, [.terminal b, .nonterminal .B]⟩, ⟨.B, [.terminal b]⟩,
     ⟨.C, [.terminal c, .nonterminal .C]⟩, ⟨.C, [.terminal c]⟩} :
@@ -270,31 +240,31 @@ private def Reach (a b c : T) (w : List (Symbol T (g12 a b c).NT)) : Prop :=
   w = [.nonterminal G12NT.S] ∨ (∃ n, w = form a b c n) ∨
     (∃ n, w = (List.replicate (n + 1) a ++ List.replicate (n + 1) b ++
       List.replicate (n + 1) c).map .terminal) ∨
-    (0 < ntCount w ∧ ntCount w < 3 ∧ .nonterminal G12NT.S ∉ w)
+    (0 < nonterminalCount w ∧ nonterminalCount w < 3 ∧ .nonterminal G12NT.S ∉ w)
 
 private theorem reach_step {u v : List (Symbol T (g12 a b c).NT)} (hu : Reach a b c u)
     (h : (g12 a b c).KProduces 3 u v) : Reach a b c v := by
   rcases h with ⟨rfl, r, hr, hin, rfl⟩ | h
   · exact .inr (.inl ⟨0, by rw [g12_rule_S hr hin]; rfl⟩)
   rcases hu with rfl | ⟨n, rfl⟩ | ⟨n, rfl⟩ | ⟨-, hlt, -⟩
-  · have := h.le_ntCount
+  · have := h.le_nonterminalCount
     simp at this
   · obtain ⟨v₁, rfl, h₁⟩ := KRewrites.of_replicate_terminal n h
     rcases KRewrites.of_nonterminal_cons h₁ with ⟨v₂, rfl, h₂⟩ |
         ⟨rA, hrA, m, v₂, hinA, hm, rfl, h₂⟩
-    · have := h₂.le_ntCount
+    · have := h₂.le_nonterminalCount
       simp at this
     obtain rfl : m = 2 := by omega
     obtain ⟨v₃, rfl, h₃⟩ := KRewrites.of_replicate_terminal n h₂
     rcases KRewrites.of_nonterminal_cons h₃ with ⟨v₄, rfl, h₄⟩ |
         ⟨rB, hrB, m, v₄, hinB, hm, rfl, h₄⟩
-    · have := h₄.le_ntCount
+    · have := h₄.le_nonterminalCount
       simp at this
     obtain rfl : m = 1 := by omega
     obtain ⟨v₅, rfl, h₅⟩ := KRewrites.of_replicate_terminal n h₄
     rcases KRewrites.of_nonterminal_cons h₅ with ⟨v₆, rfl, h₆⟩ |
         ⟨rC, hrC, m, v₆, hinC, hm, rfl, h₆⟩
-    · have := h₆.le_ntCount
+    · have := h₆.le_nonterminalCount
       simp at this
     obtain rfl : m = 0 := by omega
     obtain rfl := (h₆.eq_of_eq_zero rfl).symm
@@ -304,9 +274,9 @@ private theorem reach_step {u v : List (Symbol T (g12 a b c).NT)} (hu : Reach a 
     all_goals first
       | (refine .inr (.inr (.inl ⟨n, ?_⟩)); simp [List.replicate_succ']; done)
       | (refine .inr (.inr (.inr ⟨?_, ?_, ?_⟩)) <;> simp)
-  · have := h.le_ntCount
+  · have := h.le_nonterminalCount
     simp at this
-  · have := h.le_ntCount
+  · have := h.le_nonterminalCount
     omega
 
 private theorem reach_of_derives {w : List (Symbol T (g12 a b c).NT)}
@@ -359,9 +329,9 @@ theorem kLanguage_g12_three :
   constructor
   · intro hw
     rcases reach_of_derives hw with h | ⟨n, h⟩ | ⟨n, h⟩ | ⟨hpos, -, -⟩
-    · have := congrArg ntCount h
+    · have := congrArg nonterminalCount h
       simp at this
-    · have := congrArg ntCount h
+    · have := congrArg nonterminalCount h
       simp [form] at this
     · exact ⟨n, (List.map_injective_iff.mpr (fun _ _ h => Symbol.terminal.inj h) h)⟩
     · simp at hpos
@@ -376,83 +346,11 @@ namespace Cslib.Language
 
 variable {T : Type*}
 
-private theorem getElem?_eq_of_eq_append {u s z w : List T} (hw : w = u ++ s ++ z) {k : ℕ}
-    (hk : k < s.length) : w[u.length + k]? = s[k]? := by
-  rw [hw, List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-    List.getElem?_append_left hk]
-
-/-- For distinct letters, `{aⁿbⁿcⁿ | n ≥ 1}` is not context-free. -/
-theorem not_isContextFree_anbncn {a b c : T} (hab : a ≠ b) (hac : a ≠ c)
-    (hbc : b ≠ c) :
-    ¬ Language.IsContextFree ({w | ∃ n, w = List.replicate (n + 1) a ++
-      List.replicate (n + 1) b ++ List.replicate (n + 1) c} : _root_.Language T) := by
-  classical
-  intro hcf
-  obtain ⟨p, hp1, hpump⟩ := hcf.pumping_lemma
-  set w := List.replicate p a ++ List.replicate p b ++ List.replicate p c with hwdef
-  have hmem : w ∈ ({w | ∃ n, w = List.replicate (n + 1) a ++ List.replicate (n + 1) b ++
-      List.replicate (n + 1) c} : _root_.Language T) := ⟨p - 1, by rw [Nat.sub_add_cancel hp1]⟩
-  obtain ⟨u, v, x, y, z, hw, hvxy, hvy, hk⟩ :=
-    hpump w hmem (by simp only [w, List.length_append, List.length_replicate]; omega)
-  obtain ⟨m, hm⟩ := hk 0
-  simp only [List.replicate_zero, List.flatten_nil, List.append_nil] at hm
-  -- Letter counts before and after pumping down.
-  have hcount : ∀ d, (v ++ y).count d + (u ++ x ++ z).count d = w.count d := by
-    intro d
-    rw [hw]
-    simp only [List.count_append]
-    omega
-  have hca := hcount a
-  have hcc := hcount c
-  rw [hm] at hca hcc
-  simp only [w, List.count_append, List.count_replicate, beq_iff_eq, hab.symm, hac.symm, hac,
-    hbc, ite_true, ite_false] at hca hcc
-  have hlen := congrArg List.length hw
-  have hlen0 := congrArg List.length hm
-  simp only [w, List.length_append, List.length_replicate] at hlen hlen0
-  have hvy_pos : 0 < v.length + y.length := by
-    have := List.length_pos_of_ne_nil hvy
-    simpa only [List.length_append] using this
-  -- Both `a` and `c` occur in `v ++ x ++ y`.
-  have hmem_s : ∀ d, 0 < (v ++ y).count d → d ∈ v ++ x ++ y := by
-    intro d hd
-    rcases List.mem_append.mp (List.count_pos_iff.mp hd) with h | h <;> simp [h]
-  have ha := hmem_s a (by rw [List.count_append]; omega)
-  have hc := hmem_s c (by rw [List.count_append]; omega)
-  obtain ⟨k₁, hk₁, hka⟩ := List.getElem_of_mem ha
-  obtain ⟨k₂, hk₂, hkc⟩ := List.getElem_of_mem hc
-  have hw' : w = u ++ (v ++ x ++ y) ++ z := by rw [hw]; simp only [List.append_assoc]
-  have h₁ := getElem?_eq_of_eq_append hw' hk₁
-  have h₂ := getElem?_eq_of_eq_append hw' hk₂
-  rw [List.getElem?_eq_getElem hk₁, hka] at h₁
-  rw [List.getElem?_eq_getElem hk₂, hkc] at h₂
-  -- `a` occurs only before position `p`, and `c` only from position `2p` on.
-  have hpos₁ : u.length + k₁ < p := by
-    by_contra hge
-    have : (w.drop p)[u.length + k₁ - p]? = some a := by
-      rw [List.getElem?_drop, Nat.add_sub_cancel' (by omega), h₁]
-    have hmemd := List.mem_of_getElem? this
-    rw [hwdef, List.append_assoc, List.drop_left' (by simp)] at hmemd
-    simp only [List.mem_append, List.mem_replicate] at hmemd
-    rcases hmemd with ⟨-, h⟩ | ⟨-, h⟩
-    exacts [hab h, hac h]
-  have hpos₂ : 2 * p ≤ u.length + k₂ := by
-    by_contra hlt
-    have : (w.take (2 * p))[u.length + k₂]? = some c := by
-      rw [List.getElem?_take_of_lt (by omega), h₂]
-    have hmemt := List.mem_of_getElem? this
-    rw [hwdef, List.take_left' (by simp; omega)] at hmemt
-    simp only [List.mem_append, List.mem_replicate] at hmemt
-    rcases hmemt with ⟨-, h⟩ | ⟨-, h⟩
-    exacts [hac h.symm, hbc h.symm]
-  simp only [List.length_append] at hvxy hk₂
-  omega
-
-/-- **Example 2.12** [DassowPaunSalomaa1997]: for distinct letters, the language of `G₁₂` as a
-`3`-grammar is not context-free. -/
+/-- **Example 2.12** [DassowPaunSalomaa1997]: if the middle letter differs from both outer
+letters, the language of `G₁₂` as a `3`-grammar is not context-free. -/
 theorem not_isContextFree_kLanguage_g12_three [DecidableEq T] {a b c : T} (hab : a ≠ b)
-    (hac : a ≠ c) (hbc : b ≠ c) : ¬ ((ContextFreeGrammar.g12 a b c).kLanguage 3).IsContextFree := by
+    (hbc : b ≠ c) : ¬ ((ContextFreeGrammar.g12 a b c).kLanguage 3).IsContextFree := by
   rw [ContextFreeGrammar.kLanguage_g12_three]
-  exact not_isContextFree_anbncn hab hac hbc
+  exact not_isContextFree_anbncn hab hbc
 
 end Cslib.Language

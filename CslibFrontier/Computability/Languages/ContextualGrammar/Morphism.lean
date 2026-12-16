@@ -16,6 +16,8 @@ import CslibFrontier.Foundations.Data.List.Counting
 
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
+public import Cslib.Computability.Languages.LanguageHom
+
 /-!
 # Contextual languages under morphisms
 
@@ -46,22 +48,18 @@ namespace Cslib
 
 variable {T U : Type*}
 
-/-- The image of a language under the morphism extending `h : T → List U`. -/
-def Language.flatMapImage (L : _root_.Language T) (h : T → List U) : _root_.Language U :=
-  {w | ∃ x ∈ L, x.flatMap h = w}
-
 /-- Morphisms (even erasing ones) on a finite alphabet preserve the external bounded step
 property. If a reduction step of the EBS property only removes letters that the morphism erases,
 the reduction is repeated on the shorter preimage. -/
 theorem HasExternalBoundedStep.flatMap [Finite T] {L : _root_.Language T}
     (hL : HasExternalBoundedStep L) (h : T → List U) :
-    HasExternalBoundedStep (Language.flatMapImage L h) := by
+    HasExternalBoundedStep (L.image (List.flatMap h)) := by
   obtain ⟨M, hM⟩ := (Set.finite_range fun a => (h a).length).bddAbove
   have hM' : ∀ a, (h a).length ≤ M := fun a => hM ⟨a, rfl⟩
   obtain ⟨p, hp⟩ := hL
   refine ⟨M * p, ?_⟩
   suffices key : ∀ n, ∀ x ∈ L, x.length = n → M * p < (x.flatMap h).length →
-      ∃ y ∈ Language.flatMapImage L h, ∃ u v : List U, x.flatMap h = u ++ y ++ v ∧
+      ∃ y ∈ L.image (List.flatMap h), ∃ u v : List U, x.flatMap h = u ++ y ++ v ∧
         0 < (u ++ v).length ∧ (u ++ v).length ≤ M * p by
     rintro _ ⟨x, hx, rfl⟩ hlen
     exact key _ x hx rfl hlen
@@ -97,7 +95,7 @@ alphabets, external contextual languages with arbitrary choice are closed under 
 erasing) morphisms. The proof goes through the EBS characterization (Lemma 2.1). -/
 theorem IsContextualLanguage.external_flatMap [Finite T] [Finite U] {L : _root_.Language T}
     (hL : IsContextualLanguage .external (fun _ => True) L) (h : T → List U) :
-    IsContextualLanguage .external (fun _ => True) (Language.flatMapImage L h) :=
+    IsContextualLanguage .external (fun _ => True) (L.image (List.flatMap h)) :=
   isContextualLanguage_external_iff_hasExternalBoundedStep.mpr
     ((isContextualLanguage_external_iff_hasExternalBoundedStep.mp hL).flatMap h)
 
@@ -118,7 +116,7 @@ theorem ContextualGrammar.hasSelectorFamily_flatMap (G : ContextualGrammar T) (h
 the external language. -/
 theorem ContextualGrammar.language_external_flatMap {G : ContextualGrammar T}
     (hG : G.HasSelectorFamily (· = ⊤)) (h : T → List U) :
-    (G.flatMap h).language .external = Language.flatMapImage (G.language .external) h := by
+    (G.flatMap h).language .external = (G.language .external).image (List.flatMap h) := by
   ext w
   constructor
   · intro hw
@@ -144,7 +142,7 @@ theorem ContextualGrammar.language_external_flatMap {G : ContextualGrammar T}
 arbitrary (even erasing) morphisms. -/
 theorem IsContextualLanguage.external_withoutChoice_flatMap {L : _root_.Language T}
     (hL : IsContextualLanguage .external (· = ⊤) L) (h : T → List U) :
-    IsContextualLanguage .external (· = ⊤) (Language.flatMapImage L h) := by
+    IsContextualLanguage .external (· = ⊤) (L.image (List.flatMap h)) := by
   obtain ⟨G, hG, rfl⟩ := hL
   exact ⟨G.flatMap h, G.hasSelectorFamily_flatMap h, G.language_external_flatMap hG h⟩
 
@@ -154,8 +152,8 @@ namespace Language
 def positivePowerPair (b c : T) : _root_.Language T :=
   {w | ∃ n, w = (List.replicate (n + 1) [b, c]).flatten}
 
-theorem flatMapImage_positivePower (a b c : T) :
-    flatMapImage (positivePower a) (fun _ => [b, c]) = positivePowerPair b c := by
+theorem image_positivePower_pair (a b c : T) :
+    (positivePower a).image (List.flatMap fun _ => [b, c]) = positivePowerPair b c := by
   ext w
   constructor
   · rintro ⟨_, ⟨n, rfl⟩, rfl⟩
@@ -210,9 +208,9 @@ theorem not_isContextualLanguage_internal_withoutChoice_flatMap (a : T) {b c : T
     (hbc : b ≠ c) :
     IsContextualLanguage .internal (· = ⊤) (positivePower a) ∧
       ¬ IsContextualLanguage .internal (· = ⊤)
-        (flatMapImage (positivePower a) (fun _ => [b, c])) := by
+        ((positivePower a).image (List.flatMap fun _ => [b, c])) := by
   refine ⟨isContextualLanguage_withoutChoice_positivePower a .internal, ?_⟩
-  rw [flatMapImage_positivePower]
+  rw [image_positivePower_pair]
   exact not_isContextualLanguage_internal_withoutChoice_positivePowerPair hbc
 
 end Language

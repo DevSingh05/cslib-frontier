@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Languages.RightLinearGrammar
 public import Mathlib.Computability.ContextFreeGrammar
 import Mathlib.Tactic.IntervalCases
 import CslibFrontier.Computability.Languages.ContextFreePumping
@@ -166,6 +167,26 @@ end ReplaceAll
 @[simp] theorem nonterminalCount_nonterminal (A : N) :
     nonterminalCount ([Symbol.nonterminal A] : List (Symbol T N)) = 1 := rfl
 
+@[simp] theorem nonterminalCount_cons_terminal (a : T) (u : List (Symbol T N)) :
+    nonterminalCount (.terminal a :: u) = nonterminalCount u := by
+  simp [nonterminalCount]
+
+@[simp] theorem nonterminalCount_cons_nonterminal (A : N) (u : List (Symbol T N)) :
+    nonterminalCount (.nonterminal A :: u) = nonterminalCount u + 1 := by
+  simp [nonterminalCount]
+
+@[simp] theorem nonterminalCount_replicate_terminal (n : ℕ) (a : T) :
+    nonterminalCount (List.replicate n (Symbol.terminal a : Symbol T N)) = 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [List.replicate_succ, nonterminalCount_cons_terminal, ih]
+
+@[simp] theorem nonterminalCount_map_terminal (w : List T) :
+    nonterminalCount (w.map (Symbol.terminal : T → Symbol T N)) = 0 := by
+  induction w with
+  | nil => rfl
+  | cons a w ih => rw [List.map_cons, nonterminalCount_cons_terminal, ih]
+
 end Cslib.Language
 
 /-! ### Indian parallel derivations -/
@@ -227,6 +248,15 @@ abbrev ContextFreeGrammar.IndianParallelDerives (g : ContextFreeGrammar T) :
 /-- A context-free grammar is linear when every rule right-hand side has at most one nonterminal. -/
 @[expose] def ContextFreeGrammar.IsLinear (g : ContextFreeGrammar T) : Prop :=
   ∀ r ∈ g.rules, nonterminalCount r.output ≤ 1
+
+/-- A right-linear grammar is linear. -/
+theorem Cslib.isLinear_of_isRightLinear {g : ContextFreeGrammar T} (hg : g.IsRightLinear) :
+    g.IsLinear := fun r hr => by
+  rcases hg r hr with ⟨w, hw⟩ | ⟨w, B, hw⟩
+  · rw [hw, nonterminalCount_map_terminal]
+    exact zero_le_one
+  · rw [hw, nonterminalCount_append, nonterminalCount_map_terminal,
+      nonterminalCount_nonterminal]
 
 private lemma count_nonterminal_le_nonterminalCount [DecidableEq T] [DecidableEq N]
     (u : List (Symbol T N)) (A : N) :

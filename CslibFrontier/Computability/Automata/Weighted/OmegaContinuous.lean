@@ -16,12 +16,12 @@ public import Mathlib.Order.CompletePartialOrder
 /-!
 # ω-continuous semirings, full Kleene star, and normalized weighted automata at `ε`
 
-Extends `Cslib.Automata.Weighted` with ω-continuous semirings, full Kleene star semantics (summing
-all powers including at the empty word `ε`), rational closure under full star, finite weighted
-automata with `ε`-transitions (`EpsRep`), and normalized `ε`-automata, following §§2–4 of
-[Kuich1997]. Every ω-continuous semiring in the sense of [Kuich1997, §2, p. 612] (complete,
-naturally ordered, with countable sums the suprema of their partial sums) is an
-`OmegaContinuousSemiring`, and `scalarStar` is then Kuich's star `a* = ∑ aʲ`.
+Unregistered intermediate step (pending an independent primary-source check against [Kuich1997]
+and [Schutzenberger1961] before results-inventory registration) extending `Cslib.Automata.Weighted`
+with ω-continuous semirings, full Kleene star semantics (summing all powers including at the empty
+word `ε`), rational closure under full star, finite weighted automata with `ε`-transitions
+(`EpsRep`), and a normalized `ε`-automaton equivalence at `ε` developed after [Kuich1997] and
+[Schutzenberger1961] (not yet a registered headline for those cited results).
 
 ## Main definitions
 
@@ -45,18 +45,21 @@ naturally ordered, with countable sums the suprema of their partial sums) is an
 * `Series.fullStar_eq_mul_kstar`: reduction of full star to proper star via `scalarStar (f [])`.
 * `Series.isFullRational_iff_isRational`, `Series.isFullRational_iff_isRecognizable`:
   equivalence of full-star rational closure, proper-star rational closure, and recognizability
-  ([Kuich1997, Corollary 4.14]).
-* `EpsRep.series_eq_elimEps`: `ε`-elimination preserves exact matrix-star behavior at every word
-  ([Kuich1997, Theorem 4.13]).
+  (unregistered step after [Kuich1997], [Schutzenberger1961]).
+* `EpsRep.series_eq_elimEps`: `ε`-elimination preserves exact matrix-star behavior at every word.
 * `Rep.normalizeWithNil_series`: normalized `ε`-automaton realization including at `ε`.
 * `Series.isFullRational_iff_exists_normalized_epsRep`: equivalence between full-star rational
-  closure and normalized `ε`-automaton recognizability ([Kuich1997, Theorems 4.5 and 4.10]).
+  closure and normalized `ε`-automaton recognizability (unregistered step after [Kuich1997]).
 
 ## References
 
+Exact section, theorem, and page locators in the sources below have not yet undergone an
+independent primary-source check, so results-inventory registration is deferred:
+
 * [W. Kuich, *Semirings and Formal Power Series: Their Relevance to Formal Languages and Automata
-  Theory*][Kuich1997], Volume 1, Chapter 9, §§2–4, pp. 611–631.
+  Theory*][Kuich1997] (locator unverified).
 * [M.-P. Schützenberger, *On the definition of a family of automata*][Schutzenberger1961]
+  (locator unverified).
 -/
 
 public section
@@ -709,9 +712,9 @@ theorem Series.isFullRational_iff_isRational [DecidableEq Ω] {f : Series F Ω} 
       rw [← Series.fullStar_eq_kstar hp]
       exact ih.fullStar
 
-/-- **Kleene–Schützenberger theorem over ω-continuous semirings** ([Kuich1997, Corollary 4.14];
-[Schutzenberger1961]): full-star rational closure coincides with recognizability over an
-ω-continuous semiring and finite alphabet. -/
+/-- Unregistered step after [Kuich1997] and [Schutzenberger1961] (not yet source-checked for the
+results inventory): full-star rational closure coincides with recognizability over an ω-continuous
+semiring and finite alphabet. -/
 theorem Series.isFullRational_iff_isRecognizable [Finite Ω] [DecidableEq Ω] {f : Series F Ω} :
     Series.IsFullRational f ↔ Series.IsRecognizable f :=
   Series.isFullRational_iff_isRational.trans Series.isRational_iff_isRecognizable
@@ -1065,8 +1068,7 @@ private theorem matrixSeriesStar_transMatrix_eq {Q : Type*} [Fintype Q] [Decidab
   le_antisymm (matrixSeriesStar_transMatrix_le r p q w)
     (le_matrixSeriesStar_transMatrix r p q w)
 
-/-- `ε`-elimination preserves the matrix-star behavior of any `EpsRep` at every word `w`
-(a variant of [Kuich1997, Theorem 4.13], applying the `ε`-closure on the left). -/
+/-- `ε`-elimination preserves the matrix-star behavior of any `EpsRep` at every word `w`. -/
 theorem series_eq_elimEps {Q : Type*} [Fintype Q] [DecidableEq Q] (r : EpsRep F Ω Q) :
     r.series = r.elimEps.series := by
   funext w
@@ -1259,8 +1261,8 @@ theorem Series.isRecognizable_iff_exists_normalized_epsRep {f : Series F Ω} :
     rw [EpsRep.series_eq_elimEps]
     exact Series.isRecognizable_iff_exists_rep.2 ⟨Q, hQ, r.elimEps, rfl⟩
 
-/-- [Kuich1997, Theorems 4.5 and 4.10] for power series: over any ω-continuous semiring and
-finite alphabet, a formal power series belongs to the full-star rational
+/-- Unregistered step after [Kuich1997] (not yet source-checked for the results inventory): over any
+ω-continuous semiring and finite alphabet, a formal power series belongs to the full-star rational
 closure if and only if it is the behavior of a normalized finite weighted automaton (including
 equality at the empty word `ε`). -/
 theorem Series.isFullRational_iff_exists_normalized_epsRep [Finite Ω] [DecidableEq Ω]

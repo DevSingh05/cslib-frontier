@@ -22,9 +22,8 @@ register_result "culik-kari-wft-closure-and-composition" where
   topic := "automata theory"
   sources := [
     { paper := CulikKari1997,
-      theorem := "Theorem 4.1 (epsilon-free WFT composition, sum and scalar product) and the \
-        definition of applying an epsilon-free WFT to a WFA by Kronecker products",
-      locator := "Section 4, pp. 611–613" }
+      theorem := unverified,
+      locator := unverified }
   ]
   theorems := [
     Cslib.Automata.Weighted.Rep.applyRep_series,
@@ -41,10 +40,9 @@ register_result "culik-kari-wft-closure-and-composition" where
     (`Rep.applyRep_series`, state space `P × Q`), transducer composition semantics \
     (`Rep.compTransducer_series`), operator compositionality (`Rep.applySeries_compTransducer`), \
     and preservation of `Rep.IsAveragePreserving` under output-balanced transducers between \
-    equal-cardinality alphabets. CulikKari1997 (Handbook Vol. 3, Ch. 10) \
-    defines the application `M(A)` of an ε-free WFT by Kronecker products (Section 4, p. 611) \
-    and proves compositionality as Theorem 4.1 (p. 613); the average-preservation clause for \
-    output-balanced transducers is not stated there."
+    equal-cardinality alphabets. Primary Springer PDF pagination and internal theorem numbering \
+    of CulikKari1997 (Handbook Vol. 3, Ch. 10, pp. 599–616) were not locally inspected, so \
+    internal locators remain unverified."
 
 register_result "culik-kari-multiresolution-digital-image-wfa" where
   title := "Multiresolution quadtree consistency and exact finite-grid WFA realization of \
@@ -52,9 +50,8 @@ register_result "culik-kari-multiresolution-digital-image-wfa" where
   topic := "automata theory"
   sources := [
     { paper := CulikKari1997,
-      theorem := "Equations (3.1)–(3.3): average-preserving multiresolution functions and WFA; \
-        Section 2 bi-level images by finite automata",
-      locator := "Sections 2–3, pp. 600–605" }
+      theorem := unverified,
+      locator := unverified }
   ]
   theorems := [
     Cslib.Automata.Weighted.DigitalImage.sum_render_subsquare,
@@ -82,19 +79,16 @@ register_result "culik-kari-multiresolution-digital-image-wfa" where
     resolutions among average-preserving completions. Also verifies dihedral symmetries, 2-state \
     linear ramps, 2-state carry and half-shift WFTs, and the bi-level Sierpiński DFA via \
     `Rep.ofDA`. Deferred: lossy WFA inference/compression heuristics and continuous measure-limit \
-    convergence on `[0, 1]²`. CulikKari1997 introduces quadtree \
-    addressing and bi-level images by finite automata in Section 2 and average-preserving \
-    multiresolution functions and WFA in Section 3, equations (3.1)–(3.3), pp. 603-605; the \
-    finite-grid realization `repOfGrid` and its up/downsampling laws are local elaborations."
+    convergence on `[0, 1]²`. Primary Springer PDF pagination and internal theorem numbering of \
+    CulikKari1997 (pp. 599–616) were not locally inspected, so internal locators remain unverified."
 
 register_result "culik-kari-polynomial-digital-image-wfa" where
   title := "Arbitrary-degree bivariate polynomial weighted finite automata for digital images"
   topic := "automata theory"
   sources := [
     { paper := CulikKari1997,
-      theorem := "Example 3.1 (two-state WFA for a linearly sloping grayness function) and \
-        Example 3.2",
-      locator := "Section 3, pp. 604–605 and 608" }
+      theorem := unverified,
+      locator := unverified }
   ]
   theorems := [
     Cslib.Automata.Weighted.DigitalImage.card_polyState,
@@ -118,9 +112,9 @@ register_result "culik-kari-polynomial-digital-image-wfa" where
     whose rendering at every resolution `k` and pixel `(x, y)` equals the exact dyadic subsquare \
     average integral of `∑ c_{i,j} x^i y^j`. Recovers constants (`d = 0`), linear ramps (`rampX`, \
     `rampY` at `d = 1`), bilinear (`x * y`), and quadratic (`x²`, `y²`) closed forms, and bounds \
-    the Hankel rank by `(d + 1) * (d + 2) / 2`. CulikKari1997 treats only the \
-    degree-1 case (Examples 3.1–3.2, pp. 604–605, 608); the arbitrary-degree construction \
-    generalizes it."
+    the Hankel rank by `(d + 1) * (d + 2) / 2`. Primary Springer PDF pagination and internal \
+    theorem numbering of CulikKari1997 (pp. 599–616) were not locally inspected, so internal \
+    locators remain unverified."
 
 register_result "fliess-minimal-linear-representation" where
   title := "Fliess's minimal linear representation theorem from finite Hankel rank"
@@ -158,9 +152,8 @@ register_result "culik-kari-minimal-hankel-digital-image-wfa" where
   topic := "automata theory"
   sources := [
     { paper := CulikKari1997,
-      theorem := "Inference algorithm and the finite-dimension characterization of WFA-definable \
-        images; Example 3.2",
-      locator := "Section 3, pp. 607–608" }
+      theorem := unverified,
+      locator := unverified }
   ]
   theorems := [
     Cslib.Automata.Weighted.DigitalImage.exists_minimal_averagePreserving_rep,
@@ -189,8 +182,6 @@ register_result "culik-kari-minimal-hankel-digital-image-wfa" where
     (`hankelRank_gridSeries_const_eq_one`) and `2` for `rampX`/`rampY` (`hankelRank_rampX`, \
     `hankelRank_rampY`), strictly separating minimal WFAs from `repOfGrid` for `k ≥ 1`, and \
     establishes the exact coordinate-reversing bijection and indicator-WFA recovery bridge to \
-    `Cslib.Picture` and `Cslib.WangTile.Rectangle` (`gridOfPicture_rectangleToPicture`). \
-    CulikKari1997 states (Section 3, pp. 607–608, citing its references [7, 10]) that an image \
-    is defined by a `d`-state WFA iff its zoomed subsquare images span a space of dimension \
-    `d`, and that the inference algorithm yields a minimal ap-WFA; Example 3.2 gives the \
-    2-state slope."
+    `Cslib.Picture` and `Cslib.WangTile.Rectangle` (`gridOfPicture_rectangleToPicture`). Primary \
+    Springer PDF pagination and internal theorem numbering of CulikKari1997 (pp. 599–616) were \
+    not locally inspected, so internal locators remain unverified."

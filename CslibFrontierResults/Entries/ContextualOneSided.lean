@@ -28,15 +28,16 @@ register_result "right-sided-external-regular-choice-languages-are-regular" wher
     Cslib.ContextualGrammar.isRegular_language_external_of_isRightSided
   ]
   corollaries := [
-    Cslib.Language.abPlusA_isRegular_not_mem_rightSided
+    Cslib.Language.isRegular_abPlusA,
+    Cslib.Language.not_isContextualLanguage_external_abPlusA
   ]
   review := .recorded
   scope := "The Handbook states the theorem without proof. Over any alphabet: a finite automaton \
     reads the axiom and then the adjoined right contexts, its states pairing the left quotients \
     of all selectors by the prefix read so far (finitely many, by Myhill–Nerode) with the \
     pending part of the current axiom or context. Strictness uses ab⁺a, which is regular but \
-    in no external contextual class (Corollary 2.2). The item's other half, \
-    rlECC(REG) ⊂ LIN, is a separate group."
+    in no external contextual class (Corollary 2.2). The entry for Lemma 3.6 gives the \
+    other inclusion of item 4, rlECC(REG) ⊂ LIN."
 
 register_result "one-sided-external-contextual-languages-without-choice-are-regular" where
   title := "External contextual languages without choice and with one-sided contexts are regular"
@@ -61,26 +62,6 @@ register_result "one-sided-external-contextual-languages-without-choice-are-regu
     For a ≠ b, a*b is generated with the left context a$ but not by any external grammar with \
     right contexts only, with any choice, since those words keep an axiom as a prefix. The \
     Handbook does not claim the inclusion rlEC ⊆ REG ∩ EC to be strict."
-
-register_result "one-sided-external-regular-choice-languages-are-linear" where
-  title := "External contextual languages with one-sided contexts and regular choice are linear"
-  topic := "formal languages"
-  sources := [
-    { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Theorem 4.3, item 4 (rlECC(REG) ⊂ LIN)",
-      locator := "Section 4.2, p. 277" }
-  ]
-  theorems := [
-    Cslib.ContextualGrammar.exists_isLinear_of_isOneSided
-  ]
-  corollaries := [
-    Cslib.Language.abPlusA_isLinear_not_mem_oneSided
-  ]
-  review := .recorded
-  scope := "The Handbook states the theorem without proof. The inclusion is the special case of \
-    Lemma 3.6 (ECC(REG) ⊆ LIN) for one-sided grammars. Strictness, over a finite alphabet, uses \
-    ab⁺a: it is regular and hence linear, but it is in no external contextual class \
-    (Corollary 2.2)."
 
 register_result "one-sided-external-regular-choice-non-regular-language" where
   title := "A non-regular external contextual language with one-sided contexts and regular choice"
@@ -206,7 +187,6 @@ register_result "regular-languages-are-right-sided-internal-contextual" where
       locator := "Section 4.2, p. 277; remark after Lemma 2.10, p. 247" }
   ]
   theorems := [
-    Cslib.ContextualGrammar.exists_isRightSided_internal_of_isRegular,
     Cslib.Language.insertAB_mem_rightSided_not_isRegular
   ]
   corollaries := [

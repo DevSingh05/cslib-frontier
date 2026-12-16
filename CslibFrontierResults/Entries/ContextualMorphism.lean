@@ -48,7 +48,7 @@ register_result "internal-contextual-languages-without-choice-not-closed-under-m
   ]
   corollaries := [
     Cslib.Language.not_isContextualLanguage_internal_withoutChoice_positivePowerPair,
-    Cslib.Language.flatMapImage_positivePower
+    Cslib.Language.image_positivePower_pair
   ]
   review := .recorded
   scope := "Refutes the table entry, which marks IC as closed under λ-free morphisms (Lemma \

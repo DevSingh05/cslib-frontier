@@ -14,18 +14,15 @@ import CslibFrontier.Computability.Languages.ContextualGrammar.Minimal
 -/
 
 register_result "external-contextual-languages-finitely-many-factor-minimal-words" where
-  title := "An external contextual language has only finitely many words without a proper \
-    factor in the language; a*ba*ba* is not external contextual"
+  title := "External contextual languages have finitely many words at each minimal level"
   topic := "formal languages"
   sources := [
     { paper := EhrenfeuchtPaunRozenberg1997,
-      theorem := "Lemma 2.6 and Corollary 2.5",
+      theorem := "Lemma 2.6",
       locator := "Section 2.4, p. 245" }
   ]
   theorems := [
-    Cslib.IsContextualLanguage.finite_minZero,
-    Cslib.IsContextualLanguage.finite_minLevel,
-    Cslib.Language.not_isContextualLanguage_external_twoB_of_minZero
+    Cslib.IsContextualLanguage.finite_minLevel
   ]
   corollaries := [
     Cslib.ContextualGrammar.mem_axioms_or_exists_properFactor,
@@ -36,8 +33,8 @@ register_result "external-contextual-languages-finitely-many-factor-minimal-word
   review := .recorded
   scope := "For any selector family. Min₀(L) is contained in the axiom set, because every \
     non-axiom word arises from a shorter generated word by adjoining a nonempty context (steps \
-    with the empty context do not change the word). As in the Handbook, a*ba*ba* ∉ ECC \
-    follows for a ≠ b, since every word baⁿb lies in Min₀. For the higher levels \
+    with the empty context do not change the word). The words baⁿb show that the factor-minimal \
+    words of a*ba*ba* are infinite when a ≠ b. For the higher levels \
     Minᵢ₊₁(L) = Minᵢ(L) ∪ Min₀(L − Minᵢ(L)), Minᵢ(L) is contained, as in the printed proof, in \
     the finite set of words obtained from the axioms by at most i context adjunctions \
     (selectors ignored)."

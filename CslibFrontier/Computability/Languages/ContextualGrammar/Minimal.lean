@@ -22,11 +22,8 @@ belongs to `L`.
 
 * `Cslib.ContextualGrammar.mem_axioms_or_exists_properFactor`: every word of an external
   contextual language is an axiom or has a proper factor in the language.
-* `Cslib.IsContextualLanguage.finite_minZero`: `Min₀(L)` is finite for every external contextual
-  language `L` with choice (Lemma 2.6, case `i = 0`).
 * `Cslib.IsContextualLanguage.finite_minLevel`: all the sets `Minᵢ(L)` are finite (Lemma 2.6).
-* `Cslib.Language.not_isContextualLanguage_external_twoB_of_minZero`: `a*ba*ba* ∉ ECC`, because
-  `Min₀(a*ba*ba*) ⊇ ba*b` is infinite (Corollary 2.5).
+* `Cslib.Language.infinite_minZero_twoB`: the factor-minimal words of `a*ba*ba*` are infinite.
 * `Cslib.Language.twoB_mem_ic_not_mem_ecc`: on the other hand `a*ba*ba* ∈ IC`, so `IC ⊄ ECC`
   (Theorem 2.1).
 -/
@@ -61,18 +58,6 @@ theorem mem_axioms_or_exists_properFactor (G : ContextualGrammar T) {w : List T}
     exact List.eq_nil_of_length_eq_zero (by simp only [List.length_append]; omega)
 
 end ContextualGrammar
-
-/-- **Lemma 2.6, case `i = 0`** [EhrenfeuchtPaunRozenberg1997]: for every external contextual
-language with choice, the set `Min₀(L)` of words without a proper factor in `L` is finite; it
-is contained in the set of axioms of any generating grammar. -/
-theorem IsContextualLanguage.finite_minZero {F : _root_.Language T → Prop}
-    {L : _root_.Language T} (hL : IsContextualLanguage .external F L) :
-    Set.Finite (α := List T) (Language.minZero L) := by
-  obtain ⟨G, -, rfl⟩ := hL
-  refine (List.finite_toSet G.axioms).subset fun x ⟨hx, hmin⟩ => ?_
-  rcases G.mem_axioms_or_exists_properFactor hx with hax | ⟨y, hy, hyx, hne⟩
-  · exact hax
-  · exact absurd (hmin y hy hyx) hne
 
 /-- `Minᵢ(L)`: `Min₀(L) = minZero L` and `Minᵢ₊₁(L) = Minᵢ(L) ∪ Min₀(L - Minᵢ(L))`. -/
 def Language.minLevel (L : _root_.Language T) : ℕ → _root_.Language T
@@ -189,13 +174,6 @@ theorem infinite_minZero_twoB {a b : T} (hab : a ≠ b) :
   refine Set.infinite_of_injective_forall_mem (f := f) (fun n k hnk => ?_) hmem
   simpa [f] using congrArg List.length hnk
 
-/-- **Corollary 2.5** via **Lemma 2.6** [EhrenfeuchtPaunRozenberg1997]: for `a ≠ b`,
-`a*ba*ba*` is not an external contextual language with any choice, because `Min₀(a*ba*ba*)`
-contains all the words `baⁿb`. -/
-theorem not_isContextualLanguage_external_twoB_of_minZero {F : _root_.Language T → Prop}
-    {a b : T} (hab : a ≠ b) : ¬ IsContextualLanguage .external F (twoB a b) :=
-  fun h => infinite_minZero_twoB hab h.finite_minZero
-
 /-- Over the letters `a ≠ b`, the words with zero, one or two occurrences of `b` and otherwise
 only `a` are `a*`, `a*ba*` and `a*ba*ba*`. -/
 private theorem twoB_shapes [DecidableEq T] {a b : T} (hab : a ≠ b) (w : List T)
@@ -289,7 +267,7 @@ theorem twoB_mem_ic_not_mem_ecc {a b : T} (hab : a ≠ b) :
     IsContextualLanguage .internal (· = ⊤) (twoB a b) ∧
       ∀ F, ¬ IsContextualLanguage .external F (twoB a b) :=
   ⟨isContextualLanguage_internal_withoutChoice_twoB hab,
-    fun _ => not_isContextualLanguage_external_twoB_of_minZero hab⟩
+    fun _ => not_isContextualLanguage_external_twoB hab⟩
 
 end Language
 

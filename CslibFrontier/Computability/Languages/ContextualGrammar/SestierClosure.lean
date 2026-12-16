@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Computability.Language
 public import Mathlib.Order.Closure
 
+public import CslibFrontier.Computability.Languages.ContextualGrammar
+
 /-!
 # The string–context Galois connection and the Sestier closure
 
@@ -60,33 +62,30 @@ We also formalize the linguistic categories that Marcus compares with the Sestie
 * [S. Marcus, *Contextual Grammars and Natural Languages*][Marcus1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
 variable {α : Type*}
 
-/-- A context over `α`: the pair `(u, v)` wraps a string `x` into `u ++ x ++ v`. -/
-abbrev Context (α : Type*) := List α × List α
-
 /-- The contexts accepting in `L` every string of `X` (Sestier's operator `c(L, X)`). -/
-def contexts (L : Language α) (X : Set (List α)) : Set (Context α) :=
-  {c | ∀ x ∈ X, c.1 ++ x ++ c.2 ∈ L}
+@[expose] def contexts (L : Language α) (X : Set (List α)) : Set (WordContext α) :=
+  {c | ∀ x ∈ X, c.adjoin x ∈ L}
 
 /-- The strings accepted in `L` by every context of `Y` (Sestier's operator `s(L, Y)`). -/
-def strings (L : Language α) (Y : Set (Context α)) : Set (List α) :=
-  {x | ∀ c ∈ Y, c.1 ++ x ++ c.2 ∈ L}
+@[expose] def strings (L : Language α) (Y : Set (WordContext α)) : Set (List α) :=
+  {x | ∀ c ∈ Y, c.adjoin x ∈ L}
 
 variable {L : Language α}
 
-theorem mem_contexts {X : Set (List α)} {c : Context α} :
-    c ∈ contexts L X ↔ ∀ x ∈ X, c.1 ++ x ++ c.2 ∈ L := Iff.rfl
+theorem mem_contexts {X : Set (List α)} {c : WordContext α} :
+    c ∈ contexts L X ↔ ∀ x ∈ X, c.adjoin x ∈ L := Iff.rfl
 
-theorem mem_strings {Y : Set (Context α)} {x : List α} :
-    x ∈ strings L Y ↔ ∀ c ∈ Y, c.1 ++ x ++ c.2 ∈ L := Iff.rfl
+theorem mem_strings {Y : Set (WordContext α)} {x : List α} :
+    x ∈ strings L Y ↔ ∀ c ∈ Y, c.adjoin x ∈ L := Iff.rfl
 
 /-- The defining adjunction: `Y ⊆ c(X)` iff `X ⊆ s(Y)`. -/
-theorem subset_contexts_iff {X : Set (List α)} {Y : Set (Context α)} :
+theorem subset_contexts_iff {X : Set (List α)} {Y : Set (WordContext α)} :
     Y ⊆ contexts L X ↔ X ⊆ strings L Y :=
   ⟨fun h _ hx _ hc => h hc _ hx, fun h _ hc _ hx => h hx _ hc⟩
 
@@ -101,7 +100,7 @@ theorem strings_anti (L : Language α) : Antitone (strings L) :=
 theorem subset_strings_contexts (X : Set (List α)) : X ⊆ strings L (contexts L X) :=
   subset_contexts_iff.mp le_rfl
 
-theorem subset_contexts_strings (Y : Set (Context α)) : Y ⊆ contexts L (strings L Y) :=
+theorem subset_contexts_strings (Y : Set (WordContext α)) : Y ⊆ contexts L (strings L Y) :=
   subset_contexts_iff.mpr le_rfl
 
 /-- **Galois connection between strings and contexts** [Marcus1997, p. 218]: the antitone maps
@@ -111,7 +110,7 @@ theorem galoisConnection_contexts_strings (L : Language α) :
   fun _ _ => subset_contexts_iff
 
 /-- The **Sestier closure** `φ(X) = s(L, c(L, X))` as a closure operator on sets of strings. -/
-def sestierClosure (L : Language α) : ClosureOperator (Set (List α)) :=
+@[expose] def sestierClosure (L : Language α) : ClosureOperator (Set (List α)) :=
   (galoisConnection_contexts_strings L).closureOperator
 
 theorem sestierClosure_apply (X : Set (List α)) :
@@ -150,12 +149,13 @@ theorem isClosed_sestierClosure_iff {X : Set (List α)} :
 
 /-- Dobrushin's domination: `x` dominates `y` in `L` if every context accepting `x` in `L` also
 accepts `y` in `L`. -/
-def Dominates (L : Language α) (x y : List α) : Prop :=
+@[expose] def Dominates (L : Language α) (x y : List α) : Prop :=
   ∀ u v : List α, u ++ x ++ v ∈ L → u ++ y ++ v ∈ L
 
 theorem dominates_iff_contexts_subset {x y : List α} :
     Dominates L x y ↔ contexts L {x} ⊆ contexts L {y} := by
-  simp [Dominates, Set.subset_def, mem_contexts]
+  simp only [Set.subset_def, mem_contexts, Set.mem_singleton_iff, forall_eq]
+  exact ⟨fun h ⟨u, v⟩ => h u v, fun h u v => h ⟨u, v⟩⟩
 
 theorem Dominates.refl (x : List α) : Dominates L x x := fun _ _ h => h
 
@@ -165,16 +165,16 @@ theorem Dominates.trans {x y z : List α} (hxy : Dominates L x y) (hyz : Dominat
 
 /-- Marcus's grammatical category `G(X)`: `X` together with all strings dominated by some string
 of `X`. -/
-def grammaticalCategory (L : Language α) (X : Set (List α)) : Set (List α) :=
+@[expose] def grammaticalCategory (L : Language α) (X : Set (List α)) : Set (List α) :=
   X ∪ {y | ∃ x ∈ X, Dominates L x y}
 
 /-- Kunze's category `K(X)`: `X` together with every set `Y` of strings such that every context
 accepting all strings of `X` also accepts all strings of `Y`. -/
-def kunzeCategory (L : Language α) (X : Set (List α)) : Set (List α) :=
+@[expose] def kunzeCategory (L : Language α) (X : Set (List α)) : Set (List α) :=
   X ∪ ⋃₀ {Y | contexts L X ⊆ contexts L Y}
 
 /-- The distributional class of `x`: strings accepted by exactly the same contexts as `x`. -/
-def distributionalClass (L : Language α) (x : List α) : Set (List α) :=
+@[expose] def distributionalClass (L : Language α) (x : List α) : Set (List α) :=
   {y | contexts L {y} = contexts L {x}}
 
 theorem grammaticalCategory_eq (X : Set (List α)) :
@@ -298,7 +298,7 @@ theorem exists_grammaticalCategory_not_closed :
       rintro ⟨u, v⟩ hc z rfl
       have ha := hc ['a'] (by simp)
       have hb := hc ['b'] (by simp)
-      simp only at ha hb ⊢
+      simp only [WordContext.adjoin] at ha hb ⊢
       rcases u with _ | ⟨d, _ | ⟨d', u⟩⟩
       · simp only [mem_exampleLanguage_iff, List.nil_append, List.cons_append, List.cons.injEq,
           true_and, Char.reduceEq, false_and, false_or, or_false] at ha hb ⊢

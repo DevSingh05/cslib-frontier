@@ -14,6 +14,8 @@ import Mathlib.Data.Set.Finite.Range
 
 import CslibFrontier.Foundations.Data.List.Append
 
+public import CslibFrontier.Computability.Languages.LanguageHom
+
 /-!
 # Total contextual languages are closed under substitution
 
@@ -80,7 +82,7 @@ language with the IBS property gives a language with the IBS property. -/
 theorem HasInternalBoundedStep.substImage [Finite T] {L : _root_.Language T}
     (hL : HasInternalBoundedStep L) (σ : T → _root_.Language T)
     (hσ : ∀ t, HasInternalBoundedStep (σ t)) :
-    HasInternalBoundedStep (Language.substImage L σ) := by
+    HasInternalBoundedStep (_root_.Language.subst σ L) := by
   classical
   choose P hP using hσ
   obtain ⟨q, hq⟩ := (Set.finite_range P).bddAbove
@@ -90,9 +92,11 @@ theorem HasInternalBoundedStep.substImage [Finite T] {L : _root_.Language T}
   suffices key : ∀ n, ∀ y ∈ L, y.length = n → ∀ ws : List (List T),
       List.Forall₂ (fun t u => u ∈ σ t) y ws → p₀ * q + q < ws.flatten.length →
       ∃ x₁ u x₂ v x₃ : List T, ws.flatten = x₁ ++ u ++ x₂ ++ v ++ x₃ ∧
-        x₁ ++ x₂ ++ x₃ ∈ Language.substImage L σ ∧ 0 < (u ++ v).length ∧
+        x₁ ++ x₂ ++ x₃ ∈ _root_.Language.subst σ L ∧ 0 < (u ++ v).length ∧
           (u ++ v).length ≤ p₀ * q + q by
-    rintro _ ⟨y, hy, ws, hws, rfl⟩ hlen
+    intro w hw hlen
+    simp only [_root_.Language.mem_subst, _root_.Language.mem_substWord_iff] at hw
+    obtain ⟨y, hy, ws, hws, rfl⟩ := hw
     exact key _ y hy rfl ws hws hlen
   intro n
   induction n using Nat.strong_induction_on with
@@ -103,7 +107,8 @@ theorem HasInternalBoundedStep.substImage [Finite T] {L : _root_.Language T}
   · -- shorten the image of one letter inside `σ t`
     obtain ⟨z₁, u, z₂, v, z₃, rfl, hz, hpos, hle⟩ := hP t w hw hlong
     refine ⟨A.flatten ++ z₁, u, z₂, v, z₃ ++ B.flatten, by simp,
-      ⟨_, hy, A ++ (z₁ ++ z₂ ++ z₃) :: B, List.rel_append hA (.cons hz hB), by simp⟩, hpos, ?_⟩
+      _root_.Language.mem_subst.mpr ⟨_, hy, _root_.Language.mem_substWord_iff.mpr
+        ⟨A ++ (z₁ ++ z₂ ++ z₃) :: B, List.rel_append hA (.cons hz hB), by simp⟩⟩, hpos, ?_⟩
     have := hq' t
     have := Nat.le_mul_of_pos_left q (show 0 < p₀ + 1 by omega)
     rw [Nat.add_mul, Nat.one_mul] at this
@@ -122,9 +127,10 @@ theorem HasInternalBoundedStep.substImage [Finite T] {L : _root_.Language T}
     obtain ⟨W₁, U, rfl, hW₁, hU⟩ := List.Forall₂.exists_append_right h₄
     have hlU := length_flatten_le' hq' hU
     have hlV := length_flatten_le' hq' hV
-    have hmem : (W₁ ++ W₂ ++ W₃).flatten ∈ Language.substImage L σ :=
-      ⟨_, hy', W₁ ++ W₂ ++ W₃, List.rel_append (List.rel_append (forall₂_weaken hW₁)
-        (forall₂_weaken hW₂)) (forall₂_weaken h₃), rfl⟩
+    have hmem : (W₁ ++ W₂ ++ W₃).flatten ∈ _root_.Language.subst σ L :=
+      _root_.Language.mem_subst.mpr ⟨_, hy', _root_.Language.mem_substWord_iff.mpr
+        ⟨W₁ ++ W₂ ++ W₃, List.rel_append (List.rel_append (forall₂_weaken hW₁)
+          (forall₂_weaken hW₂)) (forall₂_weaken h₃), rfl⟩⟩
     simp only [List.flatten_append] at hlen hmem ⊢
     by_cases hz : (U.flatten ++ V.flatten).length = 0
     · rw [List.length_append] at hz
@@ -148,7 +154,7 @@ substitution by total contextual languages. -/
 theorem IsTotalContextualLanguage.substImage [Finite T] {L : _root_.Language T}
     (hL : IsTotalContextualLanguage L) (σ : T → _root_.Language T)
     (hσ : ∀ t, IsTotalContextualLanguage (σ t)) :
-    IsTotalContextualLanguage (Language.substImage L σ) :=
+    IsTotalContextualLanguage (_root_.Language.subst σ L) :=
   isTotalContextualLanguage_iff_hasInternalBoundedStep.mpr
     (hL.hasInternalBoundedStep.substImage σ fun t => (hσ t).hasInternalBoundedStep)
 

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.ContextualGrammar
 public import CslibFrontier.Computability.Languages.ControlledGrammar.Parallel
 public import Mathlib.Computability.DFA
-public import CslibFrontier.Computability.Languages.RightLinearGrammar
+public import CslibFrontier.Computability.Languages.RegularLanguage
 public import CslibFrontier.Computability.Languages.ContextualGrammar.RegularIntersection
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Data.Finset.Prod
@@ -41,45 +41,6 @@ The Handbook's proof uses pairs of automaton states for the obligations instead 
 namespace Cslib
 
 variable {T : Type*}
-
-namespace Language
-
-/-- The two-sided quotient `{z | xzy ∈ L}`. -/
-def twoSidedQuotient (L : _root_.Language T) (x y : List T) : _root_.Language T :=
-  {z | x ++ z ++ y ∈ L}
-
-theorem twoSidedQuotient_twoSidedQuotient (L : _root_.Language T) (x y u v : List T) :
-    twoSidedQuotient (twoSidedQuotient L x y) u v = twoSidedQuotient L (x ++ u) (v ++ y) := by
-  ext z
-  change x ++ (u ++ z ++ v) ++ y ∈ L ↔ x ++ u ++ z ++ (v ++ y) ∈ L
-  simp only [List.append_assoc]
-
-theorem twoSidedQuotient_nil_nil (L : _root_.Language T) : twoSidedQuotient L [] [] = L := by
-  ext z
-  change [] ++ z ++ [] ∈ L ↔ z ∈ L
-  simp
-
-/-- A regular language has finitely many two-sided quotients. -/
-theorem finite_twoSidedQuotients_of_isRegular {L : _root_.Language T} (h : L.IsRegular) :
-    {Q | ∃ x y, Q = twoSidedQuotient L x y}.Finite := by
-  obtain ⟨σ, _, M, rfl⟩ := h
-  refine (Set.finite_range fun p : σ × Set σ =>
-    ({z | M.evalFrom p.1 z ∈ p.2} : _root_.Language T)).subset ?_
-  rintro Q ⟨x, y, rfl⟩
-  refine ⟨(M.eval x, {s | M.evalFrom s y ∈ M.accept}), ?_⟩
-  ext z
-  simp only [twoSidedQuotient, DFA.mem_accepts, DFA.eval, DFA.evalFrom_of_append]
-  rfl
-
-end Language
-
-private theorem nonterminalCount_map_terminal {N : Type*} (x : List T) :
-    Language.nonterminalCount (x.map (Symbol.terminal (N := N))) = 0 := by
-  induction x with
-  | nil => rfl
-  | cons a x ih =>
-    rw [List.map_cons, ← List.singleton_append, Language.nonterminalCount_append, ih]
-    rfl
 
 open Classical in
 /-- **Lemma 3.6** [EhrenfeuchtPaunRozenberg1997]: every external contextual language with regular
@@ -132,10 +93,10 @@ theorem IsContextualLanguage.exists_isLinear_of_isRegular {L : _root_.Language T
     · obtain ⟨p, -, rfl⟩ := Finset.mem_image.mp hr
       change Language.nonterminalCount (_ ++ [_] ++ _) ≤ 1
       rw [Language.nonterminalCount_append, Language.nonterminalCount_append,
-        nonterminalCount_map_terminal, nonterminalCount_map_terminal,
+        Language.nonterminalCount_map_terminal, Language.nonterminalCount_map_terminal,
         Language.nonterminalCount_nonterminal]
     · obtain ⟨p, -, rfl⟩ := Finset.mem_image.mp hr
-      exact (nonterminalCount_map_terminal _).le.trans zero_le_one
+      exact (Language.nonterminalCount_map_terminal _).le.trans zero_le_one
   ext w
   rw [ContextFreeGrammar.mem_language_iff]
   constructor
@@ -216,15 +177,6 @@ theorem IsContextualLanguage.exists_isLinear_of_isRegular {L : _root_.Language T
       simpa [ctxRule, c, WordContext.adjoin, List.append_assoc] using
         ((ih (next M i) hnext).append_left ((c i).left.map Symbol.terminal)).append_right
           ((c i).right.map Symbol.terminal)
-
-/-- A right-linear grammar is linear. -/
-theorem isLinear_of_isRightLinear {g : ContextFreeGrammar T} (hg : g.IsRightLinear) :
-    g.IsLinear := fun r hr => by
-  rcases hg r hr with ⟨w, hw⟩ | ⟨w, B, hw⟩
-  · rw [hw, nonterminalCount_map_terminal]
-    exact zero_le_one
-  · rw [hw, Language.nonterminalCount_append, nonterminalCount_map_terminal,
-      Language.nonterminalCount_nonterminal]
 
 /-- **Lemma 3.6, strictness** (Figure 4, `ECC(REG) ⊂ LIN`) [EhrenfeuchtPaunRozenberg1997]: over a
 finite alphabet with letters `a ≠ b`, the regular, hence linear, language `ab⁺a` is not in

@@ -15,6 +15,8 @@ import Mathlib.Data.Set.Finite.Basic
 
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
+public import CslibFrontier.Computability.Languages.LanguageHom
+
 /-!
 # External contextual languages under shuffle, concatenation and Kleene closure
 
@@ -204,10 +206,6 @@ theorem not_isContextualLanguage_external_kstar_balancedPower {a b : T} (hab : a
     ite_false, List.length_replicate] at h1 h2
   omega
 
-/-- The image of a language under a substitution `σ` (a letter-to-language map). -/
-def substImage (L : _root_.Language T) (σ : T → _root_.Language T) : _root_.Language T :=
-  {w | ∃ x ∈ L, ∃ ws : List (List T), List.Forall₂ (fun t u => u ∈ σ t) x ws ∧ w = ws.flatten}
-
 /-- **Theorem 2.3, Figure 2** (substitution, `EC`, `ECC`) [EhrenfeuchtPaunRozenberg1997]: for
 distinct letters `a, b, c`, substituting `b⁺` (an external contextual language without choice)
 for `c` and `{a}` for `a` in the finite language `{aca}` gives `ab⁺a`, which is not an external
@@ -217,12 +215,14 @@ theorem not_isContextualLanguage_external_substImage [DecidableEq T] {a b c : T}
     IsContextualLanguage .external (· = ⊤) ({[a, c, a]} : _root_.Language T) ∧
       IsContextualLanguage .external (· = ⊤) (positivePower b) ∧
       ∀ F : _root_.Language T → Prop, ¬ IsContextualLanguage .external F
-        (substImage {[a, c, a]} fun t => if t = c then positivePower b else {[t]}) := by
+        (_root_.Language.subst
+          (fun t => if t = c then positivePower b else {[t]}) {[a, c, a]}) := by
   refine ⟨IsContextualLanguage.of_finite (Set.finite_singleton _),
     isContextualLanguage_withoutChoice_positivePower b .external, fun F hF => ?_⟩
-  have : substImage {[a, c, a]} (fun t => if t = c then positivePower b else {[t]}) =
+  have : _root_.Language.subst (fun t => if t = c then positivePower b else {[t]}) {[a, c, a]} =
       abPlusA a b := by
     ext w
+    simp only [_root_.Language.mem_subst, _root_.Language.mem_substWord_iff]
     constructor
     · rintro ⟨_, rfl, ws, hws, rfl⟩
       obtain ⟨u₁, ws₁, h₁, hws₁, rfl⟩ := List.forall₂_cons_left_iff.mp hws
@@ -248,11 +248,13 @@ theorem not_isContextualLanguage_internal_withoutChoice_substImage [DecidableEq 
     (hab : a ≠ b) :
     IsContextualLanguage .internal (· = ⊤) ({[a, b]} : _root_.Language T) ∧
       ¬ IsContextualLanguage .internal (· = ⊤)
-        (substImage {[a, b]} fun t => if t = a then positivePower a else positivePower b) := by
+        (_root_.Language.subst
+          (fun t => if t = a then positivePower a else positivePower b) {[a, b]}) := by
   refine ⟨IsContextualLanguage.of_finite (Set.finite_singleton _), ?_⟩
-  have : substImage {[a, b]} (fun t => if t = a then positivePower a else positivePower b) =
-      positivePower a * positivePower b := by
+  have : _root_.Language.subst (fun t => if t = a then positivePower a else positivePower b)
+      {[a, b]} = positivePower a * positivePower b := by
     ext w
+    simp only [_root_.Language.mem_subst, _root_.Language.mem_substWord_iff]
     constructor
     · rintro ⟨_, rfl, ws, hws, rfl⟩
       obtain ⟨u₁, ws₁, h₁, hws₁, rfl⟩ := List.forall₂_cons_left_iff.mp hws

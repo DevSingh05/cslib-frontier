@@ -42,8 +42,6 @@ register_result "simple-h-systems-unary-and-word-power-characterizations" where
     Cslib.Language.isSimpleH_of_finite,
     Cslib.Language.isSimpleH_unaryPlusApp,
     Cslib.Language.language_unaryPlusApp,
-    Cslib.Language.map_unaryPlusApp,
-    Cslib.Language.flatMap_eq_singleton_iff,
     Cslib.Language.not_isSimpleH_of_escape,
     Cslib.Language.SimpleHSystem.language_le_axiomLanguage
   ]
@@ -58,7 +56,7 @@ register_result "simple-h-systems-unary-and-word-power-characterizations" where
     family H(FIN, 1) itself is not defined, so the Corollary is given through its two halves. \
     For the anti-AFL Theorem 4.1, formalizes the Handbook's witnesses for Kleene + ({aabb} vs \
     (aabb)⁺), union and concatenation (a⁺b, b⁺a ∈ SH; their union and product are not), and \
-    intersection with {w | |w| ≥ 2} (regularity of this set is not formalized), and \
+    intersection with the regular language {w | |w| ≥ 2}, and \
     morphisms (a⁺b ∪ c⁺d ∈ SH maps to a⁺b ∪ b⁺a), and inverse morphisms ({a} ∈ SH; erasing \
     all other letters, its inverse image is the set of words with exactly one a, which is not \
     in SH; the Handbook writes b⁺ab⁺ for this set, but over {a, b} it is b*ab*)."

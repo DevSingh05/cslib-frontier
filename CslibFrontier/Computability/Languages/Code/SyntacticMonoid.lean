@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import Cslib.Computability.Languages.SyntacticMonoid
-public import Mathlib.GroupTheory.Congruence.Basic
 public import Mathlib.GroupTheory.Finiteness
 
 /-!
@@ -26,8 +25,8 @@ reflected by surjective non-erasing ones.
 * `PointedPredicate.IsInvariant.iff_syntacticMonoid` (Proposition 8.1(1)): for an invariant `P`
   and a language whose syntactic morphism is non-erasing, `P` holds on `(X*, L)` iff it holds on
   the syntactic monoid pointed by the image of `L`.
-* `isInvariant_infixCondition` (Proposition 8.2 for the class of infix codes): the implicational condition of infix
-  codes is invariant; `infixCondition_iff` shows that it defines the infix codes.
+* `isInvariant_infixCondition` (Proposition 8.2 for the class of infix codes): the implicational
+  condition is invariant and characterizes infix codes by `infixCondition_iff`.
 * `exists_mulEquiv_syntacticMonoid_iff` (Theorem 8.1, (1) ⇔ (2)): for an invariant `P` whose
   languages are infix codes, the syntactic monoids of the nonempty codes satisfying `P` are, up
   to isomorphism, the monoids with properties (M₀)–(M₃) whose distinguished element `c`
@@ -86,18 +85,9 @@ theorem isInvariant_infixCondition : infixCondition.IsInvariant := by
 
 variable {X : Type} {M : Type} [Monoid M]
 
-/-- A language satisfying `I_i` in the free monoid is an infix code. -/
-theorem isInfixFree_of_infixCondition {L : Language X}
-    (h : infixCondition (FreeMonoid X) (FreeMonoid.toList ⁻¹' L)) : IsInfixFree L := by
-  rintro u hu v hv ⟨p, q, rfl⟩
-  obtain ⟨hp, hq⟩ := h (ofList u) hu (ofList p) (ofList q) hv
-  have hp' : p = [] := by simpa using congrArg FreeMonoid.toList hp
-  have hq' : q = [] := by simpa using congrArg FreeMonoid.toList hq
-  simp [hp', hq']
-
 /-- A surjective morphism whose kernel is the syntactic congruence of `L` identifies its target
 with the syntactic monoid of `L`. -/
-noncomputable def mulEquivSyntacticMonoid {L : Language X} {ψ : FreeMonoid X →* M}
+private noncomputable def mulEquivSyntacticMonoid {L : Language X} {ψ : FreeMonoid X →* M}
     (hs : Function.Surjective ψ)
     (hψ : ∀ x y : List X, ψ (ofList x) = ψ (ofList y) ↔ ∀ w z, w ++ x ++ z ∈ L ↔ w ++ y ++ z ∈ L) :
     M ≃* L.SyntacticMonoid :=
@@ -123,7 +113,7 @@ private theorem hom_eq_iff_mem {L : Language X} {ψ : FreeMonoid X →* M}
 
 /-- The syntactic monoid of a nonempty infix code of nonempty words, presented by a surjective
 morphism with the syntactic congruence as kernel, satisfies (M₀)–(M₃). -/
-theorem syntacticConditions_of_hom [Finite X] {L : Language X} {ψ : FreeMonoid X →* M}
+private theorem syntacticConditions_of_hom [Finite X] {L : Language X} {ψ : FreeMonoid X →* M}
     (hs : Function.Surjective ψ)
     (hψ : ∀ x y : List X, ψ (ofList x) = ψ (ofList y) ↔ ∀ w z, w ++ x ++ z ∈ L ↔ w ++ y ++ z ∈ L)
     (hL : IsInfixFree L) (hnil : [] ∉ L) {u : List X} (hu : u ∈ L) :
@@ -263,10 +253,17 @@ theorem exists_mulEquiv_syntacticMonoid_iff {P : PointedPredicate} (hP : P.IsInv
 /-- In the free monoid, `I_i` defines exactly the infix codes. -/
 theorem infixCondition_iff {L : Language X} :
     infixCondition (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) ↔ IsInfixFree L := by
-  refine ⟨isInfixFree_of_infixCondition, fun hL u hu x y hxuy => ?_⟩
-  have := (mem_ctx_iff hL hu x.toList y.toList).mp hxuy
-  rw [← ofList_toList x, ← ofList_toList y, this.1, this.2]
-  exact ⟨rfl, rfl⟩
+  constructor
+  · intro h
+    rintro u hu v hv ⟨p, q, rfl⟩
+    obtain ⟨hp, hq⟩ := h (ofList u) hu (ofList p) (ofList q) hv
+    have hp' : p = [] := by simpa using congrArg FreeMonoid.toList hp
+    have hq' : q = [] := by simpa using congrArg FreeMonoid.toList hq
+    simp [hp', hq']
+  · intro hL u hu x y hxuy
+    have := (mem_ctx_iff hL hu x.toList y.toList).mp hxuy
+    rw [← ofList_toList x, ← ofList_toList y, this.1, this.2]
+    exact ⟨rfl, rfl⟩
 
 /-- **[JurgensenKonstantinidis1997, Theorem 8.1, (1) ⇔ (2), for `P = I_i`]**: a monoid is
 isomorphic to the syntactic monoid of a nonempty infix code over a finite alphabet iff it has
@@ -278,7 +275,7 @@ theorem exists_mulEquiv_syntacticMonoid_isInfixFree_iff (M : Type) [Monoid M] :
         ∃ c : M, IsDisjunctiveElem c ∧ c ≠ 1 ∧ (∀ z, IsZeroElem z → c ≠ z) ∧
           ∀ x y, c = x * c * y → x = 1 ∧ y = 1 := by
   have h := exists_mulEquiv_syntacticMonoid_iff isInvariant_infixCondition
-    (fun _ _ => isInfixFree_of_infixCondition) M
+    (fun _ _ => infixCondition_iff.mp) M
   constructor
   · rintro ⟨X, hX, L, hne, hnil, hL, he⟩
     obtain ⟨hfg, h1, hz, c, hd, hc1, hcz, hcxy, -⟩ :=
@@ -347,7 +344,8 @@ private theorem core_of_disjunctive {z : M} (hz : IsZeroElem z) (Q : M → Prop)
     by_contra hno
     push Not at hno
     exact ha (hd a z fun x y => ⟨fun h => (hno x y h).elim, fun h => by
-      rw [(hz x).2, (hz y).1] at h; exact (hcz h.symm).elim⟩)
+      rw [(hz x).2, (hz y).1] at h
+      exact (hcz h.symm).elim⟩)
   have hann : IsAnnihilator z c := by
     intro m hm
     by_contra hne
@@ -375,8 +373,11 @@ private theorem core_of_disjunctive {z : M} (hz : IsZeroElem z) (Q : M → Prop)
       · rw [(hann x' hx).2, (hz y').1]
       · rw [mul_assoc, (hann y' hy).1, (hz x').2]
     have := (hab (x' * x) (y * y')).mp (by
-      rw [← hzc, ← ha]; simp only [mul_assoc])
-    exact hcz (h'.symm.trans (by rw [← this]; simp only [mul_assoc]))
+      rw [← hzc, ← ha]
+      simp only [mul_assoc])
+    refine hcz (h'.symm.trans ?_)
+    rw [← this]
+    simp only [mul_assoc]
   refine ⟨fun a b hab => hd a b fun x y =>
       ⟨key a b hab x y, key b a (fun x y => (hab x y).symm) x y⟩,
     c, hc1, hcz, hann, Set.Subset.antisymm
@@ -384,7 +385,8 @@ private theorem core_of_disjunctive {z : M} (hz : IsZeroElem z) (Q : M → Prop)
       fun t ht => Set.mem_sInter.mpr fun N ⟨hN, hNz⟩ => ?_, hQ⟩
   · rintro n (rfl | rfl) m
     · by_cases hm : m = 1
-      · subst hm; simp
+      · subst hm
+        simp
       · exact ⟨Or.inr (hann m hm).2, Or.inr (hann m hm).1⟩
     · exact ⟨Or.inr (hz m).2, Or.inr (hz m).1⟩
   · exact fun h => hcz (Set.mem_singleton_iff.mp (h ▸ Or.inl rfl))
@@ -433,7 +435,8 @@ private theorem cond2_of_cond4 {z : M} (hz : IsZeroElem z) (hzd : IsDisjunctiveE
 /-- The conditions (M₂) ∧ (M₃), (M₄) ∧ (M₅), and (M₄) ∧ (M₆) of
 [JurgensenKonstantinidis1997, Theorem 8.1] are equivalent in a monoid with (M₁), provided the
 element `c` of (M₅) and (M₆) is required to differ from `1`. -/
-theorem zero_disjunctive_iff_core (h1 : ∀ x y : M, x * y = 1 → x = 1 ∧ y = 1) (Q : M → Prop) :
+private theorem zero_disjunctive_iff_core
+    (h1 : ∀ x y : M, x * y = 1 → x = 1 ∧ y = 1) (Q : M → Prop) :
     ((∃ z : M, IsZeroElem z) ∧ ∃ c : M, IsDisjunctiveElem c ∧ c ≠ 1 ∧
         (∀ z, IsZeroElem z → c ≠ z) ∧ (∀ x y, c = x * c * y → x = 1 ∧ y = 1) ∧ Q c) ↔
       ∃ z, IsZeroElem z ∧ IsDisjunctiveElem z ∧
@@ -446,7 +449,7 @@ theorem zero_disjunctive_iff_core (h1 : ∀ x y : M, x * y = 1 → x = 1 ∧ y =
     exact ⟨⟨z, hz⟩, c, hd, hc1, fun z' hz' => hz'.eq hz ▸ hcz, hcxy, hQ⟩
 
 /-- The variant of `zero_disjunctive_iff_core` with (M₆) in place of (M₅). -/
-theorem zero_disjunctive_iff_mem_core (h1 : ∀ x y : M, x * y = 1 → x = 1 ∧ y = 1)
+private theorem zero_disjunctive_iff_mem_core (h1 : ∀ x y : M, x * y = 1 → x = 1 ∧ y = 1)
     (Q : M → Prop) :
     ((∃ z : M, IsZeroElem z) ∧ ∃ c : M, IsDisjunctiveElem c ∧ c ≠ 1 ∧
         (∀ z, IsZeroElem z → c ≠ z) ∧ (∀ x y, c = x * c * y → x = 1 ∧ y = 1) ∧ Q c) ↔
