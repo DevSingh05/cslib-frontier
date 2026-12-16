@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputDigits
+import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 
 /-!
 # Bin outputs from a clamped row
@@ -338,7 +339,7 @@ theorem binEntryExpr_spec (s c stage k : ℕ) (symbol : Option (Fin (concretePar
     |(NumExpr.scale (2 ^ s / 2 ^ c) inner).eval a| ≤ 1 / 2 ∧
     (2 : ℝ) ^ c * (NumExpr.scale (2 ^ s / 2 ^ c) inner).eval a = _
   rw [NumExpr.eval_scale]
-  exact ⟨NumExpr.valid_scale (by positivity) hinner (hnorm.trans (by norm_num)), hnorm,
+  exact ⟨NumExpr.valid_scale hinner (hnorm.trans (by norm_num)), hnorm,
     by rw [hcalc, mul_div_cancel₀ _ (by positivity)]⟩
 
 end Matrix.HierarchyParams.H4RankEnvironment

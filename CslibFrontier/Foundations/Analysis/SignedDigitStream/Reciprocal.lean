@@ -13,8 +13,9 @@ public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Multiplicatio
 # Early-word reciprocal on signed-digit streams
 
 This module formalizes the reciprocal algorithm of [OpenAI2026LogSpace, Section 10.4, Lemma 10.5].
-The normalized decompositions of the smooth functions of the estimator into stream operations are
-the normalized expressions of `Cslib.SignedDigitStream.NumExpr` (`NumFunctions`).
+The normalized decompositions of the polynomial switches and the rational ramp of the estimator into
+stream operations are the normalized expressions of `Cslib.SignedDigitStream.NumExpr`
+(`NumFunctions`).
 
 ## Main definitions
 
@@ -42,8 +43,6 @@ the normalized expressions of `Cslib.SignedDigitStream.NumExpr` (`NumFunctions`)
 public section
 
 namespace Cslib.SignedDigitStream
-
-open Finset
 
 section EarlyWordReciprocal
 
