@@ -14187,6 +14187,7 @@ public import CslibFrontier.Foundations.RingTheory.PowerSeries.ImplicitRootSerie
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Term
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Line
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compile
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Contribution
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Computability.PCP.TwoProverGame.Sequential
