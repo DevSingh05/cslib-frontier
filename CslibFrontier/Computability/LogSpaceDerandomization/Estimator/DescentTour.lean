@@ -290,7 +290,7 @@ theorem row_cons_eq_some {r : Record} {rs : List Record} {c' : ρ} :
   · rintro ⟨l, ⟨c, hc, hl⟩, q, hq⟩
     exact ⟨c, hc, l, hl, q, hq⟩
 
-private theorem close_eq_some {rs : List Record} {r : Record} {y : σ} {z : σ × Node}
+theorem close_eq_some {rs : List Record} {r : Record} {y : σ} {z : σ × Node}
     (h : D.close root rs r y = some z) : ∃ l y', D.lineAt root rs r.code r.term = some l ∧
       l.post y = some y' ∧ l.fits y' = true ∧ z = (y', .pop rs r.code r.pack) := by
   obtain ⟨l, hl, h⟩ := Option.bind_eq_some_iff.mp h
