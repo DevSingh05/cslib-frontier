@@ -29,8 +29,8 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.SchnorrNIZK.P
    bad-response rejection, and programmed-entry rejection over the order-`11` Schnorr group `d23`.
 4. **Certified asymptotic clients (`DiscreteLog.negligible_wordNIZKPokGame`)**: certifies an
    adaptive, input-reading, parameter-growing `IsOraclePPT` native prover `nativeProver` and
-   applies the discrete-log reduction over Schnorr groups and unconditionally parametrized Bertrand
-   primes in `primeFields`.
+   applies the discrete-log reduction over Schnorr groups and an abstract family. The separate
+   Bertrand-prime example refutes the hardness assumption.
 -/
 
 set_option linter.privateModule false
@@ -178,11 +178,19 @@ private theorem polynomiallyBounded_bertrandPrime :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
-example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
+/-- The concrete sequence checks parameter arithmetic only. -/
+example : ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
+  PrimeFieldGroups.not_discreteLog _
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ n ≤ G.order (desc n))
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     Negligible fun n => Game.succProbability
-      (primeFields.wordNIZKPokGame n (bertrandPrime n) n (nativeProver n)) :=
-  hDL.negligible_wordNIZKPokGame polynomiallyBounded_bertrandPrime (by fun_prop)
-    two_pow_le_order_bertrandPrime negligible_one_div_two_pow
+      (G.wordNIZKPokGame n (desc n) n (nativeProver n)) :=
+  hDL.negligible_wordNIZKPokGame hsize (by fun_prop)
+    horder negligible_one_div_two_pow
     nativeProver isOraclePPT_nativeProver
 
 /-! ### 5. Concrete bounds, `< 1` regimes, finite-control transfers, and tightness -/

@@ -285,13 +285,17 @@ private theorem negligible_wide_challenge :
     exact_mod_cast Nat.pow_le_pow_right two_pos (by omega : n ≤ n + 2)
   negligible using hbound
 
-/-- EUF-CMA of `dvsNativeROMScheme` over Bertrand primes with wide `n + 2`-bit challenges requires
-only `primeFields.DiscreteLog` (no `2 ^ w ≤ q` assumption), exercised on `dvsTestForger`. -/
-private theorem eufCma_bertrand_wide_forger
-    (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
+/-- The concrete sequence checks parameter arithmetic only. -/
+example : ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
+  PrimeFieldGroups.not_discreteLog _
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     Negligible fun n => Game.succProbability (wordEufCmaGame (encBitString (n + 2))
-      (primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2)) (dvsTestForger n)) :=
-  (DiscreteLog.eufCma_dvsNativeROMScheme hDL polynomiallyBounded_bertrandPrime
+      (G.dvsNativeROMScheme n (desc n) (n + 2)) (dvsTestForger n)) :=
+  (DiscreteLog.eufCma_dvsNativeROMScheme hDL hsize
     (width := fun n => n + 2) (by fun_prop) negligible_wide_challenge).negligible
     dvsTestForger dvsTestForger_ppt
 

@@ -26,7 +26,7 @@ signature / tag / message rejection, and two-branch `pbsForkOutput` witness extr
 fork failure conditions). Also checks strict-PPT certificates for keygen, signing, verification,
 forking pass, and `pbsForkingAdversary`; honest session completeness; concrete interactive WI
 and two-session partial-blindness bounds on `d23`; asymptotic `EUFCMA` and partial-blindness
-instantiations over `schnorrGroups` and Bertrand-prime `primeFields`; concrete error surfaces,
+instantiations over `schnorrGroups` and generic groups, negative Bertrand-prime checks,
 resource-bounded WI/partial-blindness/forking bounds, and both asymptotic and concrete boundary
 refutations (`not_partialBlindness_diffTag`, `not_eufCma_pbsStaticInfo_const_group`,
 `not_pbsDiffTag_indistinguishableWithin`, and
@@ -331,12 +331,20 @@ example {description : ℕ → schnorrGroups.Desc}
       (ComputableInPolyTime.of_eq fun _ => rfl) hwq negligible_inv_two_pow,
    schnorrGroups.negligible_pbsTwoSessionWordGame description pk z m₀ m₁ H signer D⟩
 
-example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
+/-- The concrete sequence checks parameter arithmetic only. -/
+example : ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
+  PrimeFieldGroups.not_discreteLog _
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ n ≤ G.order (desc n))
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     ROMSignature.EUFCMA (fun n => encBitString n)
-      (fun n => primeFields.pbsStaticInfoNativeROMScheme n (bertrandPrime n) n) :=
-  DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme hDL polynomiallyBounded_bertrandPrime
+      (fun n => G.pbsStaticInfoNativeROMScheme n (desc n) n) :=
+  DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme hDL hsize
     (ComputableInPolyTime.of_eq fun _ => rfl)
-    (fun n => le_of_lt (exists_bertrandPrime n).choose_spec.2.1) negligible_inv_two_pow
+    horder negligible_inv_two_pow
 
 -- Boundary refutations:
 -- 1. Dropping the shared tag `z₀ = z₁` breaks partial blindness with exact advantage `1` on `d23`.

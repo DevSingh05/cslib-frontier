@@ -249,13 +249,21 @@ private theorem polynomiallyBounded_bertrandPrimeNR :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
-example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrimeNR n)) :
+/-- The concrete sequence checks parameter arithmetic only. -/
+example : ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrimeNR n)) :=
+  PrimeFieldGroups.not_discreteLog _
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ (2 * n + 2) ≤ G.order (desc n))
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     ROMSignature.EUFCMA (fun n => encBitString (2 * n + 2))
-      (fun n => primeFields.nrNativeROMScheme n (bertrandPrimeNR n) (2 * n + 2) n) :=
-  hDL.eufCma_nrNativeROMScheme polynomiallyBounded_bertrandPrimeNR
+      (fun n => G.nrNativeROMScheme n (desc n) (2 * n + 2) n) :=
+  hDL.eufCma_nrNativeROMScheme hsize
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
-    two_pow_le_order_bertrandPrimeNR negligible_two_pow_div
+    horder negligible_two_pow_div
 
 /-! ### Concrete bounds, finite-control transfers, and sharpness witnesses -/
 
