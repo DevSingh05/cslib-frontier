@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.OmegaCodes
-import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Set.Card
-import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -68,13 +66,6 @@ Definition 4.3, for the noiseless channel and η = *] if `u x y v ∈ K*` implie
 def IsSynchronizingPair (K : Language α) (x y : List α) : Prop :=
   x ∈ K∗ ∧ y ∈ K∗ ∧ ∀ u v : List α, u ++ x ++ y ++ v ∈ K∗ → u ++ x ∈ K∗ ∧ y ++ v ∈ K∗
 
-private theorem append_mem_kstar {K : Language α} {x y : List α} (hx : x ∈ K∗) (hy : y ∈ K∗) :
-    x ++ y ∈ K∗ := by
-  obtain ⟨L₁, rfl, h₁⟩ := Language.mem_kstar.mp hx
-  obtain ⟨L₂, rfl, h₂⟩ := Language.mem_kstar.mp hy
-  rw [← List.flatten_append]
-  exact Language.join_mem_kstar fun w hw => (List.mem_append.mp hw).elim (h₁ w) (h₂ w)
-
 /-- **[JurgensenKonstantinidis1997, Theorem 4.3]**, noiseless channel, η = *: `K` is uniformly
 synchronous for some delay if and only if, for some `n`, every pair `(x, y)` of products of `n`
 codewords is synchronizing. -/
@@ -95,8 +86,10 @@ theorem exists_isUniformlySynchronous_iff (K : Language α) :
     obtain ⟨hx, hy, hs⟩ := h _ _ (by simp [hL]) (by simp [hL]) hK₁ hK₂
     rw [← List.take_append_drop n L, List.flatten_append] at huv ⊢
     obtain ⟨hux, hyv⟩ := hs u v (by simpa only [List.append_assoc] using huv)
-    exact ⟨by simpa only [List.append_assoc] using append_mem_kstar hux hy,
-      by simpa only [List.append_assoc] using append_mem_kstar hx hyv⟩
+    exact ⟨by simpa only [kstar_mul_kstar, List.append_assoc] using
+      _root_.Language.append_mem_mul hux hy,
+      by simpa only [kstar_mul_kstar, List.append_assoc] using
+        _root_.Language.append_mem_mul hx hyv⟩
 
 /-- **[JurgensenKonstantinidis1997, Theorem 4.4]**, noiseless channel, η = *: a code that is
 uniformly synchronous with delay `n` has deciphering delay `n`. If `u v` is a prefix of `u' w`
@@ -117,9 +110,9 @@ theorem IsUniformlySynchronous.hasDecipheringDelay {K : Language α} {n : ℕ}
 /-- A uniformly synchronous code of nonempty words is an ω-code
 ([JurgensenKonstantinidis1997, Theorems 4.4 and 4.5]). -/
 theorem IsUniformlySynchronous.isOmegaCode {K : Language α} {n : ℕ} [Inhabited α]
-    (hK : IsUniquelyDecodable K) (hnil : [] ∉ K) (h : IsUniformlySynchronous K n) :
+    (hK : IsUniquelyDecodable K) (h : IsUniformlySynchronous K n) :
     IsOmegaCode K :=
-  (h.hasDecipheringDelay hK).isOmegaCode hnil
+  (h.hasDecipheringDelay hK).isOmegaCode hK.epsilon_notMem
 
 private theorem mem_kstar_reverse_iff {K : Language α} {x : List α} :
     x ∈ K.reverse∗ ↔ x.reverse ∈ K∗ := by
@@ -143,9 +136,9 @@ theorem IsUniformlySynchronous.reverse {K : Language α} {n : ℕ} (h : IsUnifor
 /-- A uniformly synchronous code of nonempty words is a (−ω)-code
 ([JurgensenKonstantinidis1997, proof of Theorem 4.6]). -/
 theorem IsUniformlySynchronous.isNegOmegaCode {K : Language α} {n : ℕ} [Inhabited α]
-    (hK : IsUniquelyDecodable K) (hnil : [] ∉ K) (h : IsUniformlySynchronous K n) :
+    (hK : IsUniquelyDecodable K) (h : IsUniformlySynchronous K n) :
     IsNegOmegaCode K :=
-  h.reverse.isOmegaCode ((isUniquelyDecodable_reverse_iff K).mpr hK) (by simpa using hnil)
+  h.reverse.isOmegaCode ((isUniquelyDecodable_reverse_iff K).mpr hK)
 
 /-- Uniform synchronization with delay `n` implies uniform synchronization with any larger
 delay (for the noiseless channel; [JurgensenKonstantinidis1997, footnote 20]). -/
@@ -157,8 +150,8 @@ theorem IsUniformlySynchronous.mono {K : Language α} {n n' : ℕ} (h : IsUnifor
   rw [← List.take_append_drop n L, List.flatten_append] at huv ⊢
   have hs := h _ (by simp [hL, hn]) hK₁ u ((L.drop n).flatten ++ v)
     (by simpa only [List.append_assoc] using huv)
-  exact ⟨by simpa only [List.append_assoc] using
-    append_mem_kstar hs.1 (Language.join_mem_kstar hK₂),
+  exact ⟨by simpa only [kstar_mul_kstar, List.append_assoc] using
+    _root_.Language.append_mem_mul hs.1 (Language.join_mem_kstar hK₂),
     by simpa only [List.append_assoc] using hs.2⟩
 
 /-- `K` is a *circular code* [JurgensenKonstantinidis1997, condition (C_circular), §6, p. 556]
@@ -377,12 +370,6 @@ private theorem stateSet_finite {K : Language α} (hfin : Set.Finite K) :
   rintro ⟨z, t⟩ ⟨hz, ht⟩
   exact Set.mem_biUnion hz ⟨Set.mem_singleton z, ht⟩
 
-private theorem flatten_take_prefix (L : List (List α)) (i : ℕ) :
-    (L.take i).flatten <+: L.flatten := by
-  conv_rhs => rw [← List.take_append_drop i L]
-  rw [List.flatten_append]
-  exact List.prefix_append _ _
-
 /-- In a circular code, among any `|stateSet K| + 1` consecutive cut points of a factorization
 inside a message, one is also a cut point of the message's factorization. -/
 private theorem exists_shared_of_window {K : Language α} (hfin : Set.Finite K)
@@ -400,7 +387,7 @@ private theorem exists_shared_of_window {K : Language α} (hfin : Set.Finite K)
     intro i hi
     rw [Finset.mem_Icc] at hi
     have hp : u ++ (L.take i).flatten <+: Ms.flatten :=
-      ((List.prefix_append_right_inj u).mpr (flatten_take_prefix L i)).trans hpre
+      ((List.prefix_append_right_inj u).mpr (List.take_prefix i L).flatten).trans hpre
     obtain ⟨j, hj | ⟨z, t, hz, ht, htz, hj⟩⟩ := exists_cut_of_prefix hp
     · exact (hall i hi.1 hi.2 j hj).elim
     · exact ⟨(z, t), j, hz, ht, htz, hj⟩
@@ -486,16 +473,16 @@ theorem IsCircularCode.exists_isUniformlySynchronous {K : Language α} (hfin : S
 /-- **[JurgensenKonstantinidis1997, Corollary 6.1]**: a finite code of nonempty words is circular
 if and only if it is uniformly synchronous. -/
 theorem isCircularCode_iff_exists_isUniformlySynchronous {K : Language α} (hfin : Set.Finite K)
-    (hnil : [] ∉ K) (hK : IsUniquelyDecodable K) :
+    (hK : IsUniquelyDecodable K) :
     IsCircularCode K ↔ ∃ n, IsUniformlySynchronous K n :=
-  ⟨IsCircularCode.exists_isUniformlySynchronous hfin hnil, fun ⟨_, h⟩ => h.isCircularCode hK⟩
+  ⟨IsCircularCode.exists_isUniformlySynchronous hfin hK.epsilon_notMem,
+    fun ⟨_, h⟩ => h.isCircularCode hK⟩
 
 /-! ### Example 4.2 (noiseless channel) -/
 
-/-- A prefix code of nonempty words in which no codeword starts strictly inside a codeword of a
-message is uniformly synchronous with delay `1`. -/
-theorem isUniformlySynchronous_one_of_forall_drop {K : Language α} (hK : IsPrefixFree K)
-    (hnil : [] ∉ K)
+/-- A prefix code is uniformly synchronous with delay `1` when no codeword starts strictly
+inside a codeword of a message. -/
+private theorem isUniformlySynchronous_one_of_forall_drop {K : Language α} (hK : IsPrefixFree K)
     (h : ∀ z ∈ K, ∀ k, 0 < k → k < z.length → ∀ F ∈ K, ∀ rest ∈ K∗, ∀ v,
       z.drop k ++ rest ≠ F ++ v) :
     IsUniformlySynchronous K 1 := by
@@ -505,7 +492,9 @@ theorem isUniformlySynchronous_one_of_forall_drop {K : Language α} (hK : IsPref
     induction Ms with
     | nil =>
       intro _ u v huv
-      exact (hnil ((List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp huv).1).2 ▸ hF)).elim
+      obtain ⟨hu, hv⟩ := List.append_eq_nil_iff.mp huv
+      rw [(List.append_eq_nil_iff.mp hu).1, hv]
+      exact ⟨Language.nil_mem_kstar _, Language.nil_mem_kstar _⟩
     | cons z Ms ih =>
       intro hMs u v huv
       have hz := hMs z List.mem_cons_self
@@ -529,7 +518,8 @@ theorem isUniformlySynchronous_one_of_forall_drop {K : Language α} (hK : IsPref
           List.prefix_of_prefix_length_le (List.prefix_append z Ms.flatten) hpre hle
         obtain ⟨hu', hv⟩ := ih hMs' u' v
           (List.append_cancel_left (by simpa only [List.append_assoc] using huv))
-        exact ⟨append_mem_kstar (Language.mem_kstar.mpr ⟨[z], by simp, by simpa using hz⟩) hu',
+        exact ⟨kstar_mul_kstar K ▸ _root_.Language.append_mem_mul
+          (Language.mem_kstar.mpr ⟨[z], by simp, by simpa using hz⟩) hu',
           hv⟩
       · obtain ⟨r, rfl⟩ : u <+: z :=
           List.prefix_of_prefix_length_le hpre (List.prefix_append z Ms.flatten) hlt.le
@@ -544,19 +534,17 @@ theorem isUniformlySynchronous_one_of_forall_drop {K : Language α} (hK : IsPref
   simp only [List.flatten_cons, List.flatten_nil, List.append_nil] at huv ⊢
   obtain ⟨Ms, hMs, hMsK⟩ := Language.mem_kstar.mp huv
   obtain ⟨hu, hv⟩ := key F hF Ms hMsK u v hMs
-  exact ⟨append_mem_kstar hu hFK, append_mem_kstar hFK hv⟩
+  exact ⟨kstar_mul_kstar K ▸ _root_.Language.append_mem_mul hu hFK,
+    kstar_mul_kstar K ▸ _root_.Language.append_mem_mul hFK hv⟩
 
 /-- **[JurgensenKonstantinidis1997, Example 4.2]**, noiseless channel: the code
 `{0001, 01011}` is uniformly synchronous with delay `1`. -/
 theorem isUniformlySynchronous_example42 :
     IsUniformlySynchronous
       ({[false, false, false, true], [false, true, false, true, true]} : Set (List Bool)) 1 := by
-  refine isUniformlySynchronous_one_of_forall_drop ?_ ?_ ?_
+  refine isUniformlySynchronous_one_of_forall_drop ?_ ?_
   · simp only [IsPrefixFree, Set.mem_insert_iff, Set.mem_singleton_iff]
     rintro x (rfl | rfl) y (rfl | rfl) <;> decide
-  · intro h
-    change [] ∈ ({_, _} : Set (List Bool)) at h
-    simp at h
   · intro z hz k hk hkz F hF rest hrest v heq
     change z ∈ ({_, _} : Set (List Bool)) at hz
     change F ∈ ({_, _} : Set (List Bool)) at hF

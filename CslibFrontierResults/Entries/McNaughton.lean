@@ -21,8 +21,7 @@ register_result "mcnaughton-determinization" where
     { paper := McNaughton1966, theorem := unverified, locator := unverified },
     { paper := Safra1988, theorem := unverified, locator := unverified },
     { paper := Thomas1990, theorem := unverified, locator := unverified },
-    { paper := Thomas1997, theorem := "Theorem 5.1 (McNaughton's theorem, via Safra)",
-      locator := "Volume III, Chapter 7, Section 5.1, p. 419" }
+    { paper := Thomas1997, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.ωLanguage.IsRegular.iff_da_muller,

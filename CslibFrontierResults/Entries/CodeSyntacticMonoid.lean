@@ -31,7 +31,6 @@ register_result "syntactic-monoids-of-infix-code-classes" where
     Cslib.Language.exists_mulEquiv_syntacticMonoid_isInfixFree_iff,
     Cslib.Language.isInvariant_infixCondition,
     Cslib.Language.infixCondition_iff,
-    Cslib.Language.zero_disjunctive_iff_core,
     Cslib.Language.fin_two_core_conditions_not_syntacticMonoid
   ]
   review := .recorded

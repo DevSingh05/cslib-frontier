@@ -19,9 +19,8 @@ register_result "string-matching-dfa-minimal" where
   title := "The string-matching automaton is the unique minimal (|p| + 1)-state DFA for Σ* p"
   topic := "automata theory"
   sources := [
-    { paper := CrochemoreHancart1997,
-      theorem := "String-matching automaton M(A*x) on Pref(x) (Section 6.2)",
-      locator := "Volume 2, Chapter 9, §6.2, pp. 423–424" },
+    { paper := CrochemoreHancart1997, theorem := unverified,
+      locator := "Volume 2, Chapter 9, §6, pp. 399–462" },
     { paper := CLRS2009, theorem := unverified,
       locator := "Section 32.3" }
   ]
@@ -47,9 +46,8 @@ register_result "suffix-automaton-minimal" where
   title := "The endpos suffix automaton is the unique minimal complete DFA for Suffix(w)"
   topic := "automata theory"
   sources := [
-    { paper := CrochemoreHancart1997,
-      theorem := "Suffix automaton M(Suff(x)) and its right congruence (Lemmas 7.1–7.3)",
-      locator := "Volume 2, Chapter 9, §§7.1–7.2, pp. 434–436" },
+    { paper := CrochemoreHancart1997, theorem := unverified,
+      locator := "Volume 2, Chapter 9, §7, pp. 399–462" },
     { paper := BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985, theorem := unverified,
       locator := "pp. 31–55" }
   ]
@@ -76,9 +74,8 @@ register_result "suffix-automaton-linear-size-bounds" where
   sources := [
     { paper := BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985, theorem := unverified,
       locator := "pp. 31–55" },
-    { paper := CrochemoreHancart1997,
-      theorem := "Corollaries 7.4–7.5, Theorem 7.3 and Proposition 7.9",
-      locator := "Volume 2, Chapter 9, §§7.2 and 7.6, pp. 439–441 and 455" }
+    { paper := CrochemoreHancart1997, theorem := unverified,
+      locator := "Volume 2, Chapter 9, §7, pp. 399–462" }
   ]
   theorems := [
     Cslib.Algorithms.Lean.SuffixAutomaton.length_add_one_le_card_endposState,

@@ -28,9 +28,7 @@ register_result "tree-automata-determinization" where
   topic := "automata theory"
   sources := [
     { paper := ComonEtAl2008, theorem := "Theorem 1.1.9", locator := unverified },
-    { paper := GecsegSteinby1997,
-      theorem := "Section 5 (nondeterministic and deterministic frontier-to-root recognizers)",
-      locator := "Volume III, Chapter 1, Section 5, pp. 11–12" },
+    { paper := GecsegSteinby1997, theorem := unverified, locator := unverified },
     { paper := ThatcherWright1968, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -46,8 +44,7 @@ register_result "tree-automata-boolean-closure" where
   topic := "automata theory"
   sources := [
     { paper := ComonEtAl2008, theorem := "Theorem 1.3.1", locator := unverified },
-    { paper := GecsegSteinby1997, theorem := "Proposition 7.1",
-      locator := "Volume III, Chapter 1, Section 7, p. 15" }
+    { paper := GecsegSteinby1997, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Automata.Tree.IsRegular.compl,
@@ -64,8 +61,7 @@ register_result "tree-automata-myhill-nerode" where
   topic := "automata theory"
   sources := [
     { paper := ComonEtAl2008, theorem := unverified, locator := unverified },
-    { paper := GecsegSteinby1997, theorem := "Proposition 11.2",
-      locator := "Volume III, Chapter 1, Section 11, p. 25" }
+    { paper := GecsegSteinby1997, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Automata.Tree.isRegular_iff_finite_nerodeQuotient
@@ -97,9 +93,7 @@ register_result "tree-automata-top-down" where
   sources := [
     { paper := ComonEtAl2008, theorem := "Theorem 1.6.1 and Proposition 1.6.2",
       locator := unverified },
-    { paper := GecsegSteinby1997,
-      theorem := "Section 5 (root-to-frontier recognizers; deterministic ones are weaker)",
-      locator := "Volume III, Chapter 1, Section 5, pp. 12–13" }
+    { paper := GecsegSteinby1997, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Automata.Tree.isRegular_iff_exists_topDownNFTA,
@@ -116,8 +110,7 @@ register_result "tree-automata-homomorphism-closure" where
   topic := "automata theory"
   sources := [
     { paper := ComonEtAl2008, theorem := "Theorems 1.4.3 and 1.4.4", locator := unverified },
-    { paper := GecsegSteinby1997, theorem := "Proposition 7.8",
-      locator := "Volume III, Chapter 1, Section 7, p. 19" }
+    { paper := GecsegSteinby1997, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Automata.Tree.IsRegular.preimage_treeHom,
@@ -134,8 +127,7 @@ register_result "tree-automata-emptiness-decidable" where
   topic := "automata theory"
   sources := [
     { paper := ComonEtAl2008, theorem := unverified, locator := unverified },
-    { paper := GecsegSteinby1997, theorem := "Proposition 5.3",
-      locator := "Volume III, Chapter 1, Section 5, p. 11" }
+    { paper := GecsegSteinby1997, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Automata.Tree.TreeAutomaton.mem_reachableStates_iff,
