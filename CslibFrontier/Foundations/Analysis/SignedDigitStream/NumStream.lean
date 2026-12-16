@@ -99,7 +99,7 @@ theorem rankDigits_spec {U : ℝ} (hU : 0 < U) (k count : ℕ)
   · rw [abs_of_nonneg Finset.kthLargest_nonneg]
     exact Finset.kthLargest_le (by norm_num) fun i hi =>
       (abs_le.mp (hnorm i (Finset.mem_range.mp hi))).2
-  · rw [← Finset.kthLargest_map_zero (f := (U * ·))
+  · rw [← Cslib.ForMathlib.Finset.kthLargest_map_zero (f := (U * ·))
       (fun a b hab => mul_lt_mul_of_pos_left hab hU) (mul_zero U)]
     exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
 
