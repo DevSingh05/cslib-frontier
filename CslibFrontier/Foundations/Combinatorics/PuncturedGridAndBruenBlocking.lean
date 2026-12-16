@@ -1571,7 +1571,7 @@ private theorem exists_perm_sorted {n : ℕ} (sizes : Fin n → ℕ) :
   set L₁ := (List.finRange n).map sizes
   set L₂ := L₁.mergeSort (· ≤ ·)
   have hperm : L₁.Perm L₂ := (List.mergeSort_perm L₁ (· ≤ ·)).symm
-  obtain ⟨e, he⟩ := hperm.exists_equiv
+  obtain ⟨e, he⟩ := Cslib.ForMathlib.List.Perm.exists_equiv hperm
   have hlen1 : L₁.length = n := by simp [L₁]
   have hlen2 : L₂.length = n := by rw [← hperm.length_eq, hlen1]
   let eFin : Equiv.Perm (Fin n) := (finCongr hlen1).symm.trans (e.trans (finCongr hlen2))

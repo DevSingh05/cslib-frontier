@@ -36,7 +36,8 @@ the value at each index. Values need not be distinct: mapping a list retains eve
 
 * `List.Enumeration.get_eq`: lookup at a position equals evaluation at its corresponding index.
 * `List.appendIndexEquiv_lt_iff`: positions of `left` precede positions of `right`.
-* `List.Perm.exists_equiv`: permutations of lists admit an element-preserving index bijection.
+* `Cslib.ForMathlib.List.Perm.exists_equiv`: permutations of lists admit an element-preserving index
+  bijection.
 -/
 
 @[expose] public section
@@ -182,8 +183,12 @@ def append {xs ys : List α} {f : ι → α} {g : κ → α}
 
 end Enumeration
 
+end List
+
+namespace Cslib.ForMathlib.List.Perm
+
 /-- Two lists that are permutations of each other admit an index bijection preserving elements. -/
-theorem Perm.exists_equiv {l₁ l₂ : List α} (h : l₁.Perm l₂) :
+theorem exists_equiv {α : Type*} {l₁ l₂ : List α} (h : l₁.Perm l₂) :
     ∃ e : Fin l₁.length ≃ Fin l₂.length, ∀ i : Fin l₁.length, l₂[e i] = l₁[i] := by
   induction h with
   | nil => exact ⟨Equiv.refl _, fun i => Fin.elim0 i⟩
@@ -212,4 +217,4 @@ theorem Perm.exists_equiv {l₁ l₂ : List α} (h : l₁.Perm l₂) :
     obtain ⟨e₂, h₂⟩ := ih₂
     exact ⟨e₁.trans e₂, fun i => (h₂ (e₁ i)).trans (h₁ i)⟩
 
-end List
+end Cslib.ForMathlib.List.Perm

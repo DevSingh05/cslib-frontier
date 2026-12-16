@@ -79,7 +79,7 @@ theorem permuteList_perm.{u} {α : Type u} (xs : List α)
 /-- Uniformly shuffling two permutations of the same list yields the same `PMF`. -/
 theorem shuffleList_perm.{u} {α : Type u} {xs ys : List α} (h : xs.Perm ys) :
     shuffleList xs = shuffleList ys := by
-  obtain ⟨e, he⟩ := h.exists_equiv
+  obtain ⟨e, he⟩ := Cslib.ForMathlib.List.Perm.exists_equiv h
   have hlen : xs.length = ys.length := h.length_eq
   let f : Fin xs.length ≃ Fin ys.length := finCongr hlen
   let σe : Equiv.Perm (Fin ys.length) ≃ Equiv.Perm (Fin xs.length) :=
