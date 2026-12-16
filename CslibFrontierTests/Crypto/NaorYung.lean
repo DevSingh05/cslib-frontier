@@ -134,10 +134,11 @@ theorem isPPT_echoCRSNIZK : echoCRSNIZK.IsPPT :=
 
 /-- **`WordCRSNIZK.IsZK` is non-vacuous**: `leakWitnessNIZK` is efficient and complete, yet fails
 `IsZK` on 1-bit witnesses because an efficient distinguisher samples a random bit witness and
-checks whether the proof equals it. -/
+checks whether the proof equals it. A deliberately empty relation at zero does not suppress
+this attack at positive parameters. -/
 theorem not_isZK_leakWitness :
     leakWitnessNIZK.IsPPT ∧ leakWitnessNIZK.Complete (fun _ w _ => w.length = 1) ∧
-      ¬ leakWitnessNIZK.IsZK (fun _ w _ => w.length = 1) := by
+      ¬ leakWitnessNIZK.IsZK (fun n w _ => 0 < n ∧ w.length = 1) := by
   refine ⟨⟨by realize_ppt [leakWitnessNIZK], by realize_ppt [leakWitnessNIZK],
       by realize_ppt [leakWitnessNIZK], by realize_ppt [leakWitnessNIZK],
       by realize_ppt [leakWitnessNIZK]⟩,
@@ -167,7 +168,11 @@ theorem not_isZK_leakWitness :
       exact PMF.bind_const _ _
     simp [CRSNIZK.zkAdvantage, Experiment.advantage, Game.advantage, Game.succProbability,
       hreal, hsim]
-  exact not_negligible_const one_ne_zero ((hZK D hD hvalid).congr hadv)
+  have hv : Filter.Eventually (fun n =>
+      CRSNIZK.ValidZKAdversary (fun w _ => 0 < n ∧ w.length = 1) (D n)) Filter.atTop :=
+    (Filter.eventually_gt_atTop 0).mono fun n hn crs x w st h =>
+      ⟨hn, hvalid n crs x w st h⟩
+  exact not_negligible_const one_ne_zero ((hZK.negligible_of_eventually_valid D hD hv).congr hadv)
 
 /-- An efficient, perfectly zero-knowledge and complete NIZK whose verifier accepts every proof. -/
 @[expose] def alwaysAcceptNIZK : WordCRSNIZK := fun _ =>
@@ -191,7 +196,7 @@ theorem not_isSound_alwaysAccept :
   refine ⟨⟨by realize_ppt [alwaysAcceptNIZK], by realize_ppt [alwaysAcceptNIZK],
       by realize_ppt [alwaysAcceptNIZK], by realize_ppt [alwaysAcceptNIZK],
       by realize_ppt [alwaysAcceptNIZK]⟩,
-    fun D _ _ => by simp [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment,
+    fun D _ => by simp [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment,
       alwaysAcceptNIZK, negligible_zero],
     fun n => word_correct toyWordPKE alwaysAcceptNIZK toyWordPKE_correct hcomp n, ?_⟩
   intro hSnd

@@ -172,17 +172,28 @@ structure IsPPT (N : WordCRSNIZK) : Prop where
 def Complete (N : WordCRSNIZK) (Rel : ℕ → List Bool → List Bool → Prop) : Prop :=
   ∀ n, (N n).Complete (Rel n)
 
+open scoped Classical in
 /-- Adaptive single-theorem zero knowledge for `Rel` ([Sahai1999], MIT author PDF §2,
 Definition 2.2, PDF p. 3): every valid uniform strict PPT two-stage distinguisher, which sees the
 reference string, chooses a true statement with a witness and receives one proof, has negligible
 advantage between the honest and simulated games. Differs from Definition 2.2 in quantifying over
 uniform strict PPT machines (`TwoStage.IsPPT`) rather than non-uniform polynomial-time circuits,
-and in passing `crs` explicitly to `simProve`. -/
+and in passing `crs` explicitly to `simProve`. Score an invalid chooser as zero at that parameter
+only. In particular, an empty relation at one length cannot hide leakage at other lengths. -/
 def IsZK (N : WordCRSNIZK) (Rel : ℕ → List Bool → List Bool → Prop) : Prop :=
   ∀ D : ℕ → TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool),
     TwoStage.IsPPT encBits (encProd encBits encBits) encBits encBool encBits D →
-    (∀ n, CRSNIZK.ValidZKAdversary (Rel n) (D n)) →
-    Negligible fun n => (N n).zkAdvantage (D n)
+    Negligible fun n =>
+      if CRSNIZK.ValidZKAdversary (Rel n) (D n) then (N n).zkAdvantage (D n) else 0
+
+/-- Eventually valid distinguishers have negligible unguarded advantage. -/
+theorem IsZK.negligible_of_eventually_valid {N : WordCRSNIZK}
+    {Rel : ℕ → List Bool → List Bool → Prop} (hZK : N.IsZK Rel)
+    (D : ℕ → TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool))
+    (hD : TwoStage.IsPPT encBits (encProd encBits encBits) encBits encBool encBits D)
+    (hv : Filter.Eventually (fun n => CRSNIZK.ValidZKAdversary (Rel n) (D n)) Filter.atTop) :
+    Negligible fun n => (N n).zkAdvantage (D n) :=
+  (hZK D hD).congr' (hv.mono fun _ hn => if_pos hn)
 
 /-- Reference-string indistinguishability: every uniform strict PPT distinguisher has negligible
 advantage between honest and simulated reference strings. -/
@@ -219,7 +230,7 @@ theorem IsZK.isCRSIndist {N : WordCRSNIZK} {Rel : ℕ → List Bool → List Boo
     intro n crs x w st h
     supp_cases h [Z] with ⟨p, hp, rfl, -⟩
     exact hRel n _ hp
-  refine (hZK Z hZ hvalid).congr fun n => ?_
+  refine (hZK.negligible_of_eventually_valid Z hZ (Filter.Eventually.of_forall hvalid)).congr fun n => ?_
   simp only [CRSNIZK.zkAdvantage, CRSNIZK.crsAdvantage, distAdvantage, Experiment.advantage,
     CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment, Z, pmf_norm, PMF.bind_const]
 

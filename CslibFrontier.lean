@@ -3089,6 +3089,7 @@ public import CslibFrontier.Foundations.RingTheory.LaurentSeries.TestPoleBound
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.SurfaceAreaFilter
 public import CslibFrontier.Foundations.Combinatorics.Expander.LooplessPorts
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase4Step
+public import CslibFrontier.Crypto.Protocols.Threshold.ShareMap
 public import CslibFrontier.Crypto.Protocols.Threshold.Signature
 public import CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildNumbering
