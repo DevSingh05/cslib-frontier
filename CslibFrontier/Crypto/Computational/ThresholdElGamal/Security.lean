@@ -688,7 +688,7 @@ private theorem ddhRandomGame_thresholdToDDHDistinguisher_false_eq_true (F : Pri
         (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary false) n =
       F.ddhRandomGame setup
         (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary true) n := by
-  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+  simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
     thresholdToDDHDistinguisher, ProbComp.eval_bind,
     Bool.false_eq_true, ↓reduceIte, apply_ite ProbComp.eval, ProbComp.eval_pure]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_

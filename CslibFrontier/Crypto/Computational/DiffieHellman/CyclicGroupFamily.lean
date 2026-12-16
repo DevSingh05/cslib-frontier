@@ -83,11 +83,10 @@ polynomial-time selector finds a polynomially bounded prime factor infinitely of
 
 ## Implementation notes
 
-`DDHInput`, `encDDHInput`, `DDHDistinguisher`, `DDHDistinguisher.IsPPT`, `ddhRealGame`,
-`ddhRandomGame` and `DDH` repeat the prime-order declarations over `CyclicGroupFamily`, with the
-same games `Cslib.Crypto.ddhRealExperiment` and `Cslib.Crypto.ddhRandomExperiment`.
-`ddh_toCyclicGroupFamily_iff` ties the two assumptions together. Removing this repeated boilerplate
-after `PrimeOrderGroupFamily` settles is tracked separately in #5673.
+The common games live in `CslibFrontier/Crypto/Computational/DiffieHellman.lean`.
+Prime-order games specialize the cyclic games through `toCyclicGroupFamily`. The records differ
+in their projection API. The prime-order record extends the CDH challenge to support reductions
+using `toCDHInput`. The encoding equivalence transports machine certificates between records.
 
 Not covered: the `O(log q)` operation count of Exercise 16.2(a) as a count of group operations (only
 polynomial time on `encDDHInput` is proved), Exercise 16.2(b), and a family of the groups
@@ -139,33 +138,12 @@ enc_structure encDDHInput (F : CyclicGroupFamily) : DDHInput F where
   rightPublic : (F.encode groupParameters) using (F.encode_injective groupParameters),
   candidateShared : (F.encode groupParameters) using (F.encode_injective groupParameters)
 
-/-- A DDH distinguisher over the family: given the security parameter, public group parameters
-`d` and three elements of `F.Carrier d`, it outputs a bit. -/
-abbrev DDHDistinguisher : Type :=
-  ℕ → (d : F.Desc) → F.Carrier d → F.Carrier d → F.Carrier d → ProbComp Bool
-
 variable {F} in
 /-- A DDH distinguisher is PPT when one uniform strict PPT machine reads `encDDHInput` and writes
 the distinguisher's output bit. -/
 @[expose] def DDHDistinguisher.IsPPT (distinguisher : F.DDHDistinguisher) : Prop :=
   IsPPTOn F.encDDHInput encBool fun x =>
     distinguisher x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared
-
-/-- The real DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 0, with the order not
-required to be prime as in Exercise 10.24): choose group parameters `d` using the arbitrary setup
-law, then run `Cslib.Crypto.ddhRealExperiment` in `F.Carrier d`. -/
-@[expose] noncomputable def ddhRealGame (setup : ℕ → PMF F.Desc)
-    (distinguisher : F.DDHDistinguisher) (n : ℕ) : Game :=
-  Game.withSetup (setup n) fun d =>
-    ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d)
-
-/-- The random DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 1, with the order not
-required to be prime as in Exercise 10.24): choose group parameters `d` using the arbitrary setup
-law, then run `Cslib.Crypto.ddhRandomExperiment` in `F.Carrier d`. -/
-@[expose] noncomputable def ddhRandomGame (setup : ℕ → PMF F.Desc)
-    (distinguisher : F.DDHDistinguisher) (n : ℕ) : Game :=
-  Game.withSetup (setup n) fun d =>
-    ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d)
 
 /-- The Decisional Diffie–Hellman assumption for a cyclic group family and a setup law
 ([BonehShoup2023], Attack Game 10.6, printed p. 410, with the order not required to be prime, as

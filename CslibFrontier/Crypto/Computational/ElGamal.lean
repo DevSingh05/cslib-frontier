@@ -349,7 +349,7 @@ theorem ddhRealGame_elGamalMsgToDDHDistinguisher {Msg : Type}
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) :
     F.ddhRealGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit) n =
       F.elGamalMsgCPAGameOn valid encodeMsg setup adversary bit n := by
-  simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, elGamalMsgToDDHDistinguisher,
+  simp only [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment, elGamalMsgToDDHDistinguisher,
     elGamalMsgCPAGameOn, ProbComp.eval_bind, PMF.monad_bind_eq_bind, apply_ite ProbComp.eval,
     ProbComp.eval_pure, PMF.monad_pure_eq_pure]
   pmf_swap with d α choice
@@ -390,7 +390,7 @@ theorem ddhRandomGame_elGamalMsgToDDHDistinguisher_false_eq_true {Msg : Type}
           (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)) :
     F.ddhRandomGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary false) n =
       F.ddhRandomGame setup (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary true) n := by
-  simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+  simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
     elGamalMsgToDDHDistinguisher, ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte,
     apply_ite ProbComp.eval, ProbComp.eval_pure]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
@@ -635,7 +635,7 @@ def kdfToDDHDistinguisher (H : F.Desc × List Bool → List Bool)
     (H : F.Desc × List Bool → List Bool) (distinguisher : F.KDFDistinguisher) (n : ℕ) :
     F.ddhRandomGame setup (F.kdfToDDHDistinguisher H distinguisher) n =
       F.kdfRealGame setup H distinguisher n := by
-  simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment, kdfToDDHDistinguisher,
+  simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment, kdfToDDHDistinguisher,
     kdfRealGame, PMF.monad_bind_eq_bind]
 
 /-- `kdfToDDHDistinguisher H` is uniform strict PPT whenever `H` is polynomial time and the

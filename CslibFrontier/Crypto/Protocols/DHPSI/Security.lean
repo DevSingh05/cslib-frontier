@@ -4154,7 +4154,7 @@ private theorem advantage_ddhGame_dhpsiSpecToDDH_le (F : DecodablePrimeOrderGrou
         dhpsiSpecIdxExact F spec isReal i.val n d) ≤
       (1 + q1 n + q_c n + q_c n + q_g n : ℝ≥0) / 2 ^ n := by
   cases isReal
-  · simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame,
+  · simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame_eq,
       Game.withSetup, ddhRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
     rw [Game.advantage_comm]
     refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
@@ -4181,7 +4181,7 @@ private theorem advantage_ddhGame_dhpsiSpecToDDH_le (F : DecodablePrimeOrderGrou
       (c • F.generator d) (hq1 d hd) (fun idx => hqc d hd (a • F.generator d)
         (b • F.generator d) idx) (fun idx => hg_bound d hd (a • F.generator d)
           (b • F.generator d) (c • F.generator d) idx)
-  · simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, ddhRealExperiment,
+  · simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, ddhRealExperiment,
       ProbComp.eval_bind, ProbComp.eval_uniform]
     refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
     have hcomm : ((PMF.uniformOfFintype (Fin (Q n))).bind fun i =>

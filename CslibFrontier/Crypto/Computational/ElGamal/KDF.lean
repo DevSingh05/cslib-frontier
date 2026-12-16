@@ -181,7 +181,7 @@ noncomputable def seededDDHDistinguisher (seedLen : ℕ → F.Desc → ℕ)
     (seedLen : ℕ → F.Desc → ℕ) (distinguisher : F.withSeed.DDHDistinguisher) (n : ℕ) :
     F.ddhRealGame setup (F.seededDDHDistinguisher seedLen distinguisher) n =
       F.withSeed.ddhRealGame (F.seededSetup setup seedLen) distinguisher n := by
-  simp only [pmf_norm, ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+  simp only [pmf_norm, ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
     seededDDHDistinguisher, seededSetup, withSeed, Cslib.BitString.eval_sampleList]
   pmf_swap
 
@@ -191,7 +191,7 @@ noncomputable def seededDDHDistinguisher (seedLen : ℕ → F.Desc → ℕ)
     (seedLen : ℕ → F.Desc → ℕ) (distinguisher : F.withSeed.DDHDistinguisher) (n : ℕ) :
     F.ddhRandomGame setup (F.seededDDHDistinguisher seedLen distinguisher) n =
       F.withSeed.ddhRandomGame (F.seededSetup setup seedLen) distinguisher n := by
-  simp only [pmf_norm, ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+  simp only [pmf_norm, ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
     seededDDHDistinguisher, seededSetup, withSeed, Cslib.BitString.eval_sampleList]
   pmf_swap
 

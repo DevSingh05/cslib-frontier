@@ -488,14 +488,14 @@ theorem advantage_eavGame_hmqvKeyExchangeProb_le (F : PrimeOrderGroupFamily) {Id
             x • F.generator d, y • F.generator d⟩, z • F.generator d⟩)
   have hmidReal : hmqvHybridReal F H idA idB setup adversary n =
       F.ddhRealGame setup (hmqvEavToDDH F H idA idB adversary) n := by
-    simp only [hmqvHybridReal, PrimeOrderGroupFamily.ddhRealGame, Game.withSetup,
+    simp only [hmqvHybridReal, PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup,
       eval_ddhRealExperiment, hmqvEavToDDH, pmf_norm]
     peel_binds d
     pmf_swap with x y a b
     rw [initiatorKey_eq_sharedKey, sharedKey_eq_add_ddhShift]
   have hmidRand : hmqvHybridIdeal F setup adversary n =
       F.ddhRandomGame setup (hmqvEavToDDH F H idA idB adversary) n := by
-    simp only [hmqvHybridIdeal, PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup,
+    simp only [hmqvHybridIdeal, PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup,
       eval_ddhRandomExperiment, hmqvEavToDDH, pmf_norm]
     peel_binds d a b x y
     exact (F.uniform_smul_generator_add d

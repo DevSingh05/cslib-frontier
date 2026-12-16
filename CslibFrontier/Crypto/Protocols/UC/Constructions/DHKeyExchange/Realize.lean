@@ -471,14 +471,14 @@ theorem advantage_dh_sampled_le (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
           (dhDistinguisher F A (absorbSampler draw Z) []) κ =
         F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval)
           (dhSampledDistinguisher F A Z draw) κ := by
-    simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
       eval_dhDistinguisher_absorbSampler]
   have hrandGame :
       F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval)
           (dhDistinguisher F A (absorbSampler draw Z) []) κ =
         F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval)
           (dhSampledDistinguisher F A Z draw) κ := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
       eval_dhDistinguisher_absorbSampler]
   rw [← eval_exec_absorbSampler, ← eval_exec_absorbSampler, ← hrealGame, ← hrandGame]
   exact advantage_dh_le F gen A (absorbSampler draw Z) κ []

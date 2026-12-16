@@ -531,7 +531,7 @@ theorem not_ddh_of_symmetric (h : P.G₁ = P.G₀.self) (setup : ℕ → PMF P.G
   have hneg := hDDH P.symmetricDDHDistinguisher P.isPPT_symmetricDDHDistinguisher
   have hreal (n : ℕ) :
       P.G₀.ddhRealGame setup P.symmetricDDHDistinguisher n = PMF.pure true := by
-    simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
       symmetricDDHDistinguisher, ProbComp.eval_pure, P.symmetricDDHCheck_eq_of_symmetric h,
       decide_true, PMF.bind_const]
   have hrand (n : ℕ) :

@@ -1211,7 +1211,8 @@ theorem advantage_equalPlaintextsReencrypt_le_ddh (setup : ℕ → PMF F.Desc)
       Game.advantage (F.equalPlaintextsReencryptRealGame setup A n)
         (F.toPrimeOrderGroupFamily.ddhRealGame setup (F.equalPlaintextsReencryptToDDH A) n) ≤
         4 / 2 ^ n := by
-    unfold equalPlaintextsReencryptRealGame PrimeOrderGroupFamily.ddhRealGame Game.withSetup
+    rw [PrimeOrderGroupFamily.ddhRealGame_eq]
+    unfold equalPlaintextsReencryptRealGame Game.withSetup
     peel_binds d
     simp only [ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
     game_trans using [F.reencryptReal_simHop_le A n d, F.reencryptReal_sampleExp_le A n d]
@@ -1220,7 +1221,8 @@ theorem advantage_equalPlaintextsReencrypt_le_ddh (setup : ℕ → PMF F.Desc)
         (F.toPrimeOrderGroupFamily.ddhRandomGame setup (F.equalPlaintextsReencryptToDDH A) n)
         (F.equalPlaintextsReencryptSimGame setup A n) ≤
         3 / 2 ^ n := by
-    unfold equalPlaintextsReencryptSimGame PrimeOrderGroupFamily.ddhRandomGame Game.withSetup
+    rw [PrimeOrderGroupFamily.ddhRandomGame_eq]
+    unfold equalPlaintextsReencryptSimGame Game.withSetup
     peel_binds d
     simp only [ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
     exact F.reencryptSim_sampleExp_le A n d

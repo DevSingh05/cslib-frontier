@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-public import CslibFrontier.Crypto.Computational.DiscreteLog
+public import CslibFrontier.Crypto.Computational.DiscreteLog.CyclicGroupFamily
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.QueryCount
@@ -131,6 +131,38 @@ not theorems.
 -/
 
 @[expose] public section
+
+namespace Cslib.Crypto.CyclicGroupFamily
+
+open Probability
+
+variable (F : CyclicGroupFamily)
+
+/-- A distinguisher reads a security parameter, group description and three group elements.
+The interface needs only the dependent carrier, independently of any order hypothesis. -/
+abbrev DDHDistinguisherFor (Desc : Type) (Carrier : Desc → Type) : Type :=
+  ℕ → (d : Desc) → Carrier d → Carrier d → Carrier d → ProbComp Bool
+
+/-- DDH distinguishers over a cyclic family. -/
+abbrev DDHDistinguisher : Type := DDHDistinguisherFor F.Desc F.Carrier
+
+/-- The real DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 0, with the order not
+required to be prime as in Exercise 10.24): choose group parameters `d` using the arbitrary setup
+law, then run `Cslib.Crypto.ddhRealExperiment` in `F.Carrier d`. -/
+noncomputable def ddhRealGame (setup : ℕ → PMF F.Desc)
+    (distinguisher : F.DDHDistinguisher) (n : ℕ) : Game :=
+  Game.withSetup (setup n) fun d =>
+    ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d)
+
+/-- The random DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 1, with the order not
+required to be prime as in Exercise 10.24): choose group parameters `d` using the arbitrary setup
+law, then run `Cslib.Crypto.ddhRandomExperiment` in `F.Carrier d`. -/
+noncomputable def ddhRandomGame (setup : ℕ → PMF F.Desc)
+    (distinguisher : F.DDHDistinguisher) (n : ℕ) : Game :=
+  Game.withSetup (setup n) fun d =>
+    ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d)
+
+end Cslib.Crypto.CyclicGroupFamily
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
@@ -331,8 +363,7 @@ theorem CDH.discreteLog {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
 /-- A DDH distinguisher over the family: given the security parameter, public group parameters
 `d` and three elements of `F.Carrier d`, it outputs a bit. `DDHDistinguisher.IsPPT` states its
 efficiency on encodings. -/
-abbrev DDHDistinguisher : Type :=
-  ℕ → (d : F.Desc) → F.Carrier d → F.Carrier d → F.Carrier d → ProbComp Bool
+abbrev DDHDistinguisher : Type := CyclicGroupFamily.DDHDistinguisherFor F.Desc F.Carrier
 
 variable {F} in
 /-- A DDH distinguisher is PPT when one uniform strict PPT machine reads `encDDHInput` and writes
@@ -345,16 +376,28 @@ def DDHDistinguisher.IsPPT (distinguisher : F.DDHDistinguisher) : Prop :=
 `d` using the arbitrary setup law, then run `Cslib.Crypto.ddhRealExperiment` in `F.Carrier d`. -/
 noncomputable def ddhRealGame (setup : ℕ → PMF F.Desc) (distinguisher : F.DDHDistinguisher)
     (n : ℕ) : Game :=
-  Game.withSetup (setup n) fun d =>
-    ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d)
+  F.toCyclicGroupFamily.ddhRealGame setup distinguisher n
+
+/-- Expand the cyclic game in the original family, keeping its carrier and module instances. -/
+theorem ddhRealGame_eq (setup : ℕ → PMF F.Desc) (distinguisher : F.DDHDistinguisher) (n : ℕ) :
+    F.ddhRealGame setup distinguisher n =
+      Game.withSetup (setup n) fun d =>
+        ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d) :=
+  rfl
 
 /-- The random DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 1): choose group
 parameters `d` using the arbitrary setup law, then run `Cslib.Crypto.ddhRandomExperiment` in
 `F.Carrier d`. -/
 noncomputable def ddhRandomGame (setup : ℕ → PMF F.Desc) (distinguisher : F.DDHDistinguisher)
     (n : ℕ) : Game :=
-  Game.withSetup (setup n) fun d =>
-    ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d)
+  F.toCyclicGroupFamily.ddhRandomGame setup distinguisher n
+
+/-- Expand the cyclic game in the original family, keeping its carrier and module instances. -/
+theorem ddhRandomGame_eq (setup : ℕ → PMF F.Desc) (distinguisher : F.DDHDistinguisher) (n : ℕ) :
+    F.ddhRandomGame setup distinguisher n =
+      Game.withSetup (setup n) fun d =>
+        ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d) :=
+  rfl
 
 /-- The Decisional Diffie–Hellman assumption for a family and a setup law: every PPT DDH
 distinguisher has negligible advantage between `ddhRealGame` and `ddhRandomGame`. It is
@@ -722,7 +765,7 @@ average-case `ddhRealGame` ([BonehShoup2023], Exercises 10.8–10.9, pp. 425–4
     F.ddhRerandomizeGame setup (fun d => α d • F.generator d) (fun d => β d • F.generator d)
       (fun d => (α d * β d) • F.generator d) distinguisher n =
       F.ddhRealGame setup distinguisher n := by
-  simp only [ddhRerandomizeGame, ddhRealGame, Game.withSetup, PMF.monad_bind_eq_bind,
+  simp only [ddhRerandomizeGame, ddhRealGame_eq, Game.withSetup, PMF.monad_bind_eq_bind,
     ddhRerandomizeLaw_real, ddhRealTupleLaw_bind_eq]
 
 /-- Re-randomizing any family of non-DDH triples `(α d • g, β d • g, γ d • g)` with
@@ -733,7 +776,7 @@ theorem ddhRerandomizeGame_random (setup : ℕ → PMF F.Desc)
     (hγ : ∀ d ∈ (setup n).support, γ d ≠ α d * β d) :
     F.ddhRerandomizeGame setup (fun d => α d • F.generator d) (fun d => β d • F.generator d)
       (fun d => γ d • F.generator d) distinguisher n = F.ddhRandomGame setup distinguisher n := by
-  simp only [ddhRerandomizeGame, ddhRandomGame, Game.withSetup, PMF.monad_bind_eq_bind]
+  simp only [ddhRerandomizeGame, ddhRandomGame_eq, Game.withSetup, PMF.monad_bind_eq_bind]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
   rw [ddhRerandomizeLaw_random _ _ (hγ d hd), ddhRandomTupleLaw_bind_eq]
 
