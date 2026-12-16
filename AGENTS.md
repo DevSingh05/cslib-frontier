@@ -179,8 +179,8 @@ Deviate only when a rule worsens the case (explain in PR; propose amending it):
 - Non-terminal `simp` only as `simp only`; terminal with `omega`/`linarith`/`nlinarith`/
   `norm_num`/`ring`/`grind`/`tauto` (`linter.flexible`; `check_hygiene.py` allows `lrat_tauto`).
 - Term-mode defs over `by` blocks where possible.
-- Prefer `do` for sequential monadic code; keep explicit `bind` in bind laws/their proofs,
-  `PMF.bind`, and point-free style.
+- Prefer `do` for sequential monadic code; keep explicit `bind` in bind laws, proof steps using
+  them, `PMF.bind`, and point-free style.
 - Pre-release, no deprecated aliases/wrappers: update all clients and delete old API in one PR
   (upstream shims excepted).
 - `CslibFrontierTests/Axioms.lean` audits axioms; add `#print axioms` only when expecting fewer
