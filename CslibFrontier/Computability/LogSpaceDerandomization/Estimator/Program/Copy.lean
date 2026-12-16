@@ -36,15 +36,6 @@ open Cslib.SignedDigitStream Turing.CounterProgram Turing.CounterProgram.WithCal
 open Turing.CounterProgram.WithCalls.Digits
 open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
-/-- The maximum of the first `n` detectors is plain with the detector leaves below `n`. -/
-theorem plain_detectorMaxExpr (n : ℕ) :
-    (detectorMaxExpr n).Plain fun o => ∀ l, o = some l → l < n := by
-  induction n with
-  | zero => trivial
-  | succ n ih =>
-    exact ⟨ih.mono fun o h l hl => (h l hl).trans (Nat.lt_succ_self n),
-      fun l hl => by cases hl; exact Nat.lt_succ_self n⟩
-
 /-- The maximum of the first `n` detectors is normalized if these detectors are. -/
 theorem valid_detectorMaxExpr {a : Option ℕ → ℝ} (n : ℕ) (h : ∀ l < n, |a (some l)| ≤ 1) :
     (detectorMaxExpr n).Valid a := by
