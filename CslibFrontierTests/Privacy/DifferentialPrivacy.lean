@@ -250,7 +250,7 @@ example : ∃ M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ),
   have hdp : DifferentiallyPrivate HammingAdjacent M (1 / 2) 0 := by
     have h := differentiallyPrivate_addNoise_discreteLaplace one_pos
       (sensitivity_countTrue (n := 576)) (ε := 1 / 2) (by norm_num)
-    simpa only [M] using
+    simpa only [M, noise, Function.comp_def] using!
       (h.comp (Adj' := HammingAdjacent) project (fun _ _ hxy _ hi _ hj =>
         hxy (fun e => hi (congrFun e ())) (fun e => hj (congrFun e ())))).map
         (fun z : ℤ => fun _ : Unit => (z : ℝ))

@@ -679,8 +679,9 @@ private theorem replay_and_refund_replies :
       ⟨[], [], [], [], [], []⟩) = PMF.pure (some ⟨10, 7, 0⟩, bound) ∧
     ProbComp.eval ((chalBindOracle toyActScheme key (.spend (10, 7, 2, 10) 0 2)).run bound) =
       PMF.pure (none, bound) := by
-  simp [consOracle, chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
+  simp [chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
     ConsState.totalSpent, ConsState.totalRefunded, sumForCtx, StateT.run_bind]
+  simp [StateT.run, consOracle]
 
 /-- Honest client adversary issuing 10 credits, spending 4 twice with the SAME nullifier (second
 rejected), and calling `refund` twice on `rid = 0` (second rejected): conservation holds

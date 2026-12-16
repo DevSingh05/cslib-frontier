@@ -780,10 +780,8 @@ example : ¬ CollisionResistantForOn schnorrDecodableGroups.withKey.encDesc
         (schnorrDecodableGroups.toPrimeOrderGroupFamily.isElemWithKey
           schnorrDecodableGroups.isElem)) n (d23, k) x y = true := by
     refine isCollisionFor_eq_true_iff.mpr ⟨?_, ?_, hxy, rfl⟩
-    · simp [x, isCramerShoupHashInput, isElemWithKey, decodeBits4_encBits4]
-      exact (schnorrDecodableGroups_isElem (d23, (1 : ℕ).bits)).symm.trans h1
-    · simp [y, isCramerShoupHashInput, isElemWithKey, decodeBits4_encBits4, h2]
-      exact (schnorrDecodableGroups_isElem (d23, (1 : ℕ).bits)).symm.trans h1
+    · simpa [x, isCramerShoupHashInput, isElemWithKey, decodeBits4_encBits4] using h1
+    · simpa [y, isCramerShoupHashInput, isElemWithKey, decodeBits4_encBits4, h2] using h1
   refine not_collisionResistantForOn_of_le_succProbability one_ne_zero
     (fun _ _ => pure (x, y)) (ComputableInPolyTime.const (x, y)).isPPTOn fun n => ?_
   simp only [collisionGameFor, Game.withSetup, withKeySetup, collisionExperiment,
