@@ -145,7 +145,7 @@ Printed pp. 385–400 (TOC).
 
 | Item | Kind | Locator (from repo citations) | Disposition & Lean Mapping |
 |---|---|---|---|
-| Def. 11.1, Key-exchange security against passive eavesdroppers | Definition | §11.3, p. 392 | **Covered.** `Cslib.Crypto.KeyExchange.EavSecureBits` and `Cslib.Crypto.KeyExchange.EavSecure` in [KeyExchange.lean](../CslibFrontier/Crypto/Computational/KeyExchange.lean). |
+| Def. 11.1, Key-exchange security against passive eavesdroppers | Definition | §11.3, p. 392 | **Covered.** `Cslib.Crypto.KeyExchange.EavSecureBits` and `Cslib.Crypto.KeyExchange.EavSecureForTarget` in [KeyExchange.lean](../CslibFrontier/Crypto/Computational/KeyExchange.lean). |
 | Const. 11.2, Diffie–Hellman key-exchange protocol | Definition | §11.3, pp. 392–393 | **Covered.** `Cslib.Crypto.PrimeOrderGroupFamily.dhKeyExchangeProb` and `dhKeyExchange` in [KeyExchange.lean](../CslibFrontier/Crypto/Computational/KeyExchange.lean). |
 | Thm. 11.3, Diffie–Hellman key exchange is eavesdropper-secure under DDH | Theorem | §11.3, p. 394 | **Covered.** `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhKeyExchangeProb_eavSecure` in [KeyExchange.lean](../CslibFrontier/Crypto/Computational/KeyExchange.lean). |
 | Ex. 11.3, Man-in-the-middle attack on unauthenticated Diffie–Hellman | Exercise | p. 399 | **Covered.** `Cslib.Crypto.PrimeOrderGroupFamily.DHMitmOutcome` and `dhMitmExecution` in [KeyExchange.lean](../CslibFrontier/Crypto/Computational/KeyExchange.lean). |

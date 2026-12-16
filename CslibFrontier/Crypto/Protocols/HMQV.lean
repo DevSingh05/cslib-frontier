@@ -44,7 +44,8 @@ module `G` with base point `g : G`:
   over a `PrimeOrderGroupFamily`, instantiating the raw element derivation with `sampleExp`
   exponent draws yields a `KeyExchange` protocol whose honest executions satisfy
   `KeyExchange.Correct` (`hmqvKeyExchangeProb_correct`) and whose `(transcript, σ)` view satisfies
-  `KeyExchange.EavSecure` relative to the uniform group element `hmqvIdealKey` under `DDH` when `H`
+  `KeyExchange.EavSecureForTarget` relative to the uniform group element `hmqvIdealKey` under
+  `DDH` when `H`
   is polynomial-time computable (`IsPolyTimeChallenge`).
 
 ## Scope
@@ -100,7 +101,7 @@ module `G` with base point `g : G`:
 * `Cslib.Crypto.Protocols.HMQV.isPPT_hmqvEavToDDH`: uniform strict PPT certificate for
   `hmqvEavToDDH`.
 * `Cslib.Crypto.Protocols.HMQV.advantage_eavGame_hmqvKeyExchangeProb_le`,
-  `Cslib.Crypto.Protocols.HMQV.hmqvKeyExchangeProb_eavSecure`: passive `DDH`-to-`EavSecure`
+  `Cslib.Crypto.Protocols.HMQV.hmqvKeyExchangeProb_eavSecure`: passive `DDH`-to-`EavSecureForTarget`
   advantage bound and security theorem.
 -/
 
@@ -511,7 +512,7 @@ theorem hmqvKeyExchangeProb_eavSecure (F : PrimeOrderGroupFamily) {Id : Type*}
     (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup)
     (hHB : IsPolyTimeChallenge F (fun d P => H d P idB))
     (hHA : IsPolyTimeChallenge F (fun d P => H d P idA)) :
-    (hmqvKeyExchangeProb F H idA idB setup).EavSecure (encHMQVTranscript F) (encHMQVKey F)
+    (hmqvKeyExchangeProb F H idA idB setup).EavSecureForTarget (encHMQVTranscript F) (encHMQVKey F)
       fun _ => hmqvIdealKey F := by
   intro adversary hA
   have hddh := hDDH _ (isPPT_hmqvEavToDDH F H idA idB hHB hHA hA)

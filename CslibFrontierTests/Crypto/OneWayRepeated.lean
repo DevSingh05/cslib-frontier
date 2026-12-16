@@ -27,6 +27,12 @@ open scoped NNReal
 
 /-! ### Zero-instance, domain and concrete evaluation checks -/
 
+/-- On the singleton domain, copying a valid identity challenge wins at every length. -/
+example (n : ℕ) :
+    ProbComp.eval (inversionGameFrom id (fun k w => w == List.replicate k false)
+      (fun k => pure (List.replicate k false)) (fun _ x => pure x) n) = PMF.pure true := by
+  simp [inversionGameFrom]
+
 example (f : List Bool → List Bool)
     (valid : ℕ → List Bool → Bool) (adversary : RevealInverter) (n : ℕ) :
     Game.succProbability

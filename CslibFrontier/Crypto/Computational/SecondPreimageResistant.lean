@@ -33,7 +33,11 @@ a parameter-indexed validity predicate `valid : ℕ → List Bool → Bool` (so
 `secondPreimageGame` and `SecondPreimageResistant` (`valid := fun _ _ => true`) accept an answer
 `x'` of any length, matching the any-length preimage convention of `Cslib.Crypto.OneWay`.
 
-This module defines the valid-domain game `secondPreimageGameOn` and its any-length specialization
+The challenge in `secondPreimageGameOn` remains uniform over all words of the given length.
+For a sparse domain, `SecondPreimageResistantFrom` requires a source supported on it.
+
+This module defines the answer-restricted game `secondPreimageGameOn` and its any-length
+specialization
 `secondPreimageGame`, `SecondPreimageResistantOn`, and the any-length `abbrev`
 `SecondPreimageResistant` (`valid := fun _ _ => true`), along with `.of_injective` and
 `not_secondPreimageResistantOn_const`. The monad-generic finite experiment and distributional bounds
@@ -78,7 +82,27 @@ open scoped NNReal ENNReal
 /-- A second-preimage finder receives the unary parameter and the sampled input word. -/
 abbrev SecondPreimageFinder := ℕ → List Bool → ProbComp (List Bool)
 
-/-- The valid-domain second-preimage game at length `n` ([BonehShoup2023], Section 8.11.1,
+/-- Second-preimage search on an explicit source with a common challenge and answer domain. -/
+noncomputable def secondPreimageGameFrom (f : List Bool → List Bool)
+    (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool))
+    (adversary : SecondPreimageFinder) (n : ℕ) : ProbComp Bool := do
+  let x ← sample n
+  let x' ← adversary n x
+  return valid n x && valid n x' && (x' != x && f x' == f x)
+
+/-- Second-preimage resistance on a specified distribution of valid challenges. -/
+structure SecondPreimageResistantFrom (f : List Bool → List Bool)
+    (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool)) : Prop where
+  /-- The challenger stays inside the specified domain. -/
+  supported : ∀ n, ∀ w ∈ (ProbComp.eval (sample n)).support, valid n w = true
+  /-- Polynomial-time evaluation. -/
+  polyTime : ComputableInPolyTime f encBits encBits
+  /-- A uniform strict PPT finder succeeds only negligibly often. -/
+  secure : Game.Indistinguishable
+    (fun adversary n => ProbComp.eval (secondPreimageGameFrom f valid sample adversary n))
+    (fun _ _ => PMF.pure false) (IsPPT encBits)
+
+/-- The answer-restricted second-preimage game at length `n` ([BonehShoup2023], Section 8.11.1,
 Definition 8.6, p. 336): draw `x ← BitString.sampleList n`, run `x' ← adversary n x`, and accept
 when `valid n x'`, `x' ≠ x`, and `f x' = f x`. When `valid n w = decide (w.length = n)`, this is
 Definition 8.6 on `M = {0,1}ⁿ`. -/
