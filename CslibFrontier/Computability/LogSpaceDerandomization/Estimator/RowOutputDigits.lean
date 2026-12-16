@@ -23,24 +23,26 @@ signals and this rank in the same fixed dyadic unit.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.RetentionInputDigits`: the digits of a row in a
-  common unit.
-* `Matrix.HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowOutputDigits`: the digits of
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.RetentionInputDigits`: the digits
+  of a row in a common unit.
+* `HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowOutputDigits`: the digits of
   a row output.
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.RetentionInputDigits.unitRowDigits_value`,
-  `Matrix.HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowDecoderDigits_value`: the
+* `HierarchyParams.H4RankEnvironment.RetentionInputDigits.unitRowDigits_value`,
+  `HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowDecoderDigits_value`: the
   digits represent the row outputs of the estimator.
 -/
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.RowCompression Cslib.SignedDigitStream
-open Matrix.FourthRootHierarchyParams Matrix.FourthRootHierarchyParams.NormalizedRow
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 
 /-- Digits for the input row in a common unit, before taking its order statistics. -/
 structure RetentionInputDigits (ι : Type) where
@@ -396,4 +398,4 @@ theorem rowDecoderDigits_value (b c ζBits : ℕ) {mask : Finset ι}
 
 end RetentionInputDigits
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
