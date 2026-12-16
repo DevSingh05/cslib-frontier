@@ -225,8 +225,9 @@ structure DescriptorRead (m : ℕ) where
 weights at every vertex, and the rows and vectors at budgets below `M` by at least the slack `d`,
 with row ports in the unit `2 ^ c`. -/
 structure DescriptorRead.Agrees {HP : FourthRootHierarchyParams 16 1 16 32 8} {P N : ℕ}
-    [Fact P.Prime] {B : HierarchyBase HP} {E : ℕ → Estimates P HP}
-    (read : DescriptorRead HP.m) (Q : PortSystem B E N) (c M d : ℕ) : Prop where
+    [Fact P.Prime] {B : HierarchyBase HP}
+    (read : DescriptorRead HP.m) (Q : PortSystem P B N) (E : ℕ → Estimates P HP) (c M d : ℕ) :
+    Prop where
   basePort (x : ZMod P) (q : Fin N) : (Q.base x q).map ZMod.val = read.basePort x.val q.val
   baseCount_le (x : ZMod P) (q : Fin N) : read.baseCount x.val q.val ≤ 2
   stage (x : ZMod P) (q : Fin N) (y : ZMod P) (h : Q.base x q = some y) :
@@ -235,7 +236,7 @@ structure DescriptorRead.Agrees {HP : FourthRootHierarchyParams 16 1 16 32 8} {P
   row (task : RowTask P HP) (clock : ℕ) (env : Environment P 3) (port : Fin N) (x : ZMod P)
       (hclock : clock + d ≤ M) :
     (2 : ℝ) ^ c * streamVal (fun t => (read.row ⟨.ofTask task, clock, ofEnv env, port.val⟩
-      x.val t).val) = Q.val task clock env x port
+      x.val t).val) = Q.val E task clock env x port
   vector (task : VecTask P) (clock : ℕ) (env : Environment P 3) (x : ZMod P)
       (hclock : clock + d ≤ M) :
     (streamVal fun t => (read.vector ⟨.ofTask task, clock, ofEnv env⟩ x.val t).val) =
@@ -278,20 +279,20 @@ zero stream if the descriptor or its source fails the tests of the visit prelude
 section Value
 
 variable {P N : ℕ} [Fact P.Prime] [NeZero N] {B : HierarchyBase concreteParams}
-  {E : ℕ → Estimates P concreteParams} (Q : PortSystem B E N) (D : Desc concreteParams.m)
+  {E : ℕ → Estimates P concreteParams} (Q : PortSystem P B N) (D : Desc concreteParams.m)
   (τ : RowTask P concreteParams) {M d c : ℕ} {read : DescriptorRead concreteParams.m}
 
 open Classical in
 include Q in
 /-- At a visit whose budget leaves the slack, the digits of the line of a descriptor with an
 endpoint represent the value of its term at that budget and environment. -/
-theorem lineDigits_value (hread : read.Agrees Q c M d) (hc : 3 ≤ c)
+theorem lineDigits_value (hread : read.Agrees Q E c M d) (hc : 3 ≤ c)
     (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c) (b clock : ℕ) (w : List (Letter 3))
     (σ : Environment P 3) (hE : (E clock).Shaped) (hclock : clock + d ≤ M) {x y : ZMod P}
     (hpt : Q.termPt τ (D.line τ.frame.a d) clock σ x (D.ports N) = some y) :
     (2 : ℝ) ^ c * streamVal (fun t => (D.lineDigits read c (.ofTask τ) concreteParams.k N d P
       ⟨b, clock, w, ofEnv σ⟩ x.val t).val) =
-      Q.termVal τ (D.line τ.frame.a d) clock σ x (D.ports N) := by
+      Q.termVal E τ (D.line τ.frame.a d) clock σ x (D.ports N) := by
   have hleft : (D.ports N).1.val = D.left % N := rfl
   have hright : (D.ports N).2.val = D.right % N := rfl
   have hscale : (RowTaskData.ofTask τ).frame.a = τ.frame.a := rfl
@@ -300,13 +301,13 @@ theorem lineDigits_value (hread : read.Agrees Q c M d) (hc : 3 ≤ c)
   have hrow (task : RowTask P concreteParams) (q : Fin N) (z : ZMod P) :=
     hread.row task clock σ q z hclock
   have hbound (task : RowTask P concreteParams) (q : Fin N) (z : ZMod P) :
-      |Q.val task clock σ z q| ≤ 2 ^ c := by
+      |Q.val E task clock σ z q| ≤ 2 ^ c := by
     obtain ⟨h0, h1⟩ := Q.val_mem hE task σ z q
     rw [abs_of_nonneg h0]
     exact h1.trans (tableCap_le_lineCap.trans hcap)
   cases hk : D.kind with
   | prep =>
-    have hprep : τ.hasPrep := by
+    have hprep : τ.masked := by
       by_contra h
       simp [Desc.line, hk, DescKind.line, PortSystem.termPt, h] at hpt
     simpa only [lineDigits, hk, hscale, hfirst, hprep, ↓reduceIte, Option.map_some,
@@ -351,8 +352,8 @@ theorem lineDigits_value (hread : read.Agrees Q c M d) (hc : 3 ≤ c)
       have hr' := hrow (τ.right (D.exponent τ.frame.a d)) (D.ports N).2 z
       rw [hleft] at hl'
       rw [hright] at hr'
-      have hv : |midScale P τ.stage * (Q.val (τ.left κ) clock σ x (D.ports N).1 *
-          Q.val (τ.right (D.exponent τ.frame.a d)) clock σ z (D.ports N).2)| ≤ 2 ^ c := by
+      have hv : |midScale P τ.stage * (Q.val E (τ.left κ) clock σ x (D.ports N).1 *
+          Q.val E (τ.right (D.exponent τ.frame.a d)) clock σ z (D.ports N).2)| ≤ 2 ^ c := by
         have hm := Q.termVal_mem τ hE (D.line τ.frame.a d) σ x (D.ports N)
         simp only [Desc.line, hk, DescKind.line, PortSystem.termVal, PortSystem.lineVal, hl, hz,
           Option.filter_some, hY, ↓reduceIte, Option.elim_some] at hm
@@ -377,13 +378,13 @@ open Classical in
 include Q in
 /-- **The digits of the value operand** of a descriptor with an endpoint represent the value of
 its term, in the unit `2 ^ c`. -/
-theorem portDigits_value (hread : read.Agrees Q c M d) (hc : 3 ≤ c)
+theorem portDigits_value (hread : read.Agrees Q E c M d) (hc : 3 ≤ c)
     (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c) (p : EstimatorParams) (σ : Environment P 3)
     (hE : (E (D.budget τ.frame.a M d)).Shaped) {x y : ZMod P}
     (hpos : D.pos Q p τ M d σ x = some y) :
     (2 : ℝ) ^ c * streamVal (fun t => (D.portDigits read c p (.ofTask τ) concreteParams.k N M d P
       (ofEnv σ) x.val t).val) =
-      Q.termVal τ (D.line τ.frame.a d) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ) x
+      Q.termVal E τ (D.line τ.frame.a d) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ) x
         (D.ports N) := by
   unfold Desc.pos at hpos
   split_ifs at hpos with h
