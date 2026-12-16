@@ -3089,7 +3089,6 @@ public import CslibFrontier.Foundations.RingTheory.LaurentSeries.TestPoleBound
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.SurfaceAreaFilter
 public import CslibFrontier.Foundations.Combinatorics.Expander.LooplessPorts
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase4Step
-public import CslibFrontier.Crypto.Protocols.Threshold.ShareMap
 public import CslibFrontier.Crypto.Protocols.Threshold.Signature
 public import CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildNumbering
@@ -3373,6 +3372,7 @@ public import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalRecords
 public import CslibFrontier.Computability.Languages.ContextSensitive.Grammar
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReply
+public import CslibFrontier.Crypto.Protocols.Threshold.ShareMap
 public import CslibFrontier.Foundations.LinearAlgebra.WittCancellationCartanDieudonneAndChevalleyQuadratic
 public import CslibFrontier.Computability.WordRAM.Randomized.Rename
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.InductiveRecursive
