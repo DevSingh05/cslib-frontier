@@ -281,6 +281,7 @@ public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSe
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.ArthurMerlin
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveBlocks
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentTour
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccProg
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
