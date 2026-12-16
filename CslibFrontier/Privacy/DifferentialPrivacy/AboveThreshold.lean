@@ -348,7 +348,7 @@ def sparseQueries (qs : List (Option ℕ) → List (D → ℝ)) (history : List 
 /-- No query can run after stream exhaustion, even for an analyst proposing another batch. -/
 @[simp] theorem sparseQueries_of_exhausted (qs : List (Option ℕ) → List (D → ℝ))
     {history : List (Option ℕ)} (h : none ∈ history) : sparseQueries qs history = [] :=
-  if_pos h
+  by simp [sparseQueries, h]
 
 /-- Sparse [DworkRoth2014, Algorithm 2] with cutoff `c` on an adaptively chosen stream, as
 `c`-fold adaptive composition of AboveThreshold: the round after the history `h` (the indices

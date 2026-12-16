@@ -489,8 +489,9 @@ theorem succProbability_ddhRandomGame_cdhToDDHDistinguisher_le (setup : ℕ → 
   Game.succProbability_withSetup_le _ _ fun d hd => by
     let _ := F.addCommGroup d
     let _ := F.module d
-    letI : DecidableEq (F.Carrier d) := fun x y =>
+    let _ : DecidableEq (F.Carrier d) := fun x y =>
       decidable_of_iff (F.encode d x = F.encode d y) (F.encode_injective d).eq_iff
+    let _ : NeZero (F.order d) := ⟨Nat.ne_of_gt (hm0.trans_le (hm d hd))⟩
     rw [← NNReal.coe_le_coe]
     push_cast
     exact (probability_ddhRandomExperiment_cdhToDDH_le _ _ (F.smul_generator_injective d) _).trans

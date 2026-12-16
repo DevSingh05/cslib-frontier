@@ -193,7 +193,7 @@ theorem IsZK.negligible_of_eventually_valid {N : WordCRSNIZK}
     (hD : TwoStage.IsPPT encBits (encProd encBits encBits) encBits encBool encBits D)
     (hv : Filter.Eventually (fun n => CRSNIZK.ValidZKAdversary (Rel n) (D n)) Filter.atTop) :
     Negligible fun n => (N n).zkAdvantage (D n) :=
-  (hZK D hD).congr' (hv.mono fun _ hn => if_pos hn)
+  (hZK D hD).congr' (hv.mono fun _ hn => by simp [hn])
 
 /-- Reference-string indistinguishability: every uniform strict PPT distinguisher has negligible
 advantage between honest and simulated reference strings. -/
