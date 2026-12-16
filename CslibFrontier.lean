@@ -15162,6 +15162,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortTrace
 public import CslibFrontier.Crypto.Protocols.SecretSharing.RampScheme
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField.RankSplitting
 public import CslibFrontier.Foundations.NumberTheory.FiniteField.Enumeration
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedDescentTour
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum
 public import CslibFrontier.Crypto.Primitives.Garbling.WRK17.AuthBit
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Round
