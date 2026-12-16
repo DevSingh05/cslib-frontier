@@ -19,7 +19,7 @@ with the cursor, the trail and the level in the global registers. Here a nested 
 its move and a constant digit (procedure `4`). The level register of the tours is the level
 register of the digit. The move hypotheses of `Turing.CounterProgram.WithCalls.CapHyp` come from
 `CslibFrontierTests.WithCallsTour.holds` through `Turing.CounterProgram.WithCalls.MovesAs`, with
-the moves `Turing.CounterProgram.WithCalls.Lift.lev` of the levels. So the digit at depth `d`
+the moves `CslibFrontierTests.WithCallsTour.Lift.lev` of the levels. So the digit at depth `d`
 moves the cursor through the real tours of the levels `d, …, J - 1` and restores it within the
 budget `capCost K * (J - d) + capCost K + (3 * J + 2) * c₀`.
 -/
@@ -28,7 +28,8 @@ budget `capCost K * (J - d) + capCost K + (3 * J + 2) * c₀`.
 
 namespace CslibFrontierTests.WithCallsCapTour
 
-open Turing CounterProgram WithCalls Tour Lift CslibFrontierTests.WithCallsTour
+open Turing CounterProgram WithCalls Tour CslibFrontierTests.WithCallsTour
+  CslibFrontierTests.WithCallsTour.Lift
 
 /-- The numbers of the nested capped digit: itself `3`, the move `2`, the digit `4`, the port
 primitive `7` and the level in global register `2`. -/
