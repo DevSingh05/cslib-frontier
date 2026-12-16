@@ -30,11 +30,12 @@ The auxiliary score used by the incoming gate retains its unit-interval scale.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.RowCompression Cslib.SignedDigitStream
-open Matrix.FourthRootHierarchyParams
-open Matrix.FourthRootHierarchyParams.NormalizedRow
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 
 /-- Select the row expression using the stored task and fixed constants. -/
 def RowTaskData.outputExpr {m : ℕ} (τ : RowTaskData m) (s c ζBits rounds : ℕ) :
@@ -147,4 +148,4 @@ theorem RetentionInputDigits.taskOutputDigits_value {ι : Type} (x : RetentionIn
     show (2 : ℝ) ^ (b + 3) * a .second = _ from hw y 1,
     show (2 : ℝ) ^ (b + 3) * a .rank = _ from hr]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

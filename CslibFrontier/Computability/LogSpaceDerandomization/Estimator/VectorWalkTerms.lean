@@ -50,10 +50,11 @@ are added to the digits of the increment, in the scale of the group.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression Cslib.SignedDigitStream
-open Finset Matrix.FourthRootHierarchyParams NormalizedMoments
+open Finset Cslib.LogSpaceDerandomization.FourthRootHierarchyParams NormalizedMoments
 open scoped BigOperators
 
 /-! ### Walk terms -/
@@ -168,7 +169,8 @@ private theorem abs_value_le {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyP
 open Classical in
 /-- **The walk terms of a group sum to the increment of the vector prefix** between the slacks
 `2 * d` and `d`, if the lines read at the budgets of the group are those of `Z`. -/
-theorem _root_.Matrix.HierarchyParams.H4RankEnvironment.sum_vecWalkTerm_value {P : ℕ}
+theorem _root_.Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.sum_vecWalkTerm_value
+    {P : ℕ}
     [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8} {I : Type*}
     (v : VecTask P) (M walk d : ℕ) (σ : Environment P 3) (x : ZMod P)
     (S : Finset I) (Z : I → ℕ → Environment P 3 → ZMod P → ℝ) (read : I → VecCallData → ℝ)
@@ -476,4 +478,4 @@ theorem groupDigits_spec {P L : ℕ} [Fact P.Prime]
   rw [streamVal_scaledSumDigits f hcount hx hsum, hfactor, hs, ← mul_assoc,
     mul_inv_cancel₀ (by positivity), one_mul]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

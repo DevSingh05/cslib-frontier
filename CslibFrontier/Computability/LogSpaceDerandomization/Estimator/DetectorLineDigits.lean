@@ -29,10 +29,11 @@ rounded scores.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
-open Matrix.FourthRootHierarchyParams Finset
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams Finset
 
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ} [Fact P.Prime]
 
@@ -105,4 +106,4 @@ theorem detectorBucketRankDigit_value (B : HierarchyBase HP) (p : EstimatorParam
   rw [VecTask.line, hkind, hval]
   exact kthLargest_congr hread
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

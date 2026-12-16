@@ -17,28 +17,34 @@ import Mathlib.Tactic.NormNum
 # The functions of the hierarchy as normalized expressions
 
 The correction ramp `Q`, the detector cutoff `ϕ` and the row gate `ρ` of
-`Matrix.FourthRootHierarchyParams.concreteParams` have rational thresholds. So they are computed by
-normalized expressions. The argument `t` is given by an expression with the value `2 ^ (-s) * t`.
-The correction ramp is divided by `2 ^ s`. This file gives the expressions, with their values and
-normalization only.
+`Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concreteParams` have rational thresholds.
+So they are computed by normalized expressions. The argument `t` is given by an expression with the
+value `2 ^ (-s) * t`. The correction ramp is divided by `2 ^ s`. This file gives the expressions,
+with their values and normalization only.
 
 ## Main definitions
 
-* `Matrix.FourthRootHierarchyParams.exprQ`, `Matrix.FourthRootHierarchyParams.exprϕ`,
-  `Matrix.FourthRootHierarchyParams.exprρ`, `Matrix.FourthRootHierarchyParams.exprγ`,
-  `Matrix.FourthRootHierarchyParams.exprκ`: the expressions of the correction ramp, the detector
-  cutoff, the row gate, the terminal multiplier and the copy cutoff.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprγ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprκ`: the expressions of the correction
+  ramp, the detector cutoff, the row gate, the terminal multiplier and the copy cutoff.
 
 ## Main results
 
-* `Matrix.FourthRootHierarchyParams.exprQ_spec`, `Matrix.FourthRootHierarchyParams.exprϕ_spec`,
-  `Matrix.FourthRootHierarchyParams.exprρ_spec`, `Matrix.FourthRootHierarchyParams.exprγ_spec`,
-  `Matrix.FourthRootHierarchyParams.exprκ_spec`: they are normalized, and their values.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprγ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprκ_spec`: they are normalized, and
+  their values.
 -/
 
 public section
 
-namespace Matrix.FourthRootHierarchyParams
+namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Matrix
 
 open Cslib Cslib.SignedDigitStream
 
@@ -105,4 +111,4 @@ theorem exprκ_spec : (exprκ s x).Valid a ∧
   rw [exprκ, NumExpr.eval_switch (by norm_num), concreteParams, concrete_κ]
   norm_num
 
-end Matrix.FourthRootHierarchyParams
+end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
