@@ -45,7 +45,8 @@ follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
   same factor, so the two problems are equivalent.
 * **Squared thresholds.** The threshold is `d = √d²` for a rational `d² > 0`, which includes every
   rational `d > 0` of the source.
-* **Approximation factor.** The source takes `γ ≥ 1`; here `γ κ` is any real. At positive rank
+* **Approximation factor.** `WorstCaseHard` requires `γ κ ≥ 1` eventually. The underlying
+  `NoFrequentSolver` is monotone for arbitrary real factors. At positive rank
   and `γ κ < 1`, the identity basis with `d² = 1` is both a YES and a NO instance. At rank zero
   the shortest length is zero, so the YES and NO conditions cannot overlap for `0 ≤ γ κ`.
 * **Security parameter.** The source indexes instances by rank. Here the algorithm also reads
@@ -65,7 +66,7 @@ follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
 ## Main results
 
 * `Cslib.Crypto.GapSVP.WorstCaseHard.anti`: hardness within a factor `γ'` implies hardness within
-  every smaller factor `γ ≤ γ'`.
+  every eventually valid smaller factor `γ ≤ γ'`.
 
 ## References
 
@@ -109,7 +110,7 @@ and the abstract, p. 1): no uniform strict PPT algorithm `A` decides `GapSVP_{γ
 probability at least `2 / 3` on every full-rank integer basis of rank `n κ` and every rational
 squared threshold `d² > 0`, for infinitely many `κ`. The answer is correct when
 `GapSVP.IsCorrect (γ κ) (intLattice B) √d²` holds; outside the promise every answer is correct. -/
-@[expose] def GapSVP.WorstCaseHard (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
+@[expose] def GapSVP.NoFrequentSolver (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
   ∀ A : GapSVPInput → ProbComp Bool, IsPPTOn GapSVPInput.enc encBool A →
     ¬ ∃ᶠ κ in atTop, ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ), B.det ≠ 0 → ∀ distSq : ℚ,
       0 < distSq → (2 / 3 : ℝ) ≤
@@ -119,11 +120,27 @@ squared threshold `d² > 0`, for infinitely many `κ`. The answer is correct whe
 /-- Hardness of `GapSVP` within a factor `γ'` implies hardness within every smaller factor: an
 answer that is correct for `GapSVP_γ` is correct for `GapSVP_{γ'}`, whose NO instances are among
 those of `GapSVP_γ`. -/
-theorem GapSVP.WorstCaseHard.anti {n : ℕ → ℕ} {γ γ' : ℕ → ℝ} (hγ : ∀ κ, γ κ ≤ γ' κ)
-    (h : GapSVP.WorstCaseHard n γ') : GapSVP.WorstCaseHard n γ := by
+theorem GapSVP.NoFrequentSolver.anti {n : ℕ → ℕ} {γ γ' : ℕ → ℝ} (hγ : ∀ κ, γ κ ≤ γ' κ)
+    (h : GapSVP.NoFrequentSolver n γ') : GapSVP.NoFrequentSolver n γ := by
   intro A hA hfreq
   refine h A hA (hfreq.mono fun κ hκ B hB distSq hd => (hκ B hB distSq hd).trans ?_)
   refine ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) ?_
   exact PMF.toOuterMeasure_mono _ fun b hb => hb.1.mono (hγ κ) (Real.sqrt_nonneg _)
+
+/-- GapSVP hardness with a well-formed promise at all sufficiently large parameters. -/
+@[expose] def GapSVP.WorstCaseHard (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
+  (∀ᶠ κ in atTop, 1 ≤ γ κ) ∧ GapSVP.NoFrequentSolver n γ
+
+/-- The two promises are eventually disjoint under the public hardness assumption. -/
+theorem GapSVP.WorstCaseHard.eventually_disjoint {n : ℕ → ℕ} {γ : ℕ → ℝ}
+    (h : GapSVP.WorstCaseHard n γ) {E : Type*} [NormedAddCommGroup E] :
+    ∀ᶠ κ in atTop, ∀ (L : Submodule ℤ E) (d : ℝ), ¬ (GapSVP.IsYes L d ∧ GapSVP.IsNo (γ κ) L d) :=
+  h.1.mono fun _ hγ => GapSVP.not_isYes_and_isNo hγ
+
+/-- Hardness descends to smaller factors as long as the smaller factor is eventually valid. -/
+theorem GapSVP.WorstCaseHard.anti {n : ℕ → ℕ} {γ γ' : ℕ → ℝ}
+    (h : GapSVP.WorstCaseHard n γ') (hvalid : ∀ᶠ κ in atTop, 1 ≤ γ κ)
+    (hγ : ∀ κ, γ κ ≤ γ' κ) : GapSVP.WorstCaseHard n γ :=
+  ⟨hvalid, h.2.anti hγ⟩
 
 end Cslib.Crypto

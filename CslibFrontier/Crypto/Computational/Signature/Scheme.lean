@@ -86,6 +86,11 @@ def Correct (S : Scheme PK SK M Sig) : Prop :=
   ∀ keys ∈ (ProbComp.eval S.keyGen).support, ∀ m,
     ∀ σ ∈ (ProbComp.eval (S.sign keys.2 m)).support, S.verify keys.1 m σ = true
 
+/-- Correctness on a specified message domain. Excluded messages can be refused. -/
+def CorrectOn (S : Scheme PK SK M Sig) (adm : M → Bool) : Prop :=
+  ∀ keys ∈ (ProbComp.eval S.keyGen).support, ∀ m, adm m = true →
+    ∀ σ ∈ (ProbComp.eval (S.sign keys.2 m)).support, S.verify keys.1 m σ = true
+
 variable [Inhabited Sig]
 
 /-- The scheme `S` on the message space `adm`: signing an admissible message is unchanged, signing
@@ -96,6 +101,13 @@ def restrict (S : Scheme PK SK M Sig) (adm : M → Bool) : Scheme PK SK M Sig wh
   keyGen := S.keyGen
   sign sk m := if adm m then S.sign sk m else pure default
   verify pk m σ := adm m && S.verify pk m σ
+
+/-- The total restriction wrapper preserves correctness on its accepted domain. -/
+theorem Correct.restrict {S : Scheme PK SK M Sig} (h : S.Correct) (adm : M → Bool) :
+    (S.restrict adm).CorrectOn adm := by
+  intro keys hk m hm σ hσ
+  simp only [Scheme.restrict, hm, ↓reduceIte, Bool.true_and] at hk hσ ⊢
+  exact h keys hk m σ hσ
 
 @[simp] theorem restrict_keyGen (S : Scheme PK SK M Sig) (adm : M → Bool) :
     (S.restrict adm).keyGen = S.keyGen := rfl

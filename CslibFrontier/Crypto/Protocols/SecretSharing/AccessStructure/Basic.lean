@@ -311,6 +311,20 @@ theorem view_apply (scheme : AccessScheme Secret Key Party Share) (s : Finset Pa
     (P : PMF Key) (s : Finset Party) (secret : Secret) : PMF ((i : s) → Share i.val) :=
   AccessStructure.viewDistOf P scheme.share s secret
 
+/-- A scheme with an actual admitted key distribution. Use this interface to claim a private
+sampling procedure even when the algebraic source class could be empty. -/
+structure WithSource (scheme : AccessScheme Secret Key Party Share) where
+  /-- Key law used to share secrets. -/
+  law : PMF Key
+  /-- Privacy applies to this law. -/
+  allowed : law ∈ scheme.sources
+
+/-- Unauthorized coalitions see identical distributions under the selected source. -/
+theorem WithSource.private_view {scheme : AccessScheme Secret Key Party Share}
+    (src : scheme.WithSource) (s : Finset Party) (hs : ¬ scheme.access.authorized s)
+    (x y : Secret) : scheme.viewDist src.law s x = scheme.viewDist src.law s y :=
+  scheme.view_indist _ src.allowed s hs x y
+
 /-- The view distribution of a coalition `s` is the share distribution restricted to `s`. -/
 theorem viewDist_eq_map_shareDist (scheme : AccessScheme Secret Key Party Share)
     (P : PMF Key) (s : Finset Party) (secret : Secret) :

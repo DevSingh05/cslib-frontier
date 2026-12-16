@@ -32,7 +32,7 @@ import CslibFrontier.Tactic.SuppCases
 
 This module formalizes the low-order assumption `SignedLowOrderHard` over the full signed-unit
 quotient `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` (order `φ(N)/2` for `N ≥ 3`, distinct from the
-index-2 subgroup `QR_N^+ = QR_N / {±1}` of signed quadratic residues used for Blum safe-prime
+index-2 image of quadratic residues in the signed-unit group used for Blum safe-prime
 moduli in Pietrzak [2019] and Boneh–Bünz–Fisch [2018]), non-vacuity and boundary exclusions,
 deterministic forking extraction from two distinct challenges at the first dishonest halving round,
 and the certified strict-PPT Fiat–Shamir soundness reduction `PietrzakFSSoundness`.
@@ -127,11 +127,11 @@ This definition is **novel to this library**: it captures low-order hardness in 
 `SignedUnit N = (ZMod N)ˣ ⧸ {±1}` (background context in [BonehBunzFisch2018] and [Pietrzak2019];
 eliminating the unconditional order-2 element `-1 ∈ (ZMod N)ˣ`), quantifies over an arbitrary
 modulus sampler `setup : ℕ → PMF ℕ`, allows binary-encoded exponents `2 ≤ e`, and charges uniform
-strict-PPT adversaries (`SignedLowOrderAdversary.IsPPT`). Unlike the signed quadratic-residue
-subgroup `QR_N^+ = QR_N / {±1}` used for Blum safe-prime moduli `N = p * q` in [BonehBunzFisch2018]
-and [Pietrzak2019] (which has odd order `p' * q'` and no order-2 elements), `(ZMod N)ˣ ⧸ {±1}` has
-index-2 larger even order `φ(N)/2` and contains a nontrivial order-2 element for every odd
-composite `N = p * q` (e.g. `4 mod 15`, `8 mod 21`), finding which factors `N`. Related to
+strict-PPT adversaries (`SignedLowOrderAdversary.IsPPT`). For a product of distinct Blum primes, the image
+of the quadratic residues in this quotient has odd order and index two. There is an involution
+represented by a mixed-sign CRT root `u² ≡ 1 mod N`, with `u ≢ ±1 mod N`. Computing
+`gcd(u - 1, N)` then yields a proper factor. This reasoning does not apply to arbitrary moduli
+or representatives satisfying `u² ≡ -1 mod N`. Related to
 `StrongRSA` (differing on group structure and order vs root extraction); it is plausible for
 safe-prime RSA / unknown-order moduli and false when `setup` emits moduli with known small-order
 signed units such as `N = 15`. -/

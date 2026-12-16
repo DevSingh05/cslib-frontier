@@ -141,6 +141,14 @@ def Correct (fe : FuzzyExtractor M Key Helper) (dis : M → M → ℕ) (t : ℕ)
     ∀ r : Key, ∀ p : Helper, (r, p) ∈ (ProbComp.eval (fe.gen w)).support →
       ∀ r' ∈ (ProbComp.eval (fe.rep w' p)).support, r' = r
 
+/-- Noise-free reproduction follows when the supplied distance vanishes on the diagonal.
+The bare predicate treats `dis w w' ≤ t` as an arbitrary closeness relation. -/
+theorem Correct.unchanged {fe : FuzzyExtractor M Key Helper} {dis : M → M → ℕ} {t : ℕ}
+    (h : fe.Correct dis t) (hrefl : ∀ w, dis w w = 0) (w : M) :
+    ∀ r : Key, ∀ p : Helper, (r, p) ∈ (ProbComp.eval (fe.gen w)).support →
+      ∀ r' ∈ (ProbComp.eval (fe.rep w p)).support, r' = r :=
+  h w w (by rw [hrefl]; exact Nat.zero_le _)
+
 /-- Reproduction correctness with error `δ` up to distance `t` ([FullerMengReyzin2020],
 Definition 2.1, item 3): whenever `dis w w' ≤ t`, `Rep(w', P)` fails to equal `R` with
 probability at most `δ` over the coins of `Gen` and `Rep`. -/
@@ -419,6 +427,13 @@ def Correct (ss : SecureSketch M Sketch) (dis : M → M → ℕ) (t : ℕ) : Pro
   ∀ w w' : M, dis w w' ≤ t →
     ∀ s ∈ (ProbComp.eval (ss.sketch w)).support,
       ∀ wHat ∈ (ProbComp.eval (ss.recover w' s)).support, wHat = w
+
+/-- Noise-free recovery for a reflexive distance. -/
+theorem Correct.unchanged {ss : SecureSketch M Sketch} {dis : M → M → ℕ} {t : ℕ}
+    (h : ss.Correct dis t) (hrefl : ∀ w, dis w w = 0) (w : M) :
+    ∀ s ∈ (ProbComp.eval (ss.sketch w)).support,
+      ∀ wHat ∈ (ProbComp.eval (ss.recover w s)).support, wHat = w :=
+  h w w (by rw [hrefl]; exact Nat.zero_le _)
 
 /-- Recovery correctness with error `δ` up to distance `t` ([FullerMengReyzin2020],
 Definition 2.3, item 3). -/
