@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Descriptors
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineTerms
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentNumbers
+public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.SlackRange
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedTable
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -196,28 +198,29 @@ variable {HP : FourthRootHierarchyParams 16 1 16 32 8}
 
 namespace PortSystem
 
-variable {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ} [NeZero N]
-  (Q : PortSystem B E N) (τ : RowTask P HP)
+variable {B : HierarchyBase HP} {N : ℕ} [NeZero N] (Q : PortSystem P B N)
+  (E : ℕ → Estimates P HP) (τ : RowTask P HP)
 
 /-- The endpoint of a term of a line, or of the preparation. -/
 @[expose] noncomputable def termPt (o : Option (LineIx (Fin (HP.m + 1)))) (m : ℕ)
     (σ : Environment P 3) (x : ZMod P) (c : Fin N × Fin N) : Option (ZMod P) :=
   match o with
-  | none => if τ.hasPrep then single (Q.pos τ.preparation m σ x) c else none
+  | none => if τ.masked then single (Q.pos τ.preparation m σ x) c else none
   | some ix => Q.linePt τ ix m σ x c
 
-/-- The value of a term of a line, or of the preparation. -/
+/-- The value of a term of a line, or of the preparation, in the estimates `E`. -/
 @[expose] noncomputable def termVal (o : Option (LineIx (Fin (HP.m + 1)))) (m : ℕ)
     (σ : Environment P 3) (x : ZMod P) (c : Fin N × Fin N) : ℝ :=
   match o with
-  | none => Q.val τ.preparation m σ x c.1
-  | some ix => Q.lineVal τ ix m σ x c
+  | none => Q.val E τ.preparation m σ x c.1
+  | some ix => Q.lineVal E τ ix m σ x c
 
+variable {E} in
 omit [NeZero N] in
 /-- The selected line or preparation port fits in the line cap. -/
 theorem termVal_mem {m : ℕ} (hE : (E m).Shaped) (o : Option (LineIx (Fin (HP.m + 1))))
     (σ : Environment P 3) (x : ZMod P) (c : Fin N × Fin N) :
-    Q.termVal τ o m σ x c ∈ Set.Icc 0 (lineCap HP) := by
+    Q.termVal E τ o m σ x c ∈ Set.Icc 0 (lineCap HP) := by
   cases o with
   | none =>
     obtain ⟨hl, hu⟩ := Q.val_mem hE τ.preparation σ x c.1
@@ -236,17 +239,15 @@ end PortSystem
 /-- The factor of a line is bounded by the local offset; the preparation factor is at most one. -/
 theorem abs_termCoef_le (τ : RowTask P HP) (o : Option (LineIx (Fin (HP.m + 1))))
     {ζ : ℝ} {k d : ℕ} (h : (lineOffset τ.frame.a k).natAbs ≤ d)
-    (hζ0 : 0 ≤ ζ) (hζ : ζ ≤ 1) : |termCoef ζ τ k o| ≤ 16 * 2 ^ d := by
+    (hζ0 : 0 ≤ ζ) (hζ : ζ ≤ 1) : |termCoef ζ τ k o| ≤ 2 ^ d := by
   cases o with
   | none =>
     rw [termCoef, abs_of_nonneg hζ0]
-    have hp : (1 : ℝ) ≤ 2 ^ d := one_le_pow₀ (by norm_num)
-    linarith
+    exact hζ.trans (one_le_pow₀ (by norm_num))
   | some ix =>
     have hs : |lineSign ix| = 1 := by cases ix <;> norm_num [lineSign]
     rw [termCoef, abs_mul, hs, one_mul, abs_of_nonneg (lineScale_nonneg _ _)]
-    exact (lineScale_le_pow _ _).trans
-      (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by norm_num) h) (by norm_num))
+    exact (lineScale_le_pow _ _).trans (pow_le_pow_right₀ (by norm_num) h)
 
 /-- The table of a line in a row, or of the preparation. -/
 @[expose] noncomputable def termTable (p : EstimatorParams) (B : HierarchyBase HP)
@@ -287,11 +288,11 @@ theorem DescKind.le_mask {S : Type} (F : RowFrame P 3) (κ : DescKind S) : F.a �
 
 /-- **The table of a line or of the preparation is the sum of its terms.** -/
 theorem PortSystem.sparse_term {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ} [NeZero N]
-    (Q : PortSystem B E N) {p : EstimatorParams} {τ : RowTask P HP}
+    (Q : PortSystem P B N) {p : EstimatorParams} {τ : RowTask P HP}
     {κ : DescKind (Fin (HP.m + 1))} {k : ℕ} (hκ : κ.Fits p τ k) {m : ℕ}
-    (hcover : Q.CoversRowsAt m) (σ : Environment P 3) (x : ZMod P) :
+    (hcover : Q.CoversRowsAt E m) (σ : Environment P 3) (x : ZMod P) :
     SparseSum (Q.termPt τ (κ.line k) m σ x)
-      (fun c => termCoef p.ζ τ k (κ.line k) * Q.termVal τ (κ.line k) m σ x c)
+      (fun c => termCoef p.ζ τ k (κ.line k) * Q.termVal E τ (κ.line k) m σ x c)
       (termTable p B E τ (κ.line k) m σ x) := by
   unfold DescKind.Fits at hκ
   generalize κ.line k = o at hκ ⊢
@@ -329,7 +330,7 @@ variable (D : Desc HP.m)
   slackSteps l M (lineOffset a) d (D.exponent a d) D.diff
 
 /-- The word of a descriptor, with its wraps. -/
-@[expose] noncomputable def letters {m : ℕ} (D : Desc m) (l a M d : ℕ) : List (WrappedStep 3) :=
+@[expose] def letters {m : ℕ} (D : Desc m) (l a M d : ℕ) : List (WrappedStep 3) :=
   numberedWord (D.steps l a M d) D.word
 
 /-- The ports of a descriptor. -/
@@ -347,7 +348,7 @@ structure Admissible (p : EstimatorParams) (τ : RowTask P HP) (M d : ℕ) : Pro
 
 variable {D} in
 omit [Fact P.Prime] in
-theorem admissible_iff {p : EstimatorParams} {τ : RowTask P HP} {M d : ℕ} :
+private theorem admissible_iff {p : EstimatorParams} {τ : RowTask P HP} {M d : ℕ} :
     D.Admissible p τ M d ↔
       (d ≤ τ.frame.a + D.offset ∧ D.kind.Fits p τ (D.exponent τ.frame.a d)) ∧
         D.diff < slackCount M (lineOffset τ.frame.a) d (D.exponent τ.frame.a d) ∧
@@ -356,7 +357,10 @@ theorem admissible_iff {p : EstimatorParams} {τ : RowTask P HP} {M d : ℕ} :
 
 instance (p : EstimatorParams) (τ : RowTask P HP) (M d : ℕ) :
     Decidable (D.Admissible p τ M d) :=
-  decidable_of_iff _ admissible_iff.symm
+  decidable_of_iff ((d ≤ τ.frame.a + D.offset ∧ D.kind.Fits p τ (D.exponent τ.frame.a d)) ∧
+      D.diff < slackCount M (lineOffset τ.frame.a) d (D.exponent τ.frame.a d) ∧
+        D.word < letterCount 3 ^ D.steps p.walk τ.frame.a M d)
+    ⟨fun ⟨⟨h₁, h₂⟩, h₃, h₄⟩ => ⟨h₁, h₂, h₃, h₄⟩, fun ⟨h₁, h₂, h₃, h₄⟩ => ⟨⟨h₁, h₂⟩, h₃, h₄⟩⟩
 
 section Facts
 
@@ -393,12 +397,12 @@ theorem Admissible.lineOffset_lt (h : D.Admissible p τ M d) :
 end Facts
 
 /-- The environment that the word of a descriptor moves to. -/
-@[expose] noncomputable def move (τ : RowTask P HP) (l M d : ℕ) (σ : Environment P 3) :
+@[expose] def move (τ : RowTask P HP) (l M d : ℕ) (σ : Environment P 3) :
     Environment P 3 :=
   τ.frame.move (D.kind.mask τ.frame) (D.letters l τ.frame.a M d) σ
 
-variable {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ} [NeZero N]
-  (Q : PortSystem B E N) (p : EstimatorParams) (τ : RowTask P HP) (M d : ℕ) (σ : Environment P 3)
+variable {B : HierarchyBase HP} {N : ℕ} [NeZero N] (Q : PortSystem P B N)
+  (E : ℕ → Estimates P HP) (p : EstimatorParams) (τ : RowTask P HP) (M d : ℕ) (σ : Environment P 3)
   (x : ZMod P)
 
 open Classical in
@@ -415,13 +419,13 @@ and the spectators, and it fits the endpoint of the term of the line at the move
 open Classical in
 /-- Replacing ports at the current budget or later does not change a descriptor's
 endpoint. Its admissibility guard ensures that the selected table is earlier. -/
-theorem pos_congr_below {E' : ℕ → Estimates P HP} (Q' : PortSystem B E' N)
-    (hd : 0 < d) (hbase : Q.base = Q'.base)
+theorem pos_congr_below (Q' : PortSystem P B N) (hbase : Q.base = Q'.base)
     (hpos : ∀ m < M, ∀ task, Q.pos task m = Q'.pos task m) :
     D.pos Q p τ M d σ x = D.pos Q' p τ M d σ x := by
   unfold pos
   split_ifs with h
   · have hm := h.1.budget_add_slack_le
+    have hd := h.1.lineOffset_lt
     have he := hpos (D.budget τ.frame.a M d) (by omega)
     congr 1
     cases hl : D.line τ.frame.a d with
@@ -434,7 +438,7 @@ theorem pos_congr_below {E' : ℕ → Estimates P HP} (Q' : PortSystem B E' N)
   if ν = D.kind.signal then ((2 : ℝ) ^ (8 * D.steps p.walk τ.frame.a M d))⁻¹ *
     ((if D.sign then 1 else -1) *
       (termCoef p.ζ τ (D.exponent τ.frame.a d) (D.line τ.frame.a d) *
-        Q.termVal τ (D.line τ.frame.a d) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ) x
+        Q.termVal E τ (D.line τ.frame.a d) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ) x
           (D.ports N)))
   else 0
 
@@ -442,8 +446,8 @@ end Desc
 
 section Number
 
-variable {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ} [NeZero N]
-  (Q : PortSystem B E N) (p : EstimatorParams) (τ : RowTask P HP) (M : ℕ) (σ : Environment P 3)
+variable {B : HierarchyBase HP} {N : ℕ} [NeZero N] (Q : PortSystem P B N)
+  (E : ℕ → Estimates P HP) (p : EstimatorParams) (τ : RowTask P HP) (M : ℕ) (σ : Environment P 3)
   (x : ZMod P) (j c : ℕ)
 
 /-- The endpoint of the term of a number, in the group `j`. -/
@@ -452,7 +456,7 @@ variable {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ} [NeZero N
 
 /-- The value of the term of a number, in the group `j`. -/
 @[expose] noncomputable def descVal (ν : Fin 2) : ℝ :=
-  (Desc.ofNat HP.m N (dyadicSlack (groups M) j) c).val Q p τ M (dyadicSlack (groups M) j) σ x ν
+  (Desc.ofNat HP.m N (dyadicSlack (groups M) j) c).val Q E p τ M (dyadicSlack (groups M) j) σ x ν
 
 end Number
 
@@ -535,7 +539,7 @@ private theorem tableIncrement_ne_zero {b k : ℕ} {Z : ℕ → Environment P 3 
     omega
   · rintro rfl
     refine h (sum_eq_zero fun r _ => ite_eq_right_iff.2 fun _ => ?_)
-    refine abs_nonpos_iff.1 (abs_conditionalWalk_le _ _ le_rfl (fun σ => ?_) σ)
+    refine abs_nonpos_iff.1 (abs_conditionalWalk_le _ _ (fun σ => ?_) σ)
     simp
 
 open Classical in
@@ -659,15 +663,15 @@ private def descIxEquiv (m l N d : ℕ) : {D : Desc m // D.InRange l N d} ≃ De
 section Main
 
 variable {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ} [NeZero N]
-  (Q : PortSystem B E N) (p : EstimatorParams) (τ : RowTask P HP) {M : ℕ} (σ : Environment P 3)
+  (Q : PortSystem P B N) (p : EstimatorParams) (τ : RowTask P HP) {M : ℕ} (σ : Environment P 3)
   (x : ZMod P) {j : ℕ}
 
 /-- The increment of a group as a sum over tuples of fields. -/
-private theorem sparse_tuples (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+private theorem sparse_tuples (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
     (hj : j < groups M) {d : ℕ} (hd : dyadicSlack (groups M) j = d) (ν : Fin 2) :
     SparseSum (C := DescIx HP.m p.walk N d)
       (fun c => ((descIxEquiv HP.m p.walk N d).symm c).val.pos Q p τ M d σ x)
-      (fun c => ((descIxEquiv HP.m p.walk N d).symm c).val.val Q p τ M d σ x ν)
+      (fun c => ((descIxEquiv HP.m p.walk N d).symm c).val.val Q E p τ M d σ x ν)
       (fun y => rowIncrement τ.frame (copyBase P HP) p.walk p.ζ (lineSet p.roof p.pad τ)
         (lineOf B p.roof E τ) (prepEst E τ) M σ x j y ν) := by
   classical
@@ -699,17 +703,17 @@ private theorem sparse_tuples (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
 
 /-- **The terms of an increment**, by numbers: the increment of group `j` is the sum of the
 descriptors below `descCount`. Only the tables at strictly smaller budgets need port coverage. -/
-theorem sparse_rowIncrement (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+theorem sparse_rowIncrement (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
     (hj : j < groups M) (ν : Fin 2) :
     SparseSum (C := Fin (descCount HP.m p.walk N (dyadicSlack (groups M) j)))
-      (fun c => descPos Q p τ M σ x j c.val) (fun c => descVal Q p τ M σ x j c.val ν)
+      (fun c => descPos Q p τ M σ x j c.val) (fun c => descVal Q E p τ M σ x j c.val ν)
       (fun y => rowIncrement τ.frame (copyBase P HP) p.walk p.ζ (lineSet p.roof p.pad τ)
         (lineOf B p.roof E τ) (prepEst E τ) M σ x j y ν) :=
   (sparse_tuples Q p τ σ x hcover hj rfl ν).reindex
     ((Desc.equivFin HP.m p.walk N (dyadicSlack (groups M) j)).trans (descIxEquiv HP.m p.walk N _))
 
 /-- An increment vanishes where no term ends. -/
-theorem rowIncrement_eq_zero (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+theorem rowIncrement_eq_zero (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
     (hj : j < groups M) (y : ZMod P)
     (hy : ∀ c < descCount HP.m p.walk N (dyadicSlack (groups M) j),
       descPos Q p τ M σ x j c ≠ some y) :
