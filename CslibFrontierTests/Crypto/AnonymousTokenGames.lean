@@ -703,13 +703,11 @@ private theorem succProbability_doubleSpendAndDoubleRefund_zero :
   have heval :
       ProbComp.eval (consExperiment toyActScheme .priv doubleSpendAndDoubleRefundAdversary) =
         PMF.pure false := by
-    have h := replay_and_refund_replies
-    dsimp only at h
-    rcases h with ⟨_, _, hspend, hreplay, hrefund, hrefundAgain, _, _⟩
     simp only [consExperiment, doubleSpendAndDoubleRefundAdversary,
       ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
       StateT.run_bind, StateT.run_pure]
-    exact ⟨hspend, hreplay, hrefund, hrefundAgain⟩
+    simp [StateT.run, consOracle, toyActScheme, consAccept, ConsState.totalIssued,
+      ConsState.totalSpent, ConsState.totalRefunded, sumForCtx]
   simp [Experiment.succProbability, Game.succProbability, heval]
 
 /-! ### 7. `ACT-ChalBind`: MitM challenge-hijack witness on a challenge-ignoring scheme -/

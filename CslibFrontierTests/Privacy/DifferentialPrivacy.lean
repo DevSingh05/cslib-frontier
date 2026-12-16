@@ -246,12 +246,12 @@ example : ∃ M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ),
   let noise := discreteLaplace (1 / (1 / 2)) (by norm_num)
   let project (x : Fin 576 → Unit → Bool) := fun i => x i ()
   let M (x : Fin 576 → Unit → Bool) :=
-    ((addNoise countTrue noise (project x)).map fun z => (z : ℝ)).map
-      fun z (_ : Unit) => z
+    PMF.map (fun z : ℝ => fun _ : Unit => z)
+      (PMF.map (fun z : ℤ => (z : ℝ)) (addNoise countTrue noise (project x)))
   have hdp : DifferentiallyPrivate HammingAdjacent M (1 / 2) 0 := by
     have h := differentiallyPrivate_addNoise_discreteLaplace one_pos
       (sensitivity_countTrue (n := 576)) (ε := 1 / 2) (by norm_num)
-    simpa only [M, Function.comp_apply] using
+    simpa only [M] using
       ((h.comp (Adj' := HammingAdjacent) project (fun _ _ hxy _ hi _ hj =>
         hxy (fun e => hi (congrFun e ())) (fun e => hj (congrFun e ())))).map
         (fun z : ℤ => (z : ℝ))).map (fun z (_ : Unit) => z)
@@ -266,9 +266,7 @@ example : ∃ M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ),
       rw [neg_div, Real.exp_neg, ← div_eq_mul_inv, div_le_iff₀ (Real.exp_pos _)]
       linarith [Real.add_one_le_exp (48 / (1 / (1 / 2)))]
     have heq : (countTrue (project x) : ℝ) = oneWayMarginals x () := by
-      rw [oneWayMarginals_apply, countTrue, Int.cast_sum]
-      norm_cast
-      rw [Finset.sum_boole (R := ℤ)]
+      rw [oneWayMarginals_apply, countTrue, Int.cast_sum, Finset.sum_boole (R := ℤ)]
       rfl
     rw [ENNReal.ofReal_sub _ (by norm_num), ENNReal.ofReal_one]
     rw [show M x = noise.map (fun z (_ : Unit) => ((countTrue (project x) + z : ℤ) : ℝ)) by

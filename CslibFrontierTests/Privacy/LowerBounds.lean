@@ -338,7 +338,7 @@ example : ∃ A : Fin 80 → Fin 5 → Bool,
         (answersWithin_signDot A d le_rfl le_rfl)))
     rw [PMF.toOuterMeasure_apply_singleton]
     norm_num [p, Probability.PMF.uniformOfFintype_apply, Fintype.card_fun,
-      ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (by norm_num : (0 : ℝ) ≤ 1 / 32)]
+      ENNReal.ofReal_div_of_pos (by norm_num : (0 : ℝ) < 32)]
 
 end CslibFrontierTests.Privacy.RandomReconstruction
 

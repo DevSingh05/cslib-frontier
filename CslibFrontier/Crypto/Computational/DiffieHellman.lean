@@ -487,8 +487,10 @@ theorem succProbability_ddhRandomGame_cdhToDDHDistinguisher_le (setup : ℕ → 
     (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
     Game.succProbability (F.ddhRandomGame setup (F.cdhToDDHDistinguisher adversary) n) ≤ 1 / m :=
   Game.succProbability_withSetup_le _ _ fun d hd => by
-    letI := F.addCommGroup d
-    letI := F.module d
+    let _ := F.addCommGroup d
+    let _ := F.module d
+    letI : DecidableEq (F.Carrier d) := fun x y =>
+      decidable_of_iff (F.encode d x = F.encode d y) (F.encode_injective d).eq_iff
     rw [← NNReal.coe_le_coe]
     push_cast
     exact (probability_ddhRandomExperiment_cdhToDDH_le _ _ (F.smul_generator_injective d) _).trans

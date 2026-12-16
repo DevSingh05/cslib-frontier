@@ -105,8 +105,14 @@ theorem readPoint_isPPT :
 /-- This works at every parameter, including growing sequences of primes. -/
 theorem readPoint_wins (setup : ℕ → PMF primeFields.Desc) (n : ℕ) :
     Game.succProbability (primeFields.discreteLogGame setup readPoint n) = 1 := by
+  have h (d : primeFields.Desc) (a : ZMod (primeFields.order d)) :
+      (ofBits (primeFields.encode d (a • primeFields.generator d)) : ZMod (primeFields.order d)) =
+        a := by
+    have : NeZero d.val := ⟨d.property.ne_zero⟩
+    change (ofBits ((a • (1 : ZMod d.val)).val.bits) : ZMod d.val) = a
+    simp only [smul_eq_mul, mul_one, ofBits_bits, ZMod.natCast_zmod_val]
   rw [Game.succProbability_eq_one_iff]
-  simp [PrimeOrderGroupFamily.discreteLogGame, readPoint, ZMod.natCast_zmod_val,
+  simp [PrimeOrderGroupFamily.discreteLogGame, readPoint, h,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure]
 
 theorem not_discreteLog (setup : ℕ → PMF primeFields.Desc) : ¬ primeFields.DiscreteLog setup :=
