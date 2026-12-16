@@ -166,12 +166,12 @@ private theorem abs_div_le_one {p q : ℕ} (hpq : p ≤ q) : |((p : ℚ) / (q : 
   rw [abs_of_nonneg (by positivity), div_le_one (by exact_mod_cast hq)]
   exact_mod_cast hpq
 
-/-- The digits of a constant `p / q ≤ 1` times a normalized leaf are the product digits of
-`termBody`. -/
-theorem digits_mul_const_val {ι : Type} (x : ι → ℕ → Dig) {p q : ℕ} (hpq : p ≤ q) (i : ι)
-    (hx : |streamVal fun j => (x i j).val| ≤ 1) (t : ℕ) :
-    ((NumExpr.mul (.const p q) (.leaf i)).digits x t).val =
-      diffDigit (mulApprox (ratStream ((p : ℚ) / (q : ℕ))) fun j => (x i j).val) t := by
+/-- The digits of a constant `p / q ≤ 1` times a normalized expression are the product digits of
+the constant and the digits of the expression, as answered by `termBody`. -/
+theorem digits_mul_const_val {ι : Type} (x : ι → ℕ → Dig) {p q : ℕ} (hpq : p ≤ q) (e : NumExpr ι)
+    (he : |streamVal fun j => (e.digits x j).val| ≤ 1) (t : ℕ) :
+    ((NumExpr.mul (.const p q) e).digits x t).val =
+      diffDigit (mulApprox (ratStream ((p : ℚ) / (q : ℕ))) fun j => (e.digits x j).val) t := by
   have hr := abs_div_le_one hpq
   have hc : (fun j => ((NumExpr.const p q : NumExpr ι).digits x j).val) =
       ratStream ((p : ℚ) / (q : ℕ)) := by
@@ -181,11 +181,13 @@ theorem digits_mul_const_val {ι : Type} (x : ι → ℕ → Dig) {p q : ℕ} (h
   have hcv : |streamVal (ratStream ((p : ℚ) / (q : ℕ)))| ≤ 1 := by
     rw [streamVal_ratStream hr]
     exact_mod_cast hr
-  have h1 : |streamVal (ratStream ((p : ℚ) / (q : ℕ))) * streamVal fun j => (x i j).val| ≤ 1 := by
+  have h1 : |streamVal (ratStream ((p : ℚ) / (q : ℕ))) *
+      streamVal fun j => (e.digits x j).val| ≤ 1 := by
     rw [abs_mul]
-    exact (mul_le_mul hcv hx (abs_nonneg _) zero_le_one).trans (by norm_num)
-  have hd : (NumExpr.mul (.const p q) (.leaf i)).digits x t = ofApprox (mulApprox
-      (fun j => ((NumExpr.const p q : NumExpr ι).digits x j).val) fun j => (x i j).val) t := rfl
+    exact (mul_le_mul hcv he (abs_nonneg _) zero_le_one).trans (by norm_num)
+  have hd : (NumExpr.mul (.const p q) e).digits x t = ofApprox (mulApprox
+      (fun j => ((NumExpr.const p q : NumExpr ι).digits x j).val)
+        fun j => (e.digits x j).val) t := rfl
   rw [hd, hc]
   exact toDig_val (diffDigit_isSignedStream h1
     (mulApprox_isScaledApprox (ratStream_isSignedStream hr) (isSignedStream_val _)) t)
