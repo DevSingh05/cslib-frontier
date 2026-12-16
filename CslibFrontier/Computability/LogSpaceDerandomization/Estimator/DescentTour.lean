@@ -50,7 +50,7 @@ more than its slack.
 
 @[expose] public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 open Turing.CounterProgram.WithCalls
 
@@ -488,4 +488,4 @@ theorem sound (hv : D.Valid root Lb) : (D.tour root).Sound (D.Legal root Lb) whe
 
 end PositionDescent
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
