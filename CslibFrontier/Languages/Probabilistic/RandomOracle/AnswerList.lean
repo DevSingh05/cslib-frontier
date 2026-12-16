@@ -43,8 +43,10 @@ step executes.
   `Cslib.RandomOracle.answerList_bind_map_getD_comm`: cache-hit elimination, idempotence,
   concatenation, permutation invariance, support coverage/domain growth, and readout commutation
   for `answerList`.
-* `Cslib.RandomOracle.updateList_of_notMem`, `Cslib.RandomOracle.updateList_map_getD`: frame and
-  lookup laws for `updateList`.
+* `Cslib.RandomOracle.updateList_nil_left`, `Cslib.RandomOracle.updateList_nil_right`,
+  `Cslib.RandomOracle.updateList_cons`, `Cslib.RandomOracle.updateList_of_notMem`,
+  `Cslib.RandomOracle.updateList_update_of_mem`, `Cslib.RandomOracle.updateList_map_getD`:
+  equation, frame, overwrite, and lookup laws for `updateList`.
 -/
 
 public section
@@ -297,6 +299,12 @@ def updateList [DecidableEq Query] {G : Type u} (c : Cache fun _ : Query => G) :
     (c : Cache fun _ : Query => G) (ds : List G) :
     updateList c [] ds = c := by simp [updateList]
 
+/-- `updateList` with an empty value list leaves the cache unchanged. -/
+@[simp] theorem updateList_nil_right [DecidableEq Query] {G : Type u}
+    (c : Cache fun _ : Query => G) (qs : List Query) :
+    updateList c qs [] = c := by
+  cases qs <;> simp [updateList]
+
 /-- `updateList` at a cons pair updates the head entry then processes the tail. -/
 @[simp] theorem updateList_cons [DecidableEq Query] {G : Type u}
     (c : Cache fun _ : Query => G) (q : Query) (qs : List Query) (d : G) (ds : List G) :
@@ -318,6 +326,25 @@ theorem updateList_of_notMem [DecidableEq Query] {G : Type u}
       rw [updateList_cons, ih _ ds (fun h => hq' (List.mem_cons_of_mem _ h)),
         Function.update_of_ne hne]
 
+/-- An initial cache update at `q ∈ qs` is overwritten by `updateList` whenever
+`qs.length ≤ ds.length`. -/
+theorem updateList_update_of_mem [DecidableEq Query] {G : Type u}
+    (c : Cache fun _ : Query => G) {q : Query} (v : Option G) {qs : List Query} {ds : List G}
+    (hq : q ∈ qs) (hlen : qs.length ≤ ds.length) :
+    updateList (Function.update c q v) qs ds = updateList c qs ds := by
+  induction qs generalizing c ds with
+  | nil => nomatch hq
+  | cons q' qs ih =>
+    cases ds with
+    | nil => simp at hlen
+    | cons d ds =>
+      simp only [updateList_cons]
+      by_cases hqq' : q = q'
+      · subst hqq'
+        rw [Function.update_idem]
+      · rw [Function.update_comm hqq']
+        exact ih _ ((List.mem_cons.mp hq).resolve_left hqq') (Nat.le_of_succ_le_succ hlen)
+
 /-- Reading back `qs` after `updateList c qs ds` recovers `ds` whenever `qs` is `Nodup` and
 `ds.length = qs.length`. -/
 theorem updateList_map_getD [DecidableEq Query] {G : Type u}
@@ -338,11 +365,12 @@ theorem updateList_map_getD [DecidableEq Query] {G : Type u}
 /-- Commuting a readout kernel `f` over `qs₁` past a subsequent `answerList` over `qs₂`. -/
 theorem answerList_bind_map_getD_comm [DecidableEq Query] {G β γ : Type u}
     (distribution : Query → PMF G) (d0 : G) (qs₁ qs₂ : List Query)
+    (cache : Cache fun _ : Query => G)
     (f : List G → PMF β) (k : β → Cache (fun _ : Query => G) → PMF γ) :
-    ((answerList distribution qs₁ (fun _ => none)).bind fun cache₁ =>
+    ((answerList distribution qs₁ cache).bind fun cache₁ =>
       (f (qs₁.map fun q => (cache₁ q).getD d0)).bind fun b =>
         (answerList distribution qs₂ cache₁).bind fun cache₂ => k b cache₂) =
-    (answerList distribution (qs₁ ++ qs₂) (fun _ => none)).bind fun cache₂ =>
+    (answerList distribution (qs₁ ++ qs₂) cache).bind fun cache₂ =>
       (f (qs₁.map fun q => (cache₂ q).getD d0)).bind fun b => k b cache₂ := by
   rw [answerList_append, PMF.bind_bind]
   refine PMF.bind_congr_on_support _ _ _ fun cache₁ hc₁ => ?_

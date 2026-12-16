@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
-import CslibFrontier.Foundations.Data.List.Equiv
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
@@ -1571,7 +1570,9 @@ private theorem exists_perm_sorted {n : ℕ} (sizes : Fin n → ℕ) :
   set L₁ := (List.finRange n).map sizes
   set L₂ := L₁.mergeSort (· ≤ ·)
   have hperm : L₁.Perm L₂ := (List.mergeSort_perm L₁ (· ≤ ·)).symm
-  obtain ⟨e, he⟩ := Cslib.ForMathlib.List.Perm.exists_equiv hperm
+  let e : Fin L₁.length ≃ Fin L₂.length :=
+    ⟨hperm.idxBij, hperm.symm.idxBij, fun _ => hperm.idxBij_symm_idxBij,
+      fun _ => hperm.idxBij_idxBij_symm⟩
   have hlen1 : L₁.length = n := by simp [L₁]
   have hlen2 : L₂.length = n := by rw [← hperm.length_eq, hlen1]
   let eFin : Equiv.Perm (Fin n) := (finCongr hlen1).symm.trans (e.trans (finCongr hlen2))
@@ -1579,7 +1580,7 @@ private theorem exists_perm_sorted {n : ℕ} (sizes : Fin n → ℕ) :
   refine List.ext_getElem (by simp [hlen2]) fun k hk1 hk2 => ?_
   have hk_n : k < n := by rw [← hlen2]; exact hk1
   let idx : Fin n := ⟨k, hk_n⟩
-  have h1 := he ((finCongr hlen1).symm (eFin.symm idx))
+  have h1 := hperm.getElem_idxBij_eq_getElem ((finCongr hlen1).symm (eFin.symm idx))
   have h2 : e ((finCongr hlen1).symm (eFin.symm idx)) = (finCongr hlen2).symm idx := by
     have hcancel : eFin (eFin.symm idx) = idx := eFin.apply_symm_apply idx
     have hstep : (finCongr hlen2) (e ((finCongr hlen1).symm (eFin.symm idx))) = idx := hcancel

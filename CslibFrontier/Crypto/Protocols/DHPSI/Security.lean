@@ -4281,15 +4281,6 @@ private theorem dhpsiCanonWords_dhpsiCanonInter (xs ys : List (List Bool)) :
     dhpsiCanonWords (dhpsiCanonInter xs ys) = dhpsiCanonInter xs ys := by
   unfold dhpsiCanonInter; exact dhpsiCanonWords_idem _
 
-private theorem runWith_memoize_lookup_congr_bind {Query Digest α γ : Type}
-    [BEq Query] [LawfulBEq Query] (ν : Query → PMF Digest)
-    (p : ProbOracleComp (fun _ : Query => Digest) α) (k : List (Query × Digest) → PMF γ)
-    (hk : ∀ c₁ c₂, (∀ q, c₁.lookup q = c₂.lookup q) → k c₁ = k c₂)
-    {c₁ c₂ : List (Query × Digest)} (h : ∀ q, c₁.lookup q = c₂.lookup q) :
-    ((ProbOracleComp.runWith (memoize ν) p c₁).bind fun r => k r.2) =
-      ((ProbOracleComp.runWith (memoize ν) p c₂).bind fun r => k r.2) :=
-  RandomOracle.runWith_memoize_lookup_congr_gen ν p (fun _ c => k c) (fun _ => hk) h
-
 private theorem memoize_bind_comm_lookup {Query Digest γ : Type} [BEq Query] [LawfulBEq Query]
     (ν : Query → PMF Digest) (q₁ q₂ : Query) (c : List (Query × Digest))
     (k : List (Query × Digest) → PMF γ)
@@ -4348,7 +4339,8 @@ private theorem runWith_dhpsiROOracle_queryOne_comm_list (F : DecodablePrimeOrde
           ((ProbOracleComp.runWith (dhpsiROOracle F d)
             (ys.mapM fun x => (x, ·) <$> (List.take (dhpsiHashLen F d) <$>
               ProbOracleComp.query ((), x))) c₂).bind fun s => k s.2) :=
-      fun _ _ h => runWith_memoize_lookup_congr_bind _ _ k hk h
+      fun _ _ h =>
+        RandomOracle.runWith_memoize_lookup_congr_gen _ _ (fun _ c => k c) (fun _ => hk) h
     let ν : Unit × List Bool → PMF (List Bool) := fun _ =>
       (PMF.uniformOfFintype (ZMod (F.order d))).map fun t => F.encode d (t • F.generator d)
     have hswap := memoize_bind_comm_lookup ν q ((), y) c _ hcongr
@@ -4407,7 +4399,8 @@ private theorem runWith_dhpsiROOracle_queryHashes_comm (F : DecodablePrimeOrderG
                 ProbOracleComp.query ((), x))) s.2).bind fun t => k t.2) := fun r => ih r
     simp_rw [hstep]
     exact runWith_dhpsiROOracle_queryOne_comm_list F d ((), x) (dhpsiCanonWords ys) c _
-      (fun _ _ h => runWith_memoize_lookup_congr_bind _ _ k hk h)
+      (fun _ _ h =>
+        RandomOracle.runWith_memoize_lookup_congr_gen _ _ (fun _ c => k c) (fun _ => hk) h)
 
 private theorem runWith_dhpsiROOracle_hashList_cons_snd (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (x : List Bool) (ls : List (List Bool))

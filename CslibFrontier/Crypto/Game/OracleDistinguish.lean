@@ -82,7 +82,9 @@ theorem oracleDistAdvantage_le_of_closeTo (oracle : (q : ι) → StateT S PMF (s
     (ProbOracleComp.runWith oracle (D x) st).map Prod.fst
 
 /-- Concrete advantage bound for all `qD`-query-bounded adaptive distinguishers between `idealDist`
-and `realDist` under stateful handler `oracle`. -/
+and `realDist` under stateful handler `oracle` (unindexed stateful counterpart to
+`Game.IndistinguishableWithin`, additionally allowing `D`-dependent reduction bounds; when `bound`
+depends on `D`, the statement is a reduction lemma rather than a standalone security claim). -/
 @[expose] def OracleAdvBound (oracle : (q : ι) → StateT S PMF (spec q))
     (idealDist realDist : PMF (X × S))
     (bound : ℕ → (X → ProbOracleComp spec Bool) → ℝ≥0) : Prop :=

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Semantics
-import CslibFrontier.Foundations.Data.List.Equiv
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -79,7 +78,9 @@ theorem permuteList_perm.{u} {α : Type u} (xs : List α)
 /-- Uniformly shuffling two permutations of the same list yields the same `PMF`. -/
 theorem shuffleList_perm.{u} {α : Type u} {xs ys : List α} (h : xs.Perm ys) :
     shuffleList xs = shuffleList ys := by
-  obtain ⟨e, he⟩ := Cslib.ForMathlib.List.Perm.exists_equiv h
+  classical
+  let e : Fin xs.length ≃ Fin ys.length :=
+    ⟨h.idxBij, h.symm.idxBij, fun _ => h.idxBij_symm_idxBij, fun _ => h.idxBij_idxBij_symm⟩
   have hlen : xs.length = ys.length := h.length_eq
   let f : Fin xs.length ≃ Fin ys.length := finCongr hlen
   let σe : Equiv.Perm (Fin ys.length) ≃ Equiv.Perm (Fin xs.length) :=
@@ -96,7 +97,8 @@ theorem shuffleList_perm.{u} {α : Type u} {xs ys : List α} (h : xs.Perm ys) :
   have hi' : i < ys.length := by
     rw [permuteList_length] at hi₁
     exact hi₁
-  have h1 := he (e.symm (π ⟨i, hi'⟩))
+  have h1 : ys[e (e.symm (π ⟨i, hi'⟩))] = xs[e.symm (π ⟨i, hi'⟩)] :=
+    h.getElem_idxBij_eq_getElem (e.symm (π ⟨i, hi'⟩))
   simpa only [Equiv.apply_symm_apply, Fin.cast_mk] using h1
 
 /-- Every list in the support of `shuffleList xs` is a permutation of `xs`. -/

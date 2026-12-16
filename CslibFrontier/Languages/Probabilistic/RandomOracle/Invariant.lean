@@ -61,7 +61,7 @@ initial association lists without requiring `Nodup` keys or support invariants.
   `Cslib.RandomOracle.runWith_memoize_lookup_congr`,
   `Cslib.RandomOracle.runWith_memoize_discard_prog`,
   `Cslib.RandomOracle.runWith_answer_mapM_query`,
-  `Cslib.RandomOracle.answerList_fresh_nodup`: lookup preservation, list-query support and
+  `Cslib.RandomOracle.answerList_fresh`: lookup preservation, list-query support and
   `answerList` evaluation, post-run query marginal, cache lookup-equivalence congruence, and
   discarding unused prefix queries under `ProbOracleComp.runWith`.
 -/
@@ -333,7 +333,7 @@ theorem mem_support_runWith_memoize_lookup_of_some {Q G α : Type} [BEq Q] [Lawf
 /-- Running a `ProbOracleComp` against `memoize dist` from two initial caches with identical
 first-match `List.lookup` maps produces identical distributions under any continuation `k`
 invariant under `List.lookup` equivalence. -/
-theorem runWith_memoize_lookup_congr_gen {Q G α γ : Type} [BEq Q] [LawfulBEq Q]
+theorem runWith_memoize_lookup_congr_gen {Q G α γ : Type} [BEq Q]
     (dist : Q → PMF G) (prog : ProbOracleComp (fun _ : Q => G) α)
     (k : α → List (Q × G) → PMF γ)
     (hk : ∀ a c₁ c₂, (∀ q, c₁.lookup q = c₂.lookup q) → k a c₁ = k a c₂)
@@ -351,16 +351,14 @@ theorem runWith_memoize_lookup_congr_gen {Q G α γ : Type} [BEq Q] [LawfulBEq Q
     · have hq2 : c₂.lookup q = none := by rw [← h q, hq]
       simp only [memoize_of_none dist q c₁ hq, memoize_of_none dist q c₂ hq2, pmf_norm]
       refine congrArg (PMF.bind (dist q)) (funext fun v => ih v fun z => ?_)
-      by_cases hz : z = q
-      · subst hz; simp [List.lookup]
-      · simp [List.lookup, beq_false_of_ne hz, h z]
+      simp only [List.lookup_cons, h z]
     · have hq2 : c₂.lookup q = some v := by rw [← h q, hq]
       simp only [memoize_of_some dist q c₁ v hq, memoize_of_some dist q c₂ v hq2, pmf_norm]
       exact ih v h
 
 /-- Running a `ProbOracleComp` against `memoize dist` from two initial caches with identical
 first-match `List.lookup` maps yields the same output marginal. -/
-theorem runWith_memoize_lookup_congr {Q G α : Type} [BEq Q] [LawfulBEq Q]
+theorem runWith_memoize_lookup_congr {Q G α : Type} [BEq Q]
     (dist : Q → PMF G) (prog : ProbOracleComp (fun _ : Q => G) α)
     {c₁ c₂ : List (Q × G)} (h : ∀ q, c₁.lookup q = c₂.lookup q) :
     (ProbOracleComp.runWith (memoize dist) prog c₁).map Prod.fst =
@@ -448,30 +446,58 @@ theorem runWith_answer_mapM_query {Q G : Type} [DecidableEq Q]
       · exact Function.update_self q (some v) c
     rw [hkeep q v hq₁, Option.getD_some]
 
-/-- Answering a duplicate-free list of uncached queries under a uniform oracle equals drawing an
-i.i.d. uniform list and batch-updating the cache via `updateList`. -/
-theorem answerList_fresh_nodup {Q G : Type} [DecidableEq Q] [Fintype G] [Nonempty G]
+/-- Every list in the support of `n` i.i.d. uniform draws has length `n`. -/
+private theorem mem_support_mapM_uniform_length {G : Type} [Fintype G] [Nonempty G]
+    (n : ℕ) {ds : List G}
+    (h : ds ∈ (ProbComp.eval ((List.replicate n ()).mapM fun _ => ProbComp.uniform G)).support) :
+    ds.length = n := by
+  induction n generalizing ds with
+  | zero =>
+    supp_cases h [List.replicate_zero, List.mapM_nil, ProbComp.eval_pure]
+    rfl
+  | succ n ih =>
+    simp only [List.replicate_succ, List.mapM_cons, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure] at h
+    supp_cases h with ⟨_, ds', hds', rfl⟩
+    simp [ih hds']
+
+/-- Answering any list of uncached queries under a uniform oracle equals drawing an i.i.d. uniform
+list and batch-updating the cache via `updateList` (without requiring `qs.Nodup`). -/
+theorem answerList_fresh {Q G : Type} [DecidableEq Q] [Fintype G] [Nonempty G]
     (qs : List Q) (c : Cache fun _ : Q => G)
-    (hnd : qs.Nodup) (hnone : ∀ q ∈ qs, c q = none) :
+    (hnone : ∀ q ∈ qs, c q = none) :
     answerList (fun _ : Q => Probability.PMF.uniformOfFintype G) qs c =
       (ProbComp.eval ((List.replicate qs.length ()).mapM fun _ => ProbComp.uniform G)).map
         (updateList c qs) := by
   induction qs generalizing c with
-  | nil => simp [answerList, updateList_nil_left]
+  | nil => simp [answerList]
   | cons q qs ih =>
-    obtain ⟨hq_not, hqs_nd⟩ := List.nodup_cons.mp hnd
-    have hq0 : c q = none := hnone q List.mem_cons_self
-    rw [answerList_cons, answer_of_none _ c q hq0]
-    simp only [List.length_cons, List.replicate_succ, List.mapM_cons, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
-      Function.comp_def]
-    refine congrArg (PMF.bind (Probability.PMF.uniformOfFintype G)) (funext fun d => ?_)
-    have hnone' : ∀ q' ∈ qs, Function.update c q (some d) q' = none := fun q' hq' => by
-      rw [Function.update_of_ne (fun h : q' = q => hq_not (h ▸ hq'))]
-      exact hnone q' (List.mem_cons_of_mem _ hq')
-    rw [ih (Function.update c q (some d)) hqs_nd hnone']
-    simp only [updateList_cons]
-    rfl
+    by_cases hmem : q ∈ qs
+    · rw [answerList_cons_of_mem _ hmem c, ih c fun q' hq' => hnone q' (List.mem_cons_of_mem _ hq')]
+      simp only [List.length_cons, List.replicate_succ, List.mapM_cons, ProbComp.eval_bind,
+        ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, updateList_cons]
+      trans (Probability.PMF.uniformOfFintype G).bind fun _ =>
+          (ProbComp.eval ((List.replicate qs.length ()).mapM fun _ => ProbComp.uniform G)).map
+            (updateList c qs)
+      · exact (PMF.bind_const _ _).symm
+      · refine congrArg (PMF.bind _) (funext fun d => ?_)
+        rw [← PMF.bind_pure_comp]
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun ds hds => ?_
+        rw [updateList_update_of_mem c (some d) hmem
+          (mem_support_mapM_uniform_length qs.length hds).symm.le]
+        rfl
+    · have hq0 : c q = none := hnone q List.mem_cons_self
+      rw [answerList_cons, answer_of_none _ c q hq0]
+      simp only [List.length_cons, List.replicate_succ, List.mapM_cons, ProbComp.eval_bind,
+        ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
+        Function.comp_def]
+      refine congrArg (PMF.bind (Probability.PMF.uniformOfFintype G)) (funext fun d => ?_)
+      have hnone' : ∀ q' ∈ qs, Function.update c q (some d) q' = none := fun q' hq' => by
+        rw [Function.update_of_ne (fun h : q' = q => hmem (h ▸ hq'))]
+        exact hnone q' (List.mem_cons_of_mem _ hq')
+      rw [ih (Function.update c q (some d)) hnone']
+      simp only [updateList_cons]
+      rfl
 
 /-- Dropping a single unused lazy-RO query leaves the output marginal of a `ProbOracleComp`
 unchanged under `answer dist`. -/

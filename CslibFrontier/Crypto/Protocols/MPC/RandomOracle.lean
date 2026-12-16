@@ -130,9 +130,10 @@ from `[]`, and return `((simView, (r.out₀, r.out₁)), cache)`. -/
 /-- Concrete two-party non-programmable random-oracle advantage bound for corrupt party `i : Fin 2`
 against `qD`-query-bounded (otherwise unbounded) adaptive distinguishers, comparing
 `twoPartyIdealNPROM F i S x₀ x₁` to a caller-supplied `realDist x₀ x₁` (not constrained to come
-from an oracle execution) under `Cslib.memoize (fun _ => PMF.uniformOfFintype G)`. Meaningful
-security comes from the concrete `bound` (and concrete `realDist`) proved by each protocol
-theorem. -/
+from an oracle execution) under `Cslib.memoize (fun _ => PMF.uniformOfFintype G)` (which requires
+`[LawfulBEq Q]` for consistent random-oracle lookup). Meaningful security comes from the concrete
+`bound` (and concrete `realDist`) proved by each protocol theorem; when `bound` depends on `D`, the
+statement is a reduction lemma rather than a standalone security claim. -/
 @[expose] def TwoPartyNPROMAdvBound
     (realDist : In₀ → In₁ → PMF ((View × (Out₀ × Out₁)) × List (Q × G)))
     (F : TwoPartyFunctionality In₀ In₁ Out₀ Out₁ Leak₀ Leak₁) (i : Fin 2)
