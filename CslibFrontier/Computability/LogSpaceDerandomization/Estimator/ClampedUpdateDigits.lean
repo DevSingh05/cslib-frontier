@@ -36,7 +36,8 @@ specifies these digits and shows that they represent the next clamped state.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib.RowCompression Cslib.SignedDigitStream
 
@@ -452,4 +453,4 @@ theorem clampedEntryDigits_value (floor : ℕ → Dig)
 
 end RetentionInputDigits
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
