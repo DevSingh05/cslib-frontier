@@ -252,7 +252,7 @@ its visible output marginal by at most `qMax * ε`. -/
 theorem closeTo_runWith_answer_of_hit_le {β : Type} (distribution : Query → PMF Value)
     (μ : PMF β) (base₁ : β → Cache (fun _ : Query => Value))
     (base₂ : Cache (fun _ : Query => Value)) (S : β → Set Query) (ε : ℝ≥0∞)
-    (hagree : ∀ a q, q ∉ S a → base₁ a q = base₂ q)
+    (hagree : ∀ a ∈ μ.support, ∀ q, q ∉ S a → base₁ a q = base₂ q)
     (hhit : ∀ q, μ.toOuterMeasure {a | q ∈ S a} ≤ ε)
     {qMax : ℕ} (program : ProbOracleComp (fun _ : Query => Value) α)
     (hq : program.IsQueryBounded qMax) :
@@ -262,8 +262,8 @@ theorem closeTo_runWith_answer_of_hit_le {β : Type} (distribution : Query → P
       ((ProbOracleComp.runWith (answer distribution) program base₂).map Prod.fst)
       ((qMax : ℝ≥0∞) * ε) := by
   let ν := ProbOracleComp.runWith (withTranscript (answer distribution)) program (base₂, [])
-  have hmix := CloseTo.bind_right_tsum μ fun a _ =>
-    closeTo_runWith_answer_of_agree_off distribution (S a) (hagree a) program
+  have hmix := CloseTo.bind_right_tsum μ fun a ha =>
+    closeTo_runWith_answer_of_agree_off distribution (S a) (hagree a ha) program
   rw [PMF.bind_const] at hmix
   refine hmix.mono ?_
   have hton :

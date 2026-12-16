@@ -36,6 +36,7 @@ the value at each index. Values need not be distinct: mapping a list retains eve
 
 * `List.Enumeration.get_eq`: lookup at a position equals evaluation at its corresponding index.
 * `List.appendIndexEquiv_lt_iff`: positions of `left` precede positions of `right`.
+* `List.Perm.exists_equiv`: permutations of lists admit an element-preserving index bijection.
 -/
 
 @[expose] public section
@@ -180,5 +181,35 @@ def append {xs ys : List α} {f : ι → α} {g : κ → α}
     | inr j => simpa [get_eq_getElem, finSumFinEquiv] using right.get_eq j
 
 end Enumeration
+
+/-- Two lists that are permutations of each other admit an index bijection preserving elements. -/
+theorem Perm.exists_equiv {l₁ l₂ : List α} (h : l₁.Perm l₂) :
+    ∃ e : Fin l₁.length ≃ Fin l₂.length, ∀ i : Fin l₁.length, l₂[e i] = l₁[i] := by
+  induction h with
+  | nil => exact ⟨Equiv.refl _, fun i => Fin.elim0 i⟩
+  | cons _ _ ih =>
+    obtain ⟨e, he⟩ := ih
+    refine ⟨{
+      toFun := Fin.cases 0 (fun i => (e i).succ)
+      invFun := Fin.cases 0 (fun j => (e.symm j).succ)
+      left_inv := fun i => by cases i using Fin.cases <;> simp
+      right_inv := fun j => by cases j using Fin.cases <;> simp
+    }, fun i => by cases i using Fin.cases with
+      | zero => rfl
+      | succ i => exact he i⟩
+  | swap x y l =>
+    let i0 : Fin (y :: x :: l).length := ⟨0, by simp⟩
+    let i1 : Fin (y :: x :: l).length := ⟨1, by simp⟩
+    refine ⟨Equiv.swap i0 i1, fun ⟨k, hk⟩ => ?_⟩
+    rcases k with _ | _ | k
+    · simp [i0, i1, Equiv.swap_apply_left]
+    · simp [i0, i1, Equiv.swap_apply_right]
+    · have hne0 : (⟨k + 2, hk⟩ : Fin (y :: x :: l).length) ≠ i0 := by simp [i0]
+      have hne1 : (⟨k + 2, hk⟩ : Fin (y :: x :: l).length) ≠ i1 := by simp [i1]
+      simp [Equiv.swap_apply_of_ne_of_ne hne0 hne1]
+  | trans _ _ ih₁ ih₂ =>
+    obtain ⟨e₁, h₁⟩ := ih₁
+    obtain ⟨e₂, h₂⟩ := ih₂
+    exact ⟨e₁.trans e₂, fun i => (h₂ (e₁ i)).trans (h₁ i)⟩
 
 end List

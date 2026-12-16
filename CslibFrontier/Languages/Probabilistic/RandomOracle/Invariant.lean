@@ -330,50 +330,6 @@ theorem mem_support_runWith_memoize_lookup_of_some {Q G α : Type} [BEq Q] [Lawf
     (fun q _ hs _ _ hstep => (mem_support_memoize_lookup dist q hstep).2.1 q₀ v hs)
     prog c hc a c' hmem
 
-/-- Querying `q₀` after any adaptive `ProbOracleComp` run against `memoize dist` returns `v`
-deterministically whenever `c.lookup q₀ = some v` at the start. -/
-private theorem runWith_memoize_bind_query_of_some {Q G α : Type} [BEq Q] [LawfulBEq Q]
-    (dist : Q → PMF G) (q₀ : Q) (v : G) (prog : ProbOracleComp (fun _ : Q => G) α)
-    {c : List (Q × G)} (hc : c.lookup q₀ = some v) :
-    ((ProbOracleComp.runWith (memoize dist) prog c).bind fun (_, c') =>
-        (memoize dist q₀ c').map Prod.fst) = PMF.pure v := by
-  have hconst : ∀ x ∈ (ProbOracleComp.runWith (memoize dist) prog c).support,
-      (memoize dist q₀ x.2).map Prod.fst = PMF.pure v := fun ⟨_, c'⟩ hmem => by
-    have hlk := mem_support_runWith_memoize_lookup_of_some dist prog hc hmem
-    simp [memoize_of_some dist q₀ c' v hlk]
-  exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure v) hconst).trans
-    (PMF.bind_const _ _)
-
-/-- Querying `q₀` after any adaptive `ProbOracleComp` run against `memoize dist` has marginal
-`dist q₀` whenever `c.lookup q₀ = none` at the start (regardless of whether `prog` queried `q₀`). -/
-theorem runWith_memoize_bind_query_of_none {Q G α : Type} [BEq Q] [LawfulBEq Q]
-    (dist : Q → PMF G) (q₀ : Q) (prog : ProbOracleComp (fun _ : Q => G) α)
-    {c : List (Q × G)} (hc : c.lookup q₀ = none) :
-    ((ProbOracleComp.runWith (memoize dist) prog c).bind fun (_, c') =>
-        (memoize dist q₀ c').map Prod.fst) = dist q₀ := by
-  induction prog using ProbOracleComp.induction generalizing c with
-  | pure a =>
-    simp only [ProbOracleComp.runWith_pure, memoize_of_none dist q₀ c hc, pmf_norm, PMF.bind_pure]
-  | sample_bind n cont ih =>
-    rw [ProbOracleComp.runWith_sample_bind, PMF.bind_bind]
-    exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => dist q₀) fun i _ => ih i hc).trans
-      (PMF.bind_const _ _)
-  | query_bind q cont ih =>
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
-    by_cases hq : q = q₀
-    · subst hq
-      simp only [memoize_of_none dist q c hc, pmf_norm]
-      refine (Probability.PMF.bind_congr_on_support _ _ PMF.pure fun v _ => ?_).trans
-        (PMF.bind_pure _)
-      exact runWith_memoize_bind_query_of_some dist q v (cont v) (by simp)
-    · refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => dist q₀)
-          fun ⟨v, c₁⟩ hstep => ?_).trans (PMF.bind_const _ _)
-      have hc₁ : c₁.lookup q₀ = none := by
-        supp_cases hstep [mem_support_memoize_iff] with ⟨_, rfl⟩ | ⟨_, _, rfl⟩
-        · exact hc
-        · rw [List.lookup_cons, beq_false_of_ne (Ne.symm hq), hc]
-      exact ih v hc₁
-
 /-- Running a `ProbOracleComp` against `memoize dist` from two initial caches with identical
 first-match `List.lookup` maps produces identical distributions under any continuation `k`
 invariant under `List.lookup` equivalence. -/
@@ -487,16 +443,9 @@ theorem runWith_answer_mapM_query {Q G : Type} [DecidableEq Q]
     refine Probability.PMF.map_congr_on_support _ _ _ fun c₂ hc₂ => ?_
     obtain ⟨hkeep, _⟩ := mem_support_answerList dist qs c₁ hc₂
     have hq₁ : c₁ q = some v := by
-      cases hq : c q with
-      | some v₀ =>
-        rw [answer_of_some _ c q v₀ hq] at hmem
-        supp_cases hmem
-        exact hq
-      | none =>
-        rw [answer_of_none _ c q hq, PMF.mem_support_map_iff] at hmem
-        obtain ⟨w, -, heq⟩ := hmem
-        cases heq
-        exact Function.update_self q (some v) c
+      rcases (OracleComp.mem_support_answer_iff dist q).mp hmem with ⟨hq, rfl⟩ | ⟨_, _, rfl⟩
+      · exact hq
+      · exact Function.update_self q (some v) c
     rw [hkeep q v hq₁, Option.getD_some]
 
 /-- Answering a duplicate-free list of uncached queries under a uniform oracle equals drawing an
@@ -580,6 +529,18 @@ theorem runWith_memoize_discard_prog {Q G α β : Type} [BEq Q] [LawfulBEq Q]
     simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
     simp_rw [fun r : G × List (Q × G) => ih r.1 r.2]
     exact runWith_memoize_discard_one dist q prog c
+
+/-- Querying `q₀` after any adaptive `ProbOracleComp` run against `memoize dist` has marginal
+`dist q₀` whenever `c.lookup q₀ = none` at the start (regardless of whether `prog` queried `q₀`). -/
+theorem runWith_memoize_bind_query_of_none {Q G α : Type} [BEq Q] [LawfulBEq Q]
+    (dist : Q → PMF G) (q₀ : Q) (prog : ProbOracleComp (fun _ : Q => G) α)
+    {c : List (Q × G)} (hc : c.lookup q₀ = none) :
+    ((ProbOracleComp.runWith (memoize dist) prog c).bind fun (_, c') =>
+        (memoize dist q₀ c').map Prod.fst) = dist q₀ := by
+  have h := runWith_memoize_discard_prog dist prog
+    (ProbOracleComp.query (spec := fun _ : Q => G) q₀) c
+  simpa only [ProbOracleComp.runWith_query, memoize_of_none dist q₀ c hc, pmf_norm,
+    PMF.bind_pure] using h
 
 end RandomOracle
 

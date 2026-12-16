@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.List.Equiv
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
@@ -1564,47 +1565,13 @@ private theorem sortedMinProd_list_opt_and_attained :
         omega
       · simp only [List.prod_cons, sortedMinProd, take, hprod_r]
 
-private theorem exists_equiv_of_perm {α : Type*} {l₁ l₂ : List α} (h : l₁.Perm l₂) :
-    ∃ e : Fin l₁.length ≃ Fin l₂.length, ∀ i : Fin l₁.length, l₂.get (e i) = l₁.get i := by
-  induction h with
-  | nil => exact ⟨Equiv.refl _, fun i => Fin.elim0 i⟩
-  | cons x _ ih =>
-    obtain ⟨e, he⟩ := ih
-    refine ⟨(finSuccEquiv _).trans ((Equiv.optionCongr e).trans (finSuccEquiv _).symm), fun i => ?_⟩
-    refine Fin.cases ?_ (fun j => ?_) i
-    · simp
-    · simpa using he j
-  | swap x y l =>
-    let e : Fin (y :: x :: l).length ≃ Fin (x :: y :: l).length :=
-      Equiv.swap ⟨0, by simp⟩ ⟨1, by simp⟩
-    refine ⟨e, fun i => ?_⟩
-    rcases i with ⟨k, hk⟩
-    match k with
-    | 0 =>
-      have h0 : e ⟨0, hk⟩ = ⟨1, by simp⟩ := Equiv.swap_apply_left _ _
-      rw [h0]; rfl
-    | 1 =>
-      have h1 : e ⟨1, hk⟩ = ⟨0, by simp⟩ := Equiv.swap_apply_right _ _
-      rw [h1]; rfl
-    | k' + 2 =>
-      have hne0 : (⟨k' + 2, hk⟩ : Fin (y :: x :: l).length) ≠ ⟨0, by simp⟩ := fun h =>
-        Nat.succ_ne_zero _ (congrArg Fin.val h)
-      have hne1 : (⟨k' + 2, hk⟩ : Fin (y :: x :: l).length) ≠ ⟨1, by simp⟩ := fun h =>
-        Nat.succ_ne_zero _ (Nat.succ.inj (congrArg Fin.val h))
-      have heq : e ⟨k' + 2, hk⟩ = ⟨k' + 2, hk⟩ := Equiv.swap_apply_of_ne_of_ne hne0 hne1
-      rw [heq]; rfl
-  | trans _ _ ih₁ ih₂ =>
-    obtain ⟨e₁, he₁⟩ := ih₁
-    obtain ⟨e₂, he₂⟩ := ih₂
-    exact ⟨e₁.trans e₂, fun i => by rw [Equiv.trans_apply, he₂, he₁]⟩
-
 private theorem exists_perm_sorted {n : ℕ} (sizes : Fin n → ℕ) :
     ∃ σ : Equiv.Perm (Fin n),
       ((List.finRange n).map sizes).mergeSort (· ≤ ·) = (List.finRange n).map (sizes ∘ σ) := by
   set L₁ := (List.finRange n).map sizes
   set L₂ := L₁.mergeSort (· ≤ ·)
   have hperm : L₁.Perm L₂ := (List.mergeSort_perm L₁ (· ≤ ·)).symm
-  obtain ⟨e, he⟩ := exists_equiv_of_perm hperm
+  obtain ⟨e, he⟩ := hperm.exists_equiv
   have hlen1 : L₁.length = n := by simp [L₁]
   have hlen2 : L₂.length = n := by rw [← hperm.length_eq, hlen1]
   let eFin : Equiv.Perm (Fin n) := (finCongr hlen1).symm.trans (e.trans (finCongr hlen2))
@@ -1617,8 +1584,8 @@ private theorem exists_perm_sorted {n : ℕ} (sizes : Fin n → ℕ) :
     have hcancel : eFin (eFin.symm idx) = idx := eFin.apply_symm_apply idx
     have hstep : (finCongr hlen2) (e ((finCongr hlen1).symm (eFin.symm idx))) = idx := hcancel
     exact (finCongr hlen2).injective (by rw [hstep, Equiv.apply_symm_apply])
-  rw [h2] at h1
-  simpa [L₁, L₂, idx] using h1
+  have h1' := (congrArg (fun j : Fin L₂.length => L₂[j]) h2).symm.trans h1
+  simpa [L₁, L₂, idx] using h1'
 
 /-- Optimality and attainment of `gridMinProd sizes d`. -/
 theorem gridMinProd_le_prod_and_attained {n : ℕ} (sizes : Fin n → ℕ)

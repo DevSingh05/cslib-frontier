@@ -34,7 +34,9 @@ Key conventions and model boundaries:
 * **Non-programmable ROM (`NPROMSimulator`)**: given the corrupted party's input, primary output,
   and explicit leakage, the simulator runs against a fresh lazy uniform random oracle
   `Cslib.memoize (fun _ => PMF.uniformOfFintype G)` starting from `[]` without programming override
-  entries, returning a simulated view and the queried cache (`twoPartyIdealNPROM`).
+  entries, returning a simulated view and the queried cache (`twoPartyIdealNPROM`). Note that
+  `Cslib.memoize` models a consistent lazy random oracle only when `[LawfulBEq Q]` holds (the
+  definitions keep `[BEq Q]` to match `RandomOracle.lean`).
 * **Relation to `MPC.semiHonestAdvantage` / `MPC.ProtocolFamily.SemiHonestWithin` /
   `OPRF.FIPR.PSI`**: the generic `MPC` framework models oracle-free or memoryless-world protocols
   over `MPC.Functionality m` (where inputs are fixed and leakage must be folded into `Out` or
