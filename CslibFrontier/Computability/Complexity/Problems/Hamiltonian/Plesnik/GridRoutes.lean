@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchPorts
-import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 import CslibFrontier.Foundations.Data.List.Range
@@ -101,17 +101,21 @@ def PlacedPatch.exitArc (tile : PlacedPatch V) (i : Fin tile.instruction.portCou
       (2 * i.val + 1) :=
   tile.orient _ (patchTemplate_port_edges _ i).2
 
+/-- A template vertex on a placed arc is one of its two oriented endpoints. -/
+theorem PlacedPatch.Arc.incident_of_vertex_mem_support
+    {tile : PlacedPatch V} {u v w : ℕ} (arc : tile.Arc u v)
+    (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
+    (h : realPoint (Graph.drawingPosition (patchTemplateGraph tile.instruction) tile.drawing w) ∈
+      support arc.route) : w = u ∨ w = v := by
+  obtain ⟨i, edge, support_eq⟩ := arc.listedSupport
+  have ends := tile.planar.avoidsVertices i.val i.isLt w hw (support_eq ▸ h)
+  rwa [edge] at ends
+
 private theorem PlacedPatch.Arc.avoids {tile : PlacedPatch V} {u v w : ℕ}
     (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
     (hu : w ≠ u) (hv : w ≠ v) :
     realPoint (Graph.drawingPosition (patchTemplateGraph tile.instruction) tile.drawing w) ∉
-      support arc.route := by
-  obtain ⟨i, edge, support_eq⟩ := arc.listedSupport
-  rw [support_eq]
-  intro h
-  have ends := tile.planar.avoidsVertices i.val i.isLt w hw h
-  rw [edge] at ends
-  exact ends.elim hu hv
+      support arc.route := fun h => (arc.incident_of_vertex_mem_support hw h).elim hu hv
 
 private theorem PlacedPatch.Arc.contact_of_ne {tile : PlacedPatch V} {u v w z : ℕ}
     (r : tile.Arc u v) (s : tile.Arc w z) (ne : (u, v) ≠ (w, z)) {p : ℝ × ℝ}
@@ -522,10 +526,11 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
     let e := ThreeOr.capGraph.edges[i.val]
     let u := 24 * c.val + e.1
     let v := 24 * c.val + e.2
-    (u, v) ∈ (directedGraph F).edges ∧
-      ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
-        route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
-        support route = support ((placedClause c.val).routes.getD i.val []) := by
+    let route := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c.val)
+      i.val).reverse
+    (u, v) ∈ (directedGraph F).edges ∧ IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
+      support route = support ((placedClause c.val).routes.getD i.val []) := by
   let e := ThreeOr.capGraph.edges[i.val]
   have mem : e ∈ ThreeOr.capGraph.edges := List.getElem_mem _
   rw [ThreeOr.capGraph_edges] at mem
@@ -543,7 +548,7 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
   change (u.val, v.val) = ThreeOr.capGraph.edges[i.val] at hv
   rw [← hv] at start finish ⊢
   rw [position u, position v]
-  exact ⟨mem_directedGraph_clause_cap_arc F c arc, _, orthogonal, simple, start, finish, trace⟩
+  exact ⟨mem_directedGraph_clause_cap_arc F c arc, orthogonal, simple, start, finish, trace⟩
 
 private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (exit : Bool) :
@@ -1115,11 +1120,6 @@ theorem fanLink_disjoint_stationFanLinkRoute_exit (F : Formula n)
       (fun e => (al.ne e.symm).elim) (fun _ => by decide),
     fanVariableEntryExit_disjoint F order⟩
 
-private theorem targetRank_lt (key : Fin n × Bool) : bucketRank key < 2 * n := by
-  have h := key.1.isLt
-  unfold bucketRank
-  split <;> omega
-
 /-- The joins at the ends of a fan chain lie in the same linear-size grid box
 as all variable-station terminals. -/
 theorem stationFanLinkRoute_point_bounds (F : Formula n)
@@ -1128,7 +1128,7 @@ theorem stationFanLinkRoute_point_bounds (F : Formula n)
     0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
       0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
   let rank := bucketRank (target F (grouped F)[lane.val])
-  have hrank := targetRank_lt (target F (grouped F)[lane.val])
+  have hrank := bucketRank_lt (target F (grouped F)[lane.val])
   have railBounds : p = variableRailPoint F rank exit →
       0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
         0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
@@ -1278,7 +1278,8 @@ private theorem complementPort_tag (F : Formula n) (v : Fin (n + 1)) (positive :
       (Base.signedVariable v positive, false) := by
   cases positive <;> rfl
 
-private theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
+/-- The numbered complement terminal is the corresponding signed station rail point. -/
+theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
     Graph.drawingPosition ExclusiveOr.slabGraph (variableComplement F v)
       (2 * (!positive).toNat + exit.toNat) =
       variableRailPoint F (2 * v.val + (!positive).toNat) exit := by
@@ -1987,11 +1988,11 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
 
 /-- The layout routes out of a clause, indexed by the source vertex inside its cap. -/
 inductive ClauseSourceRoute (F : Formula n) (c : Fin F.length) : Fin 24 → Route → Prop
-  /-- An arc retained in the cap uses the support of its listed cap route. -/
+  /-- An arc retained in the cap uses its listed route oriented from source to destination. -/
   | cap (u : Fin 24) (i : Fin ThreeOr.capGraph.edges.length)
-      (source : ThreeOr.capGraph.edges[i.val].1 = u.val) (route : Route)
-      (trace : support route = support ((placedClause c.val).routes.getD i.val [])) :
-      ClauseSourceRoute F c u route
+      (source : ThreeOr.capGraph.edges[i.val].1 = u.val) :
+      ClauseSourceRoute F c u
+        (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c.val) i.val).reverse
   /-- An inter-clause bridge leaves the cap's exit and enters the next cap. -/
   | bridge (next : c.val + 1 < F.length) : ClauseSourceRoute F c 17 (clauseBridge c.val)
   /-- The last cap's exit takes the turn to the first relay column. -/
@@ -2026,9 +2027,8 @@ theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {
     dsimp only at h
     rw [eq] at h
     rw [← dest] at h
-    obtain ⟨route, orthogonal, simple, start, finish, trace⟩ := h
-    exact ⟨route, orthogonal, simple, start, finish,
-      .cap u ⟨i, hi⟩ (congrArg Prod.fst eq) route trace⟩
+    obtain ⟨orthogonal, simple, start, finish, _⟩ := h
+    exact ⟨_, orthogonal, simple, start, finish, .cap u ⟨i, hi⟩ (congrArg Prod.fst eq)⟩
   · by_cases next : c.val + 1 < F.length
     · have ⟨_, start, finish⟩ := clauseBridge_draws_arc F c next
       exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm,
