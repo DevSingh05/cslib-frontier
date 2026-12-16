@@ -6823,6 +6823,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.BoundedRationalR
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.NamedValue
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness
 public import CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedDescent
 public import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
 public import CslibFrontier.Algorithms.Lean.LexBFS.Basic
 public import CslibFrontier.Algorithms.LinearAlgebra.BoxGainCertificate
