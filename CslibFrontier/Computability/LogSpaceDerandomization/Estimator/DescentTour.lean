@@ -34,17 +34,17 @@ more than its slack.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.DescentLine`: the line of a term.
-* `Matrix.HierarchyParams.H4RankEnvironment.PositionDescent`: rows with grouped routes and lines.
-* `Matrix.HierarchyParams.H4RankEnvironment.PositionDescent.Node`: the nodes of the descent.
-* `Matrix.HierarchyParams.H4RankEnvironment.PositionDescent.tour`: the descent as a tour, with
+* `DescentLine`: the line of a term.
+* `PositionDescent`: rows with grouped routes and lines.
+* `PositionDescent.Node`: the nodes of the descent.
+* `PositionDescent.tour`: the descent as a tour, with
   the predecessors given by candidates that the forward step must reproduce.
-* `Matrix.HierarchyParams.H4RankEnvironment.PositionDescent.Legal`: legal states, a pure check
+* `PositionDescent.Legal`: legal states, a pure check
   of bounds on the node.
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.PositionDescent.sound`: the descent is a sound tour
+* `PositionDescent.sound`: the descent is a sound tour
   on legal states, when the inverse routes, tokens and final maps undo the forward ones.
 -/
 
