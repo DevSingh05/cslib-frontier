@@ -342,6 +342,7 @@ theorem advantage_dlinGame_le_ddhGame (setup : ℕ → PMF F.Desc) (D : DLINDist
         (F.ddhRandomGame setup (ddhToDLINDistinguisher F D) n) + 6 / 2 ^ n := by
   have hreal : Game.advantage (dlinRealGame F setup D n)
       (F.ddhRealGame setup (ddhToDLINDistinguisher F D) n) ≤ 3 / 2 ^ n := by
+    rw [F.ddhRealGame_eq]
     let tail (d : F.Desc) (xu xv b α β : ZMod (F.order d)) : Game :=
       let g := F.generator d
       ProbComp.eval (D n d (xu • g) (xv • g) (α • g) (xu • (β • g)) ((b * xv) • g)
@@ -361,6 +362,7 @@ theorem advantage_dlinGame_le_ddhGame (setup : ℕ → PMF F.Desc) (D : DLINDist
       rfl
   have hrand : Game.advantage (dlinRandomGame F setup D n)
       (F.ddhRandomGame setup (ddhToDLINDistinguisher F D) n) ≤ 3 / 2 ^ n := by
+    rw [F.ddhRandomGame_eq]
     let tail (d : F.Desc) (xu xv b α β : ZMod (F.order d)) : Game :=
       let g := F.generator d
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>

@@ -114,8 +114,8 @@ theorem readPoint_wins (setup : ℕ → PMF primeFields.Desc) (n : ℕ) :
   rw [Game.succProbability_eq_one_iff]
   simp only [PrimeOrderGroupFamily.discreteLogGame, readPoint, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure, ProbComp.eval_pure]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun d _ => ?_
-  refine PMF.bind_eq_pure_of_forall_mem_support fun a _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun d _ => ?_
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun a _ => ?_
   rw [h d a]
   simp
 

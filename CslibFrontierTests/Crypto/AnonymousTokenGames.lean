@@ -679,7 +679,7 @@ private theorem replay_and_refund_replies :
       ⟨[], [], [], [], [], []⟩) = PMF.pure (some ⟨10, 7, 0⟩, bound) ∧
     ProbComp.eval ((chalBindOracle toyActScheme key (.spend (10, 7, 2, 10) 0 2)).run bound) =
       PMF.pure (none, bound) := by
-  simp [consOracle, chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
+  simp [StateT.run, consOracle, chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
     ConsState.totalSpent, ConsState.totalRefunded, sumForCtx]
 
 /-- Honest client adversary issuing 10 credits, spending 4 twice with the SAME nullifier (second
@@ -709,7 +709,7 @@ private theorem succProbability_doubleSpendAndDoubleRefund_zero :
     simp only [consExperiment, doubleSpendAndDoubleRefundAdversary,
       ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
       StateT.run_bind, StateT.run_pure]
-    exact ⟨hspend, hreplay, hrefund, hrefundAgain⟩
+    simp [hspend, hreplay, hrefund, hrefundAgain]
   simp [Experiment.succProbability, Game.succProbability, heval]
 
 /-! ### 7. `ACT-ChalBind`: MitM challenge-hijack witness on a challenge-ignoring scheme -/

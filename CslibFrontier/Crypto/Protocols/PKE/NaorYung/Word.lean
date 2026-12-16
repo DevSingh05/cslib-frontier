@@ -945,7 +945,8 @@ private theorem padBitNIZK_isZK {Rel : ℕ → List Bool → List Bool → Prop}
     exact ⟨by realize_ppt [D'], by realize_ppt [D']⟩
   refine (hZK D' hD').congr fun n => ?_
   simp [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment, padBitNIZK, D',
-    CRSNIZK.ValidZKAdversary, pmf_norm, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    CRSNIZK.ValidZKAdversary, pmf_norm, Function.comp_def]
+  rfl
 
 private theorem padBitNIZK_isSound {Rel : ℕ → List Bool → List Bool → Prop}
     (hSnd : N.IsSound Rel) : (padBitNIZK N).IsSound Rel := by

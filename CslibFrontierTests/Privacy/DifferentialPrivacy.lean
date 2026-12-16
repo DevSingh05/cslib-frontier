@@ -245,16 +245,15 @@ example : ∃ M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ),
     Real.sqrt (Fintype.card Unit : ℝ) ≤ 36 * (12 * 48 + 1) * (1 / 2) := by
   let noise := discreteLaplace (1 / (1 / 2)) (by norm_num)
   let project (x : Fin 576 → Unit → Bool) := fun i => x i ()
-  let M (x : Fin 576 → Unit → Bool) :=
-    ((addNoise countTrue noise (project x)).map fun z => (z : ℝ)).map
-      fun z (_ : Unit) => z
+  let M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ) := fun x =>
+    (addNoise countTrue noise (project x)).map fun z (_ : Unit) => (z : ℝ)
   have hdp : DifferentiallyPrivate HammingAdjacent M (1 / 2) 0 := by
     have h := differentiallyPrivate_addNoise_discreteLaplace one_pos
       (sensitivity_countTrue (n := 576)) (ε := 1 / 2) (by norm_num)
-    simpa only [M, Function.comp_apply] using
-      ((h.comp (Adj' := HammingAdjacent) project (fun _ _ hxy _ hi _ hj =>
+    simpa only [M] using
+      (h.comp (Adj' := HammingAdjacent) project (fun _ _ hxy _ hi _ hj =>
         hxy (fun e => hi (congrFun e ())) (fun e => hj (congrFun e ())))).map
-        (fun z : ℤ => (z : ℝ))).map (fun z (_ : Unit) => z)
+        (fun z : ℤ => fun _ : Unit => (z : ℝ))
   have hacc : ∀ x j, ENNReal.ofReal (1 - 1 / 12) ≤
       (M x).toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ 48} := by
     intro x j
@@ -266,9 +265,8 @@ example : ∃ M : (Fin 576 → Unit → Bool) → PMF (Unit → ℝ),
       rw [neg_div, Real.exp_neg, ← div_eq_mul_inv, div_le_iff₀ (Real.exp_pos _)]
       linarith [Real.add_one_le_exp (48 / (1 / (1 / 2)))]
     have heq : (countTrue (project x) : ℝ) = oneWayMarginals x () := by
-      rw [oneWayMarginals_apply, countTrue, Int.cast_sum]
+      simp only [oneWayMarginals_apply, countTrue, Finset.sum_boole]
       norm_cast
-      rw [Finset.sum_boole (R := ℤ)]
     rw [ENNReal.ofReal_sub _ (by norm_num), ENNReal.ofReal_one]
     rw [show M x = noise.map (fun z (_ : Unit) => ((countTrue (project x) + z : ℤ) : ℝ)) by
       simp only [M, addNoise, PMF.map_comp, Function.comp_apply]]

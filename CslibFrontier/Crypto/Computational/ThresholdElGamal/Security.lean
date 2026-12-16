@@ -652,6 +652,7 @@ private theorem advantage_ddhRealGame_thresholdElGamalSimGame_le (F : PrimeOrder
         (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary bit) n)
       (thresholdElGamalSimGame F valid encodeMsg setup params corrupt adversary bit n) ≤
       (((params n).threshold - 1 : ℕ) : ℝ≥0) / 2 ^ n := by
+  rw [F.ddhRealGame_eq]
   refine Game.advantage_bind_le_of_support (setup n) _ _ fun d _ => ?_
   let K (a : Fin ((params n).threshold - 1) → ZMod (F.order d)) : Game := do
     let α ← PMF.uniformOfFintype (ZMod (F.order d))
