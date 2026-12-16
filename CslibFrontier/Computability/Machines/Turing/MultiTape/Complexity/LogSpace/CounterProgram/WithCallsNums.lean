@@ -35,7 +35,8 @@ frames.
 * `Turing.CounterProgram.WithCalls.Nums.nth_enc`, `Turing.CounterProgram.WithCalls.Nums.drop_enc`:
   decoding.
 * `Turing.CounterProgram.WithCalls.Nums.enc_injective`: the encoding is injective.
-* `Turing.CounterProgram.WithCalls.Nums.cons_lt`: the size of `cons`.
+* `Turing.CounterProgram.WithCalls.Nums.cons_lt`, `Turing.CounterProgram.WithCalls.Nums.len_enc_le`:
+  the size of `cons` and of an encoded list.
 -/
 
 @[expose] public section
@@ -233,6 +234,27 @@ theorem drop_le (j E : ℕ) : drop j E ≤ E := by
   | succ j ih => exact (ih (tl E)).trans (tl_le E)
 
 theorem nth_le (j E : ℕ) : nth j E ≤ E := (hd_le _).trans (drop_le j E)
+
+theorem le_cons_left (v E : ℕ) : v ≤ cons v E := by simpa using nth_le 0 (cons v E)
+
+theorem le_cons_right (v E : ℕ) : E ≤ cons v E := by simpa using tl_le (cons v E)
+
+/-- The number of binary digits is `Nat.size`. -/
+theorem len_eq_size (v : ℕ) : len v = Nat.size v :=
+  le_antisymm (len_le_of_lt_two_pow (Nat.lt_size_self v)) (Nat.size_le.mpr (lt_two_pow_len v))
+
+/-- The digits of `cons`: at most twice those of the number, plus three. -/
+theorem len_cons_le (v E : ℕ) : len (cons v E) ≤ 2 * len v + len E + 3 :=
+  len_le_of_lt_two_pow (cons_lt (lt_two_pow_len v) (lt_two_pow_len E))
+
+/-- **The digits of an encoded list**: at most twice those of its numbers, plus three for each. -/
+theorem len_enc_le (l : List ℕ) : len (enc l) ≤ 2 * (l.map len).sum + 3 * l.length := by
+  induction l with
+  | nil => simp [enc]
+  | cons v l ih =>
+    have := len_cons_le v (enc l)
+    simp only [enc, List.map_cons, List.sum_cons, List.length_cons]
+    omega
 
 /-! ### The primitives -/
 
