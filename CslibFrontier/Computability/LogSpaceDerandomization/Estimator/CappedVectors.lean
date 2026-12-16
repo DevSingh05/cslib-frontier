@@ -139,9 +139,9 @@ theorem cappedReads_vector (p : EstimatorParams) (N ζBits ηBits c margin preci
 variable {N : ℕ} {B : HierarchyBase concreteParams}
 
 /-- Agreement below `M` survives restricting the reads to the clocks below `M`. -/
-private theorem agrees_splice {E : ℕ → Estimates P concreteParams} {Q : PortSystem B E N}
+private theorem agrees_splice {E : ℕ → Estimates P concreteParams} {Q : PortSystem P B N}
     {read fresh : DescriptorRead concreteParams.m} {c M : ℕ}
-    (h : read.Agrees Q c M 1) : (read.splice fresh M).Agrees Q c M 1 where
+    (h : read.Agrees Q E c M 1) : (read.splice fresh M).Agrees Q E c M 1 where
   basePort := h.basePort
   baseCount_le := h.baseCount_le
   stage := h.stage
@@ -159,9 +159,9 @@ private theorem agrees_splice {E : ℕ → Estimates P concreteParams} {Q : Port
     exact h.vector τ clock σ x hclock
 
 /-- Agreement below `M` gives agreement below every budget `b ≤ M`, at every positive slack. -/
-private theorem agrees_lower {E : ℕ → Estimates P concreteParams} {Q : PortSystem B E N}
+private theorem agrees_lower {E : ℕ → Estimates P concreteParams} {Q : PortSystem P B N}
     {read : DescriptorRead concreteParams.m} {c M b d : ℕ}
-    (h : read.Agrees Q c M 1) (hb : b ≤ M) (hd : 0 < d) : read.Agrees Q c b d where
+    (h : read.Agrees Q E c M 1) (hb : b ≤ M) (hd : 0 < d) : read.Agrees Q E c b d where
   basePort := h.basePort
   baseCount_le := h.baseCount_le
   stage := h.stage
@@ -235,15 +235,15 @@ estimates at `b`, in the unit `2 ^ (c + r)`. A detector's scores are evaluated o
 score rows computed from the reads, which `hθ` fits into the clamp unit. A midpoint line sums
 `N ≤ 2 ^ r` ports. -/
 theorem cappedLineDigit_value (p : EstimatorParams) (e₀ : ZMod P → ℝ)
-    (Q : PortSystem B (estimates p B e₀) N) {M b ζBits ηBits c margin r : ℕ} (hb : b < M)
-    (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+    (Q : PortSystem P B N) {M b ζBits ηBits c margin r : ℕ} (hb : b < M)
+    (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
     (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hbb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
-    (hθ : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+    (hbb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (estimates p B e₀ m).Shaped) (hN : N ≤ 2 ^ r)
-    (read : DescriptorRead concreteParams.m) (hread : read.Agrees Q c M 1)
+    (read : DescriptorRead concreteParams.m) (hread : read.Agrees Q (estimates p B e₀) c M 1)
     (v : VecTask P) (σ : Environment P 3) (x : ZMod P) (i : ℕ) :
     let E := estimates p B e₀ b
     (2 : ℝ) ^ (c + r) * streamVal (fun t =>
@@ -271,7 +271,8 @@ theorem cappedLineDigit_value (p : EstimatorParams) (e₀ : ZMod P → ℝ)
         exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
       have hreads (j : ℕ) (_ : j < groups b) :=
         agrees_lower hread hb.le (dyadicSlack_pos (groups b) j)
-      have hcov : ∀ {m}, m < b → Q.CoversRowsAt m := fun hm => hcover (hm.trans hb)
+      have hcov : ∀ {m}, m < b → Q.CoversRowsAt (estimates p B e₀) m :=
+        fun hm => hcover (hm.trans hb)
       have hscore (z : ZMod P) : (streamVal fun t =>
           ((encodedStreams read p N ζBits ηBits c margin τ b σ z).rowOutputDigits
             (unitRowExpr (c + 4 + margin + 3) .score)
@@ -328,17 +329,18 @@ every vector call at `M` represent the vector of the estimates at `M`. The lines
 `2 ^ (c + r)`, which bounds every line since `K ≤ N ≤ 2 ^ r` and `tableCap ≤ lineCap ≤ 2 ^ c`.
 The detector scores are evaluated on clamped rows as in `cappedLineDigit_value`. -/
 theorem cappedVecRead_value (p : EstimatorParams) (e₀ : ZMod P → ℝ)
-    (Q : PortSystem B (estimates p B e₀) N) {M ζBits ηBits c margin r : ℕ}
-    (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
+    (Q : PortSystem P B N) {M ζBits ηBits c margin r : ℕ}
+    (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
     (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
-    (hθ : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (estimates p B e₀ m).Shaped)
     (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N) (hN : N ≤ 2 ^ r)
     (base : ℕ → ℕ → Dig) (hbase : ∀ x : ZMod P, (streamVal fun t => (base x.val t).val) = e₀ x)
-    (read : DescriptorRead concreteParams.m) (hread : read.Agrees Q c M 1) (v : VecTask P)
+    (read : DescriptorRead concreteParams.m) (hread : read.Agrees Q (estimates p B e₀) c M 1)
+    (v : VecTask P)
     (σ : Environment P 3) (x : ZMod P) :
     (streamVal fun t => (cappedVecRead P read p N ζBits ηBits c margin r base
       ⟨.ofTask v, M, ofEnv σ⟩ x.val t).val) = (estimates p B e₀ M).vec v σ x := by
@@ -346,7 +348,7 @@ theorem cappedVecRead_value (p : EstimatorParams) (e₀ : ZMod P → ℝ)
   let low := read.splice
     ⟨fun _ _ => none, fun _ _ => 0, fun _ _ => none, fun _ _ _ => zeroDig, fun _ _ _ => zeroDig⟩
     M
-  have hlow : low.Agrees Q c M 1 := agrees_splice hread
+  have hlow : low.Agrees Q (estimates p B e₀) c M 1 := agrees_splice hread
   let E' : ℕ → Estimates P concreteParams :=
     fun m => if m < M then estimates p B e₀ m else ⟨0, 0⟩
   have hE' (m : ℕ) : (E' m).Shaped := by
@@ -385,11 +387,11 @@ with a port system whose positions are `cappedPos`, which covers every budget. T
 use the unit `2 ^ (c + r)` with `N ≤ 2 ^ r`, and the base digits represent the initial reward
 `e₀`. -/
 theorem PortSystem.exists_cappedPos_readAgrees (p : EstimatorParams) (e₀ : ZMod P → ℝ)
-    (Q₀ : PortSystem B (estimates p B e₀) N) {ζBits ηBits c margin precision K r : ℕ}
+    (Q₀ : PortSystem P B N) {ζBits ηBits c margin precision K r : ℕ}
     (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N) (hN : N ≤ 2 ^ r)
     (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
-    (hθ : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (estimates p B e₀ m).Shaped)
@@ -408,10 +410,10 @@ theorem PortSystem.exists_cappedPos_readAgrees (p : EstimatorParams) (e₀ : ZMo
     (hread : read = cappedReads P p N ζBits ηBits c margin precision K basePort baseCount
       (fun _ read => cappedRowRead P read p N ζBits ηBits c margin precision K)
       (fun _ read => cappedVecRead P read p N ζBits ηBits c margin r base))
-    (h₀ : read.Agrees Q₀ c 0 1) :
-    ∃ Q : PortSystem B (estimates p B e₀) N, Q.base = Q₀.base ∧
+    (h₀ : read.Agrees Q₀ (estimates p B e₀) c 0 1) :
+    ∃ Q : PortSystem P B N, Q.base = Q₀.base ∧
       (∀ M τ, Q.pos τ M = cappedPos read p N ζBits ηBits c margin precision K τ M) ∧
-      ∀ M, Q.CoversRowsAt M ∧ read.Agrees Q c M 1 := by
+      ∀ M, Q.CoversRowsAt (estimates p B e₀) M ∧ read.Agrees Q (estimates p B e₀) c M 1 := by
   refine PortSystem.exists_cappedPos_readAgrees_of_vectors p e₀ Q₀ hcapN hc hline hb hθ hζ hη hE
     hprec hK hs hrounds hcE hcQ htable basePort baseCount _ read hread h₀
     fun M Q _ hcov _ hagree v σ x => ?_

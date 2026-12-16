@@ -16,10 +16,11 @@ import Mathlib.Tactic.Positivity
 # Normalized expressions
 
 Real arithmetic expressions all of whose values are in `[-1, 1]`, and the arguments of whose
-reciprocals are in `[1 / 4, 1]`. These are the ranges in which signed-digit streams represent values
-(`Cslib.SignedDigitStream.streamVal`) and in which `Cslib.SignedDigitStream.recip64Stream` computes
-reciprocals, so every part of such an expression can be evaluated by streams. This file provides
-the expressions and their values only.
+reciprocals are in `[1 / 4, 1]`. Values in `[-1, 1]` are turned into signed-digit streams by
+`Cslib.SignedDigitStream.diffDigit` (`Cslib.SignedDigitStream.streamVal_diffDigit`), and
+`Cslib.SignedDigitStream.recip64Stream` computes reciprocals of values in `[1 / 4, 1]`, so every
+part of such an expression can be evaluated by streams. This file provides the expressions and
+their values only.
 
 ## Main definitions
 
@@ -35,9 +36,10 @@ public section
 
 namespace Cslib.SignedDigitStream
 
+universe u
 
 /-- **Normalized expressions** over leaves `ι`. -/
-inductive NumExpr (ι : Type) : Type
+inductive NumExpr (ι : Type u) : Type u
   /-- A leaf. -/
   | leaf (i : ι)
   /-- The rational constant `p / q`. -/
@@ -57,7 +59,7 @@ inductive NumExpr (ι : Type) : Type
 
 namespace NumExpr
 
-variable {ι : Type}
+variable {ι : Type u}
 
 /-- The value of an expression, from those of the leaves. -/
 @[expose] noncomputable def eval (a : ι → ℝ) : NumExpr ι → ℝ
@@ -103,7 +105,7 @@ theorem abs_eval_le_one {a : ι → ℝ} : ∀ {e : NumExpr ι}, e.Valid a → |
     abs_max_le_max_abs_abs.trans (max_le (abs_eval_le_one hx) (abs_eval_le_one hy))
   | minimum x y, ⟨hx, hy⟩ =>
     abs_min_le_max_abs_abs.trans (max_le (abs_eval_le_one hx) (abs_eval_le_one hy))
-  | recip x, ⟨_, hlo, hhi⟩ => by
+  | recip x, ⟨_, hlo, _⟩ => by
     rw [eval, abs_of_nonneg (by positivity), div_le_one (by linarith)]
     linarith
 

@@ -67,7 +67,7 @@ clamped row. -/
 theorem rowEst_score_eq_clamped (p : EstimatorParams) (B : HierarchyBase HP)
     (R : ℕ → Estimates P HP) (M b i : ℕ) (v : VecTask P) (σ : Environment P 3) (x y : ZMod P)
     (hopen : Open p.A M (v.score (HP := HP) i).rank v.scoreFrame.a v.scoreFrame.u)
-    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
     (hζ0 : 0 ≤ p.ζ) (hζ1 : p.ζ ≤ 1) (hR : ∀ j, (R j).Shaped) :
     let τ := v.score (HP := HP) i
     let state := taskClampedState p B R M b τ σ x
