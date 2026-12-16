@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDr
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GadgetDrawing
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Routed
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
+import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.Flatten
@@ -47,7 +48,7 @@ open Orthogonal
 variable {A : Type*} {n : ℕ}
 
 /-- The first column reads literals in clause order, with three consecutive lanes per clause. -/
-private theorem orderAt_initial_lane (F : Formula n) (c : Fin F.length) (literal : Fin 3) :
+theorem orderAt_initial_lane (F : Formula n) (c : Fin F.length) (literal : Fin 3) :
     (orderAt F 0)[3 * c.val + literal.val]? = some (c, literal) := by
   let clauses := List.finRange F.length
   let block (j : Fin F.length) := (List.finRange 3).map fun k => (j, k)
@@ -111,6 +112,38 @@ theorem columnLane_end_le (F : Formula n) (j : Fin (columns F))
   rw [← columnLane_succ, ← orderAt_length F j.val, ← (column_ports F j).1]
   exact ((List.take_prefix _ _).sublist.flatMap _).length_le
 
+/-- Each tile lane has an absolute index in the column's lane order. -/
+theorem columnLane_lt (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length) :
+    columnLane F j i.val + lane.val < 3 * F.length :=
+  (Nat.add_lt_add_left lane.isLt _).trans_le (columnLane_end_le F j i)
+
+/-- Every absolute lane belongs to a piece at its actual local offset. -/
+theorem columnLane_exists (F : Formula n) (j : Fin (columns F)) (k : Fin (3 * F.length)) :
+    ∃ (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length),
+      columnLane F j i.val + lane.val = k.val := by
+  have hk : k.val < ((column F j).flatMap ColumnPiece.before).length := by
+    rw [(column_ports F j).1, orderAt_length]
+    exact k.isLt
+  obtain ⟨i, hi, lane, hlane, known⟩ :=
+    List.exists_flatMap_prefix_add (column F j) ColumnPiece.before hk
+  exact ⟨⟨i, hi⟩, ⟨lane, hlane⟩, known.symm⟩
+
+/-- A clause literal's lane lies in a tile of the first column at its clause offset. -/
+theorem clauseLane_exists (F : Formula n) (c : Fin F.length) (literal : Fin 3) :
+    ∃ (j : Fin (columns F)) (i : Fin (column F j).length)
+      (lane : Fin ((column F j)[i.val].before).length),
+      j.val = 0 ∧ columnLane F j i.val + lane.val = 3 * c.val + literal.val := by
+  let j : Fin (columns F) := ⟨0, by rw [columns_eq]; omega⟩
+  have hc := c.isLt
+  have hl := literal.isLt
+  obtain ⟨i, lane, align⟩ := columnLane_exists F j ⟨3 * c.val + literal.val, by omega⟩
+  exact ⟨j, i, lane, rfl, align⟩
+
+/-- A column piece has the same number of input and output lanes. -/
+theorem ColumnPiece.after_length (p : ColumnPiece A) : p.after.length = p.before.length := by
+  cases p <;> rfl
+
 /-- The absolute lane index of a tile port selects the same occurrence in the layer order. -/
 theorem column_ports_at (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length) :
@@ -118,11 +151,9 @@ theorem column_ports_at (F : Formula n) (j : Fin (columns F))
     (orderAt F j.val)[k]? = ((column F j)[i.val].before)[lane.val]? ∧
       (orderAt F (j.val + 1))[k]? = ((column F j)[i.val].after)[lane.val]? := by
   let ps := column F j
-  have same (p : ColumnPiece (Occurrence F)) : p.after.length = p.before.length := by
-    cases p <;> rfl
   have offsets (xs : List (ColumnPiece (Occurrence F))) :
       (xs.flatMap ColumnPiece.after).length = (xs.flatMap ColumnPiece.before).length := by
-    simp only [List.length_flatMap, List.map_congr_left (fun p _ => same p)]
+    simp only [List.length_flatMap, ColumnPiece.after_length]
   have port (f : ColumnPiece (Occurrence F) → List (Occurrence F))
       (hoffset : ((ps.take i.val).flatMap f).length = columnLane F j i.val)
       (hfit : lane.val < (f ps[i.val]).length) :
@@ -131,7 +162,7 @@ theorem column_ports_at (F : Formula n) (j : Fin (columns F))
       List.getElem?_eq_getElem hfit, List.getElem_flatMap_prefix_add]
   exact ⟨(column_ports F j).1 ▸ port ColumnPiece.before rfl lane.isLt,
     (column_ports F j).2 ▸ port ColumnPiece.after (offsets _)
-      (by simpa only [same] using lane.isLt)⟩
+      (by simpa only [ColumnPiece.after_length] using lane.isLt)⟩
 
 /-- The local tile drawing for one piece, including its boundary terminals. -/
 @[expose] def ColumnPiece.tile (down : Bool) : ColumnPiece A → Graph.OrthogonalDrawing
@@ -187,9 +218,6 @@ private theorem tile_wall_contacts (tile : ColumnPiece A) (down : Bool)
         | exact ⟨⟨1, by simp [ColumnPiece.before]⟩, false, rfl⟩
         | exact ⟨⟨1, by simp [ColumnPiece.before]⟩, true, rfl⟩
 
-private theorem before_pos (p : ColumnPiece A) : 1 ≤ p.before.length := by
-  cases p <;> simp [ColumnPiece.before]
-
 /-- The lower-left corner of a tile in the relay array. -/
 @[expose] def pieceOrigin (F : Formula n) (j : Fin (columns F)) (i : ℕ) : Point :=
   ((47 * j.val : ℕ), (20 * columnLane F j i : ℕ))
@@ -207,7 +235,8 @@ theorem placedTile_planar (F : Formula n) (j : Fin (columns F))
     Graph.IsPlanarOrthogonalDrawing ((column F j)[i.val].tileGraph) (placedTile F j i) :=
   ((column F j)[i.val].tile_planar (j.val % 2 == 0)).translate (pieceOrigin F j i.val)
 
-private theorem translatedTile_bounds (F : Formula n) (j : Fin (columns F))
+/-- The listed vertices and route points occupy the placed tile's column and lane band. -/
+theorem placedTile_point_bounds (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) :
     let d := placedTile F j i
     let x := 47 * j.val
@@ -218,7 +247,7 @@ private theorem translatedTile_bounds (F : Formula n) (j : Fin (columns F))
     (∀ p ∈ d.positions, within p) ∧ ∀ r ∈ d.routes, ∀ p ∈ r, within p := by
   let tile := (column F j)[i.val]
   have ht := tile.tile_fits (j.val % 2 == 0)
-  have hs := before_pos tile
+  have hs := tile.before_length_pos
   have htop : ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℤ) =
       (20 * columnLane F j i.val : ℕ) + (20 * tile.before.length - 1 : ℕ) := by
     rw [columnLane_succ]
@@ -257,8 +286,8 @@ theorem placedTile_fits (F : Formula n) (j : Fin (columns F))
       p.2 ≤ ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℤ)) :
       0 ≤ p.1 ∧ p.1 ≤ ((47 * (6 * F.length + 1) : ℕ) : ℤ) ∧
       0 ≤ p.2 ∧ p.2 ≤ ((60 * F.length : ℕ) : ℤ) := by omega
-  exact ⟨fun p hp => fit ((translatedTile_bounds F j i).1 p hp),
-    fun r hr p hp => fit ((translatedTile_bounds F j i).2 r hr p hp)⟩
+  exact ⟨fun p hp => fit ((placedTile_point_bounds F j i).1 p hp),
+    fun r hr p hp => fit ((placedTile_point_bounds F j i).2 r hr p hp)⟩
 
 /-- The support of a placed tile lies in its column and its allocated lane interval. -/
 theorem placedTile_support_bounds (F : Formula n) (j : Fin (columns F))
@@ -267,13 +296,77 @@ theorem placedTile_support_bounds (F : Formula n) (j : Fin (columns F))
       Set.Icc (20 * columnLane F j i.val : ℝ) ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℝ) := by
   apply support_subset_rectangle
   intro p hp
-  obtain ⟨hx, hx', hy, hy'⟩ := (translatedTile_bounds F j i).2 r hr p hp
+  obtain ⟨hx, hx', hy, hy'⟩ := (placedTile_point_bounds F j i).2 r hr p hp
   simp only [Set.mem_prod, Set.mem_Icc, realPoint]
   exact ⟨⟨by exact_mod_cast hx, by exact_mod_cast hx'⟩,
     ⟨by exact_mod_cast hy, by exact_mod_cast hy'⟩⟩
 
 /-- Ordinate of either terminal of a lane, indexed by its lower or upper port. -/
 @[expose] def laneHeight (lane : ℕ) (upper : Bool) : ℕ := 20 * lane + if upper then 11 else 8
+
+/-- A port in the given range of lanes lies below the top of that range. -/
+theorem laneHeight_lt_of_lt {lane lanes : ℕ} (h : lane < lanes) (upper : Bool) :
+    laneHeight lane upper < 20 * lanes := by
+  cases upper <;> simp [laneHeight] <;> omega
+
+private theorem drawingPosition_prefix {G : Graph} {d : Graph.OrthogonalDrawing}
+    {count width label : ℕ} {ports : List Point} (vertices : G.vertices = List.range count)
+    (positions : d.positions.take width = ports) (inside : label < width) (valid : label < count) :
+    G.drawingPosition d label = ports.getD label (0, 0) := by
+  rw [Graph.drawingPosition, vertices, List.idxOf_range_of_lt valid]
+  have h := congrArg (fun ps : List Point => ps.getD label (0, 0)) positions
+  simpa only [List.getD_eq_getElem?_getD, List.getElem?_take, inside, ite_true] using h
+
+/-- On each side of a tile, the boundary source and target for the given lane
+belong to that lane's slot. The heights follow the column's traversal direction
+and the side, including when the coupling for the upper lane was swapped. -/
+theorem ColumnPiece.tile_port {A V : Type} (piece : ColumnPiece A) (join : A → SlotGraph.Coupling V)
+    (down east exit : Bool) (lane : Fin piece.before.length) :
+    let op := pieceOp down join piece
+    let out := piece.after[lane.val]'(by rw [piece.after_length]; exact lane.isLt)
+    let tag := if east then (join out).2 else (join piece.before[lane.val]).1
+    ∃ port : Fin op.portCount, op.port port = tag ∧
+      piece.tileGraph.drawingPosition (piece.tile down) (2 * port.val + exit.toNat) =
+        (if east then 45 else 0, (laneHeight lane.val (down == (east != exit)) : ℤ)) := by
+  cases piece with
+  | straight a =>
+    change Fin 1 at lane
+    have h : lane = 0 := Subsingleton.elim _ _
+    subst lane
+    cases down <;> cases east <;> cases exit
+    all_goals
+      first
+      | refine ⟨⟨0, show 0 < 2 by decide⟩, rfl, ?_⟩
+      | refine ⟨⟨1, show 1 < 2 by decide⟩, rfl, ?_⟩
+      change ExclusiveOr.slabGraph.drawingPosition (ExclusiveOr.slabDrawing _) _ = _
+      rw [drawingPosition_prefix ExclusiveOr.slabGraph_vertices
+        (ExclusiveOr.slabDrawing_terminals _)] <;> first | rfl | simp [Bool.toNat]
+  | crossing a b =>
+    change Fin 2 at lane
+    have h : lane = 0 ∨ lane = 1 := by
+      refine Fin.cases (Or.inl rfl) ?_ lane
+      intro k
+      exact Or.inr (congrArg Fin.succ (Subsingleton.elim k 0))
+    rcases h with rfl | rfl <;> cases down <;> cases east <;> cases exit
+    all_goals
+      first
+      | refine ⟨⟨0, show 0 < 4 by decide⟩, rfl, ?_⟩
+      | refine ⟨⟨1, show 1 < 4 by decide⟩, rfl, ?_⟩
+      | refine ⟨⟨2, show 2 < 4 by decide⟩, rfl, ?_⟩
+      | refine ⟨⟨3, show 3 < 4 by decide⟩, rfl, ?_⟩
+      change Crossover.graph.drawingPosition (Crossover.drawing _) _ = _
+      rw [drawingPosition_prefix Crossover.graph_vertices
+        (Crossover.drawing_terminals _)] <;> first | rfl | simp [Bool.toNat]
+
+-- In a downward crossing, the lower east target serves the upper input lane.
+private example :
+    let piece := ColumnPiece.crossing false true
+    let wire (key : Bool) : SlotGraph.Coupling Bool := ((key, false), (key, true))
+    let op := pieceOp true wire piece
+    ∃ port : Fin op.portCount, op.port port = (true, true) ∧
+      piece.tileGraph.drawingPosition (piece.tile true) (2 * port.val + 1) = (45, 8) :=
+  (ColumnPiece.crossing false true).tile_port (fun key => ((key, false), (key, true)))
+    true true true (0 : Fin 2)
 
 /-- On a vertical side, a placed tile's routes meet only the port heights of its occupied lanes. -/
 theorem placedTile_side_contact (F : Formula n) (j : Fin (columns F))
@@ -328,6 +421,15 @@ theorem placedTile_disjoint_of_column_lt (F : Formula n) {j k : Fin (columns F)}
   have hk := (placedTile_support_bounds F k l hs hps).1.1
   cast_linarith [show j.val < k.val from h]
 
+/-- The top of a column piece lies strictly below the bottom of any later piece. -/
+theorem columnPiece_height_separated (F : Formula n) (j : Fin (columns F))
+    {i k : Fin (column F j).length} (h : i < k) :
+    20 * columnLane F j (i.val + 1) - 1 < 20 * columnLane F j k.val := by
+  have sep := columnLane_separate F j i k h
+  have pos := ((column F j)[i.val]).before_length_pos
+  rw [columnLane_succ]
+  omega
+
 /-- Route supports in distinct pieces of a column are disjoint. -/
 theorem placedTile_disjoint_of_lane_lt (F : Formula n) (j : Fin (columns F))
     {i k : Fin (column F j).length} (h : i < k)
@@ -336,13 +438,9 @@ theorem placedTile_disjoint_of_lane_lt (F : Formula n) (j : Fin (columns F))
   refine Set.disjoint_left.mpr fun p hpr hps => ?_
   have hi := (placedTile_support_bounds F j i hr hpr).2.2
   have hk := (placedTile_support_bounds F j k hs hps).2.1
-  have hsep := columnLane_separate F j i k h
-  have hpos := before_pos ((column F j)[i.val])
-  have hlt : 20 * columnLane F j (i.val + 1) - 1 < 20 * columnLane F j k.val := by
-    rw [columnLane_succ]
-    omega
   have hlt' : ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℝ) <
-      (20 * columnLane F j k.val : ℝ) := by exact_mod_cast hlt
+      (20 * columnLane F j k.val : ℝ) := by
+    exact_mod_cast (columnPiece_height_separated F j h)
   exact (not_lt_of_ge (hk.trans hi)) hlt'
 
 /-- A relay vertex in the gap immediately to the right of column `j`. The Boolean chooses
@@ -392,7 +490,8 @@ private theorem relayArm_gap {j k lane : ℕ} {upper east : Bool} {p : ℝ × �
   · cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hl <;> cast_linarith
   · cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hr <;> cast_linarith
 
-private theorem laneHeight_inj {a b : ℕ} {u v : Bool}
+/-- A port height determines its lane and whether it is the upper port. -/
+theorem laneHeight_inj {a b : ℕ} {u v : Bool}
     (h : laneHeight a u = laneHeight b v) : a = b ∧ u = v := by
   cases u <;> cases v <;> simp [laneHeight] at h ⊢ <;> omega
 
@@ -637,7 +736,7 @@ theorem relayTurn_disjoint_tile (F : Formula n) (j : ℕ) (down : Bool)
   · cases down
     · have h := columnLane_end_le F k i
       rw [← columnLane_succ] at h
-      have hpos := before_pos ((column F k)[i.val])
+      have hpos := ((column F k)[i.val]).before_length_pos
       have hlt : 20 * columnLane F k (i.val + 1) - 1 < 20 * (3 * F.length) := by
         have hs := columnLane_succ F k i
         omega
@@ -751,7 +850,8 @@ theorem clauseArm_valid (c : ℕ) (literal : Fin 3) (upper : Bool) :
   apply pair_valid
   simp [AxisAligned]
 
-private theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ × ℝ}
+/-- A clause arm stays at its literal port height, between the cap and the first column. -/
+theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseArm c literal upper)) :
     p.2 = (laneHeight (3 * c + literal.val) upper : ℝ) ∧ -1 ≤ p.1 ∧ p.1 ≤ 0 := by
   rw [clauseArm, support_pair] at hp
@@ -842,7 +942,8 @@ private theorem clauseBridge_heights (c : ℕ) :
       (laneHeight (3 * (c + 1)) false : ℝ) = 60 * (c : ℝ) + 68 := by
   constructor <;> simp [laneHeight] <;> ring
 
-private theorem clauseBridge_support {c : ℕ} {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge c)) :
+/-- A clause bridge stays on the cap wall between the two adjacent port heights. -/
+theorem clauseBridge_support {c : ℕ} {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge c)) :
     p.1 = -1 ∧ 60 * (c : ℝ) + 51 ≤ p.2 ∧ p.2 ≤ 60 * (c : ℝ) + 68 := by
   rw [clauseBridge, support_pair, Orthogonal.segment] at hp
   obtain ⟨hlo, hhi⟩ := clauseBridge_heights c
@@ -908,6 +1009,16 @@ theorem clauseTurn_valid (last : ℕ) :
   · norm_num
   · omega
 
+/-- The upper turn starts at the final cap exit and ends at the first relay entry. -/
+theorem clauseTurn_endpoints (c : ℕ) :
+    (clauseTurn c).head? = some (-1, (laneHeight (3 * c + 2) true : ℤ)) ∧
+      (clauseTurn c).getLast? = some (relayPoint 0 (3 * c + 2) true) := by
+  have h : (laneHeight (3 * c + 2) true : ℤ) = 60 * (c : ℤ) + 51 := by
+    simp only [laneHeight, ite_true]
+    push_cast
+    omega
+  simp [clauseTurn, relayPoint, h]
+
 /-- The turn from the last clause to the first column lies in the corridor above that clause. -/
 theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn last)) :
@@ -931,6 +1042,13 @@ theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
       simpa [Orthogonal.segment, realPoint] using (mem_horizontal.mp hpe).1))
   · exact Or.inr (Or.inl (by simpa [Orthogonal.segment, realPoint] using (mem_vertical.mp hpe).1))
 
+/-- An earlier inter-clause bridge stays below the last clause's turn. -/
+theorem clauseBridge_disjoint_turn {a c : ℕ} (earlier : a < c) :
+    Disjoint (support (clauseBridge a)) (support (clauseTurn c)) :=
+  Set.disjoint_left.mpr fun _ hp hq =>
+    by cast_linarith only [Nat.succ_le_of_lt earlier, (clauseBridge_support hp).2.2,
+      (clauseTurn_support hq).2.2.1]
+
 /-- The transfer above the last clause misses every relay tile. -/
 theorem clauseTurn_disjoint_tile (F : Formula n)
     (j : Fin (columns F)) (i : Fin (column F j).length) {r : Route}
@@ -949,7 +1067,7 @@ theorem clauseTurn_disjoint_tile (F : Formula n)
       cast_linarith
   · have h := columnLane_end_le F j i
     rw [← columnLane_succ] at h
-    have hpos := before_pos ((column F j)[i.val])
+    have hpos := ((column F j)[i.val]).before_length_pos
     have hstep := columnLane_succ F j i
     have nonempty : 0 < F.length := by omega
     have hbound : 20 * columnLane F j (i.val + 1) - 1 < 60 * F.length := by omega

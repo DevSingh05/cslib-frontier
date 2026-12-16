@@ -43,9 +43,10 @@ framed `(keyElem, message)` words encoded via `encSigncryptHashQuery`).
   `SigncryptCiphertext`: wire records with `enc_structure` encodings.
 * `Cslib.Crypto.Signcryption.isHashQuery`, `decodeHashQuery`: canonical polynomial-time membership
   test and partial decoder for `hash` oracle words.
-* `Cslib.Crypto.Signcryption.signcryptKeyGenProb`, `signcryptScalar`, `signcryptOracleWithNonce`,
-  `signcryptOracleProb`, `unsigncryptOracle`: fair-coin key generation, polynomial-time scalar
-  inversion/signing, and word-level signcryption / unsigncryption oracle programs.
+* `Cslib.Crypto.Signcryption.signcryptKeyGenProb`, `signcryptDen`, `signcryptScalar`,
+  `signcryptOracleWithNonce`, `signcryptOracleProb`, `unsigncryptOracle`: fair-coin key
+  generation, polynomial-time scalar inversion/signing, and word-level signcryption /
+  unsigncryption oracle programs.
 * `Cslib.Crypto.Signcryption.signcryptROAnswer`: deterministic oracle evaluator pairing typed
   `KDF : F.Carrier d → BitString m` and `H : F.Carrier d × List Bool → ZMod (F.order d)`.
 
@@ -61,8 +62,9 @@ framed `(keyElem, message)` words encoded via `encSigncryptHashQuery`).
   `Cslib.Crypto.Protocols.Signcryption.{signcrypt1,signcrypt2,unsigncrypt1,unsigncrypt2}`.
 * `Cslib.Crypto.Signcryption.run_unsigncryptOracle_signcryptOracleProb`,
   `Cslib.Crypto.Signcryption.run_unsigncryptOracle_reject`: support-level
-  unsigncryption completeness and rejection boundaries (`c.s % q = 0`, `SDSS2` `c.r % q = 0`,
-  non-canonical group words).
+  unsigncryption completeness and rejection boundaries (non-canonical group words,
+  out-of-range scalars `q ≤ c.r` / `q ≤ c.s`, `c.s = 0`, `SDSS2` `c.r = 0`, and mismatched
+  ciphertext length).
 
 ## References
 
@@ -230,12 +232,24 @@ theorem isPPTOn_signcryptKeyGenProb (F : PrimeOrderGroupFamily) :
 
 /-- Denominator residue modulo `F.order d`: `(r + xA) % q` for `sdss1`, `(1 + xA * r) % q` for
 `sdss2`. -/
-private def signcryptDen (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc) (r xA : ℕ) : ℕ :=
+def signcryptDen (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc) (r xA : ℕ) : ℕ :=
   match v with
   | .sdss1 => (r + xA) % F.order d
   | .sdss2 => (1 + xA * r) % F.order d
 
-@[fun_prop] private theorem computableInPolyTime_signcryptDen (F : PrimeOrderGroupFamily)
+theorem signcryptDen_lt (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc) (r xA : ℕ) :
+    signcryptDen F v d r xA < F.order d := by
+  cases v <;> exact Nat.mod_lt _ (F.prime_order d).pos
+
+theorem natCast_signcryptDen (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
+    (r xA : ℕ) :
+    (signcryptDen F v d r xA : ZMod (F.order d)) =
+      match v with
+      | .sdss1 => (r : ZMod (F.order d)) + xA
+      | .sdss2 => 1 + (xA : ZMod (F.order d)) * r := by
+  cases v <;> simp [signcryptDen]
+
+@[fun_prop] theorem computableInPolyTime_signcryptDen (F : PrimeOrderGroupFamily)
     (v : Variant) {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {r xA : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc) (hr : ComputableInPolyTime r enc encNat)
     (hxA : ComputableInPolyTime xA enc encNat) :
@@ -265,17 +279,12 @@ theorem signcryptScalar_cast_eq (F : PrimeOrderGroupFamily) (v : Variant) (d : F
   have hPrime : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   let q := F.order d
   let den := signcryptDen F v d r xA
-  have hdenCast : (den : ZMod q) =
-      match v with
-      | .sdss1 => (r : ZMod q) + xA
-      | .sdss2 => 1 + (xA : ZMod q) * r := by
-    cases v <;> simp [den, signcryptDen]
+  have hdenCast := natCast_signcryptDen F v d r xA
   dsimp only [signcryptScalar]
   split_ifs with h0
-  · have hz : (den : ZMod q) = 0 := by simp [den, h0]
-    cases v <;> simp only [← hdenCast, hz, inv_zero, mul_zero, Nat.cast_zero]
+  · cases v <;> simp only [← hdenCast, h0, Nat.cast_zero, inv_zero, mul_zero]
   · have hpos : 0 < den := Nat.pos_of_ne_zero h0
-    have hlt : den < q := by cases v <;> exact Nat.mod_lt _ (F.prime_order d).pos
+    have hlt : den < q := signcryptDen_lt F v d r xA
     rw [ZMod.natCast_mod, Nat.cast_mul,
       BinaryGcd.natCast_modInv_eq_inv_of_prime (F.prime_order d) hpos hlt, hdenCast]
     cases v <;> rfl
@@ -366,18 +375,19 @@ private def recoverKeyWord (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc
       (F.computableInPolyTime_add_comp hd (F.computableInPolyTime_encode_generator hd)
         (F.computableInPolyTime_smul_comp hd hr hyA))
 
-/-- Word-level random-oracle unsigncryption with canonical key validation and scalar guards. -/
+/-- Word-level random-oracle unsigncryption with canonical key validation and canonical scalar
+guards (`c.r < F.order d`, `0 < c.s < F.order d`, and `c.r ≠ 0` for `SDSS2`). -/
 def unsigncryptOracle (F : DecodablePrimeOrderGroupFamily) (v : Variant) (msgLen : ℕ → ℕ)
     (n : ℕ) (d : F.Desc) (yAWord : List Bool) (xB : ℕ) (c : SigncryptCiphertext) :
     FunctionOracleComp SigncryptOp (Option (List Bool)) :=
-  if F.isElem (d, yAWord) && (c.s % F.order d != 0) &&
-      ((v == .sdss1) || (c.r % F.order d != 0)) && (c.ct.length == msgLen n) then do
+  if F.isElem (d, yAWord) && decide (c.r < F.order d) && decide (c.s < F.order d) &&
+      (c.s != 0) && ((v == .sdss1) || (c.r != 0)) && (c.ct.length == msgLen n) then do
     let shared := recoverKeyWord F.toPrimeOrderGroupFamily v d yAWord xB c.r c.s
     let pad ← List.take (msgLen n) <$> ProbOracleComp.query (.kdf, shared)
     let m' := BitString.listXor (msgLen n) [c.ct, pad]
     let rWord ← List.take (encNat (F.order d)).length <$>
       ProbOracleComp.query (.hash, encSigncryptHashQuery ⟨shared, m'⟩)
-    return if (ofBits rWord) % F.order d == c.r % F.order d then some m' else none
+    return if (ofBits rWord) % F.order d == c.r then some m' else none
   else
     return none
 
@@ -474,33 +484,38 @@ theorem run_signcryptOracleProb_eq (F : DecodablePrimeOrderGroupFamily) (v : Var
         ZMod.natCast_zmod_val] using hv
     simp only [Protocols.Signcryption.signcrypt2, hmsgFn, hct, hrlt, hsEq]
 
-/-- Unsigncryption unconditionally rejects ciphertexts with `c.s % F.order d = 0`,
-`c.r % F.order d = 0` in `SDSS2`, a non-canonical sender key (`F.isElem (d, yAWord) = false`), or
-mismatched ciphertext length `c.ct.length ≠ msgLen n`. -/
+/-- Unsigncryption unconditionally rejects ciphertexts with a non-canonical sender key
+(`F.isElem (d, yAWord) = false`), `c.s = 0`, `c.r = 0` in `SDSS2`, mismatched ciphertext length
+`c.ct.length ≠ msgLen n`, or non-canonical scalars (`F.order d ≤ c.r` or `F.order d ≤ c.s`). -/
 theorem run_unsigncryptOracle_reject (F : DecodablePrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
     (oracle : SigncryptOp × List Bool → ProbComp (List Bool))
     (yAWord : List Bool) (xB : ℕ) (c : SigncryptCiphertext)
-    (hrej : F.isElem (d, yAWord) = false ∨ c.s % F.order d = 0 ∨
-      (v = .sdss2 ∧ c.r % F.order d = 0) ∨ c.ct.length ≠ msgLen n) :
+    (hrej : F.isElem (d, yAWord) = false ∨ c.s = 0 ∨
+      (v = .sdss2 ∧ c.r = 0) ∨ c.ct.length ≠ msgLen n ∨
+      F.order d ≤ c.r ∨ F.order d ≤ c.s) :
     (unsigncryptOracle F v msgLen n d yAWord xB c).run oracle = (pure none : ProbComp _) := by
-  have hcond : (F.isElem (d, yAWord) && (c.s % F.order d != 0) &&
-      ((v == .sdss1) || (c.r % F.order d != 0)) && (c.ct.length == msgLen n)) = false := by
-    rcases hrej with hyA | hs | ⟨hv, hr⟩ | hlen
+  have hcond : (F.isElem (d, yAWord) && decide (c.r < F.order d) && decide (c.s < F.order d) &&
+      (c.s != 0) && ((v == .sdss1) || (c.r != 0)) && (c.ct.length == msgLen n)) = false := by
+    rcases hrej with hyA | hs | ⟨hv, hr⟩ | hlen | hrge | hsge
     · simp [hyA]
     · simp [hs]
     · subst hv; simp [hr]
     · simp [hlen]
+    · simp [Nat.not_lt.mpr hrge]
+    · simp [Nat.not_lt.mpr hsge]
   dsimp only [unsigncryptOracle]
   rw [ite_eq_right (by simpa [Bool.false_eq_true] using hcond)]
   rfl
 
 /-- Running `unsigncryptOracle` against `signcryptROAnswer` on an encoded `yA` and a ciphertext
-of length `msgLen n` agrees with `Protocols.Signcryption.{unsigncrypt1,unsigncrypt2}`. -/
+of length `msgLen n` with canonical scalars `c.r < F.order d` and `c.s < F.order d` agrees with
+`Protocols.Signcryption.{unsigncrypt1,unsigncrypt2}`. -/
 theorem run_unsigncryptOracle_eq (F : DecodablePrimeOrderGroupFamily) (v : Variant)
     (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
     (KDF : F.Carrier d → BitString (msgLen n)) (H : F.Carrier d × List Bool → ZMod (F.order d))
-    (yA : F.Carrier d) (xB : ℕ) (c : SigncryptCiphertext) (hcl : c.ct.length = msgLen n) :
+    (yA : F.Carrier d) (xB : ℕ) (c : SigncryptCiphertext) (hcl : c.ct.length = msgLen n)
+    (hrlt : c.r < F.order d) (hslt : c.s < F.order d) :
     (unsigncryptOracle F v msgLen n d (F.encode d yA) xB c).run
         (fun req => (pure (signcryptROAnswer F d KDF H req) : ProbComp (List Bool))) =
       pure ((match v with
@@ -514,26 +529,23 @@ theorem run_unsigncryptOracle_eq (F : DecodablePrimeOrderGroupFamily) (v : Varia
             ⟨BitString.ofList (msgLen n) c.ct, (c.r : ZMod (F.order d)), (c.s : ZMod (F.order d))⟩
         ).map List.ofFn) := by
   have hPrime : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  by_cases hs0 : c.s % F.order d = 0
+  by_cases hs0 : c.s = 0
   · rw [run_unsigncryptOracle_reject F v msgLen n d _ _ xB c (Or.inr (Or.inl hs0))]
-    have hsZ : (c.s : ZMod (F.order d)) = 0 :=
-      (ZMod.natCast_eq_zero_iff c.s (F.order d)).mpr (Nat.dvd_of_mod_eq_zero hs0)
     cases v <;> simp [Protocols.Signcryption.unsigncrypt1_of_s_eq_zero,
-      Protocols.Signcryption.unsigncrypt2_of_s_eq_zero, hsZ]
-  by_cases hr20 : v = .sdss2 ∧ c.r % F.order d = 0
+      Protocols.Signcryption.unsigncrypt2_of_s_eq_zero, hs0]
+  by_cases hr20 : v = .sdss2 ∧ c.r = 0
   · rw [run_unsigncryptOracle_reject F v msgLen n d _ _ xB c (Or.inr (Or.inr (Or.inl hr20)))]
     rcases hr20 with ⟨rfl, hr0⟩
-    have hrZ : (c.r : ZMod (F.order d)) = 0 :=
-      (ZMod.natCast_eq_zero_iff c.r (F.order d)).mpr (Nat.dvd_of_mod_eq_zero hr0)
-    simp [Protocols.Signcryption.unsigncrypt2_of_r_eq_zero, hrZ]
-  have hr0 : v = .sdss1 ∨ c.r % F.order d ≠ 0 := by cases v <;> simp_all
-  have hguard : (F.isElem (d, F.encode d yA) && (c.s % F.order d != 0) &&
-      ((v == .sdss1) || (c.r % F.order d != 0)) && (c.ct.length == msgLen n)) = true := by
+    simp [Protocols.Signcryption.unsigncrypt2_of_r_eq_zero, hr0]
+  have hr0 : v = .sdss1 ∨ c.r ≠ 0 := by cases v <;> simp_all
+  have hguard : (F.isElem (d, F.encode d yA) && decide (c.r < F.order d) &&
+      decide (c.s < F.order d) && (c.s != 0) && ((v == .sdss1) || (c.r != 0)) &&
+      (c.ct.length == msgLen n)) = true := by
     cases v <;> simp_all [F.isElem_encode]
   have hsNe : (c.s : ZMod (F.order d)) ≠ 0 := fun h =>
-    hs0 (Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff c.s (F.order d)).mp h))
+    hs0 (by simpa [ZMod.val_natCast_of_lt hslt] using congrArg ZMod.val h)
   have hrNe : v = .sdss1 ∨ (c.r : ZMod (F.order d)) ≠ 0 := hr0.imp id fun h hz =>
-    h (Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff c.r (F.order d)).mp hz))
+    h (by simpa [ZMod.val_natCast_of_lt hrlt] using congrArg ZMod.val hz)
   let K' : F.Carrier d := match v with
     | .sdss1 => Protocols.Signcryption.recoverKey1 (F.generator d) yA (xB : ZMod (F.order d))
         (c.r : ZMod (F.order d)) (c.s : ZMod (F.order d))
@@ -555,20 +567,20 @@ theorem run_unsigncryptOracle_eq (F : DecodablePrimeOrderGroupFamily) (v : Varia
     List.take_of_length_le (by simp : (List.ofFn (KDF K')).length ≤ msgLen n),
     bind_pure_comp, map_pure, hm', decodeHashQuery_eq_some_iff.mpr rfl,
     List.take_of_length_le (length_encNat_mono (ZMod.val_lt _).le), ofBits_encNat]
-  have hmodEq : ((H (K', List.ofFn m')).val % F.order d == c.r % F.order d) =
+  have hmodEq : ((H (K', List.ofFn m')).val % F.order d == c.r) =
       decide (H (K', List.ofFn m') = (c.r : ZMod (F.order d))) := by
     rw [Nat.mod_eq_of_lt (ZMod.val_lt _), Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
-    exact ⟨fun h => by rw [← ZMod.natCast_zmod_val (H (K', List.ofFn m')), h, ZMod.natCast_mod],
-      fun h => by rw [h, ZMod.val_natCast]⟩
+    exact ⟨fun h => by rw [← ZMod.natCast_zmod_val (H (K', List.ofFn m')), h],
+      fun h => by rw [h, ZMod.val_natCast_of_lt hrlt]⟩
   cases v
   · simp only [Protocols.Signcryption.unsigncrypt1, K'] at hmodEq ⊢
     by_cases heq : H (K', List.ofFn m') = (c.r : ZMod (F.order d)) <;>
-      simp [K', hsNe, heq, hmodEq, m']
+      simp [K', hsNe, heq, hmodEq, m', Nat.mod_eq_of_lt hrlt]
   · rcases hrNe with h | hrNe
     · cases h
     · simp only [Protocols.Signcryption.unsigncrypt2, K'] at hmodEq ⊢
       by_cases heq : H (K', List.ofFn m') = (c.r : ZMod (F.order d)) <;>
-        simp [K', hsNe, hrNe, heq, hmodEq, m']
+        simp [K', hsNe, hrNe, heq, hmodEq, m', Nat.mod_eq_of_lt hrlt]
 
 /-- Support-level unsigncryption completeness: an honestly signcrypted `msgLen n`-bit message with
 nonzero ephemeral scalar `k`, nonzero signature denominator, and (for `SDSS2`) nonzero hash `r`
@@ -581,7 +593,7 @@ theorem run_unsigncryptOracle_signcryptOracleProb (F : DecodablePrimeOrderGroupF
     (hc : c ∈ (ProbComp.eval ((signcryptOracleProb F.toPrimeOrderGroupFamily v msgLen n d
       (F.encode d ((xB : ZMod (F.order d)) • F.generator d)) xA msg).run
       (fun req => (pure (signcryptROAnswer F d KDF H req) : ProbComp (List Bool))))).support)
-    (hs0 : c.s % F.order d ≠ 0) (hr0 : v = .sdss1 ∨ c.r % F.order d ≠ 0) :
+    (hs0 : c.s ≠ 0) (hr0 : v = .sdss1 ∨ c.r ≠ 0) :
     (unsigncryptOracle F v msgLen n d (F.encode d ((xA : ZMod (F.order d)) • F.generator d))
       xB c).run (fun req => (pure (signcryptROAnswer F d KDF H req) : ProbComp (List Bool))) =
       pure (some msg) := by
@@ -606,8 +618,10 @@ theorem run_unsigncryptOracle_signcryptOracleProb (F : DecodablePrimeOrderGroupF
         ((xB : ZMod (F.order d)) • F.generator d) (xA : ZMod (F.order d)) (k : ZMod (F.order d))
         (BitString.ofList (msgLen n) msg)
   have hcl : (List.ofFn (protOf v).ct).length = msgLen n := List.length_ofFn
+  have hrlt : (protOf v).r.val < F.order d := ZMod.val_lt _
+  have hslt : (protOf v).s.val < F.order d := ZMod.val_lt _
   cases v
-  · rw [run_unsigncryptOracle_eq F .sdss1 msgLen n d KDF H _ xB _ hcl]
+  · rw [run_unsigncryptOracle_eq F .sdss1 msgLen n d KDF H _ xB _ hcl hrlt hslt]
     have hsNe : (protOf .sdss1).s ≠ 0 := fun h => hs0 (by simp [protOf, h])
     have hkNe : (k : ZMod (F.order d)) ≠ 0 := fun hk => hsNe (by
       simp [protOf, Protocols.Signcryption.signcrypt1, hk])
@@ -620,7 +634,7 @@ theorem run_unsigncryptOracle_signcryptOracleProb (F : DecodablePrimeOrderGroupF
       (by simpa [f, hmsgFn] using hden)
     rw [hprotEq (protOf .sdss1), hcomp]
     simp [hmsgFn]
-  · rw [run_unsigncryptOracle_eq F .sdss2 msgLen n d KDF H _ xB _ hcl]
+  · rw [run_unsigncryptOracle_eq F .sdss2 msgLen n d KDF H _ xB _ hcl hrlt hslt]
     have hsNe : (protOf .sdss2).s ≠ 0 := fun h => hs0 (by simp [protOf, h])
     have hrNe : (protOf .sdss2).r ≠ 0 := by
       rcases hr0 with h | hr0
