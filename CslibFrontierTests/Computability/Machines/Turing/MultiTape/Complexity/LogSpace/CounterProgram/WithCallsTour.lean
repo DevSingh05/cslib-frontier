@@ -18,7 +18,7 @@ by primitives. Level `j + 1` replaces a port by a word of ports of level `j`: th
 follows the moves of level `j` along the word, and forgets their tokens, so the composition is no
 longer injective. Its token is the position of the start among the at most `K` starts of the
 tree of the last state: the capped move `Turing.CounterProgram.WithCalls.Tour.capMove`
-(`Turing.CounterProgram.WithCalls.Lift.lift`).
+(`CslibFrontierTests.WithCallsTour.Lift.lift`).
 
 One program (`CslibFrontierTests.WithCallsTour.prog`, or any program with its
 `CslibFrontierTests.WithCallsTour.Bodies`) runs the moves of every level in both directions.
@@ -40,11 +40,258 @@ frame and of the global registers grow with them. The primitives are given by th
 
 namespace CslibFrontierTests.WithCallsTour
 
-open Turing CounterProgram WithCalls Tour Move Lift
+open Turing CounterProgram WithCalls Tour Move
 
 attribute [-simp] List.getD_eq_getElem?_getD
 
-variable {K m : ℕ} {word wd : ℕ → List ℕ} {M : Move ℕ} {Q : ℕ → Prop}
+/-! ### Lifting a move along words
+
+The tour of one level of a nested construction: from a start with port `p`, read the word
+`word p` letter by letter, moving the cursor up by the move of the level below at each
+letter. Its capped move `lift` is the move of the next level, and `lev` iterates this. -/
+
+namespace Lift
+
+variable {σ : Type*}
+
+/-- A start with a port, a node with the letters that remain, and a node after a move of the
+level below, with its token. -/
+inductive Node
+  | start (p : ℕ)
+  | rdy (w : List ℕ)
+  | got (q : ℕ) (w : List ℕ)
+
+/-- The tour of a level, with words of length at most `m` and the move `M` of the level below.
+Candidates below `K` name starts, the next `K` name a move with a token. -/
+def tour (K m : ℕ) (word : ℕ → List ℕ) (M : Move σ) : Tour σ Node where
+  step
+    | (x, .start p) => some (x, .rdy (word p))
+    | (_, .rdy []) => none
+    | (x, .rdy (c :: w)) => (M.up c x).map fun r => (r.2, .got r.1 w)
+    | (x, .got _ w) => some (x, .rdy w)
+  pre
+    | (_, .start _), _ => none
+    | (y, .rdy w), i => if i < K then (if word i = w then some (y, .start i) else none)
+        else some (y, .got (i - K) w)
+    | (y, .got q w), _ => (M.down q y).map fun r => (r.2, .rdy (r.1 :: w))
+  nc
+    | .start _ => 0
+    | .rdy w => if w.length < m then 2 * K else K
+    | .got _ _ => 1
+  idx
+    | .start p => p
+    | .rdy _ => 0
+    | .got q _ => K + q
+  mark
+    | .start _ => true
+    | _ => false
+  final
+    | .rdy [] => true
+    | _ => false
+
+/-- The port of a start. -/
+def port : Node → ℕ
+  | .start p => p
+  | .rdy w => w.headD 0
+  | .got q _ => q
+
+/-- The nodes that occur, also in no run from a start. -/
+def NodeOK (K m : ℕ) : Node → Prop
+  | .start p => p < K
+  | .rdy w => w.length ≤ m ∧ ∀ c ∈ w, c < K
+  | .got q w => q < K ∧ w.length < m ∧ ∀ c ∈ w, c < K
+
+/-- Legal states: a cursor satisfying `Q` and a node that occurs. -/
+def Legal (K m : ℕ) (Q : σ → Prop) (z : σ × Node) : Prop := Q z.1 ∧ NodeOK K m z.2
+
+/-- The words of ports. -/
+def WordOK (K m : ℕ) (word : ℕ → List ℕ) : Prop :=
+  ∀ p < K, (word p).length ≤ m ∧ ∀ c ∈ word p, c < K
+
+variable {K m : ℕ} {word : ℕ → List ℕ} {M : Move σ} {Q : σ → Prop}
+
+theorem sound (hM : M.Valid K Q) (hw : WordOK K m word) : (tour K m word M).Sound (Legal K m
+    Q) where
+  step_eq := by
+    rintro ⟨y, p | w | ⟨q, w⟩⟩ ⟨x, k⟩ i ⟨hQ, hP⟩ hi hx
+    · simp [tour] at hi
+    · simp only [tour] at hx
+      split at hx
+      · split at hx
+        · next h₁ h₂ => cases hx; simp [tour, h₂]
+        · simp at hx
+      · next h => cases hx; simp [tour]; omega
+    · obtain rfl : i = 0 := by simpa [tour] using hi
+      simp only [tour, Option.map_eq_some_iff] at hx
+      obtain ⟨⟨p, x'⟩, hd, hx⟩ := hx
+      cases hx
+      simp [tour, (hM.down_eq hP.1 hQ hd).2.2]
+  pre_eq := by
+    rintro ⟨x, p | (_ | ⟨c, w⟩) | ⟨q, w⟩⟩ ⟨y, k⟩ ⟨hQ, hP⟩ hs
+    · simp only [tour, Option.some.injEq, Prod.mk.injEq] at hs
+      obtain ⟨rfl, rfl⟩ := hs
+      have hp : p < K := hP
+      simp only [tour, hp, ↓reduceIte, and_true]
+      split <;> omega
+    · simp [tour] at hs
+    · simp only [tour, Option.map_eq_some_iff] at hs
+      obtain ⟨⟨q, y'⟩, hu, hs⟩ := hs
+      cases hs
+      simp [tour, (hM.up_eq (hP.2 c (by simp)) hQ hu).2.2]
+    · simp only [tour, Option.some.injEq, Prod.mk.injEq] at hs
+      obtain ⟨rfl, rfl⟩ := hs
+      obtain ⟨hq, hw', -⟩ := hP
+      simp [tour, hw']
+      omega
+  pre_legal := by
+    rintro ⟨y, p | w | ⟨q, w⟩⟩ ⟨x, k⟩ i ⟨hQ, hP⟩ hi hx
+    · simp [tour] at hi
+    · simp only [tour] at hx hi
+      split at hx
+      · split at hx
+        · cases hx; exact ⟨hQ, by simpa [NodeOK]⟩
+        · simp at hx
+      · next hK =>
+        cases hx
+        split at hi
+        · next h => exact ⟨hQ, show i - K < K by omega, h, hP.2⟩
+        · omega
+    · simp only [tour, Option.map_eq_some_iff] at hx
+      obtain ⟨⟨p, x'⟩, hd, hx⟩ := hx
+      cases hx
+      obtain ⟨hp, hQ', -⟩ := hM.down_eq hP.1 hQ hd
+      refine ⟨hQ', hP.2.1, fun c hc => ?_⟩
+      rcases List.mem_cons.1 hc with rfl | hc
+      · exact hp
+      · exact hP.2.2 c hc
+  step_legal := by
+    rintro ⟨x, p | (_ | ⟨c, w⟩) | ⟨q, w⟩⟩ ⟨y, k⟩ ⟨hQ, hP⟩ hs
+    · simp only [tour, Option.some.injEq, Prod.mk.injEq] at hs
+      obtain ⟨rfl, rfl⟩ := hs
+      exact ⟨hQ, hw p hP⟩
+    · simp [tour] at hs
+    · simp only [tour, Option.map_eq_some_iff] at hs
+      obtain ⟨⟨q, y'⟩, hu, hs⟩ := hs
+      cases hs
+      obtain ⟨hq, hQ', -⟩ := hM.up_eq (hP.2 c (by simp)) hQ hu
+      exact ⟨hQ', hq,
+        by have := hP.1; simp only [List.length_cons] at this; omega,
+        fun e he => hP.2 e (by simp [he])⟩
+    · simp only [tour, Option.some.injEq, Prod.mk.injEq] at hs
+      obtain ⟨rfl, rfl⟩ := hs
+      exact ⟨hQ, hP.2.1.le, hP.2.2⟩
+  mark_nc := by
+    rintro (p | w | ⟨q, w⟩) h <;> simp [tour] at h ⊢
+
+/-- The height of the tree of a node. -/
+def height (m : ℕ) : Node → ℕ
+  | .start _ => 1
+  | .rdy w => 2 * (m - w.length) + 2
+  | .got _ w => 2 * (m - w.length) + 1
+
+theorem below (hM : M.Valid K Q) {h : ℕ} {y : σ × Node} (hy : Legal K m Q y)
+    (hh : height m y.2 ≤ h) : (tour K m word M).Below h y := by
+  induction h generalizing y with
+  | zero => obtain ⟨y, p | w | ⟨q, w⟩⟩ := y <;> simp [height] at hh
+  | succ h ih =>
+    obtain ⟨y, p | w | ⟨q, w⟩⟩ := y
+    · exact .inl rfl
+    · refine .inr fun i hi x hx => ?_
+      simp only [tour] at hx hi
+      split at hx
+      · split at hx
+        · cases hx; exact ih ⟨hy.1, by simpa [NodeOK]⟩ (by simp only [height] at hh ⊢; omega)
+        · simp at hx
+      · next hK =>
+        cases hx
+        split at hi
+        · next hw =>
+          exact ih ⟨hy.1, show NodeOK K m (.got _ w) from ⟨by omega, hw, hy.2.2⟩⟩
+            (by simp only [height] at hh ⊢; omega)
+        · omega
+    · refine .inr fun i hi x hx => ?_
+      simp only [tour, Option.map_eq_some_iff] at hx
+      obtain ⟨⟨p, x'⟩, hd, hx⟩ := hx
+      cases hx
+      obtain ⟨hp, hQ', -⟩ := hM.down_eq hy.2.1 hy.1 hd
+      refine ih ⟨hQ', hy.2.2.1, fun c hc => ?_⟩ ?_
+      · rcases List.mem_cons.1 hc with rfl | hc
+        · exact hp
+        · exact hy.2.2.2 c hc
+      · have := hy.2.2.1
+        simp only [height, List.length_cons] at hh ⊢
+        omega
+
+theorem ends (hM : M.Valid K Q) (hw : WordOK K m word) {z : σ × Node} (hz : Legal K m Q z) :
+    ∃ n y, (tour K m word M).stepN n z = some y ∧ (tour K m word M).step y = none := by
+  have key : ∀ (w : List ℕ) (x : σ), Q x → (∀ c ∈ w, c < K) →
+      ∃ n y, (tour K m word M).stepN n (x, .rdy w) = some y ∧
+        (tour K m word M).step y = none := by
+    intro w
+    induction w with
+    | nil => exact fun x _ _ => ⟨0, _, rfl, rfl⟩
+    | cons c w ih =>
+      intro x hQ hw
+      rcases hu : M.up c x with _ | ⟨q, y⟩
+      · exact ⟨0, _, rfl, by simp [tour, hu]⟩
+      · obtain ⟨n, z, hz, hz'⟩ := ih y (hM.up_eq (hw c (by simp)) hQ hu).2.1
+          fun e he => hw e (by simp [he])
+        refine ⟨n + 2, z, ?_, hz'⟩
+        rw [Tour.stepN_succ', show (tour K m word M).step (x, .rdy (c :: w)) = some (y, .got q w) by
+          simp [tour, hu], Option.bind_some, Tour.stepN_succ']
+        exact hz
+  obtain ⟨x, p | w | ⟨q, w⟩⟩ := z
+  · obtain ⟨n, y, h, h'⟩ := key _ x hz.1 (hw p hz.2).2
+    exact ⟨n + 1, y, by rw [Tour.stepN_succ']; exact h, h'⟩
+  · exact key w x hz.1 hz.2.2
+  · obtain ⟨n, y, h, h'⟩ := key w x hz.1 hz.2.2.2
+    exact ⟨n + 1, y, by rw [Tour.stepN_succ']; exact h, h'⟩
+
+theorem hyp (hM : M.Valid K Q) (hw : WordOK K m word) :
+    (tour K m word M).Hyp (Legal K m Q) Q .start (.rdy []) port K (2 * K + 1) (2 * m + 2) where
+  sound := sound hM hw
+  nc_le := by rintro ⟨x, p | w | ⟨q, w⟩⟩ _ <;> simp only [tour] <;> (try split) <;> omega
+  idx_le := by
+    rintro ⟨x, p | w | ⟨q, w⟩⟩ ⟨-, h⟩ <;> simp only [tour, NodeOK] at h ⊢ <;> omega
+  base h := h.1
+  start_legal hx hp := ⟨hx, hp⟩
+  start_mark _ := rfl
+  port_start := by
+    rintro ⟨x, p | w | ⟨q, w⟩⟩ ⟨-, h⟩ hm <;> simp [tour] at hm
+    exact ⟨rfl, h⟩
+  sink_legal hx := ⟨hx, by simp [NodeOK]⟩
+  sink_step _ := rfl
+  sink_final := rfl
+  final_sink := by rintro ⟨x, p | (_ | ⟨c, w⟩) | ⟨q, w⟩⟩ - h <;> simp [tour] at h ⊢
+  port_eq _ := rfl
+  below {y} hy _ := below hM hy (by obtain ⟨x, p | w | ⟨q, w⟩⟩ := y <;> simp [height]; omega)
+  ends hz := ends hM hw hz
+
+/-- The move of the next level: the capped move of the tour. -/
+noncomputable def lift (K m : ℕ) (word : ℕ → List ℕ) (M : Move σ) : Move σ :=
+  (tour K m word M).capMove (2 * m + 2) K .start (.rdy [])
+
+theorem lift_valid (hM : M.Valid K Q) (hw : WordOK K m word) : (lift K m word M).Valid K Q :=
+  Tour.capMove_valid (hyp hM hw)
+
+/-- The moves of the levels: level `0` is `M₀`, level `j + 1` lifts level `j` with the words
+`word (j + 1)`. -/
+noncomputable def lev (K m : ℕ) (word : ℕ → ℕ → List ℕ) (M₀ : Move σ) : ℕ → Move σ
+  | 0 => M₀
+  | j + 1 => lift K m (word (j + 1)) (lev K m word M₀ j)
+
+theorem lev_valid {word : ℕ → ℕ → List ℕ} {M₀ : Move σ} (hM : M₀.Valid K Q)
+    (hw : ∀ j, WordOK K m (word j)) (j : ℕ) : (lev K m word M₀ j).Valid K Q := by
+  induction j with
+  | zero => exact hM
+  | succ j ih => exact lift_valid ih (hw _)
+
+
+end Lift
+
+open Lift
+
+variable {K m : ℕ} {wd : ℕ → List ℕ} {M : Move ℕ} {Q : ℕ → Prop}
 
 /-! ### The trail -/
 
