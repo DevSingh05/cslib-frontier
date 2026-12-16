@@ -35,10 +35,12 @@ exponent is linear in the slack of the group. The tables of the estimator do not
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  NormalizedMoments Cslib.RotationMap Matrix.FourthRootHierarchyParams.NormalizedRow
+  NormalizedMoments Cslib.RotationMap
+      Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 variable {P : ℕ} [Fact P.Prime]
@@ -307,4 +309,4 @@ theorem taskTable_eq_taskClamped_of_le {b : ℕ}
 
 end Task
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
