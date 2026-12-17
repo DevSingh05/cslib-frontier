@@ -212,7 +212,7 @@ noncomputable def inversionGameFrom (f : List Bool → List Bool) (valid : ℕ �
   return valid n x && valid n x' && f x' == f x
 
 /-- An inversion claim on a domain must use a source supported there, unlike the
-answer-restricted `OneWayOn`. This source-indexed formulation is a novel library interface. -/
+answer-restricted `OneWayOn`. This source-indexed formulation is novel to this library. -/
 structure OneWayFrom (f : List Bool → List Bool) (valid : ℕ → List Bool → Bool)
     (sample : ℕ → ProbComp (List Bool)) : Prop where
   /-- Every challenge is a member of the domain. -/

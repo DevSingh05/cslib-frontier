@@ -103,7 +103,7 @@ abbrev SecondPreimageFinder := ℕ → List Bool → ProbComp (List Bool)
   rfl
 
 /-- Second-preimage resistance on a specified distribution of valid challenges. This
-source-indexed formulation is a novel library interface. -/
+source-indexed formulation is novel to this library. -/
 structure SecondPreimageResistantFrom (f : List Bool → List Bool)
     (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool)) : Prop where
   /-- The challenger stays inside the specified domain. -/

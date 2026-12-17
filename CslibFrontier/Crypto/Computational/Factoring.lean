@@ -92,8 +92,9 @@ def ModulusFactoringHard (modGen : ℕ → PMF ℕ) : Prop :=
     Negligible (fun n => Game.succProbability (modulusFactoringGame modGen A n))
 
 /-- A distributional factoring assumption with an actual factorization at every supported
-modulus. This is a novel strengthening of the standard `ModulusFactoringHard` interface. The
-underlying predicate remains useful for transfers between laws. -/
+modulus. This assumption is novel to this library and strengthens the standard
+`ModulusFactoringHard` interface. The underlying predicate remains useful for transfers
+between laws. -/
 def CompositeFactoringHard (modGen : ℕ → PMF ℕ) : Prop :=
   (∀ n, ∀ N ∈ (modGen n).support, ∃ a b : ℕ, 1 < a ∧ 1 < b ∧ a * b = N) ∧
     ModulusFactoringHard modGen
