@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CallData
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
 
 /-!
 # Descriptor endpoints from stored data
@@ -72,7 +72,7 @@ variable {m : ℕ}
 /-- The endpoint of the line of a descriptor at the cursor `x`, before the terminal test, given
 the visit data of the descriptor. An exact line follows the outgoing base port `port`. The other
 lines ask `lookup` for the ports of their child rows at the visit's budget and environment. -/
-@[expose] noncomputable def lineEndpoint (D : Desc m) (port : ℕ → ℕ → Option ℕ)
+@[expose] def lineEndpoint (D : Desc m) (port : ℕ → ℕ → Option ℕ)
     (τ : RowTaskData m) (rounds N d P : ℕ) (lookup : RowCallData m → ℕ → Option ℕ)
     (visit : DescVisitData) (x : ℕ) : Option ℕ :=
   let k := D.exponent τ.frame.a d
@@ -108,18 +108,35 @@ original environment. -/
 
 section Agreement
 
+/-- Filtering the values of an optional field element by a test on natural numbers is filtering
+by the predicate that the test decides. -/
+private theorem map_val_filter {P : ℕ} (o : Option (ZMod P)) (f : ℕ → Bool) (q : ZMod P → Prop)
+    [DecidablePred q] (h : ∀ y, f y.val = true ↔ q y) :
+    (o.map ZMod.val).filter f = (o.filter fun y => decide (q y)).map ZMod.val := by
+  cases o with
+  | none => rfl
+  | some y =>
+    by_cases hy : q y
+    · simp only [Option.map_some, Option.filter_some, (h y).mpr hy, decide_eq_true_eq, hy,
+        ↓reduceIte]
+    · simp only [Option.map_some, Option.filter_some, Bool.eq_false_iff.mpr (hy ∘ (h y).mp),
+        decide_eq_true_eq, hy, Bool.false_eq_true, ↓reduceIte, Option.map_none]
+
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ} [Fact P.Prime]
   {B : HierarchyBase HP} {N : ℕ} [NeZero N]
   (Q : PortSystem P B N) {port : ℕ → ℕ → Option ℕ}
   (hbase : ∀ x q, (Q.base x q).map ZMod.val = port x.val q.val)
-  (D : Desc HP.m) (p : EstimatorParams) (τ : RowTask P HP) {M d : ℕ}
-  {lookup : RowCallData HP.m → ℕ → Option ℕ} (hlookup : Q.PositionReadAgrees M d lookup)
+  (D : Desc HP.m) (p : EstimatorParams) (τ : RowTask P HP)
+  {lookup : RowCallData HP.m → ℕ → Option ℕ}
 
-include hbase hlookup in
-/-- At a visit whose budget leaves the slack, the endpoint of the line of a descriptor is the
-endpoint of its term at that budget and environment. -/
-theorem lineEndpoint_eq_termPt (b c : ℕ) (w : List (Letter 3)) (σ : Environment P 3)
-    (hc : c + d ≤ M) (x : ZMod P) :
+include hbase in
+/-- At a visit at budget `c` and environment `σ`, the endpoint of the line of a descriptor is the
+endpoint of its term there, when the lookup reads the positions of the port system at `c` and
+`σ`. -/
+theorem lineEndpoint_eq_termPt (b c d : ℕ) (w : List (Letter 3)) (σ : Environment P 3)
+    (hchild : ∀ (task : RowTask P HP) (q : Fin N) (z : ZMod P),
+      lookup ⟨.ofTask task, c, ofEnv σ, q.val⟩ z.val = (Q.pos task c σ z q).map ZMod.val)
+    (x : ZMod P) :
     D.lineEndpoint port (.ofTask τ) HP.k N d P lookup ⟨b, c, w, ofEnv σ⟩ x.val =
       (Q.termPt τ (D.line τ.frame.a d) c σ x (D.ports N)).map ZMod.val := by
   classical
@@ -128,9 +145,6 @@ theorem lineEndpoint_eq_termPt (b c : ℕ) (w : List (Letter 3)) (σ : Environme
     rfl
   have hleft : (D.ports N).1.val = D.left % N := rfl
   have hright : (D.ports N).2.val = D.right % N := rfl
-  have hchild (task : RowTask P HP) (q : Fin N) (z : ZMod P) :
-      lookup ⟨.ofTask task, c, ofEnv σ, q.val⟩ z.val = (Q.pos task c σ z q).map ZMod.val :=
-    hlookup task c σ q z hc
   have hsingle (task : RowTask P HP) :
       (if D.right % N = 0 then lookup ⟨.ofTask task, c, ofEnv σ, D.left % N⟩ x.val else none) =
         (PortSystem.single (Q.pos task c σ x) (D.ports N)).map ZMod.val := by
@@ -163,17 +177,8 @@ theorem lineEndpoint_eq_termPt (b c : ℕ) (w : List (Letter 3)) (σ : Environme
       · simp [hc0]
       · simp only [hz, ne_eq, hc0, not_false_eq_true, and_self, ↓reduceIte, hport.mp hz]
         rw [← hleft, ← hbase x (D.ports N).1]
-        cases Q.base x (D.ports N).1 with
-        | none => rfl
-        | some y =>
-          have ht := RowFrameData.exactTarget_ofFrame (HP := HP) τ.frame
-            (D.exponent τ.frame.a d) σ y
-          by_cases hy : τ.frame.Y (copyBase P HP) (max τ.frame.a (D.exponent τ.frame.a d)) σ y
-          · simp only [Option.map_some, Option.filter_some, RowTaskData.ofTask, ht.mpr hy,
-              decide_eq_true_eq, hy, ↓reduceIte]
-          · simp only [Option.map_some, Option.filter_some, RowTaskData.ofTask,
-              Bool.eq_false_iff.mpr (hy ∘ ht.mp), decide_eq_true_eq, hy, Bool.false_eq_true,
-              ↓reduceIte, Option.map_none]
+        exact map_val_filter _ _ _ (RowFrameData.exactTarget_ofFrame (HP := HP) τ.frame
+          (D.exponent τ.frame.a d) σ)
     · simp [hz, hport.not.mp hz]
   | product =>
     simp only [lineEndpoint, hk, hscale, Desc.line, DescKind.line, PortSystem.termPt,
@@ -184,18 +189,12 @@ theorem lineEndpoint_eq_termPt (b c : ℕ) (w : List (Letter 3)) (σ : Environme
       simp only [Option.map_some, Option.bind_some]
       have hl' := hchild (τ.left κ) (D.ports N).1 x
       rw [hleft] at hl'
-      rw [hl']
-      cases Q.pos (τ.left κ) c σ x (D.ports N).1 with
-      | none => rfl
-      | some z =>
-        have hm := RowCallData.acceptsMidpoint_of_left τ κ σ z c (D.left % N)
-        by_cases hy : τ.leftFrame.Y (copyBase P HP) τ.stage σ z
-        · simpa only [Option.map_some, Option.filter_some, hm.mpr hy, decide_eq_true_eq, hy,
-            ↓reduceIte, Option.bind_some, ← RowTaskData.ofTask_right, hright] using
-            hchild (τ.right (D.exponent τ.frame.a d)) (D.ports N).2 z
-        · simp only [Option.map_some, Option.filter_some, decide_eq_true_eq, hy,
-            Bool.false_eq_true, Bool.eq_false_iff.mpr (hy ∘ hm.mp), ↓reduceIte,
-            Option.bind_none, Option.map_none]
+      rw [hl', map_val_filter _ _ _ fun z => RowCallData.acceptsMidpoint_of_left τ κ σ z c
+        (D.left % N), Option.map_bind, Option.bind_map]
+      congr 1
+      funext z
+      simpa only [Function.comp_apply, ← RowTaskData.ofTask_right, hright] using
+        hchild (τ.right (D.exponent τ.frame.a d)) (D.ports N).2 z
   | copy i j =>
     simp only [lineEndpoint, hk, hscale, Desc.line, DescKind.line, PortSystem.termPt,
       PortSystem.linePt, PortSystem.single, ← RowTaskData.ofTask_copy]
@@ -207,42 +206,29 @@ theorem lineEndpoint_eq_termPt (b c : ℕ) (w : List (Letter 3)) (σ : Environme
         have hu := hchild (τ.copy (D.exponent τ.frame.a d) i j) (D.ports N).1
           (HierarchyBase.parent HP x)
         rw [hleft, parent_val] at hu
-        simp only [hz, hx, and_self, ↓reduceIte, hs, hport.mp hz, hu]
-        cases Q.pos (τ.copy (D.exponent τ.frame.a d) i j) c σ (HierarchyBase.parent HP x)
-          (D.ports N).1 with
-        | none => rfl
-        | some u =>
-          simp only [Option.map_some, Option.bind_some]
-          rw [← child_map_val]
+        simp only [hz, hx, and_self, ↓reduceIte, hs, hport.mp hz, hu, Option.bind_map,
+          Option.map_bind]
+        congr 1
+        funext u
+        exact (child_map_val j u).symm
       · have hx : x.val % (HP.m + 1) ≠ i.val := fun h => hs (Fin.ext h)
         simp [hx, hs]
     · simp [hz, hport.not.mp hz]
 
-include hbase hlookup in
+include hbase in
 /-- **The stored endpoint of a descriptor** is the endpoint of its term, including rejection,
 when the base ports and the lookup agree with the port system. -/
-theorem encodedEndpoint_eq_pos (σ : Environment P 3) (x : ZMod P) :
+theorem encodedEndpoint_eq_pos {M d : ℕ} (hlookup : Q.PositionReadAgrees M d lookup)
+    (σ : Environment P 3) (x : ZMod P) :
     D.encodedEndpoint port p (.ofTask τ) HP.k N M d P (ofEnv σ) lookup x.val =
       (D.pos Q p τ M d σ x).map ZMod.val := by
   classical
   rw [encodedEndpoint, D.visitPrelude_ofTask, Desc.pos]
   split_ifs with h
-  · rw [Option.bind_some, D.lineEndpoint_eq_termPt Q hbase τ hlookup _ _ _ _
-      h.1.budget_add_slack_le]
-    cases Q.termPt τ (D.line τ.frame.a d) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ)
-      x (D.ports N) with
-    | none => rfl
-    | some y =>
-      simp only [Option.map_some, Option.filter_some, RowTaskData.ofTask]
-      have ht := RowFrameData.terminalFits_ofFrame (HP := HP) τ.frame (D.kind.mask τ.frame)
-        (wordOfNat 3 (D.steps p.walk τ.frame.a M d) D.word) σ y
-      change _ = true ↔ τ.frame.TerminalFits (copyBase P HP) (D.kind.mask τ.frame)
-        (D.letters p.walk τ.frame.a M d) σ y at ht
-      by_cases hy : τ.frame.TerminalFits (copyBase P HP) (D.kind.mask τ.frame)
-          (D.letters p.walk τ.frame.a M d) σ y
-      · simp only [ht.mpr hy, decide_eq_true_eq, hy, ↓reduceIte, Option.map_some]
-      · simp only [Bool.eq_false_iff.mpr (hy ∘ ht.mp), decide_eq_true_eq, hy, Bool.false_eq_true,
-          ↓reduceIte, Option.map_none]
+  · rw [Option.bind_some, D.lineEndpoint_eq_termPt Q hbase τ _ _ d _ _
+      (fun task q z => hlookup task _ _ q z h.1.budget_add_slack_le)]
+    exact map_val_filter _ _ _ (RowFrameData.terminalFits_ofFrame (HP := HP) τ.frame
+      (D.kind.mask τ.frame) (wordOfNat 3 (D.steps p.walk τ.frame.a M d) D.word) σ)
   · rfl
 
 end Agreement

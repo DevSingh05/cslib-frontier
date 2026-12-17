@@ -390,7 +390,7 @@ theorem PortSystem.exists_capAt_coversRowsAt (p : EstimatorParams) (e₀ : ZMod 
         concreteParams.k N M P ζBits c margin (ofEnv σ) x.val j y.val ν).keep
   have hpos τ σ x := encodedPos_eq Q p τ σ x hcover hc hline hb hζ hη hE hread
   obtain ⟨Q', hbase', hsame, hcov, hports⟩ := PortSystem.exists_at_of_retained p e₀ Q hcover
-    hcapN b hζ0 keep htable fun τ σ x _ => (hpos τ σ x).1
+    hcapN b keep (fun τ σ x _ => htable τ σ x) fun τ σ x _ => (hpos τ σ x).1
   refine ⟨Q', hbase', hsame, fun τ σ x i => (hports τ σ x i).trans ?_, hcov, ?_⟩
   · simp only [pos]
     rw [(hpos τ σ x).2]

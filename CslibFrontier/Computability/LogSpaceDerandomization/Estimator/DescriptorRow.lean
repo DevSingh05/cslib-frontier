@@ -109,52 +109,63 @@ theorem descriptorCandidateRow_final_posList (Q : PortSystem P B N) (p : Estimat
   rw [hcap] at hlist
   exact hlist
 
+omit [Fact P.Prime] in
+/-- The row function of a task vanishes where the first signal is at most the rank, for every
+`ζ`: only the clipped denominator of the entry decoder reads `ζ`. -/
+private theorem taskFn_eq_zero_of_le (p : EstimatorParams) (τ : RowTask P HP) {z v q : ℝ}
+    (hq : z ≤ q) : taskFn p τ z v q = 0 := by
+  obtain ⟨_, _, _, _, hH, -⟩ := exists_taskFn_rowFunction { p with ζ := 1 } one_pos τ
+  have h := hH.default_eq_zero (v := v) hq
+  obtain ⟨F, st, κ, b⟩ := τ
+  unfold taskFn at h ⊢
+  cases κ <;> cases b <;> try exact h
+  all_goals
+    simp only [FourthRootHierarchyParams.NormalizedRow.entryOutput, div_eq_zero_iff] at h ⊢
+    exact Or.inl (h.resolve_right
+      (by linarith [(FourthRootHierarchyParams.NormalizedRow.clip_bounds (v / 1)).1]))
+
 open Classical in
-/-- Every nonzero estimator entry has exactly one final retained port when the retention bits
-pass the tests and the table is the clamped table. The usage mask and the column operations
-can only remove entries. -/
-theorem rowEst_existsUnique_port (Q : PortSystem P B N) (p : EstimatorParams)
-    (τ : RowTask P HP) {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
-    (σ : Environment P 3) (x : ZMod P) (keep : ℕ → ℕ → Bool) (b : ℕ)
-    (hζ : 0 < p.ζ)
-    (htable : ∀ y, taskTable p B E M τ (taskFn p τ) σ x y =
-      taskClamped p B E M b τ (taskFn p τ) σ x y)
-    (hkeep : ∀ j < groups M, (descriptorCandidateRow Q p τ M hcover σ x keep).Tests
-      (compatibleCapacity HP.K (groups M)) (fun _ => HP.K) (dyadicFloor p.η (groups M))
-      (clampRange b M) j) :
-    let port (i : Fin (compatibleCapacity HP.K 1 0)) :=
-      (descriptorCandidateRow Q p τ M hcover σ x keep).pos
-        (compatibleCapacity HP.K (groups M)) (groups M) i.val
-    ∀ y, rowEst p B E M τ σ x y ≠ 0 → ∃! i, port i = some y := by
-  intro port y hne
-  let state := taskClampedState p B E M b τ σ x
-  obtain ⟨_, _, _, _, hH, -⟩ := exists_taskFn_rowFunction p hζ τ
-  have hlist := descriptorCandidateRow_final_posList Q p τ hcover σ x keep b hkeep
-  apply hlist.existsUnique_of_ne_default
-  intro hrow
-  apply hne
-  have hz : taskClamped p B E M b τ (taskFn p τ) σ x y = 0 := by
-    change taskFn p τ (state.row y 0) (state.row y 1)
-      (firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K
-        state.defaultValue state.row) = 0
-    rw [hrow]
-    exact hH.default_eq_zero default_le_firstRank
+/-- An estimator entry vanishes where the state of its table is the default. -/
+private theorem rowEst_eq_zero_of_default (p : EstimatorParams) (τ : RowTask P HP)
+    (σ : Environment P 3) (x y : ZMod P) {M : ℕ} (st : State (ZMod P))
+    (htable : taskTable p B E M τ (taskFn p τ) σ x y = taskFn p τ (st.row y 0) (st.row y 1)
+      (firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K st.defaultValue st.row))
+    (hrow : st.row y = defaultEntry st.defaultValue) : rowEst p B E M τ σ x y = 0 := by
   have hpre : preTable p B E M τ σ x y = 0 := by
-    rw [preTable_eq, htable y, hz, ite_self]
+    rw [preTable_eq, htable, hrow]
+    split_ifs
+    · rfl
+    · exact taskFn_eq_zero_of_le p τ default_le_firstRank
   unfold rowEst
   split_ifs <;> simp [hpre]
 
 open Classical in
+/-- Every nonzero estimator entry has exactly one final retained port when the retention bits
+pass the tests and the table is the clamped table at the entry. -/
+private theorem rowEst_existsUnique_port (Q : PortSystem P B N) (p : EstimatorParams)
+    (τ : RowTask P HP) {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
+    (σ : Environment P 3) (x : ZMod P) (keep : ℕ → ℕ → Bool) (b : ℕ)
+    (hkeep : ∀ j < groups M, (descriptorCandidateRow Q p τ M hcover σ x keep).Tests
+      (compatibleCapacity HP.K (groups M)) (fun _ => HP.K) (dyadicFloor p.η (groups M))
+      (clampRange b M) j) (y : ZMod P)
+    (htable : taskTable p B E M τ (taskFn p τ) σ x y =
+      taskClamped p B E M b τ (taskFn p τ) σ x y)
+    (hne : rowEst p B E M τ σ x y ≠ 0) :
+    ∃! i : Fin (compatibleCapacity HP.K 1 0), (descriptorCandidateRow Q p τ M hcover σ x keep).pos
+        (compatibleCapacity HP.K (groups M)) (groups M) i.val = some y :=
+  (descriptorCandidateRow_final_posList Q p τ hcover σ x keep b hkeep).existsUnique_of_ne_default
+    fun hrow => hne (rowEst_eq_zero_of_default p τ σ x y _ htable hrow)
+
+open Classical in
 /-- To cover the rows of the current budget, it suffices that the retention bits pass the tests
 and the ports at the budget are the final retained positions. -/
-theorem PortSystem.coversRowsAt_of_retained (p : EstimatorParams) (e₀ : ZMod P → ℝ)
+private theorem PortSystem.coversRowsAt_of_retained (p : EstimatorParams) (e₀ : ZMod P → ℝ)
     (Q : PortSystem P B N)
     {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
-    (hcap : compatibleCapacity HP.K 1 0 ≤ N)
-    (b : ℕ) (hζ : 0 < p.ζ)
+    (hcap : compatibleCapacity HP.K 1 0 ≤ N) (b : ℕ)
     (keep : RowTask P HP → Environment P 3 → ZMod P → ℕ → ℕ → Bool) :
     let E := estimates p B e₀
-    (∀ τ σ x y, taskTable p B E M τ (taskFn p τ) σ x y =
+    (∀ τ σ x, τ.frame.X (copyBase P HP) σ x → ∀ y, taskTable p B E M τ (taskFn p τ) σ x y =
       taskClamped p B E M b τ (taskFn p τ) σ x y) →
     (∀ τ σ x, τ.frame.X (copyBase P HP) σ x → ∀ j < groups M,
       (descriptorCandidateRow Q p τ M hcover σ x (keep τ σ x)).Tests
@@ -169,9 +180,10 @@ theorem PortSystem.coversRowsAt_of_retained (p : EstimatorParams) (e₀ : ZMod P
   rw [estimates_row_eq] at hy
   have hx : τ.frame.X (copyBase P HP) σ x := by
     by_contra hn
-    exact hy (rowEst_zero_off_source hζ τ σ x y hn)
-  obtain ⟨i, hi, -⟩ := rowEst_existsUnique_port Q p τ hcover σ x (keep τ σ x) b hζ
-    (htable τ σ x) (hkeep τ σ x hx) y hy
+    exact hy (rowEst_eq_zero_of_default p τ σ x y _ rfl
+      (iterate_off fun j _ => rowIncrement_off (Or.inl hn) j))
+  obtain ⟨i, hi, -⟩ := rowEst_existsUnique_port Q p τ hcover σ x (keep τ σ x) b
+    (hkeep τ σ x hx) y (htable τ σ x hx y) hy
   exact ⟨Fin.castLE hcap i, (hports τ σ x hx i).trans hi⟩
 
 open Classical in
@@ -182,12 +194,11 @@ covers the rows of budget `M`. -/
 theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P → ℝ)
     (Q : PortSystem P B N) {M : ℕ}
     (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
-    (hcap : compatibleCapacity HP.K 1 0 ≤ N)
-    (b : ℕ) (hζ : 0 < p.ζ)
+    (hcap : compatibleCapacity HP.K 1 0 ≤ N) (b : ℕ)
     (keep : RowTask P HP → Environment P 3 → ZMod P → ℕ → ℕ → Bool) :
     let E := estimates p B e₀
     let X τ σ x := descriptorCandidateRow Q p τ M hcover σ x (keep τ σ x)
-    (∀ τ σ x y, taskTable p B E M τ (taskFn p τ) σ x y =
+    (∀ τ σ x, τ.frame.X (copyBase P HP) σ x → ∀ y, taskTable p B E M τ (taskFn p τ) σ x y =
       taskClamped p B E M b τ (taskFn p τ) σ x y) →
     (∀ τ σ x, τ.frame.X (copyBase P HP) σ x → ∀ j < groups M,
       (X τ σ x).Tests (compatibleCapacity HP.K (groups M)) (fun _ => HP.K)
@@ -238,7 +249,7 @@ theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P �
     rw [ite_eq_left rfl]
     exact ite_eq_left ⟨hsrc, i.isLt⟩
   refine ⟨Q', rfl, hsame, ?_, fun τ σ x i => ite_eq_left rfl⟩
-  refine PortSystem.coversRowsAt_of_retained p e₀ Q' hprior hcap b hζ keep htable ?_ ?_
+  refine PortSystem.coversRowsAt_of_retained p e₀ Q' hprior hcap b keep htable ?_ ?_
   · intro τ σ x hsrc j hj
     rw [hx τ σ x]
     exact hkeep τ σ x hsrc j hj
