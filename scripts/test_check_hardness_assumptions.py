@@ -786,6 +786,58 @@ unsafe def main : IO Unit := do
             )
             self.assertEqual(a_only.read_text(encoding="utf-8"), solo_assump)
 
+    def test_pruning_preserves_module_counts_missing_order_and_split_validation(self) -> None:
+        """Unrelated non-Crypto modules are skipped in Phase 2 while keeping exact `modules`
+        counts, `missing` order, and fail-closed incomplete split `.olean` validation."""
+        dummy_src = self.root / "src/CslibFrontier/Unrelated/Dummy.lean"
+        dummy_olean = self.root / "build/CslibFrontier/Unrelated/Dummy.olean"
+        dummy_src.parent.mkdir(parents=True, exist_ok=True)
+        dummy_olean.parent.mkdir(parents=True, exist_ok=True)
+        dummy_src.write_text(
+            "module\npublic import Init\npublic section\ndef dummyVal : Nat := 7\n",
+            encoding="utf-8",
+        )
+        subprocess.run(
+            ["lake", "env", "lean", f"--root={self.root / 'src'}", "-o", str(dummy_olean),
+             str(dummy_src)],
+            cwd=c.ROOT, check=True, capture_output=True,
+        )
+        build_dir = str(self.root / "build")
+        mods_in = (
+            "CslibFrontier.Unrelated.MissingFirst\n"
+            "CslibFrontier.Unrelated.Dummy\n"
+            "CslibFrontier.Crypto.Fixture\n"
+            "CslibFrontier.Unrelated.MissingLast\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--bundle",
+                 str(p_out), str(a_out), str(r_out)],
+                cwd=c.ROOT, input=mods_in, capture_output=True, text=True, check=True,
+            )
+            for out_path in (p_out, a_out, r_out):
+                summary = json.loads(out_path.read_text(encoding="utf-8").splitlines()[-1])
+                self.assertEqual(summary["modules"], 2)
+                self.assertEqual(
+                    summary["missing"],
+                    ["CslibFrontier.Unrelated.MissingFirst", "CslibFrontier.Unrelated.MissingLast"],
+                )
+        # Removing `.olean.private` from an unrelated (pruned) split module must still fail closed.
+        broken_dir = self.root / "broken_build"
+        shutil.copytree(self.root / "build", broken_dir)
+        broken_priv = broken_dir / "CslibFrontier/Unrelated/Dummy.olean.private"
+        self.assertTrue(broken_priv.exists())
+        broken_priv.unlink()
+        failed = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, str(broken_dir), "--assumptions"],
+            cwd=c.ROOT, input="CslibFrontier.Unrelated.Dummy\nCslibFrontier.Crypto.Fixture\n",
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("incomplete split module outputs", failed.stderr)
+
 
 class LocatorRatchetTests(unittest.TestCase):
     """Pure-Python/git tests for `--check-locator-ratchet` (no Lean build outputs needed)."""

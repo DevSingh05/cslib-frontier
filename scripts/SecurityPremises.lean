@@ -231,6 +231,11 @@ than once. Any output path may be `"-"` to skip that scan. When `<premises>` is 
 scanned (`CslibFrontier`) modules are loaded first and premises are written from that exact
 environment before context (`<dir>\t<module>`) modules are merged in for `--assumptions` and
 `--reductions`, preserving bit-for-bit identical output to the three standalone modes.
+
+**Two-phase pruned loading.** All modes first scan only the lightweight exported `.olean` headers
+(verifying split outputs and missing modules, recording module imports and security-relevant seeds,
+and freeing each header's `CompactedRegion` immediately), then map `.olean.server` and
+`.olean.private` only for the kernel-sound closure of modules that can affect the requested scans.
 -/
 open Lean
 
@@ -692,15 +697,204 @@ def readInput (libDir : System.FilePath) : IO (Array ModuleSpec × Array (Array 
     index := index + 1
   return (specs, requests)
 
-/-- Read the `.olean` parts for every module in `specs`. Returns the environment, the scanned
-modules, the compacted regions (to keep reachable while their expressions are used), and the
-missing modules tagged with their original input indices. -/
-unsafe def loadSpecs (specs : Array ModuleSpec) :
-    IO (Env × Array (Name × ModuleData) × Array CompactedRegion × Array (Nat × String)) := do
-  let mut regions : Array CompactedRegion := #[]
+/-- Deep-copy `s` onto the regular Lean heap so no pointer references a `CompactedRegion`. -/
+private def copyOwnedString (s : String) : String :=
+  if s.isEmpty then "" else ((s.push ' ').dropEnd 1).toString
+
+/-- Deep-copy `n` onto the regular Lean heap so its `CompactedRegion` may be freed safely. -/
+private def cloneName : Name → Name
+  | .anonymous => .anonymous
+  | .str p s => .str (cloneName p) (copyOwnedString s)
+  | .num p i => .num (cloneName p) ((i + 1) - 1)
+
+/-- Lightweight Phase-1 header metadata extracted solely from exported `.olean` files (never
+mapping `.olean.server` or `.olean.private`), after freeing each Phase-1 `CompactedRegion`. -/
+structure HeaderIndex where
+  present : Array ModuleSpec := #[]
+  totalScanMods : Nat := 0
+  missingAll : Array String := #[]
+  missingScan : Array String := #[]
+  importsOf : Std.HashMap Name (Array Name) := {}
+  revImportsOf : Std.HashMap Name (Array Name) := {}
+  scanImportsOf : Std.HashMap Name (Array Name) := {}
+  cryptoSeeds : Std.HashSet Name := {}
+  scanCryptoSeeds : Std.HashSet Name := {}
+  atomSeeds : Std.HashSet Name := {}
+  viaSeeds : Std.HashSet Name := {}
+  instanceViaSeeds : Std.HashSet Name := {}
+  ctxMods : Std.HashSet Name := {}
+  viaUnresolvedPublic : Bool := false
+
+/-- Append `v` to `m[k]` in place. -/
+private def pushNameBucket (m : Std.HashMap Name (Array Name)) (k v : Name) :
+    Std.HashMap Name (Array Name) :=
+  m.alter k fun
+    | some arr => some (arr.push v)
+    | none => some #[v]
+
+/-- Transitive graph closure over `adj` restricted to nodes present in `domain`. -/
+private def graphClosure (adj domain : Std.HashMap Name (Array Name))
+    (seeds : Std.HashSet Name) : Std.HashSet Name := Id.run do
+  let mut seen : Std.HashSet Name := {}
+  let mut stack : Array Name := #[]
+  for s in seeds do
+    if domain.contains s && !seen.contains s then
+      seen := seen.insert s
+      stack := stack.push s
+  while let some cur := stack.back? do
+    stack := stack.pop
+    for nxt in adj.getD cur #[] do
+      if domain.contains nxt && !seen.contains nxt then
+        seen := seen.insert nxt
+        stack := stack.push nxt
+  return seen
+
+/-- Insert all elements of `src` into `dst`. -/
+private def unionNameSets (dst src : Std.HashSet Name) : Std.HashSet Name :=
+  src.fold (·.insert ·) dst
+
+/-- Phase 1: validate every input module's `.olean`/split outputs using only `#[base]` (`.olean`),
+collect module import graphs and security-relevant seeds, and free each Phase-1 `CompactedRegion`
+immediately so peak RSS stays bounded before Phase 2 maps `.olean.private`. -/
+unsafe def scanHeaders (specs : Array ModuleSpec) (requests : Array (Array String))
+    (wantReductions : Bool) : IO HeaderIndex := do
+  let mut viaMods : Std.HashSet Name := {}
+  let mut instViaMods : Std.HashSet Name := {}
+  let mut viaLookupNames : Std.HashSet Name := {}
+  let mut viaMustBePublic : Std.HashSet Name := {}
+  let mut instViaRedNames : Std.HashSet Name := {}
+  if wantReductions then
+    for fields in requests do
+      if fields.size ≥ 7 then
+        let sr := fields[0]!.toName
+        let rm := fields[1]!.toName
+        let sx := fields[2]!.toName
+        let sy := fields[3]!.toName
+        let se := fields[4]!.toName
+        let em := fields[5]!.toName
+        let sh := fields[6]!.toName
+        viaMods := (viaMods.insert rm).insert em
+        viaLookupNames := (((((viaLookupNames.insert sr).insert sx).insert sy).insert se).insert sh)
+        viaMustBePublic := ((viaMustBePublic.insert sx).insert sy).insert sh
+        if fields.size ≥ 8 && fields[7]? == some "instance" then
+          instViaMods := instViaMods.insert rm
+          instViaRedNames := instViaRedNames.insert sr
+          for c in fields.extract 8 do
+            let cname := match c.splitOn ":" with
+              | _ :: rest => (":".intercalate rest).toName
+              | [] => c.toName
+            viaLookupNames := viaLookupNames.insert cname
+            viaMustBePublic := viaMustBePublic.insert cname
+  let mut present : Array ModuleSpec := #[]
+  let mut totalScanMods : Nat := 0
+  let mut missingAll : Array String := #[]
+  let mut missingScan : Array String := #[]
+  let mut importsOf : Std.HashMap Name (Array Name) := {}
+  let mut revImportsOf : Std.HashMap Name (Array Name) := {}
+  let mut scanImportsOf : Std.HashMap Name (Array Name) := {}
+  let mut cryptoSeeds : Std.HashSet Name := {}
+  let mut scanCryptoSeeds : Std.HashSet Name := {}
+  let mut atomSeeds : Std.HashSet Name := {}
+  let mut viaSeeds : Std.HashSet Name := {}
+  let mut instanceViaSeeds : Std.HashSet Name := {}
+  let mut ctxMods : Std.HashSet Name := {}
+  let mut foundPublic : Std.HashSet Name := {}
+  for spec in specs do
+    let base := (spec.dir / System.FilePath.mk (spec.mod.replace "." "/")).addExtension "olean"
+    unless ← base.pathExists do
+      missingAll := missingAll.push spec.mod
+      if spec.scan then missingScan := missingScan.push spec.mod
+      continue
+    let split ← (base.addExtension "private").pathExists
+    let server ← (base.addExtension "server").pathExists
+    unless split == server do
+      throw <| IO.userError s!"incomplete split module outputs for {base}"
+    let parts ← readModuleDataParts #[base]
+    let some (exportedData, region) := parts[0]? |
+      throw <| IO.userError s!"cannot read {base}"
+    unless exportedData.isModule == split do
+      region.free
+      throw <| IO.userError s!"incomplete split module outputs for {base}"
+    let m := spec.mod.toName
+    present := present.push spec
+    if spec.scan then totalScanMods := totalScanMods + 1 else ctxMods := ctxMods.insert m
+    let mut isCrypto := (`CslibFrontier.Crypto).isPrefixOf m
+    let mut isAtom := false
+    let mut isVia := wantReductions && viaMods.contains m
+    let mut isInstVia := wantReductions && instViaMods.contains m
+    for c in exportedData.constants do
+      if !isCrypto && inScope m c.name then isCrypto := true
+      if !isAtom && securityAtomName (last c.name) then isAtom := true
+      if wantReductions then
+        if !isVia && viaLookupNames.contains c.name then isVia := true
+        if !isInstVia && instViaRedNames.contains c.name then isInstVia := true
+        if viaMustBePublic.contains c.name then foundPublic := foundPublic.insert (cloneName c.name)
+    let mut imps : Array Name := #[]
+    for i in exportedData.imports do
+      let imp := cloneName i.module
+      imps := imps.push imp
+      if !isAtom && (`Cslib.Crypto).isPrefixOf imp then isAtom := true
+    region.free
+    importsOf := importsOf.insert m imps
+    if spec.scan then scanImportsOf := scanImportsOf.insert m imps
+    for imp in imps do
+      revImportsOf := pushNameBucket revImportsOf imp m
+    if isCrypto then
+      cryptoSeeds := cryptoSeeds.insert m
+      if spec.scan then scanCryptoSeeds := scanCryptoSeeds.insert m
+    if isAtom then atomSeeds := atomSeeds.insert m
+    if isVia then viaSeeds := viaSeeds.insert m
+    if isInstVia then instanceViaSeeds := instanceViaSeeds.insert m
+  let viaUnresolvedPublic := wantReductions && viaMustBePublic.any (!foundPublic.contains ·)
+  return {
+    present, totalScanMods, missingAll, missingScan, importsOf, revImportsOf, scanImportsOf,
+    cryptoSeeds, scanCryptoSeeds, atomSeeds, viaSeeds, instanceViaSeeds, ctxMods,
+    viaUnresolvedPublic
+  }
+
+/-- Scan modules needed for `writePremises`: every `inScope` library module and all its transitive
+library imports. -/
+private def needPremises (hdr : HeaderIndex) : Std.HashSet Name :=
+  graphClosure hdr.scanImportsOf hdr.scanImportsOf hdr.scanCryptoSeeds
+
+/-- Modules needed for `writeAssumptions`: every `inScope` module with its transitive imports,
+every module transitively importing a `securityAtomName`-defining module, and all context modules. -/
+private def needAssumptions (hdr : HeaderIndex) : Std.HashSet Name :=
+  let impCrypto := graphClosure hdr.importsOf hdr.importsOf hdr.cryptoSeeds
+  let revAtoms := graphClosure hdr.revImportsOf hdr.importsOf hdr.atomSeeds
+  unionNameSets (unionNameSets impCrypto revAtoms) hdr.ctxMods
+
+/-- Modules needed for `writeReductions`: every `inScope` / `via` module with its transitive
+imports and importers (for `instance`-scoped `referrersOf` and private `Cslib.Crypto` witnesses),
+transitive imports of `instance`-scoped importers (for `notConcrete`), modules reaching
+`securityAtomName`, and all context modules; falls back to all modules when a `via` request names
+an unresolved public declaration so private-declaration diagnostics remain exact. -/
+private def needReductions (hdr : HeaderIndex) : Std.HashSet Name :=
+  if hdr.viaUnresolvedPublic then
+    hdr.present.foldl (fun s spec => s.insert spec.mod.toName) {}
+  else
+    let seeds := unionNameSets hdr.cryptoSeeds hdr.viaSeeds
+    let revInst := graphClosure hdr.revImportsOf hdr.importsOf hdr.instanceViaSeeds
+    let impNeeded := graphClosure hdr.importsOf hdr.importsOf (unionNameSets seeds revInst)
+    let revSeeds := graphClosure hdr.revImportsOf hdr.importsOf seeds
+    let revAtoms := graphClosure hdr.revImportsOf hdr.importsOf hdr.atomSeeds
+    unionNameSets (unionNameSets (unionNameSets impNeeded revSeeds) revAtoms) hdr.ctxMods
+
+/-- Read the full `.olean` parts for every module in `specs`, accumulating into `env`, `mods`, and
+`regions` with linear ownership of each `Env` map. -/
+unsafe def loadSpecsInto (env : Env) (mods : Array (Nat × Name × ModuleData))
+    (regions : Array CompactedRegion) (specs : Array ModuleSpec) :
+    IO (Env × Array (Nat × Name × ModuleData) × Array CompactedRegion × Array (Nat × String)) := do
+  let { consts, moduleOf, skip, docs, lines, reducible } := env
+  let mut consts := consts
+  let mut moduleOf := moduleOf
+  let mut skip := skip
+  let mut docs := docs
+  let mut lines := lines
+  let mut reducible := reducible
+  let mut regions := regions
   let mut missing : Array (Nat × String) := #[]
-  let mut env : Env := {}
-  let mut mods : Array (Name × ModuleData) := #[]
+  let mut mods := mods
   for spec in specs do
     let base := (spec.dir / System.FilePath.mk (spec.mod.replace "." "/")).addExtension "olean"
     unless ← base.pathExists do
@@ -721,42 +915,48 @@ unsafe def loadSpecs (specs : Array ModuleSpec) :
     let some (data, _) := parts[if split then 2 else 0]? |
       throw <| IO.userError s!"cannot read {base}"
     let m := spec.mod.toName
-    if spec.scan then mods := mods.push (m, data)
+    if spec.scan then mods := mods.push (spec.index, m, data)
     for c in data.constants do
-      env := { env with consts := env.consts.insert c.name c,
-                        moduleOf := env.moduleOf.insert c.name m }
-    env := { env with skip := (skipped data.entries).foldl (·.insert ·) env.skip }
+      consts := consts.insert c.name c
+      moduleOf := moduleOf.insert c.name m
+    skip := (skipped data.entries).foldl (·.insert ·) skip
     for (part, _) in parts do
-      env := { env with reducible := (reducibles part.entries).foldl (·.insert ·) env.reducible }
+      reducible := (reducibles part.entries).foldl (·.insert ·) reducible
     for (part, _) in parts do
       for (n, doc) in docEntries part.entries do
-        env := { env with docs := env.docs.insert n doc }
+        docs := docs.insert n doc
     for (n, r) in declRanges data.entries do
-      env := { env with lines := env.lines.insert n r.selectionRange.pos.line }
-  return (env, mods, regions, missing)
+      lines := lines.insert n r.selectionRange.pos.line
+  return ({ consts, moduleOf, skip, docs, lines, reducible }, mods, regions, missing)
 
 /-- Merge `back` (context modules) into `front` (scanned library modules) without overwriting any
 key already present in `front`, matching the precedence of loading context modules before scanned
 library modules while mutating `front` linearly. -/
 def mergeEnvBehind (front back : Env) : Env := Id.run do
-  let mut env := front
+  let { consts, moduleOf, skip, docs, lines, reducible } := front
+  let mut consts := consts
+  let mut moduleOf := moduleOf
+  let mut skip := skip
+  let mut docs := docs
+  let mut lines := lines
+  let mut reducible := reducible
   for (k, v) in back.consts do
-    unless env.consts.contains k do
-      env := { env with consts := env.consts.insert k v }
+    unless consts.contains k do
+      consts := consts.insert k v
   for (k, v) in back.moduleOf do
-    unless env.moduleOf.contains k do
-      env := { env with moduleOf := env.moduleOf.insert k v }
+    unless moduleOf.contains k do
+      moduleOf := moduleOf.insert k v
   for k in back.skip do
-    env := { env with skip := env.skip.insert k }
+    skip := skip.insert k
   for (k, v) in back.docs do
-    unless env.docs.contains k do
-      env := { env with docs := env.docs.insert k v }
+    unless docs.contains k do
+      docs := docs.insert k v
   for (k, v) in back.lines do
-    unless env.lines.contains k do
-      env := { env with lines := env.lines.insert k v }
+    unless lines.contains k do
+      lines := lines.insert k v
   for k in back.reducible do
-    env := { env with reducible := env.reducible.insert k }
-  return env
+    reducible := reducible.insert k
+  return { consts, moduleOf, skip, docs, lines, reducible }
 
 /-- Read the modules listed on standard input, one per line. A line `<dir>\t<module>` reads a
 *context* module from another build directory, such as CSLib's: its constants are in the
@@ -768,12 +968,12 @@ unsafe def load (libDir : System.FilePath) :
     IO (Env × Array (Name × ModuleData) × Array CompactedRegion × Array String ×
       Array (Array String)) := do
   let (specs, requests) ← readInput libDir
-  let (env, mods, regions, missingIndexed) ← loadSpecs specs
-  return (env, mods, regions, missingIndexed.map (·.2), requests)
+  let (env, modsIdx, regions, missingIndexed) ← loadSpecsInto {} #[] #[] specs
+  return (env, modsIdx.map (fun (_, m, d) => (m, d)), regions, missingIndexed.map (·.2), requests)
 
 /-- Write the default security-premises scan rows and summary line to `out`. -/
 unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
-    (missing : Array String) : IO Unit := do
+    (totalModules : Nat) (missing : Array String) : IO Unit := do
   let mut scanned := 0
   for (m, data) in mods do
     let ranges := declRanges data.entries
@@ -822,26 +1022,39 @@ unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array (Name ×
         out.putStrLn <| Json.compress <| Json.mkObj [("n", toJson c.name.toString),
           ("m", toJson m.toString), ("l", toJson line), ("h", Json.arr hyps)]
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
-    ("modules", toJson mods.size), ("missing", toJson missing)]
+    ("modules", toJson totalModules), ("missing", toJson missing)]
 
 unsafe def run (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, regions, missing, _) ← load libDir
-  writePremises stdout env mods missing
+  let (specs, _) ← readInput libDir
+  let hdr ← scanHeaders specs #[] false
+  let needed := needPremises hdr
+  let toLoad := hdr.present.filter fun s =>
+    !s.scan || needed.contains s.mod.toName
+  let (env, modsIdx, regions, _) ← loadSpecsInto {} #[] #[] toLoad
+  writePremises stdout env (modsIdx.map (fun (_, m, d) => (m, d))) hdr.totalScanMods hdr.missingAll
   -- Keep the regions reachable until every expression has been used.
   if regions.isEmpty then stdout.flush
 
 /-- Write the `--assumptions` scan rows and summary line to `out`. -/
 unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
-    (missing : Array String) : IO Unit := do
+    (totalModules : Nat) (missing : Array String) : IO Unit := do
   let record (key : String) (c : Name) (extra : List (String × Json)) : String :=
     Json.compress <| Json.mkObj <| [(key, toJson c.toString),
       ("m", toJson ((env.moduleOf.get? c).getD .anonymous).toString),
       ("l", toJson ((env.lines.get? c).getD 0)), ("doc", toJson ((env.docs.get? c).getD ""))] ++
       extra
   -- Named assumptions of context modules too: a theorem may assume a notion that CSLib defines.
-  for (c, _) in env.consts.toArray.qsort (fun a b => a.1.lt b.1) do
-    if namedAssumption env c then out.putStrLn (record "a" c [])
+  -- Filter before sorting (hundreds of assumptions rather than hundreds of thousands of constants)
+  -- and reuse the resulting set for O(1) premise lookups across all scanned theorems.
+  let mut assumptionSet : Std.HashSet Name := {}
+  let mut assumptions : Array Name := #[]
+  for (c, _) in env.consts do
+    if namedAssumption env c then
+      assumptionSet := assumptionSet.insert c
+      assumptions := assumptions.push c
+  for c in assumptions.qsort Name.lt do
+    out.putStrLn (record "a" c [])
   let mut scanned := 0
   for (m, data) in mods do
     for c in data.constants do
@@ -856,22 +1069,29 @@ unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name
         | .mdata _ b => t := b
         | .forallE _ ty b bi =>
           unless bi.isInstImplicit do
-            heads := (assumptionHeads env ty).foldl (fun acc h =>
-              if acc.contains h then acc else acc.push h) heads
+            for a in atoms ty do
+              if let .const h _ := a.getAppFn then
+                if assumptionSet.contains h && !heads.contains h then
+                  heads := heads.push h
           t := b
         | _ => break
       unless heads.isEmpty do
         out.putStrLn (record "t" c.name [("u", toJson (heads.map (·.toString)))])
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
-    ("modules", toJson mods.size), ("missing", toJson missing)]
+    ("modules", toJson totalModules), ("missing", toJson missing)]
 
 /-- The `--assumptions` mode (see the module docstring): every named assumption of the
 environment with its module, line and docstring, and every scanned theorem whose premises it
 heads, with the theorem's docstring. -/
 unsafe def runAssumptions (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, regions, missing, _) ← load libDir
-  writeAssumptions stdout env mods missing
+  let (specs, _) ← readInput libDir
+  let hdr ← scanHeaders specs #[] false
+  let needed := needAssumptions hdr
+  let toLoad := hdr.present.filter fun s => needed.contains s.mod.toName
+  let (env, modsIdx, regions, _) ← loadSpecsInto {} #[] #[] toLoad
+  writeAssumptions stdout env (modsIdx.map (fun (_, m, d) => (m, d))) hdr.totalScanMods
+    hdr.missingAll
   if regions.isEmpty then stdout.flush
 
 /-! ### Reductions and efficiency witnesses, for `scripts/check_reduction_witnesses.py` -/
@@ -1128,21 +1348,43 @@ def referrersOf (idx : RefIndex) (r : Name) (rm : Name) : NameSet := Id.run do
         found := found.insert owner
   return found
 
+/-- Memoized lookup of scanned-module constants referenced by `c`'s type or proof/value. -/
+private def usedScannedOf (env : Env) (scanned : Std.HashSet Name) (c : Name) :
+    StateM (Std.HashMap Name (Array Name)) (Array Name) := do
+  if let some cached := (← get)[c]? then
+    return cached
+  let mut out : Array Name := #[]
+  if let some info := env.consts[c]? then
+    for u in info.type.getUsedConstants do
+      if (env.moduleOf[u]?).any scanned.contains then out := out.push u
+    if let some v := info.value? (allowOpaque := true) then
+      for u in v.getUsedConstants do
+        if (env.moduleOf[u]?).any scanned.contains then out := out.push u
+  modify (·.insert c out)
+  return out
+
 /-- The constants of the scanned modules that the statement and proof of `h` use, directly or
-through other such constants, with `h` itself: `h`'s proof path. -/
-def proofPath (env : Env) (scanned : NameSet) (h : Name) : NameSet := Id.run do
-  let mut seen : NameSet := ({} : NameSet).insert h
+through other such constants, with `h` itself: `h`'s proof path. Memoizes per-constant used
+constants across requests and stops early once every queried `target` has been reached. -/
+def proofPathM (env : Env) (scanned : Std.HashSet Name) (h : Name) (targets : Array Name) :
+    StateM (Std.HashMap Name (Array Name)) (Std.HashSet Name) := do
+  if targets.isEmpty then return {}
+  let mut remaining : Std.HashSet Name := {}
+  for t in targets do
+    if t != h then remaining := remaining.insert t
+  let mut seen : Std.HashSet Name := ({} : Std.HashSet Name).insert h
+  if remaining.isEmpty then return seen
   let mut stack := #[h]
   while !stack.isEmpty do
     let c := stack.back!
     stack := stack.pop
-    let some info := env.consts[c]? | continue
-    let used := info.type.getUsedConstants ++
-      ((info.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+    let used ← usedScannedOf env scanned c
     for u in used do
       if seen.contains u then continue
-      unless (env.moduleOf[u]?).any scanned.contains do continue
       seen := seen.insert u
+      if remaining.contains u then
+        remaining := remaining.erase u
+        if remaining.isEmpty then return seen
       stack := stack.push u
   return seen
 
@@ -1206,8 +1448,9 @@ outside its module], "defs": [{"n": definition among the referrers without a wit
 "m": its module}], "cdefs": [definitions among the referrers with one]}`, the last three for an
 instance-scoped request, where `at` says whether the headline's statement or only its proof mentions
 the program or the certificate. -/
-def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
-    (witnessed : Name → Bool) (fields : Array String) : Json := Id.run do
+def checkVia (env : Env) (privateNames scanned : Std.HashSet Name) (refIndex : RefIndex)
+    (witnessed : Name → Bool) (fields : Array String) :
+    StateM (Std.HashMap Name (Array Name)) Json := do
   let result (problems : Array String) (at_ em : String) (modules absent : Array String)
       (refs : Array String := #[]) (defs : Array Json := #[]) (cdefs : Array String := #[]) :
       Json :=
@@ -1326,7 +1569,9 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
   let rm := (env.moduleOf[r]?).getD rmod.toName
   let refs := (referrersOf refIndex r rm).toArray.qsort Name.lt
   let outside := refs.filter fun c => (env.moduleOf[c]?).all (· != rm)
-  let path := proofPath env scanned h
+  let headlineTargets := pinned.filterMap fun (tag, s) =>
+    if tag == "headline" then some s.toName else none
+  let path ← proofPathM env scanned h headlineTargets
   let addModule (modules : Array String) (n : Name) : Array String :=
     match env.moduleOf[n]? with
     | some m => if modules.contains m.toString then modules else modules.push m.toString
@@ -1384,8 +1629,8 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
 
 /-- Write the `--reductions` scan rows, `via` verdicts, and summary line to `out`. -/
 unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
-    (missing : Array String) (requests : Array (Array String)) : IO Unit := do
-  let scannedModules : NameSet := mods.foldl (fun s (m, _) => s.insert m) {}
+    (totalModules : Nat) (missing : Array String) (requests : Array (Array String)) : IO Unit := do
+  let scannedModules : Std.HashSet Name := mods.foldl (fun s (m, _) => s.insert m) {}
   let mut scanned := 0
   -- A reduction's stating theorems, and a constant's efficiency theorems.
   let mut stated : Std.HashMap Name (Array Name) := {}
@@ -1396,6 +1641,19 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
       if isGenerated c.name || env.skip.contains c.name then continue
       unless inScope m c.name do continue
       scanned := scanned + 1
+      -- Fast pre-pass on the uninstantiated conclusion: `witnessName` and `boundSides?` depend
+      -- only on constant heads and used constants, so ~99% of theorems avoid binder instantiation
+      -- and `programVariable` checks completely.
+      let rawAtoms := atoms (stripForall v.type)
+      let mut hasBound := false
+      for a in rawAtoms do
+        if let .const f _ := a.getAppFn then
+          if witnessName (last f) then
+            for u in a.getUsedConstants do
+              witnesses := pushOnce witnesses u c.name
+        if !isPrivateName c.name && !hasBound && (boundSides? a).isSome then
+          hasBound := true
+      unless hasBound do continue
       let mut t := v.type
       let mut index := 0
       let mut vars : Array FVarId := #[]
@@ -1411,11 +1669,6 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
           t := b.instantiate1 (.fvar x)
         | _ => break
       for a in atoms t do
-        if let .const f _ := a.getAppFn then
-          if witnessName (last f) then
-            for u in a.getUsedConstants do
-              witnesses := pushOnce witnesses u c.name
-        if isPrivateName c.name then continue
         let some (lower, upper) := boundSides? a | continue
         let below := constructedOf env #[lower]
         for (r, positions) in ((constructedArgs env vars upper).run {}).2.toArray do
@@ -1451,9 +1704,15 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
   -- A definition among the referrers of an instance-scoped request counts as certified only by a
   -- witness of its own (see `checkVia`).
   let witnessed (c : Name) : Bool := witnesses.contains c
-  -- The names of private declarations without their prefix, to explain a failure.
-  let mut privateNames : NameSet := {}
-  unless requests.isEmpty do
+  -- The names of private declarations without their prefix, built only when a `via` request names
+  -- a missing public declaration and needs the "is private" diagnostic.
+  let needsPrivateNames := requests.any fun fields =>
+    fields.size ≥ 7 &&
+      (!env.consts.contains fields[2]!.toName ||
+       !env.consts.contains fields[3]!.toName ||
+       !env.consts.contains fields[6]!.toName)
+  let mut privateNames : Std.HashSet Name := {}
+  if needsPrivateNames then
     for (c, _) in env.consts do
       if isPrivateName c then privateNames := privateNames.insert (privateToUserName c)
   -- Build reverse-import and reverse-use indices once across modules reachable from any
@@ -1474,18 +1733,26 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
       for m in importersOf directImporters rm do
         relevantModules := relevantModules.insert m
     return buildRefIndex mods directImporters relevantModules roots
+  let mut usedCache : Std.HashMap Name (Array Name) := {}
   for fields in requests do
-    out.putStrLn <| Json.compress <|
-      checkVia env privateNames scannedModules refIndex witnessed fields
+    let (verdict, nextCache) :=
+      (checkVia env privateNames scannedModules refIndex witnessed fields).run usedCache
+    usedCache := nextCache
+    out.putStrLn <| Json.compress verdict
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
-    ("modules", toJson mods.size), ("missing", toJson missing)]
+    ("modules", toJson totalModules), ("missing", toJson missing)]
 
 /-- The `--reductions` mode (see the module docstring): every reduction that a public theorem
 states an advantage bound with, and how it is certified. -/
 unsafe def runReductions (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, regions, missing, requests) ← load libDir
-  writeReductions stdout env mods missing requests
+  let (specs, requests) ← readInput libDir
+  let hdr ← scanHeaders specs requests true
+  let needed := needReductions hdr
+  let toLoad := hdr.present.filter fun s => needed.contains s.mod.toName
+  let (env, modsIdx, regions, _) ← loadSpecsInto {} #[] #[] toLoad
+  writeReductions stdout env (modsIdx.map (fun (_, m, d) => (m, d))) hdr.totalScanMods
+    hdr.missingAll requests
   if regions.isEmpty then stdout.flush
 
 /-- Open `path` for writing, pass its stream to `action`, and flush before closing. -/
@@ -1495,7 +1762,8 @@ private def writeToPath (path : String) (action : IO.FS.Stream → IO Unit) : IO
     action stream
     stream.flush
 
-/-- Single-pass `--bundle` mode: load the `.olean`s once and write whichever of premises,
+/-- Single-pass `--bundle` mode: scan lightweight exported `.olean` headers once, then map
+`.olean.server`/`.olean.private` only for the kernel-sound closure needed by whichever of premises,
 assumptions, and reductions have non-`"-"` output paths. Scanned library modules are loaded before
 context modules when premises are requested so `writePremises` sees the exact same environment as
 standalone `run`. -/
@@ -1506,31 +1774,49 @@ unsafe def runBundle (libDir : System.FilePath)
   let wantReductions := reductionsPath != "-"
   unless wantPremises || wantAssumptions || wantReductions do return
   let (specs, requests) ← readInput libDir
+  let hdr ← scanHeaders specs requests wantReductions
   let mut regions : Array CompactedRegion := #[]
   if !wantPremises then
-    let (env, mods, allRegions, missingIndexed) ← loadSpecs specs
+    let mut needed : Std.HashSet Name := {}
+    if wantAssumptions then needed := unionNameSets needed (needAssumptions hdr)
+    if wantReductions then needed := unionNameSets needed (needReductions hdr)
+    let toLoad := hdr.present.filter fun s => needed.contains s.mod.toName
+    let (env, modsIdx, allRegions, _) ← loadSpecsInto {} #[] #[] toLoad
     regions := allRegions
-    let missing := missingIndexed.map (·.2)
+    let mods := modsIdx.map (fun (_, m, d) => (m, d))
     if wantAssumptions then
-      writeToPath assumptionsPath (writeAssumptions · env mods missing)
+      writeToPath assumptionsPath (writeAssumptions · env mods hdr.totalScanMods hdr.missingAll)
     if wantReductions then
-      writeToPath reductionsPath (writeReductions · env mods missing requests)
+      writeToPath reductionsPath
+        (writeReductions · env mods hdr.totalScanMods hdr.missingAll requests)
   else
-    let scanSpecs := specs.filter (·.scan)
-    let ctxSpecs := specs.filter (!·.scan)
-    let (envScan, mods, scanRegions, missingScanIndexed) ← loadSpecs scanSpecs
+    let premSet := needPremises hdr
+    let premSpecs := hdr.present.filter fun s => s.scan && premSet.contains s.mod.toName
+    let (envScan, modsScan, scanRegions, _) ← loadSpecsInto {} #[] #[] premSpecs
     regions := scanRegions
-    writeToPath premisesPath (writePremises · envScan mods (missingScanIndexed.map (·.2)))
+    writeToPath premisesPath
+      (writePremises · envScan (modsScan.map (fun (_, m, d) => (m, d))) hdr.totalScanMods
+        hdr.missingScan)
     if wantAssumptions || wantReductions then
-      let (envCtx, _, ctxRegions, missingCtxIndexed) ← loadSpecs ctxSpecs
+      let mut needed : Std.HashSet Name := {}
+      if wantAssumptions then needed := unionNameSets needed (needAssumptions hdr)
+      if wantReductions then needed := unionNameSets needed (needReductions hdr)
+      let extraScanSpecs := hdr.present.filter fun s =>
+        s.scan && needed.contains s.mod.toName && !premSet.contains s.mod.toName
+      let ctxSpecs := hdr.present.filter fun s => !s.scan && needed.contains s.mod.toName
+      let (envAllScan, modsAllIdx, scanRegions2, _) ←
+        loadSpecsInto envScan modsScan regions extraScanSpecs
+      regions := scanRegions2
+      let modsAll := (modsAllIdx.qsort (fun a b => a.1 < b.1)).map (fun (_, m, d) => (m, d))
+      let (envCtx, _, ctxRegions, _) ← loadSpecsInto {} #[] #[] ctxSpecs
       regions := regions ++ ctxRegions
-      let env := mergeEnvBehind envScan envCtx
-      let missing := (missingScanIndexed ++ missingCtxIndexed).qsort (fun a b => a.1 < b.1)
-        |>.map (·.2)
+      let env := mergeEnvBehind envAllScan envCtx
       if wantAssumptions then
-        writeToPath assumptionsPath (writeAssumptions · env mods missing)
+        writeToPath assumptionsPath
+          (writeAssumptions · env modsAll hdr.totalScanMods hdr.missingAll)
       if wantReductions then
-        writeToPath reductionsPath (writeReductions · env mods missing requests)
+        writeToPath reductionsPath
+          (writeReductions · env modsAll hdr.totalScanMods hdr.missingAll requests)
   -- Keep all mapped compacted regions reachable until every scan has written its output.
   if regions.isEmpty then (← IO.getStdout).flush
 
