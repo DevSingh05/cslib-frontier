@@ -70,20 +70,18 @@ section Assembly
 
 variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Prop}
   {Rb' : List ℕ → σ → Prop} {a : PreIdx} {B : ℕ} {nRow : List Record → ℕ → ℕ} {nS : ℕ}
-  (hv : D.Valid root Lb) (hrow : D.RowHyp root S P w W G Lb Rb' a.toDescentIdx nRow)
-  (hpr : D.PreRowHyp root S P w W G Lb Rb' a nRow) (hB : 7 ≤ B)
+  (hv : D.Valid root Lb) (hrow : D.RowHyp root S P w W G Lb Rb' a.toDescentIdx B nRow)
+  (hpr : D.PreRowHyp root S P w W G Lb Rb' a B nRow) (hB : 7 ≤ B)
   (hnth : P.prim a.nth = Nums.nthPrim) (hdrop : P.prim a.drop = Nums.dropPrim)
   (hcons : P.prim a.cons = Nums.consPrim) (hpair : P.prim a.pair = Nums.pairPrim)
   (hunpair : P.prim a.unpair = Nums.unpairPrim)
   (hRbw : ∀ {g x v}, Rb' g x → Rb' (write g a.node v) x)
-  (hlen : ∀ {g x}, Rb' g x → a.node < g.length)
   (hfit : ∀ {g z}, EdgeR Rb' a.node (D.pk root B) g z → D.Legal root Lb z → width g ≤ G)
   (hfitb : ∀ {g x}, EdgeRb Rb' a.node g x → Lb x → width g ≤ G)
   (hW : ∀ {z}, D.Legal root Lb z → 16 * (2 * D.szPre root B z.2 + 1) ≤ W)
-  (hn : ∀ {z}, D.Legal root Lb z →
-    16 * (2 * D.sCall root B z.2 + 1) + 1 + stepNeed nRow z.2 ≤ nS)
+  (hn : ∀ {z}, D.Legal root Lb z → 16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow z.2 ≤ nS)
   (hnP : ∀ {z i}, D.Legal root Lb z → i < nc z.2 →
-    16 * (2 * D.sCall root B z.2 + 1) + 1 + preNeed nRow z.2 i ≤ nS)
+    16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow z.2 i ≤ nS)
   (hu : ∀ {g x x'}, Rb' g x → Rb' g x' → x = x')
   (hbs : P.body a.step = stepBody a.toDescentIdx B) (hbp : P.body a.pre = preBody a B D.ports)
   (hsp : a.step ≠ a.pre)
@@ -94,7 +92,7 @@ private theorem state_unique {g : List ℕ} {z z' : σ × Node}
     z' = z :=
   Prod.ext (hu hR'.1 hR.1) (pk_injective hB (hR'.2.symm.trans hR.2))
 
-include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hlen hfit hfitb hW hn hnP hu hbs hbp
+include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hW hn hnP hu hbs hbp
   hsp in
 /-- **The step and predecessor procedures meet the hypotheses of the edge procedure** for the
 specification `PositionDescent.descSpec` within the budget `nS`. -/
@@ -107,7 +105,7 @@ theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → �
     refine ⟨fun _ => ?_, ⟨z, hR, hz, .inl ⟨rfl, rfl⟩⟩, le_rfl⟩
     change P.Triple w W G nS (· = (g, [])) (P.body a.step) _
     rw [hbs]
-    refine (step_triple hv hrow hB hnth hdrop hcons hpair hRbw hlen hfit hfitb hWs hn hR
+    refine (step_triple hv hrow hB hnth hdrop hcons hpair hRbw hfit hWs hn hR
       hz).conseq (fun _ h => h) fun y hy z' hR' => ?_
     obtain rfl := state_unique hB hu hR hR'
     simp only [↓reduceIte]
@@ -116,7 +114,7 @@ theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → �
     refine ⟨fun _ => ?_, ⟨z, hR, hz, .inr ⟨rfl, i, rfl, hi⟩⟩, le_rfl⟩
     change P.Triple w W G nS (· = (g, [i])) (P.body a.pre) _
     rw [hbp]
-    refine (pre_triple hv hrow hpr hB hnth hdrop hcons hunpair hRbw hlen hfit hfitb hW hR hz hi
+    refine (pre_triple hv hrow hpr hB hnth hdrop hcons hunpair hRbw hfit hW hR hz hi
       (hnP hz hi)).conseq (fun _ h => h) fun y hy z' hR' => ?_
     obtain rfl := state_unique hB hu hR hR'
     simp only [Ne.symm hsp, ↓reduceIte, List.getD_cons_zero]
@@ -130,7 +128,7 @@ theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → �
     simp only [Ne.symm hsp, ↓reduceIte, List.getD_cons_zero, PrePost] at this
     simpa using this
 
-include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hlen hfit hfitb hW hn hnP hu hbs hbp
+include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hfitb hW hn hnP hu hbs hbp
   hsp in
 /-- **The edge procedure of the descent tour** meets `Turing.CounterProgram.WithCalls.Tour.EdgeHyp`
 within the budget of the step and predecessor procedures plus its two arguments, for a radix `B`
@@ -145,7 +143,7 @@ theorem descent_edgeHyp {K h E : ℕ}
       (EdgeRb Rb' a.node) .start (.done []) port K (width [B + K + 8, B + K + 8] + 1 + nS))
       P w W G (D.tour root) (D.Legal root Lb) Lb (EdgeR Rb' a.node (D.pk root B))
       (EdgeRb Rb' a.node) .start (.done []) port K E (width [B + K + 8, B + K + 8] + 1 + nS) :=
-  edgeHyp hT (descent_stepHyp hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hlen hfit hfitb
+  edgeHyp hT (descent_stepHyp hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit
       hW hn hnP hu hbs hbp hsp) (by omega) hport
     (fun i _ => by simp [pk_start]; ring) rfl hRbw hfit hfitb
     (fun hR hR' => (state_unique hB hu hR hR').symm) (fun hb hb' => hu hb.1 hb'.1) hWe hb
@@ -159,21 +157,21 @@ section Need
 variable {budget : ρ → ℕ} {slack : ρ → ℕ → ℕ} {α : ℕ}
 
 /-- **The budget of the step and predecessor procedures**: if the row procedures need at most `A`
-times the budget of their row, plus `γ` times the budget spent since the root, less `β` times the
-slack of their group, then the budget `A` times the budget of the root row plus a constant
-covers the step and the predecessor procedures at every legal state. -/
+times the budget of their row plus `cR`, less `β` times the slack of their group, then the budget
+`A` times the budget of the root row plus a constant covers the step and the predecessor
+procedures at every legal state. No record is charged: the frames of the calls hold only numbers
+paid by the slack of the group of the call. -/
 theorem descent_need (hBud : D.Budgeted budget slack α) (hs0 : ∀ c, slack c 0 ≤ 1)
     (hs1 : ∀ c ℓ, slack c ℓ ≤ slack c (ℓ + 1)) (hs2 : ∀ c ℓ, slack c (ℓ + 1) ≤ 2 * slack c ℓ)
-    {nRow : List Record → ℕ → ℕ} {β γ A cR : ℕ} (hnRow : ∀ {rs c ℓ}, D.row root rs = some c →
-      nRow rs ℓ + β * slack c ℓ ≤ A * budget c + γ * (budget root - budget c) + cR)
-    (hβ : 128 * α ≤ β) (hA : 64 * α + 288 + γ ≤ A) {B : ℕ} (hB : 7 ≤ B) {Lb : σ → Prop} :
-    let nS := A * budget root + cR + 64 * α + 64 * Nat.size D.ports +
-      512 * Nums.len D.tokens + 224 * Nums.len B + 3000
-    (∀ {z}, D.Legal root Lb z → 16 * (2 * D.sCall root B z.2 + 1) + 1 + stepNeed nRow z.2 ≤ nS) ∧
+    {nRow : List Record → ℕ → ℕ} {β A cR : ℕ} (hnRow : ∀ {rs c ℓ}, D.row root rs = some c →
+      nRow rs ℓ + β * slack c ℓ ≤ A * budget c + cR)
+    (hβ : 128 * α ≤ β) {Lb : σ → Prop} :
+    let nS := A * budget root + cR + 64 * α + 32 * Nat.size D.ports + 32 * Nums.len D.tokens + 273
+    (∀ {z}, D.Legal root Lb z → 16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow z.2 ≤ nS) ∧
       ∀ {z i}, D.Legal root Lb z → i < nc z.2 →
-        16 * (2 * D.sCall root B z.2 + 1) + 1 + preNeed nRow z.2 i ≤ nS :=
-  ⟨fun hz => (step_need_le hBud hnRow (by omega) hA hB hz.2).trans (by omega),
-    fun hz hi => pre_need_le hBud hs0 hs1 hs2 hnRow hβ hA hB hz.2 hi⟩
+        16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow z.2 i ≤ nS :=
+  ⟨fun hz => (step_need_le hBud hnRow (by omega) hz.2).trans (by omega),
+    fun hz hi => (pre_need_le hBud hs0 hs1 hs2 hnRow hβ hz.2 hi).trans (by omega)⟩
 
 end Need
 
@@ -204,23 +202,20 @@ variable {P : ℕ} [Fact P.Prime] {read : DescriptorRead concreteParams.m} {p : 
 `descentDigits p.walk N tokens` of `capDescent_budgeted` and the dyadic slacks of the rows, a
 multiple `A` of the budget of the root row plus a constant. -/
 theorem capDescent_need [NeZero N] (root : DescentRow P)
-    {nRow : List PositionDescent.Record → ℕ → ℕ} {β γ A cR : ℕ}
+    {nRow : List PositionDescent.Record → ℕ → ℕ} {β A cR : ℕ}
     (hnRow : ∀ {rs r ℓ}, (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits
       K).row root rs = some r →
-      nRow rs ℓ + β * r.slack ℓ ≤ A * r.budget + γ * (root.budget - r.budget) + cR)
-    (hβ : 128 * descentDigits p.walk N tokens ≤ β)
-    (hA : 64 * descentDigits p.walk N tokens + 288 + γ ≤ A) {B : ℕ} (hB : 7 ≤ B)
-    {Lb : ℕ → Prop} :
+      nRow rs ℓ + β * r.slack ℓ ≤ A * r.budget + cR)
+    (hβ : 128 * descentDigits p.walk N tokens ≤ β) {Lb : ℕ → Prop} :
     let D := capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K
     let nS := A * root.budget + cR + 64 * descentDigits p.walk N tokens +
-      64 * Nat.size D.ports + 512 * Turing.CounterProgram.WithCalls.Nums.len D.tokens +
-      224 * Turing.CounterProgram.WithCalls.Nums.len B + 3000
+      32 * Nat.size D.ports + 32 * Turing.CounterProgram.WithCalls.Nums.len D.tokens + 273
     (∀ {z}, D.Legal root Lb z →
-      16 * (2 * D.sCall root B z.2 + 1) + 1 + PositionDescent.stepNeed nRow z.2 ≤ nS) ∧
+      16 * (2 * D.sCall z.2 + 1) + 1 + PositionDescent.stepNeed nRow z.2 ≤ nS) ∧
       ∀ {z i}, D.Legal root Lb z → i < PositionDescent.nc z.2 →
-        16 * (2 * D.sCall root B z.2 + 1) + 1 + PositionDescent.preNeed nRow z.2 i ≤ nS :=
+        16 * (2 * D.sPre z.2 + 1) + 1 + PositionDescent.preNeed nRow z.2 i ≤ nS :=
   PositionDescent.descent_need capDescent_budgeted (fun r => (DescentRow.slack_zero r).le)
-    DescentRow.slack_le_succ DescentRow.slack_succ_le hnRow hβ hA hB
+    DescentRow.slack_le_succ DescentRow.slack_succ_le hnRow hβ
 
 end Capped
 
