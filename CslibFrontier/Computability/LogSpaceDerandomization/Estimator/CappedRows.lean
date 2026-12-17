@@ -279,7 +279,7 @@ theorem PortSystem.exists_cappedPos_readAgrees_of_vectors (p : EstimatorParams)
       (∀ M τ, Q.pos τ M = cappedPos read p N ζBits ηBits c margin precision K τ M) ∧
       ∀ M, Q.CoversRowsAt (estimates p B e₀) M ∧ read.Agrees Q (estimates p B e₀) c M 1 := by
   subst hread
-  refine PortSystem.exists_cappedPos_readAgrees_of_rows p e₀ Q₀ hcapN hc hline hb hθ hζ hη hE
+  refine PortSystem.exists_cappedPos_readAgrees_of_rows p e₀ Q₀ hcapN hline hθ hζ hη hE
     hprec hK htable _ h₀
     (cappedReads_position p N ζBits ηBits c margin precision K basePort baseCount _ vecStep)
     fun M Q hQb hcov hpos hagree => ⟨fun τ σ port x => ?_, hvecs M Q hQb hcov hpos hagree⟩

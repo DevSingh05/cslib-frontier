@@ -38,10 +38,6 @@ and vector digits do.
   `M`.
 * `cappedReads_position`: the built reads answer every position by `cappedPositionRead` of
   themselves.
-* `PortSystem.positionReadAgrees_succ`: reads answering clock `M` by `cappedPositionRead` agree
-  through `M` with an extension whose positions at `M` are `cappedPos`.
-* `PortSystem.exists_cappedPos`: a port system covering below `M` whose reads agree with it
-  extends by the positions `cappedPos` at `M`, covering the rows of `M`.
 * `PortSystem.exists_cappedPos_readAgrees_of_rows`: if the rows and vectors read at each clock
   are correct once the positions and lower answers are, one port system with the positions
   `cappedPos` covers every budget and agrees with the reads at every budget.
@@ -187,7 +183,7 @@ variable {N : ℕ} {B : HierarchyBase concreteParams}
 port system below `M`, the extension keeps its ports below `M` and has the positions `cappedPos`
 at `M`, and the reads answer the calls of clock `M` by `cappedPositionRead`, then the reads
 agree with the extension at every clock up to `M`. -/
-theorem PortSystem.positionReadAgrees_succ {Q Q' : PortSystem P B N} {p : EstimatorParams}
+private theorem PortSystem.positionReadAgrees_succ {Q Q' : PortSystem P B N} {p : EstimatorParams}
     {ζBits ηBits c margin precision K M : ℕ}
     (read : DescriptorRead concreteParams.m) (hlow : Q.PositionReadAgrees M 1 read.position)
     (hsame : ∀ m < M, ∀ τ, Q'.pos τ m = Q.pos τ m)
@@ -202,24 +198,21 @@ theorem PortSystem.positionReadAgrees_succ {Q Q' : PortSystem P B N} {p : Estima
   · obtain rfl : clock = M := by omega
     rw [hfix _ rfl, cappedPositionRead_ofTask, hM]
 
-variable [NeZero N]
-
 open Classical in
 /-- **A capped extension with the positions computed from the reads.** A port system covering
-below `M`, whose reads agree with it at every group's slack, extends to `M` by the positions
-`cappedPos` and covers the rows of `M`. The extension is the capped view of the extension of
+below `M`, whose reads agree with it, extends to `M` by the positions `cappedPos` and covers the
+rows of `M`. The extension is the capped view of the extension of
 `PortSystem.exists_capAt_coversRowsAt`. -/
-theorem PortSystem.exists_cappedPos (p : EstimatorParams) (e₀ : ZMod P → ℝ)
+private theorem PortSystem.exists_cappedPos (p : EstimatorParams) (e₀ : ZMod P → ℝ)
     (Q : PortSystem P B N) {M ζBits ηBits c margin precision K : ℕ}
     (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
     (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (estimates p B e₀ m).Shaped) {read : DescriptorRead concreteParams.m}
-    (hread : ∀ j < groups M, read.Agrees Q (estimates p B e₀) c M (dyadicSlack (groups M) j))
+    (hread : read.Agrees Q (estimates p B e₀) c M 1)
     (hprec : 6 * (2 : ℝ) ^ (c + 4 + margin + 3) ≤ concreteParams.θ / 10000 * 2 ^ precision)
     (hK : concreteParams.incomingCap ≤ K + 1)
     (htable : ∀ τ σ x y,
@@ -230,9 +223,13 @@ theorem PortSystem.exists_cappedPos (p : EstimatorParams) (e₀ : ZMod P → ℝ
       (∀ τ σ x i, Q'.pos τ M σ x i =
         cappedPos read p N ζBits ηBits c margin precision K τ M σ x i) ∧
       Q'.CoversRowsAt (estimates p B e₀) M := by
+  have hcap : 0 < compatibleCapacity concreteParams.K 1 0 := by
+    unfold compatibleCapacity
+    positivity
+  have : NeZero N := ⟨by omega⟩
   obtain ⟨Q₁, hbase₁, hsame, hports, -, hcov⟩ :=
-    PortSystem.exists_capAt_coversRowsAt p e₀ Q hcover hcapN hline hθ hζ hη hE hread hprec
-      hK htable
+    PortSystem.exists_capAt_coversRowsAt p e₀ Q hcover hcapN hline hθ hζ hη hE
+      (fun j _ => hread.mono (dyadicSlack_pos _ j)) hprec hK htable
   refine ⟨Q₁.capAt M K _ _, hbase₁, fun m hm τ => ?_, fun τ σ x i => ?_, hcov⟩
   · funext σ
     simp only [PortSystem.capAt, Nat.ne_of_lt hm, false_and, ↓reduceIte, hsame m hm τ]
@@ -254,8 +251,7 @@ and agrees with the reads at every budget. -/
 theorem PortSystem.exists_cappedPos_readAgrees_of_rows (p : EstimatorParams) (e₀ : ZMod P → ℝ)
     (Q₀ : PortSystem P B N) {ζBits ηBits c margin precision K : ℕ}
     (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
@@ -292,8 +288,7 @@ theorem PortSystem.exists_cappedPos_readAgrees_of_rows (p : EstimatorParams) (e�
     | succ M ih =>
       obtain ⟨Q, hQb, hcov, hpos, hagree⟩ := ih
       obtain ⟨Q', hb', hsame, hM, hcovM⟩ := PortSystem.exists_cappedPos p e₀ Q
-        (fun hk => hcov _ hk) hcapN hc hline hb hθ hζ hη hE
-        (fun j _ => hagree.mono (dyadicSlack_pos _ j)) hprec hK (htable M)
+        (fun hk => hcov _ hk) hcapN hline hθ hζ hη hE hagree hprec hK (htable M)
       have hb'' : Q'.base = Q₀.base := hb'.trans hQb
       have hcov' (k : ℕ) (hk : k < M) : Q'.CoversRowsAt (estimates p B e₀) k := fun τ σ x y hy => by
         rw [hsame k hk τ]
