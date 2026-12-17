@@ -1764,6 +1764,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
 public import CslibFrontier.Probability.PMF.WithoutReplacement
 public import CslibFrontier.GameTheory.Mechanism.Online.PostedPrice
 public import CslibFrontier.DataStructure.Stack.Native
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Reciprocal
 public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LocalLookup
 public import CslibFrontier.Languages.Electrical.NetlistPrint.Value
@@ -5386,6 +5387,7 @@ public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterCorrectness
 public import CslibFrontier.Foundations.Combinatorics.Additive.GreedySumset
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
 public import CslibFrontier.Probability.KLocality.Addition
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compare
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorPotential
 public import CslibFrontier.Computability.Circuit.Arithmetic.DeterminantalComplexity
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Approximation
