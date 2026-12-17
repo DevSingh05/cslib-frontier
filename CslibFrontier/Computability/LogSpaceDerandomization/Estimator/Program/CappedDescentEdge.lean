@@ -55,7 +55,7 @@ variable {ρ σ : Type} {D : PositionDescent ρ σ} {root : ρ} {budget : ρ →
 /-- A bound on the binary digits of the local registers of the step and predecessor procedures,
 linear in the budget `M` of the root row. -/
 noncomputable def szBound (α M ports tokens B : ℕ) : ℕ :=
-  34 * (α * (M + 1)) + 81 * (M + 1) + 34 * Nat.size ports + 16 * Nat.size tokens +
+  40 * (α * (M + 1)) + 81 * (M + 1) + 40 * Nat.size ports + 16 * Nat.size tokens +
     31 * Nums.len B + 300
 
 private theorem le_two_pow_of_size {n m : ℕ} (h : ∀ o < n, Nat.size o ≤ m) : n ≤ 2 ^ m := by
@@ -148,12 +148,46 @@ theorem bnd_lt (k : Node) : D.bnd root k <
     rw [show st + sp + a + 4 = st + sp + a + 2 + 2 by omega, pow_add]; ring
   omega
 
+/-- The row of the records of a legal node, with the digits of the node by the budget spent
+since the root and the slack of its group. -/
+theorem node_data (hBud : D.Budgeted budget slack α) {k : Node} (hk : D.NodeLegal root k) :
+    ∃ c, D.row root k.records = some c ∧
+      k.bits ≤ α * (budget root - budget c) + α * slack c k.code + Nat.size D.ports ∧
+      k.records.length + budget c ≤ budget root := by
+  obtain ⟨c, hc⟩ : ∃ c, D.row root k.records = some c := by
+    cases k with
+    | start i => exact ⟨root, rfl⟩
+    | walk rs ℓ o => obtain ⟨-, c, hc, -⟩ := hk; exact ⟨c, hc⟩
+    | chosen rs ℓ e => obtain ⟨-, c, hc, -⟩ := hk; exact ⟨c, hc⟩
+    | arrived rs r => obtain ⟨-, c, hc, -⟩ := hk; exact ⟨c, hc⟩
+    | pop rs ℓ n => obtain ⟨-, c, hc, -⟩ := hk; exact ⟨c, hc⟩
+    | done rs => exact Option.isSome_iff_exists.mp hk.2
+  exact ⟨c, hc, bits_le hBud hk hc, length_add_budget_le hBud hc⟩
+
+/-- The numbers that the step and predecessor procedures pass have at most the digits of the
+node. -/
+theorem callBits_preBits_le (k : Node) : k.callBits ≤ k.bits ∧ k.preBits ≤ k.bits := by
+  cases k with
+  | walk rs ℓ o =>
+    cases rs with
+    | nil => cases ℓ <;> simp [Node.callBits, Node.preBits, Node.bits, Node.own, Node.records]
+    | cons r rs =>
+      cases ℓ with
+      | zero => simp [Node.callBits, Node.preBits, Node.bits, Node.own, Node.records]; omega
+      | succ => simp [Node.callBits, Node.preBits, Node.bits, Node.own, Node.records]
+  | done rs =>
+    cases rs <;> simp [Node.callBits, Node.preBits, Node.bits, Node.own, Node.records]
+  | _ => simp [Node.callBits, Node.preBits, Node.bits, Node.own, Node.records]
+
 include hBud hα hrep hsl hgr in
 /-- **The digits of the local registers at a legal node** are linear in the budget of the root
 row. -/
 theorem szPre_le {B : ℕ} (hB : 7 ≤ B) {k : Node} (hk : D.NodeLegal root k) :
     D.szPre root B k ≤ szBound α (budget root) D.ports D.tokens B := by
-  obtain ⟨rs, c, ℓ, hc, -, hbits, hlen, hMc⟩ := need_data (nRow := fun _ _ => 0) hBud hk
+  obtain ⟨c, hc, hbits, hlen⟩ := node_data hBud hk
+  set ℓ := k.code
+  have hMc : budget c ≤ budget root := by omega
+  have ⟨hcb, hpb⟩ := callBits_preBits_le k
   have h1 := len_pk_le (D := D) (root := root) hB k
   have h2 := len_enc_nums_le k
   have h3 := Nums.len_le_of_lt_two_pow (bnd_lt hBud hα hrep hsl hgr (root := root) k)
@@ -239,7 +273,7 @@ theorem capDescent_szPre_le [NeZero N] {root : DescentRow P} {B : ℕ} (hB : 7 �
     (fun r _ => dyadicSlack_groups_le _ _) (fun r => Nat.succ_le_succ (Nat.log_le_self 2 _)) hB hk
 
 variable {S : Spec} {Q : WithCalls} {w : List Bool} {W G : ℕ} {a : PreIdx} {Lg cur E : ℕ}
-  {nRow : List PositionDescent.Record → ℕ → ℕ} {β γ A cR B : ℕ}
+  {nRow : List PositionDescent.Record → ℕ → ℕ} {β A cR B : ℕ}
 
 /-- **The edge procedure of the capped descent** meets
 `Turing.CounterProgram.WithCalls.Tour.EdgeHyp` for the tour of the descent from the root row, with
@@ -254,12 +288,11 @@ theorem capDescent_edgeHyp [NeZero N] (hbaseV : base.Valid tokens (· < P))
     (hadm : ∀ x i, admits x i = true → i < compatibleCapacity concreteParams.K 1 0)
     (root : DescentRow P)
     (hrow : (𝒟).RowHyp root S Q w W G (· < P) (LayoutRb Lg cur (capZ cur a.node)) a.toDescentIdx
-      nRow)
-    (hpr : (𝒟).PreRowHyp root S Q w W G (· < P) (LayoutRb Lg cur (capZ cur a.node)) a nRow)
+      B nRow)
+    (hpr : (𝒟).PreRowHyp root S Q w W G (· < P) (LayoutRb Lg cur (capZ cur a.node)) a B nRow)
     (hnRow : ∀ {rs r ℓ}, (𝒟).row root rs = some r →
-      nRow rs ℓ + β * r.slack ℓ ≤ A * r.budget + γ * (root.budget - r.budget) + cR)
+      nRow rs ℓ + β * r.slack ℓ ≤ A * r.budget + cR)
     (hβ : 128 * descentDigits p.walk N tokens ≤ β)
-    (hA : 64 * descentDigits p.walk N tokens + 288 + γ ≤ A)
     (hnth : Q.prim a.nth = Nums.nthPrim) (hdrop : Q.prim a.drop = Nums.dropPrim)
     (hcons : Q.prim a.cons = Nums.consPrim) (hpair : Q.prim a.pair = Nums.pairPrim)
     (hunpair : Q.prim a.unpair = Nums.unpairPrim)
@@ -273,8 +306,7 @@ theorem capDescent_edgeHyp [NeZero N] (hbaseV : base.Valid tokens (· < P))
       1) ≤ G) :
     let Rb := LayoutRb Lg cur (capZ cur a.node)
     let n := width [B + K + 8, B + K + 8] + 1 + (A * root.budget + cR +
-      64 * descentDigits p.walk N tokens + 64 * Nat.size K + 512 * Nums.len tokens +
-      224 * Nums.len B + 3000)
+      64 * descentDigits p.walk N tokens + 32 * Nat.size K + 32 * Nums.len tokens + 273)
     EdgeHyp (edgeSpec ((𝒟).tour root) ((𝒟).Legal root (· < P)) (· < P)
       (EdgeR Rb a.node ((𝒟).pk root B)) (EdgeRb Rb a.node) .start (.done []) port K n) Q w W G
       ((𝒟).tour root) ((𝒟).Legal root (· < P)) (· < P) (EdgeR Rb a.node ((𝒟).pk root B))
@@ -293,7 +325,6 @@ theorem capDescent_edgeHyp [NeZero N] (hbaseV : base.Valid tokens (· < P))
     lt_of_lt_of_le (hx.trans (Nat.lt_size_self P)) (Nat.pow_le_pow_right (by norm_num) (by omega))
   have hRbw : ∀ {g x v}, Rb g x → Rb (write g a.node v) x := fun h =>
     h.write_node hnode hcn fun hz => hz.2 rfl
-  have hlen : ∀ {g x}, Rb g x → a.node < g.length := fun h => h.1 ▸ hnode
   have hfit : ∀ {g z}, EdgeR Rb a.node ((𝒟).pk root B) g z → (𝒟).Legal root (· < P) z →
       width g ≤ G := fun h hz =>
     (capLayout_width h (hP hz.1) ((hpk hz).trans_le
@@ -307,7 +338,7 @@ theorem capDescent_edgeHyp [NeZero N] (hbaseV : base.Valid tokens (· < P))
     rw [h] at hbs
     have := hbs.symm.trans hbp
     simp [stepBody, preBody, startStep, preNone] at this
-  obtain ⟨hn, hnP⟩ := capDescent_need (Lb := (· < P)) root hnRow hβ hA hB
+  obtain ⟨hn, hnP⟩ := capDescent_need (Lb := (· < P)) root hnRow hβ
   have hlB : Nums.len (B + K + 8) ≤ Nums.len B + 2 :=
     Nums.len_le_of_lt_two_pow (by have := Nums.lt_two_pow_len B; rw [pow_add]; omega)
   have hport : ∀ {z : ℕ × PositionDescent.Node}, (𝒟).Legal root (· < P) z → port z.2 < B := by
@@ -326,7 +357,7 @@ theorem capDescent_edgeHyp [NeZero N] (hbaseV : base.Valid tokens (· < P))
     simp only [szPre, szBound, S0] at h3 hW
     omega
   exact descent_edgeHyp (capDescent_valid hbaseV hlowV hN hadm root) hrow hpr hB hnth hdrop hcons
-    hpair hunpair hRbw hlen hfit hfitb (fun hz => le_trans (by have := hsz hz; omega) hW) hn hnP
+    hpair hunpair hRbw hfit hfitb (fun hz => le_trans (by have := hsz hz; omega) hW) hn hnP
     hu hbs hbp hsp (capDescent_hyp hbaseV hlowV hN hadm root) hport hb hWe
 
 end Capped
