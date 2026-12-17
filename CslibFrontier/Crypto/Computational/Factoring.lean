@@ -93,8 +93,10 @@ def ModulusFactoringHard (modGen : ℕ → PMF ℕ) : Prop :=
 
 /-- A distributional factoring assumption with an actual factorization at every supported
 modulus. This assumption is novel to this library and strengthens the standard
-`ModulusFactoringHard` interface. The underlying predicate remains useful for transfers
-between laws. -/
+`ModulusFactoringHard` interface. It agrees with that standard assumption on generators supported
+on composite moduli with nontrivial factors, including the usual growing semiprime and Blum
+generators, making it plausible wherever standard factoring hardness is plausible. The underlying
+predicate remains useful for transfers between laws. -/
 def CompositeFactoringHard (modGen : ℕ → PMF ℕ) : Prop :=
   (∀ n, ∀ N ∈ (modGen n).support, ∃ a b : ℕ, 1 < a ∧ 1 < b ∧ a * b = N) ∧
     ModulusFactoringHard modGen

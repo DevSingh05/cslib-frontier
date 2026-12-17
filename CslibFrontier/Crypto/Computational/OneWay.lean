@@ -212,7 +212,12 @@ noncomputable def inversionGameFrom (f : List Bool → List Bool) (valid : ℕ �
   return valid n x && valid n x' && f x' == f x
 
 /-- An inversion claim on a domain must use a source supported there, unlike the
-answer-restricted `OneWayOn`. This source-indexed formulation is novel to this library. -/
+answer-restricted `OneWayOn`. This source-indexed formulation is novel to this library. With the
+uniform `n`-bit source and a predicate accepting every `n`-bit word, it is the `OneWayOn` game;
+with the always-true predicate it is the `OneWay` game. For an arbitrary source there is no
+implication in either direction with those uniform-source notions, and `sample` need not be
+efficiently samplable. The assumption is plausible for efficiently samplable restrictions on
+which a standard one-way function remains hard to invert. -/
 structure OneWayFrom (f : List Bool → List Bool) (valid : ℕ → List Bool → Bool)
     (sample : ℕ → ProbComp (List Bool)) : Prop where
   /-- Every challenge is a member of the domain. -/

@@ -103,7 +103,12 @@ abbrev SecondPreimageFinder := ℕ → List Bool → ProbComp (List Bool)
   rfl
 
 /-- Second-preimage resistance on a specified distribution of valid challenges. This
-source-indexed formulation is novel to this library. -/
+source-indexed formulation is novel to this library. With the uniform `n`-bit source and a
+predicate accepting every `n`-bit word, it is the `SecondPreimageResistantOn` game; with the
+always-true predicate it is the `SecondPreimageResistant` game. For an arbitrary source there is
+no implication in either direction with those uniform-source notions, and `sample` need not be
+efficiently samplable. The assumption is plausible for efficiently samplable restrictions on
+which finding a second preimage remains hard. -/
 structure SecondPreimageResistantFrom (f : List Bool → List Bool)
     (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool)) : Prop where
   /-- The challenger stays inside the specified domain. -/

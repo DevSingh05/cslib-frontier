@@ -59,12 +59,9 @@ for secret sharing:
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.SecretSharing.infoRate?`: information rate guarded by positive secret
-  and share entropy; the zero-boundary consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
-
-## Main results
-
-* `Cslib.Crypto.Protocols.SecretSharing.infoRate?_eq_none_of_maxShare_zero`: the guarded rate
-  rejects zero maximum-share entropy; downstream consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
+  and share entropy. Its interface lemma `infoRate?_eq_none_of_maxShare_zero` rejects zero
+  maximum-share entropy; the zero-boundary consumer is tracked in
+  [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 
 ## Implementation notes
 

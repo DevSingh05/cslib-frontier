@@ -100,8 +100,6 @@ not theorems.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.encDDHInput_toCyclicGroupFamily`: the encoded
-  prime-to-cyclic DDH boundary; its next reduction client is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.PrimeOrderGroupFamily.ddh_iff_encoded`: `DDH` is the word-level DDH assumption.
 * `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_discreteLogGame_le_cdhGame`,
   `Cslib.Crypto.PrimeOrderGroupFamily.CDH.discreteLog`: `CDH` implies `DiscreteLog`.

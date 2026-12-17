@@ -150,9 +150,12 @@ of the notion; it is the source's notion only when `key n` is uniform on a finit
   Game.Indistinguishable (realGame sample info derive) (idealGame sample info key)
     (Distinguisher.IsPPT encX encZ)
 
-/-- Key derivation against an independent uniform key on a fixed finite key space. This is the
-standard uniform-target specialization of [BonehShoup2023], Definition 11.5. For length-varying
-key laws use `SecureAgainstTarget` and specify the uniform sampler. -/
+/-- Key derivation against an independent uniform key on a fixed finite key space, corresponding
+to [BonehShoup2023], Attack Game 11.3 (p. 448) and Definition 11.5 (p. 449). This specializes
+`SecureAgainstTarget`; like that interface, it permits arbitrary `sample`, `info`, and `derive`
+without efficiency requirements or the source's uniform product sampler, and admits uniform
+strict-PPT distinguishers. For length-varying key laws use `SecureAgainstTarget` and specify the
+uniform sampler. -/
 @[expose] def Secure [Fintype Z] [Nonempty Z] (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
     (sample : ℕ → PMF S) (info : S → X) (derive : S → Z) : Prop :=
   SecureAgainstTarget encX encZ sample info derive (fun _ => PMF.uniformOfFintype Z)
