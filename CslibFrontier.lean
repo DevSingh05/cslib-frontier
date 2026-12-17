@@ -560,6 +560,7 @@ public import CslibFrontier.Foundations.Data.List.ListsUpTo
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sim
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Layout
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.RowReads
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.StartTest
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ShortRegisters
 public import CslibFrontier.Algorithms.Lean.CDCL.CertificateSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ChineseRemainder
