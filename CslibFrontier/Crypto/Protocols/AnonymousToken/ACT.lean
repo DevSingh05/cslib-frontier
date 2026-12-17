@@ -198,6 +198,9 @@ verifiability, per-spend challenge binding, and split spend verification / refun
 structure Scheme (T : Types) where
   /-- Maximum representable credit amount, per component or for the whole balance. -/
   maxCredit : ℕ
+  /-- The credit limit is at least `1`, ensuring the issuable range
+  `0 < c₀ ≤ maxCredit` is nonempty. -/
+  maxCredit_pos : 1 ≤ maxCredit
   /-- Separate limits for debit, remaining balance and refund. The default caps their
   recombined balance after a refund. -/
   componentwise : Bool := false
@@ -220,8 +223,9 @@ structure Scheme (T : Types) where
   verifySpend : T.VK → T.SpendRequest → T.Context → T.Challenge → Option (VerifiedSpend T)
   /-- Optionally sign refund `refund` onto the client's next-token commitment stored in
   `refundState`. Concrete schemes are responsible for rejecting out-of-range refund amounts (such
-  as `refund > maxCredit`) by returning `none`; `RefundCorrect` only requires acceptance when
-  `remBal + refund ≤ maxCredit`. -/
+  as `refund > maxCredit`) by returning `none`. On a reachable pending spend,
+  `RefundCorrect` requires acceptance when the refund fits the chosen policy. The default
+  caps `remBal + refund` at `maxCredit`, while componentwise schemes cap `refund` itself. -/
   issueRefund : T.SK → T.RefundState → ℕ → ProbComp (Option T.SpendResponse)
   /-- Extract the public refund amount encoded in `SpendResponse`. -/
   parseRefund : T.SpendResponse → Option ℕ
@@ -819,14 +823,18 @@ captures efficient adversaries), so it neither follows from nor implies a standa
 assumption here (concrete protocol reductions remain open under #7068), while `.pub` implies
 `.priv` via `challengeBinding_priv_of_pub`. Plausible: trivially satisfied by an always-rejecting
 scheme (`verifySpend := fun _ _ _ _ => none`) and falsified on challenge-ignoring schemes
-(`malleableActScheme` in `CslibFrontierTests.Crypto.AnonymousTokenGames`). -/
+(`malleableActScheme` in `CslibFrontierTests.Crypto.AnonymousTokenGames`).
+
+The class must contain an admissible adversary. An adversary family outputs a context, a challenge
+and a spend request at every `n`, so a single `n` where one of these types is empty leaves no
+adversary families; the property then fails instead of holding for every scheme family. -/
 def ChallengeBinding {T : ℕ → Types}
     [∀ n, DecidableEq (T n).Context] [∀ n, DecidableEq (T n).Challenge]
     [∀ n, DecidableEq (T n).Nullifier]
     (F : ∀ n, Scheme (T n)) (mode : VerifiabilityMode)
     {Adversary : Type*} (toAdv : Adversary → ∀ n, ChalBindAdversary (T n))
     (Admissible : Adversary → Prop) : Prop :=
-  Game.Indistinguishable
+  (∃ A, Admissible A) ∧ Game.Indistinguishable
     (fun A n => ProbComp.eval (chalBindExperiment (F n) mode (toAdv A n)))
     (fun _ _ => PMF.pure false)
     Admissible
@@ -847,9 +855,9 @@ theorem challengeBinding_priv_of_pub {T : ℕ → Types}
       ∀ n, toAdv B n = liftPrivChalBindAdversary (toAdv A n))
     (hpub : ChallengeBinding F .pub toAdv Admissible) :
     ChallengeBinding F .priv toAdv Admissible := by
-  intro A hA
+  refine ⟨hpub.1, fun A hA => ?_⟩
   rcases hlift A hA with ⟨B, hB, hEq⟩
-  refine (hpub B hB).congr fun n => ?_
+  refine (hpub.2 B hB).congr fun n => ?_
   dsimp only
   rw [hEq n]
   rfl
@@ -970,8 +978,8 @@ inductive UnlinkQuery (T : Types) where
   /-- Spend `slot` of challenge pair `pid` by `debit` under `chal` (admissible iff feasible in
   both worlds). -/
   | pairSpend (pid : ℕ) (slot : PairSlot) (chal : T.Challenge) (debit : ℕ)
-  /-- Finalize `slot` of challenge pair `pid` with `resp` (admissible iff parsed refund does not
-  overflow `maxCredit` in either world). -/
+  /-- Finalize `slot` of challenge pair `pid` with `resp`. The parsed refund must
+  satisfy `RefundFits` in both worlds. -/
   | pairFinalize (pid : ℕ) (slot : PairSlot) (resp : T.SpendResponse)
 
 /-- Oracle reply type for `ACT.UnlinkQuery`. -/

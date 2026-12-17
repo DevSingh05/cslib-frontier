@@ -936,7 +936,8 @@ private theorem padBitNIZK_isPPT (hN : N.IsPPT) : (padBitNIZK N).IsPPT := by
 
 private theorem padBitNIZK_isZK {Rel : ℕ → List Bool → List Bool → Prop} (hZK : N.IsZK Rel) :
     (padBitNIZK N).IsZK Rel := by
-  intro D hD
+  rcases hZK with ⟨hsimSetup, hsimProve, hZK⟩
+  refine ⟨hsimSetup, by realize_ppt [padBitNIZK], fun D hD => ?_⟩
   let D' : ℕ → TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool) :=
     fun n => { choose := (D n).choose, guess := fun st π => (D n).guess st (false :: π) }
   have hD' : TwoStage.IsPPT encBits (encProd encBits encBits) encBits encBool encBits D' := by

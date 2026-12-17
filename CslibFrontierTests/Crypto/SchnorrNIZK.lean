@@ -330,8 +330,8 @@ private theorem isOraclePPT_adaptiveExtProver :
   · fun_prop
   fun_prop
 
--- Finite-control `WithinDiscreteLogControl` asymptotic recovery for both PoK and adaptive SIM-EXT
--- applied to the concrete adaptive provers `nativeProver` and `adaptiveExtProver`.
+-- Finite-control `WithinDiscreteLogControl` asymptotic recovery for PoK and witness-gated
+-- real-prove extraction applied to the concrete provers `nativeProver` and `adaptiveExtProver`.
 example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
     (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
     (horder : ∀ n, 2 ^ n ≤ G.order (desc n))
