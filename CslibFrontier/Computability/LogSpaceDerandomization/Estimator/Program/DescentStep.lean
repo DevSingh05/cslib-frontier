@@ -284,11 +284,10 @@ gets only the numbers of the node that name its group and line. It reads the rec
 node register itself, and restores that register: it meets its specification `S` within the
 budget `nRow rs ℓ` at the records `rs` of its row and the group code `ℓ`, and ends as the descent
 says: the start test, the route, the child of a line, the move of a line and the final map with
-the terminal test. -/
+the terminal test. The start test reads no record, so it may be called with any node register. -/
 structure RowHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (Lb : σ → Prop)
     (Rb' : List ℕ → σ → Prop) (a : DescentIdx) (B : ℕ) (nRow : List Record → ℕ → ℕ) : Prop where
-  admits {g : List ℕ} {x : σ} {i : ℕ} : EdgeR Rb' a.node (D.pk root B) g (x, .start i) →
-    D.Legal root Lb (x, .start i) →
+  admits {g : List ℕ} {x : σ} {i : ℕ} : Rb' g x → Lb x →
     Call S P w W G a.admits g [i] (nRow [] 0) fun g' v => g' = g ∧ v = (D.admits x i).toNat
   route {g : List ℕ} {x : σ} {rs : List Record} {ℓ o : ℕ} :
     EdgeR Rb' a.node (D.pk root B) g (x, .walk rs ℓ o) → D.Legal root Lb (x, .walk rs ℓ o) →
@@ -1417,7 +1416,7 @@ private theorem start_case {g : List ℕ} {x : σ} {i : ℕ}
     rw [e] at hv
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
     rcases hv with rfl | rfl | rfl <;> first | exact Nat.two_pow_pos _ | exact hib
-  refine tCallC hWs hsc (vals := [i]) (by simp [getD_write]) (hrow.admits hR hz) hg hr₂
+  refine tCallC hWs hsc (vals := [i]) (by simp [getD_write]) (hrow.admits hR.1 hz.1) hg hr₂
     (by omega) (by omega) ?_
   rintro g' v ⟨rfl, rfl⟩
   refine ⟨hg, lt_len_three (U := D.bnd root (.start i)) (by cases D.admits x i <;> simp)
