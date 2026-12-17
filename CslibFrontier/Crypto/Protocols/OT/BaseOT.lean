@@ -41,10 +41,18 @@ coin sampling (`sampleCoins`) and deterministic transitions, whereas `Cslib.Cryp
   declared-state semi-honest distinguishing advantages against a corrupted OT-Sender and a
   corrupted OT-Receiver, with failure-hop factoring lemmas
   `corruptSenderAdvantage_le_failProb_add` and `corruptReceiverAdvantage_le_failProb_add`.
+* `Cslib.Crypto.Protocols.OT.idealBaseOTScheme`: ideal zero-failure `BaseOTScheme` returning
+  constant transcripts `(trS, trR)` and exact chosen messages `fun i => m i (γ i)`.
 * `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTReceiverTranscript`,
   `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme`,
   `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme.toBaseOTScheme`: 2-message Receiver-first
   Base-OT interface retaining the declared receiver state `StR`.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.OT.idealBaseOTScheme_corruptSenderAdvantage_zero`,
+  `Cslib.Crypto.Protocols.OT.idealBaseOTScheme_corruptReceiverAdvantage_zero`: `idealBaseOTScheme`
+  has zero semi-honest sender and receiver distinguishing advantage against constant simulators.
 -/
 
 public section
@@ -234,5 +242,31 @@ scheme that generates two real key pairs and drops the unchosen secret key from 
       simp only [pmf_norm]
     rw [hEq]
     exact ot.correct m γ
+
+/-- Ideal zero-failure `d`-instance Base-OT scheme returning constant transcripts `(trS, trR)` and
+exact chosen messages `fun i => m i (γ i)`. -/
+@[expose] def idealBaseOTScheme (d : ℕ) {Msg TrS TrR : Type} (trS : TrS) (trR : TrR) :
+    BaseOTScheme d Msg TrS TrR where
+  exec m γ := pure ⟨trS, fun i => m i (γ i), trR⟩
+  failProb := 0
+  correct _ _ := by
+    simp only [ProbComp.eval_pure, PMF.pure_map, ENNReal.coe_zero]
+    exact CloseTo.refl _
+
+/-- `idealBaseOTScheme` has zero corrupted OT-Sender advantage against the constant `trS`
+simulator. -/
+theorem idealBaseOTScheme_corruptSenderAdvantage_zero (d : ℕ) {Msg TrS TrR : Type}
+    (trS : TrS) (trR : TrR) (m : Fin d → Bool → Msg) (γ : Fin d → Bool)
+    (D : TrS × (Fin d → Msg) → ProbComp Bool) :
+    (idealBaseOTScheme d trS trR).corruptSenderAdvantage (fun _ => pure trS) m γ D = 0 := by
+  simp [idealBaseOTScheme, BaseOTScheme.corruptSenderAdvantage]
+
+/-- `idealBaseOTScheme` has zero corrupted OT-Receiver advantage against the constant `trR`
+simulator. -/
+theorem idealBaseOTScheme_corruptReceiverAdvantage_zero (d : ℕ) {Msg TrS TrR : Type}
+    (trS : TrS) (trR : TrR) (m : Fin d → Bool → Msg) (γ : Fin d → Bool)
+    (D : (Fin d → Msg) × TrR → ProbComp Bool) :
+    (idealBaseOTScheme d trS trR).corruptReceiverAdvantage (fun _ _ => pure trR) m γ D = 0 := by
+  simp [idealBaseOTScheme, BaseOTScheme.corruptReceiverAdvantage]
 
 end Cslib.Crypto.Protocols.OT

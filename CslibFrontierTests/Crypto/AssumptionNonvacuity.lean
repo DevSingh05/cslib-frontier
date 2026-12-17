@@ -24,6 +24,9 @@ import CslibFrontier.Crypto.Computational.RSAUnitInversion
 import CslibFrontier.Crypto.Computational.StrongRSA
 import CslibFrontier.Crypto.Computational.WeakPRF
 import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM.Uniform
+import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformForward
+import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformReverse
+import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Product
 import CslibFrontier.Crypto.Negligible.Basic
@@ -925,5 +928,342 @@ theorem not_obliviousEncapsInd_ctLeaking : ¬ ctLeakingObliviousKEM.ObliviousEnc
   rw [hReal, hRand]
 
 end ObliviousKEMNonvacuity
+
+section GilboaOTNonvacuity
+
+open Cslib.Crypto.Protocols.OT Cslib.Crypto.Protocols.VOLE
+
+private def bitRingNV : BitRingFamily where
+  Carrier _ := ZMod 2
+  bitLen _ := 1
+  equiv _ :=
+    { toFun := fun x _ => zMod2EquivBool x
+      invFun := fun b => zMod2EquivBool.symm (b 0)
+      left_inv := fun x => by simp
+      right_inv := fun b => funext fun i => by fin_cases i; simp }
+  wordZero _ := [false]
+  wordAdd _ a b := [a.getD 0 false ^^ b.getD 0 false]
+  wordNeg _ a := [a.getD 0 false]
+  wordMul _ a b := [a.getD 0 false && b.getD 0 false]
+  wordZero_length _ := le_rfl
+  wordAdd_length _ _ _ := le_rfl
+  wordNeg_length _ _ := le_rfl
+  wordMul_length _ _ _ := le_rfl
+  wordZero_eq _ := rfl
+  wordAdd_eq _ x y := by fin_cases x <;> fin_cases y <;> decide
+  wordNeg_eq _ x := by fin_cases x <;> decide
+  wordMul_eq _ x y := by fin_cases x <;> fin_cases y <;> decide
+
+/-- A 1-instance `ZMod 2` Base-OT scheme that is perfectly correct (`failProb = 0`) yet leaks the
+receiver's choice bit `γ 0` in `senderTranscript` and the sender's unchosen message `m 0 (!γ 0)` in
+`receiverTranscript`. -/
+private def secretLeakingOT : BaseOTScheme 1 (ZMod 2) (List Bool) (List Bool) where
+  exec m γ := pure ⟨[γ 0], fun i => m i (γ i), [zMod2EquivBool (m 0 (!γ 0))]⟩
+  failProb := 0
+  correct _ _ := by
+    simp only [ProbComp.eval_pure, PMF.pure_map, ENNReal.coe_zero]
+    exact CloseTo.refl _
+
+private noncomputable def secretLeakingOTFam :
+    BaseOTFamily bitRingNV.Carrier bitRingNV.bitLen bitRingNV.equiv where
+  d _ := 1
+  ot _ := secretLeakingOT
+  simOTS _ _ := do
+    let b ← ProbComp.uniform Bool
+    return [b]
+  simOTR _ _ _ := do
+    let b ← ProbComp.uniform Bool
+    return [b]
+  wordSimOTS _ _ := do
+    let b ← ProbComp.uniform Bool
+    return [b]
+  wordSimOTR _ _ _ := do
+    let b ← ProbComp.uniform Bool
+    return [b]
+  eval_wordSimOTS_eq _ _ := rfl
+  eval_wordSimOTR_eq _ _ _ := rfl
+
+private noncomputable def secretLeakingRevFam : RevGilboaVOLEFamily where
+  R := bitRingNV
+  otFam :=
+    { toBaseOTFamily := secretLeakingOTFam
+      wordExec := fun _ m γ =>
+        let p := m.getD 0 ⟨[], []⟩
+        let g := γ.getD 0 false
+        pure ⟨[g], [if g then p.m1 else p.m0],
+          [if g then p.m0.getD 0 false else p.m1.getD 0 false]⟩
+      eval_wordExec_eq := fun n m γ => by
+        have hd : secretLeakingOTFam.d n = 1 := rfl
+        have hExec : (secretLeakingOTFam.ot n).exec m γ =
+            pure ⟨[γ ⟨0, by omega⟩], fun i => m i (γ i),
+              [zMod2EquivBool (m ⟨0, by omega⟩ (!γ ⟨0, by omega⟩))]⟩ := rfl
+        rw [hExec]
+        simp only [ProbComp.eval_pure, PMF.pure_map, List.getD_eq_getElem?_getD]
+        change PMF.pure (WordBaseOTExecResult.mk [γ ⟨0, by omega⟩]
+            [if γ ⟨0, by omega⟩ then [zMod2EquivBool (m ⟨0, by omega⟩ true)]
+              else [zMod2EquivBool (m ⟨0, by omega⟩ false)]]
+            [if γ ⟨0, by omega⟩ then zMod2EquivBool (m ⟨0, by omega⟩ false)
+              else zMod2EquivBool (m ⟨0, by omega⟩ true)]) =
+          PMF.pure (WordBaseOTExecResult.mk [γ ⟨0, by omega⟩]
+            [[zMod2EquivBool (m ⟨0, by omega⟩ (γ ⟨0, by omega⟩))]]
+            [zMod2EquivBool (m ⟨0, by omega⟩ (!γ ⟨0, by omega⟩))])
+        cases γ ⟨0, by omega⟩ <;> simp }
+  dNeZero _ := ⟨by simp [secretLeakingOTFam]⟩
+  t _ := 1
+  pow2 _ _ := 1
+  wordPow2 _ := [[true]]
+  wordPow2_eq _ := by
+    simp [BitRingFamily.encodeVec, BitRingFamily.encodeElem, bitRingNV, zMod2EquivBool]
+    rfl
+
+private theorem uniformBool_bind_pure_beq (b0 : Bool) :
+    (PMF.uniformOfFintype Bool).bind (fun b => PMF.pure (b == b0)) =
+      PMF.uniformOfFintype Bool := by
+  ext y
+  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, tsum_fintype,
+    Fintype.sum_bool]
+  cases b0 <;> cases y <;> simp
+
+/-- `BaseOTFamily.RandSeedOTSenderInd` fails for `secretLeakingOTFam` at `δ _ := [true]`:
+`senderTranscript` leaks the receiver's choice bit `γ 0 = true` while `simOTS` outputs a uniform
+bit, giving advantage `1 / 2` at every security parameter `n`. -/
+theorem not_randSeedOTSenderInd_secretLeaking :
+    ¬ secretLeakingOTFam.RandSeedOTSenderInd (fun _ => [true]) := by
+  intro h
+  let A : ℕ → WordOTSenderChal → ProbComp Bool := fun _ c => pure (c.trS.getD 0 false)
+  have hA : IsPPTOn encOTSenderChalInput encBool (fun p => A p.1 p.2) := by
+    dsimp only [A]; realize_ppt
+  refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
+    (negligible_of_le (h A hA) fun n => ?_)
+  have hReal : secretLeakingOTFam.otSenderRealGame (fun _ => [true]) A n = PMF.pure true := by
+    have hd : secretLeakingOTFam.d n = 1 := rfl
+    have hExec : (secretLeakingOTFam.ot n).exec =
+        fun m γ => pure ⟨[γ ⟨0, by omega⟩], fun i => m i (γ i),
+          [zMod2EquivBool (m ⟨0, by omega⟩ (!γ ⟨0, by omega⟩))]⟩ := rfl
+    have hCh : secretLeakingOTFam.typedChoices (fun _ => [true]) n ⟨0, by omega⟩ = true := rfl
+    simp only [BaseOTFamily.otSenderRealGame, hExec, hCh, A, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, List.getD_eq_getElem?_getD, List.getElem?_cons_zero,
+      Option.getD_some, PMF.bind_const]
+  have hIdeal : secretLeakingOTFam.otSenderIdealGame (fun _ => [true]) A n =
+      PMF.uniformOfFintype Bool := by
+    have hSim : secretLeakingOTFam.simOTS n =
+        fun _ => ProbComp.uniform Bool >>= fun b => pure [b] := rfl
+    simp only [BaseOTFamily.otSenderIdealGame, hSim, A, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, List.getD_eq_getElem?_getD,
+      List.getElem?_cons_zero, Option.getD_some, PMF.bind_pure, PMF.bind_const]
+  rw [hReal, hIdeal]
+
+/-- `BaseOTFamily.RandSeedOTRecvInd` fails for `secretLeakingOTFam` at `δ _ := [true]`:
+`receiverTranscript` leaks the unchosen message `m 0 false` while `simOTR` outputs a uniform bit;
+comparing `c.trR[0]` against `(c.m[0]).m0[0]` achieves advantage `1 / 2` at every `n`. -/
+theorem not_randSeedOTRecvInd_secretLeaking :
+    ¬ secretLeakingOTFam.RandSeedOTRecvInd (fun _ => [true]) := by
+  intro h
+  let A : ℕ → WordOTRecvChal → ProbComp Bool :=
+    fun _ c => pure (c.trR.getD 0 false == (c.m.getD 0 ⟨[], []⟩).m0.getD 0 false)
+  have hA : IsPPTOn encOTRecvChalInput encBool (fun p => A p.1 p.2) := by
+    dsimp only [A]; realize_ppt
+  refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
+    (negligible_of_le (h A hA) fun n => ?_)
+  have hReal : secretLeakingOTFam.otRecvRealGame (fun _ => [true]) A n = PMF.pure true := by
+    have hd : secretLeakingOTFam.d n = 1 := rfl
+    have hExec : (secretLeakingOTFam.ot n).exec =
+        fun m γ => pure ⟨[γ ⟨0, by omega⟩], fun i => m i (γ i),
+          [zMod2EquivBool (m ⟨0, by omega⟩ (!γ ⟨0, by omega⟩))]⟩ := rfl
+    have hCh : secretLeakingOTFam.typedChoices (fun _ => [true]) n ⟨0, by omega⟩ = true := rfl
+    have hM0 : ∀ k : Fin (secretLeakingOTFam.d n) → Bool → bitRingNV.Carrier n,
+        ((secretLeakingOTFam.encodePairs n k).getD 0 ⟨[], []⟩).m0.getD 0 false =
+          zMod2EquivBool (k ⟨0, by omega⟩ false) := fun k => rfl
+    simp only [BaseOTFamily.otRecvRealGame, hExec, hCh, Bool.not_true, A, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind]
+    simp_rw [hM0]
+    simp [List.getD_eq_getElem?_getD, PMF.bind_const]
+  have hIdeal : secretLeakingOTFam.otRecvIdealGame (fun _ => [true]) A n =
+      PMF.uniformOfFintype Bool := by
+    have hSim : secretLeakingOTFam.simOTR n =
+        fun _ _ => ProbComp.uniform Bool >>= fun b => pure [b] := rfl
+    simp only [BaseOTFamily.otRecvIdealGame, hSim, A, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, List.getD_eq_getElem?_getD,
+      List.getElem?_cons_zero, Option.getD_some, uniformBool_bind_pure_beq, PMF.bind_const]
+  rw [hReal, hIdeal]
+
+private theorem not_negligible_sampleUniformInterval_half {gReal gIdeal : ℕ → Game}
+    (hReal : ∀ n, gReal n = (ProbComp.eval (ProbComp.sampleUniformInterval 1 n)).bind fun j? =>
+      match j? with
+      | none => PMF.pure false
+      | some j => if j < 1 then PMF.pure true else PMF.pure false)
+    (hIdeal : ∀ n, gIdeal n = (ProbComp.eval (ProbComp.sampleUniformInterval 1 n)).bind fun j? =>
+      match j? with
+      | none => PMF.pure false
+      | some j => if j < 1 then PMF.uniformOfFintype Bool else PMF.pure false) :
+    ¬ Negligible fun n => Game.advantage (gReal n) (gIdeal n) := by
+  intro hneg
+  refine not_negligible_const (show (1 / 4 : ℝ≥0) ≠ 0 by norm_num)
+    (negligible_of_le (hneg.shift 1) fun n => ?_)
+  have hsum : (gReal (n + 1)) true +
+      (ProbComp.eval (ProbComp.sampleUniformInterval 1 (n + 1))) none = 1 := by
+    rw [hReal (n + 1), PMF.bind_apply,
+      ← (ProbComp.eval (ProbComp.sampleUniformInterval 1 (n + 1))).tsum_coe]
+    have hnone_eq : (ProbComp.eval (ProbComp.sampleUniformInterval 1 (n + 1))) none =
+        ∑' j? : Option ℕ, if j? = none then
+          (ProbComp.eval (ProbComp.sampleUniformInterval 1 (n + 1))) none else 0 :=
+      (tsum_ite_eq (none : Option ℕ) fun _ : Option ℕ =>
+        (ProbComp.eval (ProbComp.sampleUniformInterval 1 (n + 1))) none).symm
+    rw [hnone_eq, ← Summable.tsum_add CompleteLattice.summable CompleteLattice.summable]
+    refine tsum_congr fun j? => ?_
+    cases j? with
+    | none => simp
+    | some j =>
+      by_cases hmem :
+          some j ∈ (ProbComp.eval (ProbComp.sampleUniformInterval 1 (n + 1))).support
+      · simp [ProbComp.lt_of_mem_support_sampleUniformInterval hmem]
+      · have hz := (PMF.mem_support_iff _ _).not.mp hmem
+        push Not at hz
+        simp [hz]
+  have hReal_ge : (1 / 2 : ℝ≥0) ≤ (gReal (n + 1)).succProbability := by
+    have h1 := congrArg ENNReal.toNNReal hsum
+    rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+      ENNReal.toNNReal_one] at h1
+    have hle := ProbComp.eval_sampleUniformInterval_none_le (bound := 1) Nat.one_pos (n + 1)
+    have hle' : ((ProbComp.eval (ProbComp.sampleUniformInterval 1 (n + 1))) none).toNNReal ≤
+        1 / 2 := by
+      refine (ENNReal.toNNReal_mono (ENNReal.pow_ne_top (by simp)) hle).trans ?_
+      have hpow : (2 : ℝ≥0) ≤ (2 : ℝ≥0) ^ (n + 1) := by
+        simpa using (pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0) ≤ 2) (Nat.succ_pos n))
+      simpa [one_div, ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat] using
+        inv_anti₀ (by norm_num) hpow
+    refine le_of_add_le_add_right
+      (a := ((ProbComp.eval (ProbComp.sampleUniformInterval 1 (n + 1))) none).toNNReal) ?_
+    rw [Game.succProbability, h1]
+    calc (1 / 2 : ℝ≥0) + ((ProbComp.eval (ProbComp.sampleUniformInterval 1 (n + 1))) none).toNNReal
+        ≤ 1 / 2 + 1 / 2 := add_le_add le_rfl hle'
+      _ = 1 := by norm_num
+  have hIdeal_eq : (gIdeal (n + 1)) true = (2 : ℝ≥0∞)⁻¹ * (gReal (n + 1)) true := by
+    rw [hIdeal (n + 1), hReal (n + 1), PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
+    refine tsum_congr fun j? => ?_
+    cases j? with
+    | none => simp
+    | some j =>
+      by_cases hj : j < 1
+      · simp [hj, PMF.uniformOfFintype_apply, mul_comm]
+      · simp [hj]
+  have hIdeal_succ : (gIdeal (n + 1)).succProbability = 2⁻¹ * (gReal (n + 1)).succProbability := by
+    have h := congrArg ENNReal.toNNReal hIdeal_eq
+    simpa [Game.succProbability, ENNReal.toNNReal_mul, ENNReal.toNNReal_inv,
+      ENNReal.toNNReal_ofNat] using h
+  rw [Game.advantage, NNReal.nnDist_eq, hIdeal_succ]
+  refine le_trans ?_ (le_max_left _ _)
+  refine le_tsub_of_add_le_right ?_
+  calc (1 / 4 : ℝ≥0) + 2⁻¹ * (gReal (n + 1)).succProbability
+      = 2⁻¹ * (1 / 2 : ℝ≥0) + 2⁻¹ * (gReal (n + 1)).succProbability := by norm_num
+    _ ≤ 2⁻¹ * (gReal (n + 1)).succProbability + 2⁻¹ * (gReal (n + 1)).succProbability :=
+        add_le_add (mul_le_mul_right hReal_ge _) le_rfl
+    _ = (gReal (n + 1)).succProbability := by
+        rw [← add_mul, show (2⁻¹ + 2⁻¹ : ℝ≥0) = 1 by norm_num, one_mul]
+
+/-- `RevGilboaVOLEFamily.BlockOTSenderInd` fails for `secretLeakingRevFam` at
+`(delta := [false], γ := [[true]])`: `senderTranscript` leaks the receiver's choice bit
+`γ 0 0 = true` while `simOTS` outputs a uniform bit, achieving advantage `≥ 1 / 4` for `n ≥ 1`. -/
+theorem not_blockOTSenderInd_secretLeaking :
+    ¬ secretLeakingRevFam.BlockOTSenderInd (fun _ => [false]) (fun _ => [[true]]) := by
+  intro h
+  let A : ℕ → WordBlockOTSenderChal → ProbComp Bool := fun _ c => pure (c.chal.trS.getD 0 false)
+  have hA : IsPPTOn encBlockOTSenderChalInput encBool (fun p => A p.1 p.2) := by
+    dsimp only [A]; realize_ppt
+  refine not_negligible_sampleUniformInterval_half (fun n => ?_) (fun n => ?_) (h A hA)
+  · have ht : secretLeakingRevFam.t n = 1 := rfl
+    simp only [RevGilboaVOLEFamily.blockOTSenderRealGame, ht, A, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun j? => ?_)
+    cases j? with
+    | none => simp
+    | some j =>
+      by_cases hj : j < 1
+      · have hd : secretLeakingRevFam.otFam.d n = 1 := rfl
+        have hExec : (secretLeakingRevFam.otFam.ot n).exec =
+            fun m γ => pure ⟨[γ ⟨0, by omega⟩], fun i => m i (γ i),
+              [zMod2EquivBool (m ⟨0, by omega⟩ (!γ ⟨0, by omega⟩))]⟩ := rfl
+        have hG : secretLeakingRevFam.typedGamma (fun _ => [[true]]) n ⟨j, hj⟩ ⟨0, by omega⟩ =
+            true := by
+          obtain rfl : j = 0 := by omega
+          rfl
+        simp only [hj, ↓reduceDIte, ↓reduceIte, hExec, hG, ProbComp.eval_bind, ProbComp.eval_pure,
+          PMF.pure_bind, List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some,
+          PMF.bind_const]
+      · simp [hj]
+  · have ht : secretLeakingRevFam.t n = 1 := rfl
+    simp only [RevGilboaVOLEFamily.blockOTSenderIdealGame, ht, A, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun j? => ?_)
+    cases j? with
+    | none => simp
+    | some j =>
+      by_cases hj : j < 1
+      · have hSim : secretLeakingRevFam.otFam.simOTS n =
+            fun _ => ProbComp.uniform Bool >>= fun b => pure [b] := rfl
+        simp only [hj, ↓reduceDIte, ↓reduceIte, hSim, ProbComp.eval_bind, ProbComp.eval_pure,
+          ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, List.getD_eq_getElem?_getD,
+          List.getElem?_cons_zero, Option.getD_some, PMF.bind_pure, PMF.bind_const]
+      · simp [hj]
+
+/-- `RevGilboaVOLEFamily.BlockOTRecvInd` fails for `secretLeakingRevFam` at
+`(delta := [false], γ := [[true]])`: `receiverTranscript` leaks the unchosen message `m 0 false`
+while `simOTR` outputs a uniform bit; comparing `c.chal.trR[0]` against `(c.chal.m[0]).m0[0]`
+achieves advantage `≥ 1 / 4` for `n ≥ 1`. -/
+theorem not_blockOTRecvInd_secretLeaking :
+    ¬ secretLeakingRevFam.BlockOTRecvInd (fun _ => [false]) (fun _ => [[true]]) := by
+  intro h
+  let A : ℕ → WordBlockOTRecvChal → ProbComp Bool :=
+    fun _ c => pure (c.chal.trR.getD 0 false == (c.chal.m.getD 0 ⟨[], []⟩).m0.getD 0 false)
+  have hA : IsPPTOn encBlockOTRecvChalInput encBool (fun p => A p.1 p.2) := by
+    dsimp only [A]; realize_ppt
+  refine not_negligible_sampleUniformInterval_half (fun n => ?_) (fun n => ?_) (h A hA)
+  · have ht : secretLeakingRevFam.t n = 1 := rfl
+    simp only [RevGilboaVOLEFamily.blockOTRecvRealGame, ht, A, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun j? => ?_)
+    cases j? with
+    | none => simp
+    | some j =>
+      by_cases hj : j < 1
+      · have hd : secretLeakingRevFam.otFam.d n = 1 := rfl
+        have hbl : secretLeakingRevFam.R.bitLen n = 1 := rfl
+        have hExec : (secretLeakingRevFam.otFam.ot n).exec =
+            fun m γ => pure ⟨[γ ⟨0, by omega⟩], fun i => m i (γ i),
+              [secretLeakingRevFam.R.equiv n (m ⟨0, by omega⟩ (!γ ⟨0, by omega⟩))
+                ⟨0, by omega⟩]⟩ := rfl
+        have hG : secretLeakingRevFam.typedGamma (fun _ => [[true]]) n ⟨j, hj⟩ ⟨0, by omega⟩ =
+            true := by
+          obtain rfl : j = 0 := by omega
+          rfl
+        have hM0 : ∀ m : Fin (secretLeakingRevFam.otFam.d n) → Bool →
+              secretLeakingRevFam.R.Carrier n,
+            ((secretLeakingRevFam.otFam.encodePairs n m).getD 0 ⟨[], []⟩).m0.getD 0 false =
+              secretLeakingRevFam.R.equiv n (m ⟨0, by omega⟩ false) ⟨0, by omega⟩ := fun m => rfl
+        simp only [hj, ↓reduceDIte, ↓reduceIte, hExec, hG, Bool.not_true, ProbComp.eval_bind,
+          ProbComp.eval_pure, PMF.pure_bind]
+        simp_rw [hM0]
+        simp [List.getD_eq_getElem?_getD, PMF.bind_const]
+      · simp [hj]
+  · have ht : secretLeakingRevFam.t n = 1 := rfl
+    simp only [RevGilboaVOLEFamily.blockOTRecvIdealGame, ht, A, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun j? => ?_)
+    cases j? with
+    | none => simp
+    | some j =>
+      by_cases hj : j < 1
+      · have hSim : secretLeakingRevFam.otFam.simOTR n =
+            fun _ _ => ProbComp.uniform Bool >>= fun b => pure [b] := rfl
+        simp only [hj, ↓reduceDIte, ↓reduceIte, hSim, ProbComp.eval_bind, ProbComp.eval_pure,
+          ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, List.getD_eq_getElem?_getD,
+          List.getElem?_cons_zero, Option.getD_some, uniformBool_bind_pure_beq, PMF.bind_const]
+      · simp [hj]
+
+end GilboaOTNonvacuity
+
+/-- `PRG.Family.Secure` fails on a constant-false stretching family (`Unit → Bool`) even for the
+unrestricted adversary class `fun _ => True`, via `PRG.Family.not_secure_of_two_mul_card_le`. -/
+theorem not_prgFamilySecure_constFalse :
+    ¬ PRG.Family.Secure
+      (fun _ : ℕ => (⟨fun _ : Unit => false⟩ : PRG.Generator Unit Bool))
+      (fun _ => True) :=
+  PRG.Family.not_secure_of_two_mul_card_le _ trivial (Filter.Eventually.of_forall fun _ => by simp)
 
 end CslibFrontierTests.Crypto.AssumptionNonvacuity

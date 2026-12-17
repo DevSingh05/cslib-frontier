@@ -40,7 +40,9 @@ Collection XOR has a declared width and treats missing bits as false.
 * `Cslib.BitString.listStrictMajority_map`: a list with distinct voting indices agrees with
   finite-set strict majority.
 * `Cslib.BitString.listXorSelected_eq_ofFn_sum`: the selector fold computes the finite mask sum.
-* `Cslib.BitString.listXor_eq_ofFn_sum`: collection XOR computes the finite sum of padded views.
+* `Cslib.BitString.listXor_eq_ofFn_sum`, `Cslib.BitString.listXor_singleton_eq_ofFn`: collection
+  XOR computes the finite sum of padded views, specializing on a singleton to zero-padding or
+  truncation.
 * `Cslib.BitString.listXor_pair_left_inj`, `Cslib.BitString.exists_getD_listXor_pair_of_ne`:
   two-word XOR cancels a common right word, and distinct words of the declared width have a set
   bit in their XOR.
@@ -290,6 +292,12 @@ theorem exists_getD_listXor_pair_of_ne {m : ℕ} {u v : List Bool}
   have heq_bit : u.getD i false = v.getD i false := by
     cases h1 : u.getD i false <;> cases h2 : v.getD i false <;> simp_all
   simpa only [List.getD_eq_getElem _ _ hi_u, List.getD_eq_getElem _ _ hi_v] using heq_bit
+
+/-- Single-element `listXor` zero-pads or truncates `w` to `List.ofFn (ofList k w)`. -/
+theorem listXor_singleton_eq_ofFn (k : ℕ) (w : List Bool) :
+    listXor k [w] = List.ofFn (ofList k w) := by
+  have h := listXor_eq_ofFn_sum k ![w]
+  simpa [List.ofFn_succ, Fin.sum_univ_one] using h
 
 /-- Below the width `m`, row `0` of a word agrees bitwise with the word itself, with missing bits
 read as `false`. -/
