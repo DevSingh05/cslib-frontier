@@ -268,7 +268,10 @@ theorem concrete_θ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq 
 
 /-- The second preparation threshold of the concrete parameters. -/
 theorem concrete_θ₂ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).θ₂ =
-    1 / (128 * q) + 3 * (1 / (384 * q)) := by rfl
+    1 / (64 * q) := by
+  change 1 / (128 * q) + 3 * (1 / (384 * q)) = _
+  field_simp
+  ring
 
 end Concrete
 

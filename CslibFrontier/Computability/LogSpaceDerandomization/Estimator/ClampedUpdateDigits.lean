@@ -55,7 +55,7 @@ and the increment in `2 ^ (b + 3 d)`, they represent the sum in the input unit. 
 
 /-- The input digits represent the sum of the previous entry and the increment in the common
 input unit. In the first group the previous entry is zero. -/
-theorem retentionInputDigit_value (b d : ℕ) (first : Bool) (previous increment : ℕ → Dig)
+private theorem retentionInputDigit_value (b d : ℕ) (first : Bool) (previous increment : ℕ → Dig)
     {old δ : ℝ}
     (hprev : first = false → |streamVal fun t => (previous t).val| ≤ 1)
     (hinc : |streamVal fun t => (increment t).val| ≤ 1)
@@ -95,14 +95,14 @@ theorem retentionInputDigit_value (b d : ℕ) (first : Bool) (previous increment
 /-- The input digits of a group from the digits of the previous clamped row and its default, in
 the previous clamp unit, and the increment digits, in the current clamp unit. The old default is
 the previous default delayed by one place, as the input unit is twice the previous clamp unit. -/
-@[expose] def RetentionInputDigits.ofClamped {ι : Type} (j d : ℕ)
+@[expose] def RetentionInputDigits.ofClamped {ι : Type*} (j d : ℕ)
     (previous increment : ι → Fin 2 → ℕ → Dig) (default : ℕ → Dig) : RetentionInputDigits ι where
   entry y i := retentionInputDigit (decide (j = 0)) d (previous y i) (increment y i)
   oldDefault := if j = 0 then fun _ => zeroDig else delayDigits 1 default
 
 /-- The clamped-row streams supply the entry and old-default operands of the retention test. The
 first group requires only increment streams. -/
-theorem RetentionInputDigits.ofClamped_values {ι : Type} {mask : Finset ι}
+theorem RetentionInputDigits.ofClamped_values {ι : Type*} {mask : Finset ι}
     {n K : ℕ → ℕ} {ρ : ℕ → ℝ} {Δ : ℕ → ι → Fin 2 → ℝ} {b M j : ℕ}
     (hj : j < groups M) (previous increment : ι → Fin 2 → ℕ → Dig) (default : ℕ → Dig)
     (hΔ : ∀ y i, |Δ j y i| ≤ clampRange b M j) :
@@ -121,9 +121,8 @@ theorem RetentionInputDigits.ofClamped_values {ι : Type} {mask : Finset ι}
   have hpos k : 0 < R k := by
     unfold R clampRange
     positivity
-  have hnorm {u v w : ℝ} (hu : 0 < u) (h : u * v = w) (hw : |w| ≤ u) : |v| ≤ 1 := by
-    rw [← h, abs_mul, abs_of_pos hu] at hw
-    exact (mul_le_mul_iff_right₀ hu).mp (by simpa only [mul_one] using hw)
+  have hnorm {u v w : ℝ} (hu : 0 < u) (h : u * v = w) (hw : |w| ≤ u) : |v| ≤ 1 :=
+    le_of_mul_le_mul_left (by rwa [mul_one, ← abs_of_pos hu, ← abs_mul, h, abs_of_pos hu]) hu
   have hscale (h : j ≠ 0) : R (j - 1) = (2 : ℝ) ^ (b + 6 * d) := by
     have hs : dyadicSlack (groups M) (j - 1) = 2 * d := by
       have he : j - 1 + 1 = j := by omega
@@ -246,7 +245,7 @@ private theorem entryUpdateExpr_value (a : EntryUpdateInput → ℝ) {U u z : �
 
 namespace RetentionInputDigits
 
-variable {ι : Type} (x : RetentionInputDigits ι)
+variable {ι : Type*} (x : RetentionInputDigits ι)
 
 /-- The leaf streams of the default expression. -/
 @[expose] def defaultOperand (floor : ℕ → Dig) (pos : ℕ → Option ι) (n K count : ℕ) :
@@ -286,16 +285,23 @@ quarter factor of `defaultQuarterDigits`. -/
   shiftClipDigit (3 * d + 7) (x.entryUpdateDigits floor pos n K count y ν)
 
 private theorem norm_of_mul_eq {unit v r : ℝ} (hu : 0 < unit) (h : unit * v = r)
-    (hb : |r| ≤ unit) : |v| ≤ 1 := by
-  rw [← h, abs_mul, abs_of_pos hu] at hb
-  exact (mul_le_mul_iff_right₀ hu).mp (by simpa only [one_mul, mul_comm unit] using hb)
+    (hb : |r| ≤ unit) : |v| ≤ 1 :=
+  le_of_mul_le_mul_left (by rwa [mul_one, ← abs_of_pos hu, ← abs_mul, h, abs_of_pos hu]) hu
+
+/-- The clamp unit of a group times `2 ^ (3 d + e)` is `2 ^ (e - 1)` times its input unit. -/
+private theorem clampRange_mul_two_pow (b M j e : ℕ) :
+    clampRange b M j * (2 : ℝ) ^ (3 * dyadicSlack (groups M) j + (e + 1)) =
+      2 ^ e * 2 ^ retentionInputExp b (dyadicSlack (groups M) j) := by
+  rw [clampRange, retentionInputExp, ← pow_add, ← pow_add]
+  congr 1
+  omega
 
 /-- The default expression gives the unclamped next default from the representatives certified
 by the earlier retention tests. -/
-theorem defaultQuarterDigits_spec (floor : ℕ → Dig)
+private theorem defaultQuarterDigits_spec (floor : ℕ → Dig)
     {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRow mask Δ)
     {n K : ℕ → ℕ} {ρ : ℕ → ℝ} {M j : ℕ} (b : ℕ)
-    (hj : j < groups M) (hn : ∀ i, 0 < n i) (hK : ∀ i, 0 < K i)
+    (hn : ∀ i, 0 < n i) (hK : 0 < K j)
     (ht : ∀ i < j, X.Tests n K ρ (clampRange b M) i)
     (hΔ : ∀ y i, |Δ j y i| ≤ clampRange b M j) (hρ : |ρ j| ≤ 1) :
     let d := dyadicSlack (groups M) j
@@ -316,13 +322,14 @@ theorem defaultQuarterDigits_spec (floor : ℕ → Dig)
   have hR (i : ℕ) : 0 ≤ R i := by
     unfold R clampRange
     positivity
-  obtain ⟨hwB, hzB, hfloorB⟩ := retentionInput_bounds (mask := mask) (n := n) (K := K) b hj hΔ hρ
+  obtain ⟨hwB, hzB, hfloorB⟩ := retentionInput_bounds (mask := mask) (n := n) (K := K) b hΔ hρ
   have he y i := norm_of_mul_eq hU (hw y i) (hwB y i)
   have hz1 := norm_of_mul_eq hU hz hzB
   have hf1 := norm_of_mul_eq hU hfloor hfloorB
   obtain ⟨hu1, hth⟩ :=
-    x.thresholdDigits_spec hU he hw floor X hn hR ht rfl hz hfloor hz1 hf1
-  obtain ⟨hK1, hfirst⟩ := x.firstRankDigits_spec hU he hw (X.repPos n j) (K j) (X.count n j)
+    x.thresholdDigits_spec hU.le he hw floor X hn hR ht rfl hz hfloor hz1 hf1
+  obtain ⟨hK1, hfirst⟩ := x.firstRankDigits_spec hU.le (fun y => (abs_le.mp (he y 0)).2)
+    (fun y => hw y 0) (X.repPos n j) (K j) (X.count n j)
   let operand := x.defaultOperand floor (X.repPos n j) (n j) (K j) (X.count n j)
   let a o := streamVal fun t => (operand o t).val
   have hquarterConst : (NumExpr.const 1 4).Valid a := ⟨by decide, by decide⟩
@@ -345,7 +352,7 @@ theorem defaultQuarterDigits_spec (floor : ℕ → Dig)
       show U * a .firstRank = first from hfirst]
   have hnext : newDefault mask (n j) (K j) (ρ j) z w = next :=
     (X.posList_reps (X.posList hn hR j ht)).newDefault_eq
-      (clampedIterate_default_nonneg le_rfl (fun i _ => hR i)) (hK j)
+      (clampedIterate_default_nonneg le_rfl (fun i _ => hR i)) hK
   dsimp only [defaultQuarterDigits]
   rw [NumExpr.streamVal_digits _ hvalid]
   exact ⟨NumExpr.abs_eval_le_one hvalid, hcalc.trans hnext.symm⟩
@@ -354,7 +361,7 @@ theorem defaultQuarterDigits_spec (floor : ℕ → Dig)
 theorem clampedDefaultDigits_value (floor : ℕ → Dig)
     {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRow mask Δ)
     {n K : ℕ → ℕ} {ρ : ℕ → ℝ} {M j : ℕ} (b : ℕ)
-    (hj : j < groups M) (hn : ∀ i, 0 < n i) (hK : ∀ i, 0 < K i)
+    (hn : ∀ i, 0 < n i) (hK : 0 < K j)
     (ht : ∀ i < j, X.Tests n K ρ (clampRange b M) i)
     (hΔ : ∀ y i, |Δ j y i| ≤ clampRange b M j) (hρ : |ρ j| ≤ 1) :
     let d := dyadicSlack (groups M) j
@@ -373,15 +380,12 @@ theorem clampedDefaultDigits_value (floor : ℕ → Dig)
     unfold R clampRange
     positivity
   have hpow : R j * (2 : ℝ) ^ (3 * d + 3) = 4 * U := by
-    change (2 : ℝ) ^ (b + 3 * d) * 2 ^ (3 * d + 3) = 4 * 2 ^ (b + 6 * d + 1)
-    rw [show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, ← pow_add, ← pow_add]
-    congr 1
-    omega
+    simpa only [show (2 : ℝ) ^ 2 = 4 by norm_num] using clampRange_mul_two_pow b M j 2
   let quarter := x.defaultQuarterDigits floor (X.repPos n j) (n j) (K j) (X.count n j)
   let next := newDefault mask (n j) (K j) (ρ j) z w
   have hquarter : R j * (2 : ℝ) ^ (3 * d + 3) * streamVal (fun t => (quarter t).val) = next := by
     rw [hpow]
-    exact (x.defaultQuarterDigits_spec floor X b hj hn hK ht hΔ hρ hw hz hfloor).2
+    exact (x.defaultQuarterDigits_spec floor X b hn hK ht hΔ hρ hw hz hfloor).2
   have h := mul_streamVal_shiftClipDigit (x := quarter) _ hR hquarter
   have hnext : 0 ≤ next := newDefault_nonneg
   rw [max_eq_right (le_min (by linarith) (by linarith))] at h
@@ -392,7 +396,7 @@ theorem clampedDefaultDigits_value (floor : ℕ → Dig)
 theorem clampedEntryDigits_value (floor : ℕ → Dig)
     {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRow mask Δ)
     {n K : ℕ → ℕ} {ρ : ℕ → ℝ} {M j : ℕ} (b : ℕ)
-    (hj : j < groups M) (hn : ∀ i, 0 < n i) (hK : ∀ i, 0 < K i)
+    (hn : ∀ i, 0 < n i) (hK : 0 < K j)
     (ht : ∀ i < j, X.Tests n K ρ (clampRange b M) i)
     (hΔ : ∀ y i, |Δ j y i| ≤ clampRange b M j) (hρ : |ρ j| ≤ 1)
     (y : ι) (ν : Fin 2) :
@@ -414,12 +418,12 @@ theorem clampedEntryDigits_value (floor : ℕ → Dig)
   have hR (i : ℕ) : 0 ≤ R i := by
     unfold R clampRange
     positivity
-  obtain ⟨hwB, hzB, hfloorB⟩ := retentionInput_bounds (mask := mask) (n := n) (K := K) b hj hΔ hρ
+  obtain ⟨hwB, hzB, hfloorB⟩ := retentionInput_bounds (mask := mask) (n := n) (K := K) b hΔ hρ
   have he y i := norm_of_mul_eq hU (hw y i) (hwB y i)
-  obtain ⟨hu1, hthreshold⟩ := x.thresholdDigits_spec hU he hw floor X hn hR ht rfl hz hfloor
+  obtain ⟨hu1, hthreshold⟩ := x.thresholdDigits_spec hU.le he hw floor X hn hR ht rfl hz hfloor
     (norm_of_mul_eq hU hz hzB) (norm_of_mul_eq hU hfloor hfloorB)
-  obtain ⟨hd1, hdefault⟩ := x.defaultQuarterDigits_spec floor X b hj hn hK ht hΔ hρ hw hz hfloor
-  have hsize := x.compareSize_value hU he hw y
+  obtain ⟨hd1, hdefault⟩ := x.defaultQuarterDigits_spec floor X b hn hK ht hΔ hρ hw hz hfloor
+  have hsize := halfSizeDigits_value hU.le (he y) (hw y)
   have hs1 := norm_of_mul_eq (unit := 2 * U) (by positivity) hsize (by
     rw [abs_of_nonneg (entrySize_nonneg _), entrySize]
     exact (max_le (hwB y 0) (hwB y 1)).trans (by linarith))
@@ -439,10 +443,7 @@ theorem clampedEntryDigits_value (floor : ℕ → Dig)
     · exact hdef.1
   let str := x.entryUpdateDigits floor (X.repPos n j) (n j) (K j) (X.count n j) y ν
   have hpow : R j * (2 : ℝ) ^ (3 * d + 7) = 64 * U := by
-    change (2 : ℝ) ^ (b + 3 * d) * 2 ^ (3 * d + 7) = 64 * 2 ^ (b + 6 * d + 1)
-    rw [show (64 : ℝ) = 2 ^ (6 : ℕ) by norm_num, ← pow_add, ← pow_add]
-    congr 1
-    omega
+    simpa only [show (2 : ℝ) ^ 6 = 64 by norm_num] using clampRange_mul_two_pow b M j 6
   have hscaled : R j * (2 : ℝ) ^ (3 * d + 7) * streamVal (fun t => (str t).val) =
       update mask (n j) (K j) (ρ j) z w y ν := by
     rw [hpow]

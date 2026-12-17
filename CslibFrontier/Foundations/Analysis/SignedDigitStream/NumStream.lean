@@ -47,17 +47,20 @@ abbrev Dig : Type := {d : ℤ // d ∈ Set.Icc (-6 : ℤ) 6}
 @[expose] def toDig (d : ℤ) : Dig :=
   ⟨max (-6) (min 6 d), le_max_left _ _, max_le (by decide) (min_le_left _ _)⟩
 
+/-- Clipping does not change a signed digit. -/
 theorem toDig_val {d : ℤ} (h : IsSignedDigit d) : (toDig d).val = d := by
   obtain ⟨h₁, h₂⟩ := abs_le.1 h
   simp only [toDig]
   omega
 
+/-- The values of digits form a signed-digit stream. -/
 theorem isSignedStream_val (x : ℕ → Dig) : IsSignedStream fun j => (x j).val := fun j =>
   abs_le.2 (x j).property
 
 /-- The digits of a scaled approximation. -/
 @[expose] def ofApprox (N : ℕ → ℤ) (t : ℕ) : Dig := toDig (diffDigit N t)
 
+/-- The digits of a scaled approximation of `z ∈ [-1, 1]` represent `z`. -/
 theorem streamVal_ofApprox {z : ℝ} {N : ℕ → ℤ} (hz : |z| ≤ 1) (hN : IsScaledApprox z N) :
     (streamVal fun t => (ofApprox N t).val) = z := by
   have h : (fun t => (ofApprox N t).val) = diffDigit N :=
@@ -71,25 +74,24 @@ theorem streamVal_ofApprox {z : ℝ} {N : ℕ → ℤ} (hz : |z| ≤ 1) (hN : Is
 @[expose] def rankDigits (k n : ℕ) (x : ℕ → ℕ → Dig) : ℕ → Dig :=
   ofApprox (zeroPaddedRankApprox k (Finset.range n) fun i j => (x i j).val)
 
-/-- The rank digits represent the zero-padded order statistic of normalized operands. -/
+/-- The rank digits represent the zero-padded order statistic of operands of value at most one. -/
 theorem streamVal_rankDigits (k n : ℕ) (x : ℕ → ℕ → Dig)
-    (hx : ∀ i < n, |streamVal fun t => (x i t).val| ≤ 1) :
+    (hx : ∀ i < n, (streamVal fun t => (x i t).val) ≤ 1) :
     (streamVal fun t => (rankDigits k n x t).val) =
       Finset.kthLargest k (Finset.range n) (fun i => streamVal fun t => (x i t).val) := by
   have hbound : |Finset.kthLargest k (Finset.range n)
       (fun i => streamVal fun t => (x i t).val)| ≤ 1 := by
     rw [abs_of_nonneg Finset.kthLargest_nonneg]
-    exact Finset.kthLargest_le (by norm_num) fun i hi =>
-      (abs_le.mp (hx i (Finset.mem_range.mp hi))).2
+    exact Finset.kthLargest_le (by norm_num) fun i hi => hx i (Finset.mem_range.mp hi)
   exact streamVal_ofApprox hbound
     (zeroPaddedRankApprox_isScaledApprox k _ fun i _ => isSignedStream_val (x i))
 
-/-- **The rank digits in a unit.** If the operand streams are normalized and represent `value`
-in the unit `U`, the rank digits are normalized and represent the zero-padded order statistic
-of `value` in the same unit. -/
-theorem rankDigits_spec {U : ℝ} (hU : 0 < U) (k count : ℕ)
+/-- **The rank digits in a unit.** If the operand streams have value at most one and represent
+`value` in the unit `U ≥ 0`, the rank digits are normalized and represent the zero-padded order
+statistic of `value` in the same unit. -/
+theorem rankDigits_spec {U : ℝ} (hU : 0 ≤ U) (k count : ℕ)
     (operand : ℕ → ℕ → Dig) (value : ℕ → ℝ)
-    (hnorm : ∀ i < count, |streamVal (fun t => (operand i t).val)| ≤ 1)
+    (hnorm : ∀ i < count, (streamVal fun t => (operand i t).val) ≤ 1)
     (hval : ∀ i < count, U * streamVal (fun t => (operand i t).val) = value i) :
     |streamVal (fun t => (rankDigits k count operand t).val)| ≤ 1 ∧
       U * streamVal (fun t => (rankDigits k count operand t).val) =
@@ -97,10 +99,9 @@ theorem rankDigits_spec {U : ℝ} (hU : 0 < U) (k count : ℕ)
   rw [streamVal_rankDigits k count operand hnorm]
   constructor
   · rw [abs_of_nonneg Finset.kthLargest_nonneg]
-    exact Finset.kthLargest_le (by norm_num) fun i hi =>
-      (abs_le.mp (hnorm i (Finset.mem_range.mp hi))).2
+    exact Finset.kthLargest_le (by norm_num) fun i hi => hnorm i (Finset.mem_range.mp hi)
   · rw [← Cslib.ForMathlib.Finset.kthLargest_map_zero (f := (U * ·))
-      (fun a b hab => mul_lt_mul_of_pos_left hab hU) (mul_zero U)]
+      (fun a b hab => mul_le_mul_of_nonneg_left hab hU) (mul_zero U)]
     exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
 
 /-- The digits of a stream scaled by `2 ^ v` and clipped to `[-1, 1]`. -/
@@ -160,7 +161,7 @@ private theorem streamVal_neg (x : ℕ → ℤ) : (streamVal fun j => -x j) = -s
 
 namespace NumExpr
 
-variable {ι : Type}
+variable {ι : Type*}
 
 /-- **The digits of an expression** from the digits `x` of its leaves. -/
 @[expose] def digits (x : ι → ℕ → Dig) : NumExpr ι → ℕ → Dig
@@ -182,69 +183,52 @@ theorem streamVal_digits (x : ι → ℕ → Dig) {e : NumExpr ι}
   induction e with
   | leaf i => rfl
   | const p q =>
-    obtain ⟨hp, hq⟩ := he
-    have hval : (((p : ℚ) / q : ℚ) : ℝ) = (p : ℝ) / q := by
-      push_cast
-      rfl
-    have hz : |(((p : ℚ) / q : ℚ) : ℝ)| ≤ 1 := by
-      rw [hval]
-      exact abs_eval_le_one (e := (const p q : NumExpr ι)) (a := a) ⟨hp, hq⟩
-    rw [digits, streamVal_ofApprox hz (ratApprox_isScaledApprox _), hval]
+    have hval : (((p : ℚ) / q : ℚ) : ℝ) = (p : ℝ) / q := by push_cast; rfl
+    rw [digits, streamVal_ofApprox (hval ▸ abs_eval_le_one (e := const p q) (a := a) he)
+      (ratApprox_isScaledApprox _), hval]
     rfl
   | neg e ih =>
     have h (t : ℕ) : (toDig (-(digits x e t).val)).val = -(digits x e t).val :=
       toDig_val (by rw [IsSignedDigit, abs_neg]; exact isSignedStream_val _ t)
     simp only [digits, h, streamVal_neg, ih he, eval]
   | add v r u w ihu ihw =>
-    obtain ⟨hu, hw, hr, hb⟩ := he
-    have hU := abs_eval_le_one hu
-    have hW := abs_eval_le_one hw
+    obtain ⟨hu, hw, -, hb⟩ := he
     have havg : |(u.eval a + w.eval a) / 2| ≤ 1 := by
       rw [abs_div, abs_two]
-      linarith [abs_add_le (u.eval a) (w.eval a)]
+      linarith [abs_add_le (u.eval a) (w.eval a), abs_eval_le_one hu, abs_eval_le_one hw]
     have hs := streamVal_ofApprox havg (by
       rw [← ihu hu, ← ihw hw]
       exact pairAvgApprox_isScaledApprox (isSignedStream_val _) (isSignedStream_val _))
-    have hsig : IsSignedStream fun j => (ofApprox (pairAvgApprox (fun j => (digits x u j).val)
-        (fun j => (digits x w j).val)) j).val := isSignedStream_val _
-    have hscale : (2 : ℝ) ^ ((v : ℤ) + 1 - r) * ((u.eval a + w.eval a) / 2) =
-        2 ^ v / 2 ^ r * (u.eval a + w.eval a) := by
-      rw [zpow_sub₀ (by norm_num), zpow_add₀ (by norm_num), zpow_natCast, zpow_natCast,
-        zpow_one]
-      ring
     have hclip : shiftClipVal ((v : ℤ) + 1 - r) ((u.eval a + w.eval a) / 2) =
         2 ^ v / 2 ^ r * (u.eval a + w.eval a) := by
-      rw [shiftClipVal, hscale]
       obtain ⟨h₁, h₂⟩ := abs_le.1 hb
-      rw [min_eq_right h₂, max_eq_right h₁]
-    have happrox := shiftClipApprox_isScaledApprox ((v : ℤ) + 1 - r) hsig
+      rw [shiftClipVal, zpow_sub₀ two_ne_zero, zpow_add₀ two_ne_zero, zpow_natCast, zpow_natCast,
+        zpow_one]
+      rw [show (2 : ℝ) ^ v * 2 / 2 ^ r * ((u.eval a + w.eval a) / 2) =
+        2 ^ v / 2 ^ r * (u.eval a + w.eval a) by ring, min_eq_right h₂, max_eq_right h₁]
+    have happrox := shiftClipApprox_isScaledApprox ((v : ℤ) + 1 - r) (isSignedStream_val
+      (ofApprox (pairAvgApprox (fun j => (digits x u j).val) (fun j => (digits x w j).val))))
     rw [hs, hclip] at happrox
     rw [digits, streamVal_ofApprox hb happrox]
     rfl
-  | mul u w ihu ihw =>
+  | mul u w ihu ihw | maximum u w ihu ihw | minimum u w ihu ihw =>
     obtain ⟨hu, hw⟩ := he
-    have h := mulApprox_isScaledApprox (isSignedStream_val (digits x u))
-      (isSignedStream_val (digits x w))
-    rw [ihu hu, ihw hw] at h
-    rw [digits, streamVal_ofApprox (abs_eval_le_one (e := mul u w) ⟨hu, hw⟩) h]
-  | maximum u w ihu ihw =>
-    obtain ⟨hu, hw⟩ := he
-    have h := maxApprox_isScaledApprox (isSignedStream_val (digits x u))
-      (isSignedStream_val (digits x w))
-    rw [ihu hu, ihw hw] at h
-    rw [digits, streamVal_ofApprox (abs_eval_le_one (e := maximum u w) ⟨hu, hw⟩) h]
-  | minimum u w ihu ihw =>
-    obtain ⟨hu, hw⟩ := he
-    have h := minApprox_isScaledApprox (isSignedStream_val (digits x u))
-      (isSignedStream_val (digits x w))
-    rw [ihu hu, ihw hw] at h
-    rw [digits, streamVal_ofApprox (abs_eval_le_one (e := minimum u w) ⟨hu, hw⟩) h]
+    first
+    | have h := mulApprox_isScaledApprox (isSignedStream_val (digits x u))
+        (isSignedStream_val (digits x w))
+      rw [ihu hu, ihw hw] at h
+      rw [digits, streamVal_ofApprox (abs_eval_le_one (e := mul u w) ⟨hu, hw⟩) h]
+    | have h := maxApprox_isScaledApprox (isSignedStream_val (digits x u))
+        (isSignedStream_val (digits x w))
+      rw [ihu hu, ihw hw] at h
+      rw [digits, streamVal_ofApprox (abs_eval_le_one (e := maximum u w) ⟨hu, hw⟩) h]
+    | have h := minApprox_isScaledApprox (isSignedStream_val (digits x u))
+        (isSignedStream_val (digits x w))
+      rw [ihu hu, ihw hw] at h
+      rw [digits, streamVal_ofApprox (abs_eval_le_one (e := minimum u w) ⟨hu, hw⟩) h]
   | recip u ihu =>
     obtain ⟨hu, hmem⟩ := he
-    have hmem' : (streamVal fun j => (digits x u j).val) ∈ Set.Icc (1 / 4 : ℝ) 1 := by
-      rw [ihu hu]
-      exact hmem
-    have h := recip64Approx_isScaledApprox (isSignedStream_val (digits x u)) hmem'
+    have h := recip64Approx_isScaledApprox (isSignedStream_val (digits x u)) (ihu hu ▸ hmem)
     rw [ihu hu] at h
     rw [digits, streamVal_ofApprox (abs_eval_le_one (e := recip u) ⟨hu, hmem⟩) h]
 

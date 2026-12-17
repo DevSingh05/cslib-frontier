@@ -7,8 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedTable
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateRow
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
 
 /-!
 # Digits of the retention test of a compressed row
@@ -25,16 +26,19 @@ here.
 * `retentionInputExp`: the exponent of the common unit before retention.
 * `retentionFloorDigit`: the digits of the normalized floor when the sensitivity is a power of
   two.
-* `retentionDecision`: keep a representative whose size prefix exceeds the cutoff prefix.
+* `RetentionInputDigits`: the digits of a row in a common unit, with
+  `RetentionInputDigits.firstRankOperand`, the operands of the rank of the first signals.
+* `retentionDecision`: keep a representative whose size prefix exceeds the cutoff prefix, by
+  the comparison automaton `cmpPrefix`.
 * `RetentionInputDigits.thresholdDigits`, `RetentionInputDigits.cutoff`,
   `RetentionInputDigits.retains`: the threshold and cutoff digits, and the retention bits.
 
 ## Main results
 
 * `retentionInput_bounds`: the unit bounds the input signals, the default and the floor.
-* `RetentionInputDigits.compareSize_value`, `RetentionInputDigits.thresholdDigits_spec`,
-  `RetentionInputDigits.cutoff_value`: the digits represent the entry size, the threshold and
-  the buffered threshold.
+* `RetentionInputDigits.firstRankDigits_spec`: the rank digits of the first signals.
+* `halfSizeDigits_value`, `RetentionInputDigits.thresholdDigits_spec`: the digits represent the
+  entry size and the threshold.
 * `RetentionInputDigits.tests_of_retains`: retention bits computed by `retains` pass the
   retention test of the current group.
 -/
@@ -45,6 +49,43 @@ namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open Matrix
 
 open Cslib.RowCompression Cslib.SignedDigitStream
+
+/-- Digits for the input row in a common unit, before taking its order statistics. -/
+structure RetentionInputDigits (ι : Type*) where
+  /-- The two signals of an entry at a row position. -/
+  entry : ι → Fin 2 → ℕ → Dig
+  /-- The default from the previous group. -/
+  oldDefault : ℕ → Dig
+
+namespace RetentionInputDigits
+
+variable {ι : Type*} (x : RetentionInputDigits ι)
+
+/-- Digits of a representative's first signal, with zero padding for missing positions. -/
+@[expose] def firstRankOperand (pos : ℕ → Option ι) (c t : ℕ) : Dig :=
+  (pos c).elim zeroDig fun y => x.entry y 0 t
+
+/-- The guarded first-signal rank is normalized and represents the zero-padded order statistic
+of the first signals in the unit `U ≥ 0`. -/
+theorem firstRankDigits_spec {U : ℝ} {w : ι → Fin 2 → ℝ} (hU : 0 ≤ U)
+    (hentry : ∀ y, (streamVal fun t => (x.entry y 0 t).val) ≤ 1)
+    (hw : ∀ y, U * streamVal (fun t => (x.entry y 0 t).val) = w y 0)
+    (pos : ℕ → Option ι) (k count : ℕ) :
+    let val := streamVal (fun t => (rankDigits k count (x.firstRankOperand pos) t).val)
+    |val| ≤ 1 ∧ U * val = Finset.kthLargest k (Finset.range count)
+      (Cslib.RowCompression.PosList.guarded pos (fun y => w y 0)) := by
+  apply rankDigits_spec hU
+  · intro i _
+    cases hp : pos i with
+    | none => simp [firstRankOperand, hp, streamVal, zeroDig]
+    | some y => simpa only [firstRankOperand, hp, Option.elim_some] using hentry y
+  · intro i _
+    cases hp : pos i with
+    | none => simp [firstRankOperand, Cslib.RowCompression.PosList.guarded, hp, streamVal, zeroDig]
+    | some y => simpa only [firstRankOperand, Cslib.RowCompression.PosList.guarded, hp,
+        Option.elim_some] using hw y
+
+end RetentionInputDigits
 
 /-- The unit of the input row is twice the previous group's clamp range. The previous group's
 slack is twice the current slack. The same unit also accommodates the first group. -/
@@ -72,8 +113,8 @@ theorem retentionFloorDigit_value (b ηBits g j : ℕ) :
 
 /-- The common input unit bounds the previous clamped row plus the current increment, the
 previous default, and the floor. -/
-theorem retentionInput_bounds {ι : Type} {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
-    {n K : ℕ → ℕ} {ρ : ℕ → ℝ} {M j : ℕ} (b : ℕ) (hj : j < groups M)
+theorem retentionInput_bounds {ι : Type*} {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
+    {n K : ℕ → ℕ} {ρ : ℕ → ℝ} {M j : ℕ} (b : ℕ)
     (hΔ : ∀ y i, |Δ j y i| ≤ clampRange b M j) (hρ : |ρ j| ≤ 1) :
     let U : ℝ := 2 ^ retentionInputExp b (dyadicSlack (groups M) j)
     (∀ y i, |CandidateRow.input mask n K ρ (clampRange b M) Δ j y i| ≤ U) ∧
@@ -96,17 +137,15 @@ theorem retentionInput_bounds {ι : Type} {mask : Finset ι} {Δ : ℕ → ι �
     | zero =>
       refine ⟨fun y i => ?_, ?_⟩ <;> simpa [state, clampedIterate] using hprev
     | succ k =>
-      have hscale : clampRange b M k = prev := by
-        have hslack : dyadicSlack (groups M) k = 2 * d := dyadicSlack_succ hj
-        simp only [clampRange, prev, hslack]
-        congr 1
-        omega
-      refine ⟨?_, ?_⟩
-      · intro y i
-        rw [← hscale]
-        exact abs_clampedIterate_le ⟨0, 0⟩ k (hR k) y i
-      · rw [abs_of_nonneg (clampedIterate_default_nonneg le_rfl (fun i _ => hR i)), ← hscale]
-        exact clampedIterate_default_le ⟨0, 0⟩ k
+      have hscale : clampRange b M k ≤ prev := by
+        have hslack : dyadicSlack (groups M) k ≤ 2 * d := by
+          unfold d dyadicSlack
+          rw [← pow_succ']
+          exact Nat.pow_le_pow_right two_pos (by omega)
+        exact pow_le_pow_right₀ (by norm_num) (by omega)
+      refine ⟨fun y i => (abs_clampedIterate_le ⟨0, 0⟩ k (hR k) y i).trans hscale, ?_⟩
+      rw [abs_of_nonneg (clampedIterate_default_nonneg le_rfl (fun i _ => hR i))]
+      exact (clampedIterate_default_le ⟨0, 0⟩ k).trans hscale
   have hΔunit : clampRange b M j ≤ prev := by
     change (2 : ℝ) ^ (b + 3 * d) ≤ 2 ^ (b + 6 * d)
     exact pow_le_pow_right₀ (by norm_num) (by omega)
@@ -159,12 +198,11 @@ and the sensitivity is at least `1 / 2 ^ e`. -/
 @[expose] def retentionPlace (a v e d : ℕ) : ℕ :=
   a + e + 6 + (v + 10) * d
 
-open Classical in
-/-- Keep a representative when its size prefix strictly exceeds the cutoff prefix. -/
-@[expose] noncomputable def retentionDecision (place : ℕ) (representative : Bool)
+/-- Keep a representative when its size prefix strictly exceeds the cutoff prefix, as decided by
+the comparison automaton `cmpPrefix` (`cmpPrefix_pos_iff`). -/
+@[expose] def retentionDecision (place : ℕ) (representative : Bool)
     (size cutoff : ℕ → Dig) : Bool :=
-  representative && decide (streamPrefix (fun j => (cutoff j).val) place <
-    streamPrefix (fun j => (size j).val) place)
+  representative && decide (0 < cmpPrefix (fun j => (size j).val) (fun j => (cutoff j).val) place)
 
 private theorem retention_tail_le {U η : ℝ} {a v e g j : ℕ}
     (hU : U ≤ 2 ^ (a + v * dyadicSlack g j)) (hη : 1 / 2 ^ e ≤ η) :
@@ -196,7 +234,7 @@ private theorem retention_tail_le {U η : ℝ} {a v e g j : ℕ}
 
 namespace RetentionInputDigits
 
-variable {ι : Type} (x : RetentionInputDigits ι)
+variable {ι : Type*} (x : RetentionInputDigits ι)
 
 /-- Digits of a candidate size in the input unit, or zero when it has no representative
 position. These are the operands of the rank. -/
@@ -221,7 +259,7 @@ position. These are the operands of the rank. -/
 
 /-- The retention decision for a numbered candidate in a group. Missing representatives are
 rejected. -/
-@[expose] noncomputable def retains (pos : ℕ → Option ι)
+@[expose] def retains (pos : ℕ → Option ι)
     (capacity count b ηBits slack candidate : ℕ) : Bool :=
   retentionDecision (retentionPlace (b + 2) 6 ηBits slack) (pos candidate).isSome
     ((pos candidate).elim (fun _ => zeroDig) fun y => halfSizeDigits (x.entry y))
@@ -231,23 +269,25 @@ private theorem scale_entrySize (v : Fin 2 → ℝ) {U : ℝ} (hU : 0 ≤ U) :
     U * entrySize v = entrySize (fun i => U * v i) := by
   simp only [entrySize, mul_max_of_nonneg _ _ hU, abs_mul, abs_of_nonneg hU]
 
-variable {U : ℝ} {w : ι → Fin 2 → ℝ}
-  (hU : 0 < U) (hentry : ∀ y i, |streamVal fun t => (x.entry y i t).val| ≤ 1)
-  (hw : ∀ y i, U * streamVal (fun t => (x.entry y i t).val) = w y i)
-
-include hU hentry hw in
-/-- The comparison size represents the entry size in twice the input unit. -/
-theorem compareSize_value (y : ι) :
-    2 * U * streamVal (fun t => (halfSizeDigits (x.entry y) t).val) = entrySize (w y) := by
-  have hv : (NumExpr.add 0 1 entrySizeExpr (.const 0 1)).Valid
-      (fun i => streamVal fun t => (x.entry y i t).val) :=
-    NumExpr.valid_halfAdd (entrySizeExpr_valid (hentry y)) (by simp [NumExpr.Valid])
-  rw [halfSizeDigits, NumExpr.streamVal_digits _ hv]
+/-- The comparison size represents the entry size of two normalized coordinates in twice their
+unit `U ≥ 0`. -/
+theorem halfSizeDigits_value {U : ℝ} (hU : 0 ≤ U) {coordinate : Fin 2 → ℕ → Dig} {v : Fin 2 → ℝ}
+    (hnorm : ∀ i, |streamVal fun t => (coordinate i t).val| ≤ 1)
+    (hv : ∀ i, U * streamVal (fun t => (coordinate i t).val) = v i) :
+    2 * U * streamVal (fun t => (halfSizeDigits coordinate t).val) = entrySize v := by
+  have hval : (NumExpr.add 0 1 entrySizeExpr (.const 0 1)).Valid
+      (fun i => streamVal fun t => (coordinate i t).val) :=
+    NumExpr.valid_halfAdd (entrySizeExpr_valid hnorm) (by simp [NumExpr.Valid])
+  rw [halfSizeDigits, NumExpr.streamVal_digits _ hval]
   simp only [NumExpr.eval, entrySizeExpr_eval]
   norm_num
   rw [← mul_assoc (2 * U) (1 / 2 : ℝ), show 2 * U * (1 / 2 : ℝ) = U by ring,
-    scale_entrySize _ hU.le]
-  simp only [hw]
+    scale_entrySize _ hU]
+  simp only [hv]
+
+variable {U : ℝ} {w : ι → Fin 2 → ℝ}
+  (hU : 0 ≤ U) (hentry : ∀ y i, |streamVal fun t => (x.entry y i t).val| ≤ 1)
+  (hw : ∀ y i, U * streamVal (fun t => (x.entry y i t).val) = w y i)
 
 include hentry in
 private theorem rankOperand_spec (pos : ℕ → Option ι) (c : ℕ) :
@@ -282,16 +322,16 @@ private theorem threshold_expr_spec (floor : ℕ → Dig) {mask : Finset ι} {Δ
   let pos := X.repPos n j
   obtain ⟨hrankBound, hrank⟩ := rankDigits_spec hU (n j) (X.count n j) (x.rankOperand pos)
     (PosList.guarded pos (entrySize ∘ w))
-    (fun i _ => (x.rankOperand_spec hentry pos i).1)
+    (fun i _ => (abs_le.mp (x.rankOperand_spec hentry pos i).1).2)
     (fun i _ => by
       rw [(x.rankOperand_spec hentry pos i).2]
       cases hp : pos i with
       | none => simp [PosList.guarded, hp]
       | some y =>
         simp only [PosList.guarded, hp, Option.elim_some, Function.comp_apply,
-          scale_entrySize _ hU.le, hw])
+          scale_entrySize _ hU, hw])
   refine ⟨⟨hzBound, hfloorBound, hrankBound⟩, ?_⟩
-  simp only [retentionThresholdExpr, NumExpr.eval, mul_max_of_nonneg _ _ hU.le]
+  simp only [retentionThresholdExpr, NumExpr.eval, mul_max_of_nonneg _ _ hU]
   change max (U * streamVal (fun t => (x.oldDefault t).val))
     (max (U * streamVal (fun t => (floor t).val))
       (U * streamVal (fun t => (rankDigits (n j) (X.count n j) (x.rankOperand pos) t).val))) = _
@@ -322,7 +362,7 @@ theorem thresholdDigits_spec (floor : ℕ → Dig) {mask : Finset ι} {Δ : ℕ 
 include hU hentry hw in
 /-- If the earlier groups passed their retention tests, the cutoff digits represent the
 current group's threshold plus half its floor, in twice the input unit. -/
-theorem cutoff_value (floor : ℕ → Dig) {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
+private theorem cutoff_value (floor : ℕ → Dig) {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
     (X : CandidateRow mask Δ) {n K : ℕ → ℕ} {ρ R : ℕ → ℝ} {j : ℕ}
     (hn : ∀ i, 0 < n i) (hR : ∀ i, 0 ≤ R i) (ht : ∀ i < j, X.Tests n K ρ R i)
     (hw' : w = CandidateRow.input mask n K ρ R Δ j)
@@ -356,7 +396,7 @@ previous clamped row plus the increment in the unit `2 ^ retentionInputExp b d`,
 retention bits of the group are those of `retains`, the group passes its retention test with
 the estimator's clamp range and dyadic floor. -/
 theorem tests_of_retains {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
-    (X : CandidateRow mask Δ) {n K : ℕ → ℕ} (b ηBits : ℕ) {M j : ℕ} (hj : j < groups M)
+    (X : CandidateRow mask Δ) {n K : ℕ → ℕ} (b ηBits : ℕ) {M j : ℕ}
     (hn : ∀ i, 0 < n i) (hΔ : ∀ y i, |Δ j y i| ≤ clampRange b M j) :
     let g := groups M
     let d := dyadicSlack g j
@@ -379,23 +419,16 @@ theorem tests_of_retains {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
     positivity
   have hη₀ : (0 : ℝ) ≤ ((2 : ℝ) ^ ηBits)⁻¹ := by positivity
   have hρ : |ρ j| ≤ 1 := by
-    have hη : ((2 : ℝ) ^ ηBits)⁻¹ ≤ 1 :=
-      inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
-    dsimp only [ρ, dyadicFloor]
-    rw [abs_of_nonneg (by positivity)]
-    calc
-      _ ≤ 1 * (1 / 1024 : ℝ) ^ d := mul_le_mul_of_nonneg_right hη (by positivity)
-      _ ≤ 1 := by
-        rw [one_mul]
-        exact pow_le_one₀ (by norm_num) (by norm_num)
+    rw [abs_of_nonneg (dyadicFloor_nonneg hη₀ g j)]
+    exact (dyadicFloor_le_scale_div hη₀ g j).trans (div_le_one_of_le₀
+      ((inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))).trans (by norm_num)) (by norm_num))
   obtain ⟨hwBound, hzBound, hρBound⟩ := retentionInput_bounds (mask := mask) (Δ := Δ)
-    (n := n) (K := K) (ρ := ρ) b hj hΔ hρ
+    (n := n) (K := K) (ρ := ρ) b hΔ hρ
   let floor := retentionFloorDigit b ηBits d
   have hfloor : U * streamVal (fun t => (floor t).val) = ρ j :=
     retentionFloorDigit_value b ηBits g j
-  have hnorm {a y : ℝ} (ha : U * a = y) (hy : |y| ≤ U) : |a| ≤ 1 := by
-    rw [← ha, abs_mul, abs_of_pos hU] at hy
-    exact (mul_le_mul_iff_right₀ hU).mp (by simpa only [mul_one] using hy)
+  have hnorm {a y : ℝ} (ha : U * a = y) (hy : |y| ≤ U) : |a| ≤ 1 :=
+    le_of_mul_le_mul_left (by rwa [mul_one, ← abs_of_pos hU, ← abs_mul, ha, abs_of_pos hU]) hU
   have he y i := hnorm (hw y i) (hwBound y i)
   have hunit : 2 * U ≤ (2 : ℝ) ^ ((b + 2) + 6 * d) := by
     change 2 * (2 : ℝ) ^ (b + 6 * d + 1) ≤ 2 ^ (b + 2 + 6 * d)
@@ -411,7 +444,7 @@ theorem tests_of_retains {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
       (retention_tail_le hunit (le_of_eq (one_div _)))
   let cut := x.cutoff floor (X.repPos n j) (n j) (X.count n j)
   let size (c : ℕ) := (X.repPos n j c).elim (fun _ => zeroDig) fun y => halfSizeDigits (x.entry y)
-  have hcut := x.cutoff_value hU he hw floor X hn hR ht rfl hz hfloor (hnorm hz hzBound)
+  have hcut := x.cutoff_value hU.le he hw floor X hn hR ht rfl hz hfloor (hnorm hz hzBound)
     (hnorm hfloor hρBound)
   refine CandidateRow.tests_of_approx (X := X) (dyadicFloor_nonneg hη₀ g j)
     (2 * U * pref cut - ρ j / 2) (fun c => 2 * U * pref (size c)) ?_ ?_ ?_
@@ -420,7 +453,7 @@ theorem tests_of_retains {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
     congr 1
     ring
   · intro c _ y hy
-    have hs := x.compareSize_value hU he hw y
+    have hs := halfSizeDigits_value hU.le (he y) (hw y)
     simp only [size, hy, Option.elim_some] at hs ⊢
     rw [← hs]
     exact htail _
@@ -428,6 +461,7 @@ theorem tests_of_retains {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ}
     rw [hkeep c hc]
     simp only [retains, retentionDecision, Bool.and_eq_true, decide_eq_true_eq]
     refine and_congr_right fun _ => ?_
+    rw [cmpPrefix_pos_iff (isSignedStream_val _) (isSignedStream_val _)]
     change pref cut < pref (size c) ↔ 2 * U * pref cut - ρ j / 2 + ρ j / 2 < 2 * U * pref (size c)
     rw [sub_add_cancel, mul_lt_mul_iff_of_pos_left (by positivity)]
 

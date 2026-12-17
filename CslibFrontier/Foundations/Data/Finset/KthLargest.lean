@@ -44,7 +44,8 @@ be negative, and the retained cardinality may be smaller than the requested rank
 * `Finset.kthLargest_eq_of_eq_or_gt`: replacing values strictly above a bounded rank preserves it.
 * `Finset.kthLargest_le_kthLargest_add`, `Finset.abs_kthLargest_sub_kthLargest_le`: stability
   under perturbation of the values.
-* `Finset.kthLargest_min`: upper truncation commutes with the padded order statistic.
+* `Cslib.ForMathlib.Finset.kthLargest_map_zero`: monotone maps fixing zero commute with the
+  padded order statistic; `Finset.kthLargest_min` is the case of an upper truncation.
 
 ## References
 
@@ -246,50 +247,48 @@ lemma abs_le_kthLargest_one {ι R' : Type*} [AddCommGroup R'] [LinearOrder R']
   · exact (le_kthLargest_iff (by decide : 0 < 1) (abs_pos.mpr hz)).mpr
       (card_pos.mpr ⟨y, mem_filter.mpr ⟨hy, le_rfl⟩⟩)
 
-
 end Finset
+
+open Finset in
+/-- A monotone map that preserves zero preserves the order statistic with zero padding. -/
+theorem Cslib.ForMathlib.Finset.kthLargest_map_zero {α R S : Type*} [LinearOrder R] [Zero R]
+    [LinearOrder S] [Zero S] {k : ℕ} {s : Finset α} {h : α → R} {f : R → S}
+    (hf : Monotone f) (hzero : f 0 = 0) :
+    kthLargest k s (fun x => f (h x)) = f (kthLargest k s h) := by
+  classical
+  have hmax : f (kthLargest k s h) = (insert 0 ((s.filter fun x =>
+      k ≤ #{w ∈ s | h x ≤ h w}).image fun x => f (h x))).max' (insert_nonempty _ _) := by
+    have himage : ((insert 0 ((s.filter fun x => k ≤ #{w ∈ s | h x ≤ h w}).image h)).image f) =
+        insert 0 ((s.filter fun x => k ≤ #{w ∈ s | h x ≤ h w}).image fun x => f (h x)) := by
+      rw [image_insert, hzero, image_image]
+      rfl
+    unfold kthLargest
+    simp only [← himage, max'_image hf]
+  rw [hmax]
+  refine le_antisymm (max'_le _ _ _ fun a ha => ?_) (max'_subset _ (insert_subset_insert _
+    (image_subset_image (monotone_filter_right s fun x _ hx => hx.trans
+      (card_le_card (monotone_filter_right s fun w _ hw => hf hw))))))
+  rw [← hmax]
+  rcases mem_insert.mp ha with rfl | ha
+  · exact hzero ▸ hf kthLargest_nonneg
+  obtain ⟨x, hx, rfl⟩ := mem_image.mp ha
+  obtain ⟨hxs, hkx⟩ := mem_filter.mp hx
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · exact hf (le_kthLargest_of_le_card hxs (Nat.zero_le _))
+  refine not_lt.mp fun hlt => lt_irrefl (kthLargest k s h) ((lt_kthLargest_iff hk
+    kthLargest_nonneg).mpr (hkx.trans (card_le_card fun w hw => ?_)))
+  obtain ⟨hws, hxw⟩ := mem_filter.mp hw
+  exact mem_filter.mpr ⟨hws, not_le.mp fun hle => (hlt.trans_le hxw).not_ge (hf hle)⟩
 
 namespace Finset
 
 variable {α R : Type*} [LinearOrder R] [Zero R] {s : Finset α} {k : ℕ} {f : α → R} {t : R}
 
-/-- An upper cap that preserves zero commutes with every positive-order padded rank. -/
-theorem kthLargest_min (hk : 0 < k) (ht : 0 ≤ t) :
-    kthLargest k s (fun x => min t (f x)) = min t (kthLargest k s f) := by
-  classical
-  refine le_antisymm (le_min (kthLargest_le ht fun _ _ => min_le_left _ _)
-    (not_lt.mp fun hlt => ?_)) ?_
-  · refine lt_irrefl (kthLargest k s f) ((lt_kthLargest_iff hk kthLargest_nonneg).mpr
-      (((lt_kthLargest_iff hk kthLargest_nonneg).mp hlt).trans (card_le_card fun x hx => ?_)))
-    exact mem_filter.mpr ⟨(mem_filter.mp hx).1, (mem_filter.mp hx).2.trans_le (min_le_right _ _)⟩
-  · rcases le_or_gt (min t (kthLargest k s f)) 0 with hzero | hpos
-    · exact hzero.trans kthLargest_nonneg
-    exact (le_kthLargest_iff hk hpos).mpr
-      (((le_kthLargest_iff hk hpos).mp (min_le_right _ _)).trans (card_le_card fun x hx =>
-        mem_filter.mpr ⟨(mem_filter.mp hx).1, le_min (min_le_left _ _) (mem_filter.mp hx).2⟩))
+/-- An upper cap that preserves zero commutes with the padded rank. -/
+theorem kthLargest_min (ht : 0 ≤ t) :
+    kthLargest k s (fun x => min t (f x)) = min t (kthLargest k s f) :=
+  Cslib.ForMathlib.Finset.kthLargest_map_zero (fun _ _ h => min_le_min_left t h)
+    (min_eq_right ht)
 
 end Finset
 
-open Finset
-
-namespace Cslib.ForMathlib.Finset
-
-variable {α R : Type*} [LinearOrder R] [Zero R] {k : ℕ} {s : Finset α} {h : α → R}
-
-/-- A strictly increasing map that preserves zero preserves the order statistic with zero
-padding. -/
-theorem kthLargest_map_zero {S : Type*} [LinearOrder S] [Zero S] {f : R → S}
-    (hf : StrictMono f) (hzero : f 0 = 0) :
-    kthLargest k s (fun x => f (h x)) = f (kthLargest k s h) := by
-  unfold kthLargest
-  simp only [hf.le_iff_le]
-  let candidates := s.filter fun x => k ≤ #{w ∈ s | h x ≤ h w}
-  have himage : (insert 0 (candidates.image h)).image f =
-      insert 0 (candidates.image fun x => f (h x)) := by
-    rw [image_insert, hzero, image_image]
-    rfl
-  change (insert 0 (candidates.image fun x => f (h x))).max' _ =
-    f ((insert 0 (candidates.image h)).max' _)
-  simp only [← himage, max'_image hf.monotone]
-
-end Cslib.ForMathlib.Finset

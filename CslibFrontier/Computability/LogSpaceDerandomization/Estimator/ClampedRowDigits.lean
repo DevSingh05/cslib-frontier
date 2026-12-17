@@ -40,7 +40,7 @@ open Cslib.RowCompression Cslib.SignedDigitStream NormalizedMoments
 
 /-- A compressed row's retained positions, explicit coordinate digits and default digits.
 The coordinates are indexed by endpoint and are read only at retained positions. -/
-structure ClampedRowDigits (ι : Type) where
+structure ClampedRowDigits (ι : Type*) where
   /-- The endpoint at a retained ordinal, with holes. -/
   position : ℕ → Option ι
   /-- The digits of the entries. -/
@@ -50,7 +50,7 @@ structure ClampedRowDigits (ι : Type) where
 
 namespace ClampedRowDigits
 
-variable {ι : Type}
+variable {ι : Type*}
 
 open Classical in
 /-- Read the coordinates of the first of the `count` retained positions at the endpoint `y`, or
@@ -217,8 +217,7 @@ theorem iterate_spec (hK : 0 < K)
         (∀ y i, R (j - 1) * streamVal (fun t =>
           (x.lookup (CandidateRow.oldLen n j) y i t).val) = a.row y i) ∧
         R (j - 1) * streamVal (fun t => (x.defaultDigit t).val) = a.defaultValue ∧
-        (0 < j → ∀ y i, R (j - 1) * streamVal (fun t => (x.coordinate y i t).val) =
-          a.row y i) := by
+        ∀ y i, R (j - 1) * streamVal (fun t => (x.coordinate y i t).val) = a.row y i := by
   classical
   intro n ρ R Y j hj
   have hn (i : ℕ) : 0 < n i := hK.trans_le (compatibleCapacity_bounds K (groups M) i).1
@@ -248,17 +247,17 @@ theorem iterate_spec (hK : 0 < K)
       (fun _ => hw) (fun _ => hz) (hinc j hj')
     have hfloor := retentionFloorDigit_value b ηBits (groups M) j
     have htest : Y.Tests n (fun _ => K) ρ R j :=
-      v.tests_of_retains Y b ηBits hj' hn (hΔ j hj') ht hv hvz
+      v.tests_of_retains Y b ηBits hn (hΔ j hj') ht hv hvz
         fun c _ => candidateRow_keep X K b ηBits M increment j c
     have htests : ∀ i < j + 1, Y.Tests n (fun _ => K) ρ R i := by
       intro i hi
       rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hi | rfl
       · exact ht i hi
       · exact htest
-    have hentry (y : ι) (i : Fin 2) := v.clampedEntryDigits_value floor Y b hj' hn
-      (fun _ => hK) ht (hΔ j hj') hρ y i hv hvz hfloor
-    have hdefault := v.clampedDefaultDigits_value floor Y b hj' hn
-      (fun _ => hK) ht (hΔ j hj') hρ hv hvz hfloor
+    have hentry (y : ι) (i : Fin 2) := v.clampedEntryDigits_value floor Y b hn
+      hK ht (hΔ j hj') hρ y i hv hvz hfloor
+    have hdefault := v.clampedDefaultDigits_value floor Y b hn
+      hK ht (hΔ j hj') hρ hv hvz hfloor
     let next := iterate X K b ηBits M increment (j + 1)
     obtain ⟨hcoord, hdef⟩ := iterate_update X K b ηBits M increment j
     have hp : next.position = Y.pos n (j + 1) := iterate_position X K b ηBits M increment _
@@ -276,7 +275,7 @@ theorem iterate_spec (hK : 0 < K)
       change next.defaultDigit = _ at hdef
       rw [hdef]
       exact hdefault
-    exact ⟨htests, next.lookup_value hl (fun _ _ _ _ => hnext _) hd, hd, fun _ => hnext⟩
+    exact ⟨htests, next.lookup_value hl (fun _ _ _ _ => hnext _) hd, hd, hnext⟩
 
 /-- `iterate` reads only the enumeration of its candidate row. -/
 theorem iterate_congr {s s' : Finset ι} {Δ Δ' : ℕ → ι → Fin 2 → ℝ}

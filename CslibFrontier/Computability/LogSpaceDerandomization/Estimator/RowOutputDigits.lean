@@ -7,11 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedTable
-public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateList
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyNumExpr
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetentionDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCutoffs
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyNumExpr
 import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 
 /-!
@@ -23,16 +21,24 @@ signals and this rank in the same fixed dyadic unit.
 
 ## Main definitions
 
-* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.RetentionInputDigits`: the digits
-  of a row in a common unit.
+* `HierarchyParams.H4RankEnvironment.RetentionInputDigits.finalRankDigits`: the digits of the
+  padded rank of the final clamped row.
 * `HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowOutputDigits`: the digits of
   a row output.
+* `HierarchyParams.H4RankEnvironment.unitRowExpr`,
+  `HierarchyParams.H4RankEnvironment.rowDecoderExpr`,
+  `HierarchyParams.H4RankEnvironment.correctionEntryExpr`: the arithmetic of the row outputs and
+  of the correction cutoff.
 
 ## Main results
 
+* `HierarchyParams.H4RankEnvironment.RetentionInputDigits.finalRankDigits_spec`: the rank digits
+  represent the padded rank.
 * `HierarchyParams.H4RankEnvironment.RetentionInputDigits.unitRowDigits_value`,
   `HierarchyParams.H4RankEnvironment.RetentionInputDigits.rowDecoderDigits_value`: the
   digits represent the row outputs of the estimator.
+* `HierarchyParams.H4RankEnvironment.correctionEntryExpr_spec`: the correction cutoff fits in
+  half the output unit.
 -/
 
 public section
@@ -44,71 +50,27 @@ open Cslib Cslib.RowCompression Cslib.SignedDigitStream
 open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
   Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 
-/-- Digits for the input row in a common unit, before taking its order statistics. -/
-structure RetentionInputDigits (ι : Type) where
-  /-- The two signals of an entry at a row position. -/
-  entry : ι → Fin 2 → ℕ → Dig
-  /-- The default from the previous group. -/
-  oldDefault : ℕ → Dig
-
-private theorem clip_bounds (v : ℝ) : clip v ∈ Set.Icc (1 / 2 : ℝ) 1 :=
-  ⟨le_max_left _ _, max_le (by norm_num) (min_le_left _ _)⟩
-
-namespace RetentionInputDigits
-
-variable {ι : Type} (x : RetentionInputDigits ι)
-
-/-- Digits of a representative's first signal, with zero padding for missing positions. -/
-@[expose] def firstRankOperand (pos : ℕ → Option ι) (c t : ℕ) : Dig :=
-  (pos c).elim zeroDig fun y => x.entry y 0 t
-
-/-- The guarded first-signal rank is normalized and represents the zero-padded order statistic. -/
-theorem firstRankDigits_spec {U : ℝ} {w : ι → Fin 2 → ℝ} (hU : 0 < U)
-    (hentry : ∀ y i, |streamVal fun t => (x.entry y i t).val| ≤ 1)
-    (hw : ∀ y i, U * streamVal (fun t => (x.entry y i t).val) = w y i)
-    (pos : ℕ → Option ι) (k count : ℕ) :
-    let val := streamVal (fun t => (rankDigits k count (x.firstRankOperand pos) t).val)
-    |val| ≤ 1 ∧ U * val = Finset.kthLargest k (Finset.range count)
-      (Cslib.RowCompression.PosList.guarded pos (fun y => w y 0)) := by
-  apply rankDigits_spec hU
-  · intro i _
-    cases hp : pos i with
-    | none => simp [firstRankOperand, hp, streamVal, zeroDig]
-    | some y => simpa only [firstRankOperand, hp, Option.elim_some] using hentry y 0
-  · intro i _
-    cases hp : pos i with
-    | none => simp [firstRankOperand, Cslib.RowCompression.PosList.guarded, hp, streamVal, zeroDig]
-    | some y => simpa only [firstRankOperand, Cslib.RowCompression.PosList.guarded, hp,
-        Option.elim_some] using hw y 0
-
-end RetentionInputDigits
-
-/-- After the last group the clamp unit is independent of the table budget. -/
-theorem clampRange_last (b M : ℕ) : clampRange b M (groups M - 1) = (2 : ℝ) ^ (b + 3) := by
-  change (2 : ℝ) ^ (b + 3 * dyadicSlack (Nat.log 2 M + 1) (Nat.log 2 M)) = _
-  rw [dyadicSlack_last, mul_one]
-
 /-- The clamped-row rank takes the maximum of the stored default and the rank of the
 listed first coordinates. -/
 @[expose] def finalRankExpr : NumExpr Bool := .maximum (.leaf false) (.leaf true)
 
 namespace RetentionInputDigits
 
-variable {ι : Type} (x : RetentionInputDigits ι)
+variable {ι : Type*} (x : RetentionInputDigits ι)
 
 /-- The final rank reads the default and an order statistic of the listed positions. -/
-@[expose] noncomputable def finalRankDigits (pos : ℕ → Option ι) (K count t : ℕ) : Dig :=
+@[expose] def finalRankDigits (pos : ℕ → Option ι) (K count t : ℕ) : Dig :=
   let operand : Bool → ℕ → Dig := fun useRank =>
     if useRank then rankDigits K count (x.firstRankOperand pos) else x.oldDefault
   finalRankExpr.digits operand t
 
 /-- The rank digits represent the mathematical rank padded with default copies, including
-when fewer than `K` positions are listed. -/
+when fewer than `K` positions are listed. Only the first signals and the default are read. -/
 theorem finalRankDigits_spec {s : Finset ι} {z U : ℝ} {w : ι → Fin 2 → ℝ}
     {pos : ℕ → Option ι} {K count : ℕ} (hlist : PosList s z w count pos)
-    (hK : 0 < K) (hU : 0 < U) (hz0 : 0 ≤ z)
-    (hnorm : ∀ y i, |streamVal (fun t => (x.entry y i t).val)| ≤ 1)
-    (hw : ∀ y i, U * streamVal (fun t => (x.entry y i t).val) = w y i)
+    (hK : 0 < K) (hU : 0 ≤ U) (hz0 : 0 ≤ z)
+    (hnorm : ∀ y, (streamVal fun t => (x.entry y 0 t).val) ≤ 1)
+    (hw : ∀ y, U * streamVal (fun t => (x.entry y 0 t).val) = w y 0)
     (hzNorm : |streamVal (fun t => (x.oldDefault t).val)| ≤ 1)
     (hz : U * streamVal (fun t => (x.oldDefault t).val) = z) :
     let r := streamVal fun t => (x.finalRankDigits pos K count t).val
@@ -123,7 +85,7 @@ theorem finalRankDigits_spec {s : Finset ι} {z U : ℝ} {w : ι → Fin 2 → �
   rw [NumExpr.streamVal_digits _ hv]
   refine ⟨NumExpr.abs_eval_le_one hv, ?_⟩
   simp only [finalRankExpr, NumExpr.eval, operand, Bool.false_eq_true, ↓reduceIte,
-    mul_max_of_nonneg _ _ hU.le]
+    mul_max_of_nonneg _ _ hU]
   rw [hz, hr, hlist.firstRank_eq hz0 hK]
 
 end RetentionInputDigits
@@ -308,76 +270,79 @@ theorem correctionEntryExpr_spec (s c : ℕ) {a : RowOutputInput → ℝ}
 
 namespace RetentionInputDigits
 
-variable {ι : Type} (x : RetentionInputDigits ι)
+variable {ι : Type*} (x : RetentionInputDigits ι)
 
 /-- Read both coordinates and the padded rank in the last clamp unit. A hole
 has zero coordinates and uses the same padded rank as every present ordinal. -/
-@[expose] noncomputable def rowOutputOperand (pos : ℕ → Option ι) (K count : ℕ)
+@[expose] def rowOutputOperand (pos : ℕ → Option ι) (K count : ℕ)
     (endpoint : Option ι) : RowOutputInput → ℕ → Dig
   | .first, t => endpoint.elim zeroDig fun y => x.entry y 0 t
   | .second, t => endpoint.elim zeroDig fun y => x.entry y 1 t
   | .rank, t => x.finalRankDigits pos K count t
 
 /-- The arithmetic digits of the row output. -/
-@[expose] noncomputable def rowOutputDigits (expr : NumExpr RowOutputInput) (pos : ℕ → Option ι)
+@[expose] def rowOutputDigits (expr : NumExpr RowOutputInput) (pos : ℕ → Option ι)
     (K count : ℕ) (endpoint : Option ι) (t : ℕ) : Dig :=
   expr.digits (x.rowOutputOperand pos K count endpoint) t
 
 /-- The final clamped row supplies the digit streams for a detector score, preparation row,
-or auxiliary row. This describes the row output before any column operation. -/
-theorem unitRowDigits_value (b : ℕ) (kind : UnitRowOutput) {mask : Finset ι}
+or auxiliary row in the unit `2 ^ s`. This describes the row output before any column operation;
+only the first signals are read. -/
+theorem unitRowDigits_value (s : ℕ) (kind : UnitRowOutput) {mask : Finset ι}
     {z : ℝ} {w : ι → Fin 2 → ℝ} {pos : ℕ → Option ι} {K count : ℕ}
     (hlist : PosList mask z w count pos) (hK : 0 < K) (hz0 : 0 ≤ z)
-    (hnorm : ∀ y i, |streamVal (fun t => (x.entry y i t).val)| ≤ 1)
-    (hw : ∀ y i, (2 : ℝ) ^ (b + 3) * streamVal (fun t => (x.entry y i t).val) = w y i)
+    (hnorm : ∀ y, |streamVal (fun t => (x.entry y 0 t).val)| ≤ 1)
+    (hw : ∀ y, (2 : ℝ) ^ s * streamVal (fun t => (x.entry y 0 t).val) = w y 0)
     (hzNorm : |streamVal (fun t => (x.oldDefault t).val)| ≤ 1)
-    (hz : (2 : ℝ) ^ (b + 3) * streamVal (fun t => (x.oldDefault t).val) = z) (y : ι) :
+    (hz : (2 : ℝ) ^ s * streamVal (fun t => (x.oldDefault t).val) = z) (y : ι) :
     let q := firstRank mask K z w
-    (streamVal fun t => (x.rowOutputDigits (unitRowExpr (b + 3) kind) pos K count (some y) t).val) =
+    (streamVal fun t => (x.rowOutputDigits (unitRowExpr s kind) pos K count (some y) t).val) =
       match kind with
       | .score => concreteParams.ϕ (w y 0) * concreteParams.ρ q
       | .preparation => polynomialPrepCutoff4 concreteParams.θ (w y 0) * concreteParams.ρ q
       | .auxiliary => polynomialAuxCutoff4 concreteParams.θ (w y 0) q := by
   intro q
-  obtain ⟨hrNorm, hr⟩ := x.finalRankDigits_spec hlist hK (by positivity) hz0 hnorm hw hzNorm hz
+  obtain ⟨hrNorm, hr⟩ := x.finalRankDigits_spec hlist hK (by positivity) hz0
+    (fun y => (abs_le.mp (hnorm y)).2) hw hzNorm hz
   let a i := streamVal fun t => (x.rowOutputOperand pos K count (some y) i t).val
-  have hx : |a .first| ≤ 1 := hnorm y 0
+  have hx : |a .first| ≤ 1 := hnorm y
   have hr' : |a .rank| ≤ 1 := hrNorm
-  obtain ⟨hvalid, hval⟩ := unitRowExpr_spec (b + 3) kind hx hr'
+  obtain ⟨hvalid, hval⟩ := unitRowExpr_spec s kind hx hr'
   unfold rowOutputDigits
   rw [NumExpr.streamVal_digits _ hvalid, hval]
-  have h1 : (2 : ℝ) ^ (b + 3) * a .first = w y 0 := hw y 0
-  have h2 : (2 : ℝ) ^ (b + 3) * a .rank = q := hr
+  have h1 : (2 : ℝ) ^ s * a .first = w y 0 := hw y
+  have h2 : (2 : ℝ) ^ s * a .rank = q := hr
   cases kind <;> simp only [h1, h2]
 
-/-- The clamped signals and padded rank give the general row decoder. The entry
-expression supplies the row kind's cutoff in the chosen output unit. -/
-theorem rowDecoderDigits_value (b c ζBits : ℕ) {mask : Finset ι}
+/-- The clamped signals and padded rank, in the unit `2 ^ s`, give the general row decoder. The
+entry expression supplies the row kind's cutoff in the chosen output unit. -/
+theorem rowDecoderDigits_value (s c ζBits : ℕ) {mask : Finset ι}
     {z : ℝ} {w : ι → Fin 2 → ℝ} {pos : ℕ → Option ι} {K count : ℕ}
     (hlist : PosList mask z w count pos) (hK : 0 < K) (hz0 : 0 ≤ z)
     (hnorm : ∀ y i, |streamVal (fun t => (x.entry y i t).val)| ≤ 1)
-    (hw : ∀ y i, (2 : ℝ) ^ (b + 3) * streamVal (fun t => (x.entry y i t).val) = w y i)
+    (hw : ∀ y i, (2 : ℝ) ^ s * streamVal (fun t => (x.entry y i t).val) = w y i)
     (hzNorm : |streamVal (fun t => (x.oldDefault t).val)| ≤ 1)
-    (hz : (2 : ℝ) ^ (b + 3) * streamVal (fun t => (x.oldDefault t).val) = z)
+    (hz : (2 : ℝ) ^ s * streamVal (fun t => (x.oldDefault t).val) = z)
     (y : ι) (φ : ℝ → ℝ) (entry : NumExpr RowOutputInput) :
     let a i := streamVal fun t => (x.rowOutputOperand pos K count (some y) i t).val
     let ζ : ℝ := ((2 : ℝ) ^ ζBits)⁻¹
     entry.Valid a → |entry.eval a| ≤ 1 / 2 → (2 : ℝ) ^ c * entry.eval a = φ (w y 0) →
       (2 : ℝ) ^ c * streamVal (fun t =>
-        (x.rowOutputDigits (rowDecoderExpr (b + 3) ζBits entry) pos K count (some y) t).val) =
+        (x.rowOutputDigits (rowDecoderExpr s ζBits entry) pos K count (some y) t).val) =
         entryOutput concreteParams φ ζ (w y 0) (w y 1) (firstRank mask K z w) := by
   intro a ζ he hb hentry
-  obtain ⟨hrNorm, hr⟩ := x.finalRankDigits_spec hlist hK (by positivity) hz0 hnorm hw hzNorm hz
+  obtain ⟨hrNorm, hr⟩ := x.finalRankDigits_spec hlist hK (by positivity) hz0
+    (fun y => (abs_le.mp (hnorm y 0)).2) (fun y => hw y 0) hzNorm hz
   have hv : |a .second| ≤ 1 := hnorm y 1
   have hq : |a .rank| ≤ 1 := hrNorm
-  obtain ⟨hvalid, hval⟩ := rowDecoderExpr_spec (b + 3) ζBits he hb hv hq
-  have hv' : (2 : ℝ) ^ (b + 3) * a .second = w y 1 := hw y 1
-  have hζ : (2 : ℝ) ^ (b + 3 + ζBits) * a .second = w y 1 / ζ := by
+  obtain ⟨hvalid, hval⟩ := rowDecoderExpr_spec s ζBits he hb hv hq
+  have hv' : (2 : ℝ) ^ s * a .second = w y 1 := hw y 1
+  have hζ : (2 : ℝ) ^ (s + ζBits) * a .second = w y 1 / ζ := by
     change _ = w y 1 / ((2 : ℝ) ^ ζBits)⁻¹
     rw [pow_add, ← hv', div_eq_mul_inv, inv_inv]
     ring
   unfold rowOutputDigits
-  rw [NumExpr.streamVal_digits _ hvalid, hval, hζ, show (2 : ℝ) ^ (b + 3) * a .rank = _ from hr,
+  rw [NumExpr.streamVal_digits _ hvalid, hval, hζ, show (2 : ℝ) ^ s * a .rank = _ from hr,
     entryOutput, ← mul_div_assoc, ← mul_assoc, hentry]
 
 end RetentionInputDigits

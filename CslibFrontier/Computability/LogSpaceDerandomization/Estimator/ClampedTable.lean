@@ -50,6 +50,11 @@ variable {P : ℕ} [Fact P.Prime]
 /-- The range of the states after the group `j` of the budget `M`. -/
 @[expose] def clampRange (b M j : ℕ) : ℝ := 2 ^ (b + 3 * dyadicSlack (groups M) j)
 
+/-- After the last group the clamp unit is independent of the table budget. -/
+theorem clampRange_last (b M : ℕ) : clampRange b M (groups M - 1) = (2 : ℝ) ^ (b + 3) := by
+  change (2 : ℝ) ^ (b + 3 * dyadicSlack (Nat.log 2 M + 1) (Nat.log 2 M)) = _
+  rw [dyadicSlack_last, mul_one]
+
 section Table
 
 variable {J : ℕ} (F : RowFrame P J) (D : ZMod P) (l K : ℕ) (η ζ : ℝ) {I : Type} (S : Finset I)
