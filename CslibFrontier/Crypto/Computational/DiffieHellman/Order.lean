@@ -346,4 +346,3 @@ theorem DDH.toCDH {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDDH
     (F.succProbability_cdhGame_le_advantage_ddh_add_inv_order setup A)
 
 end Cslib.Crypto.PrimeOrderGroupFamily
-

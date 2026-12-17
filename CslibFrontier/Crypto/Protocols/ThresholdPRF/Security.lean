@@ -1313,4 +1313,3 @@ theorem DDH.indistinguishable_thresholdPRFWord {setup : ℕ → PMF F.Desc} (hDD
 end SecurityProof
 
 end Cslib.Crypto.Protocols.ThresholdPRF
-

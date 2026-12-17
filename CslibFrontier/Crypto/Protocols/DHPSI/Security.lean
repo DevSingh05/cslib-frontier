@@ -6133,4 +6133,3 @@ theorem dhpsiServer3Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ →
   dhpsiServer3Secure_of_hdesc F setup hDDH hdesc
 
 end Cslib.Crypto.PrimeOrderGroupFamily.DDH
-
