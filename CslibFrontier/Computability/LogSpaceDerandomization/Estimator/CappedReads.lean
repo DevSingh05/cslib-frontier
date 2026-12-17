@@ -178,9 +178,8 @@ theorem cappedReads_position (p : EstimatorParams) (N ζBits ηBits c margin pre
     let read := cappedReads P p N ζBits ηBits c margin precision K basePort baseCount rowStep
       vecStep
     read.position r = cappedPositionRead P read p N ζBits ηBits c margin precision K r :=
-  DescriptorRead.ofSteps_position (fun _ _ _ h r hr => by
-    subst hr
-    exact cappedPositionRead_congr p N ζBits ηBits c margin precision K r h) r
+  DescriptorRead.ofSteps_position r fun _ _ h =>
+    cappedPositionRead_congr p N ζBits ηBits c margin precision K r h
 
 variable {N : ℕ} {B : HierarchyBase concreteParams}
 

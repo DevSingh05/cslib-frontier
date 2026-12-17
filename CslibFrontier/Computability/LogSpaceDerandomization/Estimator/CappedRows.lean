@@ -159,9 +159,8 @@ theorem cappedReads_row (p : EstimatorParams) (N ζBits ηBits c margin precisio
     let read := cappedReads P p N ζBits ηBits c margin precision K basePort baseCount
       (fun _ read => cappedRowRead P read p N ζBits ηBits c margin precision K) vecStep
     read.row r = cappedRowRead P read p N ζBits ηBits c margin precision K r :=
-  DescriptorRead.ofSteps_row (fun _ _ _ h r hr => by
-    subst hr
-    exact cappedRowRead_congr p N ζBits ηBits c margin precision K r h) r
+  DescriptorRead.ofSteps_row r fun _ _ h =>
+    cappedRowRead_congr p N ζBits ηBits c margin precision K r h
 
 variable {N : ℕ} [NeZero N] {B : HierarchyBase concreteParams}
 
