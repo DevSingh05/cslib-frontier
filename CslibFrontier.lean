@@ -14199,6 +14199,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Prog
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.RowCall
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.RowArgs
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.LineArgs
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.LineCall
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.ProductCall
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.RowReads
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
