@@ -549,6 +549,63 @@ class JsonExportTests(unittest.TestCase):
                 c.main(["--json", "-", "--summary-json"])
         self.assertEqual(raised.exception.code, 2)
 
+    def test_precomputed_scan_output_and_results_export_skip_lean_spawns(self) -> None:
+        self.base_file.write_text(
+            c.baseline_text({"docstrings": {}, "locators": {}, "headlines": {}}),
+            encoding="utf-8",
+        )
+        scan_file = self.tmp / "assumptions.jsonl"
+        scan_file.write_text(
+            "\n".join([
+                json.dumps({"a": DDH, "m": "CslibFrontier.Crypto.X", "l": 1,
+                            "doc": "The DDH assumption ([BonehShoup2023], Definition 10.8)."}),
+                json.dumps({"a": ADVICE, "m": "CslibFrontier.Crypto.X", "l": 2,
+                            "doc": "A PRG against advice. It is novel to this library."}),
+                json.dumps({"a": GENERIC, "m": "CslibFrontier.Crypto.X", "l": 3,
+                            "doc": "Concrete security."}),
+                json.dumps({"t": "Cslib.Crypto.elGamal", "m": "CslibFrontier.Crypto.X", "l": 10,
+                            "doc": "ElGamal is secure.", "u": [DDH]}),
+                json.dumps({"theorems": 1, "modules": 1, "missing": []}),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        results_file = self.tmp / "results.json"
+        results_file.write_text(
+            json.dumps({
+                "schema_version": 1,
+                "results": [{"theorems": ["Cslib.Crypto.elGamal"], "corollaries": []}],
+            }),
+            encoding="utf-8",
+        )
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(c, "scan", side_effect=AssertionError("scan ran")), \
+                mock.patch.object(c.subprocess, "run", side_effect=AssertionError("subproc ran")), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = c.main([
+                "--no-build-check", "--baseline", str(self.base_file),
+                "--scan-output", str(scan_file),
+                "--results-export", str(results_file),
+            ])
+        self.assertEqual((code, err.getvalue()), (0, ""))
+        self.assertIn("every named assumption is registered and documented.", out.getvalue())
+
+        # Missing modules in precomputed scan fail closed.
+        missing_scan = self.tmp / "missing.jsonl"
+        missing_scan.write_text(
+            json.dumps({"theorems": 0, "modules": 0, "missing": ["CslibFrontier.Missing"]}) + "\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(SystemExit) as raised:
+            c.load_scan_output(missing_scan)
+        self.assertIn("build outputs are missing", str(raised.exception.code))
+
+        # `--check-locator-ratchet` rejects `--scan-output` and `--results-export`.
+        for bad_flag in ("--scan-output", "--results-export"):
+            with self.subTest(flag=bad_flag), self.assertRaises(SystemExit) as raised:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    c.main(["--check-locator-ratchet", bad_flag, str(scan_file)])
+            self.assertEqual(raised.exception.code, 2)
+
 
 FIXTURE = """module
 public import Init
@@ -693,6 +750,41 @@ unsafe def main : IO Unit := do
             "fromVocabulary": {"Cslib.Crypto.Game.Indistinguishable"},
             "fromKeys": {"Cslib.Crypto.KeysIndistinguishable"}})
         self.assertEqual(self.reading.summary["theorems"], 4)
+
+    def test_bundle_matches_standalone_modes_byte_for_byte(self) -> None:
+        build_dir = str(self.root / "build")
+        mod = "CslibFrontier.Crypto.Fixture\n"
+        solo_prem = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir],
+            cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+        ).stdout
+        solo_assump = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--assumptions"],
+            cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+        ).stdout
+        solo_red = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--reductions"],
+            cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+        ).stdout
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--bundle",
+                 str(p_out), str(a_out), str(r_out)],
+                cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(p_out.read_text(encoding="utf-8"), solo_prem)
+            self.assertEqual(a_out.read_text(encoding="utf-8"), solo_assump)
+            self.assertEqual(r_out.read_text(encoding="utf-8"), solo_red)
+            # Skipping scans with `"-"` writes only the requested outputs.
+            a_only = t / "a_only.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--bundle",
+                 "-", str(a_only), "-"],
+                cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(a_only.read_text(encoding="utf-8"), solo_assump)
 
 
 class LocatorRatchetTests(unittest.TestCase):

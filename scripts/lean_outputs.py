@@ -91,7 +91,9 @@ def module_outputs_present(build_dir: Path, module: str) -> bool:
     """Check physical artifacts using Lake's ModuleOutputDescrs trace format.
 
     An archive is not a substitute for an unpacked artifact. Lake's --no-build can unpack it,
-    or restore local cache entries, before reaching the compilation guard.
+    or restore local cache entries, before reaching the compilation guard. Publication `.ltar`
+    archives (`l`) are deliberately omitted from merge-group build handoffs (`scripts/cache_handoff.py`),
+    so their descriptor is format-checked without requiring `ir/<mod>.ltar` on disk.
     """
     base = build_dir / module.replace(".", "/")
     ir = build_dir.parent.parent / "ir" / module.replace(".", "/")
@@ -108,9 +110,13 @@ def module_outputs_present(build_dir: Path, module: str) -> bool:
         required = [(base, ext, desc) for ext, desc in
                     zip(("olean", "olean.server", "olean.private"), parts)]
         required.append((base, "ilean", outputs["i"]))
-        for key, ext in (("rs", "ir.sig"), ("r", "ir"), ("c", "c"), ("b", "bc"), ("l", "ltar")):
+        for key, ext in (("rs", "ir.sig"), ("r", "ir"), ("c", "c"), ("b", "bc")):
             if key in outputs:
                 required.append((base if key in {"rs", "r"} else ir, ext, outputs[key]))
+        if "l" in outputs:
+            desc = outputs["l"]
+            if not (isinstance(desc, str) and re.fullmatch(r"[0-9a-fA-F]{16}\.ltar", desc)):
+                return False
         return all(isinstance(desc, str)
                    and re.fullmatch(r"[0-9a-fA-F]{16}\." + re.escape(ext), desc)
                    and Path(str(path) + "." + ext).is_file()

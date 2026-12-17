@@ -2,19 +2,25 @@
 # Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Samuel Schlesinger
-"""Run independent read-only post-build Lean checks in parallel with a memory budget.
+"""Run independent read-only post-build Lean checks in parallel with shared scans and budgets.
 
 After `lake build` finishes, CI and `scripts/full_check.py` run a suite of read-only
-post-build audits against the compiled `.olean`/`.ilean` outputs. Running them serially
-takes ~8 minutes on GitHub-hosted pull-request runners and ~3.7 minutes on merge-group
-runners. This orchestrator schedules the event-appropriate subset longest-first (LPT)
-under both a worker cap and an estimated private-RSS memory budget so heavy `.olean`
-scanners overlap safely without exhausting RAM, buffers each subprocess's output to
-prevent interleaving, preserves GitHub Actions `::notice` annotations and exact
-exit-code gating, and tears down active process groups on cancellation.
+post-build audits against the compiled `.olean`/`.ilean` outputs. This orchestrator:
+
+1. Verifies build output freshness once upfront (unless `--no-build-check` is passed) instead of
+   re-running `lake build --no-build` in each child audit.
+2. Runs one shared `scripts/SecurityPremises.lean --bundle` scan whenever two or more of the
+   security-premises / reduction-witnesses / hardness-assumptions audits are active, and one
+   shared `scripts/ExportResults.lean` export whenever both hardness-assumptions and result
+   registry checks are active, eliminating redundant full-library `.olean` scans.
+3. Schedules shared producers and checks longest-first (LPT) under worker, Lean-subprocess
+   concurrency, and private-RSS memory budgets so 4-vCPU runners stay saturated without page-cache
+   thrashing, buffers subprocess output to prevent interleaving, preserves GitHub Actions
+   `::notice` annotations and exact exit-code gating, and tears down active process groups on
+   cancellation.
 
 Usage: python3 -B scripts/ci/run_post_build.py [--base REF] [--event EVENT]
-           [--workers N] [--memory-budget-gib N]
+           [--workers N] [--lean-workers N] [--memory-budget-gib N] [--no-build-check]
 Exit status: 0 when every selected check succeeds, 1 otherwise.
 """
 
@@ -28,11 +34,21 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from typing import Sequence, TextIO
 
 ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import check_hardness_assumptions as cha  # noqa: E402
+import check_reduction_witnesses as crw  # noqa: E402
+import check_security_premises as csp  # noqa: E402
+import lean_outputs as lo  # noqa: E402
+
 KNOWN_EVENTS = frozenset({"pull_request", "merge_group", "push", "workflow_dispatch", "local"})
 ALL_EVENTS = KNOWN_EVENTS
 NON_PUSH_EVENTS = frozenset({"pull_request", "merge_group", "workflow_dispatch", "local"})
@@ -40,6 +56,8 @@ PR_AND_LOCAL = frozenset({"pull_request", "local"})
 PR_MG_AND_LOCAL = frozenset({"pull_request", "merge_group", "local"})
 NON_PR_CI_EVENTS = frozenset({"merge_group", "push", "workflow_dispatch"})
 BASE_PLACEHOLDER = "{BASE}"
+SECURITY_BUNDLE_KEY = "security_bundle"
+RESULTS_EXPORT_KEY = "results_export"
 
 
 @dataclass(frozen=True)
@@ -52,6 +70,10 @@ class Check:
     needs_base: bool = False
     memory_weight_gib: int = 1
     est_seconds: int = 10
+    lean_heavy: bool = False
+    build_targets: tuple[str, ...] = ()
+    security_scan_kind: str | None = None
+    uses_results_export: bool = False
 
 
 # Canonical order matches the former serial sequence in `.github/workflows/lean_action_ci.yml`
@@ -61,8 +83,10 @@ CHECKS: tuple[Check, ...] = (
         name="Tidy statement ratchet",
         command=("python3", "-B", "scripts/check_tidy_surface.py", "--no-build-check"),
         events=ALL_EVENTS,
-        memory_weight_gib=1,
+        memory_weight_gib=2,
         est_seconds=65,
+        lean_heavy=True,
+        build_targets=("CslibFrontier",),
     ),
     Check(
         name="Security premise report (changed modules)",
@@ -74,6 +98,9 @@ CHECKS: tuple[Check, ...] = (
         needs_base=True,
         memory_weight_gib=3,
         est_seconds=83,
+        lean_heavy=True,
+        build_targets=("CslibFrontier",),
+        security_scan_kind="premises",
     ),
     Check(
         name="Reduction witness ratchet (changed modules)",
@@ -85,6 +112,9 @@ CHECKS: tuple[Check, ...] = (
         needs_base=True,
         memory_weight_gib=3,
         est_seconds=91,
+        lean_heavy=True,
+        build_targets=("CslibFrontier",),
+        security_scan_kind="reductions",
     ),
     Check(
         name="Named assumptions (whole library)",
@@ -92,13 +122,23 @@ CHECKS: tuple[Check, ...] = (
         events=NON_PUSH_EVENTS,
         memory_weight_gib=3,
         est_seconds=80,
+        lean_heavy=True,
+        build_targets=("CslibFrontier", "CslibFrontierResults"),
+        security_scan_kind="assumptions",
+        uses_results_export=True,
     ),
     Check(
         name="Result registry references",
-        command=("python3", "-B", "scripts/results_registry.py", "--compiled"),
+        command=(
+            "python3", "-B", "scripts/results_registry.py",
+            "--compiled", "--no-build-check",
+        ),
         events=ALL_EVENTS,
-        memory_weight_gib=1,
+        memory_weight_gib=2,
         est_seconds=33,
+        lean_heavy=True,
+        build_targets=("CslibFrontier", "CslibFrontierResults"),
+        uses_results_export=True,
     ),
     Check(
         name="Changed-file lints",
@@ -110,6 +150,7 @@ CHECKS: tuple[Check, ...] = (
         needs_base=True,
         memory_weight_gib=1,
         est_seconds=40,
+        build_targets=("CslibFrontier",),
     ),
     Check(
         name="Dead code (changed files)",
@@ -146,6 +187,7 @@ CHECKS: tuple[Check, ...] = (
         events=ALL_EVENTS,
         memory_weight_gib=3,
         est_seconds=31,
+        lean_heavy=True,
     ),
 )
 
@@ -158,6 +200,23 @@ class CheckResult:
     duration: float
     stdout: str
     stderr: str
+
+
+@dataclass(frozen=True)
+class _Task:
+    """One scheduled unit of work (either a shared producer or an individual check)."""
+
+    task_id: str
+    name: str
+    command: tuple[str, ...]
+    memory_weight_gib: int
+    est_seconds: int
+    lean_heavy: bool
+    is_producer: bool = False
+    check_index: int | None = None
+    deps: frozenset[str] = frozenset()
+    stdin_text: str | None = None
+    write_stdout_to: Path | None = None
 
 
 def normalize_event(event: str | None = None) -> str:
@@ -204,6 +263,14 @@ def default_workers() -> int:
     return min(os.cpu_count() or 4, 8)
 
 
+def default_lean_workers() -> int:
+    """Cap concurrent Lean `.olean`-scanning subprocesses to avoid 4-vCPU page-cache thrashing."""
+    override = _env_positive_int("POST_BUILD_LEAN_WORKERS")
+    if override is not None:
+        return override
+    return 2
+
+
 def default_memory_budget_gib(meminfo_path: Path = Path("/proc/meminfo")) -> int:
     """Reserve ~35% of host RAM for the OS page cache and kernel overhead."""
     override = _env_positive_int("POST_BUILD_MEMORY_BUDGET_GIB")
@@ -232,6 +299,154 @@ def select_checks(
         resolved = tuple(base_str if token == BASE_PLACEHOLDER else token for token in check.command)
         selected.append((check, resolved))
     return selected
+
+
+def required_build_targets(
+    selected: Sequence[tuple[Check, tuple[str, ...]]],
+) -> tuple[str, ...]:
+    """Deduplicated Lake build targets needed by `selected`, in declaration order."""
+    return tuple(dict.fromkeys(target for check, _ in selected for target in check.build_targets))
+
+
+def build_outputs_current(targets: tuple[str, ...], root: Path = ROOT) -> bool:
+    """Verify once upfront that the compiled outputs for `targets` are present and current."""
+    if root.resolve() == ROOT.resolve():
+        return lo.lake_outputs_current(targets)
+    return (
+        subprocess.run(
+            ["lake", "build", "--no-build", *targets],
+            cwd=root,
+            capture_output=True,
+        ).returncode
+        == 0
+    )
+
+
+def _plan_tasks(
+    selected: Sequence[tuple[Check, tuple[str, ...]]],
+    *,
+    root: Path,
+    tmp_dir: Path,
+    use_shared_scans: bool = True,
+) -> list[_Task]:
+    """Build the DAG of optional shared producers and individual checks."""
+    producers: list[_Task] = []
+    scan_paths: dict[int, Path] = {}
+    results_export_path: Path | None = None
+    results_consumers: set[int] = set()
+
+    if use_shared_scans:
+        security_by_kind: dict[str, int] = {}
+        for idx, (check, _) in enumerate(selected):
+            if check.security_scan_kind is not None:
+                security_by_kind[check.security_scan_kind] = idx
+
+        # Only bundle when 2+ security checks share the library `.olean` scan.
+        if len(security_by_kind) >= 2:
+            bundled_kinds = dict(security_by_kind)
+            via_lines: list[str] = []
+            if "reductions" in bundled_kinds:
+                baseline_path = root / crw.BASELINE_REL
+                if baseline_path.exists():
+                    try:
+                        baseline = crw.load_baseline(baseline_path)
+                        via_lines = crw.via_requests(baseline)
+                    except (SystemExit, ValueError, OSError):
+                        # Leave reductions unbundled so `check_reduction_witnesses.py` reports its
+                        # exact native malformed-baseline error without blocking the other checks.
+                        bundled_kinds.pop("reductions", None)
+                        via_lines = []
+            if len(bundled_kinds) >= 2:
+                premises_file = tmp_dir / "security_premises.jsonl"
+                assumptions_file = tmp_dir / "security_assumptions.jsonl"
+                reductions_file = tmp_dir / "security_reductions.jsonl"
+                premises_arg = str(premises_file) if "premises" in bundled_kinds else "-"
+                assumptions_arg = str(assumptions_file) if "assumptions" in bundled_kinds else "-"
+                reductions_arg = str(reductions_file) if "reductions" in bundled_kinds else "-"
+                needs_context = "assumptions" in bundled_kinds or "reductions" in bundled_kinds
+                upstream = root / ".lake/packages/cslib/.lake/build/lib/lean"
+                lib_dir = root / ".lake/build/lib/lean"
+                stdin_lines = (
+                    (cha.context_modules(upstream) if needs_context else [])
+                    + csp.library_modules(root)
+                    + via_lines
+                )
+                producers.append(
+                    _Task(
+                        task_id=SECURITY_BUNDLE_KEY,
+                        name="[shared] SecurityPremises --bundle",
+                        command=(
+                            "lake", "env", "lean", "--run", csp.TOOL, str(lib_dir),
+                            "--bundle", premises_arg, assumptions_arg, reductions_arg,
+                        ),
+                        memory_weight_gib=3,
+                        est_seconds=90,
+                        lean_heavy=True,
+                        is_producer=True,
+                        stdin_text="\n".join(stdin_lines) + "\n",
+                    )
+                )
+                kind_to_file = {
+                    "premises": premises_file,
+                    "assumptions": assumptions_file,
+                    "reductions": reductions_file,
+                }
+                for kind, idx in bundled_kinds.items():
+                    scan_paths[idx] = kind_to_file[kind]
+
+        results_indices = [
+            idx for idx, (check, _) in enumerate(selected) if check.uses_results_export
+        ]
+        if len(results_indices) >= 2:
+            results_export_path = tmp_dir / "results_export.json"
+            results_consumers = set(results_indices)
+            producers.append(
+                _Task(
+                    task_id=RESULTS_EXPORT_KEY,
+                    name="[shared] ExportResults",
+                    command=("lake", "env", "lean", "--run", "scripts/ExportResults.lean"),
+                    memory_weight_gib=2,
+                    est_seconds=15,
+                    lean_heavy=True,
+                    is_producer=True,
+                    write_stdout_to=results_export_path,
+                )
+            )
+
+    check_tasks: list[_Task] = []
+    for idx, (check, command) in enumerate(selected):
+        cmd = list(command)
+        deps: set[str] = set()
+        mem = check.memory_weight_gib
+        est = check.est_seconds
+        lean_heavy = check.lean_heavy
+        if idx in scan_paths:
+            cmd.extend(["--scan-output", str(scan_paths[idx])])
+            deps.add(SECURITY_BUNDLE_KEY)
+            mem = 1
+            est = 1
+            lean_heavy = False
+        if idx in results_consumers and results_export_path is not None:
+            cmd.extend(["--results-export", str(results_export_path)])
+            deps.add(RESULTS_EXPORT_KEY)
+            if check.security_scan_kind is None:
+                # `results_registry.py --compiled` still runs `LeanOutputs.lean` on registered
+                # modules, just without `ExportResults.lean` and `lake build --no-build`.
+                est = min(est, 20)
+        check_tasks.append(
+            _Task(
+                task_id=f"check:{idx}",
+                name=check.name,
+                command=tuple(cmd),
+                memory_weight_gib=mem,
+                est_seconds=est,
+                lean_heavy=lean_heavy,
+                is_producer=False,
+                check_index=idx,
+                deps=frozenset(deps),
+            )
+        )
+    return producers + check_tasks
 
 
 def _exec_argv(command: tuple[str, ...]) -> list[str]:
@@ -263,18 +478,18 @@ def _terminate_process_group(proc: subprocess.Popen[str]) -> None:
 
 
 def _run_one(
-    check: Check,
-    command: tuple[str, ...],
+    task: _Task,
     root: Path,
     active_lock: threading.Lock,
     active_procs: set[subprocess.Popen[str]],
     cancelled: threading.Event,
 ) -> CheckResult:
     if cancelled.is_set():
-        return CheckResult(check.name, command, 130, 0.0, "", "cancelled before start\n")
+        return CheckResult(task.name, task.command, 130, 0.0, "", "cancelled before start\n")
     started = time.monotonic()
     popen_kwargs: dict[str, object] = {
         "cwd": root,
+        "stdin": subprocess.PIPE if task.stdin_text is not None else None,
         "stdout": subprocess.PIPE,
         "stderr": subprocess.PIPE,
         "text": True,
@@ -283,22 +498,32 @@ def _run_one(
     }
     if os.name == "posix":
         popen_kwargs["start_new_session"] = True
-    proc = subprocess.Popen(_exec_argv(command), **popen_kwargs)
+    proc = subprocess.Popen(_exec_argv(task.command), **popen_kwargs)
     with active_lock:
         active_procs.add(proc)
         should_cancel = cancelled.is_set()
     if should_cancel:
         _terminate_process_group(proc)
     try:
-        stdout, stderr = proc.communicate()
+        stdout, stderr = proc.communicate(input=task.stdin_text)
     finally:
         with active_lock:
             active_procs.discard(proc)
     duration = time.monotonic() - started
+    returncode = proc.returncode
+    if returncode == 0 and task.write_stdout_to is not None:
+        try:
+            task.write_stdout_to.write_text(stdout, encoding="utf-8")
+            stdout = ""
+        except OSError as exc:
+            returncode = 1
+            stderr = (stderr + "\n" if stderr and not stderr.endswith("\n") else stderr) + (
+                f"failed to write {task.write_stdout_to}: {exc}\n"
+            )
     return CheckResult(
-        name=check.name,
-        command=command,
-        returncode=proc.returncode,
+        name=task.name,
+        command=task.command,
+        returncode=returncode,
         duration=duration,
         stdout=stdout,
         stderr=stderr,
@@ -317,102 +542,215 @@ def run_checks(
     selected: Sequence[tuple[Check, tuple[str, ...]]],
     *,
     workers: int | None = None,
+    lean_workers: int | None = None,
     memory_budget_gib: int | None = None,
     root: Path = ROOT,
     github_actions: bool | None = None,
+    check_build: bool = True,
+    use_shared_scans: bool = True,
     out: TextIO = sys.stdout,
     err: TextIO = sys.stderr,
 ) -> int:
-    """Execute `selected` checks in parallel under worker and memory budgets."""
+    """Execute `selected` checks in parallel with shared scans and worker/Lean/memory budgets."""
     if not selected:
         err.write("run_post_build: no checks selected\n")
         return 1
 
-    max_workers = max(1, min(workers if workers is not None else default_workers(), len(selected)))
-    budget = max(1, memory_budget_gib if memory_budget_gib is not None else default_memory_budget_gib())
-    in_gha = (
-        github_actions
-        if github_actions is not None
-        else os.environ.get("GITHUB_ACTIONS") == "true"
-    )
+    targets = required_build_targets(selected) if check_build else ()
+    if targets:
+        build_started = time.monotonic()
+        ok = build_outputs_current(targets, root)
+        build_duration = time.monotonic() - build_started
+        target_list = " ".join(targets)
+        if not ok:
+            err.write(
+                f"run_post_build: build outputs are missing or stale; "
+                f"run `lake build {target_list}` (or pass --no-build-check)\n"
+            )
+            err.flush()
+            return 1
+        out.write(f"ok   {build_duration:6.2f}s  Build freshness check ({target_list})\n")
+        out.flush()
 
-    pending = sorted(
-        range(len(selected)),
-        key=lambda idx: (-selected[idx][0].est_seconds, -selected[idx][0].memory_weight_gib, idx),
-    )
-    active_lock = threading.Lock()
-    active_procs: set[subprocess.Popen[str]] = set()
-    cancelled = threading.Event()
+    with tempfile.TemporaryDirectory(prefix="cslib-post-build-") as tmp_str:
+        tmp_dir = Path(tmp_str)
+        tasks = _plan_tasks(
+            selected, root=root, tmp_dir=tmp_dir, use_shared_scans=use_shared_scans
+        )
+        max_workers = max(1, min(workers if workers is not None else default_workers(), len(tasks)))
+        max_lean = max(
+            1,
+            min(lean_workers if lean_workers is not None else default_lean_workers(), max_workers),
+        )
+        budget = max(
+            1,
+            memory_budget_gib if memory_budget_gib is not None else default_memory_budget_gib(),
+        )
+        in_gha = (
+            github_actions
+            if github_actions is not None
+            else os.environ.get("GITHUB_ACTIONS") == "true"
+        )
+        task_by_id = {t.task_id: t for t in tasks}
+        producer_ids = [t.task_id for t in tasks if t.is_producer]
 
-    def terminate_all() -> None:
-        cancelled.set()
-        with active_lock:
-            snapshot = list(active_procs)
-        for proc in snapshot:
-            _terminate_process_group(proc)
+        pending = sorted(
+            range(len(tasks)),
+            key=lambda idx: (
+                0 if tasks[idx].is_producer else 1,
+                -tasks[idx].est_seconds,
+                -tasks[idx].memory_weight_gib,
+                idx,
+            ),
+        )
+        active_lock = threading.Lock()
+        active_procs: set[subprocess.Popen[str]] = set()
+        cancelled = threading.Event()
 
-    installed_handlers: list[tuple[int, object]] = []
-    if threading.current_thread() is threading.main_thread():
-        def handle_signal(signum: int, _frame: object) -> None:
-            terminate_all()
-            raise KeyboardInterrupt(f"terminated by signal {signum}")
+        def terminate_all() -> None:
+            cancelled.set()
+            with active_lock:
+                snapshot = list(active_procs)
+            for proc in snapshot:
+                _terminate_process_group(proc)
 
-        for sig_name in ("SIGTERM", "SIGINT"):
-            sig = getattr(signal, sig_name, None)
-            if sig is not None:
-                installed_handlers.append((sig, signal.getsignal(sig)))
-                signal.signal(sig, handle_signal)
+        installed_handlers: list[tuple[int, object]] = []
+        if threading.current_thread() is threading.main_thread():
+            def handle_signal(signum: int, _frame: object) -> None:
+                terminate_all()
+                raise KeyboardInterrupt(f"terminated by signal {signum}")
 
-    started = time.monotonic()
-    results: dict[int, CheckResult] = {}
-    running: dict[Future[CheckResult], int] = {}
-    used_mem = 0
+            for sig_name in ("SIGTERM", "SIGINT"):
+                sig = getattr(signal, sig_name, None)
+                if sig is not None:
+                    installed_handlers.append((sig, signal.getsignal(sig)))
+                    signal.signal(sig, handle_signal)
 
-    try:
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            while pending or running:
-                while len(running) < max_workers and pending:
-                    admit_pos = next(
-                        (
-                            pos
-                            for pos, idx in enumerate(pending)
-                            if used_mem + selected[idx][0].memory_weight_gib <= budget
-                            or not running
-                        ),
-                        None,
-                    )
-                    if admit_pos is None:
-                        break
-                    idx = pending.pop(admit_pos)
-                    check, command = selected[idx]
-                    used_mem += check.memory_weight_gib
-                    fut = pool.submit(
-                        _run_one, check, command, root, active_lock, active_procs, cancelled
-                    )
-                    running[fut] = idx
-                done, _ = wait(running, return_when=FIRST_COMPLETED)
-                for fut in done:
-                    idx = running.pop(fut)
-                    used_mem -= selected[idx][0].memory_weight_gib
-                    res = fut.result()
-                    results[idx] = res
-                    if res.returncode == 0:
-                        out.write(f"ok   {res.duration:6.2f}s  {res.name}\n")
-                    else:
-                        out.write(
-                            f"FAIL {res.duration:6.2f}s  {res.name} (exit {res.returncode})\n"
+        started = time.monotonic()
+        task_results: dict[str, CheckResult] = {}
+        running: dict[Future[CheckResult], _Task] = {}
+        used_mem = 0
+        used_lean = 0
+
+        def drain_failed_dependents() -> None:
+            remaining: list[int] = []
+            for idx in pending:
+                task = tasks[idx]
+                failed_dep = next(
+                    (
+                        dep for dep in sorted(task.deps)
+                        if dep in task_results and task_results[dep].returncode != 0
+                    ),
+                    None,
+                )
+                if failed_dep is None:
+                    remaining.append(idx)
+                    continue
+                dep_res = task_results[failed_dep]
+                dep_task = task_by_id[failed_dep]
+                res = CheckResult(
+                    name=task.name,
+                    command=task.command,
+                    returncode=dep_res.returncode,
+                    duration=0.0,
+                    stdout="",
+                    stderr=(
+                        f"skipped because shared producer {dep_task.name} failed "
+                        f"(exit {dep_res.returncode})\n"
+                    ),
+                )
+                task_results[task.task_id] = res
+                out.write(f"FAIL   0.00s  {res.name} (exit {res.returncode})\n")
+                out.flush()
+            pending[:] = remaining
+
+        try:
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                while pending or running:
+                    drain_failed_dependents()
+                    while len(running) < max_workers and pending:
+                        admit_pos = None
+                        for pos, idx in enumerate(pending):
+                            task = tasks[idx]
+                            if not all(
+                                dep in task_results and task_results[dep].returncode == 0
+                                for dep in task.deps
+                            ):
+                                continue
+                            mem_ok = (used_mem + task.memory_weight_gib <= budget) or not running
+                            lean_ok = (not task.lean_heavy) or (used_lean < max_lean) or not running
+                            if mem_ok and lean_ok:
+                                admit_pos = pos
+                                break
+                        if admit_pos is None:
+                            break
+                        idx = pending.pop(admit_pos)
+                        task = tasks[idx]
+                        used_mem += task.memory_weight_gib
+                        if task.lean_heavy:
+                            used_lean += 1
+                        fut = pool.submit(
+                            _run_one, task, root, active_lock, active_procs, cancelled
                         )
-                    out.flush()
-    except KeyboardInterrupt:
-        terminate_all()
-        raise
-    finally:
-        for sig, previous in installed_handlers:
-            signal.signal(sig, previous)
+                        running[fut] = task
+                    if not running:
+                        if pending:
+                            raise RuntimeError(
+                                "post-build scheduler stalled with unresolved dependencies: "
+                                + ", ".join(tasks[idx].name for idx in pending)
+                            )
+                        break
+                    done, _ = wait(running, return_when=FIRST_COMPLETED)
+                    for fut in done:
+                        task = running.pop(fut)
+                        used_mem -= task.memory_weight_gib
+                        if task.lean_heavy:
+                            used_lean -= 1
+                        res = fut.result()
+                        task_results[task.task_id] = res
+                        if res.returncode == 0:
+                            out.write(f"ok   {res.duration:6.2f}s  {res.name}\n")
+                        else:
+                            out.write(
+                                f"FAIL {res.duration:6.2f}s  {res.name} (exit {res.returncode})\n"
+                            )
+                        out.flush()
+        except KeyboardInterrupt:
+            terminate_all()
+            raise
+        finally:
+            for sig, previous in installed_handlers:
+                signal.signal(sig, previous)
 
     wall = time.monotonic() - started
-    ordered = [results[idx] for idx in range(len(selected))]
+    producer_results = [task_results[pid] for pid in producer_ids if pid in task_results]
+    ordered = [task_results[f"check:{idx}"] for idx in range(len(selected))]
+    producer_failures = [res for res in producer_results if res.returncode != 0]
     failures = [res for res in ordered if res.returncode != 0]
+
+    for res in producer_results:
+        if res.returncode == 0:
+            if res.stdout.strip() or res.stderr.strip():
+                if in_gha:
+                    out.write(f"::group::{res.name} ({res.duration:.2f}s)\n")
+                    _write_block(out, res.stdout)
+                    _write_block(out, res.stderr)
+                    out.write("::endgroup::\n")
+                else:
+                    out.write(f"--- {res.name} ({res.duration:.2f}s) ---\n")
+                    _write_block(out, res.stdout)
+                    _write_block(out, res.stderr)
+        else:
+            err.write(
+                f"\n=== FAIL: {res.name} (exit {res.returncode}, {res.duration:.2f}s) ===\n"
+            )
+            _write_block(err, res.stdout)
+            _write_block(err, res.stderr)
+            if in_gha:
+                out.write(
+                    f"::error title={res.name} failed::"
+                    f"Shared producer exited with status {res.returncode}; see the Post-build audits log.\n"
+                )
 
     for res in ordered:
         if res.returncode == 0:
@@ -442,14 +780,15 @@ def run_checks(
     out.flush()
     err.flush()
 
-    cpu_sum = sum(res.duration for res in ordered)
+    cpu_sum = sum(res.duration for res in producer_results) + sum(res.duration for res in ordered)
+    shared_note = f", {len(producer_results)} shared scan(s)" if producer_results else ""
     out.write(
-        f"\nRan {len(ordered)} post-build check(s) in {wall:.2f}s "
-        f"(serial sum {cpu_sum:.2f}s, {max_workers} worker(s), {budget} GiB budget): "
-        f"{len(ordered) - len(failures)} ok, {len(failures)} failed.\n"
+        f"\nRan {len(ordered)} post-build check(s){shared_note} in {wall:.2f}s "
+        f"(serial sum {cpu_sum:.2f}s, {max_workers} worker(s), {max_lean} Lean worker(s), "
+        f"{budget} GiB budget): {len(ordered) - len(failures)} ok, {len(failures)} failed.\n"
     )
     out.flush()
-    return 1 if failures else 0
+    return 1 if (failures or producer_failures) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -472,10 +811,21 @@ def main(argv: list[str] | None = None) -> int:
         help="maximum parallel check subprocesses (default: min(cpus, 8))",
     )
     parser.add_argument(
+        "--lean-workers",
+        type=int,
+        default=None,
+        help="maximum concurrent Lean-heavy subprocesses (default: 2)",
+    )
+    parser.add_argument(
         "--memory-budget-gib",
         type=int,
         default=None,
         help="private-RSS scheduling budget in GiB (default: ~65%% of MemTotal)",
+    )
+    parser.add_argument(
+        "--no-build-check",
+        action="store_true",
+        help="skip the single upfront `lake build --no-build` freshness check",
     )
     parser.add_argument(
         "--root",
@@ -486,11 +836,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.workers is not None and args.workers < 1:
         parser.error("--workers must be at least 1")
+    if args.lean_workers is not None and args.lean_workers < 1:
+        parser.error("--lean-workers must be at least 1")
     if args.memory_budget_gib is not None and args.memory_budget_gib < 1:
         parser.error("--memory-budget-gib must be at least 1")
     try:
         selected = select_checks(args.event, args.base)
         workers = args.workers if args.workers is not None else default_workers()
+        lean_workers = (
+            args.lean_workers if args.lean_workers is not None else default_lean_workers()
+        )
         budget = (
             args.memory_budget_gib
             if args.memory_budget_gib is not None
@@ -502,8 +857,10 @@ def main(argv: list[str] | None = None) -> int:
     return run_checks(
         selected,
         workers=workers,
+        lean_workers=lean_workers,
         memory_budget_gib=budget,
         root=args.root.resolve(),
+        check_build=not args.no_build_check,
     )
 
 

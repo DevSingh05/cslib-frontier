@@ -235,6 +235,11 @@ class InventoryTests(unittest.TestCase):
         ir.parent.mkdir(parents=True)
         ir.write_text("fixture")
         self.assertTrue(lo.module_outputs_present(self.build, "Demo"))
+        # Merge-group build handoffs omit `ir/<mod>.ltar` while keeping its descriptor in `.trace`.
+        self.artifacts("Demo", c="0" * 16 + ".c", l="a" * 16 + ".ltar")
+        self.assertTrue(lo.module_outputs_present(self.build, "Demo"))
+        self.artifacts("Demo", c="0" * 16 + ".c", l="bad.ltar")
+        self.assertFalse(lo.module_outputs_present(self.build, "Demo"))
 
     def test_missing_and_malformed_trace_is_refused(self) -> None:
         self.assertFalse(lo.module_outputs_present(self.build, "Demo"))

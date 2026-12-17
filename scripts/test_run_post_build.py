@@ -114,6 +114,116 @@ class BudgetAndConfigTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     runner.default_memory_budget_gib(mem16)
 
+    def test_default_lean_workers_and_env_override(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(runner.default_lean_workers(), 2)
+        with patch.dict(os.environ, {"POST_BUILD_LEAN_WORKERS": "3"}, clear=True):
+            self.assertEqual(runner.default_lean_workers(), 3)
+        with patch.dict(os.environ, {"POST_BUILD_LEAN_WORKERS": "0"}, clear=True):
+            with self.assertRaises(ValueError):
+                runner.default_lean_workers()
+
+
+class SharedScanPlanTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="post-build-plan-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "CslibFrontier/Crypto").mkdir(parents=True)
+        (self.root / "CslibFrontier/Crypto/Sample.lean").write_text("-- sample\n", encoding="utf-8")
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/reduction_witnesses_baseline.json").write_text("{}\n", encoding="utf-8")
+        self.tmp_dir = self.root / "tmp"
+        self.tmp_dir.mkdir()
+
+    def test_pull_request_plans_both_shared_producers_and_wires_consumers(self) -> None:
+        selected = runner.select_checks("pull_request", "abc1234")
+        tasks = runner._plan_tasks(selected, root=self.root, tmp_dir=self.tmp_dir)
+        by_id = {t.task_id: t for t in tasks}
+        self.assertIn(runner.SECURITY_BUNDLE_KEY, by_id)
+        self.assertIn(runner.RESULTS_EXPORT_KEY, by_id)
+
+        bundle = by_id[runner.SECURITY_BUNDLE_KEY]
+        self.assertTrue(bundle.lean_heavy)
+        self.assertIn("--bundle", bundle.command)
+        bundle_idx = bundle.command.index("--bundle")
+        prem_arg, assump_arg, red_arg = bundle.command[bundle_idx + 1 : bundle_idx + 4]
+        self.assertNotIn("-", (prem_arg, assump_arg, red_arg))
+        self.assertIn("CslibFrontier.Crypto.Sample", bundle.stdin_text or "")
+
+        by_name = {t.name: t for t in tasks if not t.is_producer}
+        prem = by_name["Security premise report (changed modules)"]
+        red = by_name["Reduction witness ratchet (changed modules)"]
+        assump = by_name["Named assumptions (whole library)"]
+        reg = by_name["Result registry references"]
+
+        self.assertEqual(prem.deps, frozenset({runner.SECURITY_BUNDLE_KEY}))
+        self.assertFalse(prem.lean_heavy)
+        self.assertEqual(prem.memory_weight_gib, 1)
+        self.assertIn("--scan-output", prem.command)
+        self.assertIn(prem_arg, prem.command)
+
+        self.assertEqual(red.deps, frozenset({runner.SECURITY_BUNDLE_KEY}))
+        self.assertFalse(red.lean_heavy)
+        self.assertIn("--scan-output", red.command)
+        self.assertIn(red_arg, red.command)
+
+        self.assertEqual(
+            assump.deps, frozenset({runner.SECURITY_BUNDLE_KEY, runner.RESULTS_EXPORT_KEY})
+        )
+        self.assertFalse(assump.lean_heavy)
+        self.assertIn("--scan-output", assump.command)
+        self.assertIn(assump_arg, assump.command)
+        self.assertIn("--results-export", assump.command)
+
+        self.assertEqual(reg.deps, frozenset({runner.RESULTS_EXPORT_KEY}))
+        self.assertTrue(reg.lean_heavy)
+        self.assertIn("--no-build-check", reg.command)
+        self.assertIn("--results-export", reg.command)
+
+    def test_merge_group_and_push_only_enable_needed_shared_producers(self) -> None:
+        mg_tasks = runner._plan_tasks(
+            runner.select_checks("merge_group", "abc1234"), root=self.root, tmp_dir=self.tmp_dir
+        )
+        mg_ids = {t.task_id for t in mg_tasks}
+        self.assertNotIn(runner.SECURITY_BUNDLE_KEY, mg_ids)
+        self.assertIn(runner.RESULTS_EXPORT_KEY, mg_ids)
+        mg_by_name = {t.name: t for t in mg_tasks if not t.is_producer}
+        # Only one security scan on merge_group, so Named assumptions stays lean-heavy and unbundled.
+        self.assertTrue(mg_by_name["Named assumptions (whole library)"].lean_heavy)
+        self.assertNotIn("--scan-output", mg_by_name["Named assumptions (whole library)"].command)
+        self.assertIn("--results-export", mg_by_name["Named assumptions (whole library)"].command)
+        self.assertIn("--results-export", mg_by_name["Result registry references"].command)
+
+        push_tasks = runner._plan_tasks(
+            runner.select_checks("push", ""), root=self.root, tmp_dir=self.tmp_dir
+        )
+        push_ids = {t.task_id for t in push_tasks}
+        self.assertNotIn(runner.SECURITY_BUNDLE_KEY, push_ids)
+        self.assertNotIn(runner.RESULTS_EXPORT_KEY, push_ids)
+
+    def test_malformed_reduction_baseline_unbundles_only_reductions(self) -> None:
+        (self.root / "scripts/reduction_witnesses_baseline.json").write_text(
+            "{not valid json", encoding="utf-8"
+        )
+        selected = runner.select_checks("pull_request", "abc1234")
+        tasks = runner._plan_tasks(selected, root=self.root, tmp_dir=self.tmp_dir)
+        by_id = {t.task_id: t for t in tasks}
+        bundle = by_id[runner.SECURITY_BUNDLE_KEY]
+        bundle_idx = bundle.command.index("--bundle")
+        prem_arg, assump_arg, red_arg = bundle.command[bundle_idx + 1 : bundle_idx + 4]
+        self.assertNotEqual(prem_arg, "-")
+        self.assertNotEqual(assump_arg, "-")
+        self.assertEqual(red_arg, "-")
+
+        by_name = {t.name: t for t in tasks if not t.is_producer}
+        self.assertEqual(by_name["Reduction witness ratchet (changed modules)"].deps, frozenset())
+        self.assertNotIn(
+            "--scan-output", by_name["Reduction witness ratchet (changed modules)"].command
+        )
+        self.assertIn("--scan-output", by_name["Security premise report (changed modules)"].command)
+        self.assertIn("--scan-output", by_name["Named assumptions (whole library)"].command)
+
 
 class SchedulerTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -260,6 +370,238 @@ class SchedulerTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 1)
         self.assertIn("non-empty --base", proc.stderr)
+
+    def test_upfront_build_check_runs_once_and_fails_closed_when_stale(self) -> None:
+        checks = (
+            (
+                runner.Check(
+                    "check-a", (), runner.ALL_EVENTS, build_targets=("CslibFrontier",)
+                ),
+                self._py("print('a-ok')"),
+            ),
+            (
+                runner.Check(
+                    "check-b", (), runner.ALL_EVENTS,
+                    build_targets=("CslibFrontier", "CslibFrontierResults"),
+                ),
+                self._py("print('b-ok')"),
+            ),
+        )
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(runner, "build_outputs_current", return_value=True) as probe:
+            code = runner.run_checks(
+                checks, workers=2, root=self.root, github_actions=False,
+                check_build=True, out=out, err=err,
+            )
+        self.assertEqual(code, 0, err.getvalue())
+        probe.assert_called_once_with(("CslibFrontier", "CslibFrontierResults"), self.root)
+        self.assertIn("Build freshness check (CslibFrontier CslibFrontierResults)", out.getvalue())
+
+        # Stale outputs fail immediately without running any check.
+        out2, err2 = io.StringIO(), io.StringIO()
+        with patch.object(runner, "build_outputs_current", return_value=False) as stale_probe:
+            code2 = runner.run_checks(
+                checks, workers=2, root=self.root, github_actions=False,
+                check_build=True, out=out2, err=err2,
+            )
+        self.assertEqual(code2, 1)
+        stale_probe.assert_called_once_with(("CslibFrontier", "CslibFrontierResults"), self.root)
+        self.assertIn("build outputs are missing or stale", err2.getvalue())
+        self.assertNotIn("a-ok", out2.getvalue())
+
+        # `--no-build-check` (`check_build=False`) skips the upfront probe entirely.
+        out3, err3 = io.StringIO(), io.StringIO()
+        with patch.object(runner, "build_outputs_current", side_effect=AssertionError("probed")):
+            code3 = runner.run_checks(
+                checks, workers=2, root=self.root, github_actions=False,
+                check_build=False, out=out3, err=err3,
+            )
+        self.assertEqual(code3, 0, err3.getvalue())
+
+    def test_lean_worker_cap_prevents_lean_thrashing_while_non_lean_overlaps(self) -> None:
+        log = self.root / "lean-events.log"
+        script = (
+            "import fcntl, sys, time\n"
+            "name, dur, log_path = sys.argv[1], float(sys.argv[2]), sys.argv[3]\n"
+            "with open(log_path, 'a') as fh:\n"
+            "    fcntl.flock(fh, fcntl.LOCK_EX)\n"
+            "    fh.write(f'start {name}\\n')\n"
+            "    fh.flush()\n"
+            "time.sleep(dur)\n"
+            "with open(log_path, 'a') as fh:\n"
+            "    fcntl.flock(fh, fcntl.LOCK_EX)\n"
+            "    fh.write(f'end {name}\\n')\n"
+            "    fh.flush()\n"
+        )
+        checks = (
+            (
+                runner.Check("lean-1", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=30,
+                             lean_heavy=True),
+                ("python3", "-c", script, "lean-1", "0.2", str(log)),
+            ),
+            (
+                runner.Check("lean-2", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=25,
+                             lean_heavy=True),
+                ("python3", "-c", script, "lean-2", "0.2", str(log)),
+            ),
+            (
+                runner.Check("lean-3", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=20,
+                             lean_heavy=True),
+                ("python3", "-c", script, "lean-3", "0.2", str(log)),
+            ),
+            (
+                runner.Check("py-1", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=10,
+                             lean_heavy=False),
+                ("python3", "-c", script, "py-1", "0.15", str(log)),
+            ),
+        )
+        out, err = io.StringIO(), io.StringIO()
+        code = runner.run_checks(
+            checks, workers=4, lean_workers=2, memory_budget_gib=16, root=self.root,
+            github_actions=False, out=out, err=err,
+        )
+        self.assertEqual(code, 0, err.getvalue())
+        active: set[str] = set()
+        max_lean_active = 0
+        saw_py_with_two_lean = False
+        for line in log.read_text(encoding="utf-8").splitlines():
+            action, name = line.split(" ", 1)
+            if action == "start":
+                active.add(name)
+                lean_now = sum(1 for item in active if item.startswith("lean-"))
+                max_lean_active = max(max_lean_active, lean_now)
+                if "py-1" in active and lean_now == 2:
+                    saw_py_with_two_lean = True
+            else:
+                active.remove(name)
+        self.assertLessEqual(max_lean_active, 2)
+        self.assertTrue(saw_py_with_two_lean)
+
+    def test_shared_producer_feeds_dependents_and_propagates_failure(self) -> None:
+        checks = (
+            (runner.Check("consumer-a", (), runner.ALL_EVENTS), ()),
+            (runner.Check("consumer-b", (), runner.ALL_EVENTS), ()),
+            (runner.Check("independent", (), runner.ALL_EVENTS), ()),
+        )
+
+        def plan_ok(_selected, *, root, tmp_dir, use_shared_scans):
+            shared = tmp_dir / "export.json"
+            return [
+                runner._Task(
+                    task_id=runner.RESULTS_EXPORT_KEY,
+                    name="[shared] ExportResults",
+                    command=self._py('print(\'{"ok": true}\')'),
+                    memory_weight_gib=1,
+                    est_seconds=5,
+                    lean_heavy=True,
+                    is_producer=True,
+                    write_stdout_to=shared,
+                ),
+                runner._Task(
+                    task_id="check:0",
+                    name="consumer-a",
+                    command=self._py(
+                        f"import json, pathlib; assert json.loads(pathlib.Path({str(shared)!r}).read_text())['ok']; print('a-read')"
+                    ),
+                    memory_weight_gib=1,
+                    est_seconds=1,
+                    lean_heavy=False,
+                    check_index=0,
+                    deps=frozenset({runner.RESULTS_EXPORT_KEY}),
+                ),
+                runner._Task(
+                    task_id="check:1",
+                    name="consumer-b",
+                    command=self._py(
+                        f"import json, pathlib; assert json.loads(pathlib.Path({str(shared)!r}).read_text())['ok']; print('b-read')"
+                    ),
+                    memory_weight_gib=1,
+                    est_seconds=1,
+                    lean_heavy=False,
+                    check_index=1,
+                    deps=frozenset({runner.RESULTS_EXPORT_KEY}),
+                ),
+                runner._Task(
+                    task_id="check:2",
+                    name="independent",
+                    command=self._py("print('indep-ok')"),
+                    memory_weight_gib=1,
+                    est_seconds=1,
+                    lean_heavy=False,
+                    check_index=2,
+                ),
+            ]
+
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(runner, "_plan_tasks", side_effect=plan_ok):
+            code = runner.run_checks(
+                checks, workers=3, lean_workers=2, memory_budget_gib=8,
+                root=self.root, github_actions=False, out=out, err=err,
+            )
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("[shared] ExportResults", out.getvalue())
+        self.assertIn("a-read", out.getvalue())
+        self.assertIn("b-read", out.getvalue())
+        self.assertIn("indep-ok", out.getvalue())
+        self.assertIn("1 shared scan(s)", out.getvalue())
+        self.assertIn("3 ok, 0 failed.", out.getvalue())
+
+        # When the shared producer fails, dependents fail cleanly while independent checks run.
+        def plan_fail(_selected, *, root, tmp_dir, use_shared_scans):
+            return [
+                runner._Task(
+                    task_id=runner.SECURITY_BUNDLE_KEY,
+                    name="[shared] SecurityPremises --bundle",
+                    command=self._py("import sys; print('bundle-boom', file=sys.stderr); sys.exit(3)"),
+                    memory_weight_gib=1,
+                    est_seconds=5,
+                    lean_heavy=True,
+                    is_producer=True,
+                ),
+                runner._Task(
+                    task_id="check:0",
+                    name="consumer-a",
+                    command=self._py("raise AssertionError('must not run')"),
+                    memory_weight_gib=1,
+                    est_seconds=1,
+                    lean_heavy=False,
+                    check_index=0,
+                    deps=frozenset({runner.SECURITY_BUNDLE_KEY}),
+                ),
+                runner._Task(
+                    task_id="check:1",
+                    name="consumer-b",
+                    command=self._py("raise AssertionError('must not run')"),
+                    memory_weight_gib=1,
+                    est_seconds=1,
+                    lean_heavy=False,
+                    check_index=1,
+                    deps=frozenset({runner.SECURITY_BUNDLE_KEY}),
+                ),
+                runner._Task(
+                    task_id="check:2",
+                    name="independent",
+                    command=self._py("print('indep-ran')"),
+                    memory_weight_gib=1,
+                    est_seconds=1,
+                    lean_heavy=False,
+                    check_index=2,
+                ),
+            ]
+
+        out2, err2 = io.StringIO(), io.StringIO()
+        with patch.object(runner, "_plan_tasks", side_effect=plan_fail):
+            code2 = runner.run_checks(
+                checks, workers=3, lean_workers=2, memory_budget_gib=8,
+                root=self.root, github_actions=True, out=out2, err=err2,
+            )
+        self.assertEqual(code2, 1)
+        self.assertIn("indep-ran", out2.getvalue())
+        self.assertIn("1 ok, 2 failed.", out2.getvalue())
+        self.assertIn("::error title=[shared] SecurityPremises --bundle failed::", out2.getvalue())
+        self.assertIn("bundle-boom", err2.getvalue())
+        self.assertIn("skipped because shared producer [shared] SecurityPremises --bundle failed",
+                      err2.getvalue())
 
 
 if __name__ == "__main__":

@@ -493,6 +493,30 @@ class MainTests(unittest.TestCase):
         self.assertIn(f"{GARBLING_PATH}: {VIA_REDUCTION}: headline `{VIA_ENTRY['headline']}` uses "
                       "the program in its proof", out)
 
+    def test_scan_output_reads_precomputed_file_and_checks_missing(self) -> None:
+        scan_file = self.baseline.parent / "reductions.jsonl"
+        scan_file.write_text(VIA_OUTPUT + "\n", encoding="utf-8")
+        baseline = {**BASELINE, VIA_REDUCTION: VIA_ENTRY}
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")):
+            code, out, err = self.run_main(baseline, "--all", "--scan-output", str(scan_file))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("1 via certified program", out)
+
+        missing_file = self.baseline.parent / "missing.jsonl"
+        missing_file.write_text(
+            json.dumps({"theorems": 0, "modules": 0, "missing": ["CslibFrontier.Missing"]}) + "\n",
+            encoding="utf-8",
+        )
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main(baseline, "--scan-output", str(missing_file))
+        self.assertIn("build outputs are missing", str(raised.exception.code))
+
+        with self.assertRaises(SystemExit) as raised:
+            with contextlib.redirect_stderr(io.StringIO()):
+                c.main(["--check-gap-ratchet", "--scan-output", str(scan_file)])
+        self.assertEqual(raised.exception.code, 2)
+
     def test_pull_request_mode_reports_untouched_modules(self) -> None:
         code, out, err = self.run_main({UNCERTIFIED: BASELINE[UNCERTIFIED]})
         self.assertEqual(code, 0)
