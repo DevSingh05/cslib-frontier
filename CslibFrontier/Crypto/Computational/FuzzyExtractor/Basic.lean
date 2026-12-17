@@ -61,6 +61,9 @@ average-case extractor security on `(W, SS(W))` directly to fuzzy-extractor secu
 
 ## Main results
 
+* `Cslib.Crypto.FuzzyExtractor.Correct.unchanged` and
+  `Cslib.Crypto.SecureSketch.Correct.unchanged`: unchanged-input recovery from zero diagonal
+  distance; downstream corollaries are tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.FuzzyExtractor.Correct.reproduceGame_eq_pure_true`,
   `Cslib.Crypto.FuzzyExtractor.Correct.correctWithError`: zero-error correctness implies
   `reproduceGame w w' = PMF.pure true` and `CorrectWithError` for every `δ`.

@@ -61,6 +61,8 @@ queries, is the instance `sparseStream fs`.
 
 ## Main definitions
 
+* `Cslib.Privacy.sparseQueries`: the guarded next-round query stream used by `sparse`;
+  exposed branch laws and their first direct consumer are tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Privacy.aboveThreshold`: AboveThreshold on a list of query answers with threshold noise
   `ρ` and query noise `ν`.
 * `Cslib.Privacy.aboveThresholdMechanism`: AboveThreshold as a mechanism on datasets.
@@ -341,6 +343,7 @@ def sparseOffset (n : ℕ) : List (Option ℕ) → ℕ
   | o :: history => sparseOffset n history + aboveThresholdConsumed (n - sparseOffset n history) o
 
 /-- Only a reported index requests another batch of queries. A `none` exhausts the stream. -/
+@[expose]
 def sparseQueries (qs : List (Option ℕ) → List (D → ℝ)) (history : List (Option ℕ)) :
     List (D → ℝ) :=
   if none ∈ history then [] else qs history

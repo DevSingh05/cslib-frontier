@@ -22,6 +22,8 @@ concrete-to-asymptotic recovery to `Game.Indistinguishable _ _ (IsPPT output)`.
 
 ## Main definitions
 
+* `Cslib.Crypto.Game.WithinControlCostUpTo`: one combined cap for runtime and transition-table
+  entries; its first cost-sensitive reduction is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Game.WithinControlTimeUpTo`: single-stage `StageControlWithin` admissibility on
   auxiliary bit strings of length at most `auxLen n`.
 
@@ -69,6 +71,7 @@ Machine size `(b.tapes, b.states)`, step cap `b.steps`, and error bound `ε n b`
 
 /-- A single cost cap charging runtime and all transition-table entries. Each tape head reads
 one of three symbols and the input tape adds one more head. -/
+@[expose]
 def WithinControlCostUpTo {β : Type} (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
     (n cost : ℕ) (adversary : ℕ → List Bool → ProbComp β) : Prop :=
   ∃ b : StageControlBudget, b.states * 3 ^ (b.tapes + 1) + b.steps ≤ cost ∧

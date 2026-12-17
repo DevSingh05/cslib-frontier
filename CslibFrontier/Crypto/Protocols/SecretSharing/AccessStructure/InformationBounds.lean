@@ -56,6 +56,16 @@ for secret sharing:
      prove a share-ratio lower bound exceeding `n` ([Csirmaz1997]; statement consulted via
      [CsirmazMatusPadro2024], Section 1, p. 2).
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.SecretSharing.infoRate?`: information rate guarded by positive secret
+  and share entropy; the zero-boundary consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
+
+## Main results
+
+* `Cslib.Crypto.Protocols.SecretSharing.infoRate?_eq_none_of_maxShare_zero`: the guarded rate
+  rejects zero maximum-share entropy; downstream consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
+
 ## Implementation notes
 
 * **Coordinate layout:** The secret sits at `secretIdx n = Fin.last n`, and participant coalitions
@@ -232,6 +242,7 @@ at a zero denominator. Use `infoRate?` for a rate with statistical meaning. -/
   h {secretIdx n} / maxShare hn h
 
 /-- The information rate is interpretable only for positive secret and maximum share entropy. -/
+@[expose]
 noncomputable def infoRate? (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : Option ℝ :=
   if 0 < h {secretIdx n} ∧ 0 < maxShare hn h then some (infoRate hn h) else none
 

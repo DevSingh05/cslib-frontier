@@ -22,6 +22,8 @@ corruption set, which lets a second replacement use the simulator chosen by the 
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.Computational.BoundedEmulation`: execution-capped computational
+  emulation; the first concrete realization consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` chooses one eligible simulator for each
   eligible adversary before the corruption set, tester and auxiliary-input distribution are chosen.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness` records that simulator's eligibility,
@@ -35,6 +37,8 @@ corruption set, which lets a second replacement use the simulator chosen by the 
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.Computational.BoundedEmulation.exists_efficient_exec`:
+  one simulator with strict-PPT real and ideal execution laws; consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn.trans` and `.mono`:
   transitivity and profile monotonicity of `EmulatesOn`.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness.of_dummy`: lift a designated dummy-adversary

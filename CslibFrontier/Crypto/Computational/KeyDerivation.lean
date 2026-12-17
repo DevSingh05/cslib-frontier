@@ -48,6 +48,8 @@ relative to the printed definitions:
 
 ## Main definitions
 
+* `Cslib.Crypto.KeyDerivation.Secure`: fixed-finite uniform-key specialization of
+  `SecureAgainstTarget`; the first concrete reduction consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.KeyDerivation.realOutput`: Experiment 0 at one parameter for a distinguisher output
   law.
 * `Cslib.Crypto.KeyDerivation.idealOutput`: Experiment 1 at one parameter for a distinguisher output
@@ -148,8 +150,9 @@ of the notion; it is the source's notion only when `key n` is uniform on a finit
   Game.Indistinguishable (realGame sample info derive) (idealGame sample info key)
     (Distinguisher.IsPPT encX encZ)
 
-/-- Key derivation against an independent uniform key on a fixed finite key space.
-For length-varying key laws use `SecureAgainstTarget` and specify the uniform sampler. -/
+/-- Key derivation against an independent uniform key on a fixed finite key space. This is the
+standard uniform-target specialization of [BonehShoup2023], Definition 11.5. For length-varying
+key laws use `SecureAgainstTarget` and specify the uniform sampler. -/
 @[expose] def Secure [Fintype Z] [Nonempty Z] (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
     (sample : ℕ → PMF S) (info : S → X) (derive : S → Z) : Prop :=
   SecureAgainstTarget encX encZ sample info derive (fun _ => PMF.uniformOfFintype Z)

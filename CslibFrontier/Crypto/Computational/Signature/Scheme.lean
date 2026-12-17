@@ -31,6 +31,8 @@ uses its own counter as the index ([BonehShoup2023], Section 14.6.4).
 
 ## Main definitions
 
+* `Cslib.Crypto.Signature.Scheme.CorrectOn`: correctness on an admitted message domain;
+  the first proper-domain scheme consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Signature.Scheme`: a signature scheme with typed keys, messages and signatures.
 * `Cslib.Crypto.Signature.Forger`: a forger with oracle access to a signer.
 * `Cslib.Crypto.Signature.Scheme.Correct`: every honest signature verifies.
@@ -44,6 +46,8 @@ uses its own counter as the index ([BonehShoup2023], Section 14.6.4).
 
 ## Main results
 
+* `Cslib.Crypto.Signature.Scheme.Correct.restrict`: total correctness implies correctness
+  of the restricted scheme on its accepted domain; consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Signature.Scheme.succProbability_eufCmaExperiment_le`: a forger wins the existential
   experiment at most as often as the strong one.
 * `Cslib.Crypto.Signature.Scheme.sufCmaExperiment_eq_eufCmaExperiment`: for a correct scheme with

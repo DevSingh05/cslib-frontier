@@ -56,6 +56,9 @@ ROM bridge modules under `CslibFrontier/Crypto/Protocols/AnonymousToken/`.
 
 ## Main definitions
 
+* `Cslib.Crypto.AnonymousToken.ACT.Scheme.ClientPlan`, `ValidRounds`, and `StatefulCorrect`:
+  persistent-replay correctness for multi-round clients; concrete scheme proofs are tracked in
+  [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.AnonymousToken.ACT.Types`,
   `Cslib.Crypto.AnonymousToken.ACT.VerifiabilityMode`,
   `Cslib.Crypto.AnonymousToken.ACT.KeyTriple`,

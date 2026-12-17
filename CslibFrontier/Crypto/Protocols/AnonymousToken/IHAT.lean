@@ -46,6 +46,8 @@ specifications for the MOLE protocol family (tracked under #7068); concrete redu
 
 ## Main definitions
 
+* `Cslib.Crypto.AnonymousToken.IHAT.Scheme.MultishowCorrect`: correctness across distinct show
+  indices; the first concrete multishow proof is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.AnonymousToken.IHAT.Types`, `Cslib.Crypto.AnonymousToken.IHAT.KeyPair`,
   `Cslib.Crypto.AnonymousToken.IHAT.RedeemParams`, `Cslib.Crypto.AnonymousToken.IHAT.Scheme`:
   bundled carrier types, public redemption parameters, and abstract 6-operation IHAT syntax.

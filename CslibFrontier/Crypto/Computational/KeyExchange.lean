@@ -80,6 +80,9 @@ efficiency on `(1ⁿ, d)` (or on `1ⁿ` along a polynomial-time group schedule) 
 
 ## Main definitions
 
+* `Cslib.Crypto.KeyExchange.LocalExecution`, `Cslib.Crypto.KeyExchange.RealizedBy`,
+  `Cslib.Crypto.KeyExchange.EavSecureUniform`: locally realizable executions and the standard
+  finite uniform-key target; first concrete consumers are tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.KeyExchange`, `Cslib.Crypto.KeyExchange.Outcome`,
   `Cslib.Crypto.KeyExchange.encOutcome`: protocols as honest-execution laws and outcome encodings.
 * `Cslib.Crypto.KeyExchange.View`, `Cslib.Crypto.KeyExchange.encView`,
@@ -182,6 +185,7 @@ structure LocalExecution (T : Type) (K : T → Type) (Setup First Reply State : 
 
 /-- Local realizability for two messages. This equality concerns the law, with no complexity
 bound on the local algorithms. -/
+@[expose]
 def RealizedBy {Setup First Reply State : Type} (law : KeyExchange T K)
     (exec : LocalExecution T K Setup First Reply State) : Prop :=
   ∀ n, law.execute n = ProbComp.eval (do
@@ -280,6 +284,7 @@ def EavSecureForTarget (protocol : KeyExchange T K) (encT : T ↪ List Bool)
 
 /-- Security for a fixed finite key space against a fresh uniform key independent of
 both the setup and the transcript. -/
+@[expose]
 def EavSecureUniform {Z : Type} [Fintype Z] [Nonempty Z]
     (protocol : KeyExchange T fun _ => Z) (encT : T ↪ List Bool) (encZ : Z ↪ List Bool) : Prop :=
   protocol.EavSecureForTarget encT (fun _ => encZ) fun _ _ => PMF.uniformOfFintype Z

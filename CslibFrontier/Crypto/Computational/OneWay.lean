@@ -42,6 +42,8 @@ every domain (`OneWay.oneWayOn`); for an injective function the two agree
 
 ## Main definitions
 
+* `Cslib.Crypto.OneWayFrom`: one-wayness for a challenge source supported on a declared domain;
+  source-aware clients are tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.inversionGame`: the inversion experiment on uniform `n`-bit inputs.
 * `Cslib.Crypto.OneWay`, `Cslib.Crypto.OneWayPermutation`: uniform computational assumptions.
 * `Cslib.Crypto.inversionGameOn`, `Cslib.Crypto.OneWayOn`: the inversion game and one-wayness
@@ -210,7 +212,7 @@ noncomputable def inversionGameFrom (f : List Bool → List Bool) (valid : ℕ �
   return valid n x && valid n x' && f x' == f x
 
 /-- An inversion claim on a domain must use a source supported there, unlike the
-answer-restricted `OneWayOn`. -/
+answer-restricted `OneWayOn`. This source-indexed formulation is a novel library interface. -/
 structure OneWayFrom (f : List Bool → List Bool) (valid : ℕ → List Bool → Bool)
     (sample : ℕ → ProbComp (List Bool)) : Prop where
   /-- Every challenge is a member of the domain. -/

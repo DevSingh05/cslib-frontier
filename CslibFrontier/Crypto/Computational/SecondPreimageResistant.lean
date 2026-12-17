@@ -46,6 +46,8 @@ reductions of (8.17), Exercise 8.23(b)–(d), and Theorem 8.12 live in follow-on
 
 ## Main definitions
 
+* `Cslib.Crypto.SecondPreimageResistantFrom`: second-preimage resistance for a supported
+  challenge source; source-aware clients are tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.SecondPreimageFinder`: `ℕ → List Bool → ProbComp (List Bool)`.
 * `Cslib.Crypto.secondPreimageGameOn`: second-preimage game on uniform `n`-bit inputs accepting
   only `valid n`-valid distinct collisions.
@@ -100,7 +102,8 @@ abbrev SecondPreimageFinder := ℕ → List Bool → ProbComp (List Bool)
       return valid n x && valid n x' && (x' != x && f x' == f x) :=
   rfl
 
-/-- Second-preimage resistance on a specified distribution of valid challenges. -/
+/-- Second-preimage resistance on a specified distribution of valid challenges. This
+source-indexed formulation is a novel library interface. -/
 structure SecondPreimageResistantFrom (f : List Bool → List Bool)
     (valid : ℕ → List Bool → Bool) (sample : ℕ → ProbComp (List Bool)) : Prop where
   /-- The challenger stays inside the specified domain. -/

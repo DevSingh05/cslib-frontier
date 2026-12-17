@@ -39,6 +39,8 @@ Bridges to and from upstream `Cslib.Crypto.Protocols.SecretSharing.Scheme` are p
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.WithSource`: a scheme paired with an
+  admitted source; its information-theoretic consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Protocols.SecretSharing.AccessStructure`: monotone access structure on `Party`.
 * `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.IsRelevant`: relevant (essential) party
   predicate.
@@ -61,6 +63,8 @@ Bridges to and from upstream `Cslib.Crypto.Protocols.SecretSharing.Scheme` are p
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.WithSource.private_view`: privacy for
+  the selected admitted source; downstream consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.exists_minimalAuthorized_subset`: every
   authorized coalition contains a minimal authorized sub-coalition.
 * `Cslib.Crypto.Protocols.SecretSharing.AccessScheme.reconstruct_view_eq_secret`: authorized

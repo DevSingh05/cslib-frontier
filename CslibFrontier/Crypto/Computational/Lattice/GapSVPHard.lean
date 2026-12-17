@@ -65,6 +65,8 @@ follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
 
 ## Main results
 
+* `Cslib.Crypto.GapSVP.WorstCaseHard.eventually_disjoint`: eventual disjointness of the
+  GapSVP promises under the validated hardness assumption; consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.GapSVP.WorstCaseHard.anti`: hardness within a factor `γ'` implies hardness within
   every eventually valid smaller factor `γ ≤ γ'`.
 

@@ -35,6 +35,8 @@ likelihood-ratio form used for mechanisms with a countable range
 
 ## Main definitions
 
+* `Cslib.Privacy.DifferentiallyPrivateWithValidBudget`: differential privacy bundled with
+  nonvacuous parameter bounds; the first mechanism consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Privacy.DifferentiallyPrivate`: `(ε, δ)`-differential privacy relative to `Adj`.
 
 ## Main results
