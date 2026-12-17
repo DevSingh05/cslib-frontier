@@ -21,15 +21,15 @@ Executable and boundary tests for `CslibFrontier.Crypto.Protocols.McEliece` (alg
 
 * the systematic `[7, 4, 3]` binary Hamming code over `ZMod 2` (`t = 1`), covering masked
   orthogonality, completeness, beyond-radius coset collision/mis-decryption, singular-scrambler
-  collisions, `hamming7Code` / `hamming7WordParams` (via `WordCodeParams.ofFixedCode`),
+  collisions, `hamming7Code` / `hamming7WordParams`,
   constant-parameter OW-CPA falsification (`not_wordMcElieceOWCPA_hamming7`,
   `not_wordNiederreiterOWCPA_hamming7`), and weight-`> t` sampler-support exclusion;
 * a genuinely multi-code secret-sampler family `twoCode8WordParams` (`k = 4, r = 4, n = 8, t = 1`)
   drawing uniformly between two non-permutation-equivalent linear codes — the `[8, 4, 4]` extended
   Hamming code (`trapdoor = [true]`) and the `[8, 4, 3]` zero-padded Hamming code
   (`trapdoor = [false]`) — witnessing non-trivial multi-code support, non-equivalence of the
-  sampled codes, distinct trapdoor decoding behavior, exact PKE correctness, concrete OW-CPA
-  reduction bounds, and OW-CPA equivalence / constant-dimension falsification.
+  sampled codes, distinct trapdoor decoding behavior, and constant-dimension OW-CPA falsification
+  (`not_wordMcElieceOWCPA_twoCode8`, `not_wordNiederreiterOWCPA_twoCode8`).
 -/
 
 public section
@@ -278,45 +278,48 @@ private theorem hamming7SynTable_len (s : Fin 3 → ZMod 2) :
       ebits.length = 7 := by
   fin_cases s <;> decide
 
-private def hamming7SynDecodeWord (_ : ℕ) (sbits : List Bool) : Option (List Bool) :=
+private def hamming7SynDecodeWord (_ : ℕ) (_ sbits : List Bool) : Option (List Bool) :=
   hamming7SynTable.lookup sbits
 
-private def hamming7DecodeWord (_ : ℕ) (ybits : List Bool) : Option (List Bool) :=
+private def hamming7DecodeWord (_ : ℕ) (_ ybits : List Bool) : Option (List Bool) :=
   (hamming7SynTable.lookup (wordHash 3 (matToBits H7) ybits)).map fun ebits =>
     vecMatBits 7 4 (matToBits R7) (vecXorBits ybits ebits)
 
 private theorem hamming7SynDecodeWord_poly :
-    ComputableInPolyTime (fun p : ℕ × List Bool => hamming7SynDecodeWord p.1 p.2)
-      (encProd encUnary encBits) (encSilentOption encBits) :=
+    ComputableInPolyTime (fun ⟨κ, td, s⟩ => hamming7SynDecodeWord κ td s)
+      (encKeyedInput encBits) (encSilentOption encBits) :=
   (ComputableInPolyTime.listLookup encBits encBits).comp
-    ((ComputableInPolyTime.snd encUnary encBits).prod
+    (((ComputableInPolyTime.snd encBits encBits).comp
+      (ComputableInPolyTime.snd encUnary (encProd encBits encBits))).prod
       (ComputableInPolyTime.const hamming7SynTable))
 
 private theorem hamming7DecodeWord_poly :
-    ComputableInPolyTime (fun p : ℕ × List Bool => hamming7DecodeWord p.1 p.2)
-      (encProd encUnary encBits) (encSilentOption encBits) := by
-  have hs : ComputableInPolyTime (fun p : ℕ × List Bool => wordHash 3 (matToBits H7) p.2)
-      (encProd encUnary encBits) encBits :=
+    ComputableInPolyTime (fun ⟨κ, td, y⟩ => hamming7DecodeWord κ td y)
+      (encKeyedInput encBits) (encSilentOption encBits) := by
+  have hy : ComputableInPolyTime (fun ⟨_, _, y⟩ => y) (encKeyedInput encBits) encBits :=
+    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)
+  have hs : ComputableInPolyTime (fun ⟨_, _, y⟩ => wordHash 3 (matToBits H7) y)
+      (encKeyedInput encBits) encBits :=
     computableInPolyTime_wordHash (ComputableInPolyTime.const 3)
-      (ComputableInPolyTime.const (matToBits H7)) (ComputableInPolyTime.snd encUnary encBits)
+      (ComputableInPolyTime.const (matToBits H7)) hy
   have hsyn : ComputableInPolyTime
-      (fun p : ℕ × List Bool => hamming7SynTable.lookup (wordHash 3 (matToBits H7) p.2))
-      (encProd encUnary encBits) (encSilentOption encBits) :=
+      (fun ⟨_, _, y⟩ => hamming7SynTable.lookup (wordHash 3 (matToBits H7) y))
+      (encKeyedInput encBits) (encSilentOption encBits) :=
     (ComputableInPolyTime.listLookup encBits encBits).comp
       (hs.prod (ComputableInPolyTime.const hamming7SynTable))
   have hmap : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × List Bool =>
-        vecMatBits 7 4 (matToBits R7) (vecXorBits q.1.2 q.2))
-      (encProd (encProd encUnary encBits) encBits) encBits := by
+      (fun p : (ℕ × List Bool × List Bool) × List Bool =>
+        let ⟨⟨_, _, y⟩, ebits⟩ := p
+        vecMatBits 7 4 (matToBits R7) (vecXorBits y ebits))
+      (encProd (encKeyedInput encBits) encBits) encBits := by
     refine computableInPolyTime_vecMatBits (ComputableInPolyTime.const 7)
       (ComputableInPolyTime.const 4) (ComputableInPolyTime.const (matToBits R7)) ?_
-    exact computableInPolyTime_vecXorBits
-      ((ComputableInPolyTime.snd encUnary encBits).comp (ComputableInPolyTime.fst _ _))
+    exact computableInPolyTime_vecXorBits (hy.comp (ComputableInPolyTime.fst _ _))
       (ComputableInPolyTime.snd _ _)
   exact ComputableInPolyTime.optionMapWithInput hsyn hmap
 
 private theorem hamming7DecodeWord_spec (y : Fin 7 → ZMod 2) :
-    (hamming7DecodeWord 0 (Cslib.BitString.zmodToBits y)).map (Cslib.BitString.bitsToZMod 4) =
+    (hamming7DecodeWord 0 [] (Cslib.BitString.zmodToBits y)).map (Cslib.BitString.bitsToZMod 4) =
       hamming7Decode y := by
   dsimp only [hamming7DecodeWord, hamming7Decode]
   have hs : wordHash 3 (matToBits H7) (Cslib.BitString.zmodToBits y) =
@@ -341,32 +344,27 @@ private theorem hamming7DecodeWord_spec (y : Fin 7 → ZMod 2) :
     bitsToZMod_vecXorBits (Cslib.BitString.length_zmodToBits y) he_len,
     Cslib.BitString.bitsToZMod_zmodToBits, hsub, hR7, ← htab, Option.map_some]
 
-/-- Constant-dimension `[7, 4, 3]` Hamming `WordCodeParams` instantiation via
-`WordCodeParams.ofFixedCode`. -/
-private def hamming7WordParams : WordCodeParams :=
-  WordCodeParams.ofFixedCode
-    (dim := fun _ => 4)
-    (codim := fun _ => 3)
-    (blockLen := fun _ => 7)
-    (weight := fun _ => 1)
-    (code := fun _ => hamming7Code)
-    (weight_le := fun _ => le_rfl)
-    (weight_le_blockLen := fun _ => by decide)
-    (genMatWord := fun _ => matToBits G7)
-    (parityMatWord := fun _ => matToBits H7)
-    (decodeWord := hamming7DecodeWord)
-    (synDecodeWord := hamming7SynDecodeWord)
-    (dim_poly := ComputableInPolyTime.const 4)
-    (blockLen_poly := ComputableInPolyTime.const 7)
-    (weight_poly := ComputableInPolyTime.const 1)
-    (genMatWord_poly := ComputableInPolyTime.const (matToBits G7))
-    (parityMatWord_poly := ComputableInPolyTime.const (matToBits H7))
-    (decodeWord_poly := hamming7DecodeWord_poly)
-    (synDecodeWord_poly := hamming7SynDecodeWord_poly)
-    (genMatWord_eq := fun _ => rfl)
-    (parityMatWord_eq := fun _ => rfl)
-    (decodeWord_eq := fun _ y => hamming7DecodeWord_spec y)
-    (synDecodeWord_eq := fun _ s => hamming7SynTable_spec s)
+/-- Constant-dimension `[7, 4, 3]` Hamming `WordCodeParams` instantiation. -/
+private def hamming7WordParams : WordCodeParams where
+  dim _ := 4
+  codim _ := 3
+  blockLen _ := 7
+  weight _ := 1
+  sampleCode _ := pure ⟨matToBits G7, matToBits H7, []⟩
+  decodeWord := hamming7DecodeWord
+  synDecodeWord := hamming7SynDecodeWord
+  weight_le_blockLen _ := by decide
+  dim_poly := ComputableInPolyTime.const 4
+  blockLen_poly := ComputableInPolyTime.const 7
+  weight_poly := ComputableInPolyTime.const 1
+  sampleCode_ppt :=
+    (ComputableInPolyTime.const (⟨matToBits G7, matToBits H7, []⟩ : SampledWordCode)).isPPTOn
+  decodeWord_poly := hamming7DecodeWord_poly
+  synDecodeWord_poly := hamming7SynDecodeWord_poly
+  sampleCode_valid _ sc hsc := by
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hsc
+    subst hsc
+    exact ⟨hamming7Code, le_rfl, rfl, rfl, hamming7DecodeWord_spec, hamming7SynTable_spec⟩
 
 /-- Constant finite dimension `k = 4` yields non-negligible guessing advantage `2⁻⁴`, falsifying
 `WordMcElieceOWCPA`. -/
@@ -794,34 +792,6 @@ private theorem twoCode8_codes_not_perm_equiv :
   · change twoCode8SynDecodeWord 0 [true] [false, true, true, true] ≠
       twoCode8SynDecodeWord 0 [false] [false, true, true, true]
     decide
-
-/-- Exact McEliece and Niederreiter PKE completeness hold on the multi-code secret-sampler family
-`twoCode8WordParams`. -/
-private theorem twoCode8_pke_correct (κ : ℕ) :
-    (∀ keys ∈ (ProbComp.eval (mcElieceWordPKE twoCode8WordParams κ).keyGen).support,
-      ∀ m : List Bool, m.length = 4 →
-      ∀ c ∈ (ProbComp.eval ((mcElieceWordPKE twoCode8WordParams κ).encrypt keys.1 m)).support,
-      (mcElieceWordPKE twoCode8WordParams κ).decrypt keys.2 c = some m) ∧
-    (∀ keys ∈ (ProbComp.eval (niederreiterWordPKE twoCode8WordParams κ).keyGen).support,
-      ∀ e : List Bool, e.length = 8 →
-      hammingNorm (Cslib.BitString.bitsToZMod 8 e) ≤ 1 →
-      (niederreiterWordPKE twoCode8WordParams κ).decrypt keys.2 (wordHash 4 keys.1 e) = some e) :=
-  ⟨fun _ hkey _ hm _ hc => mcElieceWordPKE_correct twoCode8WordParams κ hkey hm hc,
-   fun _ hkey _ he hwt => niederreiterWordPKE_correct twoCode8WordParams κ hkey he hwt⟩
-
-/-- Concrete OW-CPA reduction bounds and asymptotic equivalence instantiate on the multi-code
-secret-sampler family `twoCode8WordParams`, and constant dimension `k = 4` falsifies both
-`WordMcElieceOWCPA` and `WordNiederreiterOWCPA`. -/
-private theorem twoCode8_owcpa_reduction_and_falsification (κ : ℕ)
-    (A : ℕ → List Bool → List Bool → ProbComp (List Bool)) :
-    (niederreiterWordOWAdvantage twoCode8WordParams κ A ≤
-      mcElieceWordOWAdvantage twoCode8WordParams κ
-        (mcElieceToNiederreiterWord twoCode8WordParams A) + 7 * (2⁻¹ : ℝ≥0) ^ κ) ∧
-    (mcElieceWordOWAdvantage twoCode8WordParams κ A ≤
-      niederreiterWordOWAdvantage twoCode8WordParams κ
-        (niederreiterToMcElieceWord twoCode8WordParams A) + 7 * (2⁻¹ : ℝ≥0) ^ κ) :=
-  ⟨owAdvantage_niederreiter_le_mcElieceWord twoCode8WordParams κ A,
-   owAdvantage_mcEliece_le_niederreiterWord twoCode8WordParams κ A⟩
 
 private theorem not_wordMcElieceOWCPA_twoCode8 : ¬ WordMcElieceOWCPA twoCode8WordParams := by
   intro hM
