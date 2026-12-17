@@ -39,6 +39,7 @@ constants. The argument `t` of a function is given by an expression with the val
   `Cslib.SignedDigitStream.NumExpr.valid_coSwitch`,
   `Cslib.SignedDigitStream.NumExpr.eval_coSwitch`, `Cslib.SignedDigitStream.NumExpr.valid_ramp`,
   `Cslib.SignedDigitStream.NumExpr.eval_ramp`: they are normalized, and their values.
+* `Cslib.SignedDigitStream.NumExpr.plainRecip_ramp`: the ramp is plain with reciprocals.
 
 The reciprocal in the ramp has arguments in a long interval `[c, 1]`. It is computed as a product of
 the reciprocals of `octaves c` factors `max (1 / 2) (min 1 (2 ^ j * x))`, each in `[1 / 2, 1]`.
@@ -522,6 +523,32 @@ private theorem valid_compl_rampFrac : (compl (rampFrac p b x)).Valid a := by
   positivity
 
 end Ramp
+
+/-- The ramp is plain with reciprocals: its reciprocals are those of octaves of plain
+expressions. -/
+theorem plainRecip_ramp {p : ι → Prop} (θ w : ℚ) (s : ℕ) {x : NumExpr ι} (hx : x.Plain p) :
+    (ramp θ w s x).PlainRecip p := by
+  have hrat (r : ℚ) : (rat r : NumExpr ι).PlainRecip p := (plain_rat r).plainRecip
+  have hscale (c : ℚ) {y : NumExpr ι} (hy : y.PlainRecip p) : (scale c y).PlainRecip p := by
+    rw [scale]
+    exact ⟨by omega, ⟨hrat _, hy⟩, hrat _⟩
+  have hhalfPos (q : ℚ) : (halfPos q x).PlainRecip p := by
+    rw [halfPos, halfSub]
+    exact ⟨hrat _, by omega, hx.plainRecip, hrat _⟩
+  have hinv (K : ℕ) (y : NumExpr ι) (hy : y.Plain p) : (invProd y K).PlainRecip p := by
+    induction K with
+    | zero => exact hrat _
+    | succ j ih =>
+      refine ⟨ih, hscale _ ?_⟩
+      exact ⟨(plain_rat _), plain_clip _ _ hy⟩
+  have hden (q b : ℚ) : (add 1 1 (halfPos q x) (rat (b / 2))).Plain p := by
+    rw [halfPos, halfSub]
+    exact ⟨by omega, ⟨plain_rat _, by omega, hx, plain_rat _⟩, plain_rat _⟩
+  have hr (q b : ℚ) : (compl (rampFrac q b x)).PlainRecip p := by
+    rw [compl, rampFrac, frac]
+    exact ⟨by omega, hrat _, hscale _ (hinv _ _ (hden _ _))⟩
+  rw [ramp]
+  exact hscale _ ⟨hhalfPos _, hr _ _, hr _ _, hr _ _⟩
 
 theorem eval_ramp {θ w : ℚ} {s : ℕ} {x : NumExpr ι} (hx : x.Valid a) (hθ : 0 ≤ θ) (hw : 0 < w)
     (hw' : w ≤ 2 ^ s) : (ramp θ w s x).eval a =

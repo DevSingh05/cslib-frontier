@@ -28,6 +28,7 @@ their values only.
   `NumExpr.Valid` that they are normalized.
 * `Cslib.SignedDigitStream.NumExpr.Plain`: expressions without reciprocals whose scaled sums
   never halve the average of their summands, with a property of the leaves.
+* `Cslib.SignedDigitStream.NumExpr.PlainRecip`: plain, except for reciprocals of plain operands.
 
 ## Main results
 
@@ -107,6 +108,30 @@ theorem Plain.mono {p q : ι → Prop} (h : ∀ i, p i → q i) {e : NumExpr ι}
     e.Plain q := by
   induction e with
   | leaf i => exact h i he
+  | const => trivial
+  | neg _ ih => exact ih he
+  | add _ _ _ _ ihx ihy => exact ⟨he.1, ihx he.2.1, ihy he.2.2⟩
+  | mul _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | maximum _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | minimum _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | recip => exact he.elim
+
+/-- **A plain expression with reciprocals**: as `Plain`, except that the reciprocal of a plain
+operand is allowed. Reciprocals are not nested. -/
+@[expose] def PlainRecip (p : ι → Prop) : NumExpr ι → Prop
+  | leaf i => p i
+  | const _ _ => True
+  | neg x => PlainRecip p x
+  | add v r x y => r ≤ v + 1 ∧ PlainRecip p x ∧ PlainRecip p y
+  | mul x y => PlainRecip p x ∧ PlainRecip p y
+  | maximum x y => PlainRecip p x ∧ PlainRecip p y
+  | minimum x y => PlainRecip p x ∧ PlainRecip p y
+  | recip x => Plain p x
+
+/-- A plain expression is plain with reciprocals. -/
+theorem Plain.plainRecip {p : ι → Prop} {e : NumExpr ι} (he : e.Plain p) : e.PlainRecip p := by
+  induction e with
+  | leaf i => exact he
   | const => trivial
   | neg _ ih => exact ih he
   | add _ _ _ _ ihx ihy => exact ⟨he.1, ihx he.2.1, ihy he.2.2⟩
