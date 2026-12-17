@@ -535,13 +535,13 @@ structure Hyp (t : Tour σ κ) (L : σ × κ → Prop) (Lb : σ → Prop) (start
   idx_le {z : σ × κ} : L z → t.idx z.2 ≤ Nc
   base {z : σ × κ} : L z → Lb z.1
   start_legal {x : σ} {p : ℕ} : Lb x → p < K → L (x, start p)
-  start_mark (p : ℕ) : t.mark (start p) = true
+  start_mark {p : ℕ} : p < K → t.mark (start p) = true
   port_start {z : σ × κ} : L z → t.mark z.2 = true → z.2 = start (port z.2) ∧ port z.2 < K
   sink_legal {x : σ} : Lb x → L (x, sink)
-  sink_step (x : σ) : t.step (x, sink) = none
+  sink_step {x : σ} : Lb x → t.step (x, sink) = none
   sink_final : t.final sink = true
   final_sink {y : σ × κ} : L y → t.final y.2 = true → y.2 = sink
-  port_eq (p : ℕ) : port (start p) = p
+  port_eq {p : ℕ} : p < K → port (start p) = p
   below {y : σ × κ} : L y → t.step y = none → t.Below h y
   ends {x : σ × κ} : L x → ∃ n y, t.stepN n x = some y ∧ t.step y = none
 
@@ -568,7 +568,9 @@ noncomputable def capMove (t : Tour σ κ) (h K : ℕ) (start : ℕ → κ) (sin
   up p x := open Classical in
     if hx : ∃ r : ℕ × σ, t.Up h K (x, start p) (r.2, sink) r.1 then some hx.choose else none
   down q y := open Classical in
-    if hy : ∃ r : ℕ × σ, t.Down h K (y, sink) (r.2, start r.1) q then some hy.choose else none
+    if hy : ∃ r : ℕ × σ, r.1 < K ∧ t.Down h K (y, sink) (r.2, start r.1) q then
+      some hy.choose
+    else none
 
 section CapMove
 
@@ -593,15 +595,15 @@ theorem capMove_down_of {q : ℕ} {y : σ} {z : σ × κ} (hy : Lb y)
     (t.capMove h K start sink).down q y = some (port z.2, z.1) := by
   obtain ⟨u, v, hl, hv, hK⟩ := hd
   have hz := hT.sound.mem_marks (x := z) (hT.sink_legal hy) (by rw [hl]; simp)
-  have hzs := (hT.port_start hz.2.1 hz.1).1
-  have hex : ∃ r : ℕ × σ, t.Down h K (y, sink) (r.2, start r.1) q :=
-    ⟨(port z.2, z.1), by rw [← hzs]; exact ⟨u, v, hl, hv, hK⟩⟩
+  have hzs := hT.port_start hz.2.1 hz.1
+  have hex : ∃ r : ℕ × σ, r.1 < K ∧ t.Down h K (y, sink) (r.2, start r.1) q :=
+    ⟨(port z.2, z.1), hzs.2, by rw [← hzs.1]; exact ⟨u, v, hl, hv, hK⟩⟩
   simp only [capMove, hex, dite_true]
-  obtain ⟨u', v', hl', hv', -⟩ := hex.choose_spec
+  obtain ⟨hr, u', v', hl', hv', -⟩ := hex.choose_spec
   have h' := List.append_inj' (hl'.symm.trans hl) (by simp [hv, hv'])
   simp only [List.cons.injEq] at h'
   rw [← h'.2.1]
-  simp [hT.port_eq]
+  simp [hT.port_eq hr]
 
 /-- The capped move is a partial bijection on the legal shared parts. -/
 theorem capMove_valid : (t.capMove h K start sink).Valid K Lb where
@@ -614,7 +616,7 @@ theorem capMove_valid : (t.capMove h K start sink).Valid K Lb where
       obtain ⟨⟨n, hn⟩, -, -, u, v, hl, hv, hK⟩ := hs
       have hyl := hT.sound.legal_stepN (hT.start_legal hx hp) hn
       refine ⟨by omega, hT.base hyl, ?_⟩
-      simpa [hT.port_eq] using capMove_down_of hT (hT.base hyl) ⟨u, v, hl, hv, hK⟩
+      simpa [hT.port_eq hp] using capMove_down_of hT (hT.base hyl) ⟨u, v, hl, hv, hK⟩
     · cases hu
   down_eq {p q x y} hq hy hd := by
     simp only [capMove] at hd
@@ -622,13 +624,11 @@ theorem capMove_valid : (t.capMove h K start sink).Valid K Lb where
     · next hex =>
       have hs := hex.choose_spec
       rw [Option.some_injective _ hd] at hs
-      obtain ⟨u, v, hl, hv, hK⟩ := hs
+      obtain ⟨hp, u, v, hl, hv, hK⟩ := hs
       obtain ⟨-, hz, n, -, hn⟩ := hT.sound.mem_marks (b := true) (h := h) (x := (x, start p))
         (hT.sink_legal hy) (by rw [hl]; simp)
-      have hp := (hT.port_start hz (hT.start_mark p)).2
-      rw [hT.port_eq] at hp
       exact ⟨hp, hT.base hz, capMove_up_of hT (hT.base hz) hp
-        ⟨⟨n, hn⟩, hT.sink_step y, hT.sink_final, u, v, hl, hv, hK⟩⟩
+        ⟨⟨n, hn⟩, hT.sink_step hy, hT.sink_final, u, v, hl, hv, hK⟩⟩
     · cases hd
 
 /-- The postcondition of the forward move is that of the capped move. -/
@@ -652,7 +652,7 @@ theorem DownPost.go {Rb : List ℕ → σ → Prop} {y : σ} {q v : ℕ} {g' : L
   rcases h' with ⟨z, hd, rfl, hRb⟩ | ⟨hn, rfl, hRb⟩
   · simp only [capMove_down_of hT hy hd, Move.cur, Move.tok]; exact ⟨hRb, trivial⟩
   · have : (t.capMove h K start sink).down q y = none := by
-      simp only [capMove]; rw [dite_eq_right]; rintro ⟨r, hr⟩; exact hn ⟨_, hr⟩
+      simp only [capMove]; rw [dite_eq_right]; rintro ⟨r, -, hr⟩; exact hn ⟨_, hr⟩
     simp only [this, Move.cur, Move.tok]; exact ⟨hRb, trivial⟩
 
 end CapMove
