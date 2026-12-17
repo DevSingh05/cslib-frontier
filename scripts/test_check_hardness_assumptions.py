@@ -882,14 +882,27 @@ unsafe def main : IO Unit := do
                     "public def unrelatedVal : Nat := 1\n"
                 ),
             }
-            env = {**os.environ, "LEAN_PATH": str(build)}
+            lean_bin = subprocess.check_output(
+                ["lake", "env", "sh", "-c", "command -v lean"], cwd=c.ROOT, text=True
+            ).strip()
+            lean_env = subprocess.check_output(
+                ["lake", "env", "sh", "-c", 'printf "%s" "$LEAN_PATH"'], cwd=c.ROOT, text=True
+            )
+            # Prepend `build` ahead of the repository's `.lake/build/lib/lean` so fixture
+            # `CslibFrontier.*` modules resolve from `build` instead of being shadowed by the
+            # built library directory.
+            env = {**os.environ, "LEAN_PATH": f"{build}{os.pathsep}{lean_env}"}
             for rel, body in files.items():
                 p = src / rel
                 p.write_text(body, encoding="utf-8")
                 out_o = (build / rel).with_suffix(".olean")
-                subprocess.run(
-                    ["lake", "env", "lean", f"--root={src}", "-o", str(out_o), str(p)],
-                    cwd=c.ROOT, env=env, check=True, capture_output=True,
+                compiled = subprocess.run(
+                    [lean_bin, f"--root={src}", "-o", str(out_o), str(p)],
+                    cwd=c.ROOT, env=env, capture_output=True, text=True,
+                )
+                self.assertEqual(
+                    compiled.returncode, 0,
+                    f"failed to compile {rel}:\n{compiled.stdout}{compiled.stderr}",
                 )
             # Overwrite Irrelevant.olean.private to prove Phase 2 does not read pruned modules.
             (build / "Irrelevant.olean.private").write_bytes(b"PRUNED")
@@ -903,10 +916,14 @@ unsafe def main : IO Unit := do
                 "Irrelevant",
             ]) + "\n"
             p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
-            subprocess.run(
-                ["lake", "env", "lean", "--run", c.csp.TOOL, str(build), "--bundle",
+            scanned = subprocess.run(
+                [lean_bin, "--run", c.csp.TOOL, str(build), "--bundle",
                  str(p_out), str(a_out), str(r_out)],
-                cwd=c.ROOT, input=mods_in, capture_output=True, text=True, check=True,
+                cwd=c.ROOT, env=env, input=mods_in, capture_output=True, text=True,
+            )
+            self.assertEqual(
+                scanned.returncode, 0,
+                f"SecurityPremises --bundle failed:\n{scanned.stdout}{scanned.stderr}",
             )
             prem_summary = json.loads(p_out.read_text(encoding="utf-8").splitlines()[-1])
             self.assertEqual(prem_summary["theorems"], 1)  # demoInst skipped via DownstreamInst
