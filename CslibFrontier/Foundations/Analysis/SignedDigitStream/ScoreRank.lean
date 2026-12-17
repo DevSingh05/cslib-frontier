@@ -7,9 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Elementary
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
-import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Ranking normalized scores by counting equal words

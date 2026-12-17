@@ -52,14 +52,41 @@ def RowTaskData.outputExpr {m : ℕ} (τ : RowTaskData m) (s c ζBits rounds : �
   | .copyBin j, false => bin (copyBinRouting τ.stage τ.frame.a (decide (j = 0)))
   | .pilotCorr _, false | .corr _, false => corr
 
+/-- The concrete parameters run more than `2048` iterations. -/
+private theorem concrete_k_gt : (2048 : ℝ) < concreteParams.k := by
+  have h := concreteParams.div_θ_lt_k (by norm_num)
+  rw [show concreteParams.L = 1 from concrete_L _ _,
+    show concreteParams.θ = 1 / (128 * 16) from concrete_θ _ _] at h
+  norm_num at h
+  exact_mod_cast h
+
+/-- A power of two room for the rounds bounds the entries. -/
+private theorem entryCap_le_of_rounds {s : ℕ} (h : concreteParams.k + 2 ≤ 2 ^ s) :
+    max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ s := by
+  have hk := concrete_k_gt
+  have h' : (concreteParams.k : ℝ) + 2 ≤ 2 ^ s := by exact_mod_cast h
+  unfold entryCap
+  exact max_le (by linarith) (by linarith)
+
+/-- A power of two room for twice the atom cutoff is room for twice the entries. -/
+private theorem entryCap_le_of_atomCap {c : ℕ}
+    (h : 2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ c) :
+    2 * max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ c := by
+  have hk := concrete_k_gt
+  have hQ := concreteParams.le_Q concreteParams.toHierarchyParams.atomCap
+  have hθ₂ := concreteParams.θ₂_lt
+  have hk1 := le_max_left ((concreteParams.k : ℝ) + 1) concreteParams.θ₂
+  unfold HierarchyParams.atomCap at hQ h
+  unfold entryCap
+  rw [max_eq_left (by linarith)]
+  linarith
+
 /-- The selected expression gives the task's row function on the final signals and rank.
 The second-signal unit includes the exact dyadic sensitivity of the estimator. -/
 theorem RowTaskData.outputExpr_spec {P : ℕ} (τ : RowTask P concreteParams)
     (p : EstimatorParams) (s c ζBits : ℕ) {a : RowOutputInput → ℝ}
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (ha : ∀ i, |a i| ≤ 1)
-    (hs : max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ s)
     (hrounds : concreteParams.k + 2 ≤ 2 ^ s)
-    (hc : 2 * max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ c)
     (hcQ : 2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ c) :
     let expr := (ofTask τ).outputExpr s c ζBits concreteParams.k
     expr.Valid a ∧
@@ -98,7 +125,8 @@ theorem RowTaskData.outputExpr_spec {P : ℕ} (τ : RowTask P concreteParams)
     let entry := binEntryExpr s c concreteParams.k concreteParams.m (decide (τ.frame.a = 0)) routing
     let route := symbol.elim (fun _ : ℝ => 1) (copyRoute concreteParams τ.stage)
     hdecoded entry (binFn concreteParams τ.frame.a route)
-      (binEntryExpr_spec s c τ.stage τ.frame.a symbol (ha .first) hs hc)
+      (binEntryExpr_spec s c τ.stage τ.frame.a symbol (ha .first)
+        (entryCap_le_of_rounds hrounds) (entryCap_le_of_atomCap hcQ))
   have hcorr := hdecoded (correctionEntryExpr s c concreteParams.k)
     concreteParams.toHierarchyParams.atomCutoff
     (correctionEntryExpr_spec s c (ha .first) hrounds hcQ)
@@ -123,9 +151,7 @@ theorem RetentionInputDigits.taskOutputDigits_value {ι : Type} (x : RetentionIn
     (hzNorm : |streamVal (fun t => (x.oldDefault t).val)| ≤ 1)
     (hz : (2 : ℝ) ^ (b + 3) * streamVal (fun t => (x.oldDefault t).val) = z)
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹)
-    (hs : max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ (b + 3))
     (hrounds : concreteParams.k + 2 ≤ 2 ^ (b + 3))
-    (hc : 2 * max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ c)
     (hcQ : 2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ c)
     (y : ι) :
     let expr := (RowTaskData.ofTask τ).outputExpr (b + 3) c ζBits concreteParams.k
@@ -140,7 +166,7 @@ theorem RetentionInputDigits.taskOutputDigits_value {ι : Type} (x : RetentionIn
     · exact hnorm y 0
     · exact hnorm y 1
     · exact hrNorm
-  obtain ⟨hvalid, hval⟩ := RowTaskData.outputExpr_spec τ p (b + 3) c ζBits hζ ha hs hrounds hc hcQ
+  obtain ⟨hvalid, hval⟩ := RowTaskData.outputExpr_spec τ p (b + 3) c ζBits hζ ha hrounds hcQ
   unfold RetentionInputDigits.rowOutputDigits
   rw [NumExpr.streamVal_digits _ hvalid]
   refine ⟨NumExpr.abs_eval_le_one hvalid, ?_⟩

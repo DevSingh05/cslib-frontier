@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedPorts
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.PortDigits
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TaskOutputDigits
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.ScoreRank
 import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 
@@ -88,7 +87,7 @@ def columnMultiplierExpr : Option ℕ → NumExpr (Option ℕ)
 
 /-- Read the detector digits at the terminal, or return the stream of one when no detector
 calls are needed. -/
-noncomputable def RowCallData.columnMultiplierDigits {m : ℕ} (r : RowCallData m) (rounds : ℕ)
+def RowCallData.columnMultiplierDigits {m : ℕ} (r : RowCallData m) (rounds : ℕ)
     (read : VecCallData → ℕ → Dig) (t : ℕ) : Dig :=
   let expr := columnMultiplierExpr (r.task.multiplierCount rounds)
   expr.digits (fun i => i.elim (fun _ => zeroDig) fun i => read (r.terminalDetectorCall i)) t
@@ -163,7 +162,7 @@ private theorem columnGateExpr_spec {a : Unit → ℝ} (ha : |a ()| ≤ 1) :
   norm_num [NumExpr.eval]
 
 /-- Apply the incoming cutoff to a normalized column rank stream. -/
-noncomputable def columnGateFromRankDigits (rank : ℕ → Dig) (t : ℕ) : Dig :=
+def columnGateFromRankDigits (rank : ℕ → Dig) (t : ℕ) : Dig :=
   columnGateExpr.digits (fun _ => rank) t
 
 private theorem columnGateFromRankDigits_value (rank : ℕ → Dig) {z : ℝ} (hz : |z| ≤ 1)
@@ -190,7 +189,7 @@ theorem taskGateDigits_value {P : ℕ} [Fact P.Prime] {B : HierarchyBase concret
     let sources : Finset (ZMod P) := {x | τ.frame.X (copyBase P concreteParams) σ x}
     (∀ t q, 0 < q → q ≤ 2 ^ t →
       count t q = min (concreteParams.incomingCap) #{x ∈ sources | scoreWord (read x) t = q}) →
-    (∀ x, (streamVal fun t => (read x t).val) = score x) →
+    (∀ x ∈ sources, (streamVal fun t => (read x t).val) = score x) →
     (streamVal fun t =>
       (columnGateFromRankDigits (scoreBucketRankDigit count (concreteParams.incomingCap)) t).val) =
       taskGate p B E M τ σ y := by
@@ -199,8 +198,8 @@ theorem taskGateDigits_value {P : ℕ} [Fact P.Prime] {B : HierarchyBase concret
   have hs x : score x ≤ 1 := polynomialAuxCutoff4_le_one _ _ _
   have hval := streamVal_scoreBucketRankDigit sources read concreteParams.incomingCap_pos count
     hcount
-    (fun x _ => (hread x).trans_le (hs x))
-  simp_rw [hread] at hval
+    (fun x hx => (hread x hx).trans_le (hs x))
+  rw [Finset.kthLargest_congr hread] at hval
   refine columnGateFromRankDigits_value _ ?_ hval
   rw [abs_of_nonneg Finset.kthLargest_nonneg]
   exact Finset.kthLargest_le (by norm_num) fun x _ => hs x
@@ -213,15 +212,11 @@ private def rank {m : ℕ} (τ : RowTaskData m) (rounds : ℕ) : ℕ :=
   1 + stageLag rounds * τ.stage + τ.kind.depth rounds + if τ.prep then 0 else 1
 
 /-- Test whether the stored task fits the estimator's budget at its rank and frame. -/
-def isOpen {m : ℕ} (τ : RowTaskData m) (rounds A M : ℕ) : Bool :=
+private def isOpen {m : ℕ} (τ : RowTaskData m) (rounds A M : ℕ) : Bool :=
   decide (Open A M (τ.rank rounds) τ.frame.a τ.frame.u)
 
 private def scoreKind {m : ℕ} : RowKind (Fin (m + 1)) → Bool
   | .score _ => true
-  | _ => false
-
-private def narrowKind {m : ℕ} : RowKind (Fin (m + 1)) → Bool
-  | .pilotCorr _ | .corr _ => true
   | _ => false
 
 /-- Select the output at the requested place. The branches of a present request are the row
@@ -230,7 +225,7 @@ def estimateRequest {m : ℕ} (τ : RowTaskData m) (P rounds A M : ℕ) (σ : En
     (y place : ℕ) : Option (Bool × ℕ) :=
   if τ.isOpen rounds A M &&
       (τ.prep || scoreKind τ.kind || τ.frame.terminalFits P m τ.frame.t [] σ y) then
-    some (narrowKind τ.kind, place)
+    some (τ.kind.isCorrection, place)
   else none
 
 open Classical in
@@ -257,9 +252,8 @@ theorem estimateRequest_ofTask {HP : FourthRootHierarchyParams 16 1 16 32 8}
   change (if decide (Open A M τ.rank τ.frame.a τ.frame.u) &&
     (τ.prep || scoreKind τ.kind ||
       (RowFrameData.ofFrame τ.frame).terminalFits P HP.m τ.frame.t [] (ofEnv σ) y.val) then
-        some (narrowKind τ.kind, t) else none) = _
-  simp only [Bool.and_eq_true, decide_eq_true_eq, hguard]
-  cases hk : τ.kind <;> simp [narrowKind, RowTask.detectors, hk]
+        some (τ.kind.isCorrection, t) else none) = _
+  simp only [Bool.and_eq_true, decide_eq_true_eq, hguard, RowTask.detectors_isSome]
 
 end RowTaskData
 
@@ -271,11 +265,11 @@ inductive NarrowOutputInput
   deriving Fintype
 
 /-- Multiply the row stream by the two column factors at the terminal. -/
-def narrowOutputExpr : NumExpr NarrowOutputInput :=
+private def narrowOutputExpr : NumExpr NarrowOutputInput :=
   .mul (.leaf .row) (.mul (.leaf .gate) (.leaf .multiplier))
 
 /-- The row estimate stream in the row output unit. -/
-noncomputable def rowEstimateDigit (request : Option (Bool × ℕ))
+def rowEstimateDigit (request : Option (Bool × ℕ))
     (read : NarrowOutputInput → ℕ → Dig) : Dig :=
   match request with
   | none => zeroDig

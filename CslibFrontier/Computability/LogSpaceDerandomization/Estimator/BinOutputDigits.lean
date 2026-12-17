@@ -44,16 +44,6 @@ def copyBinRouting (stage k : ℕ) (primary : Bool) : BinRouting :=
   if k ≤ stage + 1 then .uniform
   else if k = stage + 2 then .transition primary else .onlyPrimary primary
 
-private theorem cutoff_zero' {t : ℝ} (ht : t ≤ 1 / 2) : cutoff t = 0 :=
-  polynomialSwitch4_of_le (by norm_num) ht
-
-private theorem cutoff_one' {t : ℝ} (ht : 1 ≤ t) : cutoff t = 1 :=
-  polynomialSwitch4_of_ge (by norm_num) ht
-
-private theorem rate_succ (k : ℕ) : rate k = 16 * rate (k + 1) := by
-  rw [rate_eq_source_grid, rate_eq_source_grid, pow_succ]
-  ring
-
 private noncomputable def BinRouting.factor (m : ℕ) (x : ℝ) : BinRouting → ℝ
   | .unrouted => 1
   | .uniform => 1 / (m + 1)
@@ -94,13 +84,13 @@ private theorem weight_eq (k : ℕ) (x : ℝ) :
 private theorem fine_weight_zero {k : ℕ} (hk : k ≠ 0) {x : ℝ} (hx : 16 ≤ x) :
     binOutputWeight k x = 0 := by
   unfold binOutputWeight
-  rw [ite_eq_right hk, cutoff_one' (by linarith),
+  rw [ite_eq_right hk, cutoff_of_one_le (by linarith),
     polynomialSwitch4_of_ge (by norm_num) hx, sub_self]
 
 private theorem weight_zero_of_le_half (k : ℕ) {x : ℝ} (hx : x ≤ 1 / 2) :
     binOutputWeight k x = 0 := by
   unfold binOutputWeight
-  rw [cutoff_zero' hx, polynomialSwitch4_of_le (by norm_num) (show x ≤ 8 by linarith)]
+  rw [cutoff_of_le_half hx, polynomialSwitch4_of_le (by norm_num) (show x ≤ 8 by linarith)]
   split_ifs <;> exact sub_self _
 
 private theorem binFn_eq_factors (k : ℕ) (x : ℝ) (route : ℝ → ℝ) :
@@ -212,10 +202,14 @@ def binEntryExpr (s c rounds copies : ℕ) (top : Bool) (routing : BinRouting) :
 
 variable {a : RowOutputInput → ℝ} {s : ℕ} {arg : NumExpr RowOutputInput}
 
-private theorem switch_valid_of_le_sixteen (hs : (16 : ℚ) ≤ 2 ^ s) (harg : arg.Valid a)
-    {α β : ℚ} (h : α < β) (hα : 0 ≤ α) (hβ : β ≤ 16) :
-    (NumExpr.switch α β s arg).Valid a := by
-  refine NumExpr.valid_switch harg h ?_ ?_
+/-- A switch between thresholds in `[0, 16]` of an argument in units of `2 ^ s` is valid and
+evaluates to the polynomial switch. -/
+private theorem switch_spec (hs : (16 : ℚ) ≤ 2 ^ s) (harg : arg.Valid a) {α β : ℚ}
+    (h : α < β := by norm_num) (hα : 0 ≤ α := by norm_num) (hβ : β ≤ 16 := by norm_num) :
+    (NumExpr.switch α β s arg).Valid a ∧
+      (NumExpr.switch α β s arg).eval a =
+        polynomialSwitch4 (α : ℝ) β ((2 : ℝ) ^ s * arg.eval a) := by
+  refine ⟨NumExpr.valid_switch harg h ?_ ?_, by exact_mod_cast NumExpr.eval_switch h s arg⟩
   · rw [abs_of_nonneg hα]
     linarith
   · rw [pow_succ]
@@ -224,27 +218,18 @@ private theorem switch_valid_of_le_sixteen (hs : (16 : ℚ) ≤ 2 ^ s) (harg : a
 private theorem binWeightExpr_spec (k : ℕ) (hs : (16 : ℚ) ≤ 2 ^ s) (harg : arg.Valid a) :
     (binWeightExpr s (decide (k = 0)) arg).Valid a ∧
       (binWeightExpr s (decide (k = 0)) arg).eval a = binOutputWeight k (2 ^ s * arg.eval a) := by
-  have he := switch_valid_of_le_sixteen hs harg (α := 1 / 2) (β := 1)
-    (by norm_num) (by norm_num) (by norm_num)
-  have heval := NumExpr.eval_switch (a := a) (α := 1 / 2) (β := 1) (by norm_num) s arg
-  push_cast at heval
+  obtain ⟨he, heval⟩ := switch_spec (α := 1 / 2) (β := 1) hs harg
   by_cases hk : k = 0
   · simp only [binWeightExpr, decide_eq_true_eq, hk, ↓reduceIte, binOutputWeight, sub_zero,
       cutoff]
-    exact ⟨he, heval⟩
-  have hl := switch_valid_of_le_sixteen hs harg (α := 8) (β := 16)
-    (by norm_num) (by norm_num) (by norm_num)
-  have hlval := NumExpr.eval_switch (a := a) (α := 8) (β := 16) (by norm_num) s arg
-  push_cast at hlval
+    exact ⟨he, by simpa only [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using heval⟩
+  obtain ⟨hl, hlval⟩ := switch_spec (α := 8) (β := 16) hs harg
   simp only [binWeightExpr, decide_eq_true_eq, hk, ↓reduceIte, NumExpr.Valid, binOutputWeight,
-    NumExpr.eval, pow_one, div_self (by norm_num : (2 : ℝ) ≠ 0), one_mul, heval, hlval, cutoff]
-  refine ⟨⟨he, hl, le_rfl, ?_⟩, sub_eq_add_neg _ _ |>.symm⟩
-  rw [abs_le]
-  constructor <;> linarith [
-    polynomialSwitch4_nonneg (1 / 2 : ℝ) 1 (2 ^ s * arg.eval a),
-    polynomialSwitch4_le_one (1 / 2 : ℝ) 1 (2 ^ s * arg.eval a),
-    polynomialSwitch4_nonneg (8 : ℝ) 16 (2 ^ s * arg.eval a),
-    polynomialSwitch4_le_one (8 : ℝ) 16 (2 ^ s * arg.eval a)]
+    NumExpr.eval, pow_one, div_self (by norm_num : (2 : ℝ) ≠ 0), one_mul, heval, hlval, cutoff,
+    Rat.cast_div, Rat.cast_one, Rat.cast_ofNat, ← sub_eq_add_neg]
+  exact ⟨⟨he, hl, le_rfl, abs_sub_le_of_nonneg_of_le (polynomialSwitch4_nonneg _ _ _)
+    (polynomialSwitch4_le_one _ _ _) (polynomialSwitch4_nonneg _ _ _)
+    (polynomialSwitch4_le_one _ _ _)⟩, trivial⟩
 
 private theorem BinRouting.expr_spec (routing : BinRouting) (m : ℕ)
     (hs : (16 : ℚ) ≤ 2 ^ s) (harg : arg.Valid a) :
@@ -259,10 +244,8 @@ private theorem BinRouting.expr_spec (routing : BinRouting) (m : ℕ)
     cases b <;> exact ⟨⟨by decide, by decide⟩, by norm_num [expr, NumExpr.eval, factor]⟩
   | transition primary =>
     let χ := NumExpr.switch 2 4 s arg
-    have hχ : χ.Valid a := switch_valid_of_le_sixteen hs harg
-      (by norm_num) (by norm_num) (by norm_num)
-    have hχVal : χ.eval a = polynomialSwitch4 (2 : ℝ) 4 (2 ^ s * arg.eval a) := by
-      exact_mod_cast NumExpr.eval_switch (a := a) (α := 2) (β := 4) (by norm_num) s arg
+    obtain ⟨hχ, hχVal⟩ := switch_spec (α := 2) (β := 4) hs harg
+    simp only [Rat.cast_ofNat] at hχVal
     cases primary
     · refine ⟨⟨hc, hχ⟩, ?_⟩
       change ((1 : ℕ) : ℝ) / ((m + 1 : ℕ) : ℝ) * χ.eval a = _
@@ -294,16 +277,12 @@ theorem binEntryExpr_spec (s c stage k : ℕ) (symbol : Option (Fin (concretePar
   let arg := binArgExpr s concreteParams.k top
   let x := (2 : ℝ) ^ s * a .first
   let B := max (entryCap concreteParams) 16
-  have hs₁ : (16 : ℚ) ≤ 2 ^ s := by
-    exact_mod_cast (le_max_right (entryCap concreteParams) (16 : ℝ)).trans hs
+  have hs₁ : (16 : ℚ) ≤ 2 ^ s := by exact_mod_cast (le_max_right _ _).trans hs
   have hcap : (if top then concreteParams.k + 1 else 16) ≤ 2 ^ s := by
-    by_cases hk : k = 0
-    · simp only [top, decide_eq_true_eq, hk, ↓reduceIte]
-      have h := (le_max_left (entryCap concreteParams) (16 : ℝ)).trans hs
-      unfold entryCap at h
-      exact_mod_cast h
-    · simp only [top, decide_eq_true_eq, hk, ↓reduceIte]
-      exact_mod_cast hs₁
+    have h := (le_max_left (entryCap concreteParams) (16 : ℝ)).trans hs
+    unfold entryCap at h
+    split
+    exacts [by exact_mod_cast h, by exact_mod_cast hs₁]
   have harg : arg.Valid a := ⟨⟨hcap, by positivity⟩, ⟨by decide, by decide⟩, hx⟩
   have hargVal : (2 : ℝ) ^ s * arg.eval a = binArgument k x := by
     simp only [arg, binArgExpr, NumExpr.eval, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_zero,

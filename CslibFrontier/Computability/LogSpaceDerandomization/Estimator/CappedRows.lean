@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedReads
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowEstimateDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TaskOutputDigits
 
 /-!
 # Row digits computed from the reads
@@ -66,13 +67,13 @@ The multiplier reads the terminal detectors of the call at cursor `y`. -/
   (cappedPos read p N ζBits ηBits c margin precision K τ M σ x port).elim
     (fun _ => zeroDig) fun y =>
     let s := c + 4 + margin + 3
-    let output (x : ZMod P) (expr : NumExpr RowOutputInput) :=
-      (encodedStreams read p N ζBits ηBits c margin τ M σ x).rowOutputDigits expr
-        (encodedPos read p N ζBits ηBits c margin τ M σ x) concreteParams.K
+    let output (z : ZMod P) (expr : NumExpr RowOutputInput) :=
+      (encodedStreams read p N ζBits ηBits c margin τ M σ z).rowOutputDigits expr
+        (encodedPos read p N ζBits ηBits c margin τ M σ z) concreteParams.K
         (compatibleCapacity concreteParams.K 1 0) (some y)
-    let sources : Finset (ZMod P) := {x | τ.frame.X (copyBase P concreteParams) σ x}
+    let sources : Finset (ZMod P) := {z | τ.frame.X (copyBase P concreteParams) σ z}
     let count (t q : ℕ) := min concreteParams.incomingCap
-      #{x ∈ sources | scoreWord (output x (unitRowExpr s .auxiliary)) t = q}
+      #{z ∈ sources | scoreWord (output z (unitRowExpr s .auxiliary)) t = q}
     let operand : NarrowOutputInput → ℕ → Dig
       | .row => output x ((RowTaskData.ofTask τ).outputExpr s c ζBits concreteParams.k)
       | .gate => columnGateFromRankDigits (scoreBucketRankDigit count concreteParams.incomingCap)
@@ -162,37 +163,36 @@ theorem cappedReads_row (p : EstimatorParams) (N ζBits ηBits c margin precisio
   DescriptorRead.ofSteps_row r fun _ _ h =>
     cappedRowRead_congr p N ζBits ηBits c margin precision K r h
 
-variable {N : ℕ} [NeZero N] {B : HierarchyBase concreteParams}
+variable {N : ℕ} {B : HierarchyBase concreteParams}
 
 open Classical in
 /-- **The row digits represent the port value.** Suppose the reads agree below `M` with a port
 system that covers below `M` and has the positions `cappedPos` at `M`. Then the digits of every
 port at `M` represent its value in the port unit `2 ^ c`. The row output is evaluated on the
 clamped rows, in the stream unit `2 ^ (c + 7 + margin)`, and these are the tables at `M` by
-`htable`. The hypotheses `hs`, `hrounds`, `hcE` and `hcQ` fit the row functions into these
-units. -/
+`htable`. -/
 theorem cappedRowDigits_value (p : EstimatorParams) (e₀ : ZMod P → ℝ)
     (Q : PortSystem P B N) {M ζBits ηBits c margin precision K : ℕ}
     (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (estimates p B e₀ m).Shaped)
-    (hs : max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ (c + 4 + margin + 3))
-    (hrounds : concreteParams.k + 2 ≤ 2 ^ (c + 4 + margin + 3))
-    (hcE : 2 * max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ c)
-    (hcQ : 2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ c)
-    (htable : ∀ τ σ x y,
-      taskTable p B (estimates p B e₀) M τ (taskFn p τ) σ x y =
-        taskClamped p B (estimates p B e₀) M (c + 4 + margin) τ (taskFn p τ) σ x y)
     (read : DescriptorRead concreteParams.m) (hread : read.Agrees Q (estimates p B e₀) c M 1)
-    (hpos : ∀ τ, Q.pos τ M = cappedPos read p N ζBits ηBits c margin precision K τ M)
-    (τ : RowTask P concreteParams) (σ : Environment P 3) (port : Fin N) (x : ZMod P) :
+    (τ : RowTask P concreteParams) (σ : Environment P 3) (port : Fin N) (x : ZMod P)
+    (htable : ∀ y, taskTable p B (estimates p B e₀) M τ (taskFn p τ) σ x y =
+      taskClamped p B (estimates p B e₀) M (c + 4 + margin) τ (taskFn p τ) σ x y)
+    (hpos : Q.pos τ M σ x port = cappedPos read p N ζBits ηBits c margin precision K τ M σ x port) :
     (2 : ℝ) ^ c * streamVal (fun t =>
       (cappedRowDigits read p N ζBits ηBits c margin precision K τ M σ port x t).val) =
       Q.val (estimates p B e₀) τ M σ x port := by
+  have : NeZero N := ⟨fun h => (h ▸ port).elim0⟩
+  have hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin) :=
+    by linarith [concreteParams.θ_pos]
+  obtain ⟨-, -, hk, hQ⟩ := caps_le_of_lineCap_le hline
+  have hrounds : concreteParams.k + 2 ≤ 2 ^ (c + 4 + margin + 3) :=
+    hk.trans (Nat.pow_le_pow_right two_pos (by omega))
   have hζ0 : 0 < p.ζ := by
     rw [hζ]
     positivity
@@ -215,15 +215,11 @@ theorem cappedRowDigits_value (p : EstimatorParams) (e₀ : ZMod P → ℝ)
     obtain ⟨hw, hz⟩ := values x
     have output := (encodedStreams read p N ζBits ηBits c margin τ M σ x).taskOutputDigits_value
       τ p (c + 4 + margin) c ζBits hlist (NormalizedRow.rank_pos concreteParams) dz hnorm hw
-      hzNorm hz hζ hs hrounds hcE hcQ y
-    refine rowEstimateDigit_value p τ M c σ x y _ (fun _ => output.2.trans (htable τ σ x y).symm)
+      hzNorm hz hζ hrounds hQ y
+    refine rowEstimateDigit_value p τ M c σ x y _ (fun _ => output.2.trans (htable y).symm)
       (fun _ _ => output.1) (fun _ _ => ?_) (fun enabled _ => ?_)
-    · refine taskGateDigits_value p M (c + 4 + margin) τ σ y hθ hζ0.le hζ1 hE _
-        (fun z => (encodedStreams read p N ζBits ηBits c margin τ M σ z).rowOutputDigits
-          (unitRowExpr (c + 4 + margin + 3) .auxiliary)
-          (encodedPos read p N ζBits ηBits c margin τ M σ z) concreteParams.K
-          (compatibleCapacity concreteParams.K 1 0) (some y))
-        (fun _ _ _ _ => rfl) fun z => ?_
+    · refine taskGateDigits_value p M (c + 4 + margin) τ σ y hθ hζ0.le hζ1 hE _ _
+        (fun _ _ _ _ => rfl) fun z _ => ?_
       obtain ⟨hlist, dz, hnorm, hzNorm⟩ := inputs z
       obtain ⟨hw, hz⟩ := values z
       exact (encodedStreams read p N ζBits ηBits c margin τ M σ z).unitRowDigits_value
@@ -247,18 +243,13 @@ theorem PortSystem.exists_cappedPos_readAgrees_of_vectors (p : EstimatorParams)
     (e₀ : ZMod P → ℝ) (Q₀ : PortSystem P B N)
     {ζBits ηBits c margin precision K : ℕ}
     (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (estimates p B e₀ m).Shaped)
     (hprec : 6 * (2 : ℝ) ^ (c + 4 + margin + 3) ≤ concreteParams.θ / 10000 * 2 ^ precision)
     (hK : concreteParams.incomingCap ≤ K + 1)
-    (hs : max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ (c + 4 + margin + 3))
-    (hrounds : concreteParams.k + 2 ≤ 2 ^ (c + 4 + margin + 3))
-    (hcE : 2 * max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ c)
-    (hcQ : 2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ c)
     (htable : ∀ M τ σ x y,
       taskTable p B (estimates p B e₀) M τ (taskFn p τ) σ x y =
         taskClamped p B (estimates p B e₀) M (c + 4 + margin) τ (taskFn p τ) σ x y)
@@ -284,7 +275,7 @@ theorem PortSystem.exists_cappedPos_readAgrees_of_vectors (p : EstimatorParams)
     (cappedReads_position p N ζBits ηBits c margin precision K basePort baseCount _ vecStep)
     fun M Q hQb hcov hpos hagree => ⟨fun τ σ port x => ?_, hvecs M Q hQb hcov hpos hagree⟩
   rw [cappedReads_row, cappedRowRead_ofTask]
-  exact cappedRowDigits_value p e₀ Q (fun hk => hcov _ hk) hc hline hb hθ hζ hη hE hs hrounds
-    hcE hcQ (htable M) _ hagree (fun τ => hpos M le_rfl τ) τ σ port x
+  exact cappedRowDigits_value p e₀ Q (fun hk => hcov _ hk) hline hθ hζ hη hE _ hagree τ σ port x
+    (htable M τ σ x) (by rw [hpos M le_rfl τ])
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
