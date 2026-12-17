@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.BasePorts
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.BasePorts
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedVectors
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Induction
@@ -17,10 +17,10 @@ import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Induction
 
 The reads of an input are built budget by budget: positions, row digits and vector digits at each
 budget are computed from the reads below it (`cappedPositionRead`, `cappedRowRead`,
-`cappedVecRead`), over the base ports `PairedTimeLayerFamily.basePort` of the input. The vector
-digits at the start task, the estimator budget and the primary copy of the start vertex represent
-the start estimate exactly, for every environment. A prefix of seven digits is therefore within
-`1 / 8` of it.
+`cappedVecRead`), over the outgoing ports `PairedTimeLayerFamily.outPortNat` of the input. The
+vector digits at the start task, the estimator budget and the primary copy of the start vertex
+represent the start estimate exactly, for every environment. A prefix of seven digits is
+therefore within `1 / 8` of it.
 
 The constants of the reads (`ReaderParams`) depend only on the hierarchy parameters, and constants
 meeting the precision conditions exist (`ReaderParams.exists_valid`).
@@ -80,19 +80,12 @@ structure ReaderParams.Valid (q : ReaderParams) : Prop where
   capacity : compatibleCapacity concreteParams.K 1 0 ≤ q.N
   /-- The sum of the ports of a row fits into the vector unit. -/
   ports : q.N ≤ 2 ^ q.r
-  three_le : 3 ≤ q.c
   /-- The lines fit into the row unit. -/
   line : lineCap concreteParams ≤ (2 : ℝ) ^ q.c
-  /-- The entries fit into the row unit. -/
-  entry : 2 * max (entryCap concreteParams) 16 ≤ (2 : ℝ) ^ q.c
-  /-- The atom scale fits into the row unit. -/
-  atom : 2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ q.c
   /-- The clamping range covers the increments and the saturation threshold of the decoders. -/
   clamp : max 1 (max concreteParams.toHierarchyParams.atomCap (max (entryCap concreteParams) 16)) +
       2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
     (2 : ℝ) ^ (q.c + 4 + q.margin)
-  /-- The rounds of the score ranks fit into the clamped range. -/
-  rounds : concreteParams.k + 2 ≤ 2 ^ (q.c + 4 + q.margin + 3)
   /-- The precision of the compressed rows resolves the clamped range. -/
   precision : 6 * (2 : ℝ) ^ (q.c + 4 + q.margin + 3) ≤
     concreteParams.θ / 10000 * 2 ^ q.precision
@@ -103,33 +96,23 @@ namespace ReaderParams
 
 /-- **Valid constants of the reads exist.** -/
 theorem exists_valid : ∃ q : ReaderParams, q.Valid := by
-  obtain ⟨c₀, hc₀⟩ := pow_unbounded_of_one_lt (max (lineCap concreteParams)
-    (max (2 * max (entryCap concreteParams) 16)
-      (2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap))) one_lt_two
+  obtain ⟨c, hc⟩ := pow_unbounded_of_one_lt (lineCap concreteParams) one_lt_two
   obtain ⟨margin, hmargin⟩ := pow_unbounded_of_one_lt
     (max 1 (max concreteParams.toHierarchyParams.atomCap (max (entryCap concreteParams) 16)) +
       2 * (scaleCount concreteParams + 1) * lineCap concreteParams) one_lt_two
-  set c := c₀ + concreteParams.k + 3
   have hθ : 0 < concreteParams.θ / 10000 := by
     have := concreteParams.θ_pos
     positivity
   obtain ⟨precision, hprec⟩ := pow_unbounded_of_one_lt
     (6 * (2 : ℝ) ^ (c + 4 + margin + 3) / (concreteParams.θ / 10000)) one_lt_two
-  have hc : (2 : ℝ) ^ c₀ ≤ 2 ^ c := pow_le_pow_right₀ one_le_two (by omega)
   have hcm : (2 : ℝ) ^ margin ≤ 2 ^ (c + 4 + margin) :=
     pow_le_pow_right₀ one_le_two (by omega)
   refine ⟨⟨c, margin, precision, concreteParams.incomingCap,
     compatibleCapacity concreteParams.K 1 0, compatibleCapacity concreteParams.K 1 0⟩,
-    le_rfl, Nat.lt_two_pow_self.le, Nat.le_add_left 3 _, ?_, ?_, ?_,
-    (hmargin.trans_le hcm).le, ?_, ?_, Nat.le_succ _⟩
-  · exact (le_max_left _ _).trans (hc₀.le.trans hc)
-  · exact ((le_max_left _ _).trans (le_max_right _ _)).trans (hc₀.le.trans hc)
-  · exact ((le_max_right _ _).trans (le_max_right _ _)).trans (hc₀.le.trans hc)
-  · exact (show concreteParams.k + 2 ≤ c + 4 + margin + 3 by omega).trans
-      Nat.lt_two_pow_self.le
-  · rw [div_lt_iff₀ hθ] at hprec
-    change 6 * (2 : ℝ) ^ (c + 4 + margin + 3) ≤ concreteParams.θ / 10000 * 2 ^ precision
-    linarith
+    le_rfl, Nat.lt_two_pow_self.le, hc.le, (hmargin.trans_le hcm).le, ?_, Nat.le_succ _⟩
+  rw [div_lt_iff₀ hθ] at hprec
+  change 6 * (2 : ℝ) ^ (c + 4 + margin + 3) ≤ concreteParams.θ / 10000 * 2 ^ precision
+  linarith
 
 end ReaderParams
 
@@ -160,13 +143,12 @@ theorem streamVal_rewardDigits {P : ℕ} (a : α) (y : ZMod P) :
 variable (q : ReaderParams) (s : StartParams)
 
 /-- The reads of an input built budget by budget, with the constants `q` and the estimator
-parameters of `s`: the base ports `basePort` with their counts `outCount`, positions
+parameters of `s`: the base ports `outPortNat` with their counts `outCount`, positions
 `cappedPositionRead`, row digits `cappedRowRead` and vector digits `cappedVecRead` with the reward
 digits `rewardDigits`, each computed from the reads below its budget. -/
 @[expose] noncomputable def idealReads (a : α) : DescriptorRead concreteParams.m :=
   cappedReads (F.modulus s a) (s.toParams (F.logSize a)) q.N s.ζBits s.ηBits q.c q.margin
-    q.precision q.K (fun u p => (F.basePort a (F.modulus s a) (u : ZMod (F.modulus s a)) p).map
-      ZMod.val) (F.outCount a)
+    q.precision q.K (fun u p => (F.outPortNat a u p).map Prod.fst) (F.outCount a)
     (fun _ read => cappedRowRead (F.modulus s a) read (s.toParams (F.logSize a)) q.N s.ζBits
       s.ηBits q.c q.margin q.precision q.K)
     (fun _ read => cappedVecRead (F.modulus s a) read (s.toParams (F.logSize a)) q.N s.ζBits
@@ -190,23 +172,20 @@ private theorem two_le_N (hq : q.Valid) : 2 ≤ q.N := by
   nlinarith [Nat.one_le_two_pow (n := 64 * dyadicSlack 1 0)]
 
 open Classical in
-/-- The facts shared by the results on the reads: the bounds that valid constants give, and one
-port system that covers every budget and agrees with the reads at every budget. -/
-private theorem idealSetup (hq : q.Valid) (hs : s.Valid concreteParams) (a : α) :
-    let P := F.modulus s a
-    let p := s.toParams (F.logSize a)
-    let B := F.hierarchyBase concreteParams a
-    let E := estimates p B (F.fieldReward P a)
-    (∀ m, (E m).Shaped) ∧
-    2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (q.c + 4 + q.margin) ∧
-    concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
-      (2 : ℝ) ^ (q.c + 4 + q.margin) ∧
-    ∃ Q : PortSystem P B q.N, ∀ M, Q.CoversRowsAt E M ∧
-    (F.idealReads q s a).Agrees Q E q.c M 1 := by
-  intro P p B E
+/-- **The reads represent the start estimate.** For valid constants of the reads and of the
+estimator, the digits that the reads built budget by budget give at the start task, the estimator
+budget and the primary copy of the start vertex represent the start estimate, in every
+environment. -/
+theorem streamVal_idealStartDigits (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
+    (σ : Environment (F.modulus s a) 3) :
+    (streamVal fun t => (F.idealStartDigits q s a σ t).val) =
+      F.startEstimate concreteParams s a σ := by
+  let P := F.modulus s a
   let L := F.logSize a
+  let p := s.toParams L
+  let B := F.hierarchyBase concreteParams a
+  let E := estimates p B (F.fieldReward P a)
   have hN := two_le_N hq
-  have : NeZero q.N := ⟨by omega⟩
   obtain ⟨h0, -, -⟩ := hs L P B (F.three_le_logSize a) (F.dim_le_two_pow a) (lt_modulus a)
     (modulus_le a)
   have hdim : F.dim a ≤ P := by simpa [B, HierarchyBase.size, hierarchyBase] using h0
@@ -228,64 +207,36 @@ private theorem idealSetup (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
       base_cover := fun _ _ h => by
         obtain ⟨i, hi, h⟩ := basePort_cover h0 h
         exact ⟨⟨i, by omega⟩, h⟩ }
+  have hcount : (F.idealReads q s a).baseCount = F.outCount a := by
+    simp only [idealReads, cappedReads, DescriptorRead.ofSteps_baseCount]
   have h₀ : (F.idealReads q s a).Agrees Q₀ E q.c 0 1 :=
     { basePort := fun x i => by
-        simp only [idealReads, cappedReads, DescriptorRead.ofSteps, ZMod.natCast_zmod_val]
-        rfl
-      baseCount_le := fun x i => F.outCount_le_two a x.val i.val
-      stage := fun x i y h => stage_basePort h0 h
+        simp only [Q₀, idealReads, cappedReads, DescriptorRead.ofSteps_basePort, basePort,
+          Option.map_map]
+        cases h : F.outPortNat a x.val i.val with
+        | none => rfl
+        | some vq =>
+          obtain ⟨-, -, hv, -⟩ := F.bounds_of_outPortNat_eq_some a h
+          exact congrArg some (ZMod.val_natCast_of_lt (hv.trans_le hdim))
+      baseCount_le := fun x i => hcount ▸ F.outCount_le_two a x.val i.val
+      stage := fun x i y h => hcount ▸ stage_basePort h0 h
       position := fun _ _ _ _ _ h => absurd h (Nat.not_le_of_gt (Nat.succ_pos _))
       row := fun _ _ _ _ _ h => absurd h (Nat.not_le_of_gt (Nat.succ_pos _))
       vector := fun _ _ _ _ h => absurd h (Nat.not_le_of_gt (Nat.succ_pos _)) }
-  have hcap := hq.clamp
   have hθ : concreteParams.θ ≤
       max 1 (max concreteParams.toHierarchyParams.atomCap (max (entryCap concreteParams) 16)) :=
     concreteParams.θ_lt_θ₂.le.trans ((le_max_right _ _).trans
       (concreteParams.toHierarchyParams.atomCap_gt.le.trans
         ((le_max_left _ _).trans (le_max_right _ _))))
-  have hline := lineCap_nonneg (HP := concreteParams)
-  have hscale : (0 : ℝ) ≤ scaleCount concreteParams := Nat.cast_nonneg _
-  have hc7 : (2 : ℝ) ^ q.c ≤ 2 ^ (q.c + 4 + q.margin + 3) :=
-    pow_le_pow_right₀ one_le_two (by omega)
-  have hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
-      2 ^ (q.c + 4 + q.margin) := by
-    nlinarith [le_max_left (1 : ℝ) (max concreteParams.toHierarchyParams.atomCap
-      (max (entryCap concreteParams) 16))]
-  have hθc : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
-      (2 : ℝ) ^ (q.c + 4 + q.margin) := by
-    nlinarith
   have htable (M : ℕ) (τ : RowTask P concreteParams) (σ : Environment P 3) (x y : ZMod P) :=
     taskTable_eq_taskClamped_of_le (B := B) (M := M)
-      ((add_le_add_left (le_max_right _ _) _).trans hcap) hζ0 hζ1 hE τ σ x y
+      ((add_le_add_left (le_max_right _ _) _).trans hq.clamp) hζ0 hζ1 hE τ σ x y
   obtain ⟨Q, -, -, hQ⟩ := PortSystem.exists_cappedPos_readAgrees p (F.fieldReward P a) Q₀
-    hq.capacity hq.ports hq.three_le hq.line hb hθc rfl rfl hE hq.precision hq.columns
-    (by linarith [hq.entry, le_max_right (entryCap concreteParams) 16]) hq.rounds hq.entry hq.atom
+    hq.capacity hq.ports hq.line (by linarith [hq.clamp]) rfl rfl hE hq.precision hq.columns
     htable _ _ (F.rewardDigits a) (F.streamVal_rewardDigits a) (F.idealReads q s a) rfl h₀
-  exact ⟨hE, hb, hθc, Q, hQ⟩
-
-/-- **The reads represent the start estimate.** For valid constants of the reads and of the
-estimator, the digits that the reads built budget by budget give at the start task, the estimator
-budget and the primary copy of the start vertex represent the start estimate, in every
-environment. -/
-theorem streamVal_idealStartDigits (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
-    (σ : Environment (F.modulus s a) 3) :
-    (streamVal fun t => (F.idealStartDigits q s a σ t).val) =
-      F.startEstimate concreteParams s a σ := by
-  let P := F.modulus s a
-  let L := F.logSize a
-  let p := s.toParams L
-  have : NeZero q.N := ⟨(Nat.zero_lt_two.trans_le (two_le_N hq)).ne'⟩
-  obtain ⟨hE, hb, hθc, Q, hQ⟩ := idealSetup hq hs a
-  have hlt := (three_quarters_startEstimate (F := F) hs a).1
-  have hx : ((F.startCopy concreteParams a : ℕ) : ZMod P).val = F.startCopy concreteParams a :=
-    ZMod.val_cast_of_lt hlt
-  have h := cappedVecRead_value p (F.fieldReward P a) Q (fun hk => (hQ _).1) hq.three_le hq.line
-    hb hθc rfl rfl hE hq.capacity hq.ports (F.rewardDigits a) (F.streamVal_rewardDigits a)
-    (F.idealReads q s a) (hQ (8 * s.budget * L)).2 (startTask P L) σ
-    (F.startCopy concreteParams a : ZMod P)
-  rw [hx] at h
-  unfold idealStartDigits startEstimate
-  rw [idealReads, cappedReads_vector]
+  have h := (hQ (8 * s.budget * L + 1)).2.vector (startTask P L) (8 * s.budget * L) σ
+    (F.startCopy concreteParams a : ZMod P) le_rfl
+  rw [ZMod.val_cast_of_lt (three_quarters_startEstimate (F := F) hs a).1] at h
   exact h
 
 /-- **A digit prefix approximates the start estimate.** For valid constants, the first seven

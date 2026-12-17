@@ -27,20 +27,17 @@ and a copy symbol.
 ## Main definitions
 
 * `vecPrefixScale`, `vecPrefixDelay`: the common scale of the groups, and the delay of a group.
-* `VecCallData.prefixOperand`, `prefixFoldDigits`, `VecCallData.prefixDigits`: the digits of a
-  group in the common scale, of a partial sum, and of the prefix.
+* `VecCallData.prefixOperand`, `VecCallData.prefixDigits`: the digits of a group in the common
+  scale, and of the prefix.
 * `vectorClampDigit`, `VecCallData.estimateDigits`: the digits of a rescaled and clamped stream,
   and of the clamped prefix.
 * `VecTaskData.estimateRequest`: the guarded request of a stored vector task.
-* `VecKind.numberOfLines`, `VecKind.numberedLine`, `VecKind.lineAt`: the lines of a vector, by
-  numbers.
+* `VecKind.numberOfLines`, `VecKind.lineAt`: the lines of a vector, by numbers.
 * `VecCallData.vectorEstimateDigit`: the digits of a vector call.
 
 ## Main results
 
-* `vectorClampDigit_value`: the clamped digits represent the rescaled and clamped value.
 * `VecTaskData.estimateRequest_ofTask`: the stored request selects the branch of the estimator.
-* `VecKind.lineAt_val`: the decoded line of a number is its numbered line.
 * `vectorEstimateDigit_value`: the digits of a vector call represent the vector estimate.
 -/
 
@@ -69,47 +66,12 @@ open scoped BigOperators
   let d := dyadicSlack (groups a.clock) j
   delayDigits (vecPrefixDelay lines a.clock d) (a.groupDigits P m lines walk d x read)
 
-/-- The digits of the sum of the first `n` operands, added one at a time. -/
-@[expose] def prefixFoldDigits (operand : ℕ → ℕ → Dig) : ℕ → ℕ → Dig
-  | 0 => fun _ => zeroDig
-  | n + 1 => sumDigits 2 0 fun i => if i = 0 then operand n else prefixFoldDigits operand n
-
-private theorem prefixFoldDigits_value (operand : ℕ → ℕ → Dig) (n : ℕ)
-    (h : ∑ i ∈ range n, |streamVal (fun t => (operand i t).val)| ≤ 1) :
-    (streamVal fun t => (prefixFoldDigits operand n t).val) =
-      ∑ i ∈ range n, streamVal (fun t => (operand i t).val) := by
-  induction n with
-  | zero => simp [prefixFoldDigits, zeroDig, streamVal]
-  | succ n ih =>
-    rw [sum_range_succ] at h
-    have hn : ∑ i ∈ range n, |streamVal (fun t => (operand i t).val)| ≤ 1 :=
-      (le_add_of_nonneg_right (abs_nonneg _)).trans h
-    have hs := ih hn
-    have hearlier : |∑ i ∈ range n, streamVal (fun t => (operand i t).val)| ≤ 1 :=
-      (abs_sum_le_sum_abs _ _).trans hn
-    have hlast : |streamVal (fun t => (operand n t).val)| ≤ 1 :=
-      (le_add_of_nonneg_left (sum_nonneg fun _ _ => abs_nonneg _)).trans h
-    let x i := if i = 0 then operand n else prefixFoldDigits operand n
-    have hpair : ∑ i ∈ range 2, streamVal (fun t => (x i t).val) =
-        streamVal (fun t => (operand n t).val) +
-          ∑ i ∈ range n, streamVal (fun t => (operand i t).val) := by
-      simp [x, sum_range_succ, hs]
-    have hx : ∀ i < 2, |streamVal fun t => (x i t).val| ≤ 1 := by
-      intro i hi
-      by_cases h0 : i = 0
-      · simpa [x, h0] using hlast
-      · simpa [x, h0, hs] using hearlier
-    have hsum : |∑ i ∈ range 2, streamVal (fun t => (x i t).val)| ≤ 1 := by
-      rw [hpair]
-      exact (abs_add_le _ _).trans ((add_le_add le_rfl (abs_sum_le_sum_abs _ _)).trans
-        (by linarith))
-    change (streamVal fun t => (sumDigits 2 0 x t).val) = _
-    rw [streamVal_sumDigits x (by norm_num) hx hsum, hpair, sum_range_succ, add_comm]
-
-/-- The digits of the prefix of the vector call `a` at slack one, in the common scale. -/
+/-- The digits of the prefix of the vector call `a` at slack one, in the common scale: the sum of
+the operands of its groups, by a halving tree of depth `Nat.log2` of their number. -/
 @[expose] def VecCallData.prefixDigits (a : VecCallData) (P m lines walk x : ℕ)
     (read : ℕ → VecCallData → ℕ → Dig) : ℕ → Dig :=
-  prefixFoldDigits (a.prefixOperand P m lines walk x · read) (groups a.clock)
+  let g := groups a.clock
+  sumDigits g g.log2 (a.prefixOperand P m lines walk x · read)
 
 private theorem scale_group_le (lines M j : ℕ) :
     vecGroupScale lines (dyadicSlack (groups M) j) ≤ vecPrefixScale lines M := by
@@ -128,7 +90,7 @@ private theorem prefixDigits_spec {P L : ℕ} [Fact P.Prime]
     (read : ℕ → VecCallData → ℕ → Dig)
     (hread : ∀ (i : Fin L) b, b < M → ∀ env,
       (streamVal fun t => (read i ⟨.ofTask v, b, ofEnv env⟩ t).val) = Z i b env x)
-    (hZ : ∀ i m env, |Z i m env x| ≤ 1) :
+    (hZ : ∀ i m env, m < M → |Z i m env x| ≤ 1) :
     let a : VecCallData := ⟨.ofTask v, M, ofEnv σ⟩
     (2 : ℝ) ^ vecPrefixScale L M * streamVal
         (fun t => (a.prefixDigits P HP.m L walk x.val read t).val) =
@@ -153,7 +115,8 @@ private theorem prefixDigits_spec {P L : ℕ} [Fact P.Prime]
     rw [streamVal_delayDigits, ← hu, pow_add, mul_comm ((2 : ℝ) ^ e), mul_assoc,
       ← mul_assoc ((2 : ℝ) ^ e), mul_inv_cancel₀ (by positivity), one_mul]
     exact groupDigits_spec (HP := HP) v M walk d σ x Z read (fun i b env hb =>
-      hread i b ((Nat.lt_add_of_pos_right (dyadicSlack_pos (groups M) j)).trans_le hb) env) hZ
+      hread i b ((Nat.lt_add_of_pos_right (dyadicSlack_pos (groups M) j)).trans_le hb) env)
+      fun i m env hm => hZ i m env ((Nat.lt_add_of_pos_right (dyadicSlack_pos _ j)).trans_le hm)
   have hs : R * (∑ j ∈ range (groups M), streamVal (fun t => (f j t).val)) =
       ∑ j ∈ range (groups M), increment j := by
     rw [mul_sum]
@@ -168,7 +131,8 @@ private theorem prefixDigits_spec {P L : ℕ} [Fact P.Prime]
       _ ≤ ∑ j ∈ range (groups M), (2 * (L : ℝ) * (M + 1)) := by
         refine sum_le_sum fun j _ => ?_
         refine (abs_vectorPrefixIncrement_le (HP := HP) v M walk
-          (dyadicSlack (groups M) j) σ x Z hZ).trans ?_
+          (dyadicSlack (groups M) j) σ x Z fun i m env hm =>
+            hZ i m env ((Nat.lt_add_of_pos_right (dyadicSlack_pos _ j)).trans_le hm)).trans ?_
         push_cast
         exact mul_le_mul_of_nonneg_left (by exact_mod_cast dyadicSlack_groups_le M j)
           (by positivity)
@@ -176,11 +140,14 @@ private theorem prefixDigits_spec {P L : ℕ} [Fact P.Prime]
         simp only [sum_const, card_range, nsmul_eq_mul]
         dsimp only [R, vecPrefixScale]
         exact_mod_cast (Nat.lt_size_self (groups M * (2 * L * (M + 1)))).le
-  change R * streamVal (fun t => (prefixFoldDigits f (groups M) t).val) = atSlack 1
-  rw [prefixFoldDigits_value f (groups M) hn, hs]
-  exact sum_dyadic_slack_differences M atSlack
-    (slackPrefix_eq_zero (v.frame.walk (copyBase P HP) 0) walk M univ _ _
-      (groups_slack M).le σ x 0)
+  have hx (j : ℕ) (hj : j < groups M) : |streamVal fun t => (f j t).val| ≤ 1 :=
+    (single_le_sum (fun j _ => abs_nonneg _) (mem_range.mpr hj)).trans hn
+  change R * streamVal (fun t => (sumDigits (groups M) (groups M).log2 f t).val) = atSlack 1
+  rw [streamVal_sumDigits f Nat.lt_log2_self.le hx ((abs_sum_le_sum_abs _ _).trans hn), hs,
+    sum_dyadic_slack_differences M atSlack]
+  have hzero : atSlack (2 * dyadicSlack (groups M) 0) = 0 :=
+    slackPrefix_eq_zero (v.frame.walk (copyBase P HP) 0) walk M univ _ _ (groups_slack M).le σ x 0
+  rw [hzero, sub_zero]
 
 open Classical in
 private theorem slackPrefix_vecTable_mul {P L : ℕ} [Fact P.Prime]
@@ -209,7 +176,7 @@ private theorem slackPrefix_vecTable_mul {P L : ℕ} [Fact P.Prime]
     shiftClipDigit shift input
 
 /-- The clamped digits represent the scaled value clamped to `[0, 1]`. -/
-theorem vectorClampDigit_value (input : ℕ → Dig) (shift : ℕ) :
+private theorem vectorClampDigit_value (input : ℕ → Dig) (shift : ℕ) :
     (streamVal fun t => (vectorClampDigit input shift t).val) =
       max 0 (min 1 ((2 : ℝ) ^ shift * streamVal (fun t => (input t).val))) := by
   have hclip := streamVal_shiftClipDigit shift input
@@ -236,7 +203,7 @@ private theorem estimateDigits_value {P L : ℕ} [Fact P.Prime]
     (Z : Fin L → ℕ → Environment P 3 → ZMod P → ℝ) (read : ℕ → VecCallData → ℕ → Dig)
     (hread : ∀ (i : Fin L) b, b < M → ∀ env,
       (streamVal fun t => (read i ⟨.ofTask v, b, ofEnv env⟩ t).val) = Z i b env x)
-    (hZ : ∀ i m env, |Z i m env x| ≤ 1) :
+    (hZ : ∀ i m env, m < M → |Z i m env x| ≤ 1) :
     let a : VecCallData := ⟨.ofTask v, M, ofEnv σ⟩
     (streamVal fun t => (a.estimateDigits P HP.m L walk lineScale x.val read t).val) =
       vecEstimate v.frame (copyBase P HP) walk M univ
@@ -287,31 +254,23 @@ end VecTaskData
 private def rewardLines (m : ℕ) : Fin (2 * (m + 1)) ≃ Bool × Fin (m + 1) :=
   finProdFinEquiv.symm.trans (Equiv.prodCongr finTwoEquiv (Equiv.refl _))
 
-/-- The line of a number: the parent lines of a reward come before its midpoint lines, each by
-increasing copy symbol. -/
-def VecKind.numberedLine (k : VecKind) (m : ℕ) :
-    Fin (k.numberOfLines m) → Bool × Fin (m + 1) :=
-  match k with
-  | .detector _ => fun _ => (false, 0)
-  | .reward => rewardLines m
-
-/-- The line of a number, decoded by division and remainder. -/
+/-- The line of a number, decoded by division and remainder: the parent lines of a reward come
+before its midpoint lines, each by increasing copy symbol. -/
 @[expose] def VecKind.lineAt (k : VecKind) (m i : ℕ) : Bool × Fin (m + 1) :=
   match k with
   | .detector _ => (false, 0)
   | .reward => (decide (i / (m + 1) = 1), ⟨i % (m + 1), Nat.mod_lt _ (Nat.succ_pos m)⟩)
 
-/-- The decoded line of a number is its numbered line. -/
-theorem VecKind.lineAt_val (k : VecKind) (m : ℕ) (i : Fin (k.numberOfLines m)) :
-    k.lineAt m i.val = k.numberedLine m i := by
-  cases k
+private theorem lineAt_reward (m : ℕ) (i : Fin (2 * (m + 1))) :
+    VecKind.reward.lineAt m i.val = rewardLines m i := by
+  apply Prod.ext
+  · change decide (i.val / (m + 1) = 1) = finTwoEquiv i.divNat
+    rw [show i.val / (m + 1) = i.divNat.val from rfl]
+    apply Bool.eq_iff_iff.mpr
+    simp only [finTwoEquiv, Equiv.coe_fn_mk, decide_eq_true_eq]
+    rw [beq_iff_eq, Fin.ext_iff]
+    rfl
   · rfl
-  · apply Prod.ext
-    · change decide (i.val / (m + 1) = 1) = finTwoEquiv i.divNat
-      rw [show i.val / (m + 1) = i.divNat.val from rfl]
-      apply Bool.eq_iff_iff.mpr
-      simp [finTwoEquiv, Fin.ext_iff]
-    · rfl
 
 open Classical in
 private theorem vecEstimate_numbered {P : ℕ} [Fact P.Prime]
@@ -319,7 +278,7 @@ private theorem vecEstimate_numbered {P : ℕ} [Fact P.Prime]
     (v : VecTask P) (walk M : ℕ) (σ : Environment P 3) (x : ZMod P)
     (Z : Bool × Fin (HP.m + 1) → ℕ → Environment P 3 → ZMod P → ℝ) :
     vecEstimate v.frame (copyBase P HP) walk M univ
-      (fun i => Z (v.kind.numberedLine HP.m i)) σ x =
+      (fun i : Fin (v.kind.numberOfLines HP.m) => Z (v.kind.lineAt HP.m i.val)) σ x =
     vecEstimate v.frame (copyBase P HP) walk M (v.lineCount (HP := HP)) Z σ x := by
   simp only [vecEstimate, slackPrefix]
   congr 2
@@ -327,12 +286,15 @@ private theorem vecEstimate_numbered {P : ℕ} [Fact P.Prime]
     conditionalWalk (v.frame.X (copyBase P HP)) (v.frame.Y (copyBase P HP) 0)
       (v.frame.walk (copyBase P HP) 0) (fun _ _ => walk * (M - (b + 1)))
       (fun env z w => vecTable (Z q (b + 1)) env z w - vecTable (Z q b) env z w) σ x 0
-  change (∑ i, f (v.kind.numberedLine HP.m i)) = ∑ q ∈ v.lineCount, f q
+  change (∑ i : Fin (v.kind.numberOfLines HP.m), f (v.kind.lineAt HP.m i.val)) =
+    ∑ q ∈ v.lineCount, f q
   obtain ⟨role, u, ss, stage, kind⟩ := v
   cases kind
   · change (∑ _ : Fin 1, f (false, 0)) = ∑ q ∈ {(false, 0)}, f q
     rw [Fin.sum_univ_one, sum_singleton]
-  · exact (rewardLines HP.m).sum_comp f
+  · change (∑ i : Fin (2 * (HP.m + 1)), f (VecKind.reward.lineAt HP.m i.val)) = _
+    simp only [lineAt_reward]
+    exact (rewardLines HP.m).sum_comp f
 
 /-- The digits of the vector call `a`, from the base digits `base` and the digits `read` of the
 lines in the unit `2 ^ lineScale`: the base reward, the clamped prefix, or zero, as selected by the
@@ -363,10 +325,10 @@ theorem vectorEstimateDigit_value {P : ℕ} [Fact P.Prime]
       ∀ (i : Fin (v.kind.numberOfLines HP.m)) b, b < M → ∀ env,
       (2 : ℝ) ^ lineScale * streamVal
         (fun t => (read i ⟨.ofTask v, b, ofEnv env⟩ t).val) =
-        V (v.kind.numberedLine HP.m i) b env x) →
+        V (v.kind.lineAt HP.m i.val) b env x) →
     (a.task.estimateRequest HP.k p.A M = some true →
-      ∀ (i : Fin (v.kind.numberOfLines HP.m)) b env,
-        |V (v.kind.numberedLine HP.m i) b env x| ≤ (2 : ℝ) ^ lineScale) →
+      ∀ (i : Fin (v.kind.numberOfLines HP.m)) b, b < M → ∀ env,
+        |V (v.kind.lineAt HP.m i.val) b env x| ≤ (2 : ℝ) ^ lineScale) →
     (streamVal fun t =>
       (a.vectorEstimateDigit P HP.m HP.k p.A p.walk lineScale x.val base read t).val) =
       vecEst p e₀ E M v σ x := by
@@ -378,19 +340,20 @@ theorem vectorEstimateDigit_value {P : ℕ} [Fact P.Prime]
     let U : ℝ := 2 ^ lineScale
     have hu : 0 < U := by positivity
     let Z (i : Fin (v.kind.numberOfLines HP.m)) b env z :=
-      V (v.kind.numberedLine HP.m i) b env z / U
+      V (v.kind.lineAt HP.m i.val) b env z / U
     have hz (i : Fin (v.kind.numberOfLines HP.m)) (b) (hb : b < M) (env) :
         (streamVal fun t => (read i ⟨.ofTask v, b, ofEnv env⟩ t).val) = Z i b env x :=
       (eq_div_iff hu.ne').2 ((mul_comm _ _).trans (hread h i b hb env))
-    have hZ (i) (b) (env) : |Z i b env x| ≤ 1 := by
-      change |V (v.kind.numberedLine HP.m i) b env x / U| ≤ 1
+    have hZ (i) (b) (env) (hb : b < M) : |Z i b env x| ≤ 1 := by
+      change |V (v.kind.lineAt HP.m i.val) b env x / U| ≤ 1
       rw [abs_div, abs_of_pos hu]
-      exact (div_le_one hu).2 (hnorm h i b env)
+      exact (div_le_one hu).2 (hnorm h i b hb env)
     have he (i) (b) (env) (z) :
-        (2 : ℝ) ^ lineScale * Z i b env z = V (v.kind.numberedLine HP.m i) b env z := by
+        (2 : ℝ) ^ lineScale * Z i b env z = V (v.kind.lineAt HP.m i.val) b env z := by
       unfold Z
       rw [mul_comm, div_mul_cancel₀ _ hu.ne']
-    rw [estimateDigits_value (HP := HP) v M p.walk lineScale σ x Z read hz hZ]
+    rw [estimateDigits_value (HP := HP) v M p.walk lineScale σ x Z read hz
+      fun i b env hb => hZ i b env hb]
     simp only [he]
     exact vecEstimate_numbered v p.walk M σ x V
   simp only [a, VecTaskData.estimateRequest_ofTask] at hbase hpref

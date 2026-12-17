@@ -18,8 +18,6 @@ the entries after division by two.
 
 ## Main definitions
 
-* `Cslib.Complexity.PairedTimeLayerFamily.baseOut`: the target and incoming port of an outgoing
-  port, on the field.
 * `Cslib.Complexity.PairedTimeLayerFamily.basePort`: the target of an outgoing port.
 
 ## Main results
@@ -40,20 +38,11 @@ open Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.Hierarch
 variable {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc)
   {HP : FourthRootHierarchyParams 16 1 16 32 8} (a : α)
 
-/-- The target vertex and incoming port of an outgoing port, on the field. -/
-@[expose] def baseOut (P : ℕ) (x : ZMod P) (p : ℕ) : Option (ZMod P × ℕ) :=
-  (F.outPortNat a x.val p).map fun (v, q) => ((v : ZMod P), q)
-
 /-- The target of an outgoing port, on the field. -/
 @[expose] def basePort (P : ℕ) (x : ZMod P) (p : ℕ) : Option (ZMod P) :=
-  (F.baseOut a P x p).map Prod.fst
+  (F.outPortNat a x.val p).map fun (v, _) => (v : ZMod P)
 
 variable {F a} {P : ℕ}
-
-private theorem basePort_eq_outPortNat (x : ZMod P) (p : ℕ) :
-    F.basePort a P x p = (F.outPortNat a x.val p).map (fun (v, _) => (v : ZMod P)) := by
-  rw [basePort, baseOut, Option.map_map]
-  rfl
 
 variable [Fact P.Prime]
 
@@ -74,7 +63,7 @@ omit [Fact P.Prime] in
 /-- Different ports have different targets. -/
 theorem basePort_inj (hP : F.dim a ≤ P) {x y : ZMod P} {p p' : ℕ}
     (h : F.basePort a P x p = some y) (h' : F.basePort a P x p' = some y) : p = p' := by
-  rw [basePort_eq_outPortNat] at h h'
+  unfold basePort at h h'
   obtain ⟨⟨v, q⟩, hv, rfl⟩ := Option.map_eq_some_iff.1 h
   obtain ⟨⟨v', q'⟩, hv', he⟩ := Option.map_eq_some_iff.1 h'
   obtain ⟨hx, hp, hvd, -⟩ := F.bounds_of_outPortNat_eq_some a hv
@@ -109,14 +98,14 @@ theorem basePort_cover (hP : (F.hierarchyBase HP a).size 0 ≤ P) {x y : ZMod P}
   have hm := F.outPort_map_val a ⟨x.val, hx⟩ p
   rw [hp] at hm
   refine ⟨p.val, p.isLt, ?_⟩
-  rw [basePort_eq_outPortNat, ← hm]
+  rw [basePort, ← hm]
   simp
 
 /-- The entry at a port is half its count. -/
 theorem stage_basePort (hP : (F.hierarchyBase HP a).size 0 ≤ P) {x y : ZMod P} {p : ℕ}
     (h : F.basePort a P x p = some y) :
     (F.hierarchyBase HP a).stage P 0 x y = (F.outCount a x.val p : ℝ) / 2 := by
-  rw [basePort_eq_outPortNat] at h
+  unfold basePort at h
   obtain ⟨⟨v, q⟩, hv, rfl⟩ := Option.map_eq_some_iff.1 h
   obtain ⟨hx, hp, hvd, -⟩ := F.bounds_of_outPortNat_eq_some a hv
   have he := stage_zero_eq (HP := HP) hP ⟨x.val, hx⟩ ⟨v, hvd⟩

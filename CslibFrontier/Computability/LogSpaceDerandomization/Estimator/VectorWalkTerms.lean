@@ -32,8 +32,7 @@ are added to the digits of the increment, in the scale of the group.
 ## Main definitions
 
 * `VecWalkTerm`: a difference, a numbered word and a sign.
-* `VecWalkTerm.visit`, `VecWalkTerm.value`, `VecWalkTerm.digit`: the call read by a walk term,
-  its value and its digits.
+* `VecWalkTerm.visit`, `VecWalkTerm.digit`: the call read by a walk term, and its digits.
 * `VecPrefixSlot.decode`: the line and walk term of a number.
 * `vecGroupCount`, `vecGroupScale`: the number of terms of a group and the scale of its sum.
 * `VecCallData.groupOperand`, `VecCallData.groupDigits`: the digits of the term of a number, and
@@ -41,9 +40,6 @@ are added to the digits of the increment, in the scale of the group.
 
 ## Main results
 
-* `VecWalkTerm.digit_value`: the digits of a walk term represent its value.
-* `sum_vecWalkTerm_value`: the walk terms of a group sum to the increment of the prefix.
-* `sum_dyadic_slack_differences`: the increments of the groups sum to the prefix.
 * `abs_vectorPrefixIncrement_le`: the increment of a group of normalized lines is bounded.
 * `groupDigits_spec`: the digits of a group represent its increment in the scale of the group.
 -/
@@ -96,7 +92,7 @@ the number names a word, and the word fits the cursor and the terminal zero. -/
 
 /-- The value of a walk term: the signed value of the call it reads, with the dyadic coefficient
 of its walk. -/
-@[expose] noncomputable def value (q : VecWalkTerm) (a : VecCallData) (P m walk d x : ℕ)
+private noncomputable def value (q : VecWalkTerm) (a : VecCallData) (P m walk d x : ℕ)
     (read : VecCallData → ℝ) : ℝ :=
   (q.visit a P m walk d x).elim 0 fun b =>
     ((2 : ℝ) ^ (8 * q.steps walk a.clock d))⁻¹ * ((if q.positive then 1 else -1) * read b)
@@ -149,7 +145,7 @@ private theorem abs_value_le {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyP
     (q : VecWalkTerm) (v : VecTask P) (M walk d : ℕ) (σ : Environment P 3) (x : ZMod P)
     (read : VecCallData → ℝ) (Z : ℕ → Environment P 3 → ℝ)
     (hread : ∀ b env, b + d ≤ M → read ⟨.ofTask v, b, ofEnv env⟩ = Z b env)
-    (hZ : ∀ b env, |Z b env| ≤ 1) :
+    (hZ : ∀ b env, b + d ≤ M → |Z b env| ≤ 1) :
     |q.value ⟨.ofTask v, M, ofEnv σ⟩ P HP.m walk d x.val read| ≤ 1 := by
   by_cases h : q.difference < slackCount M (fun _ : Unit => 0) d ()
   · rw [q.value_of_diff_lt v M walk d σ x read Z hread h]
@@ -160,7 +156,8 @@ private theorem abs_value_le {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyP
           (slackSteps walk M (fun _ : Unit => 0) d () q.difference) q.word) σ 0
     · have hs : |(if q.positive then (1 : ℝ) else -1)| = 1 := by split_ifs <;> simp
       rw [ite_eq_left hc, abs_mul, abs_mul, hs, one_mul, abs_inv, abs_of_pos (by positivity)]
-      exact (mul_le_mul (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))) (hZ _ _)
+      exact (mul_le_mul (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num)))
+        (hZ _ _ (q.clock_add_slack_le h))
         (abs_nonneg _) zero_le_one).trans_eq (one_mul 1)
     · simp [hc]
   · have hn := visit_of_not_diff_lt q ⟨.ofTask v, M, ofEnv σ⟩ P HP.m walk d x.val h
@@ -169,7 +166,7 @@ private theorem abs_value_le {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyP
 open Classical in
 /-- **The walk terms of a group sum to the increment of the vector prefix** between the slacks
 `2 * d` and `d`, if the lines read at the budgets of the group are those of `Z`. -/
-theorem _root_.Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.sum_vecWalkTerm_value
+private theorem sum_vecWalkTerm_value
     {P : ℕ}
     [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8} {I : Type*}
     (v : VecTask P) (M walk d : ℕ) (σ : Environment P 3) (x : ZMod P)
@@ -247,7 +244,7 @@ it reads, delayed by the dyadic coefficient of its walk, and zero if it reads no
       if q.positive then read b t else negDig (read b t)
 
 /-- **The digits of a walk term** represent its value. -/
-theorem digit_value (q : VecWalkTerm) (a : VecCallData) (P m walk d x : ℕ)
+private theorem digit_value (q : VecWalkTerm) (a : VecCallData) (P m walk d x : ℕ)
     (read : VecCallData → ℕ → Dig) :
     (streamVal fun t => (q.digit a P m walk d x read t).val) =
       q.value a P m walk d x (fun b => streamVal fun t => (read b t).val) := by
@@ -258,31 +255,6 @@ theorem digit_value (q : VecWalkTerm) (a : VecCallData) (P m walk d x : ℕ)
     cases q.positive <;> simp [streamVal_negDig]
 
 end VecWalkTerm
-
-/-- The increments of the groups sum to the prefix at slack one, if the prefix at the slack of the
-first group is zero. -/
-theorem sum_dyadic_slack_differences {A : Type*} [AddCommGroup A] (M : ℕ) (valueAt : ℕ → A)
-    (hstart : valueAt (2 * dyadicSlack (groups M) 0) = 0) :
-    (∑ j ∈ range (groups M),
-      let d := dyadicSlack (groups M) j
-      valueAt d - valueAt (2 * d)) = valueAt 1 := by
-  let groupBoundary j :=
-    valueAt (if j = 0 then 2 * dyadicSlack (groups M) 0 else dyadicSlack (groups M) (j - 1))
-  have hend : groupBoundary (groups M) = valueAt 1 := by
-    simp [groupBoundary, groups, dyadicSlack]
-  have hprev (j : ℕ) (hj : j < groups M) :
-      groupBoundary j = valueAt (2 * dyadicSlack (groups M) j) := by
-    cases j with
-    | zero => rfl
-    | succ j =>
-      simp only [groupBoundary, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
-      rw [dyadicSlack_succ hj]
-  calc
-    _ = ∑ j ∈ range (groups M), (groupBoundary (j + 1) - groupBoundary j) := by
-      refine sum_congr rfl fun j hj => ?_
-      rw [hprev j (mem_range.mp hj)]
-      simp [groupBoundary]
-    _ = valueAt 1 := by rw [sum_range_sub, hend, show groupBoundary 0 = 0 from hstart, sub_zero]
 
 /-! ### The terms of a group, by numbers -/
 
@@ -316,7 +288,7 @@ private theorem decode_pack {L d W : ℕ} (line : Fin L) (r : Fin d) (w : Fin W)
 
 /-- The slots of the numbers below `L * (d * (W * 2))` are each line, difference, word and sign
 once. -/
-theorem sum_decode {A : Type*} [AddCommMonoid A] (L d W : ℕ) (f : VecPrefixSlot → A) :
+private theorem sum_decode {A : Type*} [AddCommMonoid A] (L d W : ℕ) (f : VecPrefixSlot → A) :
     ∑ i ∈ range (L * (d * (W * 2))), f (decode d W i) =
       ∑ line : Fin L, ∑ r : Fin d, ∑ w : Fin W, ∑ sign : Bool, f ⟨line, r, w, sign⟩ := by
   rw [← Fin.sum_univ_eq_sum_range, ← pack.sum_comp]
@@ -363,7 +335,7 @@ private theorem sum_groupOperand_value {P L : ℕ} [Fact P.Prime]
     f (VecPrefixSlot.decode d (vecGroupWordCount walk d) i)) = _
   rw [VecPrefixSlot.sum_decode L d _ f]
   simp only [f, VecWalkTerm.digit_value]
-  exact sum_vecWalkTerm_value (HP := HP) v M walk d σ x univ Z
+  exact VecWalkTerm.sum_vecWalkTerm_value (HP := HP) v M walk d σ x univ Z
     (fun i b => streamVal fun t => (read i b t).val) (fun i _ => hread i)
 
 open Classical in
@@ -373,7 +345,7 @@ theorem abs_vectorPrefixIncrement_le {P L : ℕ} [Fact P.Prime]
     {HP : FourthRootHierarchyParams 16 1 16 32 8}
     (v : VecTask P) (M walk d : ℕ) (σ : Environment P 3) (x : ZMod P)
     (Z : Fin L → ℕ → Environment P 3 → ZMod P → ℝ)
-    (hZ : ∀ i m env, |Z i m env x| ≤ 1) :
+    (hZ : ∀ i m env, m + d ≤ M → |Z i m env x| ≤ 1) :
     let G := v.frame.walk (copyBase P HP) 0
     let atSlack δ := slackPrefix G walk M 2 univ
       (fun _ => 0) (fun i b => vecTable (Z i b)) δ σ x 0
@@ -382,10 +354,10 @@ theorem abs_vectorPrefixIncrement_le {P L : ℕ} [Fact P.Prime]
   let g (i : Fin L) m := conditionalWalk (v.frame.X (copyBase P HP))
     (v.frame.Y (copyBase P HP) 0) G (fun _ _ => walk * (M - (m + 1)))
     (fun env z y => vecTable (Z i (m + 1)) env z y - vecTable (Z i m) env z y) σ x 0
-  have hg (i m) : |g i m| ≤ 2 := by
+  have hg (i m) (hm : m + 1 + d ≤ M) : |g i m| ≤ 2 := by
     refine abs_conditionalWalk_le G _ (fun env => ?_) σ
     simp only [vecTable, ↓reduceIte]
-    exact (abs_sub _ _).trans (by linarith [hZ i (m + 1) env, hZ i m env])
+    exact (abs_sub _ _).trans (by linarith [hZ i (m + 1) env (by omega), hZ i m env (by omega)])
   change |(∑ i : Fin L, ∑ m ∈ range (lastBudget M d 2 0), g i m) -
     ∑ i : Fin L, ∑ m ∈ range (lastBudget M (2 * d) 2 0), g i m| ≤ _
   rw [← sum_sub_distrib]
@@ -394,8 +366,8 @@ theorem abs_vectorPrefixIncrement_le {P L : ℕ} [Fact P.Prime]
       refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun i _ => ?_)
       rw [sum_slack_eq M (h := fun _ : Unit => 0) d ()]
       refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun r _ => ?_)
-      split_ifs
-      · exact hg _ _
+      split_ifs with hr
+      · exact hg _ _ (slackBudget_succ_add_slack_le hr)
       · norm_num
     _ = _ := by
       simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
@@ -433,7 +405,7 @@ theorem groupDigits_spec {P L : ℕ} [Fact P.Prime]
     (read : ℕ → VecCallData → ℕ → Dig)
     (hread : ∀ (i : Fin L) b env, b + d ≤ M →
       (streamVal fun t => (read i ⟨.ofTask v, b, ofEnv env⟩ t).val) = Z i b env x)
-    (hZ : ∀ i m env, |Z i m env x| ≤ 1) :
+    (hZ : ∀ i m env, m + d ≤ M → |Z i m env x| ≤ 1) :
     let a : VecCallData := ⟨.ofTask v, M, ofEnv σ⟩
     let atSlack δ := slackPrefix (v.frame.walk (copyBase P HP) 0) walk M 2 univ
       (fun _ => 0) (fun i b => vecTable (Z i b)) δ σ x 0

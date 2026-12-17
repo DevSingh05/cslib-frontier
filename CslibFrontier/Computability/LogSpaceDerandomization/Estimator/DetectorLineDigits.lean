@@ -62,14 +62,20 @@ theorem detectorLine_eq_zero_of_closed (B : HierarchyBase HP) (p : EstimatorPara
   refine le_antisymm (kthLargest_le le_rfl fun x _ => ?_) kthLargest_nonneg
   exact le_of_eq (ite_eq_right closed)
 
+/-- Without a preparation, the increments do not depend on its weight. -/
+private theorem rowIncrement_zero_prep {J : ℕ} {I : Type} (F : RowFrame P J) (D : ZMod P) (l : ℕ)
+    (ζ : ℝ) (S : Finset I) (ℓ : I → RowLine P J) :
+    rowIncrement F D l ζ S ℓ 0 = rowIncrement F D l 0 S ℓ 0 := by
+  unfold rowIncrement NormalizedMoments.scheduledPrefix
+  simp only [Pi.zero_apply, mul_zero]
+
 open Classical in
 /-- An open score is the score function of the first coordinate and the padded rank of the final
 clamped row. -/
 theorem rowEst_score_eq_clamped (p : EstimatorParams) (B : HierarchyBase HP)
     (R : ℕ → Estimates P HP) (M b i : ℕ) (v : VecTask P) (σ : Environment P 3) (x y : ZMod P)
     (hopen : Open p.A M (v.score (HP := HP) i).rank v.scoreFrame.a v.scoreFrame.u)
-    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
-    (hζ0 : 0 ≤ p.ζ) (hζ1 : p.ζ ≤ 1) (hR : ∀ j, (R j).Shaped) :
+    (hb : HP.θ + 2 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b) (hR : ∀ j, (R j).Shaped) :
     let τ := v.score (HP := HP) i
     let state := taskClampedState p B R M b τ σ x
     let targets : Finset (ZMod P) := {z | v.scoreFrame.Y (copyBase P HP) v.scoreFrame.a σ z}
@@ -82,7 +88,14 @@ theorem rowEst_score_eq_clamped (p : EstimatorParams) (B : HierarchyBase HP)
   simp only [τ, VecTask.score, RowTask.masked, Bool.false_eq_true, false_and,
     ↓reduceIte, mul_one, taskFn]
   obtain ⟨_, score⟩ := exists_score_rowFunction HP
-  rw [taskTable_eq_taskClamped score le_rfl (fun _ _ _ _ _ => rfl) hb hζ0 hζ1 hR]
+  have hζ (τ' : RowTask P HP) (hA : prepEst R τ' = 0) (H : ℝ → ℝ → ℝ → ℝ) :
+      taskTable p B R M τ' H = taskTable { p with ζ := 0 } B R M τ' H ∧
+        taskClamped p B R M b τ' H = taskClamped { p with ζ := 0 } B R M b τ' H := by
+    unfold taskTable taskClamped rowTable rowState clampedTable clampedState
+    rw [hA, rowIncrement_zero_prep]
+    exact ⟨rfl, rfl⟩
+  rw [(hζ _ rfl _).1, taskTable_eq_taskClamped (p := { p with ζ := 0 }) score le_rfl
+    (fun _ _ _ _ _ => rfl) hb le_rfl zero_le_one hR, ← (hζ _ rfl _).2]
   rfl
 
 open Classical in

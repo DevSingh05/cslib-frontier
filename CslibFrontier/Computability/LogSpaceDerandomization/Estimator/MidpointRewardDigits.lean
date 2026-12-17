@@ -25,7 +25,6 @@ parent line, a cursor with a different copy symbol reads zero.
 
 ## Main results
 
-* `midpointRewardSumDigits_spec`: the digits represent the correction sum of the line.
 * `VecCallData.midpointRewardDigit_value`: the digits represent the midpoint line, in the unit
   `2 ^ (c + r)`.
 -/
@@ -76,7 +75,7 @@ open Classical in
 correction with a midpoint in the terminal mask, the rows are read in the unit `2 ^ c` bounding
 the table, and the rewards at the midpoints are read correctly, then the digits are in `[0, 1]`
 and represent the correction sum of the midpoint line in the unit `2 ^ (c + r)`. -/
-theorem midpointRewardSumDigits_spec (Q : PortSystem P B N) (v : VecTask P) (M c r : ℕ)
+private theorem midpointRewardSumDigits_spec (Q : PortSystem P B N) (v : VecTask P) (M c r : ℕ)
     (σ : Environment P 3) (x : ZMod P) (i : Fin (HP.m + 1))
     (hcover : Q.CoversRowsAt E M) (hE : (E M).Shaped) (hN : N ≤ 2 ^ r)
     (hcap : tableCap HP ≤ (2 : ℝ) ^ c)
@@ -183,7 +182,7 @@ theorem midpointRewardSumDigits_spec (Q : PortSystem P B N) (v : VecTask P) (M c
 at the parent of `x`, the sum `midpointRewardSumDigits` over the ports of the correction whose
 position passes the terminal mask, times the copy weight. A cursor with a different symbol
 reads zero. -/
-@[expose] noncomputable def VecCallData.midpointRewardDigit {m : ℕ} (a : VecCallData)
+@[expose] def VecCallData.midpointRewardDigit {m : ℕ} (a : VecCallData)
     (P rounds N r : ℕ) (i : Fin (m + 1)) (position : RowCallData m → ℕ → Option ℕ)
     (readRow : RowCallData m → ℕ → ℕ → Dig) (readVec : VecCallData → ℕ → ℕ → Dig)
     (x t : ℕ) : Dig :=
@@ -196,15 +195,14 @@ reads zero. -/
       (fun j => readVec ((child 0).sourceDetectorCall j) z) t) x
 
 open Classical in
-/-- **The digits of the midpoint line represent it** at a cursor with the line's symbol, in the
-unit `2 ^ (c + r)`, if the positions and rows of the correction at the parent are read correctly
+/-- **The digits of the midpoint line represent it** in the unit `2 ^ (c + r)`, if, at a cursor
+with the line's symbol, the positions and rows of the correction at the parent are read correctly
 in the unit `2 ^ c` bounding the table, and the vectors at the call's clock and environment are
 read correctly. -/
 theorem VecCallData.midpointRewardDigit_value {B : HierarchyBase concreteParams}
     {E : ℕ → Estimates P concreteParams} (Q : PortSystem P B N) (v : VecTask P)
     (M c r : ℕ) (σ : Environment P 3) (x : ZMod P) (i : Fin (concreteParams.m + 1))
     (hkind : v.kind = .reward)
-    (hi : HierarchyBase.symbol concreteParams x = i)
     (hcover : Q.CoversRowsAt E M) (hE : (E M).Shaped) (hN : N ≤ 2 ^ r)
     (hcap : tableCap concreteParams ≤ (2 : ℝ) ^ c)
     (position : RowCallData concreteParams.m → ℕ → Option ℕ)
@@ -213,17 +211,26 @@ theorem VecCallData.midpointRewardDigit_value {B : HierarchyBase concreteParams}
     let a : VecCallData := ⟨.ofTask v, M, ofEnv σ⟩
     let u := HierarchyBase.parent concreteParams x
     let τ := v.corr i
-    (∀ p : Fin N, position (a.correctionCall P concreteParams.k i p.val) u.val =
-      (Q.pos τ M σ u p).map ZMod.val) →
-    (∀ p : Fin N, (2 : ℝ) ^ c * streamVal (fun t =>
+    (HierarchyBase.symbol concreteParams x = i → ∀ p : Fin N,
+      position (a.correctionCall P concreteParams.k i p.val) u.val =
+        (Q.pos τ M σ u p).map ZMod.val) →
+    (HierarchyBase.symbol concreteParams x = i → ∀ p : Fin N, (2 : ℝ) ^ c * streamVal (fun t =>
       (readRow (a.correctionCall P concreteParams.k i p.val) u.val t).val) = Q.val E τ M σ u p) →
-    (∀ (w : VecTask P) (z : ZMod P),
+    (HierarchyBase.symbol concreteParams x = i → ∀ (w : VecTask P) (z : ZMod P),
       (streamVal fun t => (readVec ⟨.ofTask w, M, ofEnv σ⟩ z.val t).val) =
         (E M).vec w σ z) →
     (2 : ℝ) ^ (c + r) * streamVal (fun t =>
       (a.midpointRewardDigit P concreteParams.k N r i position readRow readVec x.val t).val) =
       v.line (E M).row (E M).vec (v.weights (E M).vec) (true, i) σ x := by
   intro a u τ hp hrow hv
+  rw [VecTask.line, hkind]
+  by_cases hi : HierarchyBase.symbol concreteParams x = i
+  swap
+  · simp [hi, VecCallData.midpointRewardDigit, CopyParentRead.digit, copyEnter_of_symbol_ne i x hi,
+      streamVal, zeroDig]
+  replace hp := hp hi
+  replace hrow := hrow hi
+  replace hv := hv hi
   let child j := a.correctionCall P concreteParams.k i j
   let l := v.stage - 1
   let s : Finset (ZMod P) := {z | τ.frame.Y (copyBase P concreteParams) l σ z}
@@ -271,8 +278,9 @@ theorem VecCallData.midpointRewardDigit_value {B : HierarchyBase concreteParams}
     rw [← hsum, abs_of_nonneg (mul_nonneg hU.le hvalue.1)]
     exact mul_le_of_le_one_right hU.le hvalue.2
   have h := copyDigits_value i σ u (fun j => (E M).vec (sourceDetector (v.corrFrame i) l j))
-    (detector := D) hU hsum hbound fun _ j _ => ⟨hd j, hE.vec _ σ u⟩
-  rw [VecTask.line, hkind, ite_eq_left hi]
+    (detector := D) hU.le hsum hbound fun _ j _ =>
+      ⟨hd j, (abs_of_nonneg (hE.vec _ σ u).1).trans_le (hE.vec _ σ u).2⟩
+  rw [ite_eq_left hi]
   have he := (copyEnter_eq_true_iff i x u).mpr ⟨hi, rfl⟩
   simp only [VecCallData.midpointRewardDigit, CopyParentRead.digit, he, ↓reduceIte,
     VecTask.weights]

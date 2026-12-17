@@ -69,7 +69,7 @@ namespace VecCallData
 /-- The digits of the parent line with the symbol `i` of the reward call `r` at the cursor `x`:
 at the parent of `x`, the preceding reward times the copy weight, which reads the source
 detectors of the correction. A cursor with a different symbol reads zero. -/
-noncomputable def parentRewardDigit {m : ℕ} (r : VecCallData) (P rounds : ℕ)
+@[expose] def parentRewardDigit {m : ℕ} (r : VecCallData) (P rounds : ℕ)
     (i : Fin (m + 1)) (read : VecCallData → ℕ → ℕ → Dig) (x t : ℕ) : Dig :=
   CopyParentRead.digit i (fun z => copyDigits (decide (i = 0)) rounds
     (read (r.parentRewardCall P i) z)
@@ -101,13 +101,11 @@ theorem parentRewardDigit_value [Fact P.Prime] (E : Estimates P concreteParams)
       unfold w
       rw [parentRewardCall_ofTask]
       exact hread hi _
-    have hwBound : |E.vec (v.same i) σ z| ≤ 1 := by
-      obtain ⟨hn, hu⟩ := hE.vec (v.same i) σ z
-      rw [abs_of_nonneg hn]
-      exact hu
+    have habs (w : VecTask P) : |E.vec w σ z| ≤ 1 :=
+      (abs_of_nonneg (hE.vec w σ z).1).trans_le (hE.vec w σ z).2
     have hs := copyDigits_value i σ z
       (fun l => E.vec (sourceDetector (v.corrFrame i) (v.stage - 1) l)) (detector := d)
-      one_pos (by simpa only [one_mul] using hw) hwBound fun _ l _ => ⟨?_, hE.vec _ σ z⟩
+      zero_le_one (by simpa only [one_mul] using hw) (habs _) fun _ l _ => ⟨?_, habs _⟩
     · simpa only [one_mul, w, d, z, VecTask.weights, Bool.false_eq_true, ↓reduceIte] using hs
     · unfold d
       rw [correctionCall_ofTask, RowCallData.sourceDetectorCall_ofTask]
