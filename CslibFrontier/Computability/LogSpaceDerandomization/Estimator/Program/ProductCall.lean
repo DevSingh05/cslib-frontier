@@ -79,12 +79,14 @@ theorem Desc.tableBudget_of_visitContext {m : ℕ} (D : Desc m) {p : EstimatorPa
 
 /-- **The calls of the registers.** At the global registers `g` that hold the arguments of the
 task `τ` and the decoded descriptor `D` and store `τ`, the writes of `productArgsBody` followed by
-a move `mv` that writes the environment of the visit `v`, keeps the arguments and the suffix stacks,
+a move `mv` that writes the environment of the visit `v` and keeps the arguments and the suffix
+stacks,
 give the registers whose calls are the two calls of `D` at `v`. -/
 theorem productArgs_calls {m rounds N M d P : ℕ} {A AL AR : RowArgIdx} {R : DecodeIdx}
     {Y : RowCallIdx} {D : Desc m} {p : EstimatorParams} {τ : RowTaskData m} {σ : EnvData 3}
     {κ : RowKind (Fin (m + 1))} {v : DescVisitData} {g : List ℕ} {mv : List ℕ → List ℕ}
-    (hnd : (productArgsOutputs AL AR).Nodup) (hsfxO : Y.sfx ∉ productArgsOutputs AL AR)
+    (hnd : (productArgsOutputs AL AR).Nodup)
+    (hsfxO : ∀ r ∈ Y.stackRegs, r ∉ productArgsOutputs AL AR)
     (ht : (A.task.map fun i => g.getD i 0) = .ofTask τ) (hκ : τ.kind.leftFactor rounds = some κ)
     (hk : g.getD R.exponent 0 = D.exponent τ.frame.a d) (hM : g.getD R.budget 0 = M)
     (hd : g.getD R.slack 0 = d) (hdiff : g.getD R.diff 0 = D.diff)
@@ -96,8 +98,8 @@ theorem productArgs_calls {m rounds N M d P : ℕ} {A AL AR : RowArgIdx} {R : De
         (productArgsAt rounds A AL AR R g).getD r 0)
     (hmvE : ∀ j, (mv (productArgsAt rounds A AL AR R g)).getD (Y.env j) 0 =
       RowCall.channelCode (v.environment j))
-    (hmvS : (mv (productArgsAt rounds A AL AR R g)).getD Y.sfx 0 =
-      (productArgsAt rounds A AL AR R g).getD Y.sfx 0) :
+    (hmvS : ∀ r ∈ Y.stackRegs, (mv (productArgsAt rounds A AL AR R g)).getD r 0 =
+      (productArgsAt rounds A AL AR R g).getD r 0) :
     AL.call m Y (mv (productArgsAt rounds A AL AR R g)) =
         ⟨τ.left κ, v.tableBudget, v.environment, D.left % N⟩ ∧
       AR.call m Y (mv (productArgsAt rounds A AL AR R g)) =
@@ -106,12 +108,13 @@ theorem productArgs_calls {m rounds N M d P : ℕ} {A AL AR : RowArgIdx} {R : De
   obtain ⟨hLt, hLb, hLp, hRt, hRb, hRp⟩ :=
     productArgs_writes (rounds := rounds) (A := A) (AL := AL) (AR := AR) (κ := κ) hnd ht hκ hk hM
       hd hdiff hs hl hr hN
-  have hsfx : (mv g').getD Y.sfx 0 = g.getD Y.sfx 0 := by
-    rw [hmvS]
+  have hsfx : ∀ r ∈ Y.stackRegs, (mv g').getD r 0 = g.getD r 0 := fun r hr => by
+    rw [hmvS r hr]
     refine getD_writes_of_not_mem ?_
     rw [loadStoreWrites, List.map_map]
-    change Y.sfx ∉ (productArgsStores rounds AL AR).map Prod.fst
-    rwa [map_fst_productArgsStores]
+    change r ∉ (productArgsStores rounds AL AR).map Prod.fst
+    rw [map_fst_productArgsStores]
+    exact hsfxO r hr
   have hkeep : ∀ i ∈ productArgsOutputs AL AR, (mv g').getD i 0 = g'.getD i 0 := hmvA
   have hmapL : (AL.task.map fun i => (mv g').getD i 0) = AL.task.map fun i => g'.getD i 0 :=
     RowTaskArgs.map_congr fun i hi => hkeep i (by simp [productArgsOutputs, hi])
