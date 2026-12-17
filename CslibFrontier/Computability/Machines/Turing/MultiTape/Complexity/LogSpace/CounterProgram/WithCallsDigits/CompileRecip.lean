@@ -25,7 +25,6 @@ A reciprocal doubles the cost of a place: its operand is compiled at the cost `D
 
 ## Main definitions
 
-* `Cslib.SignedDigitStream.NumExpr.PlainRecip`: plain, except for reciprocals of plain operands.
 * `Turing.CounterProgram.WithCalls.Digits.CompiledRecip`: the bodies of the procedures of the
   nodes, with the eight procedures of a reciprocal at the paths `2 :: π`, …, `8 :: π` and its
   operand at `0 :: π`.
@@ -39,24 +38,6 @@ A reciprocal doubles the cost of a place: its operand is compiled at the cost `D
 -/
 
 public section
-
-namespace Cslib.SignedDigitStream.NumExpr
-
-variable {ι : Type}
-
-/-- **A plain expression with reciprocals**: as `Plain`, except that a reciprocal of a plain
-operand is allowed. -/
-@[expose] def PlainRecip (p : ι → Prop) : NumExpr ι → Prop
-  | leaf i => p i
-  | const _ _ => True
-  | neg x => PlainRecip p x
-  | add v r x y => r ≤ v + 1 ∧ PlainRecip p x ∧ PlainRecip p y
-  | mul x y => PlainRecip p x ∧ PlainRecip p y
-  | maximum x y => PlainRecip p x ∧ PlainRecip p y
-  | minimum x y => PlainRecip p x ∧ PlainRecip p y
-  | recip x => Plain p x
-
-end Cslib.SignedDigitStream.NumExpr
 
 namespace Turing.CounterProgram.WithCalls.Digits
 
