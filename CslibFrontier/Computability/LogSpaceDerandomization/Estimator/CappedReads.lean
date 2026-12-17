@@ -232,7 +232,7 @@ theorem PortSystem.exists_cappedPos (p : EstimatorParams) (e₀ : ZMod P → ℝ
         cappedPos read p N ζBits ηBits c margin precision K τ M σ x i) ∧
       Q'.CoversRowsAt (estimates p B e₀) M := by
   obtain ⟨Q₁, hbase₁, hsame, hports, -, hcov⟩ :=
-    PortSystem.exists_capAt_coversRowsAt p e₀ Q hcover hcapN hc hline hb hθ hζ hη hE hread hprec
+    PortSystem.exists_capAt_coversRowsAt p e₀ Q hcover hcapN hline hθ hζ hη hE hread hprec
       hK htable
   refine ⟨Q₁.capAt M K _ _, hbase₁, fun m hm τ => ?_, fun τ σ x i => ?_, hcov⟩
   · funext σ

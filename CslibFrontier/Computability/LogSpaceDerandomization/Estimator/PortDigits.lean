@@ -174,12 +174,14 @@ cutoff of the maximum of the first `rounds` detector leaves. -/
 for a copy other than the primary one. -/
 theorem copyDigits_value {P : ℕ} (i : Fin (concreteParams.m + 1)) (σ : Environment P 3)
     (z : ZMod P) (V : ℕ → Environment P 3 → ZMod P → ℝ) {value : ℕ → Dig}
-    {detector : ℕ → ℕ → Dig} {U v : ℝ} (hU : 0 < U)
+    {detector : ℕ → ℕ → Dig} {U v : ℝ} (hU : 0 ≤ U)
     (hv : U * streamVal (fun t => (value t).val) = v) (hv' : |v| ≤ U)
     (hdet : i ≠ 0 → ∀ l < concreteParams.k,
-      (streamVal fun t => (detector l t).val) = V l σ z ∧ V l σ z ∈ Set.Icc 0 1) :
+      (streamVal fun t => (detector l t).val) = V l σ z ∧ |V l σ z| ≤ 1) :
     U * streamVal (fun t => (copyDigits (decide (i = 0)) concreteParams.k value detector t).val) =
       detectorWeight concreteParams.κ (maxVec V concreteParams.k σ) i z * v := by
+  rcases hU.eq_or_lt with rfl | hU
+  · rw [← hv, zero_mul, zero_mul, mul_zero]
   let a : Option ℕ → ℝ := fun o => streamVal fun t => (o.elim value detector t).val
   let W : NumExpr (Option ℕ) :=
     if decide (i = 0) then .const 1 1 else exprκ 0 (detectorMaxExpr concreteParams.k)
@@ -190,10 +192,7 @@ theorem copyDigits_value {P : ℕ} (i : Fin (concreteParams.m + 1)) (σ : Enviro
     · obtain ⟨hvalid, hval⟩ := detectorMaxExpr_spec (a := a) V σ z concreteParams.k
         fun l hl => by
           obtain ⟨h, hm⟩ := hdet hi l hl
-          refine ⟨h, ?_⟩
-          change |streamVal fun t => (detector l t).val| ≤ 1
-          rw [h, abs_of_nonneg hm.1]
-          exact hm.2
+          exact ⟨h, by rwa [← h] at hm⟩
       obtain ⟨hκ, hκval⟩ := exprκ_spec 0 hvalid
       simp only [W, hi, decide_false, Bool.false_eq_true, ↓reduceIte, detectorWeight]
       exact ⟨hκ, by rw [hκval, hval, pow_zero, one_mul]⟩
@@ -215,7 +214,7 @@ vectors at a cursor. -/
 structure DescriptorRead (m : ℕ) where
   /-- The target of an outgoing base port. -/
   basePort : ℕ → ℕ → Option ℕ
-  /-- The twice the weight of an outgoing base port. -/
+  /-- Twice the weight of an outgoing base port. -/
   baseCount : ℕ → ℕ → ℕ
   /-- The position of a row port at a cursor. -/
   position : RowCallData m → ℕ → Option ℕ
@@ -289,7 +288,7 @@ open Classical in
 include Q in
 /-- At a visit whose budget leaves the slack, the digits of the line of a descriptor with an
 endpoint represent the value of its term at that budget and environment. -/
-theorem lineDigits_value (hread : read.Agrees Q E c M d) (hc : 3 ≤ c)
+theorem lineDigits_value (hread : read.Agrees Q E c M d)
     (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c) (b clock : ℕ) (w : List (Letter 3))
     (σ : Environment P 3) (hE : (E clock).Shaped) (hclock : clock + d ≤ M) {x y : ZMod P}
     (hpt : Q.termPt τ (D.line τ.frame.a d) clock σ x (D.ports N) = some y) :
@@ -327,15 +326,13 @@ theorem lineDigits_value (hread : read.Agrees Q E c M d) (hc : 3 ≤ c)
   | exact =>
     simp only [Desc.line, hk, DescKind.line, PortSystem.termPt, PortSystem.linePt,
       PortSystem.single] at hpt
-    by_cases h0 : clock = 0
-    · simp [h0] at hpt
-    have h1 : (D.ports N).2 = 0 := by
-      by_contra h1
-      simp [h0, h1] at hpt
-    rw [ite_eq_right h0, ite_eq_left h1] at hpt
+    split_ifs at hpt <;> try simp only [Option.filter_none, reduceCtorEq] at hpt
     obtain ⟨hy, -⟩ := Option.filter_eq_some_iff.mp hpt
     simp only [lineDigits, hk, hscale, Desc.line, DescKind.line, PortSystem.termVal,
       PortSystem.lineVal, hy, Option.elim_some, hread.stage x _ y hy, ← hleft]
+    have hc : 3 ≤ c := by
+      have := (caps_le_of_lineCap_le hcap).1
+      omega
     exact exactBinDigit_value concreteParams hc (hread.baseCount_le x _)
   | product =>
     simp only [Desc.line, hk, DescKind.line, PortSystem.termPt, PortSystem.linePt] at hpt
@@ -374,14 +371,14 @@ theorem lineDigits_value (hread : read.Agrees Q E c M d) (hc : 3 ≤ c)
       (HierarchyBase.parent concreteParams x)
     rw [hleft] at hr
     refine copyDigits_value i σ (HierarchyBase.parent concreteParams x) _ (by positivity) hr
-      (hbound _ _ _) fun _ l _ => ⟨?_, hE.vec _ _ _⟩
-    exact hread.vector _ clock σ _ hclock
+      (hbound _ _ _) fun _ l _ => ⟨hread.vector _ clock σ _ hclock,
+        abs_le.mpr ⟨(neg_nonpos.mpr zero_le_one).trans (hE.vec _ _ _).1, (hE.vec _ _ _).2⟩⟩
 
 open Classical in
 include Q in
 /-- **The digits of the value operand** of a descriptor with an endpoint represent the value of
 its term, in the unit `2 ^ c`. -/
-theorem portDigits_value (hread : read.Agrees Q E c M d) (hc : 3 ≤ c)
+theorem portDigits_value (hread : read.Agrees Q E c M d)
     (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c) (p : EstimatorParams) (σ : Environment P 3)
     (hE : (E (D.budget τ.frame.a M d)).Shaped) {x y : ZMod P}
     (hpos : D.pos Q p τ M d σ x = some y) :
@@ -393,7 +390,7 @@ theorem portDigits_value (hread : read.Agrees Q E c M d) (hc : 3 ≤ c)
   split_ifs at hpos with h
   obtain ⟨hpt, -⟩ := Option.filter_eq_some_iff.mp hpos
   rw [portDigits, D.visitPrelude_ofTask, ite_eq_left h, Option.elim_some]
-  exact D.lineDigits_value Q τ hread hc hcap _ _ _ _ hE h.1.budget_add_slack_le hpt
+  exact D.lineDigits_value Q τ hread hcap _ _ _ _ hE h.1.budget_add_slack_le hpt
 
 end Value
 

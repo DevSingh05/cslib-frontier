@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorRow
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedTable
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.PortDigits
 
 /-!
@@ -168,7 +168,8 @@ the clamp unit of its group with clamp exponent `c + 4 + margin`, and are normal
 theorem contributionDigits_value (Q : PortSystem P B N) (p : EstimatorParams)
     (τ : RowTask P concreteParams) (D : Desc concreteParams.m) {M j c ζBits margin : ℕ}
     (σ : Environment P 3) (x y : ZMod P) (ν : Fin 2) (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹)
-    (hc : 3 ≤ c) (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c) (hE : ∀ m, (E m).Shaped)
+    (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hE : (E (D.budget τ.frame.a M (dyadicSlack (groups M) j))).Shaped)
     {read : DescriptorRead concreteParams.m}
     (hread : read.Agrees Q E c M (dyadicSlack (groups M) j)) :
     let d := dyadicSlack (groups M) j
@@ -191,7 +192,7 @@ theorem contributionDigits_value (Q : PortSystem P B N) (p : EstimatorParams)
     let T := Q.termVal E τ (D.line τ.frame.a d) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ)
       x (D.ports N)
     obtain ⟨hratio, hle, hden⟩ := scaleNum_div_scaleDen (P := P) τ p ζBits margin D hD hζ
-    have hval := D.portDigits_value Q τ hread hc hcap p σ (hE _) hpos
+    have hval := D.portDigits_value Q τ hread hcap p σ hE hpos
     let a : Unit → ℝ := fun _ => streamVal fun t => (D.portDigits read c p (.ofTask τ)
       concreteParams.k N M d P (ofEnv σ) x.val t).val
     have hU : (0 : ℝ) < 2 ^ c := by positivity
@@ -199,7 +200,7 @@ theorem contributionDigits_value (Q : PortSystem P B N) (p : EstimatorParams)
       rw [eq_div_iff hU.ne', mul_comm]
       exact hval
     have hT : |T| ≤ 2 ^ c := by
-      obtain ⟨h0, h1⟩ := Q.termVal_mem τ (hE _) (D.line τ.frame.a d) (D.move τ p.walk M d σ) x
+      obtain ⟨h0, h1⟩ := Q.termVal_mem τ hE (D.line τ.frame.a d) (D.move τ p.walk M d σ) x
         (D.ports N)
       rw [abs_of_nonneg h0]
       exact h1.trans hcap
@@ -207,29 +208,20 @@ theorem contributionDigits_value (Q : PortSystem P B N) (p : EstimatorParams)
       rw [ha, abs_div, abs_of_pos hU, div_le_one hU]
       exact hT
     let r := (D.scaleNum P τ.frame.a d : ℝ) / D.scaleDen ζBits margin P τ.frame.a p.walk M d
-    have hr0 : 0 ≤ r := by positivity
-    have hr1 : r ≤ 1 := by
-      rw [div_le_one (by exact_mod_cast hden)]
-      exact_mod_cast hle
-    have hmul : (NumExpr.mul (.const (D.scaleNum P τ.frame.a d)
-        (D.scaleDen ζBits margin P τ.frame.a p.walk M d)) (.leaf ())).Valid a :=
-      ⟨⟨hle, hden⟩, ha1⟩
-    have hprod : |r * a ()| ≤ 1 := by
-      rw [abs_mul, abs_of_nonneg hr0]
-      exact (mul_le_mul hr1 ha1 (abs_nonneg _) zero_le_one).trans_eq (one_mul 1)
     have hvalid : (termExpr (D.negativeTerm τ.frame.a d) (D.scaleNum P τ.frame.a d)
         (D.scaleDen ζBits margin P τ.frame.a p.walk M d)).Valid a := by
       unfold termExpr
-      split
-      · exact hmul
-      · exact hmul
-    have hs : v = (if D.negativeTerm τ.frame.a d then (-1 : ℝ) else 1) * (r * a ()) := by
+      split <;> exact ⟨⟨hle, hden⟩, ha1⟩
+    have hev : v = (termExpr (D.negativeTerm τ.frame.a d) (D.scaleNum P τ.frame.a d)
+        (D.scaleDen ζBits margin P τ.frame.a p.walk M d)).eval a := by
       have hen : D.encodedEndpoint read.basePort p (.ofTask τ) concreteParams.k N M d P
           (ofEnv σ) read.position x.val = some y.val ∧ ν = D.kind.signal :=
         ⟨heq.mpr hpos, hsignal⟩
       have hscale : (RowTaskData.ofTask τ).frame.a = τ.frame.a := rfl
       simp only [v, contributionDigits, hen, and_self, ↓reduceIte, hscale]
-      rw [NumExpr.streamVal_digits _ hvalid]
+      exact NumExpr.streamVal_digits _ hvalid
+    have hs : v = (if D.negativeTerm τ.frame.a d then (-1 : ℝ) else 1) * (r * a ()) := by
+      rw [hev]
       unfold termExpr
       cases D.negativeTerm τ.frame.a d <;> simp [NumExpr.eval, r, a]
     have hζ0 : 0 ≤ p.ζ := by
@@ -249,10 +241,8 @@ theorem contributionDigits_value (Q : PortSystem P B N) (p : EstimatorParams)
       simp only [T]
       field_simp
       ring
-    · have hsg : |(if D.negativeTerm τ.frame.a d then (-1 : ℝ) else 1)| = 1 := by
-        split <;> simp
-      rw [hs, abs_mul, hsg, one_mul]
-      exact hprod
+    · rw [hev]
+      exact NumExpr.abs_eval_le_one hvalid
   · have hd : ¬(D.encodedEndpoint read.basePort p (.ofTask τ) concreteParams.k N M d P
         (ofEnv σ) read.position x.val = some y.val ∧ ν = D.kind.signal) := by
       rw [heq]
@@ -290,7 +280,7 @@ clamp exponent `c + 4 + margin`, when the earlier answers agree below the group'
 theorem descriptorDigits_increment (Q : PortSystem P B N) (p : EstimatorParams)
     (τ : RowTask P concreteParams) {M j ζBits c margin : ℕ} (σ : Environment P 3) (x y : ZMod P)
     (ν : Fin 2) (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m) (hj : j < groups M)
-    (hc : 3 ≤ c) (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hcap : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hE : ∀ m, (E m).Shaped)
     {read : DescriptorRead concreteParams.m}
@@ -306,7 +296,7 @@ theorem descriptorDigits_increment (Q : PortSystem P B N) (p : EstimatorParams)
   let term (i : ℕ) := streamVal fun t => ((Desc.ofNat concreteParams.m N d i).contributionDigits
     read p (.ofTask τ) concreteParams.k N M d P ζBits c margin (ofEnv σ) x.val y.val ν t).val
   have hterm (i : ℕ) := (Desc.ofNat concreteParams.m N d i).contributionDigits_value Q p τ σ x y ν
-    (margin := margin) hζ hc hcap hE hread
+    (margin := margin) hζ hcap (hE _) hread
   have hsum : U * ∑ i ∈ range count, term i =
       rowIncrement τ.frame (copyBase P concreteParams) p.walk p.ζ (lineSet p.roof p.pad τ)
         (lineOf B p.roof E τ) (prepEst E τ) M σ x j y ν := by

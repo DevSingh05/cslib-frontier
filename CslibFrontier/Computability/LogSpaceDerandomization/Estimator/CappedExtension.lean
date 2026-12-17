@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedPorts
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedRowDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorRow
 
 /-!
 # Capped extension of a port system by one budget
@@ -33,8 +34,6 @@ preserves coverage.
 
 ## Main results
 
-* `encodedCandidateRow_term`: with agreeing reads, the encoded candidates are the endpoints of
-  the port system.
 * `encodedStreams_value`: the streams represent the final clamped row and its default.
 * `encodedStreams_inputs`: the final positions list the clamped row, and the streams are
   normalised.
@@ -53,7 +52,9 @@ open Matrix
 open Cslib Cslib.Probability Cslib.RowCompression Cslib.SignedDigitStream
 open NormalizedMoments Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
-variable {P : ℕ} [Fact P.Prime]
+section Definitions
+
+variable {P : ℕ} [NeZero P]
 
 /-- A row's candidates enumerated by the encoded endpoints of the numbered descriptors, computed
 from the base ports and position reads of `read`, with no retained candidate. It carries no mask
@@ -93,19 +94,18 @@ reads. -/
   let final := encodedRowDigits read p N ζBits ηBits c margin τ M σ x
   ⟨final.coordinate, final.defaultDigit⟩
 
-variable {N : ℕ} [NeZero N] {B : HierarchyBase concreteParams}
+end Definitions
+
+variable {P : ℕ} [Fact P.Prime] {N : ℕ} [NeZero N] {B : HierarchyBase concreteParams}
   {E : ℕ → Estimates P concreteParams}
 
 /-- **The encoded candidates are the endpoints of the port system** when the reads agree with it
-at every group's slack. Then the enumeration of `encodedCandidateRow` is that of
-`descriptorCandidateRow`. -/
-theorem encodedCandidateRow_term (Q : PortSystem P B N) (p : EstimatorParams)
-    (τ : RowTask P concreteParams) {M c : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
-    (σ : Environment P 3) (x : ZMod P) (keep : ℕ → ℕ → Bool)
+at every group's slack. -/
+private theorem encodedCandidateRow_term (Q : PortSystem P B N) (p : EstimatorParams)
+    (τ : RowTask P concreteParams) {M c : ℕ} (σ : Environment P 3) (x : ZMod P)
     {read : DescriptorRead concreteParams.m}
     (hread : ∀ j < groups M, read.Agrees Q E c M (dyadicSlack (groups M) j)) :
-    (encodedCandidateRow read p N τ M σ x).term =
-      (descriptorCandidateRow Q p τ M hcover σ x keep).term := by
+    (encodedCandidateRow read p N τ M σ x).term = descPos Q p τ M σ x := by
   funext j e
   have hlast : dyadicSlack (groups M) j = dyadicSlack (groups M) (min j (groups M - 1)) := by
     unfold dyadicSlack groups
@@ -138,7 +138,7 @@ private theorem encodedRowDigits_eq (Q : PortSystem P B N) (p : EstimatorParams)
   unfold encodedRowDigits
   rw [ClampedRowDigits.iterate_congr (encodedCandidateRow read p N τ M σ x)
     (descriptorCandidateRow Q p τ M hcover σ x fun _ _ => false) rfl
-    (encodedCandidateRow_term Q p τ hcover σ x _ hread)]
+    (encodedCandidateRow_term Q p τ σ x hread)]
 
 /-- **The streams computed from the reads represent the final clamped row** and its default, in
 the unit `2 ^ (c + 7 + margin)` of the last group, when the reads agree with the port system.
@@ -146,7 +146,7 @@ The coordinate stream of every endpoint is exact, listed or not. -/
 theorem encodedStreams_value (Q : PortSystem P B N) (p : EstimatorParams)
     (τ : RowTask P concreteParams) {M ζBits ηBits c margin : ℕ} (σ : Environment P 3)
     (x : ZMod P) (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (E m).Shaped) {read : DescriptorRead concreteParams.m}
@@ -173,7 +173,7 @@ theorem encodedStreams_value (Q : PortSystem P B N) (p : EstimatorParams)
     exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
   have hΔ k (hk : k < groups M) y ν := abs_taskRowIncrement_le_clampRange
     (B := B) (E := E) (p := p) (M := M) hb hζ0.le hζ1 hE τ σ x y hk ν
-  have hinc k (hk : k < groups M) y ν := descriptorDigits_increment Q p τ σ x y ν hcover hk hc
+  have hinc k (hk : k < groups M) y ν := descriptorDigits_increment Q p τ σ x y ν hcover hk
     hline hb hζ hE (hread k hk)
   obtain ⟨-, -, hdefault, hentry⟩ := ClampedRowDigits.iterate_spec X concreteParams.K _ ηBits M
     inc (NormalizedRow.rank_pos concreteParams) hΔ hinc (groups M) le_rfl
@@ -193,7 +193,7 @@ positions of the candidates of the port system, with the retention bits generate
 private theorem encodedPos_eq (Q : PortSystem P B N) (p : EstimatorParams)
     (τ : RowTask P concreteParams) {M ζBits ηBits c margin : ℕ} (σ : Environment P 3)
     (x : ZMod P) (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (E m).Shaped) {read : DescriptorRead concreteParams.m}
@@ -224,7 +224,7 @@ private theorem encodedPos_eq (Q : PortSystem P B N) (p : EstimatorParams)
   · rw [hη]
     have hΔ k (hk : k < groups M) y ν := abs_taskRowIncrement_le_clampRange
       (B := B) (E := E) (p := p) (M := M) hb hζ0.le hζ1 hE τ σ x y hk ν
-    have hinc k (hk : k < groups M) y ν := descriptorDigits_increment Q p τ σ x y ν hcover hk hc
+    have hinc k (hk : k < groups M) y ν := descriptorDigits_increment Q p τ σ x y ν hcover hk
       hline hb hζ hE (hread k hk)
     exact (ClampedRowDigits.iterate_spec X concreteParams.K _ ηBits M inc
       (NormalizedRow.rank_pos concreteParams) hΔ hinc (groups M) le_rfl).1 j hj
@@ -240,7 +240,7 @@ digits. -/
 theorem encodedStreams_inputs (Q : PortSystem P B N) (p : EstimatorParams)
     (τ : RowTask P concreteParams) {M ζBits ηBits c margin : ℕ} (σ : Environment P 3)
     (x : ZMod P) (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (E m).Shaped) {read : DescriptorRead concreteParams.m}
@@ -256,8 +256,8 @@ theorem encodedStreams_inputs (Q : PortSystem P B N) (p : EstimatorParams)
   let U : ℝ := 2 ^ (c + 4 + margin + 3)
   have hU : (0 : ℝ) < U := by positivity
   obtain ⟨hrow, hdefault⟩ :=
-    encodedStreams_value Q p τ σ x hcover hc hline hb hζ hη hE hread
-  obtain ⟨htests, hpos⟩ := encodedPos_eq Q p τ σ x hcover hc hline hb hζ hη hE hread
+    encodedStreams_value Q p τ σ x hcover hline hb hζ hη hE hread
+  obtain ⟨htests, hpos⟩ := encodedPos_eq Q p τ σ x hcover hline hb hζ hη hE hread
   have listed := descriptorCandidateRow_final_posList Q p τ hcover σ x _ _ htests
   rw [← hpos] at listed
   have hR (j : ℕ) : 0 ≤ clampRange (c + 4 + margin) M j := by
@@ -306,7 +306,7 @@ These are the approximation premises of `PortSystem.coversRowsAt_capAt`. -/
 theorem encodedStreams_approx (Q : PortSystem P B N) (p : EstimatorParams)
     (τ : RowTask P concreteParams) {M ζBits ηBits c margin : ℕ} (σ : Environment P 3)
     (x : ZMod P) (hcover : ∀ {m}, m < M → Q.CoversRowsAt E m)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
     (hE : ∀ m, (E m).Shaped) {read : DescriptorRead concreteParams.m}
@@ -326,13 +326,13 @@ theorem encodedStreams_approx (Q : PortSystem P B N) (p : EstimatorParams)
   intro s state U
   have hU : (0 : ℝ) < U := by positivity
   obtain ⟨hrow, hdefault⟩ :=
-    encodedStreams_value Q p τ σ x hcover hc hline hb hζ hη hE hread
+    encodedStreams_value Q p τ σ x hcover hline hb hζ hη hE hread
   have near := abs_scaled_sub_prefix_le hU.le hprec
   refine ⟨fun y => ?_, ?_⟩
   · rw [← hrow y 0]
     exact near _
   · obtain ⟨listed, dz, hnorm, hzNorm⟩ :=
-      encodedStreams_inputs Q p τ σ x hcover hc hline hb hζ hη hE hread
+      encodedStreams_inputs Q p τ σ x hcover hline hb hζ hη hE hread
     have rankValue := (s.finalRankDigits_spec (K := concreteParams.K) listed
       (NormalizedRow.rank_pos concreteParams) hU dz hnorm hrow hzNorm hdefault).2
     rw [← rankValue]
@@ -349,8 +349,7 @@ theorem PortSystem.exists_capAt_coversRowsAt (p : EstimatorParams) (e₀ : ZMod 
     (Q : PortSystem P B N) {M ζBits ηBits c margin precision K : ℕ}
     (hcover : ∀ {m}, m < M → Q.CoversRowsAt (estimates p B e₀) m)
     (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N)
-    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
-    (hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
     (hθ : concreteParams.θ + 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (c + 4 + margin))
     (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
@@ -378,6 +377,8 @@ theorem PortSystem.exists_capAt_coversRowsAt (p : EstimatorParams) (e₀ : ZMod 
       Q'.CoversRowsAt (estimates p B e₀) M ∧ (Q'.capAt M K entry rank).CoversRowsAt
       (estimates p B e₀) M := by
   intro E b cap pos streams U entry rank htable
+  have hb : 2 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin) :=
+    by linarith [concreteParams.θ_pos]
   have hζ0 : 0 < p.ζ := by
     rw [hζ]
     positivity
@@ -388,16 +389,16 @@ theorem PortSystem.exists_capAt_coversRowsAt (p : EstimatorParams) (e₀ : ZMod 
     (ClampedRowDigits.candidateRow (descriptorCandidateRow Q p τ M hcover σ x fun _ _ => false)
       concreteParams.K b ηBits M fun j y ν => read.incrementDigits p (.ofTask τ)
         concreteParams.k N M P ζBits c margin (ofEnv σ) x.val j y.val ν).keep
-  have hpos τ σ x := encodedPos_eq Q p τ σ x hcover hc hline hb hζ hη hE hread
+  have hpos τ σ x := encodedPos_eq Q p τ σ x hcover hline hb hζ hη hE hread
   obtain ⟨Q', hbase', hsame, hcov, hports⟩ := PortSystem.exists_at_of_retained p e₀ Q hcover
     hcapN b keep (fun τ σ x _ => htable τ σ x) fun τ σ x _ => (hpos τ σ x).1
   refine ⟨Q', hbase', hsame, fun τ σ x i => (hports τ σ x i).trans ?_, hcov, ?_⟩
   · simp only [pos]
     rw [(hpos τ σ x).2]
   exact PortSystem.coversRowsAt_capAt p b hθ hζ0 hζ1 hE (fun τ σ _ => htable τ σ)
-    (fun τ σ _ x _ y => (encodedStreams_approx Q p τ σ x hcover hc hline hb hζ hη hE hread
+    (fun τ σ _ x _ y => (encodedStreams_approx Q p τ σ x hcover hline hb hζ hη hE hread
       hprec).1 y)
-    (fun τ σ _ x _ => (encodedStreams_approx Q p τ σ x hcover hc hline hb hζ hη hE hread
+    (fun τ σ _ x _ => (encodedStreams_approx Q p τ σ x hcover hline hb hζ hη hE hread
       hprec).2) hK hcov
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
