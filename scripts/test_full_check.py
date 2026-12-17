@@ -843,8 +843,11 @@ class ParityProblemTests(unittest.TestCase):
                 self.assertReported(problems, "Post-build audits", line)
 
     def test_changed_arguments(self):
-        problems = self.report((MK_ALL, MK_ALL.replace("--check", "--check --strict")))
-        self.assertReported(problems, "lake exe mk_all --check", "--strict")
+        old_cmd = "          lake exe mk_all --check\n"
+        new_cmd = "          lake exe mk_all --check --strict\n"
+        problems = self.report((MK_ALL, MK_ALL.replace(old_cmd, new_cmd, 1)))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertReported(problems, "lake exe mk_all --check", "CI runs", "--strict")
 
     def test_step_settings_the_local_run_does_not_reproduce(self):
         for setting, fragment in (("working-directory: scripts", "working-directory"),
@@ -1311,15 +1314,12 @@ class AdvisoryNoticeTests(unittest.TestCase):
                 artifact_md = (runner_temp / "lean-advisory-notices.md").read_text(encoding="utf-8")
                 return res.returncode, res.stdout, artifact_md, step_summary.read_text(encoding="utf-8")
 
-            # 1. Findings emit `::notice` to stdout while artifact & summary get pure Markdown,
-            #    and both scans run concurrently while replaying defs before theorems.
+            # 1. Findings emit `::notice` to stdout while artifact & summary get pure Markdown.
             clean_stub = (
-                "import os, pathlib, sys, time\n"
+                "import os, pathlib, sys\n"
                 "args = sys.argv[1:]\n"
                 "sf = pathlib.Path(args[args.index('--summary-file') + 1])\n"
-                "is_thms = '--theorems' in args\n"
-                "time.sleep(0.05 if is_thms else 0.2)\n"
-                "kind = 'Duplicate-statement' if is_thms else 'Parallel-definition'\n"
+                "kind = 'Duplicate-statement' if '--theorems' in args else 'Parallel-definition'\n"
                 "md = f'### {kind} notice (advisory)\\n\\n1 candidate.\\n'\n"
                 "print(md, end='')\n"
                 "sf.open('a').write(md)\n"
@@ -1331,10 +1331,6 @@ class AdvisoryNoticeTests(unittest.TestCase):
             self.assertIn("::notice title=Possible parallel-definition::", stdout)
             self.assertIn("### Parallel-definition notice (advisory)", artifact_md)
             self.assertIn("### Duplicate-statement notice (advisory)", artifact_md)
-            self.assertLess(
-                artifact_md.index("### Parallel-definition notice (advisory)"),
-                artifact_md.index("### Duplicate-statement notice (advisory)"),
-            )
             self.assertNotIn("::notice", artifact_md)
             self.assertEqual(artifact_md, summary_md)
 

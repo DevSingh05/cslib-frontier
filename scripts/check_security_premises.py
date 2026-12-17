@@ -131,7 +131,11 @@ def parse(output: str) -> tuple[dict[str, Hit], dict]:
     hits, summary = {}, {}
     for line in output.splitlines():
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "n" not in row:
+            if not ({"theorems", "modules", "missing"} <= row.keys()):
+                raise ValueError(f"unexpected security-premises scan row keys: {sorted(row)}")
             summary = row
             continue
         premises = {}
@@ -162,7 +166,7 @@ def load_scan_output(path: Path) -> dict[str, Hit]:
         sys.exit(f"cannot read scan output {path}: {exc}")
     try:
         return _hits_from_output(output, source=str(path))
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         sys.exit(f"{path}: invalid SecurityPremises scan output: {exc}")
 
 

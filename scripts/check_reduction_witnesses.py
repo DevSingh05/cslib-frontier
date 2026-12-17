@@ -229,9 +229,13 @@ def parse(output: str) -> tuple[dict[str, Reduction], dict]:
     reductions, summary = {}, {}
     for line in output.splitlines():
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "v" in row:
             continue
         if "n" not in row:
+            if not ({"theorems", "modules", "missing"} <= row.keys()):
+                raise ValueError(f"unexpected reductions scan row keys: {sorted(row)}")
             summary = row
             continue
         reductions[row["n"]] = Reduction(
@@ -297,7 +301,7 @@ def load_scan_output(path: Path) -> tuple[dict[str, Reduction], dict[str, ViaChe
         sys.exit(f"cannot read scan output {path}: {exc}")
     try:
         return _reductions_from_output(output, source=str(path))
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         sys.exit(f"{path}: invalid SecurityPremises --reductions scan output: {exc}")
 
 

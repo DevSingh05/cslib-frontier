@@ -71,6 +71,7 @@ class Check:
     memory_weight_gib: int = 1
     est_seconds: int = 10
     lean_heavy: bool = False
+    uses_lake_exe: bool = False
     build_targets: tuple[str, ...] = ()
     security_scan_kind: str | None = None
     uses_results_export: bool = False
@@ -88,6 +89,9 @@ CHECKS: tuple[Check, ...] = (
         lean_heavy=True,
         build_targets=("CslibFrontier",),
     ),
+    # `SecurityPremises` uses ~4.8–5.4 GiB peak RSS across the 18k-module library (even after
+    # Phase-1 pruning), so weight it at 5 GiB to prevent overcommit on smaller hosts or higher
+    # `POST_BUILD_LEAN_WORKERS` while still packing 2 Lean workers under the 10 GiB runner budget.
     Check(
         name="Security premise report (changed modules)",
         command=(
@@ -96,7 +100,7 @@ CHECKS: tuple[Check, ...] = (
         ),
         events=PR_AND_LOCAL,
         needs_base=True,
-        memory_weight_gib=3,
+        memory_weight_gib=5,
         est_seconds=83,
         lean_heavy=True,
         build_targets=("CslibFrontier",),
@@ -110,7 +114,7 @@ CHECKS: tuple[Check, ...] = (
         ),
         events=PR_AND_LOCAL,
         needs_base=True,
-        memory_weight_gib=3,
+        memory_weight_gib=5,
         est_seconds=91,
         lean_heavy=True,
         build_targets=("CslibFrontier",),
@@ -120,7 +124,7 @@ CHECKS: tuple[Check, ...] = (
         name="Named assumptions (whole library)",
         command=("python3", "-B", "scripts/check_hardness_assumptions.py", "--no-build-check"),
         events=NON_PUSH_EVENTS,
-        memory_weight_gib=3,
+        memory_weight_gib=5,
         est_seconds=30,
         lean_heavy=True,
         build_targets=("CslibFrontier", "CslibFrontierResults"),
@@ -150,8 +154,11 @@ CHECKS: tuple[Check, ...] = (
         needs_base=True,
         memory_weight_gib=1,
         est_seconds=40,
-        build_targets=("CslibFrontier",),
+        build_targets=("CslibFrontier", "CslibFrontierTests"),
     ),
+    # `frontier_lint.py` may fall back to `lake exe frontier_lint` when the cached binary is
+    # absent, older than `scripts/FrontierLint.lean`, or exits 2; serialize it with
+    # `checkInitImports` via `uses_lake_exe=True` so at most one `lake exe` can run at a time.
     Check(
         name="Dead code (changed files)",
         command=(
@@ -162,6 +169,7 @@ CHECKS: tuple[Check, ...] = (
         needs_base=True,
         memory_weight_gib=1,
         est_seconds=8,
+        uses_lake_exe=True,
     ),
     Check(
         name="Projection chain ratchet (changed modules)",
@@ -173,6 +181,7 @@ CHECKS: tuple[Check, ...] = (
         needs_base=True,
         memory_weight_gib=1,
         est_seconds=1,
+        uses_lake_exe=True,
     ),
     Check(
         name="Projection chain report",
@@ -180,6 +189,7 @@ CHECKS: tuple[Check, ...] = (
         events=NON_PR_CI_EVENTS,
         memory_weight_gib=1,
         est_seconds=16,
+        uses_lake_exe=True,
     ),
     Check(
         name="checkInitImports",
@@ -188,6 +198,7 @@ CHECKS: tuple[Check, ...] = (
         memory_weight_gib=3,
         est_seconds=65,
         lean_heavy=True,
+        uses_lake_exe=True,
     ),
 )
 
@@ -212,6 +223,7 @@ class _Task:
     memory_weight_gib: int
     est_seconds: int
     lean_heavy: bool
+    uses_lake_exe: bool = False
     is_producer: bool = False
     check_index: int | None = None
     deps: frozenset[str] = frozenset()
@@ -379,7 +391,7 @@ def _plan_tasks(
                             "lake", "env", "lean", "--run", csp.TOOL, str(lib_dir),
                             "--bundle", premises_arg, assumptions_arg, reductions_arg,
                         ),
-                        memory_weight_gib=3,
+                        memory_weight_gib=5,
                         est_seconds=60,
                         lean_heavy=True,
                         is_producer=True,
@@ -441,6 +453,7 @@ def _plan_tasks(
                 memory_weight_gib=mem,
                 est_seconds=est,
                 lean_heavy=lean_heavy,
+                uses_lake_exe=check.uses_lake_exe,
                 is_producer=False,
                 check_index=idx,
                 deps=frozenset(deps),
@@ -489,7 +502,7 @@ def _run_one(
     started = time.monotonic()
     popen_kwargs: dict[str, object] = {
         "cwd": root,
-        "stdin": subprocess.PIPE if task.stdin_text is not None else None,
+        "stdin": subprocess.PIPE if task.stdin_text is not None else subprocess.DEVNULL,
         "stdout": subprocess.PIPE,
         "stderr": subprocess.PIPE,
         "text": True,
@@ -498,7 +511,18 @@ def _run_one(
     }
     if os.name == "posix":
         popen_kwargs["start_new_session"] = True
-    proc = subprocess.Popen(_exec_argv(task.command), **popen_kwargs)
+    try:
+        proc = subprocess.Popen(_exec_argv(task.command), **popen_kwargs)
+    except OSError as exc:
+        program = task.command[0] if task.command else "<empty>"
+        return CheckResult(
+            name=task.name,
+            command=task.command,
+            returncode=127 if isinstance(exc, FileNotFoundError) else 1,
+            duration=time.monotonic() - started,
+            stdout="",
+            stderr=f"failed to launch {program}: {exc}\n",
+        )
     with active_lock:
         active_procs.add(proc)
         should_cancel = cancelled.is_set()
@@ -631,6 +655,7 @@ def run_checks(
         running: dict[Future[CheckResult], _Task] = {}
         used_mem = 0
         used_lean = 0
+        used_lake_exe = 0
 
         def drain_failed_dependents() -> None:
             remaining: list[int] = []
@@ -664,61 +689,67 @@ def run_checks(
                 out.flush()
             pending[:] = remaining
 
+        pool = ThreadPoolExecutor(max_workers=max_workers)
         try:
-            with ThreadPoolExecutor(max_workers=max_workers) as pool:
-                while pending or running:
-                    drain_failed_dependents()
-                    while len(running) < max_workers and pending:
-                        admit_pos = None
-                        for pos, idx in enumerate(pending):
-                            task = tasks[idx]
-                            if not all(
-                                dep in task_results and task_results[dep].returncode == 0
-                                for dep in task.deps
-                            ):
-                                continue
-                            mem_ok = (used_mem + task.memory_weight_gib <= budget) or not running
-                            lean_ok = (not task.lean_heavy) or (used_lean < max_lean) or not running
-                            if mem_ok and lean_ok:
-                                admit_pos = pos
-                                break
-                        if admit_pos is None:
-                            break
-                        idx = pending.pop(admit_pos)
+            while pending or running:
+                drain_failed_dependents()
+                while len(running) < max_workers and pending:
+                    admit_pos = None
+                    for pos, idx in enumerate(pending):
                         task = tasks[idx]
-                        used_mem += task.memory_weight_gib
-                        if task.lean_heavy:
-                            used_lean += 1
-                        fut = pool.submit(
-                            _run_one, task, root, active_lock, active_procs, cancelled
-                        )
-                        running[fut] = task
-                    if not running:
-                        if pending:
-                            raise RuntimeError(
-                                "post-build scheduler stalled with unresolved dependencies: "
-                                + ", ".join(tasks[idx].name for idx in pending)
-                            )
+                        if not all(
+                            dep in task_results and task_results[dep].returncode == 0
+                            for dep in task.deps
+                        ):
+                            continue
+                        mem_ok = (used_mem + task.memory_weight_gib <= budget) or not running
+                        lean_ok = (not task.lean_heavy) or (used_lean < max_lean) or not running
+                        lake_exe_ok = (not task.uses_lake_exe) or (used_lake_exe == 0)
+                        if mem_ok and lean_ok and lake_exe_ok:
+                            admit_pos = pos
+                            break
+                    if admit_pos is None:
                         break
-                    done, _ = wait(running, return_when=FIRST_COMPLETED)
-                    for fut in done:
-                        task = running.pop(fut)
-                        used_mem -= task.memory_weight_gib
-                        if task.lean_heavy:
-                            used_lean -= 1
-                        res = fut.result()
-                        task_results[task.task_id] = res
-                        if res.returncode == 0:
-                            out.write(f"ok   {res.duration:6.2f}s  {res.name}\n")
-                        else:
-                            out.write(
-                                f"FAIL {res.duration:6.2f}s  {res.name} (exit {res.returncode})\n"
-                            )
-                        out.flush()
-        except KeyboardInterrupt:
+                    idx = pending.pop(admit_pos)
+                    task = tasks[idx]
+                    used_mem += task.memory_weight_gib
+                    if task.lean_heavy:
+                        used_lean += 1
+                    if task.uses_lake_exe:
+                        used_lake_exe += 1
+                    fut = pool.submit(
+                        _run_one, task, root, active_lock, active_procs, cancelled
+                    )
+                    running[fut] = task
+                if not running:
+                    if pending:
+                        raise RuntimeError(
+                            "post-build scheduler stalled with unresolved dependencies: "
+                            + ", ".join(tasks[idx].name for idx in pending)
+                        )
+                    break
+                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                for fut in done:
+                    task = running.pop(fut)
+                    used_mem -= task.memory_weight_gib
+                    if task.lean_heavy:
+                        used_lean -= 1
+                    if task.uses_lake_exe:
+                        used_lake_exe -= 1
+                    res = fut.result()
+                    task_results[task.task_id] = res
+                    if res.returncode == 0:
+                        out.write(f"ok   {res.duration:6.2f}s  {res.name}\n")
+                    else:
+                        out.write(
+                            f"FAIL {res.duration:6.2f}s  {res.name} (exit {res.returncode})\n"
+                        )
+                    out.flush()
+        except BaseException:
             terminate_all()
             raise
         finally:
+            pool.shutdown(wait=True)
             for sig, previous in installed_handlers:
                 signal.signal(sig, previous)
 
@@ -770,9 +801,10 @@ def run_checks(
             _write_block(err, res.stdout)
             _write_block(err, res.stderr)
             if in_gha:
-                for line in res.stdout.splitlines():
-                    if line.startswith(("::notice", "::warning", "::error")):
-                        out.write(line + "\n")
+                for stream_text in (res.stdout, res.stderr):
+                    for line in stream_text.splitlines():
+                        if line.startswith(("::notice", "::warning", "::error")):
+                            out.write(line + "\n")
                 out.write(
                     f"::error title={res.name} failed::"
                     f"Check exited with status {res.returncode}; see the Post-build audits log.\n"

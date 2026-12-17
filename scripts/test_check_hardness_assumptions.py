@@ -838,6 +838,84 @@ unsafe def main : IO Unit := do
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("incomplete split module outputs", failed.stderr)
 
+    def test_pruning_preserves_private_external_atoms_private_crypto_and_instances(self) -> None:
+        """Phase-1 pruning preserves private `securityAtomName` assumptions, external-module
+        assumptions, private `Cslib.Crypto` theorems, and downstream `attribute [instance]`
+        entries, while still skipping unrelated `.olean.private` files in Phase 2."""
+        with tempfile.TemporaryDirectory(prefix="pruning-exact-") as tmp:
+            t = pathlib.Path(tmp)
+            src = t / "src"
+            build = t / "build"
+            (src / "CslibFrontier/Crypto").mkdir(parents=True)
+            (build / "CslibFrontier/Crypto").mkdir(parents=True)
+
+            files = {
+                "ExtMod.lean": "module\npublic def extAdvantage : Nat := 0\n",
+                "HiddenMod.lean": (
+                    "module\n"
+                    "private def advantage : Nat := 0\n"
+                    "public def HiddenAssumption : Prop := advantage = 0\n"
+                ),
+                "ExtUserMod.lean": (
+                    "module\n"
+                    "import ExtMod\n"
+                    "public def ExtAssumption : Prop := extAdvantage = 0\n"
+                ),
+                "PrivCrypto.lean": (
+                    "module\n"
+                    "private theorem Cslib.Crypto.privThm : True := trivial\n"
+                ),
+                "CslibFrontier/Crypto/Demo.lean": (
+                    "module\n"
+                    "public class DemoCls : Prop where\n"
+                    "  ok : True\n"
+                    "public theorem demoInst : DemoCls := ⟨trivial⟩\n"
+                    "public theorem demoPub : True := trivial\n"
+                ),
+                "DownstreamInst.lean": (
+                    "module\n"
+                    "public import CslibFrontier.Crypto.Demo\n"
+                    "attribute [instance] demoInst\n"
+                ),
+                "Irrelevant.lean": (
+                    "module\n"
+                    "public def unrelatedVal : Nat := 1\n"
+                ),
+            }
+            env = {**os.environ, "LEAN_PATH": str(build)}
+            for rel, body in files.items():
+                p = src / rel
+                p.write_text(body, encoding="utf-8")
+                out_o = (build / rel).with_suffix(".olean")
+                subprocess.run(
+                    ["lake", "env", "lean", f"--root={src}", "-o", str(out_o), str(p)],
+                    cwd=c.ROOT, env=env, check=True, capture_output=True,
+                )
+            # Overwrite Irrelevant.olean.private to prove Phase 2 does not read pruned modules.
+            (build / "Irrelevant.olean.private").write_bytes(b"PRUNED")
+            # ExtMod is intentionally unlisted on stdin.
+            mods_in = "\n".join([
+                "HiddenMod",
+                "ExtUserMod",
+                "PrivCrypto",
+                "CslibFrontier.Crypto.Demo",
+                "DownstreamInst",
+                "Irrelevant",
+            ]) + "\n"
+            p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, str(build), "--bundle",
+                 str(p_out), str(a_out), str(r_out)],
+                cwd=c.ROOT, input=mods_in, capture_output=True, text=True, check=True,
+            )
+            prem_summary = json.loads(p_out.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(prem_summary["theorems"], 1)  # demoInst skipped via DownstreamInst
+            assump_reading = c.read(a_out.read_text(encoding="utf-8"))
+            self.assertEqual(set(assump_reading.assumptions), {"HiddenAssumption", "ExtAssumption"})
+            self.assertEqual(assump_reading.summary["theorems"], 1)
+            red_summary = json.loads(r_out.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(red_summary["theorems"], 2)  # demoPub + Cslib.Crypto.privThm
+
 
 class LocatorRatchetTests(unittest.TestCase):
     """Pure-Python/git tests for `--check-locator-ratchet` (no Lean build outputs needed)."""

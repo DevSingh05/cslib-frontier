@@ -303,6 +303,18 @@ class MainTests(unittest.TestCase):
             self.run_main({}, "--scan-output", str(truncated))
         self.assertIn("missing summary row", str(raised.exception.code))
 
+        wrong_mode = self.baseline.parent / "assumptions.jsonl"
+        wrong_mode.write_text(
+            json.dumps({"a": "Cslib.Crypto.DDH", "m": "CslibFrontier.Crypto.X", "l": 1, "doc": ""})
+            + "\n"
+            + json.dumps({"theorems": 1, "modules": 1, "missing": []}) + "\n",
+            encoding="utf-8",
+        )
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main({}, "--scan-output", str(wrong_mode))
+        self.assertIn("invalid SecurityPremises scan output", str(raised.exception.code))
+
     def test_update_then_justify(self) -> None:
         self.assertEqual(self.run_main({}, "--update-baseline")[0], 0)
         written = json.loads(self.baseline.read_text())

@@ -88,6 +88,31 @@ class SelectChecksTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "non-empty --base"):
                     runner.select_checks(event, "")
 
+    def test_required_build_targets_and_lake_exe_isolation(self) -> None:
+        pr_selected = runner.select_checks("pull_request", "abc1234")
+        self.assertEqual(
+            runner.required_build_targets(pr_selected),
+            ("CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"),
+        )
+        mg_selected = runner.select_checks("merge_group", "abc1234")
+        self.assertEqual(
+            runner.required_build_targets(mg_selected),
+            ("CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"),
+        )
+        push_selected = runner.select_checks("push", "")
+        self.assertEqual(
+            runner.required_build_targets(push_selected),
+            ("CslibFrontier", "CslibFrontierResults"),
+        )
+        by_name = {c.name: c for c in runner.CHECKS}
+        for name in (
+            "Dead code (changed files)",
+            "Projection chain ratchet (changed modules)",
+            "Projection chain report",
+            "checkInitImports",
+        ):
+            self.assertTrue(by_name[name].uses_lake_exe, name)
+
     def test_normalize_event_reads_environment_when_unspecified(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(runner.normalize_event(None), "local")
@@ -235,31 +260,44 @@ class SchedulerTests(unittest.TestCase):
         return ("python3", "-c", code)
 
     def test_parallel_execution_preserves_canonical_order_and_annotations(self) -> None:
+        # Use a file barrier so both checks can complete only if they run concurrently.
+        barrier_a = self.root / "first.ready"
+        barrier_b = self.root / "second.ready"
+        barrier_script = (
+            "import pathlib, sys, time\n"
+            "mine, peer, msg = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]\n"
+            "mine.write_text('ready')\n"
+            "deadline = time.monotonic() + 5.0\n"
+            "while not peer.exists():\n"
+            "    if time.monotonic() > deadline:\n"
+            "        raise TimeoutError(f'peer {peer} never started concurrently')\n"
+            "    time.sleep(0.01)\n"
+            "print(msg)\n"
+            "if len(sys.argv) > 4:\n"
+            "    print(sys.argv[4])\n"
+        )
         checks = (
             (
                 runner.Check("first", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=10),
-                self._py(
-                    "import time; time.sleep(0.15); "
-                    "print('first-ok'); print('::notice title=First::found')"
+                (
+                    "python3", "-c", barrier_script,
+                    str(barrier_a), str(barrier_b), "first-ok", "::notice title=First::found",
                 ),
             ),
             (
                 runner.Check("second", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=20),
-                self._py("import time; time.sleep(0.05); print('second-ok')"),
+                ("python3", "-c", barrier_script, str(barrier_b), str(barrier_a), "second-ok"),
             ),
         )
         out, err = io.StringIO(), io.StringIO()
-        started = time.monotonic()
         code = runner.run_checks(
             checks, workers=2, memory_budget_gib=4, root=self.root,
             github_actions=True, out=out, err=err,
         )
-        elapsed = time.monotonic() - started
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, err.getvalue())
         self.assertEqual(err.getvalue(), "")
         stdout = out.getvalue()
-        # Both ran concurrently; canonical replay emits `first` group before `second` group.
-        self.assertLess(elapsed, 0.5)
+        # Both ran concurrently (barrier succeeded); canonical replay emits `first` before `second`.
         self.assertIn("::group::first (", stdout)
         self.assertIn("::notice title=First::found\n", stdout)
         self.assertIn("::group::second (", stdout)
@@ -268,15 +306,25 @@ class SchedulerTests(unittest.TestCase):
 
     def test_memory_budget_prevents_overcommitting_heavy_checks(self) -> None:
         log = self.root / "events.log"
-        # Two 3 GiB checks cannot overlap under a 4 GiB budget; a 1 GiB check may overlap one.
+        heavy_ready = self.root / "heavy_a.ready"
+        light_ready = self.root / "light.ready"
+        # Two 3 GiB checks cannot overlap under a 4 GiB budget; `light` (1 GiB) synchronizes via
+        # barrier with `heavy-a` to deterministically verify overlap without timing flakiness.
         script = (
-            "import fcntl, os, sys, time\n"
-            "name, dur, log_path = sys.argv[1], float(sys.argv[2]), sys.argv[3]\n"
+            "import fcntl, pathlib, sys, time\n"
+            "name, log_path, mine, peer = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]\n"
             "with open(log_path, 'a') as fh:\n"
             "    fcntl.flock(fh, fcntl.LOCK_EX)\n"
             "    fh.write(f'start {name}\\n')\n"
             "    fh.flush()\n"
-            "time.sleep(dur)\n"
+            "if mine:\n"
+            "    pathlib.Path(mine).write_text('ready')\n"
+            "if peer:\n"
+            "    deadline = time.monotonic() + 5.0\n"
+            "    while not pathlib.Path(peer).exists():\n"
+            "        if time.monotonic() > deadline:\n"
+            "            raise TimeoutError(f'peer {peer} never overlapped {name}')\n"
+            "        time.sleep(0.01)\n"
             "with open(log_path, 'a') as fh:\n"
             "    fcntl.flock(fh, fcntl.LOCK_EX)\n"
             "    fh.write(f'end {name}\\n')\n"
@@ -285,15 +333,15 @@ class SchedulerTests(unittest.TestCase):
         checks = (
             (
                 runner.Check("heavy-a", (), runner.ALL_EVENTS, memory_weight_gib=3, est_seconds=30),
-                ("python3", "-c", script, "heavy-a", "0.2", str(log)),
+                ("python3", "-c", script, "heavy-a", str(log), str(heavy_ready), str(light_ready)),
             ),
             (
                 runner.Check("heavy-b", (), runner.ALL_EVENTS, memory_weight_gib=3, est_seconds=25),
-                ("python3", "-c", script, "heavy-b", "0.2", str(log)),
+                ("python3", "-c", script, "heavy-b", str(log), "", ""),
             ),
             (
                 runner.Check("light", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=10),
-                ("python3", "-c", script, "light", "0.15", str(log)),
+                ("python3", "-c", script, "light", str(log), str(light_ready), str(heavy_ready)),
             ),
         )
         out, err = io.StringIO(), io.StringIO()
@@ -420,14 +468,24 @@ class SchedulerTests(unittest.TestCase):
 
     def test_lean_worker_cap_prevents_lean_thrashing_while_non_lean_overlaps(self) -> None:
         log = self.root / "lean-events.log"
+        r1 = self.root / "lean1.ready"
+        r2 = self.root / "lean2.ready"
+        rp = self.root / "py1.ready"
         script = (
-            "import fcntl, sys, time\n"
-            "name, dur, log_path = sys.argv[1], float(sys.argv[2]), sys.argv[3]\n"
+            "import fcntl, pathlib, sys, time\n"
+            "name, log_path, mine, peers = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]\n"
             "with open(log_path, 'a') as fh:\n"
             "    fcntl.flock(fh, fcntl.LOCK_EX)\n"
             "    fh.write(f'start {name}\\n')\n"
             "    fh.flush()\n"
-            "time.sleep(dur)\n"
+            "if mine:\n"
+            "    pathlib.Path(mine).write_text('ready')\n"
+            "deadline = time.monotonic() + 5.0\n"
+            "for peer in peers:\n"
+            "    while not pathlib.Path(peer).exists():\n"
+            "        if time.monotonic() > deadline:\n"
+            "            raise TimeoutError(f'peer {peer} never overlapped {name}')\n"
+            "        time.sleep(0.01)\n"
             "with open(log_path, 'a') as fh:\n"
             "    fcntl.flock(fh, fcntl.LOCK_EX)\n"
             "    fh.write(f'end {name}\\n')\n"
@@ -437,22 +495,22 @@ class SchedulerTests(unittest.TestCase):
             (
                 runner.Check("lean-1", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=30,
                              lean_heavy=True),
-                ("python3", "-c", script, "lean-1", "0.2", str(log)),
+                ("python3", "-c", script, "lean-1", str(log), str(r1), str(r2), str(rp)),
             ),
             (
                 runner.Check("lean-2", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=25,
                              lean_heavy=True),
-                ("python3", "-c", script, "lean-2", "0.2", str(log)),
+                ("python3", "-c", script, "lean-2", str(log), str(r2), str(r1), str(rp)),
             ),
             (
                 runner.Check("lean-3", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=20,
                              lean_heavy=True),
-                ("python3", "-c", script, "lean-3", "0.2", str(log)),
+                ("python3", "-c", script, "lean-3", str(log), ""),
             ),
             (
                 runner.Check("py-1", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=10,
                              lean_heavy=False),
-                ("python3", "-c", script, "py-1", "0.15", str(log)),
+                ("python3", "-c", script, "py-1", str(log), str(rp), str(r1), str(r2)),
             ),
         )
         out, err = io.StringIO(), io.StringIO()
@@ -476,6 +534,125 @@ class SchedulerTests(unittest.TestCase):
                 active.remove(name)
         self.assertLessEqual(max_lean_active, 2)
         self.assertTrue(saw_py_with_two_lean)
+
+    def test_lake_exe_checks_are_serialized_while_other_checks_overlap(self) -> None:
+        log = self.root / "lake-exe-events.log"
+        exe1_ready = self.root / "exe1.ready"
+        other_ready = self.root / "other.ready"
+        script = (
+            "import fcntl, pathlib, sys, time\n"
+            "name, log_path, mine, peer = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]\n"
+            "with open(log_path, 'a') as fh:\n"
+            "    fcntl.flock(fh, fcntl.LOCK_EX)\n"
+            "    fh.write(f'start {name}\\n')\n"
+            "    fh.flush()\n"
+            "if mine:\n"
+            "    pathlib.Path(mine).write_text('ready')\n"
+            "if peer:\n"
+            "    deadline = time.monotonic() + 5.0\n"
+            "    while not pathlib.Path(peer).exists():\n"
+            "        if time.monotonic() > deadline:\n"
+            "            raise TimeoutError(f'peer {peer} never overlapped {name}')\n"
+            "        time.sleep(0.01)\n"
+            "with open(log_path, 'a') as fh:\n"
+            "    fcntl.flock(fh, fcntl.LOCK_EX)\n"
+            "    fh.write(f'end {name}\\n')\n"
+            "    fh.flush()\n"
+        )
+        checks = (
+            (
+                runner.Check("exe-1", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=30,
+                             uses_lake_exe=True),
+                ("python3", "-c", script, "exe-1", str(log), str(exe1_ready), str(other_ready)),
+            ),
+            (
+                runner.Check("exe-2", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=25,
+                             uses_lake_exe=True),
+                ("python3", "-c", script, "exe-2", str(log), "", ""),
+            ),
+            (
+                runner.Check("other", (), runner.ALL_EVENTS, memory_weight_gib=1, est_seconds=10,
+                             uses_lake_exe=False),
+                ("python3", "-c", script, "other", str(log), str(other_ready), str(exe1_ready)),
+            ),
+        )
+        out, err = io.StringIO(), io.StringIO()
+        code = runner.run_checks(
+            checks, workers=3, lean_workers=3, memory_budget_gib=16, root=self.root,
+            github_actions=False, out=out, err=err,
+        )
+        self.assertEqual(code, 0, err.getvalue())
+        active: set[str] = set()
+        saw_exe_and_other = False
+        for line in log.read_text(encoding="utf-8").splitlines():
+            action, name = line.split(" ", 1)
+            if action == "start":
+                active.add(name)
+                self.assertFalse({"exe-1", "exe-2"}.issubset(active))
+                if "other" in active and ("exe-1" in active or "exe-2" in active):
+                    saw_exe_and_other = True
+            else:
+                active.remove(name)
+        self.assertTrue(saw_exe_and_other)
+
+    def test_spawn_oserror_returns_failed_result_without_aborting_siblings(self) -> None:
+        missing_bin = str(self.root / "definitely-nonexistent-binary")
+        checks = (
+            (
+                runner.Check("broken-cmd", (), runner.ALL_EVENTS, est_seconds=20),
+                (missing_bin, "--flag"),
+            ),
+            (
+                runner.Check("healthy-cmd", (), runner.ALL_EVENTS, est_seconds=10),
+                self._py("print('sibling-ok')"),
+            ),
+        )
+        out, err = io.StringIO(), io.StringIO()
+        code = runner.run_checks(
+            checks, workers=2, memory_budget_gib=4, root=self.root,
+            github_actions=True, out=out, err=err,
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("sibling-ok", out.getvalue())
+        self.assertIn("1 ok, 1 failed.", out.getvalue())
+        self.assertIn("exit 127", err.getvalue())
+        self.assertIn("failed to launch", err.getvalue())
+
+    def test_keyboard_interrupt_terminates_active_children_before_shutdown(self) -> None:
+        pid_file = self.root / "child.pid"
+        sleeper = (
+            "import os, pathlib, sys, time\n"
+            "pathlib.Path(sys.argv[1]).write_text(str(os.getpid()))\n"
+            "time.sleep(30)\n"
+        )
+        checks = (
+            (
+                runner.Check("slow", (), runner.ALL_EVENTS, est_seconds=30),
+                ("python3", "-c", sleeper, str(pid_file)),
+            ),
+        )
+
+        def interrupt_once_started(futures, **_kwargs):
+            deadline = time.monotonic() + 5.0
+            while not pid_file.exists():
+                if time.monotonic() > deadline:
+                    raise TimeoutError("child process never wrote pid file")
+                time.sleep(0.01)
+            raise KeyboardInterrupt("simulated interrupt")
+
+        out, err = io.StringIO(), io.StringIO()
+        started = time.monotonic()
+        with patch.object(runner, "wait", side_effect=interrupt_once_started):
+            with self.assertRaises(KeyboardInterrupt):
+                runner.run_checks(
+                    checks, workers=1, memory_budget_gib=4, root=self.root,
+                    github_actions=False, out=out, err=err,
+                )
+        elapsed = time.monotonic() - started
+        self.assertLess(elapsed, 5.0)
+        child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(child_pid, 0)
 
     def test_shared_producer_feeds_dependents_and_propagates_failure(self) -> None:
         checks = (

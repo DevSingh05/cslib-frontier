@@ -320,9 +320,11 @@ class Library:
     """Build outputs and sources of `roots`, loaded lazily where possible."""
 
     def __init__(self, build_dir: Path, roots: tuple[str, ...] = ROOTS,
-                 exported_only: bool = False):
+                 exported_only: bool = False,
+                 definitions_only: bool | None = None):
         self.build_dir = build_dir
-        self.ileans = load_ileans(build_dir, roots=roots, definitions_only=exported_only)
+        self.definitions_only = exported_only if definitions_only is None else definitions_only
+        self.ileans = load_ileans(build_dir, roots=roots, definitions_only=self.definitions_only)
         self.modules = sorted(m for m in self.ileans if m.startswith("CslibFrontier."))
         self.constants, self.duplicate_rows = load_constants(
             build_dir, self.modules, exported_only=exported_only)
@@ -334,7 +336,14 @@ class Library:
         return self.sources[module]
 
     def references(self, module: str, definitions_only: bool = False):
-        """`(name, defining module, info)` for each constant referenced in `module`."""
+        """`(name, defining module, info)` for each constant referenced in `module`.
+
+        Raises `ValueError` if `definitions_only=False` is requested on a `Library` loaded with
+        `definitions_only=True`, whose `.ilean` usage spans were stripped at load time."""
+        if not definitions_only and getattr(self, "definitions_only", False):
+            raise ValueError(
+                "Library was loaded with definitions_only=True; usage references are unavailable"
+            )
         for name, defined_in, info in constant_references(self.ileans[module]):
             if definitions_only and not info["definition"]:
                 continue

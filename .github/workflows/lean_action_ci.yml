@@ -693,46 +693,14 @@ jobs:
             record_incomplete "$(printf '### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); neither duplication scan ran.\n' "$BASE" "$fetch_status")"
             exit "$fetch_status"
           fi
-          WORK_DIR=$(mktemp -d "${RUNNER_TEMP:-/tmp}/parallel-defs.XXXXXX")
-          defs_pid=""
-          thms_pid=""
-          trap 'kill ${defs_pid:+"$defs_pid"} ${thms_pid:+"$thms_pid"} 2>/dev/null || true; rm -rf "$WORK_DIR"' EXIT
-          : > "$WORK_DIR/defs.summary"
-          : > "$WORK_DIR/defs.step"
-          : > "$WORK_DIR/thms.summary"
-          : > "$WORK_DIR/thms.step"
-          DEFS_STEP_SUMMARY=${GITHUB_STEP_SUMMARY:+$WORK_DIR/defs.step}
-          THMS_STEP_SUMMARY=${GITHUB_STEP_SUMMARY:+$WORK_DIR/thms.step}
-          GITHUB_STEP_SUMMARY="$DEFS_STEP_SUMMARY" \
-            python3 -B scripts/parallel_defs.py --base "$BASE" --github --no-build-check --summary-file "$WORK_DIR/defs.summary" \
-            > "$WORK_DIR/defs.out" 2> "$WORK_DIR/defs.err" &
-          defs_pid=$!
-          GITHUB_STEP_SUMMARY="$THMS_STEP_SUMMARY" \
-            python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --github --no-build-check --summary-file "$WORK_DIR/thms.summary" \
-            > "$WORK_DIR/thms.out" 2> "$WORK_DIR/thms.err" &
-          thms_pid=$!
           defs_status=0
-          wait "$defs_pid" || defs_status=$?
-          defs_pid=""
-          thms_status=0
-          wait "$thms_pid" || thms_status=$?
-          thms_pid=""
-          cat "$WORK_DIR/defs.out"
-          cat "$WORK_DIR/defs.err" >&2
-          cat "$WORK_DIR/defs.summary" >> "$SUMMARY_COPY"
-          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            cat "$WORK_DIR/defs.step" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          python3 -B scripts/parallel_defs.py --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || defs_status=$?
           if [ "$defs_status" -ne 0 ]; then
             status=$defs_status
             record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py` exited with status %s.\n' "$defs_status")"
           fi
-          cat "$WORK_DIR/thms.out"
-          cat "$WORK_DIR/thms.err" >&2
-          cat "$WORK_DIR/thms.summary" >> "$SUMMARY_COPY"
-          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            cat "$WORK_DIR/thms.step" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          thms_status=0
+          python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || thms_status=$?
           if [ "$thms_status" -ne 0 ]; then
             status=$thms_status
             record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py --theorems` exited with status %s.\n' "$thms_status")"

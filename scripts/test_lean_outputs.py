@@ -198,6 +198,15 @@ class OutputCheckTests(unittest.TestCase):
         self.assertEqual(a_refs, [("A.kept", "CslibFrontier.A", {"definition": [1, 0, 1, 4]})])
         b_refs = list(lo.constant_references(streamed["CslibFrontier.B"]))
         self.assertEqual(b_refs, [("B.kept", "CslibFrontier.B", {"definition": [1, 0, 1, 4]})])
+        with mock.patch.object(lo, "load_constants", return_value=({}, [])):
+            lib = lo.Library(self.reference, roots=("CslibFrontier",), exported_only=True)
+        self.assertTrue(lib.definitions_only)
+        self.assertEqual(
+            list(lib.references("CslibFrontier.A", definitions_only=True)),
+            [("A.kept", "CslibFrontier.A", {"definition": [1, 0, 1, 4]})],
+        )
+        with self.assertRaisesRegex(ValueError, "definitions_only=True"):
+            list(lib.references("CslibFrontier.A"))
 
 
 class InventoryTests(unittest.TestCase):

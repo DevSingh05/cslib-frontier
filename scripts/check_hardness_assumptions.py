@@ -593,12 +593,16 @@ def read(output: str) -> Reading:
     reading = Reading()
     for line in output.splitlines():
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "a" in row:
             reading.assumptions[row["a"]] = (row["m"], row["l"], row["doc"])
         elif "t" in row:
             reading.theorems[row["t"]] = (row["m"], row["l"], row["doc"], tuple(row["u"]))
-        else:
+        elif {"theorems", "modules", "missing"} <= row.keys():
             reading.summary = row
+        else:
+            raise ValueError(f"unexpected assumptions scan row keys: {sorted(row)}")
     return reading
 
 
@@ -628,7 +632,7 @@ def load_scan_output(path: Path) -> Reading:
         sys.exit(f"cannot read scan output {path}: {exc}")
     try:
         return _reading_from_output(output, source=str(path))
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         sys.exit(f"{path}: invalid SecurityPremises --assumptions scan output: {exc}")
 
 
