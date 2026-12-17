@@ -50,8 +50,10 @@ public section
 
 namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
+open Matrix.HierarchyParams.H4RankEnvironment
+
 open Cslib.SignedDigitStream Turing.CounterProgram Turing.CounterProgram.WithCalls
-open Turing.CounterProgram.WithCalls.Digits Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Turing.CounterProgram.WithCalls.Digits Matrix.FourthRootHierarchyParams
 
 variable (P : ℕ) [Fact P.Prime]
 
