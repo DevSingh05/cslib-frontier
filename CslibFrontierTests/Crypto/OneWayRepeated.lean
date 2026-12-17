@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Crypto.Computational.OneWay.Repeated
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Tactic.PPT
