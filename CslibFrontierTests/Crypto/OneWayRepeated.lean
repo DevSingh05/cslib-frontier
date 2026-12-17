@@ -9,7 +9,7 @@ module
 import CslibFrontier.Crypto.Computational.OneWay.Repeated
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Tests for `Cslib.Crypto.OneWay.Repeated`
@@ -24,6 +24,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.OneWayRepeated
 
 open Cslib Cslib.Crypto Cslib.Probability
+open Turing.MultiTapeTM
 open scoped NNReal
 
 /-! ### Zero-instance, domain and concrete evaluation checks -/
