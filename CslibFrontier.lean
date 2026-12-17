@@ -6,7 +6,6 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHash
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH.ControlConcrete
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingWidth
-public import CslibFrontier.Crypto.Protocols.Threshold.ShareMap
 public import CslibFrontier.Foundations.Data.ZMod.Neighbors
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Repetition
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.ControllerReplay
@@ -3397,6 +3396,7 @@ public import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalRecords
 public import CslibFrontier.Computability.Languages.ContextSensitive.Grammar
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReply
+public import CslibFrontier.Crypto.Protocols.Threshold.ShareMap
 public import CslibFrontier.Foundations.LinearAlgebra.WittCancellationCartanDieudonneAndChevalleyQuadratic
 public import CslibFrontier.Computability.WordRAM.Randomized.Rename
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.InductiveRecursive
