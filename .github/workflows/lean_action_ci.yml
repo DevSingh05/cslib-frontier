@@ -693,14 +693,46 @@ jobs:
             record_incomplete "$(printf '### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); neither duplication scan ran.\n' "$BASE" "$fetch_status")"
             exit "$fetch_status"
           fi
+          WORK_DIR=$(mktemp -d "${RUNNER_TEMP:-/tmp}/parallel-defs.XXXXXX")
+          defs_pid=""
+          thms_pid=""
+          trap 'kill ${defs_pid:+"$defs_pid"} ${thms_pid:+"$thms_pid"} 2>/dev/null || true; rm -rf "$WORK_DIR"' EXIT
+          : > "$WORK_DIR/defs.summary"
+          : > "$WORK_DIR/defs.step"
+          : > "$WORK_DIR/thms.summary"
+          : > "$WORK_DIR/thms.step"
+          DEFS_STEP_SUMMARY=${GITHUB_STEP_SUMMARY:+$WORK_DIR/defs.step}
+          THMS_STEP_SUMMARY=${GITHUB_STEP_SUMMARY:+$WORK_DIR/thms.step}
+          GITHUB_STEP_SUMMARY="$DEFS_STEP_SUMMARY" \
+            python3 -B scripts/parallel_defs.py --base "$BASE" --github --no-build-check --summary-file "$WORK_DIR/defs.summary" \
+            > "$WORK_DIR/defs.out" 2> "$WORK_DIR/defs.err" &
+          defs_pid=$!
+          GITHUB_STEP_SUMMARY="$THMS_STEP_SUMMARY" \
+            python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --github --no-build-check --summary-file "$WORK_DIR/thms.summary" \
+            > "$WORK_DIR/thms.out" 2> "$WORK_DIR/thms.err" &
+          thms_pid=$!
           defs_status=0
-          python3 -B scripts/parallel_defs.py --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || defs_status=$?
+          wait "$defs_pid" || defs_status=$?
+          defs_pid=""
+          thms_status=0
+          wait "$thms_pid" || thms_status=$?
+          thms_pid=""
+          cat "$WORK_DIR/defs.out"
+          cat "$WORK_DIR/defs.err" >&2
+          cat "$WORK_DIR/defs.summary" >> "$SUMMARY_COPY"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            cat "$WORK_DIR/defs.step" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "$defs_status" -ne 0 ]; then
             status=$defs_status
             record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py` exited with status %s.\n' "$defs_status")"
           fi
-          thms_status=0
-          python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || thms_status=$?
+          cat "$WORK_DIR/thms.out"
+          cat "$WORK_DIR/thms.err" >&2
+          cat "$WORK_DIR/thms.summary" >> "$SUMMARY_COPY"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            cat "$WORK_DIR/thms.step" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "$thms_status" -ne 0 ]; then
             status=$thms_status
             record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py --theorems` exited with status %s.\n' "$thms_status")"
@@ -798,81 +830,20 @@ jobs:
           python3 -B -m unittest scripts/test_parallel_defs.py
           python3 -B -m unittest scripts/test_check_init_imports.py
           python3 -B -m unittest scripts/test_frontier_lint.py
-      # Source hygiene that needs the build outputs: each module's count of public statements that
-      # mention tidy computability (#862) must equal its baseline; proofs may use it. See
-      # scripts/check_tidy_surface.py.
-      - name: "Tidy statement ratchet"
-        run: |
-          set -e
-          python3 -B scripts/check_tidy_surface.py --no-build-check
-      # Security theorems may not assume anything about objects their proofs construct, from the
-      # adversary or not (AGENTS.md, "Security theorems"; #5293). scripts/check_security_premises.py
-      # reads the built .olean files and compares the flagged premises with the known ones in
-      # scripts/security_premises_baseline.json. It is an advisory search for the reviewer, not a
-      # gate: pull requests print the differences in the modules they change, or in every module
-      # when they change the checker or its baseline, with a notice, and the `Daily lint` workflow
-      # prints them all for `main`. A difference never fails the step; a scan that cannot run and
-      # a malformed
-      # baseline do. The base is the first parent of the merge commit, as for the changed-file
-      # lints below.
-      - name: "Security premise report (changed modules)"
-        if: github.event_name == 'pull_request'
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_security_premises.py --base "$BASE" --advisory --no-build-check
-      # Each explicit reduction needs an efficiency witness (AGENTS.md, "Security theorems";
-      # #5293, #9550). scripts/check_reduction_witnesses.py reads the built .olean files, finds the
-      # reductions that public theorems state advantage bounds with, and compares those without an
-      # efficiency certificate with scripts/reduction_witnesses_baseline.json. Pull requests
-      # enforce the baseline in the modules they change (or across the library when the checker or
-      # its baseline changes), dropping stale entries when reductions are certified so resolved
-      # gaps do not regress; merge groups stay non-blocking so queued PRs do not collide on lowered
-      # entries, and the `Daily lint` workflow prints the full report for `main`.
-      - name: "Reduction witness ratchet (changed modules)"
-        if: github.event_name == 'pull_request'
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_reduction_witnesses.py --base "$BASE" --no-build-check
-      # Named assumptions (AGENTS.md, "Security theorems"; #5578):
-      # scripts/check_hardness_assumptions.py compares the assumptions that Crypto theorems take
-      # with the inventory manual/programs-crypto-and-probability/assumptions.md and the gaps
-      # recorded in scripts/hardness_assumptions_baseline.json. It checks the whole library, so,
-      # like "Result registry references", it is enforced in merge groups as well as on pull
-      # requests: two pull requests that each pass alone but conflict in meaning (both registering
-      # one assumption, or one removing a row the other's theorem uses) fail their merge group, and
-      # the queue ejects the later one instead of landing a break that would fail every open pull
-      # request. Pushes to `main`, which can no longer be ejected, skip it; the `Daily lint`
-      # workflow prints the report for `main` once a day. The step runs after
-      # an earlier check failed, so that one check's failure does not hide its output, but needs a
-      # successful build (in a merge group, the fail-fast build).
-      - name: "Named assumptions (whole library)"
+      # Independent read-only post-build audits over the compiled `.olean`/`.ilean` outputs:
+      # tidy statement ratchet (#862), security premise advisory report (#5293), reduction witness
+      # ratchet (#5293, #9550), named assumptions whole-library check (#5578), result registry
+      # compiled references, changed-file lints, dead code, projection chain ratchet/report (#1764),
+      # and `checkInitImports`. Scheduled in parallel under worker and memory budgets by
+      # `scripts/ci/run_post_build.py`, preserving each event's exact check matrix, annotations,
+      # and exit-code gating. Runs even after an earlier non-build failure (e.g. `lake lint`) as
+      # long as the build succeeded (in a merge group, the fail-fast build), so one check's failure
+      # does not hide whole-library audits. On pull requests, the comparison base is the first
+      # parent of the checked-out merge commit; merge groups use `merge_group.base_sha`.
+      - name: "Post-build audits"
         if: >-
-          ${{ !cancelled() && github.event_name != 'push' &&
+          ${{ !cancelled() &&
               (steps.build.outcome == 'success' || steps.build-fail-fast.outcome == 'success') }}
-        run: |
-          set -e
-          python3 -B scripts/check_hardness_assumptions.py --no-build-check
-      - name: "Result registry references"
-        run: python3 -B scripts/results_registry.py --compiled
-      # Lints for the files a pull request adds or changes: names in module docstrings' "Main …"
-      # lists exist, and a new test file does more than restate signatures. See
-      # scripts/check_changed_files.py. The checkout is shallow, so the base commit is fetched
-      # and compared directly. On pull requests, as in the parallel-definition step below, the
-      # base is the first parent of the checked-out merge commit: `pull_request.base.sha` can be
-      # an older tip of `main`, and comparing with it would lint files that later commits on `main`
-      # changed. Merge-group runs keep `merge_group.base_sha`, which is always fetchable.
-      - name: "Changed-file lints"
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
@@ -882,44 +853,10 @@ jobs:
             BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
           fi
           BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check
-      # Orphaned `private` declarations (under `CslibFrontier/` and `private def`/`abbrev`
-      # helpers in tests), unused tracked plain-private tactic imports, and exact or same-phase
-      # subsumed duplicate imports newly introduced or orphaned by a pull request's edits
-      # (checked against compiled `.olean`/`.ilean` outputs in `scripts/FrontierLint.lean`).
-      # Pre-existing dead code in touched files (or `scripts/dead_code_baseline.json`, which may
-      # only shrink) is noted without failing; merge groups and pushes skip the step so
-      # already-approved queued PRs are not ejected.
-      - name: "Dead code (changed files)"
-        if: github.event_name == 'pull_request'
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/frontier_lint.py dead-code --base "$BASE"
-      # Positional projection chains such as `c.1.2` in public statements and definition bodies
-      # (#1764) are tracked per `(declaration, chain)` in scripts/projection_chains_baseline.json
-      # against compiled `.olean` outputs (`scripts/FrontierLint.lean`). Pull requests fail on
-      # newly introduced or unbaselined chains (with stale baseline entries guarded against `$BASE`)
-      # or when the baseline increases relative to `$BASE`; fewer chains need no baseline edit.
-      # Merge groups and pushes only report.
-      - name: "Projection chain ratchet (changed modules)"
-        if: github.event_name == 'pull_request'
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/frontier_lint.py projections --base "$BASE"
-      - name: "Projection chain report"
-        if: github.event_name != 'pull_request'
-        run: python3 -B scripts/frontier_lint.py projections --report
+          if [ -n "$BASE" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE"
+          fi
+          python3 -B scripts/ci/run_post_build.py --base "$BASE"
       - name: "lake exe mk_all --check"
         run: |
           set -e
@@ -933,10 +870,6 @@ jobs:
         run: |
           set -e
           lake exe lint-style
-      - name: "checkInitImports"
-        run: |
-          set -e
-          lake exe checkInitImports
       # Stage after every required Lean-side check. Source validation runs independently; the
       # required `ci-checks` aggregator below keeps a source-failing merge group from landing.
       # Skip publishing when `.lake/packages` did not come from the Actions cache: a run that

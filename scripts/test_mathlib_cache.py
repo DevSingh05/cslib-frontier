@@ -287,11 +287,16 @@ class WorkflowWiringTests(unittest.TestCase):
         for command in (
             "lake build --wfail --iofail @cslib-frontier CslibFrontierTests",
             "lake lint",
+            "python3 -B scripts/ci/run_post_build.py --base \"$BASE\"",
             "lake exe mk_all --check",
             "lake exe lint-style",
-            "lake exe checkInitImports",
         ):
             self.assertIn(command, ci)
+        from scripts.ci import run_post_build as post_build
+        self.assertIn(
+            ("lake", "exe", "checkInitImports"),
+            [check.command for check in post_build.CHECKS],
+        )
         docs = (REPO / ".github/workflows/docs.yml").read_text()
         self.assertLess(docs.index("run: scripts/cache/get-missing.sh"),
                         docs.index("      - name: Generate API documentation"))

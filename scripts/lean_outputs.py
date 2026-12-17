@@ -208,32 +208,64 @@ def constant_references(ilean: dict):
 
 
 
-def load_ileans(build_dir: Path, glob=glob_modules,
-                roots: tuple[str, ...] = ROOTS) -> dict[str, dict]:
-    """The `.ilean` data of the modules the requested `roots` import, by module name.
+def _slim_definition_references(ilean: dict) -> dict:
+    """Drop non-definition references and usage spans, retaining only definition entries."""
+    refs = ilean.get("references")
+    if isinstance(refs, dict):
+        ilean["references"] = {
+            key: {"definition": info["definition"]}
+            for key, info in refs.items()
+            if isinstance(info, dict) and info.get("definition")
+        }
+    elif isinstance(refs, list):
+        slim: list = []
+        for ident, info in zip(refs[::2], refs[1::2]):
+            if ident[0] == 0 and isinstance(info, dict) and info.get("definition"):
+                slim.append(ident)
+                slim.append({"definition": info["definition"]})
+        ilean["references"] = slim
+    return ilean
+
+
+def iter_ileans(build_dir: Path, glob=glob_modules,
+                roots: tuple[str, ...] = ROOTS,
+                *, definitions_only: bool = False):
+    """Stream `(module, ilean_dict)` pairs reachable from `roots` without retaining all dicts.
 
     A long-lived build directory keeps the outputs of modules that were since deleted or moved,
     and `lake build --no-build` does not notice them, so modules are found by following imports
     from the roots rather than by listing files. A glob-built library (`GLOB_ROOTS`) has no root
     file, so its source files are the starting points instead. Every starting point and every
     module they import must have one; a missing file means the build is incomplete. The aggregator
-    roots themselves are left out."""
-    ileans, todo = {}, [(module, None) for module in root_modules(glob, roots)]
+    roots themselves are left out. When `definitions_only` is true, each module's `references`
+    payload is trimmed to definition entries before yielding to avoid retaining multi-gigabyte
+    usage spans.
+    """
+    seen: set[str] = set()
+    skip_roots = {root for root in roots if root not in GLOB_ROOTS}
+    todo = [(module, None) for module in root_modules(glob, roots)]
     while todo:
         module, importer = todo.pop()
-        if module in ileans:
+        if module in seen:
             continue
+        seen.add(module)
         path = build_dir / (module.replace(".", "/") + ".ilean")
         if not path.is_file():
             sys.exit(f"{path} is missing ({'imported by ' + importer if importer else 'a root'}); "
                      "run `lake build " + " ".join(roots) + "` first")
-        ileans[module] = json.loads(path.read_text())
-        todo.extend((i[0], module) for i in ileans[module]["directImports"]
+        data = json.loads(path.read_text())
+        todo.extend((i[0], module) for i in data["directImports"]
                     if i[0].split(".")[0] in roots)
-    for root in roots:
-        if root not in GLOB_ROOTS:
-            del ileans[root]
-    return ileans
+        if module not in skip_roots:
+            yield module, (_slim_definition_references(data) if definitions_only else data)
+
+
+def load_ileans(build_dir: Path, glob=glob_modules,
+                roots: tuple[str, ...] = ROOTS,
+                *, definitions_only: bool = False) -> dict[str, dict]:
+    """The `.ilean` data of the modules the requested `roots` import, by module name."""
+    return dict(iter_ileans(build_dir, glob=glob, roots=roots,
+                            definitions_only=definitions_only))
 
 
 def load_constants(build_dir: Path, modules: list[str],
@@ -284,7 +316,7 @@ class Library:
     def __init__(self, build_dir: Path, roots: tuple[str, ...] = ROOTS,
                  exported_only: bool = False):
         self.build_dir = build_dir
-        self.ileans = load_ileans(build_dir, roots=roots)
+        self.ileans = load_ileans(build_dir, roots=roots, definitions_only=exported_only)
         self.modules = sorted(m for m in self.ileans if m.startswith("CslibFrontier."))
         self.constants, self.duplicate_rows = load_constants(
             build_dir, self.modules, exported_only=exported_only)

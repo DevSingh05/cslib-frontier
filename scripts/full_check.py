@@ -112,28 +112,13 @@ STEPS = (
           "python3 -B -m unittest scripts/test_parallel_defs.py",
           "python3 -B -m unittest scripts/test_check_init_imports.py",
           "python3 -B -m unittest scripts/test_frontier_lint.py")),
-    Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py --no-build-check",)),
-    # Advisory: fails when the scan cannot run or the baseline is malformed, never on what the
-    # scan finds. Run the command by hand to read that.
-    Step("Security premise report (changed modules)",
-         ('python3 -B scripts/check_security_premises.py --base "$BASE" --advisory --no-build-check',)),
-    Step("Reduction witness ratchet (changed modules)",
-         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE" --no-build-check',)),
-    Step("Named assumptions (whole library)",
-         ("python3 -B scripts/check_hardness_assumptions.py --no-build-check",)),
-    Step("Result registry references", ("python3 -B scripts/results_registry.py --compiled",)),
-    Step("Changed-file lints",
-         ('python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check',)),
-    Step("Dead code (changed files)",
-         ('python3 -B scripts/frontier_lint.py dead-code --base "$BASE"',)),
-    Step("Projection chain ratchet (changed modules)",
-         ('python3 -B scripts/frontier_lint.py projections --base "$BASE"',)),
+    Step("Post-build audits",
+         ('python3 -B scripts/ci/run_post_build.py --base "$BASE"',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),
     Step("Test import generation with custom source directories",
          ("test -x .lake/build/bin/mk_all",
           "python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'")),
     Step("lake exe lint-style", ("lake exe lint-style",)),
-    Step("checkInitImports", ("lake exe checkInitImports",)),
 )
 
 # Run after `STEPS`; not CI steps, so `scripts/test_full_check.py` keeps their names apart from CI's.
@@ -185,8 +170,6 @@ CI_ONLY = {
     "Encoding readability report":
         "merge groups and main pushes only; reports and always succeeds",
     "Root namespace report":
-        "merge groups and main pushes only; reports and always succeeds",
-    "Projection chain report":
         "merge groups and main pushes only; reports and always succeeds",
     "Repeated-proof-block notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",

@@ -78,6 +78,7 @@ PLUMBING = frozenset({
     "BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)",
     "fi",
     "BASE=${BASE:-$RECORDED_BASE}",
+    'if [ -n "$BASE" ]; then',
     'git fetch --no-tags --depth=1 origin "$BASE"',
 })
 # Step keys the local run accounts for: `if` is deliberately not reproduced (see above), and `id`
@@ -252,7 +253,7 @@ class WorkflowParityTests(unittest.TestCase):
         lean_names = [step["name"] for step in self.named_by_job["lean-checks"]]
         self.assertEqual(set(source_names), SOURCE_CHECK_NAMES)
         self.assertEqual(set(notice_names), PR_NOTICE_NAMES)
-        self.assertIn("Tidy statement ratchet", names)
+        self.assertIn("Post-build audits", names)
         self.assertIn("lake build", lean_names)
         self.assertGreater(len(names), 25)
         handoff = next(step for step in self.named if step["name"] == "Test Lake build handoff reuse")
@@ -272,10 +273,16 @@ class WorkflowParityTests(unittest.TestCase):
 
     def test_post_build_audits_follow_the_build(self):
         names = [step.name for step in full.STEPS]
-        for audit in ("Tidy statement ratchet", "Result registry references",
+        self.assertGreater(names.index("Post-build audits"), names.index("lake build"))
+        from scripts.ci import run_post_build as post_build
+        audit_names = {check.name for check in post_build.CHECKS}
+        for audit in ("Tidy statement ratchet", "Security premise report (changed modules)",
+                      "Reduction witness ratchet (changed modules)",
+                      "Named assumptions (whole library)", "Result registry references",
                       "Changed-file lints", "Dead code (changed files)",
-                      "Projection chain ratchet (changed modules)"):
-            self.assertGreater(names.index(audit), names.index("lake build"))
+                      "Projection chain ratchet (changed modules)", "Projection chain report",
+                      "checkInitImports"):
+            self.assertIn(audit, audit_names)
 
     def test_only_pull_requests_and_manual_runs_lint(self):
         # Merge groups and `main` pushes skip `lake lint`; daily-lint.yml lints `main` daily.
@@ -807,9 +814,11 @@ class SplitLakeRestoreTests(unittest.TestCase):
                 self.assertNotIn("actions/cache/save", text)
 
 
-TIDY = "          python3 -B scripts/check_tidy_surface.py --no-build-check\n"
-REGISTRY = ('      - name: "Result registry references"\n'
-            "        run: python3 -B scripts/results_registry.py --compiled\n")
+POST_BUILD = '          python3 -B scripts/ci/run_post_build.py --base "$BASE"\n'
+MK_ALL = ('      - name: "lake exe mk_all --check"\n'
+          "        run: |\n"
+          "          set -e\n"
+          "          lake exe mk_all --check\n")
 
 
 class ParityProblemTests(unittest.TestCase):
@@ -830,12 +839,12 @@ class ParityProblemTests(unittest.TestCase):
         for line in ("bash scripts/ci/extra_gate.sh", "cd scripts", "export TIDY_STRICT=1",
                      "python3 -B scripts/extra_gate.py", "if true; then"):
             with self.subTest(line=line):
-                problems = self.report((TIDY, f"          {line}\n{TIDY}"))
-                self.assertReported(problems, "Tidy statement ratchet", line)
+                problems = self.report((POST_BUILD, f"          {line}\n{POST_BUILD}"))
+                self.assertReported(problems, "Post-build audits", line)
 
     def test_changed_arguments(self):
-        problems = self.report((REGISTRY, REGISTRY.replace("--compiled", "--compiled --strict")))
-        self.assertReported(problems, "Result registry references", "--strict")
+        problems = self.report((MK_ALL, MK_ALL.replace("--check", "--check --strict")))
+        self.assertReported(problems, "lake exe mk_all --check", "--strict")
 
     def test_step_settings_the_local_run_does_not_reproduce(self):
         for setting, fragment in (("working-directory: scripts", "working-directory"),
@@ -845,23 +854,23 @@ class ParityProblemTests(unittest.TestCase):
                                   ("continue-on-error: true", "advisory"),
                                   ("timeout-minutes: 5", "timeout-minutes")):
             with self.subTest(setting=setting):
-                problems = self.report((REGISTRY, f"{REGISTRY}        {setting}\n"))
-                self.assertReported(problems, "Result registry references", fragment)
+                problems = self.report((MK_ALL, f"{MK_ALL}        {setting}\n"))
+                self.assertReported(problems, "lake exe mk_all --check", fragment)
 
     def test_mirrored_step_becomes_an_action(self):
-        problems = self.report((REGISTRY, '      - name: "Result registry references"\n'
-                                          "        uses: ./.github/actions/registry\n"))
-        self.assertReported(problems, "Result registry references", "uses")
+        problems = self.report((MK_ALL, '      - name: "lake exe mk_all --check"\n'
+                                        "        uses: ./.github/actions/mk-all\n"))
+        self.assertReported(problems, "lake exe mk_all --check", "uses")
 
     def test_unclassified_unnamed_removed_and_reordered_steps(self):
         new = '      - name: "New gate"\n        run: python3 -B scripts/new_gate.py\n'
-        self.assertReported(self.report((REGISTRY, new + REGISTRY)), "New gate", "CI_ONLY")
+        self.assertReported(self.report((MK_ALL, new + MK_ALL)), "New gate", "CI_ONLY")
         unnamed = "      - run: python3 -B scripts/new_gate.py\n"
-        self.assertReported(self.report((REGISTRY, unnamed + REGISTRY)), "unnamed")
-        self.assertReported(self.report((REGISTRY, "")), "Result registry references",
+        self.assertReported(self.report((MK_ALL, unnamed + MK_ALL)), "unnamed")
+        self.assertReported(self.report((MK_ALL, "")), "lake exe mk_all --check",
                             "no longer")
-        tidy = '      - name: "Tidy statement ratchet"\n'
-        self.assertReported(self.report((REGISTRY, ""), (tidy, REGISTRY + tidy)), "order")
+        post_build = '      - name: "Post-build audits"\n'
+        self.assertReported(self.report((MK_ALL, ""), (post_build, MK_ALL + post_build)), "order")
 
     def test_preflight_drift(self):
         command = "python3 -B scripts/check_operator_manual.py"
@@ -877,7 +886,7 @@ class ParityProblemTests(unittest.TestCase):
 
     def test_misindented_key_is_not_absorbed(self):
         with self.assertRaisesRegex(ValueError, "unparsed workflow line"):
-            self.report((REGISTRY, REGISTRY.replace("      - name", "      -   name")))
+            self.report((MK_ALL, MK_ALL.replace("      - name", "      -   name")))
 
 
 class RunnerTests(unittest.TestCase):
@@ -1246,8 +1255,7 @@ class AdvisoryNoticeTests(unittest.TestCase):
         self.assertEqual(tactic_idx, parallel_idx + 1)
         self.assertEqual(pure_idx, tactic_idx + 1)
         self.assertEqual(upload_idx, pure_idx + 1)
-        self.assertLess(upload_idx, names.index("Tidy statement ratchet"))
-        self.assertLess(upload_idx, names.index("Changed-file lints"))
+        self.assertLess(upload_idx, names.index("Post-build audits"))
         parallel_step = lean_steps[parallel_idx]
         tactic_step = lean_steps[tactic_idx]
         pure_step = lean_steps[pure_idx]
@@ -1303,12 +1311,15 @@ class AdvisoryNoticeTests(unittest.TestCase):
                 artifact_md = (runner_temp / "lean-advisory-notices.md").read_text(encoding="utf-8")
                 return res.returncode, res.stdout, artifact_md, step_summary.read_text(encoding="utf-8")
 
-            # 1. Findings emit `::notice` to stdout while artifact & summary get pure Markdown.
+            # 1. Findings emit `::notice` to stdout while artifact & summary get pure Markdown,
+            #    and both scans run concurrently while replaying defs before theorems.
             clean_stub = (
-                "import os, pathlib, sys\n"
+                "import os, pathlib, sys, time\n"
                 "args = sys.argv[1:]\n"
                 "sf = pathlib.Path(args[args.index('--summary-file') + 1])\n"
-                "kind = 'Duplicate-statement' if '--theorems' in args else 'Parallel-definition'\n"
+                "is_thms = '--theorems' in args\n"
+                "time.sleep(0.05 if is_thms else 0.2)\n"
+                "kind = 'Duplicate-statement' if is_thms else 'Parallel-definition'\n"
                 "md = f'### {kind} notice (advisory)\\n\\n1 candidate.\\n'\n"
                 "print(md, end='')\n"
                 "sf.open('a').write(md)\n"
@@ -1320,6 +1331,10 @@ class AdvisoryNoticeTests(unittest.TestCase):
             self.assertIn("::notice title=Possible parallel-definition::", stdout)
             self.assertIn("### Parallel-definition notice (advisory)", artifact_md)
             self.assertIn("### Duplicate-statement notice (advisory)", artifact_md)
+            self.assertLess(
+                artifact_md.index("### Parallel-definition notice (advisory)"),
+                artifact_md.index("### Duplicate-statement notice (advisory)"),
+            )
             self.assertNotIn("::notice", artifact_md)
             self.assertEqual(artifact_md, summary_md)
 
