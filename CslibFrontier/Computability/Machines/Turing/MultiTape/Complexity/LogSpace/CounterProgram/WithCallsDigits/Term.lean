@@ -407,4 +407,87 @@ theorem branchBody_digitProc {self fr d₀ d₁ pl J D b V : ℕ} {Ok : List ℕ
         (by bound_entries)) (hF _ (by simp) (by bound_entries)) (by simp [write])) r₂)),
       rfl, by simp⟩
 
+/-- Ask the digit procedure `d₀` if the global register `fr` holds at most `k`, and `d₁`
+otherwise. -/
+@[expose] def rangeBody (fr k d₀ d₁ : ℕ) : Stmt :=
+  .seq (.load 0 fr) <| .ite (.reg 0) (.const (k + 1))
+    (.seq (.assign 0 (.const 0)) (.call 0 d₀ []))
+    (.seq (.assign 0 (.const 0)) (.call 0 d₁ []))
+
+/-- **A branch on a range of a global register.** If the body at `self` is
+`rangeBody fr k d₀ d₁`, `d₀` answers the digits `x` where the global register `fr` holds at most
+`k` and `d₁` where it holds more, then `self` answers `x`. A waiting frame holds one register
+with a value at most `V`. -/
+theorem rangeBody_digitProc {self fr k d₀ d₁ pl J D b V : ℕ} {Ok : List ℕ → Prop}
+    {x : List ℕ → ℕ → ℤ} (hb : P.body self = rangeBody fr k d₀ d₁) (hpl : pl ≠ fr)
+    (h₀ : DigitProc P w W G pl d₀ (fun g => Ok g ∧ g.getD fr 0 ≤ k) x J D b)
+    (h₁ : DigitProc P w W G pl d₁ (fun g => Ok g ∧ k < g.getD fr 0) x J D b)
+    (hx : ∀ g, Ok g → IsSignedStream (x g)) (hfV : ∀ g, Ok g → g.getD fr 0 ≤ V) (hV : 12 ≤ V)
+    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) :
+    DigitProc P w W G pl self Ok x J D (b + 4) := by
+  intro g hg t ht _ rfl
+  rw [hb]
+  have hGt := hG g hg t ht
+  have hF : ∀ r : List ℕ, r.length ≤ 3 → (∀ v ∈ r, v ≤ V) → Fits W G (write g pl t, r) :=
+    fun r hl hr => ⟨hGt, width_le_of_le hr ((Nat.mul_le_mul_right _ hl).trans hWV)⟩
+  have hcode : code (x g t) ≤ V := (code_le (hx g hg t)).trans hV
+  have hfl : (write g pl t).getD fr 0 = g.getD fr 0 := by
+    rw [getD_write, ite_eq_right_iff.2 fun h => absurd h.symm hpl]
+  have hfV' := hfV g hg
+  by_cases hf : g.getD fr 0 ≤ k
+  · have r₂ := h₀.runs_call (g := g) (r := [0]) (i := 0) (n := D * t + (b + 4)) ⟨hg, hf⟩ ht
+      (hF _ (by simp) (by bound_entries)) (hF _ (by simp [write])
+        (forall_mem_write (by simp) (Nat.zero_le _) hcode)) (by simp [width]; omega)
+    simp only [write, List.tail_cons] at r₂
+    exact ⟨_, .seq (runs_load_eq (r' := [g.getD fr 0]) (hF _ (by simp) (by simp))
+      (hF _ (by simp) (by simp; omega)) (by simp [write, hfl]))
+      (.ite_lt (by simp; omega) (.seq (runs_assign_eq (r' := [0]) (hF _ (by simp)
+        (by simp; omega)) (hF _ (by simp) (by bound_entries)) (by simp [write])) r₂)), rfl, by simp⟩
+  · have r₂ := h₁.runs_call (g := g) (r := [0]) (i := 0) (n := D * t + (b + 4))
+      ⟨hg, by omega⟩ ht (hF _ (by simp) (by bound_entries)) (hF _ (by simp [write])
+        (forall_mem_write (by simp) (Nat.zero_le _) hcode)) (by simp [width]; omega)
+    simp only [write, List.tail_cons] at r₂
+    exact ⟨_, .seq (runs_load_eq (r' := [g.getD fr 0]) (hF _ (by simp) (by simp))
+      (hF _ (by simp) (by simp; omega)) (by simp [write, hfl]))
+      (.ite_ge (by simp; omega) (.seq (runs_assign_eq (r' := [0]) (hF _ (by simp)
+        (by simp; omega)) (hF _ (by simp) (by bound_entries)) (by simp [write])) r₂)), rfl, by simp⟩
+
+/-- **A switch on a global register.** The procedures `s 0`, …, `s R` form a chain: `s j`
+asks `d j` if the global register `fr` holds at most `j`, and `s (j + 1)` otherwise, and
+`s R = d R`. If `d j` answers the digits `x` where `fr` holds `j`, and `fr` holds at most `R`,
+then `s 0` answers `x`. -/
+theorem switch_digitProc {fr pl J D b V R : ℕ} {s d : ℕ → ℕ} {Ok : List ℕ → Prop}
+    {x : List ℕ → ℕ → ℤ} (hs : ∀ j < R, P.body (s j) = rangeBody fr j (d j) (s (j + 1)))
+    (hR : s R = d R) (hpl : pl ≠ fr)
+    (hd : ∀ j ≤ R, DigitProc P w W G pl (d j) (fun g => Ok g ∧ g.getD fr 0 = j) x J D b)
+    (hfR : ∀ g, Ok g → g.getD fr 0 ≤ R) (hx : ∀ g, Ok g → IsSignedStream (x g)) (hRV : R ≤ V)
+    (hV : 12 ≤ V) (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) :
+    DigitProc P w W G pl (s 0) Ok x J D (b + 4 * R) := by
+  have key : ∀ i ≤ R, DigitProc P w W G pl (s (R - i))
+      (fun g => Ok g ∧ R - i ≤ g.getD fr 0) x J D (b + 4 * i) := by
+    intro i
+    induction i with
+    | zero =>
+      intro _ g hg
+      rw [Nat.sub_zero, hR]
+      exact hd R le_rfl g ⟨hg.1, le_antisymm (hfR g hg.1) (by simpa using hg.2)⟩
+    | succ i ih =>
+      intro hi
+      have hj : R - (i + 1) + 1 = R - i := by omega
+      have h₁ : DigitProc P w W G pl (s (R - (i + 1) + 1))
+          (fun g => (Ok g ∧ R - (i + 1) ≤ g.getD fr 0) ∧ R - (i + 1) < g.getD fr 0) x J D
+          (b + 4 * i) := by
+        rw [hj]
+        exact fun g hg => ih (by omega) g ⟨hg.1.1, by omega⟩
+      have h := rangeBody_digitProc (hs _ (by omega)) hpl
+        (fun g hg => ((hd (R - (i + 1)) (by omega)).mono (b' := b + 4 * i) (by omega)) g
+          ⟨hg.1.1, by omega⟩) h₁
+        (fun g hg => hx g hg.1) (fun g hg => (hfR g hg.1).trans hRV) hV
+        (fun g hg => hG g hg.1) hWV
+      exact fun g hg j hj' => (h g hg j hj').mono (by omega)
+  intro g hg
+  simpa using key R le_rfl g ⟨hg, by simp⟩
+
 end Turing.CounterProgram.WithCalls.Digits

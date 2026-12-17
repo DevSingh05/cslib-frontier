@@ -20,8 +20,9 @@ task) and gates it by the incoming cutoff of a rank (`columnGateFromRankDigits`)
 expressions without reciprocals, compiled one procedure per node (`Compiled.digitProc`):
 
 * `columnMultiplier_digitProc`: for the tasks whose count of detectors is `n`, the compiled
-  multiplier over the detector procedures answers the multiplier digits. The count takes finitely
-  many values (none, or at most the number of rounds), and a caller dispatches on it.
+  multiplier over the detector procedures answers the multiplier digits.
+* `columnMultiplierSwitch_digitProc`: the count takes finitely many values (none, or at most the
+  number of rounds); a chain of range branches on a global register dispatches on it.
 * `columnGate_digitProc`: the compiled gate over a rank procedure answers the gate digits.
 
 The leaves are the procedures of the detectors and of the rank; a node holds O(1) registers
@@ -29,7 +30,8 @@ while its children run, so no endpoint is held across a call.
 
 ## Main results
 
-* `columnMultiplier_digitProc`, `columnGate_digitProc`: the procedures.
+* `columnMultiplier_digitProc`, `columnMultiplierSwitch_digitProc`, `columnGate_digitProc`: the
+  procedures.
 -/
 
 public section
@@ -81,6 +83,39 @@ theorem columnMultiplier_digitProc {m pl J J' D b B M rounds : ℕ} {ix : List �
   funext t
   simp only [RowCallData.columnMultiplierDigits, hn g hg]
   rfl
+
+/-- **The column multiplier, dispatched on the count.** The global register `fr` holds a number
+`j ≤ R` with count `n j` of detectors; the chain `s 0`, …, `s R` (`switch_digitProc`) asks the
+compiled multiplier `ix j []` of the count `n j`. Then `s 0` answers the multiplier digits. -/
+theorem columnMultiplierSwitch_digitProc {m fr pl J J' D b B M V R C rounds : ℕ} {s : ℕ → ℕ}
+    {ix : ℕ → List ℕ → ℕ} {lf : ℕ → Option ℕ → ℕ} {Ok : List ℕ → Prop}
+    {r : List ℕ → RowCallData m} {read : VecCallData → ℕ → Dig} (n : ℕ → Option ℕ)
+    (hs : ∀ j < R, P.body (s j) = rangeBody fr j (ix j []) (s (j + 1))) (hR : s R = ix R [])
+    (hpl : pl ≠ fr) (hfR : ∀ g, Ok g → g.getD fr 0 ≤ R)
+    (hn : ∀ g, Ok g → (r g).task.multiplierCount rounds = n (g.getD fr 0))
+    (hc : ∀ j ≤ R, Compiled P pl (ix j) (lf j) [] (columnMultiplierExpr (n j)))
+    (hdet : ∀ j ≤ R, ∀ l, (∀ k, n j = some k → l < k) → DigitProc P w W G pl (lf j (some l))
+      (fun g => Ok g ∧ g.getD fr 0 = j)
+      (fun g t => (read ((r g).terminalDetectorCall l) t).val) J D b)
+    (hzero : ∀ j ≤ R, DigitProc P w W G pl (lf j none) (fun g => Ok g ∧ g.getD fr 0 = j)
+      (fun _ _ => (zeroDig).val) J D b)
+    (hv : ∀ g, Ok g → ∀ l, (∀ k, n (g.getD fr 0) = some k → l < k) →
+      |streamVal fun t => (read ((r g).terminalDetectorCall l) t).val| ≤ 1)
+    (hD : 8 ≤ D) (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hM : J + 1024 ≤ 2 ^ M) (hWM : 12 * (2 * M + 1) ≤ W) (hWB : 16 * (2 * B + 1) ≤ W)
+    (hJB : J < 2 ^ B) (hB : J / 4 + 24 ≤ B)
+    (hJ : ∀ j ≤ R, J' + exprNeed (columnMultiplierExpr (n j)) ≤ J)
+    (hC : ∀ j ≤ R, exprCost D (columnMultiplierExpr (n j)) ≤ C) (hRV : R ≤ V) (hV : 12 ≤ V)
+    (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) :
+    DigitProc P w W G pl (s 0) Ok
+      (fun g t => ((r g).columnMultiplierDigits rounds read t).val) J' D (b + C + 4 * R) :=
+  switch_digitProc (d := fun j => ix j []) hs hR hpl
+    (fun j hj => (columnMultiplier_digitProc (Ok := fun g => Ok g ∧ g.getD fr 0 = j) (n j)
+      (fun g hg => hg.2 ▸ hn g hg.1) (hc j hj) (hdet j hj) (hzero j hj)
+      (fun g hg => hg.2 ▸ hv g hg.1) hD (fun g hg => hG g hg.1) hM hWM hWB hJB hB
+      (hJ j hj)).mono (by have := hC j hj; omega))
+    hfR (fun _ _ => isSignedStream_val _) hRV hV
+    (fun g hg j hj => hG g hg j (by have := hJ 0 (by omega); omega)) hWV
 
 /-- **The incoming gate.** The compiled gate over a procedure `lr` answering a normalized rank
 answers the gate digits of the rank. -/
