@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Derangements.Finite
 public import Mathlib.Combinatorics.Enumerative.Bell
+public import Mathlib.Combinatorics.Enumerative.Stirling
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Order.Partition.Finpartition
 public import Mathlib.RingTheory.PowerSeries.Log
@@ -17,6 +18,7 @@ public import Mathlib.RingTheory.PowerSeries.Log
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.Prufer
 import CslibFrontier.Foundations.Combinatorics.StirlingBellTouchardBernoulliAndVonStaudtClausen
 import Mathlib.Algebra.BigOperators.Field
+import Mathlib.GroupTheory.Perm.Centralizer
 import Mathlib.RingTheory.PowerSeries.WellKnown
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
@@ -24,8 +26,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Labelled Combinatorial Structures and Exponential Generating Functions
 
-Labelled combinatorial classes and exponential generating functions (EGFs) following Philippe
-Flajolet and Robert Sedgewick, *Analytic Combinatorics* (Cambridge University Press, 2009), Ch. II.
+Labelled combinatorial classes and exponential generating functions (EGFs) following
+[FlajoletSedgewick2009, Chapter II (locator not verified)].
 
 ## Main definitions
 
@@ -44,7 +46,8 @@ Flajolet and Robert Sedgewick, *Analytic Combinatorics* (Cambridge University Pr
   symbolic-method EGF transfer theorems.
 * `LabelledClass.egf_lseq_atom`, `LabelledClass.egf_lset_lcyc_atom`,
   `LabelledClass.egf_derangements_mul_one_sub`, `LabelledClass.count_setPartitions`,
-  `LabelledClass.egf_setPartitions`, `LabelledClass.two_sub_exp_mul_egf_surjections`,
+  `LabelledClass.egf_setPartitions`, `LabelledClass.count_surjections`,
+  `LabelledClass.two_sub_exp_mul_egf_surjections`, `abel_binomial_poly`,
   `LabelledClass.count_cayleyTrees`, `LabelledClass.egf_cayleyTrees`: classical EGF identities.
 -/
 
@@ -57,17 +60,17 @@ open PowerSeries
 
 /-! ### Core definitions -/
 
-/-- A labelled combinatorial class: a size-graded family of finite types on `Fin n`. -/
+/-- A labelled combinatorial class: a size-graded family of finite types on `Fin n`
+[FlajoletSedgewick2009, Chapter II (locator not verified)]. -/
 structure LabelledClass where
   /-- Labelled structures of size `n` (canonically relabelled on `Fin n`). -/
   carrier : ℕ → Type
   /-- Finiteness of structures at each size `n`. -/
-  fintype : ∀ n, Fintype (carrier n)
+  instFintype : ∀ n, Fintype (carrier n)
+
+attribute [instance] LabelledClass.instFintype
 
 namespace LabelledClass
-
-/-- Every carrier type of a `LabelledClass` is a `Fintype`. -/
-instance instFintypeCarrier (C : LabelledClass) (n : ℕ) : Fintype (C.carrier n) := C.fintype n
 
 /-- The counting sequence `c_n = |C_n|` of a labelled combinatorial class. -/
 @[expose] def count (C : LabelledClass) (n : ℕ) : ℕ := Fintype.card (C.carrier n)
@@ -76,9 +79,6 @@ instance instFintypeCarrier (C : LabelledClass) (n : ℕ) : Fintype (C.carrier n
 @[expose] noncomputable def egf (C : LabelledClass) (R : Type*) [CommRing R] [Algebra ℚ R] :
     PowerSeries R :=
   PowerSeries.mk fun n => algebraMap ℚ R ((C.count n : ℚ) / (n.factorial : ℚ))
-
-private theorem card_ofEquiv_eq {α β : Type*} [Fintype α] (e : α ≃ β) :
-    @Fintype.card β (Fintype.ofEquiv α e) = Fintype.card α := Finset.card_map _
 
 private theorem isUnit_one_sub {R : Type*} [CommRing R] {f : PowerSeries R}
     (hf : constantCoeff f = 0) : IsUnit (1 - f) :=
@@ -163,12 +163,12 @@ theorem coeff_egf_mul (A B : LabelledClass) (n : ℕ) :
 /-- Positive-size restriction `A₊`: drops size-`0` structures and preserves positive sizes. -/
 @[expose] def pos (A : LabelledClass) : LabelledClass where
   carrier | 0 => Empty | n + 1 => A.carrier (n + 1)
-  fintype | 0 => inferInstance | n + 1 => A.fintype (n + 1)
+  instFintype | 0 => inferInstance | n + 1 => A.instFintype (n + 1)
 
 /-- Disjoint union `A + B` of two labelled classes. -/
 @[expose] def sum (A B : LabelledClass) : LabelledClass :=
   ⟨fun n => A.carrier n ⊕ B.carrier n, fun n =>
-    @instFintypeSum (A.carrier n) (B.carrier n) (A.fintype n) (B.fintype n)⟩
+    @instFintypeSum (A.carrier n) (B.carrier n) (A.instFintype n) (B.instFintype n)⟩
 
 private theorem card_plift_prop (p : Prop) [Decidable p] :
     Fintype.card (PLift p) = if p then 1 else 0 := by
@@ -176,27 +176,45 @@ private theorem card_plift_prop (p : Prop) [Decidable p] :
   · exact Fintype.card_eq_one_iff.mpr ⟨⟨h⟩, fun _ => rfl⟩
   · exact Fintype.card_eq_zero_iff.mpr ⟨fun ⟨hp⟩ => h hp⟩
 
+/-- The empty class has `0` structures of every size. -/
 @[simp, scoped grind =]
 theorem count_empty (n : ℕ) : empty.count n = 0 := Fintype.card_empty
+
+/-- The neutral class `ε` has `1` structure of size `0` and `0` otherwise. -/
 @[simp, scoped grind =]
 theorem count_epsilon (n : ℕ) : epsilon.count n = if n = 0 then 1 else 0 := card_plift_prop (n = 0)
+
+/-- The atomic class `Z` has `1` structure of size `1` and `0` otherwise. -/
 @[simp, scoped grind =]
 theorem count_atom (n : ℕ) : atom.count n = if n = 1 then 1 else 0 := card_plift_prop (n = 1)
+
+/-- The positive-size restriction `A₊` has `0` structures of size `0`. -/
 @[simp, scoped grind =]
 theorem count_pos_zero (A : LabelledClass) : A.pos.count 0 = 0 := Fintype.card_empty
+
+/-- The positive-size restriction `A₊` agrees with `A` at positive sizes. -/
 @[simp, scoped grind =]
 theorem count_pos_succ (A : LabelledClass) (n : ℕ) : A.pos.count (n + 1) = A.count (n + 1) := rfl
+
+/-- Counting formula for the disjoint union `A + B`. -/
 @[simp, scoped grind =]
 theorem count_sum (A B : LabelledClass) (n : ℕ) : (A.sum B).count n = A.count n + B.count n :=
-  @Fintype.card_sum (A.carrier n) (B.carrier n) (A.fintype n) (B.fintype n)
+  @Fintype.card_sum (A.carrier n) (B.carrier n) (A.instFintype n) (B.instFintype n)
 
+/-- The EGF of the empty class is `0`. -/
 @[simp, scoped grind =]
 theorem egf_empty : empty.egf R = 0 := PowerSeries.ext fun _ => by simp
+
+/-- The EGF of the neutral class `ε` is `1`. -/
 @[simp, scoped grind =]
 theorem egf_epsilon : epsilon.egf R = 1 := PowerSeries.ext fun n => by cases n <;> simp [coeff_one]
+
+/-- The EGF of the atomic class `Z` is `X`. -/
 @[simp, scoped grind =]
 theorem egf_atom : atom.egf R = X :=
   PowerSeries.ext fun n => by rcases n with _ | _ | n <;> simp [coeff_X]
+
+/-- **Disjoint Union EGF Transfer Theorem**: `(A + B).egf R = A.egf R + B.egf R`. -/
 @[simp, scoped grind =]
 theorem egf_sum (A B : LabelledClass) : (A.sum B).egf R = A.egf R + B.egf R :=
   PowerSeries.ext fun n => by simp only [coeff_egf, count_sum, map_add, Nat.cast_add, add_div]
@@ -211,16 +229,6 @@ theorem egf_pos (A : LabelledClass) :
       sub_zero]
 
 /-! ### Labelled product, pointing, and boxed product -/
-
-private theorem sum_powerset_card {α : Type*} (s : Finset α) (f : ℕ → ℕ) :
-    (∑ T ∈ s.powerset, f T.card) = ∑ k ∈ Finset.range (s.card + 1), s.card.choose k * f k := by
-  classical
-  rw [← Finset.sum_fiberwise_of_maps_to (g := Finset.card) (t := Finset.range (s.card + 1))
-    fun T hT => Finset.mem_range.mpr
-      (Nat.lt_succ_of_le (Finset.card_le_card (Finset.mem_powerset.mp hT)))]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [Finset.sum_congr rfl fun T hT => congrArg f (Finset.mem_filter.mp hT).right,
-    Finset.sum_const, smul_eq_mul, ← Finset.powersetCard_eq_filter, Finset.card_powersetCard]
 
 private theorem sum_subsets_containing {α : Type*} [DecidableEq α]
     (s : Finset α) {a : α} (ha : a ∈ s) (f : ℕ → ℕ) :
@@ -238,8 +246,9 @@ private theorem sum_subsets_containing {α : Type*} [DecidableEq α]
       simpa [Finset.erase_insert (hnot T₁ hT₁), Finset.erase_insert (hnot T₂ hT₂)]
         using congrArg (·.erase a) heq,
     Finset.sum_congr rfl fun T hT => congrArg f (Finset.card_insert_of_notMem (hnot T hT)),
-    sum_powerset_card (s.erase a) (fun k => f (k + 1)), Finset.card_erase_of_mem ha,
+    Finset.sum_powerset_apply_card (fun k => f (k + 1)), Finset.card_erase_of_mem ha,
     Nat.sub_add_cancel (Finset.card_pos.mpr ⟨a, ha⟩)]
+  simp only [smul_eq_mul]
 
 /-- An element of the labelled product `A ⋆ B` of size `n`. -/
 structure LProdElem (A B : LabelledClass) (n : ℕ) where
@@ -255,7 +264,8 @@ instance instFintypeLProdElem (A B : LabelledClass) (n : ℕ) : Fintype (LProdEl
     ⟨fun ⟨S, a, b⟩ => ⟨S, a, b⟩, fun x => ⟨x.labels, x.fst, x.snd⟩,
       fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
 
-/-- The labelled product `A ⋆ B` of two labelled classes (Flajolet & Sedgewick, Ch. II). -/
+/-- The labelled product `A ⋆ B` of two labelled classes
+[FlajoletSedgewick2009, Chapter II (locator not verified)]. -/
 @[expose] def lprod (A B : LabelledClass) : LabelledClass := ⟨LProdElem A B, fun _ => inferInstance⟩
 
 /-- Scoped notation `A ⋆ B` for the labelled product `LabelledClass.lprod`. -/
@@ -264,13 +274,13 @@ scoped infixl:70 " ⋆ " => LabelledClass.lprod
 /-- Counting formula for the labelled product: binomial convolution of `A.count` and `B.count`. -/
 theorem count_lprod (A B : LabelledClass) (n : ℕ) :
     (A.lprod B).count n = ∑ k ∈ Finset.range (n + 1), n.choose k * A.count k * B.count (n - k) := by
-  dsimp only [count, lprod, instFintypeCarrier, instFintypeLProdElem]
-  rw [card_ofEquiv_eq, Fintype.card_sigma]
+  conv_lhs => dsimp only [count, lprod, instFintypeLProdElem]
+  rw [Fintype.ofEquiv_card, Fintype.card_sigma]
   simp_rw [Fintype.card_prod]
   change (∑ S ∈ (Finset.univ : Finset (Fin n)).powerset, A.count S.card * B.count (n - S.card)) = _
-  rw [sum_powerset_card (Finset.univ : Finset (Fin n)) (fun k => A.count k * B.count (n - k)),
+  rw [Finset.sum_powerset_apply_card (fun k => A.count k * B.count (n - k)),
     Finset.card_univ, Fintype.card_fin]
-  exact Finset.sum_congr rfl fun k _ => (mul_assoc _ _ _).symm
+  exact Finset.sum_congr rfl fun k _ => by rw [smul_eq_mul, mul_assoc]
 
 /-- **Labelled Product Transfer Theorem**: `(A ⋆ B).egf R = A.egf R * B.egf R`. -/
 @[simp, scoped grind =]
@@ -280,11 +290,12 @@ theorem egf_lprod (A B : LabelledClass) : (A.lprod B).egf R = A.egf R * B.egf R 
 /-- Labelled pointing `Θ A`: pairs each `A`-structure of size `n` with a distinguished label. -/
 @[expose] def lpoint (A : LabelledClass) : LabelledClass :=
   ⟨fun n => Fin n × A.carrier n, fun n =>
-    @instFintypeProd (Fin n) (A.carrier n) inferInstance (A.fintype n)⟩
+    @instFintypeProd (Fin n) (A.carrier n) inferInstance (A.instFintype n)⟩
 
+/-- Counting formula for labelled pointing: `(Θ A).count n = n * A.count n`. -/
 @[simp, scoped grind =]
 theorem count_lpoint (A : LabelledClass) (n : ℕ) : A.lpoint.count n = n * A.count n :=
-  (@Fintype.card_prod (Fin n) (A.carrier n) inferInstance (A.fintype n)).trans
+  (@Fintype.card_prod (Fin n) (A.carrier n) inferInstance (A.instFintype n)).trans
     (congrArg (· * _) (Fintype.card_fin n))
 
 /-- **Labelled Pointing Transfer Theorem**: `A.lpoint.egf R = X * d⁄dX (A.egf R)`. -/
@@ -321,10 +332,12 @@ instance instFintypeBoxedProdElem (A B : LabelledClass) (n : ℕ) : Fintype (Box
       fun x => ⟨⟨x.pos⟩, ⟨x.labels, x.zero_mem⟩, x.fst, x.snd⟩,
       fun ⟨⟨_⟩, ⟨_, _⟩, _, _⟩ => rfl, fun ⟨_, _, _, _, _⟩ => rfl⟩
 
-/-- The boxed labelled product `A□ ⋆ B`: forces the smallest label `0` into the `A`-component. -/
+/-- The boxed labelled product `A□ ⋆ B`: forces the smallest label `0` into the `A`-component
+[FlajoletSedgewick2009, Chapter II (locator not verified)]. -/
 @[expose] def boxedProd (A B : LabelledClass) : LabelledClass :=
   ⟨BoxedProdElem A B, fun _ => inferInstance⟩
 
+/-- The boxed product has `0` structures of size `0` (no minimum label exists). -/
 @[simp, scoped grind =]
 theorem count_boxedProd_zero (A B : LabelledClass) : (A.boxedProd B).count 0 = 0 :=
   Fintype.card_eq_zero_iff.mpr ⟨fun x => absurd x.pos (Nat.lt_irrefl 0)⟩
@@ -334,8 +347,8 @@ theorem count_boxedProd_succ (A B : LabelledClass) (n : ℕ) :
     (A.boxedProd B).count (n + 1) =
       ∑ k ∈ Finset.range (n + 1), n.choose k * A.count (k + 1) * B.count (n - k) := by
   have : Unique (PLift (0 < n + 1)) := ⟨⟨⟨Nat.succ_pos n⟩⟩, fun _ => rfl⟩
-  dsimp only [count, boxedProd, instFintypeCarrier, instFintypeBoxedProdElem]
-  rw [card_ofEquiv_eq, Fintype.card_sigma, Fintype.sum_unique, Fintype.card_sigma]
+  dsimp only [count, boxedProd, instFintypeBoxedProdElem]
+  rw [Fintype.ofEquiv_card, Fintype.card_sigma, Fintype.sum_unique, Fintype.card_sigma]
   simp_rw [Fintype.card_prod]
   change (∑ x : {S : Finset (Fin (n + 1)) // (0 : Fin (n + 1)) ∈ S},
       A.count x.val.card * B.count (n + 1 - x.val.card)) = _
@@ -468,17 +481,21 @@ instance instFintypeLSetElem (A : LabelledClass) (n : ℕ) : Fintype (LSetElem A
     (Σ P : Finpartition (Finset.univ : Finset (Fin n)), ∀ b : P.parts, A.carrier b.val.card)
     ⟨fun ⟨P, v⟩ => ⟨P, v⟩, fun x => ⟨x.part, x.val⟩, fun ⟨_, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩
 
-/-- Labelled set construction `SET(A)`: unordered partitions of `Fin n` into `A`-blocks. -/
+/-- Labelled set construction `SET(A)`: unordered partitions of `Fin n` into nonempty `A`-blocks
+[FlajoletSedgewick2009, Chapter II (locator not verified)]. Because `Finpartition` blocks are
+nonempty, size-`0` elements of `A` are ignored (so `A.lset` coincides with `A.pos.lset`); the
+transfer theorem `egf_lset` requires `A.count 0 = 0`. -/
 @[expose] def lset (A : LabelledClass) : LabelledClass := ⟨LSetElem A, fun _ => inferInstance⟩
 
 private theorem count_lset_eq_sum (A : LabelledClass) (n : ℕ) :
     A.lset.count n =
       ∑ P : Finpartition (Finset.univ : Finset (Fin n)), ∏ b ∈ P.parts, A.count b.card := by
-  dsimp only [count, lset, instFintypeCarrier, instFintypeLSetElem]
-  rw [card_ofEquiv_eq, Fintype.card_sigma]
+  dsimp only [count, lset, instFintypeLSetElem]
+  rw [Fintype.ofEquiv_card, Fintype.card_sigma]
   exact Finset.sum_congr rfl fun P _ =>
     Fintype.card_pi.trans (Finset.prod_coe_sort P.parts (fun b => A.count b.card))
 
+/-- At size `0`, `SET(A)` has `1` element (the empty set of blocks). -/
 @[simp, scoped grind =]
 theorem count_lset_zero (A : LabelledClass) : A.lset.count 0 = 1 := by
   rw [count_lset_eq_sum, show (Finset.univ : Finset (Fin 0)) = ∅ from rfl, sum_finpartition_empty]
@@ -545,15 +562,17 @@ instance instFintypeLSeqElem (A : LabelledClass) (n : ℕ) : Fintype (LSeqElem A
     ⟨fun ⟨P, ord, v⟩ => ⟨P, ord, v⟩, fun x => ⟨x.part, x.order, x.val⟩,
       fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
 
-/-- Labelled sequence construction `SEQ(A)`: ordered partitions of `Fin n` into `A`-blocks. -/
+/-- Labelled sequence construction `SEQ(A)`: ordered partitions of `Fin n` into nonempty `A`-blocks
+[FlajoletSedgewick2009, Chapter II (locator not verified)]. Size-`0` elements of `A` are ignored
+because partition blocks are nonempty; `one_sub_mul_egf_lseq` requires `A.count 0 = 0`. -/
 @[expose] def lseq (A : LabelledClass) : LabelledClass := ⟨LSeqElem A, fun _ => inferInstance⟩
 
 private theorem count_lseq_eq_sum (A : LabelledClass) (n : ℕ) :
     A.lseq.count n =
       ∑ P : Finpartition (Finset.univ : Finset (Fin n)),
         P.parts.card.factorial * ∏ b ∈ P.parts, A.count b.card := by
-  dsimp only [count, lseq, instFintypeCarrier, instFintypeLSeqElem]
-  rw [card_ofEquiv_eq, Fintype.card_sigma]
+  dsimp only [count, lseq, instFintypeLSeqElem]
+  rw [Fintype.ofEquiv_card, Fintype.card_sigma]
   refine Finset.sum_congr rfl fun P _ => ?_
   rw [Fintype.card_prod, Fintype.card_pi,
     Finset.prod_coe_sort P.parts (fun b => Fintype.card (A.carrier b.card)),
@@ -561,6 +580,7 @@ private theorem count_lseq_eq_sum (A : LabelledClass) (n : ℕ) :
       (by simp : Fintype.card (Fin P.parts.card) = Fintype.card P.parts)).symm),
     Fintype.card_perm, Fintype.card_fin]
 
+/-- At size `0`, `SEQ(A)` has `1` element (the empty sequence). -/
 @[simp, scoped grind =]
 theorem count_lseq_zero (A : LabelledClass) : A.lseq.count 0 = 1 := by
   rw [count_lseq_eq_sum, show (Finset.univ : Finset (Fin 0)) = ∅ from rfl, sum_finpartition_empty]
@@ -596,9 +616,9 @@ theorem count_lseq_succ (A : LabelledClass) (n : ℕ) :
   simp_rw [hterm]
   change (∑ S ∈ (Finset.univ : Finset (Fin (n + 1))).powerset,
     A.pos.count S.card * A.lseq.count (n + 1 - S.card)) = _
-  rw [sum_powerset_card _ (fun k => A.pos.count k * A.lseq.count (n + 1 - k)),
+  rw [Finset.sum_powerset_apply_card (fun k => A.pos.count k * A.lseq.count (n + 1 - k)),
     Finset.card_univ, Fintype.card_fin]
-  exact Finset.sum_congr rfl fun k _ => (mul_assoc _ _ _).symm
+  exact Finset.sum_congr rfl fun k _ => by rw [smul_eq_mul, mul_assoc]
 
 /-- **Sequence Transfer Theorem**: if `A.count 0 = 0`, then `(1 - A.egf R) * A.lseq.egf R = 1`. -/
 theorem one_sub_mul_egf_lseq {A : LabelledClass} (h0 : A.count 0 = 0) :
@@ -629,9 +649,9 @@ structure LCycElem (A : LabelledClass) (n : ℕ) where
   val : ∀ b : part.parts, A.carrier b.val.card
 
 noncomputable instance instFintypeLCycElem (A : LabelledClass) (n : ℕ) :
-    Fintype (LCycElem A n) := by
-  classical
-  exact Fintype.ofEquiv
+    Fintype (LCycElem A n) :=
+  open scoped Classical in
+  Fintype.ofEquiv
     (Σ _ : PLift (0 < n),
       Σ P : Finpartition (Finset.univ : Finset (Fin n)),
         {σ : Equiv.Perm P.parts // ∀ b₁ b₂ : P.parts, ∃ m : ℕ, (σ ^ m) b₁ = b₂} ×
@@ -640,105 +660,58 @@ noncomputable instance instFintypeLCycElem (A : LabelledClass) (n : ℕ) :
       fun x => ⟨⟨x.pos⟩, ⟨x.part, ⟨x.next, x.transitive⟩, x.val⟩⟩,
       fun ⟨⟨_⟩, ⟨_, ⟨_, _⟩, _⟩⟩ => rfl, fun ⟨_, _, _, _, _⟩ => rfl⟩
 
-/-- Labelled cycle construction `CYC(A)`: nonempty cyclic arrangements of `A`-labelled blocks. -/
+/-- Labelled cycle construction `CYC(A)`: nonempty cyclic arrangements of `A`-labelled blocks
+[FlajoletSedgewick2009, Chapter II (locator not verified)]. Size-`0` elements of `A` are ignored
+because partition blocks are nonempty; `egf_lcyc` requires `A.count 0 = 0`. -/
 @[expose] noncomputable def lcyc (A : LabelledClass) : LabelledClass :=
   ⟨LCycElem A, fun _ => inferInstance⟩
 
+/-- At size `0`, `CYC(A)` has `0` elements (cycles are nonempty). -/
 @[simp, scoped grind =]
 theorem count_lcyc_zero (A : LabelledClass) : A.lcyc.count 0 = 0 :=
   Fintype.card_eq_zero_iff.mpr ⟨fun x => absurd x.pos (Nat.lt_irrefl 0)⟩
 
-private theorem addRight_one_pow {m : ℕ} (k : ℕ) (x : Fin (m + 1)) :
-    ((Equiv.addRight (1 : Fin (m + 1))) ^ k) x = x + Fin.ofNat (m + 1) k := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [pow_succ', Equiv.Perm.mul_apply, ih, Equiv.coe_addRight]
-    dsimp only
-    rw [add_assoc]
-    exact congrArg (x + ·) (Fin.ext (by simp [Fin.val_add, Nat.add_mod]))
-
-private theorem permCongr_pow_apply {α β : Type*} (f : α ≃ β) (π : Equiv.Perm α) (r : ℕ) (x : β) :
-    ((Equiv.permCongr f π) ^ r) x = f ((π ^ r) (f.symm x)) := by
-  induction r with
-  | zero => simp
-  | succ r ih =>
-    rw [pow_succ', pow_succ', Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, ih]
-    simp
-
-private theorem card_equiv_fix_zero {m : ℕ} {S : Type*} [Fintype S] [DecidableEq S]
-    (b₀ : S) (hm : Fintype.card S = m + 1) :
-    Fintype.card {g : Fin (m + 1) ≃ S // g 0 = b₀} = m.factorial := by
-  have hfib (s : S) : Fintype.card {g : Fin (m + 1) ≃ S // g 0 = s} =
-      Fintype.card {g : Fin (m + 1) ≃ S // g 0 = b₀} :=
-    Fintype.card_congr ⟨fun g => ⟨g.val.trans (Equiv.swap s b₀), by simp [g.property]⟩,
-      fun g => ⟨g.val.trans (Equiv.swap s b₀), by simp [g.property]⟩,
-      fun _ => Subtype.ext (Equiv.ext fun _ => by simp),
-      fun _ => Subtype.ext (Equiv.ext fun _ => by simp)⟩
-  have htot : Fintype.card S * Fintype.card {g : Fin (m + 1) ≃ S // g 0 = b₀} =
-      (m + 1).factorial := by
-    rw [← Finset.card_univ, ← smul_eq_mul, ← Finset.sum_const,
-      Finset.sum_congr rfl fun s _ => (hfib s).symm, ← Fintype.card_sigma,
-      Fintype.card_congr (Equiv.sigmaFiberEquiv fun g : Fin (m + 1) ≃ S => g 0),
-      Fintype.card_congr (Equiv.equivCongr (Equiv.refl _) (Fintype.equivFinOfCardEq hm)),
-      Fintype.card_perm, Fintype.card_fin]
-  exact Nat.eq_of_mul_eq_mul_left (Nat.succ_pos m) ((hm ▸ htot).trans (Nat.factorial_succ m))
-
-open Classical in
-/-- The number of transitive single-cycle permutations on a finite nonempty `S` is `(|S| - 1)!`. -/
-theorem card_transitive_perm {S : Type*} [Fintype S] [DecidableEq S] (b₀ : S) :
+private theorem card_transitive_perm {S : Type*} [Fintype S] [DecidableEq S] [Nonempty S]
+    [DecidablePred fun σ : Equiv.Perm S => ∀ x y : S, ∃ m : ℕ, (σ ^ m) x = y] :
     Fintype.card {σ : Equiv.Perm S // ∀ x y : S, ∃ m : ℕ, (σ ^ m) x = y} =
       (Fintype.card S - 1).factorial := by
-  obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Fintype.card_pos_iff.mpr ⟨b₀⟩).ne'
-  rw [hm, Nat.succ_sub_one, ← card_equiv_fix_zero b₀ hm]
-  let rot : Equiv.Perm (Fin (m + 1)) := Equiv.addRight (1 : Fin (m + 1))
-  have horb (σ : Equiv.Perm S) (htr : ∀ x y : S, ∃ r : ℕ, (σ ^ r) x = y) :
-      Function.Bijective (fun k : Fin (m + 1) => (σ ^ k.val) b₀) := by
-    refine (Fintype.bijective_iff_surjective_and_card _).mpr
-      ⟨fun y => ?_, by rw [Fintype.card_fin, hm]⟩
-    let r := Nat.find (htr b₀ y)
-    have hr : (σ ^ r) b₀ = y := Nat.find_spec (htr b₀ y)
-    refine ⟨⟨r, by_contra fun hge => ?_⟩, hr⟩
-    obtain ⟨a, b, hne, hab⟩ := Fintype.exists_ne_map_eq_of_card_lt
-      (f := fun i : Fin (m + 2) => (σ ^ i.val) b₀) (by simp [hm])
-    wlog hlt : a.val < b.val generalizing a b
-    · exact this b a hne.symm hab.symm
-        (Nat.lt_of_le_of_ne (Nat.not_lt.mp hlt) (Fin.val_ne_of_ne hne).symm)
-    have hfix : (σ ^ (b.val - a.val)) b₀ = b₀ := (σ ^ a.val).injective (by
-      rw [← Equiv.Perm.mul_apply, ← pow_add, Nat.add_sub_cancel' hlt.le]
-      exact hab.symm)
-    refine Nat.find_min (htr b₀ y) (by omega : r - (b.val - a.val) < r) ?_
-    rw [← hfix, ← Equiv.Perm.mul_apply, ← pow_add, Nat.sub_add_cancel (by omega)]
-    exact hr
-  have hbij : {g : Fin (m + 1) ≃ S // g 0 = b₀} ≃
-      {σ : Equiv.Perm S // ∀ x y : S, ∃ r : ℕ, (σ ^ r) x = y} :=
-    ⟨fun g => ⟨Equiv.permCongr g.val rot, fun x y => ⟨(g.val.symm y - g.val.symm x).val, by
-        rw [permCongr_pow_apply, addRight_one_pow, Fin.ofNat_eq_cast, Fin.cast_val_eq_self,
-          add_sub_cancel, Equiv.apply_symm_apply]⟩⟩,
-      fun σ => ⟨Equiv.ofBijective _ (horb σ.val σ.property), by simp⟩,
-      fun ⟨g, hg⟩ => Subtype.ext (Equiv.ext fun k => by
-        change ((Equiv.permCongr g rot) ^ k.val) b₀ = g k
-        rw [permCongr_pow_apply, ← hg, Equiv.symm_apply_apply, addRight_one_pow, zero_add,
-          Fin.ofNat_eq_cast, Fin.cast_val_eq_self]),
-      fun σ => Subtype.ext (Equiv.ext fun x => by
-        let g := Equiv.ofBijective (fun k : Fin (m + 1) => (σ.val ^ k.val) b₀)
-          (horb σ.val σ.property)
-        obtain ⟨k, rfl⟩ := g.surjective x
-        change g (g.symm (g k) + 1) = σ.val (g k)
-        rw [Equiv.symm_apply_apply]
-        refine Fin.lastCases ?_ (fun j => ?_) k
-        · obtain ⟨j, hj⟩ := g.surjective (σ.val (g (Fin.last m)))
-          have hj0 : j = 0 := by_contra fun hne => by
-            obtain ⟨j', rfl⟩ := Fin.exists_succ_eq.mpr hne
-            have hstep : g j'.succ = σ.val (g j'.castSucc) := by
-              change (σ.val ^ (j'.val + 1)) b₀ = σ.val ((σ.val ^ j'.val) b₀)
-              rw [pow_succ', Equiv.Perm.mul_apply]
-            exact (Fin.castSucc_lt_last j').ne (g.injective (σ.val.injective (hstep.symm.trans hj)))
-          rw [← hj, hj0, show Fin.last m + 1 = 0 from Fin.ext (by simp)]
-        · rw [show j.castSucc + 1 = j.succ from Fin.ext (by simp)]
-          change (σ.val ^ (j.val + 1)) b₀ = σ.val ((σ.val ^ j.val) b₀)
-          rw [pow_succ', Equiv.Perm.mul_apply])⟩
-  exact (Fintype.card_congr hbij).symm
+  classical
+  by_cases h1 : Fintype.card S = 1
+  · have : Subsingleton S := Fintype.card_le_one_iff_subsingleton.mp h1.le
+    rw [h1]
+    exact Fintype.card_eq_one_iff.mpr ⟨⟨1, fun x y => ⟨0, Subsingleton.elim x y⟩⟩,
+      fun ⟨σ, _⟩ => Subtype.ext (Equiv.ext fun x => Subsingleton.elim _ _)⟩
+  · have h2 : 2 ≤ Fintype.card S := by
+      have := Fintype.card_pos (α := S)
+      omega
+    have hiff : ∀ σ : Equiv.Perm S,
+        (∀ x y : S, ∃ m : ℕ, (σ ^ m) x = y) ↔ σ.cycleType = {Fintype.card S} := fun σ => by
+      constructor
+      · intro htr
+        have hmov : ∀ x : S, σ x ≠ x := fun x hx => by
+          obtain ⟨y, hy⟩ := Fintype.exists_ne_of_one_lt_card h2 x
+          obtain ⟨m, hm⟩ := htr x y
+          have hfix : ∀ k, (σ ^ k) x = x := fun k => by
+            induction k with
+            | zero => rfl
+            | succ k ih => rw [pow_succ', Equiv.Perm.mul_apply, ih, hx]
+          exact hy (hm.symm.trans (hfix m))
+        have hcyc : σ.IsCycle := ⟨Classical.arbitrary S, hmov _, fun y _ => by
+          obtain ⟨m, hm⟩ := htr _ y
+          exact ⟨(m : ℤ), by simpa using hm⟩⟩
+        have hsupp : σ.supportFinset = Finset.univ :=
+          Finset.eq_univ_of_forall fun x => Equiv.Perm.mem_supportFinset_iff.mpr (hmov x)
+        rw [hcyc.cycleType, hsupp, Finset.card_univ]
+      · intro hc
+        have hcyc : σ.IsCycle := Equiv.Perm.card_cycleType_eq_one.mp (by simp [hc])
+        have hsupp : σ.supportFinset = Finset.univ := Finset.eq_univ_of_card _ (by
+          rw [← Equiv.Perm.sum_cycleType, hc, Multiset.sum_singleton])
+        intro x y
+        have hx : σ x ≠ x := Equiv.Perm.mem_supportFinset_iff.mp (by simp [hsupp])
+        have hy : σ y ≠ y := Equiv.Perm.mem_supportFinset_iff.mp (by simp [hsupp])
+        exact (hcyc.sameCycle hx hy).exists_nat_pow_eq
+    rw [Fintype.card_subtype, Finset.filter_congr fun σ _ => hiff σ,
+      Equiv.Perm.card_of_cycleType_singleton h2 le_rfl, Nat.choose_self, mul_one]
 
 /-- Counting recurrence for `CYC(A)`. -/
 theorem count_lcyc_succ (A : LabelledClass) (n : ℕ) :
@@ -746,14 +719,14 @@ theorem count_lcyc_succ (A : LabelledClass) (n : ℕ) :
       ∑ k ∈ Finset.range (n + 1), n.choose k * A.count (k + 1) * A.lseq.count (n - k) := by
   classical
   have : Unique (PLift (0 < n + 1)) := ⟨⟨⟨Nat.succ_pos n⟩⟩, fun _ => rfl⟩
-  conv_lhs => dsimp only [count, lcyc, instFintypeCarrier, instFintypeLCycElem]
-  rw [card_ofEquiv_eq, Fintype.card_sigma, Fintype.sum_unique, Fintype.card_sigma]
+  conv_lhs => dsimp only [count, lcyc, instFintypeLCycElem]
+  rw [Fintype.ofEquiv_card, Fintype.card_sigma, Fintype.sum_unique, Fintype.card_sigma]
   calc _ = ∑ P : Finpartition (Finset.univ : Finset (Fin (n + 1))),
         (P.parts.card - 1).factorial * ∏ b ∈ P.parts, A.count b.card :=
       Finset.sum_congr rfl fun P _ => by
         obtain ⟨B₀, hB₀, _⟩ := P.exists_mem (Finset.mem_univ (0 : Fin (n + 1)))
-        rw [Fintype.card_prod, card_transitive_perm (b₀ := (⟨B₀, hB₀⟩ : P.parts)),
-          Fintype.card_coe, Fintype.card_pi,
+        have : Nonempty P.parts := ⟨⟨B₀, hB₀⟩⟩
+        rw [Fintype.card_prod, card_transitive_perm, Fintype.card_coe, Fintype.card_pi,
           Finset.prod_coe_sort P.parts (fun b => Fintype.card (A.carrier b.card))]
         rfl
     _ = _ := by
@@ -794,6 +767,7 @@ theorem egf_lcyc {A : LabelledClass} (h0 : A.count 0 = 0) :
 /-- Permutations of `Fin n` as a labelled combinatorial class. -/
 @[expose] def perms : LabelledClass := ⟨fun n => Equiv.Perm (Fin n), fun _ => inferInstance⟩
 
+/-- There are `n!` permutations of `Fin n`. -/
 @[simp, scoped grind =]
 theorem count_perms (n : ℕ) : perms.count n = n.factorial :=
   Fintype.card_perm.trans (congrArg Nat.factorial (Fintype.card_fin n))
@@ -827,6 +801,7 @@ theorem egf_lset_lcyc_atom : atom.lcyc.lset.egf R = perms.egf R := by
 @[expose] def derangements : LabelledClass :=
   ⟨fun n => _root_.derangements (Fin n), fun _ => inferInstance⟩
 
+/-- `derangements.count n` equals Mathlib's `numDerangements n`. -/
 @[simp, scoped grind =]
 theorem count_derangements (n : ℕ) : derangements.count n = numDerangements n :=
   card_derangements_fin_eq_numDerangements
@@ -877,28 +852,34 @@ theorem count_setPartitions (n : ℕ) : setPartitions.count n = Nat.bell n := by
       rw [count_pos_succ, count_lset_atom, mul_one]
       exact congrArg (n.choose k * ·) (ih (n - k) (by omega))
 
-/-- Bell recurrence for `setPartitions.count`. -/
-theorem count_setPartitions_succ (n : ℕ) :
-    setPartitions.count (n + 1) =
-      ∑ k ∈ Finset.range (n + 1), n.choose k * setPartitions.count k := by
-  simp only [count_setPartitions, Nat.bell_succ, ← Nat.range_succ_eq_Iic]
-  rw [← Finset.sum_range_reflect (fun k => n.choose k * Nat.bell k) (n + 1)]
-  refine Finset.sum_congr rfl fun k hk => ?_
-  rw [show n + 1 - 1 - k = n - k by omega,
-    Nat.choose_symm (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))]
-
 /-- **Bell EGF Theorem**: `setPartitions.egf R = (exp R).subst (exp R - 1)`. -/
 theorem egf_setPartitions : setPartitions.egf R = (exp R).subst (exp R - 1) := by
   rw [setPartitions, egf_lset (by simp), egf_pos_lset_atom]
 
-/-- **Bell EGF ODE**: `d⁄dX (setPartitions.egf R) = exp(X) * setPartitions.egf R`. -/
-theorem derivative_egf_setPartitions :
-    derivative (setPartitions.egf R) = exp R * setPartitions.egf R := by
-  rw [setPartitions, derivative_egf_lset, egf_pos_lset_atom, map_sub, derivative_exp,
-    derivative_one, sub_zero]
-
 /-- Surjections (ordered set partitions of `Fin n`), constructed as `SEQ(SET_{≥1}(Z))`. -/
 @[expose] def surjections : LabelledClass := atom.lset.pos.lseq
+
+/-- Counting formula for surjections (ordered Bell / Fubini numbers):
+`surjections.count n = ∑_{k=0}^n k! · S(n, k)`, where each summand counts surjections
+`Fin n → Fin k` (`StirlingBellBernoulli.card_surjective_eq_factorial_mul_stirlingSecond`). -/
+theorem count_surjections (n : ℕ) :
+    surjections.count n =
+      ∑ k ∈ Finset.range (n + 1), k.factorial * Nat.stirlingSecond n k := by
+  rw [surjections, count_lseq_eq_sum]
+  have hprod : ∀ P : Finpartition (Finset.univ : Finset (Fin n)),
+      (∏ b ∈ P.parts, atom.lset.pos.count b.card) = 1 := fun P =>
+    Finset.prod_eq_one fun b hb => by
+      obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero
+        (Finset.card_pos.mpr (P.nonempty_of_mem_parts hb)).ne'
+      rw [hm, count_pos_succ, count_lset_atom]
+  simp_rw [hprod, mul_one]
+  rw [← Finset.sum_fiberwise_of_maps_to (g := fun P : Finpartition _ => P.parts.card)
+    (t := Finset.range (n + 1)) fun P _ =>
+      Finset.mem_range.mpr (Nat.lt_succ_of_le (by simpa using P.card_parts_le_card))]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [Finset.sum_congr rfl fun P hP => congrArg Nat.factorial (Finset.mem_filter.mp hP).right,
+    Finset.sum_const, smul_eq_mul, mul_comm,
+    StirlingBellBernoulli.card_finpartition_eq_stirlingSecond]
 
 /-- **Surjections EGF Theorem**: `(2 - exp(X)) * surjections.egf R = 1`. -/
 theorem two_sub_exp_mul_egf_surjections : (2 - exp R) * surjections.egf R = 1 := by
@@ -916,15 +897,16 @@ structure CayleyTreeElem (n : ℕ) where
   /-- Distinguished root vertex. -/
   root : Fin n
 
-noncomputable instance instFintypeCayleyTreeElem (n : ℕ) : Fintype (CayleyTreeElem n) := by
-  classical
-  exact Fintype.ofEquiv ({T : SimpleGraph (Fin n) // T.IsTree} × Fin n)
+noncomputable instance instFintypeCayleyTreeElem (n : ℕ) : Fintype (CayleyTreeElem n) :=
+  open scoped Classical in
+  Fintype.ofEquiv ({T : SimpleGraph (Fin n) // T.IsTree} × Fin n)
     ⟨fun ⟨⟨T, hT⟩, r⟩ => ⟨T, hT, r⟩, fun x => (⟨x.tree, x.isTree⟩, x.root),
       fun ⟨⟨_, _⟩, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
 
 /-- Cayley labelled rooted trees as a labelled combinatorial class. -/
 @[expose] noncomputable def cayleyTrees : LabelledClass := ⟨CayleyTreeElem, fun _ => inferInstance⟩
 
+/-- There are no rooted trees on `0` vertices. -/
 @[simp, scoped grind =]
 theorem count_cayleyTrees_zero : cayleyTrees.count 0 = 0 :=
   Fintype.card_eq_zero_iff.mpr ⟨fun x => x.root.elim0⟩
@@ -933,8 +915,8 @@ theorem count_cayleyTrees_zero : cayleyTrees.count 0 = 0 :=
 for all `1 ≤ n`, `cayleyTrees.count n = n ^ (n - 1)`. -/
 theorem count_cayleyTrees {n : ℕ} (hn : 1 ≤ n) : cayleyTrees.count n = n ^ (n - 1) := by
   classical
-  dsimp only [count, cayleyTrees, instFintypeCarrier, instFintypeCayleyTreeElem]
-  rw [card_ofEquiv_eq, Fintype.card_prod, Fintype.card_fin]
+  dsimp only [count, cayleyTrees, instFintypeCayleyTreeElem]
+  rw [Fintype.ofEquiv_card, Fintype.card_prod, Fintype.card_fin]
   rcases n with _ | _ | m
   · omega
   · have h1 : Fintype.card {T : SimpleGraph (Fin 1) // T.IsTree} = 1 :=
@@ -945,6 +927,8 @@ theorem count_cayleyTrees {n : ℕ} (hn : 1 ≤ n) : cayleyTrees.count n = n ^ (
     simp [h1]
   · rw [Fintype.card_congr (ChaikenAndPrufer.pruferEquiv m), Fintype.card_fun, Fintype.card_fin,
       Fintype.card_fin, show m + 2 - 1 = m + 1 by omega, pow_succ]
+
+end LabelledClass
 
 /-- **Abel's Polynomial Identity**:
 `∑_{k=0}^n C(n+1, k+1) (k+1)^k (X - (k+1))^(n-k) = (n+1) X^n` in `ℤ[X]`. -/
@@ -1007,6 +991,10 @@ theorem abel_binomial_poly (n : ℕ) :
       rw [Polynomial.coeff_derivative, Polynomial.coeff_derivative] at hr
       exact mul_right_cancel₀ (Nat.cast_add_one_ne_zero r) hr
 
+namespace LabelledClass
+
+variable {R : Type*} [CommRing R] [Algebra ℚ R]
+
 /-- **Cayley Tree ODE**: `X * T' = T * (1 + X * T')` for `T = cayleyTrees.egf R`. -/
 theorem X_mul_derivative_egf_cayleyTrees :
     X * derivative (cayleyTrees.egf R) =
@@ -1057,23 +1045,28 @@ theorem egf_cayleyTrees : cayleyTrees.egf R = X * (exp R).subst (cayleyTrees.egf
   have hcTN : constantCoeff (-T) = 0 := by simp [hcT]
   have hsub : HasSubst T := HasSubst.of_constantCoeff_zero' hcT
   have hsubN : HasSubst (-T) := HasSubst.of_constantCoeff_zero' hcTN
-  have hce (f : PowerSeries R) (hf : constantCoeff f = 0) : constantCoeff ((exp R).subst f) = 1 :=
-    (constantCoeff_subst_of_constantCoeff_zero hf _).trans (by rw [constantCoeff_exp, map_one])
-  have hexp_inv : (exp R).subst (-T) * (exp R).subst T = 1 := derivative.ext (by
-      rw [Derivation.leibniz, derivative_one, derivative_subst hsub, derivative_subst hsubN,
-        derivative_exp, map_neg, smul_eq_mul, smul_eq_mul]
-      ring) (by rw [map_mul, constantCoeff_one, hce (-T) hcTN, hce T hcT, one_mul])
+  have hexp_inv : (exp R).subst (-T) * (exp R).subst T = 1 := by
+    have h1 := congrArg (subst T) (exp_mul_exp_neg_eq_one (A := R))
+    rw [subst_mul hsub, show evalNegHom (exp R) = (exp R).subst (-X) by
+        rw [evalNegHom, rescale_eq_subst, neg_one_smul],
+      subst_comp_subst_apply (HasSubst.of_constantCoeff_zero' (by simp)) hsub,
+      show (-X : PowerSeries R).subst T = -T by
+        rw [← coe_substAlgHom hsub, map_neg, coe_substAlgHom hsub, subst_X hsub],
+      show (1 : PowerSeries R).subst T = 1 by rw [← coe_substAlgHom hsub, map_one]] at h1
+    exact (mul_comm _ _).trans h1
   set H : PowerSeries R := T * (exp R).subst (-T)
   have hXH : X * derivative H = H := by
     rw [show H = T * (exp R).subst (-T) from rfl, Derivation.leibniz, derivative_subst hsubN,
       derivative_exp, map_neg, smul_eq_mul, smul_eq_mul]
     linear_combination (exp R).subst (-T) * (X_mul_derivative_egf_cayleyTrees (R := R))
+  have hce : constantCoeff ((exp R).subst (-T)) = 1 :=
+    (constantCoeff_subst_of_constantCoeff_zero hcTN _).trans (by rw [constantCoeff_exp, map_one])
   have hHX : H = X := PowerSeries.ext fun n => by
     rcases n with _ | _ | n
     · simp [H, hcT]
     · rw [coeff_X, ite_eq_left rfl, coeff_mul, Finset.Nat.sum_antidiagonal_succ,
         Finset.Nat.antidiagonal_zero, Finset.sum_singleton, coeff_zero_eq_constantCoeff, hcT,
-        zero_mul, zero_add, coeff_egf, count_cayleyTrees le_rfl, hce (-T) hcTN]
+        zero_mul, zero_add, coeff_egf, count_cayleyTrees le_rfl, hce]
       simp
     · have hc := congrArg (coeff (n + 2)) hXH
       rw [coeff_succ_X_mul, coeff_derivative] at hc
@@ -1086,13 +1079,19 @@ theorem egf_cayleyTrees : cayleyTrees.egf R = X * (exp R).subst (cayleyTrees.egf
     _ = H * (exp R).subst T := (mul_assoc _ _ _).symm
     _ = X * (exp R).subst T := by rw [hHX]
 
-/-! ### Inline numerical boundary checks -/
+/-! ### Inline structural and boundary checks -/
 
-private example : perms.count 4 = 24 ∧ derangements.count 4 = 9 ∧
-    cayleyTrees.count 4 = 64 ∧ setPartitions.count 3 = 5 :=
-  ⟨by simp [Nat.factorial], by simp [numDerangements],
-    by simpa using count_cayleyTrees (n := 4) (by omega),
-    by simp [Nat.bell_succ, ← Nat.range_succ_eq_Iic, Finset.sum_range_succ]⟩
+private example : (atom.lprod atom).count 2 = 2 ∧ (atom.boxedProd atom).count 2 = 1 ∧
+    epsilon.lset.count 1 = 0 ∧ surjections.count 3 = 13 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [count_lprod]
+    simp [Finset.sum_range_succ]
+  · rw [count_boxedProd_succ]
+    simp [Finset.sum_range_succ]
+  · rw [count_lset_succ]
+    simp
+  · rw [count_surjections]
+    decide
 
 end LabelledClass
 
