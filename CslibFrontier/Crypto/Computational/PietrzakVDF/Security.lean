@@ -31,9 +31,10 @@ import CslibFrontier.Tactic.SuppCases
 # Soundness of word-level Pietrzak VDF in the random-oracle model
 
 This module formalizes the low-order assumption `SignedLowOrderHard` over the full signed-unit
-quotient `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` (order `φ(N)/2` for `N ≥ 3`, distinct from the
-index-2 image of quadratic residues in the signed-unit group used for Blum safe-prime
-moduli in Pietrzak [2019] and Boneh–Bünz–Fisch [2018]), non-vacuity and boundary exclusions,
+quotient `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` (order `φ(N)/2` for `N ≥ 3`). Boneh–Bünz–Fisch
+[2018] explicitly propose this full quotient for RSA and contrast it with the index-two image of
+quadratic residues that Pietrzak [2019] uses for safe-prime RSA. The module also proves non-vacuity
+and boundary exclusions,
 deterministic forking extraction from two distinct challenges at the first dishonest halving round,
 and the certified strict-PPT Fiat–Shamir soundness reduction `PietrzakFSSoundness`.
 
