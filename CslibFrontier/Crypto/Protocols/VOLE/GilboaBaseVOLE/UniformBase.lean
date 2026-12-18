@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Protocols.OT.BaseOT.Uniform
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -30,10 +31,10 @@ Base-OT records and `BaseOTFamily` / `ExecBaseOTFamily` from
 
 1. **Word-level VOLE records and framed encodings:** named word structures (`WordVOLECorr`,
    `WordGilboaSenderView`, `WordGilboaReceiverView`, `WordRevGilboaReceiverView`,
-   `WordRevGilboaSenderView`, `WordBlockOTSenderChal`, `WordBlockOTRecvChal`,
-   `WordRevGilboaBlock`) and their `enc_structure` encodings plus named compound input encodings
-   (`encWordVecInput`, `encGilboaSenderInput`, `encGilboaRecvInput`, `encRevGilboaRecvInput`,
-   `encRevGilboaSenderInput`, `encBlockOTSenderChalInput`, `encBlockOTRecvChalInput`).
+   `WordRevGilboaSenderView`, `WordBlockOTSenderChal`, `WordBlockOTRecvChal`) and their
+   `enc_structure` encodings plus named compound input encodings (`encWordVecInput`,
+   `encGilboaSenderInput`, `encGilboaRecvInput`, `encRevGilboaRecvInput`, `encRevGilboaSenderInput`,
+   `encBlockOTSenderChalInput`, `encBlockOTRecvChalInput`).
 2. **Growing dyadic commutative-ring family (`BitRingFamily`):** pairs
    `Carrier n ≃ BitString (bitLen n)` with length-bounded polynomial-time word arithmetic
    (`wordZero`, `wordAdd`, `wordNeg`, `wordMul`), giving exact fair-coin uniform sampling
@@ -49,23 +50,22 @@ Base-OT records and `BaseOTFamily` / `ExecBaseOTFamily` from
   `Cslib.Crypto.Protocols.VOLE.WordRevGilboaReceiverView`,
   `Cslib.Crypto.Protocols.VOLE.WordRevGilboaSenderView`,
   `Cslib.Crypto.Protocols.VOLE.WordBlockOTSenderChal`,
-  `Cslib.Crypto.Protocols.VOLE.WordBlockOTRecvChal`,
-  `Cslib.Crypto.Protocols.VOLE.WordRevGilboaBlock`: word-level VOLE view, correlation,
-  block-indexed OT challenge, and block-hybrid records, together with their `enc_structure`
-  encodings and named compound input encodings (`encWordVecInput`, `encGilboaSenderInput`,
-  `encGilboaRecvInput`, `encRevGilboaRecvInput`, `encRevGilboaSenderInput`,
-  `encBlockOTSenderChalInput`, `encBlockOTRecvChalInput`).
+  `Cslib.Crypto.Protocols.VOLE.WordBlockOTRecvChal`: word-level VOLE view, correlation, and
+  block-indexed OT challenge records, together with their `enc_structure` encodings and named
+  compound input encodings (`encWordVecInput`, `encGilboaSenderInput`, `encGilboaRecvInput`,
+  `encRevGilboaRecvInput`, `encRevGilboaSenderInput`, `encBlockOTSenderChalInput`,
+  `encBlockOTRecvChalInput`).
 * `Cslib.Crypto.Protocols.VOLE.wordCanonBits`: fixed-length bit-list canonicalization.
 * `Cslib.Crypto.Protocols.VOLE.BitRingFamily`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.IsEfficient`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.vecEncoding`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSub`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSum`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordToDelta`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordCanonVec`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSampleAdditiveShares`: growing dyadic commutative
   ring family and word-level ring/sharing combinators.
-* `Cslib.Crypto.Protocols.VOLE.zMod2EquivBool`,
-  `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily`,
+* `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily`,
   `Cslib.Crypto.Protocols.VOLE.bitVecWordPow2`: canonical growing product ring family
   `Fin (n + 1) → ZMod 2` inhabiting `BitRingFamily`.
 
@@ -87,8 +87,9 @@ Base-OT records and `BaseOTFamily` / `ExecBaseOTFamily` from
   polynomial-time / strict-PPT certificates for word-level ring arithmetic and additive sharing.
 * `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily_isEfficient`,
   `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily_charTwo`,
-  `Cslib.Crypto.Protocols.VOLE.bitVecWordPow2_eq`: efficiency, characteristic-2, and all-ones basis
-  encoding lemmas for `bitVecRingFamily`.
+  `Cslib.Crypto.Protocols.VOLE.bitVecWordPow2_eq`,
+  `Cslib.Crypto.Protocols.VOLE.poly_bitVecWordPow2`: efficiency, characteristic-2, and standard
+  coordinate `𝔽₂`-basis encoding lemmas for `bitVecRingFamily`.
 -/
 
 public section
@@ -186,18 +187,6 @@ Reverse-Gilboa. -/
   chal : WordOTRecvChal
   deriving DecidableEq
 
-/-- Word-encoded per-block hybrid record `(row, trOT, share)` for Reverse-Gilboa block loops:
-`row` holds either the receiver's mask row `r_k` or the sender's chosen OT messages, `trOT` is the
-block OT transcript, and `share` is the complementary VOLE share (`v_k` or `w_k`). -/
-@[ext] structure WordRevGilboaBlock where
-  /-- Per-slot vector (`r_k` for corrupted receiver; `chosen_k` for corrupted sender). -/
-  row : List (List Bool)
-  /-- Block OT transcript (`trS_k` or `trR_k`). -/
-  trOT : List Bool
-  /-- Complementary block VOLE share (`v_k` for corrupted receiver; `w_k` for corrupted sender). -/
-  share : List Bool
-  deriving DecidableEq
-
 /-- Framed encoding of `WordVOLECorr` in field order `u, v, delta, w`: `u`, `v`, and `delta` are
 length-framed via `encProd`, and `w` is the trailing `encList encBits` field. -/
 enc_structure encWordVOLECorr : WordVOLECorr where
@@ -237,12 +226,6 @@ enc_structure encWordBlockOTSenderChal : WordBlockOTSenderChal where
 (`encWordOTRecvChal`) is trailing. -/
 enc_structure encWordBlockOTRecvChal : WordBlockOTRecvChal where
   blockIdx : encUnary, masks : (encList encBits), chal : encWordOTRecvChal
-
-/-- Framed encoding of `WordRevGilboaBlock` in field order `row, trOT, share`: `row`
-(`encList encBits`) and `trOT` (`encBits`) are length-framed via `encProd`, and `share` (`encBits`)
-is trailing. -/
-enc_structure encWordRevGilboaBlock : WordRevGilboaBlock where
-  row : (encList encBits), trOT : encBits, share : encBits
 
 /-- Framed encoding of `(1ⁿ, vec)` for word-level ring vectors (`u`, `v`, `w`, or PRG outputs):
 `n` (`encUnary`) is length-framed via `encProd`, and `vec` (`encList encBits`) is trailing. -/
@@ -345,8 +328,6 @@ structure BitRingFamily where
   wordNeg : ℕ → List Bool → List Bool
   /-- Word-level multiplication. -/
   wordMul : ℕ → List Bool → List Bool → List Bool
-  /-- Length bound on `wordZero`. -/
-  wordZero_length : ∀ n, (wordZero n).length ≤ bitLen n
   /-- Length bound on `wordAdd` (preserving the `bitLen n` accumulator invariant). -/
   wordAdd_length : ∀ n a b, (wordAdd n a b).length ≤ bitLen n
   /-- Length bound on `wordNeg`. -/
@@ -369,6 +350,10 @@ attribute [instance] BitRingFamily.ring BitRingFamily.fintype
 
 namespace BitRingFamily
 
+/-- `R.wordZero n` has length `R.bitLen n` (in particular `≤ R.bitLen n`). -/
+theorem wordZero_length (R : BitRingFamily) (n : ℕ) : (R.wordZero n).length ≤ R.bitLen n := by
+  rw [R.wordZero_eq, List.length_ofFn]
+
 /-- Canonical bit-list encoding of a ring element. -/
 @[expose] def encodeElem (R : BitRingFamily) (n : ℕ) (x : R.Carrier n) : List Bool :=
   List.ofFn (R.equiv n x)
@@ -381,6 +366,13 @@ namespace BitRingFamily
 @[expose] def encodeVec (R : BitRingFamily) (n : ℕ) {k : ℕ} (v : Fin k → R.Carrier n) :
     List (List Bool) :=
   List.ofFn fun i => R.encodeElem n (v i)
+
+/-- Canonical bit-list vector encoding packaged as an injective `Function.Embedding`. -/
+@[expose] def vecEncoding (R : BitRingFamily) (n k : ℕ) :
+    (Fin k → R.Carrier n) ↪ List (List Bool) where
+  toFun := R.encodeVec n
+  inj' _ _ h := funext fun j =>
+    (R.equiv n).injective (List.ofFn_injective (congrFun (List.ofFn_injective h) j))
 
 /-- Decoding a list of bit-lists to `Fin k → R.Carrier n`. -/
 @[expose] def decodeVec (R : BitRingFamily) (n k : ℕ) (ws : List (List Bool)) :
@@ -614,63 +606,38 @@ theorem isPPTOn_wordSampleAdditiveShares {R : BitRingFamily} (hR : R.IsEfficient
 
 end BitRingFamily
 
-/-! ## 3. Canonical Growing Product-Ring Family `(ZMod 2)^(n + 1)` -/
-
-/-- Canonical equivalence `ZMod 2 ≃ Bool` mapping `1 ↦ true` and `0 ↦ false`. -/
-@[expose] def zMod2EquivBool : ZMod 2 ≃ Bool where
-  toFun x := decide (x = 1)
-  invFun b := if b then 1 else 0
-  left_inv x := by fin_cases x <;> rfl
-  right_inv b := by cases b <;> rfl
+/-! ## 4. Canonical Growing Product-Ring Family `(ZMod 2)^(n + 1)` -/
 
 /-- Growing characteristic-2 product ring family `Carrier n := Fin (n + 1) → ZMod 2` with coordinate
 bitwise XOR/AND arithmetic, providing a canonical inhabitant of `BitRingFamily`. -/
 @[expose] def bitVecRingFamily : BitRingFamily where
   Carrier n := Fin (n + 1) → ZMod 2
   bitLen n := n + 1
-  equiv n := Equiv.piCongrRight fun _ => zMod2EquivBool
+  equiv n := Equiv.piCongrRight fun _ => BitString.bitEquiv.toEquiv
   wordZero n := List.replicate (n + 1) false
   wordAdd n a b := BitString.listXor (n + 1) [a, b]
   wordNeg n a := BitString.listXor (n + 1) [a]
   wordMul n a b := (List.range (n + 1)).map fun i => a.getD i false && b.getD i false
-  wordZero_length n := by simp
   wordAdd_length n _ _ := by simp
   wordNeg_length n _ := by simp
   wordMul_length n _ _ := by simp
   wordZero_eq n := by
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    simp only [List.length_replicate] at hi
-    simp only [List.getElem_replicate, List.getElem_ofFn]
-    rfl
+    change List.replicate (n + 1) false = List.ofFn (fun _ : Fin (n + 1) => false)
+    exact (List.ofFn_const (n + 1) false).symm
   wordAdd_eq n x y := by
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    simp only [BitString.length_listXor] at hi
-    simp only [BitString.listXor, List.getElem_map, List.getElem_range, List.map_cons,
-      List.map_nil, List.foldl_cons, List.foldl_nil, List.getElem?_ofFn, hi, ↓reduceDIte,
-      Option.getD_some, Bool.false_xor, List.getElem_ofFn, Equiv.piCongrRight_apply,
-      Pi.map_apply, Pi.add_apply, zMod2EquivBool, Equiv.coe_fn_mk]
-    exact (by decide : ∀ a b : ZMod 2,
-      (decide (a = 1) ^^ decide (b = 1)) = decide (a + b = 1)) _ _
+    rw [BitString.listXor_pair, BitString.ofList_ofFn, BitString.ofList_ofFn]
+    exact congrArg List.ofFn (funext fun i => by simp [Pi.add_apply, map_add])
   wordNeg_eq n x := by
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    simp only [BitString.length_listXor] at hi
-    simp only [BitString.listXor, List.getElem_map, List.getElem_range, List.map_cons,
-      List.map_nil, List.foldl_cons, List.foldl_nil, List.getElem?_ofFn, hi, ↓reduceDIte,
-      Option.getD_some, Bool.false_xor, List.getElem_ofFn, Equiv.piCongrRight_apply,
-      Pi.map_apply, Pi.neg_apply, zMod2EquivBool, Equiv.coe_fn_mk]
-    exact (by decide : ∀ a : ZMod 2, decide (a = 1) = decide (-a = 1)) _
+    rw [BitString.listXor_singleton_eq_ofFn, BitString.ofList_ofFn]
+    exact congrArg List.ofFn (funext fun i => by simp [CharTwo.neg_eq])
   wordMul_eq n x y := by
     apply List.ext_getElem (by simp)
     intro i hi _
     simp only [List.length_map, List.length_range] at hi
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, List.getD_eq_getElem?_getD,
-      List.getElem?_ofFn, hi, ↓reduceDIte, Option.getD_some, Equiv.piCongrRight_apply,
-      Pi.map_apply, Pi.mul_apply, zMod2EquivBool, Equiv.coe_fn_mk]
-    exact (by decide : ∀ a b : ZMod 2,
-      (decide (a = 1) && decide (b = 1)) = decide (a * b = 1)) _ _
+    simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem?_getD,
+      List.getElem?_ofFn, hi, ↓reduceDIte, Option.getD_some, List.getElem_ofFn,
+      Equiv.piCongrRight_apply, Pi.map_apply, Pi.mul_apply]
+    exact (BitString.bitEquiv.map_mul _ _).symm
 
 /-- `bitVecRingFamily` has polynomial-time word arithmetic. -/
 theorem bitVecRingFamily_isEfficient : bitVecRingFamily.IsEfficient where
@@ -693,23 +660,43 @@ theorem bitVecRingFamily_charTwo (n : ℕ) : CharP (bitVecRingFamily.Carrier n) 
   simp only [Pi.natCast_apply, Pi.zero_apply, ZMod.natCast_eq_zero_iff]
   exact ⟨fun h => h ⟨0, Nat.succ_pos n⟩, fun h _ => h⟩⟩
 
-/-- Word encoding of the `(n + 1)`-element all-ones basis in `bitVecRingFamily`. -/
+/-- Word encoding of the standard coordinate `𝔽₂`-basis `fun i => Pi.single i 1` in
+`bitVecRingFamily`, under which `toDelta` is a bijection onto `Fin (n + 1) → ZMod 2`. -/
 @[expose] def bitVecWordPow2 (n : ℕ) : List (List Bool) :=
-  List.replicate (n + 1) (List.replicate (n + 1) true)
+  (List.range (n + 1)).map fun i => (List.range (n + 1)).map fun j => decide (i = j)
 
-/-- `bitVecWordPow2 n` agrees with `bitVecRingFamily.encodeVec n (fun _ : Fin (n + 1) => 1)`. -/
+/-- `bitVecWordPow2 n` agrees with `bitVecRingFamily.encodeVec n` applied to the standard
+coordinate `𝔽₂`-basis `fun i => Pi.single i (1 : ZMod 2)`. -/
 theorem bitVecWordPow2_eq (n : ℕ) :
-    bitVecWordPow2 n = bitVecRingFamily.encodeVec n (fun _ : Fin (n + 1) => 1) := by
+    bitVecWordPow2 n =
+      bitVecRingFamily.encodeVec n (fun i : Fin (n + 1) => Pi.single i (1 : ZMod 2)) := by
   apply List.ext_getElem (by simp [bitVecWordPow2, BitRingFamily.encodeVec])
   intro i hi _
-  simp only [bitVecWordPow2, List.length_replicate] at hi
-  simp only [bitVecWordPow2, List.getElem_replicate, BitRingFamily.encodeVec, List.getElem_ofFn,
-    BitRingFamily.encodeElem, bitVecRingFamily]
+  simp only [bitVecWordPow2, List.length_map, List.length_range] at hi
+  simp only [bitVecWordPow2, List.getElem_map, List.getElem_range, BitRingFamily.encodeVec,
+    List.getElem_ofFn, BitRingFamily.encodeElem, bitVecRingFamily]
   apply List.ext_getElem (by simp)
   intro j hj _
-  simp only [List.length_replicate] at hj
-  simp only [List.getElem_replicate, List.getElem_ofFn]
-  rfl
+  simp only [List.length_map, List.length_range] at hj
+  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
+  change decide (i = j) =
+    BitString.bitEquiv (Pi.single (M := fun _ : Fin (n + 1) => ZMod 2) ⟨i, hi⟩ 1 ⟨j, hj⟩)
+  by_cases h : i = j
+  · subst h
+    simp only [decide_true, Pi.single_eq_same]
+    rfl
+  · have hne : (⟨j, hj⟩ : Fin (n + 1)) ≠ ⟨i, hi⟩ := fun h' => h (congrArg Fin.val h').symm
+    simp only [h, decide_false, Pi.single_eq_of_ne hne]
+    rfl
+
+/-- `bitVecWordPow2` is polynomial-time computable in unary `n`. -/
+theorem poly_bitVecWordPow2 : ComputableInPolyTime bitVecWordPow2 encUnary (encList encBits) := by
+  unfold bitVecWordPow2
+  have hrow : ComputableInPolyTime
+      (fun p : ℕ × ℕ => (List.range (p.1 + 1)).map fun j => decide (p.2 = j))
+      (encProd encUnary encUnary) encBits :=
+    ComputableInPolyTime.mapToBitsWithInput (by polytime) (by polytime)
+  exact ComputableInPolyTime.mapWithInput (by polytime) hrow
 
 end BitRing
 

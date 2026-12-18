@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.HybridInterval
-import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -44,9 +43,11 @@ Lifts the concrete characteristic-2 Forward-Gilboa Base-VOLE protocol from
    deterministic polynomial-time input schedule `(δ, u)`, derive `Negligible` distinguishing
    advantages in the declared-transcript / declared-state comparison games from the novel
    randomized-seed Base-OT assumptions (`BaseOTFamily.RandSeedOTSenderInd`,
-   `BaseOTFamily.RandSeedOTRecvInd`) and `PRG.Family.Secure` (against word-realized uniform
-   strict-PPT distinguishers). An inline growing-parameter non-vacuity witness at the end of this
-   file instantiates both headlines and both simulator certificates.
+   `BaseOTFamily.RandSeedOTRecvInd`) and `Game.Indistinguishable` on `F.G`'s real vs. ideal PRG
+   experiments against word-realized uniform strict-PPT distinguishers (equivalent to
+   `PRG.Family.Secure` via `PRG.Family.secure_iff_indistinguishable`). An inline growing-parameter
+   non-vacuity witness at the end of this file instantiates both headlines and both simulator
+   certificates.
 
 ## Main definitions
 
@@ -79,7 +80,8 @@ Lifts the concrete characteristic-2 Forward-Gilboa Base-VOLE protocol from
   certificates for all three forward reductions and both simulators.
 * `GilboaVOLEFamily.negligible_corruptSenderAdvantage_of_randSeedOTSenderInd`,
   `GilboaVOLEFamily.negligible_corruptReceiverAdvantage_of_randSeedOTRecvInd_of_exists_true`:
-  uniform asymptotic Forward-Gilboa Base-VOLE security headlines.
+  uniform asymptotic Forward-Gilboa Base-VOLE security headlines (shortened prefix to stay
+  within 100 columns).
 -/
 
 public section
@@ -374,6 +376,24 @@ private noncomputable def wordGilboaPRGReduction (F : GilboaVOLEFamily) (δ : �
   | none => pure false
   | some j => if j < F.otFam.d n then wordGilboaPRGBranch F δ u D n vWord j else pure false
 
+private theorem wordSum_map_range_eq (F : GilboaVOLEFamily) (n : ℕ)
+    (f : ℕ → List Bool) (g : Fin (F.otFam.d n) → F.R.Carrier n)
+    (h : ∀ i : Fin (F.otFam.d n), f i.val = F.R.encodeElem n (g i)) :
+    F.R.wordSum n ((List.range (F.otFam.d n)).map f) = F.R.encodeElem n (∑ i, g i) := by
+  rw [show (List.range (F.otFam.d n)).map f = F.R.encodeVec n g by
+    apply List.ext_getElem (by simp [BitRingFamily.encodeVec])
+    intro i hi _
+    simp only [List.length_map, List.length_range] at hi
+    simpa [BitRingFamily.encodeVec] using h ⟨i, hi⟩, F.R.wordSum_encodeVec]
+
+private theorem wordGMap_getD_eq (F : GilboaVOLEFamily) (n : ℕ)
+    (seeds : Fin (F.otFam.d n) → F.Seed n) (i : Fin (F.otFam.d n)) (j : Fin (F.t n)) :
+    ((((List.range (F.otFam.d n)).map fun l =>
+        F.wordG n ((List.ofFn fun m => List.ofFn (F.seedEquiv n (seeds m))).getD l [])).getD
+        i.val []).getD j.val (F.R.wordZero n)) =
+      F.R.encodeElem n (F.G n (seeds i) j) := by
+  simp [List.getD_eq_getElem?_getD, i.isLt, j.isLt, F.wordG_eq, BitRingFamily.encodeVec]
+
 private theorem wordGilboaComputeV_eq (F : GilboaVOLEFamily) (n : ℕ)
     (k : Fin (F.otFam.d n) → Bool → F.Seed n) :
     wordGilboaComputeV F n (F.otFam.encodePairs n k) =
@@ -423,29 +443,13 @@ private theorem wordGilboaComputeW_eq (F : GilboaVOLEFamily) (n : ℕ)
   apply List.ext_getElem (by simp [wordGilboaComputeW, BitRingFamily.encodeVec])
   intro j hj _
   simp only [wordGilboaComputeW, List.length_map, List.length_range] at hj
-  conv_lhs => simp only [wordGilboaComputeW, List.getElem_map, List.getElem_range]
-  conv_rhs => simp only [BitRingFamily.encodeVec, List.getElem_ofFn]
-  have hcol :
-      ((List.range (F.otFam.d n)).map fun i =>
-        let gi := (((List.range (F.otFam.d n)).map fun r =>
-          F.wordG n ((List.ofFn fun l =>
-            List.ofFn (F.seedEquiv n (chosen l))).getD r [])).getD i
-          []).getD j (F.R.wordZero n)
-        if (List.ofFn δ).getD i false then
-          F.R.wordAdd n gi (((List.ofFn fun l => F.R.encodeVec n (cw l)).getD i []).getD j
-            (F.R.wordZero n))
-        else gi) =
-      F.R.encodeVec n (fun i : Fin (F.otFam.d n) =>
-        F.G n (chosen i) ⟨j, hj⟩ + if δ i then cw i ⟨j, hj⟩ else 0) := by
-    apply List.ext_getElem (by simp [BitRingFamily.encodeVec])
-    intro i hi _
-    simp only [List.length_map, List.length_range] at hi
-    simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem?_getD,
-      List.getElem?_map, List.getElem?_range hi, Option.map_some, List.getElem?_ofFn, hi,
-      ↓reduceDIte, Option.getD_some, F.wordG_eq, BitRingFamily.encodeVec, hj, List.getElem_ofFn]
-    cases δ ⟨i, hi⟩ <;> simp [BitRingFamily.encodeElem, F.R.wordAdd_eq]
-  rw [hcol, F.R.wordSum_encodeVec]
-  rfl
+  simp only [wordGilboaComputeW, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
+    List.getElem_ofFn]
+  refine wordSum_map_range_eq F n _
+    (fun i => F.G n (chosen i) ⟨j, hj⟩ + if δ i then cw i ⟨j, hj⟩ else 0) fun i => ?_
+  rw [wordGMap_getD_eq F n chosen i ⟨j, hj⟩]
+  cases hδ : δ i <;>
+    simp [List.getD_eq_getElem?_getD, i.isLt, hj, hδ, BitRingFamily.encodeElem, F.R.wordAdd_eq]
 
 private theorem find?_range_eq_find?_finRange {d : ℕ} (δ : Fin d → Bool) :
     ((List.range d).find? fun i => (List.ofFn δ).getD i false) =
@@ -472,49 +476,29 @@ private theorem wordGilboaSimCWStarRow_eq (F : GilboaVOLEFamily) (n : ℕ)
   apply List.ext_getElem (by simp [wordGilboaSimCWStarRow, BitRingFamily.encodeVec])
   intro j hj _
   simp only [wordGilboaSimCWStarRow, List.length_map, List.length_range] at hj
-  conv_lhs => simp only [wordGilboaSimCWStarRow, List.getElem_map, List.getElem_range]
-  conv_rhs => simp only [BitRingFamily.encodeVec, List.getElem_ofFn]
-  have hwj : (F.R.encodeVec n w).getD j (F.R.wordZero n) = F.R.encodeElem n (w ⟨j, hj⟩) := by
-    simp [BitRingFamily.encodeVec, List.getD_eq_getElem?_getD, hj]
-  have hcol :
-      ((List.range (F.otFam.d n)).map fun r =>
-        let gr := (((List.range (F.otFam.d n)).map fun l =>
-          F.wordG n ((List.ofFn fun m => List.ofFn (F.seedEquiv n (kAct m))).getD l [])).getD r
-          []).getD j (F.R.wordZero n)
-        if r = iStar.val then gr
-        else if (List.ofFn δ).getD r false then
-          F.R.wordAdd n gr (((List.ofFn fun l => F.R.encodeVec n (cwRand l)).getD r []).getD j
-            (F.R.wordZero n))
-        else gr) =
-      F.R.encodeVec n (fun r : Fin (F.otFam.d n) =>
-        if r = iStar then F.G n (kAct r) ⟨j, hj⟩
-        else F.G n (kAct r) ⟨j, hj⟩ + if δ r then cwRand r ⟨j, hj⟩ else 0) := by
-    apply List.ext_getElem (by simp [BitRingFamily.encodeVec])
-    intro r hr _
-    simp only [List.length_map, List.length_range] at hr
-    simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem?_getD,
-      List.getElem?_map, List.getElem?_range hr, Option.map_some, List.getElem?_ofFn, hr,
-      ↓reduceDIte, Option.getD_some, F.wordG_eq, BitRingFamily.encodeVec, hj, List.getElem_ofFn]
-    by_cases hri : r = iStar.val
-    · have hr' : (⟨r, hr⟩ : Fin (F.otFam.d n)) = iStar := Fin.ext hri
-      simp [hri]
-    · have hr' : (⟨r, hr⟩ : Fin (F.otFam.d n)) ≠ iStar := fun h => hri (congrArg Fin.val h)
-      cases δ ⟨r, hr⟩ <;> simp [hri, hr', BitRingFamily.encodeElem, F.R.wordAdd_eq]
-  rw [hwj, hcol, F.R.wordSum_encodeVec]
-  simp only [BitRingFamily.encodeElem, F.R.wordAdd_eq]
+  simp only [wordGilboaSimCWStarRow, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
+    List.getElem_ofFn]
+  rw [wordSum_map_range_eq F n _
+    (fun r => F.G n (kAct r) ⟨j, hj⟩ + if r = iStar then 0 else if δ r then cwRand r ⟨j, hj⟩ else 0)
+    fun r => by
+      rw [wordGMap_getD_eq F n kAct r ⟨j, hj⟩]
+      by_cases hri : r = iStar
+      · simp [hri]
+      · have hval : r.val ≠ iStar.val := fun h => hri (Fin.ext h)
+        cases hδ : δ r <;>
+          simp [hri, hval, hδ, List.getD_eq_getElem?_getD, r.isLt, hj, BitRingFamily.encodeElem,
+            F.R.wordAdd_eq]]
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hj, ↓reduceDIte, Option.getD_some,
+    BitRingFamily.encodeElem, F.R.wordAdd_eq]
   congr 1
-  have hsum : (∑ r : Fin (F.otFam.d n),
-      if r = iStar then F.G n (kAct r) ⟨j, hj⟩
-      else F.G n (kAct r) ⟨j, hj⟩ + if δ r then cwRand r ⟨j, hj⟩ else 0) =
-      (∑ l : Fin (F.otFam.d n), F.G n (kAct l) ⟨j, hj⟩) +
-        ∑ l ∈ Finset.univ.erase iStar, if δ l then cwRand l ⟨j, hj⟩ else 0 := by
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ iStar),
-      ← Finset.add_sum_erase Finset.univ (fun l => F.G n (kAct l) ⟨j, hj⟩) (Finset.mem_univ iStar)]
-    simp only [↓reduceIte, add_assoc]
-    congr 1
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun r hr => by simp [(Finset.mem_erase.mp hr).1]
-  rw [hsum, add_assoc]
+  rw [Finset.sum_add_distrib,
+    ← Finset.add_sum_erase Finset.univ
+      (fun r => if r = iStar then 0 else if δ r then cwRand r ⟨j, hj⟩ else 0)
+      (Finset.mem_univ iStar)]
+  simp only [↓reduceIte, zero_add, add_assoc]
+  refine congrArg (F.R.equiv n) (congrArg (w ⟨j, hj⟩ + ·)
+    (congrArg ((∑ x, (F.G n) (kAct x) ⟨j, hj⟩) + ·)
+      (Finset.sum_congr rfl fun r hr => by simp [(Finset.mem_erase.mp hr).1])))
 
 private theorem wordGilboaSimCW_eq (F : GilboaVOLEFamily) (n : ℕ)
     (δ : Fin (F.otFam.d n) → Bool) (kAct : Fin (F.otFam.d n) → F.Seed n)
@@ -573,52 +557,34 @@ private theorem wordGilboaHybV_eq (F : GilboaVOLEFamily) (n : ℕ)
   apply List.ext_getElem (by simp [wordGilboaHybV, BitRingFamily.encodeVec])
   intro j hj _
   simp only [wordGilboaHybV, List.length_map, List.length_range] at hj
-  conv_lhs => simp only [wordGilboaHybV, List.getElem_map, List.getElem_range]
-  conv_rhs => simp only [BitRingFamily.encodeVec, List.getElem_ofFn]
-  have hcol :
-      ((List.range (F.otFam.d n)).map fun i =>
-        if (List.ofFn δ).getD i false then
-          ((List.ofFn fun l => F.R.encodeVec n (oppVecs l)).getD i []).getD j (F.R.wordZero n)
-        else
-          (((List.range (F.otFam.d n)).map fun r =>
-            F.wordG n ((List.ofFn fun l =>
-              List.ofFn (F.seedEquiv n (kAct l))).getD r [])).getD i
-            []).getD j (F.R.wordZero n)) =
-      F.R.encodeVec n (fun i : Fin (F.otFam.d n) =>
-        if δ i then oppVecs i ⟨j, hj⟩ else F.G n (kAct i) ⟨j, hj⟩) := by
-    apply List.ext_getElem (by simp [BitRingFamily.encodeVec])
-    intro i hi _
-    simp only [List.length_map, List.length_range] at hi
-    simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem?_getD,
-      List.getElem?_map, List.getElem?_range hi, Option.map_some, List.getElem?_ofFn, hi, hj,
-      ↓reduceDIte, Option.getD_some, F.wordG_eq, BitRingFamily.encodeVec, List.getElem_ofFn]
-    cases δ ⟨i, hi⟩ <;> rfl
-  rw [hcol, F.R.wordSum_encodeVec]
+  simp only [wordGilboaHybV, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
+    List.getElem_ofFn]
+  refine wordSum_map_range_eq F n _
+    (fun i => if δ i then oppVecs i ⟨j, hj⟩ else F.G n (kAct i) ⟨j, hj⟩) fun i => ?_
+  rw [wordGMap_getD_eq F n kAct i ⟨j, hj⟩]
+  cases hδ : δ i <;> simp [List.getD_eq_getElem?_getD, i.isLt, hj, hδ]
 
 private theorem wordGilboaHybOut_eq (F : GilboaVOLEFamily) (n : ℕ)
-    (δ : Fin (F.otFam.d n) → Bool) (u : Fin (F.t n) → F.R.Carrier n)
+    (δ : Fin (F.otFam.d n) → Bool) (uW : List (List Bool))
     (kAct : Fin (F.otFam.d n) → F.Seed n) (trR : List Bool)
     (oppVecs : Fin (F.otFam.d n) → Fin (F.t n) → F.R.Carrier n) :
-    wordGilboaHybOut F n (List.ofFn δ) (F.R.encodeVec n u)
+    wordGilboaHybOut F n (List.ofFn δ) uW
       (List.ofFn fun i => List.ofFn (F.seedEquiv n (kAct i))) trR
       (List.ofFn fun i => F.R.encodeVec n (oppVecs i)) =
-    let h := gilboaHybOut (F.pow2 n) (F.G n) δ u kAct trR oppVecs
+    let h := gilboaHybOut (F.pow2 n) (F.G n) δ (F.R.decodeVec n (F.t n) uW) kAct trR oppVecs
     (F.encodeCorr n h.1, F.encodeReceiverView n h.2) := by
   unfold wordGilboaHybOut gilboaHybOut encodeCorr encodeReceiverView
-  dsimp only
-  rw [wordCanonBits_ofFn, F.R.wordCanonVec_encodeVec, wordGilboaHybCW_eq, wordGilboaHybV_eq,
-    wordGilboaComputeW_eq, F.wordPow2_eq, F.R.wordToDelta_eq]
-  have hv : (fun j => ∑ i : Fin (F.otFam.d n), if δ i then oppVecs i j else F.G n (kAct i) j) =
-      fun j => gilboaComputeW (F.G n) δ kAct
-        (fun i j => F.G n (kAct i) j + oppVecs i j + F.pow2 n i * u j) j +
-        u j * toDelta (F.pow2 n) δ := by
-    funext j
+  have hv : ∀ j, (∑ i : Fin (F.otFam.d n), if δ i then oppVecs i j else F.G n (kAct i) j) =
+      gilboaComputeW (F.G n) δ kAct (fun i j =>
+        F.G n (kAct i) j + oppVecs i j + F.pow2 n i * F.R.decodeVec n (F.t n) uW j) j +
+      F.R.decodeVec n (F.t n) uW j * toDelta (F.pow2 n) δ := fun j => by
     simp only [gilboaComputeW, toDelta, Finset.mul_sum, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun i _ => ?_
     cases δ i <;> simp only [Bool.false_eq_true, ↓reduceIte, mul_zero, add_zero]
     linear_combination -CharTwo.add_self_eq_zero (F.G n (kAct i) j) -
-      CharTwo.add_self_eq_zero (F.pow2 n i * u j)
-  rw [hv]
+      CharTwo.add_self_eq_zero (F.pow2 n i * F.R.decodeVec n (F.t n) uW j)
+  simp only [wordCanonBits_ofFn, F.R.wordCanonVec_eq, wordGilboaHybCW_eq, wordGilboaHybV_eq,
+    wordGilboaComputeW_eq, F.wordPow2_eq, F.R.wordToDelta_eq, funext hv]
 
 private theorem eval_wordGilboaOTSenderReduction_eq (F : GilboaVOLEFamily)
     (δ : ℕ → List Bool) (u : ℕ → List (List Bool))
@@ -704,16 +670,7 @@ private theorem eval_wordGilboaPRGReduction_eq (F : GilboaVOLEFamily)
       rw [show ProbComp.eval (Game.piSlotDistinguisher _ _ _ _ _) = _ from hslot]
       refine congrArg (PMF.bind _) (funext fun opp => ?_)
       dsimp only [Function.comp_def]
-      have hhyb : wordGilboaHybOut F n (List.ofFn (F.typedDelta δ n)) (u n)
-          (List.ofFn fun i => List.ofFn (F.seedEquiv n (kAct i))) trR
-          (List.ofFn fun i => F.R.encodeVec n (opp i)) =
-          wordGilboaHybOut F n (List.ofFn (F.typedDelta δ n)) (F.R.encodeVec n (F.typedU u n))
-          (List.ofFn fun i => List.ofFn (F.seedEquiv n (kAct i))) trR
-          (List.ofFn fun i => F.R.encodeVec n (opp i)) := by
-        unfold wordGilboaHybOut
-        rw [F.R.wordCanonVec_encodeVec, F.R.wordCanonVec_eq]; rfl
-      rw [show (fun i => (δ n).getD i.val false) = F.typedDelta δ n from rfl, hhyb,
-        wordGilboaHybOut_eq]
+      rw [show (fun i => (δ n).getD i.val false) = F.typedDelta δ n from rfl, wordGilboaHybOut_eq]
       rfl
     · simp [hj]
 
@@ -825,6 +782,18 @@ private theorem poly_wordGilboaCW {F : GilboaVOLEFamily} (hF : F.IsEfficient) {�
     exact ComputableInPolyTime.mapWithInput (by polytime) hcell
   exact ComputableInPolyTime.mapWithInput (by polytime) hrow
 
+private theorem poly_wordGMap {F : GilboaVOLEFamily} (hF : F.IsEfficient) {α : Type}
+    {encIn : α ↪ List Bool} {param : α → ℕ} {seeds : α → List (List Bool)}
+    (hparam : ComputableInPolyTime param encIn encUnary)
+    (hseeds : ComputableInPolyTime seeds encIn (encList encBits)) :
+    ComputableInPolyTime (fun a => (List.range (F.otFam.d (param a))).map fun i =>
+      F.wordG (param a) ((seeds a).getD i [])) encIn (encList (encList encBits)) := by
+  have _ := hF.wordG; have _ := hF.ot.d
+  have hstep : ComputableInPolyTime (fun p : α × ℕ =>
+      F.wordG (param p.1) ((seeds p.1).getD p.2 []))
+      (encProd encIn encUnary) (encList encBits) := by polytime
+  exact ComputableInPolyTime.mapWithInput (by polytime) hstep
+
 private theorem poly_wordGilboaComputeW {F : GilboaVOLEFamily} (hF : F.IsEfficient) {α : Type}
     {encIn : α ↪ List Bool} {param : α → ℕ} {δ : α → List Bool}
     {chosen : α → List (List Bool)} {cw : α → List (List (List Bool))}
@@ -834,14 +803,8 @@ private theorem poly_wordGilboaComputeW {F : GilboaVOLEFamily} (hF : F.IsEfficie
     (hcw : ComputableInPolyTime cw encIn (encList (encList encBits))) :
     ComputableInPolyTime (fun a => wordGilboaComputeW F (param a) (δ a) (chosen a) (cw a))
       encIn (encList encBits) := by
-  have _ := hF.wordG; have _ := hF.ring.wordZero; have _ := hF.ring.wordAdd
-  have _ := hF.ot.d; have _ := hF.t
-  have hevals : ComputableInPolyTime (fun a => (List.range (F.otFam.d (param a))).map fun i =>
-      F.wordG (param a) ((chosen a).getD i [])) encIn (encList (encList encBits)) := by
-    have hstep : ComputableInPolyTime (fun p : α × ℕ =>
-        F.wordG (param p.1) ((chosen p.1).getD p.2 []))
-        (encProd encIn encUnary) (encList encBits) := by polytime
-    exact ComputableInPolyTime.mapWithInput (by polytime) hstep
+  have _ := hF.ring.wordZero; have _ := hF.ring.wordAdd; have _ := hF.ot.d; have _ := hF.t
+  have _ := poly_wordGMap hF hparam hchosen
   have hcol : ComputableInPolyTime (fun p : α × ℕ =>
       F.R.wordSum (param p.1) ((List.range (F.otFam.d (param p.1))).map fun i =>
         let gi := (((List.range (F.otFam.d (param p.1))).map fun r =>
@@ -857,17 +820,8 @@ private theorem poly_wordGilboaComputeW {F : GilboaVOLEFamily} (hF : F.IsEfficie
             (F.R.wordZero (param p.1))
           if (δ p.1).getD i false then
             F.R.wordAdd (param p.1) gi (((cw p.1).getD i []).getD p.2 (F.R.wordZero (param p.1)))
-          else gi) (encProd encIn encUnary) (encList encBits) := by
-      have hstep : ComputableInPolyTime (fun q : (α × ℕ) × ℕ =>
-          let gi := (((List.range (F.otFam.d (param q.1.1))).map fun r =>
-            F.wordG (param q.1.1) ((chosen q.1.1).getD r [])).getD q.2 []).getD q.1.2
-            (F.R.wordZero (param q.1.1))
-          if (δ q.1.1).getD q.2 false then
-            F.R.wordAdd (param q.1.1) gi
-              (((cw q.1.1).getD q.2 []).getD q.1.2 (F.R.wordZero (param q.1.1)))
-          else gi) (encProd (encProd encIn encUnary) encUnary) encBits := by
-        have _ := hevals; polytime
-      exact ComputableInPolyTime.mapWithInput (by polytime) hstep
+          else gi) (encProd encIn encUnary) (encList encBits) :=
+      ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
     exact BitRingFamily.poly_wordSum hF.ring (by polytime) hterms
   exact ComputableInPolyTime.mapWithInput (by polytime) hcol
 
@@ -928,16 +882,9 @@ private theorem poly_wordGilboaSimCW {F : GilboaVOLEFamily} (hF : F.IsEfficient)
   have _ := hF.ot.d; have _ := hF.wordG
   have hfind : ComputableInPolyTime (fun a =>
       (List.range (F.otFam.d (param a))).find? fun i => (δ a).getD i false)
-      encIn (encSilentOption encUnary) := by
-    have hs : ComputableInPolyTime (fun p : α × ℕ => (δ p.1).getD p.2 false)
-        (encProd encIn encUnary) encBool := by polytime
-    exact ComputableInPolyTime.findWithInput (by polytime) hs
-  have hevals : ComputableInPolyTime (fun a => (List.range (F.otFam.d (param a))).map fun i =>
-      F.wordG (param a) ((kAct a).getD i [])) encIn (encList (encList encBits)) := by
-    have hs : ComputableInPolyTime (fun p : α × ℕ =>
-        F.wordG (param p.1) ((kAct p.1).getD p.2 []))
-        (encProd encIn encUnary) (encList encBits) := by polytime
-    exact ComputableInPolyTime.mapWithInput (by polytime) hs
+      encIn (encSilentOption encUnary) :=
+    ComputableInPolyTime.findWithInput (by polytime) (by polytime)
+  have hevals := poly_wordGMap hF hparam hkAct
   have hstar : ComputableInPolyTime (fun p : α × ℕ =>
       let evals := (List.range (F.otFam.d (param p.1))).map fun i =>
         F.wordG (param p.1) ((kAct p.1).getD i [])
@@ -945,18 +892,13 @@ private theorem poly_wordGilboaSimCW {F : GilboaVOLEFamily} (hF : F.IsEfficient)
       (List.range (F.otFam.d (param p.1))).map fun i =>
         if i = p.2 then starRow else (cwRand p.1).getD i [])
       (encProd encIn encUnary) (encList (encList encBits)) := by
-    have hrow := poly_wordGilboaSimCWStarRow hF (encIn := encProd encIn encUnary)
-      (hparam.comp (.fst _ _)) (.snd _ _) (hδ.comp (.fst _ _)) (hevals.comp (.fst _ _))
-      (hw.comp (.fst _ _)) (hcwRand.comp (.fst _ _))
-    have hstep : ComputableInPolyTime (fun q : (α × ℕ) × ℕ =>
-        let evals := (List.range (F.otFam.d (param q.1.1))).map fun i =>
-          F.wordG (param q.1.1) ((kAct q.1.1).getD i [])
-        let starRow := wordGilboaSimCWStarRow F (param q.1.1) q.1.2 (δ q.1.1) evals (w q.1.1)
-          (cwRand q.1.1)
-        if q.2 = q.1.2 then starRow else (cwRand q.1.1).getD q.2 [])
-        (encProd (encProd encIn encUnary) encUnary) (encList encBits) := by
-      have _ := hrow; polytime
-    exact ComputableInPolyTime.mapWithInput (by polytime) hstep
+    have _ := poly_wordGilboaSimCWStarRow hF (encIn := encProd encIn encUnary)
+      (param := fun p => param p.1) (iStar := fun p => p.2) (δ := fun p => δ p.1)
+      (evals := fun p => (List.range (F.otFam.d (param p.1))).map fun i =>
+        F.wordG (param p.1) ((kAct p.1).getD i []))
+      (w := fun p => w p.1) (cwRand := fun p => cwRand p.1)
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+    exact ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
   exact ComputableInPolyTime.optionElimWithInput hfind hcwRand hstar
 
 private theorem poly_wordGilboaHybCW {F : GilboaVOLEFamily} (hF : F.IsEfficient) {α : Type}
@@ -1037,16 +979,11 @@ private theorem poly_wordGilboaHybOut {F : GilboaVOLEFamily} (hF : F.IsEfficient
   have _ := hF.ot.d; have _ := hF.t; have _ := hF.wordPow2; have _ := hF.wordG
   have hδC := poly_wordCanonBits (hF.ot.d.comp hparam) hδ
   have huC := BitRingFamily.poly_wordCanonVec hF.ring hparam (hF.t.comp hparam) hu
-  have hact : ComputableInPolyTime (fun a => (List.range (F.otFam.d (param a))).map fun i =>
-      F.wordG (param a) ((kAct a).getD i [])) encIn (encList (encList encBits)) := by
-    have hs : ComputableInPolyTime (fun p : α × ℕ =>
-        F.wordG (param p.1) ((kAct p.1).getD p.2 []))
-        (encProd encIn encUnary) (encList encBits) := by polytime
-    exact ComputableInPolyTime.mapWithInput (by polytime) hs
+  have hact := poly_wordGMap hF hparam hkAct
   have hcw := poly_wordGilboaHybCW hF hparam huC hact hopp
-  have hv := poly_wordGilboaHybV hF hparam hδC hact hopp
-  have hw := poly_wordGilboaComputeW hF hparam hδC hkAct hcw
-  have htd := BitRingFamily.poly_wordToDelta hF.ring hparam (hF.ot.d.comp hparam)
+  have _ := poly_wordGilboaHybV hF hparam hδC hact hopp
+  have _ := poly_wordGilboaComputeW hF hparam hδC hkAct hcw
+  have _ := BitRingFamily.poly_wordToDelta hF.ring hparam (hF.ot.d.comp hparam)
     (hF.wordPow2.comp hparam) hδC
   unfold wordGilboaHybOut
   dsimp only
@@ -1167,41 +1104,28 @@ private theorem isPPTOn_wordGilboaPRGBranch {F : GilboaVOLEFamily} (hF : F.IsEff
     (hD : IsPPTOn encGilboaRecvInput encBool fun p => D p.1 p.2) :
     IsPPTOn (encProd encWordVecInput encUnary) encBool fun q =>
       wordGilboaPRGBranch F δ u D q.1.1 q.1.2 q.2 := by
-  have _ := hF.ot.d; have _ := hF.ot.msgLen
-  let eIn := encWordVecInput
-  let eJ := encProd eIn encUnary
+  have _ := hF.ot.d; have _ := hF.ot.msgLen; have _ := hF.ot.wordSimOTR
+  let eJ := encProd encWordVecInput encUnary
   let eK := encProd eJ (encList encBits)
   let eTr := encProd eK encBits
   let eOut := encProd eTr (encList (encList encBits))
-  have hkAct := isPPTOn_sampleActSeeds hF (encIn := eJ)
-    (ComputableInPolyTime.comp (.fst _ _) (.fst _ _))
-  have hnK : ComputableInPolyTime
-      (fun p : ((ℕ × List (List Bool)) × ℕ) × List (List Bool) => p.1.1.1) eK encUnary :=
-    ComputableInPolyTime.comp (.fst _ _) (.comp (.fst _ _) (.fst _ _))
-  have hδK := poly_wordCanonBits (encIn := eK) (hF.ot.d.comp hnK) (hδ.comp hnK)
+  have hkAct := isPPTOn_sampleActSeeds hF (encIn := eJ) (param := fun q => q.1.1) (by polytime)
+  have _ := poly_wordCanonBits (encIn := eK) (d := fun p => F.otFam.d p.1.1.1)
+    (bs := fun p => δ p.1.1.1) (by polytime) (by polytime)
   have htr : IsPPTOn eK encBits fun p =>
-      F.otFam.wordSimOTR p.1.1.1 (wordCanonBits (F.otFam.d p.1.1.1) (δ p.1.1.1)) p.2 :=
-    hF.ot.wordSimOTR.preprocess (hnK.prod (hδK.prod (.snd _ _)))
-  have heInTr : ComputableInPolyTime
-      (fun q : (((ℕ × List (List Bool)) × ℕ) × List (List Bool)) × List Bool => q.1.1.1)
-      eTr eIn := ComputableInPolyTime.comp (.fst _ _) (.comp (.fst _ _) (.fst _ _))
-  have hopp := isPPTOn_wordGilboaPRGOpp hF (encIn := eTr)
-    (ComputableInPolyTime.comp (.fst _ _) heInTr)
-    (ComputableInPolyTime.comp (.snd _ _) (.comp (.fst _ _) (.fst _ _)))
-    (ComputableInPolyTime.comp (.snd _ _) heInTr)
-  have hnO : ComputableInPolyTime
-      (fun p : ((((ℕ × List (List Bool)) × ℕ) × List (List Bool)) × List Bool) ×
-        List (List (List Bool)) => p.1.1.1.1.1) eOut encUnary :=
-    ComputableInPolyTime.comp (.fst _ _)
-      (.comp (.fst _ _) (.comp (.fst _ _) (.comp (.fst _ _) (.fst _ _))))
-  have hδ1 := poly_wordCanonBits (encIn := eOut) (hF.ot.d.comp hnO) (hδ.comp hnO)
-  have hhyb := poly_wordGilboaHybOut hF (encIn := eOut)
-    hnO hδ1 (hu.comp hnO) (ComputableInPolyTime.comp (.snd _ _) (.comp (.fst _ _) (.fst _ _)))
-    (ComputableInPolyTime.comp (.snd _ _) (.fst _ _)) (.snd _ _)
+      F.otFam.wordSimOTR p.1.1.1 (wordCanonBits (F.otFam.d p.1.1.1) (δ p.1.1.1)) p.2 := by
+    realize_ppt
+  have hopp := isPPTOn_wordGilboaPRGOpp hF (encIn := eTr) (param := fun q => q.1.1.1.1)
+    (j := fun q => q.1.1.2) (vWord := fun q => q.1.1.1.2) (by polytime) (by polytime) (by polytime)
+  have hδ1 := poly_wordCanonBits (encIn := eOut) (d := fun p => F.otFam.d p.1.1.1.1.1)
+    (bs := fun p => δ p.1.1.1.1.1) (by polytime) (by polytime)
+  have _ := poly_wordGilboaHybOut hF (encIn := eOut) (param := fun p => p.1.1.1.1.1)
+    (u := fun p => u p.1.1.1.1.1) (kAct := fun p => p.1.1.2) (trR := fun p => p.1.2)
+    (oppVecs := fun p => p.2) (by polytime) hδ1 (by polytime) (by polytime) (by polytime)
+    (by polytime)
   have hcall : IsPPTOn eOut encBool fun p =>
       D p.1.1.1.1.1 (wordGilboaHybOut F p.1.1.1.1.1 (wordCanonBits (F.otFam.d p.1.1.1.1.1)
-        (δ p.1.1.1.1.1)) (u p.1.1.1.1.1) p.1.1.2 p.1.2 p.2) :=
-    hD.preprocess (hnO.prod hhyb)
+        (δ p.1.1.1.1.1)) (u p.1.1.1.1.1) p.1.1.2 p.1.2 p.2) := by realize_ppt
   exact hkAct.bind_pair (htr.bind_pair (hopp.bind_pair hcall))
 
 /-- Uniform strict-PPT certificate for `gilboaWordToPRGDist`. -/
@@ -1237,13 +1161,10 @@ theorem isPPTOn_wordGilboaSenderSim {F : GilboaVOLEFamily} (hF : F.IsEfficient) 
         return WordMsgPair.mk s0 s1 := by realize_ppt
     exact hstep.mapMWith (by polytime)
   let ePost := encProd (encProd eIn (encList encWordMsgPair)) encBits
-  have hp1 : ComputableInPolyTime
-      (fun q : ((ℕ × List (List Bool)) × List WordMsgPair) × List Bool => q.1.1.1)
-      ePost encUnary := ComputableInPolyTime.comp (.fst _ _) (.comp (.fst _ _) (.fst _ _))
-  have huC := BitRingFamily.poly_wordCanonVec hF.ring (encIn := ePost)
-    hp1 (hF.t.comp hp1) (ComputableInPolyTime.comp (.snd _ _) (.comp (.fst _ _) (.fst _ _)))
-  have hv := poly_wordGilboaComputeV hF (encIn := ePost) hp1
-    (ComputableInPolyTime.comp (.snd _ _) (.fst _ _))
+  have _ := BitRingFamily.poly_wordCanonVec hF.ring (encIn := ePost) (param := fun q => q.1.1.1)
+    (k := fun q => F.t q.1.1.1) (ws := fun q => q.1.1.2) (by polytime) (by polytime) (by polytime)
+  have _ := poly_wordGilboaComputeV hF (encIn := ePost) (param := fun q => q.1.1.1)
+    (k := fun q => q.1.2) (by polytime) (by polytime)
   realize_ppt [wordGilboaSenderSim]
 
 /-- Uniform strict-PPT certificate for `wordGilboaReceiverSim`. -/
@@ -1256,39 +1177,33 @@ theorem isPPTOn_wordGilboaReceiverSim {F : GilboaVOLEFamily} (hF : F.IsEfficient
   let eTr := encProd eIn (encList encBits)
   let eMid := encProd eTr encBits
   let eAll := encProd eMid (encList (encList encBits))
-  have hkAct := isPPTOn_sampleActSeeds hF (encIn := eIn) (.fst _ _)
-  have hnTr : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List (List Bool)) × List (List Bool) => q.1.1) eTr encUnary :=
-    ComputableInPolyTime.comp (.fst _ _) (.fst _ _)
-  have hδTr := poly_wordCanonBits (encIn := eTr) (hF.ot.d.comp hnTr)
-    (ComputableInPolyTime.comp (.fst _ _) (.comp (.snd _ _) (.fst _ _)))
+  have hkAct := isPPTOn_sampleActSeeds hF (encIn := eIn) (param := fun p => p.1) (by polytime)
+  have _ := poly_wordCanonBits (encIn := eTr) (d := fun q => F.otFam.d q.1.1)
+    (bs := fun q => q.1.2.1) (by polytime) (by polytime)
   have htr : IsPPTOn eTr encBits fun q =>
       F.otFam.wordSimOTR q.1.1 (wordCanonBits (F.otFam.d q.1.1) q.1.2.1) q.2 := by realize_ppt
   have hcwR : IsPPTOn eMid (encList (encList encBits)) fun q =>
       (List.range (F.otFam.d q.1.1.1)).mapM fun _ =>
-        (List.range (F.t q.1.1.1)).mapM fun _ => BitString.sampleList (F.R.bitLen q.1.1.1) := by
-    have hnM : ComputableInPolyTime
-        (fun r : (((ℕ × List Bool × List (List Bool)) × List (List Bool)) × List Bool) × ℕ =>
-          r.1.1.1.1) (encProd eMid encUnary) encUnary :=
-      ComputableInPolyTime.comp (.fst _ _) (.comp (.fst _ _) (.comp (.fst _ _) (.fst _ _)))
-    exact (isPPTOn_sampleVec hF hnM).mapMWith (by polytime)
-  have heInAll : ComputableInPolyTime
-      (fun q : (((ℕ × List Bool × List (List Bool)) × List (List Bool)) × List Bool) ×
-        List (List (List Bool)) => q.1.1.1) eAll eIn :=
-    ComputableInPolyTime.comp (.fst _ _) (.comp (.fst _ _) (.fst _ _))
-  have hnAll : ComputableInPolyTime
-      (fun q : (((ℕ × List Bool × List (List Bool)) × List (List Bool)) × List Bool) ×
-        List (List (List Bool)) => q.1.1.1.1) eAll encUnary :=
-    ComputableInPolyTime.comp (.fst _ _) heInAll
+        (List.range (F.t q.1.1.1)).mapM fun _ => BitString.sampleList (F.R.bitLen q.1.1.1) :=
+    (isPPTOn_sampleVec hF (encIn := encProd eMid encUnary)
+      (param := fun r => r.1.1.1.1) (by polytime)).mapMWith (by polytime)
   have hwC := BitRingFamily.poly_wordCanonVec hF.ring (encIn := eAll)
-    hnAll (hF.t.comp hnAll) (ComputableInPolyTime.comp (.snd _ _) (.comp (.snd _ _) heInAll))
-  have hδAll := poly_wordCanonBits (encIn := eAll)
-    (hF.ot.d.comp hnAll) (ComputableInPolyTime.comp (.fst _ _) (.comp (.snd _ _) heInAll))
-  have hsimCW := poly_wordGilboaSimCW hF (encIn := eAll)
-    hnAll hδAll (ComputableInPolyTime.comp (.snd _ _) (.comp (.fst _ _) (.fst _ _))) hwC (.snd _ _)
-  have hret := encWordGilboaReceiverView_mk_polyTime hδAll
-    (ComputableInPolyTime.comp (.snd _ _) (.comp (.fst _ _) (.fst _ _)))
-    (ComputableInPolyTime.comp (.snd _ _) (.fst _ _)) hsimCW hwC
+    (param := fun q => q.1.1.1.1) (k := fun q => F.t q.1.1.1.1) (ws := fun q => q.1.1.1.2.2)
+    (by polytime) (by polytime) (by polytime)
+  have hδAll := poly_wordCanonBits (encIn := eAll) (d := fun q => F.otFam.d q.1.1.1.1)
+    (bs := fun q => q.1.1.1.2.1) (by polytime) (by polytime)
+  have hsimCW := poly_wordGilboaSimCW hF (encIn := eAll) (param := fun q => q.1.1.1.1)
+    (kAct := fun q => q.1.1.2) (cwRand := fun q => q.2)
+    (by polytime) hδAll (by polytime) hwC (by polytime)
+  have hk : ComputableInPolyTime
+      (fun q : (((ℕ × List Bool × List (List Bool)) × List (List Bool)) × List Bool) ×
+          List (List (List Bool)) => q.1.1.2)
+      eAll (encList encBits) := by polytime
+  have htr' : ComputableInPolyTime
+      (fun q : (((ℕ × List Bool × List (List Bool)) × List (List Bool)) × List Bool) ×
+          List (List (List Bool)) => q.1.2)
+      eAll encBits := by polytime
+  have hret := encWordGilboaReceiverView_mk_polyTime hδAll hk htr' hsimCW hwC
   exact hkAct.bind_pair (htr.bind_pair (hcwR.map_pair hret))
 
 /-- Along every deterministic polynomial-time input schedule `(δ, u)`, if `F.otFam` satisfies the
@@ -1389,10 +1304,11 @@ private theorem eval_gilboaWordPRG_hybrid_le (F : GilboaVOLEFamily) (δ : ℕ �
 
 /-- Along every deterministic polynomial-time active-bit input schedule `(δ, u)` (`∀ n, ∃ i,
 F.typedDelta δ n i = true`), if `F.otFam` satisfies the novel randomized-seed Base-OT receiver
-assumption `F.otFam.RandSeedOTRecvInd δ` and `F.G` satisfies `PRG.Family.Secure` against
-word-realized uniform strict-PPT distinguishers, then every uniform strict-PPT distinguisher `D`
-has `Negligible` advantage in the declared-transcript / declared-state Forward Gilboa corrupted
-VOLE-Receiver comparison game against `gilboaReceiverSim`. -/
+assumption `F.otFam.RandSeedOTRecvInd δ` and `F.G`'s real vs. ideal PRG experiments are
+`Game.Indistinguishable` against word-realized uniform strict-PPT distinguishers (equivalent to
+`PRG.Family.Secure` via `PRG.Family.secure_iff_indistinguishable`), then every uniform strict-PPT
+distinguisher `D` has `Negligible` advantage in the declared-transcript / declared-state Forward
+Gilboa corrupted VOLE-Receiver comparison game against `gilboaReceiverSim`. -/
 theorem negligible_corruptReceiverAdvantage_of_randSeedOTRecvInd_of_exists_true
     {F : GilboaVOLEFamily} (hF : F.IsEfficient)
     {δ : ℕ → List Bool} {u : ℕ → List (List Bool)}
@@ -1400,10 +1316,15 @@ theorem negligible_corruptReceiverAdvantage_of_randSeedOTRecvInd_of_exists_true
     (hu : ComputableInPolyTime u encUnary (encList encBits))
     (hActive : ∀ n, ∃ i : Fin (F.otFam.d n), F.typedDelta δ n i = true)
     (hOT : F.otFam.RandSeedOTRecvInd δ)
-    (hPRG : F.G.Secure (fun A =>
-      ∃ W : ℕ → List (List Bool) → ProbComp Bool,
-        IsPPTOn encWordVecInput encBool (fun p => W p.1 p.2) ∧
-        ∀ n v, A n v = ProbComp.eval (W n (F.R.encodeVec n v))))
+    (hPRG : Game.Indistinguishable
+      (fun (A : ∀ n, PRG.Adversary (Fin (F.t n) → F.R.Carrier n)) n =>
+        (F.G n).realExperiment (A n))
+      (fun (A : ∀ n, PRG.Adversary (Fin (F.t n) → F.R.Carrier n)) n =>
+        PRG.Generator.idealExperiment (A n))
+      (fun A =>
+        ∃ W : ℕ → List (List Bool) → ProbComp Bool,
+          IsPPTOn encWordVecInput encBool (fun p => W p.1 p.2) ∧
+          ∀ n v, A n v = ProbComp.eval (W n (F.R.vecEncoding n (F.t n) v))))
     {D : ℕ → WordVOLECorr × WordGilboaReceiverView → ProbComp Bool}
     (hD : IsPPTOn encGilboaRecvInput encBool fun p => D p.1 p.2) :
     Negligible fun n =>
@@ -1421,74 +1342,49 @@ theorem negligible_corruptReceiverAdvantage_of_randSeedOTRecvInd_of_exists_true
   let advPRG : ∀ n, PRG.Adversary (Fin (F.t n) → F.R.Carrier n) := fun n v =>
     ProbComp.eval (F.gilboaWordToPRGDist δ u D n (F.R.encodeVec n v))
   have _ := hOT (F.gilboaWordToOTRecvDist δ u D) (isPPTOn_gilboaWordToOTRecvDist hF hδ hu hD)
-  have _ := (PRG.Family.secure_iff_indistinguishable F.G _).mp hPRG advPRG
+  have _ := hPRG advPRG
     ⟨F.gilboaWordToPRGDist δ u D, isPPTOn_gilboaWordToPRGDist hF hδ hu hD, fun _ _ => rfl⟩
   have _ : PolynomiallyBounded F.otFam.d := hF.ot.d.polynomiallyBounded
   have _ := negligible_inv_two_pow
-  have hbound : ∀ n,
-      Game.advantage
-        (ProbComp.eval do
-          let out ← gilboaBaseVoleExec (F.pow2 n) (F.G n) (F.otFam.ot n) (F.typedDelta δ n)
-            (F.typedU u n)
-          F.typedRecvDist D n (out.corr, out.receiverView))
-        (ProbComp.eval do
-          let w ← ProbComp.uniform (Fin (F.t n) → F.R.Carrier n)
-          let viewR ← gilboaReceiverSim (F.G n) (F.otFam.simOTR n) (F.typedDelta δ n) w
-          F.typedRecvDist D n
-            (⟨F.typedU u n, fun j => w j + F.typedU u n j * toDelta (F.pow2 n) (F.typedDelta δ n),
-              toDelta (F.pow2 n) (F.typedDelta δ n), w⟩, viewR)) ≤
+  let realG (n : ℕ) : Game := ProbComp.eval do
+    let out ← gilboaBaseVoleExec (F.pow2 n) (F.G n) (F.otFam.ot n) (F.typedDelta δ n)
+      (F.typedU u n)
+    F.typedRecvDist D n (out.corr, out.receiverView)
+  let hybG (n k : ℕ) : Game := ProbComp.eval do
+    let kAct ← ProbComp.uniform (Fin (F.otFam.d n) → F.Seed n)
+    let trR ← F.otFam.simOTR n (F.typedDelta δ n) kAct
+    let opp ← OracleComp.pi (Game.hybridFamily
+      (fun _ : Fin (F.otFam.d n) => F.G n <$> ProbComp.uniform (F.Seed n))
+      (fun _ : Fin (F.otFam.d n) => ProbComp.uniform (Fin (F.t n) → F.R.Carrier n)) k)
+    F.typedRecvDist D n
+      (gilboaHybOut (F.pow2 n) (F.G n) (F.typedDelta δ n) (F.typedU u n) kAct trR opp)
+  let idealG (n : ℕ) : Game := ProbComp.eval do
+    let w ← ProbComp.uniform (Fin (F.t n) → F.R.Carrier n)
+    let viewR ← gilboaReceiverSim (F.G n) (F.otFam.simOTR n) (F.typedDelta δ n) w
+    F.typedRecvDist D n
+      (⟨F.typedU u n, fun j => w j + F.typedU u n j * toDelta (F.pow2 n) (F.typedDelta δ n),
+        toDelta (F.pow2 n) (F.typedDelta δ n), w⟩, viewR)
+  have hbound : ∀ n, Game.advantage (realG n) (idealG n) ≤
       Game.advantage (F.otFam.otRecvRealGame δ (F.gilboaWordToOTRecvDist δ u D) n)
         (F.otFam.otRecvIdealGame δ (F.gilboaWordToOTRecvDist δ u D) n) +
       ((F.otFam.d n : ℝ≥0) * Game.advantage ((F.G n).realExperiment (advPRG n))
-        (PRG.Generator.idealExperiment (advPRG n)) + ((2 : ℝ≥0) ^ n)⁻¹) := by
-    intro n
-    have hHyb := eval_gilboaWordPRG_hybrid_le F δ u D n
-    dsimp only at hHyb
-    have hRealEq : (ProbComp.eval do
-        let out ← gilboaBaseVoleExec (F.pow2 n) (F.G n) (F.otFam.ot n) (F.typedDelta δ n)
-          (F.typedU u n)
-        F.typedRecvDist D n (out.corr, out.receiverView)) =
-        F.otFam.otRecvRealGame δ (F.gilboaWordToOTRecvDist δ u D) n := by
-      rw [gilboaBaseVole_eval_recv_real_eq]
+        (PRG.Generator.idealExperiment (advPRG n)) + ((2 : ℝ≥0) ^ n)⁻¹) := fun n => by
+    have hRealEq : realG n = F.otFam.otRecvRealGame δ (F.gilboaWordToOTRecvDist δ u D) n := by
+      dsimp only [realG]; rw [gilboaBaseVole_eval_recv_real_eq]
       simp only [BaseOTFamily.otRecvRealGame, gilboaWordToOTRecvDist,
         BaseOTFamily.decodePairs_encodePairs, BaseOTFamily.decodeMsgs_ofFn, pmf_norm,
-        ProbComp.eval_uniform]
-      rfl
-    have hMidEq : F.otFam.otRecvIdealGame δ (F.gilboaWordToOTRecvDist δ u D) n =
-        ProbComp.eval (do
-          let kAct ← ProbComp.uniform (Fin (F.otFam.d n) → F.Seed n)
-          let trR ← F.otFam.simOTR n (F.typedDelta δ n) kAct
-          let opp ← OracleComp.pi (Game.hybridFamily
-            (fun _ : Fin (F.otFam.d n) => F.G n <$> ProbComp.uniform (F.Seed n))
-            (fun _ : Fin (F.otFam.d n) => ProbComp.uniform (Fin (F.t n) → F.R.Carrier n)) 0)
-          F.typedRecvDist D n (gilboaHybOut (F.pow2 n) (F.G n) (F.typedDelta δ n) (F.typedU u n)
-            kAct trR opp)) := by
-      rw [Game.hybridFamily_zero, ← gilboaBaseVole_eval_recv_otSim_eq]
+        ProbComp.eval_uniform]; rfl
+    have hMidEq : F.otFam.otRecvIdealGame δ (F.gilboaWordToOTRecvDist δ u D) n = hybG n 0 := by
+      dsimp only [hybG]; rw [Game.hybridFamily_zero, ← gilboaBaseVole_eval_recv_otSim_eq]
       simp only [BaseOTFamily.otRecvIdealGame, BaseOTFamily.typedChoices, typedDelta,
         gilboaWordToOTRecvDist, BaseOTFamily.decodePairs_encodePairs,
-        BaseOTFamily.decodeMsgs_ofFn, pmf_norm, ProbComp.eval_uniform]
-      rfl
-    have hEndEq : (ProbComp.eval do
-        let kAct ← ProbComp.uniform (Fin (F.otFam.d n) → F.Seed n)
-        let trR ← F.otFam.simOTR n (F.typedDelta δ n) kAct
-        let opp ← OracleComp.pi (Game.hybridFamily
-          (fun _ : Fin (F.otFam.d n) => F.G n <$> ProbComp.uniform (F.Seed n))
-          (fun _ : Fin (F.otFam.d n) => ProbComp.uniform (Fin (F.t n) → F.R.Carrier n))
-          (F.otFam.d n))
-        F.typedRecvDist D n (gilboaHybOut (F.pow2 n) (F.G n) (F.typedDelta δ n) (F.typedU u n)
-          kAct trR opp)) =
-        (ProbComp.eval do
-          let w ← ProbComp.uniform (Fin (F.t n) → F.R.Carrier n)
-          let viewR ← gilboaReceiverSim (F.G n) (F.otFam.simOTR n) (F.typedDelta δ n) w
-          F.typedRecvDist D n
-            (⟨F.typedU u n, fun j => w j + F.typedU u n j * toDelta (F.pow2 n) (F.typedDelta δ n),
-              toDelta (F.pow2 n) (F.typedDelta δ n), w⟩, viewR)) := by
-      simpa only [Game.hybridFamily_self] using
+        BaseOTFamily.decodeMsgs_ofFn, pmf_norm, ProbComp.eval_uniform]; rfl
+    have hEndEq : hybG n (F.otFam.d n) = idealG n := by
+      simpa only [hybG, idealG, Game.hybridFamily_self] using
         gilboaHyb_ideal_eq_sim (F.pow2 n) (F.G n) (F.typedDelta δ n) (F.typedU u n)
           (F.otFam.simOTR n) (hActive n) (F.typedRecvDist D n)
-    rw [hRealEq]
-    exact (Game.advantage_triangle _ _ _).trans
-      (add_le_add (by rw [hMidEq]) (by rw [hEndEq] at hHyb; exact hHyb))
+    exact hRealEq ▸ (Game.advantage_triangle _ (hybG n 0) _).trans
+      (add_le_add (by rw [hMidEq]) (hEndEq ▸ eval_gilboaWordPRG_hybrid_le F δ u D n))
   negligible using hbound
 
 end GilboaVOLEFamily
@@ -1513,24 +1409,13 @@ private noncomputable def witnessFwdFam : GilboaVOLEFamily where
       eval_wordSimOTS_eq := fun _ _ => rfl
       eval_wordSimOTR_eq := fun _ _ _ => rfl }
   t _ := 1
-  pow2 _ _ := 1
+  pow2 n i := Pi.single i (1 : ZMod 2)
   wordPow2 := bitVecWordPow2
   wordPow2_eq := bitVecWordPow2_eq
   G _ := ⟨fun s _ => s⟩
   wordG n s := [BitString.listXor (n + 1) [s]]
   wordG_eq n s := by
-    apply List.ext_getElem (by simp [BitRingFamily.encodeVec])
-    intro i hi _
-    simp only [List.length_cons, List.length_nil] at hi
-    obtain rfl : i = 0 := by omega
-    simp only [List.getElem_cons_zero, BitRingFamily.encodeVec, List.getElem_ofFn,
-      BitRingFamily.encodeElem, bitVecRingFamily]
-    apply List.ext_getElem (by simp)
-    intro j hj _
-    simp only [BitString.length_listXor] at hj
-    simp only [BitString.listXor, List.getElem_map, List.getElem_range, List.map_cons,
-      List.map_nil, List.foldl_cons, List.foldl_nil, List.getElem?_ofFn, hj, ↓reduceDIte,
-      Option.getD_some, Bool.false_xor, List.getElem_ofFn]
+    rw [BitString.listXor_singleton_eq_ofFn, BitString.ofList_ofFn]
     rfl
 
 private theorem witnessFwdFam_isEfficient : witnessFwdFam.IsEfficient where
@@ -1541,7 +1426,7 @@ private theorem witnessFwdFam_isEfficient : witnessFwdFam.IsEfficient where
       wordSimOTS := by unfold witnessFwdFam; realize_ppt
       wordSimOTR := by unfold witnessFwdFam; realize_ppt }
   t := by unfold witnessFwdFam; polytime
-  wordPow2 := by unfold witnessFwdFam bitVecWordPow2; polytime
+  wordPow2 := poly_bitVecWordPow2
   wordG := by unfold witnessFwdFam; polytime
 
 /-- Growing-parameter uniform non-vacuity witness (`d n = n + 1`, ring `Fin (n + 1) → ZMod 2`)
@@ -1588,11 +1473,16 @@ private example :
     BaseOTFamily.randSeedOTSenderInd_of_ideal (fun _ => rfl) (fun _ _ => rfl) δAct
   have hFwdOTR : witnessFwdFam.otFam.RandSeedOTRecvInd δAct :=
     BaseOTFamily.randSeedOTRecvInd_of_ideal (fun _ => rfl) (fun _ _ _ => rfl) δAct
-  have hFwdPRG : witnessFwdFam.G.Secure (fun A =>
-      ∃ W : ℕ → List (List Bool) → ProbComp Bool,
-        IsPPTOn encWordVecInput encBool (fun p => W p.1 p.2) ∧
-        ∀ n v, A n v = ProbComp.eval (W n (witnessFwdFam.R.encodeVec n v))) := by
-    rw [PRG.Family.secure_iff_indistinguishable]
+  have hFwdPRG : Game.Indistinguishable
+      (fun (A : ∀ n, PRG.Adversary (Fin (witnessFwdFam.t n) → witnessFwdFam.R.Carrier n)) n =>
+        (witnessFwdFam.G n).realExperiment (A n))
+      (fun (A : ∀ n, PRG.Adversary (Fin (witnessFwdFam.t n) → witnessFwdFam.R.Carrier n)) n =>
+        PRG.Generator.idealExperiment (A n))
+      (fun A =>
+        ∃ W : ℕ → List (List Bool) → ProbComp Bool,
+          IsPPTOn encWordVecInput encBool (fun p => W p.1 p.2) ∧
+          ∀ n v, A n v =
+            ProbComp.eval (W n (witnessFwdFam.R.vecEncoding n (witnessFwdFam.t n) v))) := by
     intro A _
     have heq : ∀ n, (witnessFwdFam.G n).realExperiment (A n) =
         PRG.Generator.idealExperiment (A n) := fun n => by

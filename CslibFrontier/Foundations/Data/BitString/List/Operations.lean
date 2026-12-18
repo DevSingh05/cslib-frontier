@@ -236,6 +236,12 @@ theorem listXor_eq_ofFn_sum {count : ℕ} (width : ℕ) (words : Fin count → L
   intro i hi hi'
   simp [listXor, hparity, ofList, List.map_ofFn, List.sum_ofFn, Finset.sum_apply]
 
+/-- Single-element `listXor` zero-pads or truncates `w` to `List.ofFn (ofList k w)`. -/
+theorem listXor_singleton_eq_ofFn (k : ℕ) (w : List Bool) :
+    listXor k [w] = List.ofFn (ofList k w) := by
+  have h := listXor_eq_ofFn_sum k ![w]
+  simpa [List.ofFn_succ, Fin.sum_univ_one] using h
+
 /-- Two-word `listXor` agrees with addition in `BitString m`. -/
 theorem listXor_pair (m : ℕ) (u v : List Bool) :
     listXor m [u, v] = List.ofFn (ofList m u + ofList m v) := by
@@ -292,12 +298,6 @@ theorem exists_getD_listXor_pair_of_ne {m : ℕ} {u v : List Bool}
   have heq_bit : u.getD i false = v.getD i false := by
     cases h1 : u.getD i false <;> cases h2 : v.getD i false <;> simp_all
   simpa only [List.getD_eq_getElem _ _ hi_u, List.getD_eq_getElem _ _ hi_v] using heq_bit
-
-/-- Single-element `listXor` zero-pads or truncates `w` to `List.ofFn (ofList k w)`. -/
-theorem listXor_singleton_eq_ofFn (k : ℕ) (w : List Bool) :
-    listXor k [w] = List.ofFn (ofList k w) := by
-  have h := listXor_eq_ofFn_sum k ![w]
-  simpa [List.ofFn_succ, Fin.sum_univ_one] using h
 
 /-- Below the width `m`, row `0` of a word agrees bitwise with the word itself, with missing bits
 read as `false`. -/

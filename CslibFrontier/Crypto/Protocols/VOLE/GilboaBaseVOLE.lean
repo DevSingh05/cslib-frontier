@@ -111,7 +111,7 @@ carriers live in `CslibFrontier/Crypto/Protocols/VOLE/GilboaBaseVOLE/UniformBase
   formalize scalar Gilboa multiplication over `ZMod q` with binary basis `2^i` and
   `PerfectSemiHonestPrivate` in ideal `batchOTWorld`. This module reuses the arbitrary-basis
   ring-algebra core for arbitrary field bases (including characteristic-2 extension fields where
-  `2^i = 0`), adds multi-coordinate PRG-reused Gilboa and Reverse-Gilboa producing
+  `2^i = 0` for `i ≥ 1`), adds multi-coordinate PRG-reused Gilboa and Reverse-Gilboa producing
   `VOLECorrelation F t`, and works over schedule-free computational fallible `BaseOTScheme`.
 * Complements the non-interactive PCG expansion in
   `CslibFrontier/Crypto/Protocols/VOLE/PCG/SubfieldVOLE.lean`. Original concrete-security
@@ -155,13 +155,15 @@ carriers live in `CslibFrontier/Crypto/Protocols/VOLE/GilboaBaseVOLE/UniformBase
 ## Main results
 
 * `Cslib.Crypto.Protocols.VOLE.gilboaComputeW_eq`,
+  `Cslib.Crypto.Protocols.VOLE.gilboaComputeW_gilboaSimCW`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_correct_prob`,
-  `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_correct`: algebraic share identity and correctness of
-  forward Gilboa Base-VOLE.
+  `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_correct`: algebraic share identities and correctness
+  of forward Gilboa Base-VOLE.
 * `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_eval_sender_real_eq`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_eval_sender_sim_eq`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_eval_recv_real_eq`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_eval_recv_otSim_eq`,
+  `Cslib.Crypto.Protocols.VOLE.gilboaHyb_ideal_eq_sim`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_corruptSenderAdvantage_le`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_corruptReceiverAdvantage_le_of_exists_true`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_allFalse_lower_bound`: exact randomized-OT game
@@ -377,7 +379,7 @@ corrupted-Receiver distinguisher `D` using `Game.piSlotDistinguisher`. -/
 
 /-- Deterministic all-false choice-vector distinguisher testing whether
 `corr.w = fun j => ∑ i, G (otChosen i) j`. -/
-def gilboaAllFalseDist {F Seed TrR : Type} [AddCommMonoid F] [DecidableEq F]
+@[expose] def gilboaAllFalseDist {F Seed TrR : Type} [AddCommMonoid F] [DecidableEq F]
     {d t : ℕ} (G : PRG.Generator Seed (Fin t → F)) :
     VOLECorrelation F t × GilboaReceiverView d t F Seed TrR → ProbComp Bool :=
   fun (corr, rView) => pure (decide (corr.w = fun j => ∑ i : Fin d, G (rView.otChosen i) j))
@@ -867,7 +869,9 @@ Receiver acting as OT-Sender and feeding `MPC.otMul2BasisPairs pow2 delta (r j)`
     ⟨delta, r, fun j => (otRes j).senderTranscript, w⟩⟩
 
 /-- Explicit corrupted VOLE-Receiver (OT-Sender) simulator taking `(delta, w)` — works for every
-`delta` including `delta = 0`, using `ProbComp.sampleAdditiveShares` and zero PRGs. -/
+`delta` including `delta = 0`, using `ProbComp.sampleAdditiveShares` and zero PRGs (exact sum
+preservation in the security theorem uses `[NeZero d]`; at `d = 0`, `sampleAdditiveShares` returns
+the empty tuple). -/
 @[expose] noncomputable def revGilboaReceiverSim {F TrS : Type} [CommRing F]
     [Fintype F] {d t : ℕ} (pow2 : Fin d → F)
     (simOTS : (Fin d → Bool → F) → ProbComp TrS) (delta : F) (w : Fin t → F) :
@@ -878,7 +882,8 @@ Receiver acting as OT-Sender and feeding `MPC.otMul2BasisPairs pow2 delta (r j)`
 
 /-- Explicit corrupted VOLE-Sender (OT-Receiver) simulator taking `(γ, v)` (independent of `Δ`),
 sampling additive shares of `-v j` via `ProbComp.sampleAdditiveShares` so `revGilboaComputeV`
-reproduces the externally supplied ideal share `v`. -/
+reproduces the externally supplied ideal share `v` (under `[NeZero d]`; at `d = 0`,
+`sampleAdditiveShares` returns the empty tuple). -/
 @[expose] noncomputable def revGilboaSenderSim {F TrR : Type} [AddCommGroup F]
     [Fintype F] {d t : ℕ}
     (simOTR : (Fin d → Bool) → (Fin d → F) → ProbComp TrR) (γ : Fin t → Fin d → Bool)

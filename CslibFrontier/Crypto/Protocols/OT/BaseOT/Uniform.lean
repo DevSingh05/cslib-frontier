@@ -345,25 +345,21 @@ theorem eval_samplePairs_eq_uniform (F : BaseOTFamily Msg msgLen msgEquiv) (n : 
     (fun p => WordMsgPair.mk (List.ofFn (msgEquiv n (p false)))
       (List.ofFn (msgEquiv n (p true)))) fun _ => by
       simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-        BitString.uniformList, ProbComp.eval_uniform]
-      have hpair : (PMF.uniformOfFintype (BitString (msgLen n))).bind (fun s0 =>
-          (PMF.uniformOfFintype (BitString (msgLen n))).map fun s1 =>
-            WordMsgPair.mk (List.ofFn s0) (List.ofFn s1)) =
-          (PMF.uniformOfFintype (Bool → Msg n)).map fun p =>
-            WordMsgPair.mk (List.ofFn (msgEquiv n (p false)))
-              (List.ofFn (msgEquiv n (p true))) := by
-        let e : (Bool → Msg n) ≃ BitString (msgLen n) × BitString (msgLen n) :=
-          { toFun := fun p => (msgEquiv n (p false), msgEquiv n (p true))
-            invFun := fun q b => (msgEquiv n).symm (if b then q.2 else q.1)
-            left_inv := fun p => by funext b; cases b <;> simp
-            right_inv := fun ⟨_, _⟩ => by simp }
-        rw [PMF.uniformOfFintype_bind_map]
-        relabel_uniform e.symm with q
-        simp [e]
-      simp only [PMF.bind_map, Function.comp_def]
-      exact (congrArg (PMF.bind _) (funext fun s0 =>
-        PMF.bind_pure_comp (fun s1 => WordMsgPair.mk (List.ofFn s0) (List.ofFn s1))
-          (PMF.uniformOfFintype _))).trans hpair]
+        BitString.uniformList, ProbComp.eval_uniform, PMF.bind_map, Function.comp_def,
+        show ∀ s0 : BitString (msgLen n),
+          (PMF.uniformOfFintype (BitString (msgLen n))).bind
+            (fun s1 => PMF.pure (WordMsgPair.mk (List.ofFn s0) (List.ofFn s1))) =
+          (PMF.uniformOfFintype (BitString (msgLen n))).map
+            (fun s1 => WordMsgPair.mk (List.ofFn s0) (List.ofFn s1)) from
+          fun _ => PMF.bind_pure_comp _ _]
+      let e : (Bool → Msg n) ≃ BitString (msgLen n) × BitString (msgLen n) :=
+        { toFun := fun p => (msgEquiv n (p false), msgEquiv n (p true))
+          invFun := fun q b => (msgEquiv n).symm (if b then q.2 else q.1)
+          left_inv := fun p => by funext b; cases b <;> simp
+          right_inv := fun ⟨_, _⟩ => by simp }
+      rw [PMF.uniformOfFintype_bind_map]
+      relabel_uniform e.symm with q
+      simp [e]]
   simp only [ProbComp.eval_pi, ProbComp.eval_uniform, PMF.pi_uniformOfFintype]
   rfl
 
