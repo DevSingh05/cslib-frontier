@@ -23,7 +23,9 @@ import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Crypto.Computational.RSAUnitInversion
 import CslibFrontier.Crypto.Computational.StrongRSA
 import CslibFrontier.Crypto.Computational.WeakPRF
+import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM.Uniform
+import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformForward
 import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformReverse
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -77,11 +79,14 @@ pseudorandom generators, hard-core predicates and zero-knowledge assumptions are
   oblivious public key is `[false]` fails `ObliviousKEMFamily.ObliviousPkInd` with advantage `1`,
   and well-formed `(n + 1)`-bit families whose encapsulated key equals either the oblivious seed
   or the ciphertext fail `ObliviousKEMFamily.ObliviousEncapsInd` with advantage `1 / 2`.
-* **Randomized-input Base-OT assumptions.** A 1-instance `ZMod 2` scheme leaking the choice bit
-  in `senderTranscript` and the unchosen message in `receiverTranscript` fails
-  `BaseOTFamily.RandSeedOTSenderInd` and `BaseOTFamily.RandSeedOTRecvInd` with advantage `1 / 2`,
-  and fails `RevGilboaVOLEFamily.BlockOTSenderInd` and `RevGilboaVOLEFamily.BlockOTRecvInd` with
-  advantage `≥ 1 / 4` for `n ≥ 1`.
+* **Randomized-input Base-OT and Forward-Gilboa PRG assumptions.** A 1-instance `ZMod 2` scheme
+  leaking the choice bit in `senderTranscript` and the unchosen message in `receiverTranscript`
+  fails `BaseOTFamily.RandSeedOTSenderInd` and `BaseOTFamily.RandSeedOTRecvInd` with advantage
+  `1 / 2`, and fails `RevGilboaVOLEFamily.BlockOTSenderInd` and
+  `RevGilboaVOLEFamily.BlockOTRecvInd` with advantage `≥ 1 / 4` for `n ≥ 1`. A constant-zero
+  `GilboaVOLEFamily` on `bitVecRingFamily` with `t n = 1` fails `GilboaVOLEFamily.WordPRGSecure`
+  with advantage `1 - 2^{-(n + 1)} ≥ 1 / 2` against a uniform strict-PPT word distinguisher testing
+  equality with `List.replicate (n + 1) false`.
 -/
 
 namespace CslibFrontierTests.Crypto.AssumptionNonvacuity
@@ -1250,6 +1255,93 @@ theorem not_blockOTRecvInd_secretLeaking :
           ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, List.getD_eq_getElem?_getD,
           List.getElem?_cons_zero, Option.getD_some, uniformBool_bind_pure_beq, PMF.bind_const]
       · simp [hj]
+
+private noncomputable def constZeroFwdFam : GilboaVOLEFamily where
+  R := bitVecRingFamily
+  charTwo := bitVecRingFamily_charTwo
+  Seed n := bitVecRingFamily.Carrier n
+  seedLen n := n + 1
+  seedEquiv := bitVecRingFamily.equiv
+  otFam :=
+    { d := fun n => n + 1
+      ot := fun n => idealBaseOTScheme (n + 1) ([] : List Bool) ([] : List Bool)
+      simOTS := fun _ _ => pure []
+      simOTR := fun _ _ _ => pure []
+      wordSimOTS := fun _ _ => pure []
+      wordSimOTR := fun _ _ _ => pure []
+      eval_wordSimOTS_eq := fun _ _ => rfl
+      eval_wordSimOTR_eq := fun _ _ _ => rfl }
+  t _ := 1
+  pow2 n i := Pi.single i (1 : ZMod 2)
+  wordPow2 := bitVecWordPow2
+  wordPow2_eq := bitVecWordPow2_eq
+  G _ := ⟨fun _ _ => 0⟩
+  wordG n _ := [bitVecRingFamily.wordZero n]
+  wordG_eq n _ := by
+    simp [BitRingFamily.encodeVec, bitVecRingFamily.wordZero_eq n]
+    rfl
+
+/-- `GilboaVOLEFamily.WordPRGSecure` fails for `constZeroFwdFam` (constant-zero generator on
+`bitVecRingFamily` with `t n = 1`): the uniform strict-PPT word distinguisher testing whether
+entry `0` equals `List.replicate (n + 1) false` accepts every real output with probability `1`
+and a uniform output with probability `2^{-(n + 1)}`, achieving advantage `1 - 2^{-(n + 1)} ≥ 1 / 2`
+at every security parameter `n`. -/
+theorem not_wordPRGSecure_constZero : ¬ constZeroFwdFam.WordPRGSecure := by
+  intro h
+  let W : ℕ → List (List Bool) → ProbComp Bool :=
+    fun n ws => pure (ws.getD 0 [] == List.replicate (n + 1) false)
+  have hW : IsPPTOn encWordVecInput encBool (fun p => W p.1 p.2) := by
+    dsimp only [W]; realize_ppt
+  let A : ∀ n, PRG.Adversary (Fin (constZeroFwdFam.t n) → constZeroFwdFam.R.Carrier n) :=
+    fun n v => ProbComp.eval (W n (constZeroFwdFam.R.vecEncoding n (constZeroFwdFam.t n) v))
+  have hneg := (PRG.Family.secure_iff_indistinguishable _ _).mp h A ⟨W, hW, fun _ _ => rfl⟩
+  refine not_negligible_const (show (1 / 2 : ℝ≥0) ≠ 0 by norm_num)
+    (negligible_of_le hneg fun n => ?_)
+  have h0 : bitVecRingFamily.encodeElem n (0 : bitVecRingFamily.Carrier n) =
+      List.replicate (n + 1) false := (bitVecRingFamily.wordZero_eq n).symm
+  have hA0 : A n 0 = PMF.pure true := by
+    change PMF.pure ((bitVecRingFamily.encodeVec n (0 : Fin 1 → bitVecRingFamily.Carrier n)).getD 0
+      [] == List.replicate (n + 1) false) = PMF.pure true
+    simp [BitRingFamily.encodeVec, h0]
+  have hReal : ((constZeroFwdFam.G n).realExperiment (A n) true).toNNReal = 1 := by
+    change (((PMF.uniformOfFintype (bitVecRingFamily.Carrier n)).map (fun _ => 0)).bind
+      (A n) true).toNNReal = 1
+    simp [PMF.bind_map, hA0]
+  have hIdeal : (PRG.Generator.idealExperiment (A n) true).toNNReal ≤ 1 / 2 := by
+    have hprob : PRG.Generator.idealExperiment (A n) true =
+        (Fintype.card (Fin (constZeroFwdFam.t n) → constZeroFwdFam.R.Carrier n) : ℝ≥0∞)⁻¹ := by
+      simp only [PRG.Generator.idealExperiment, PMF.bind_apply, PMF.uniformOfFintype_apply]
+      rw [tsum_eq_single (0 : Fin (constZeroFwdFam.t n) → constZeroFwdFam.R.Carrier n)]
+      · simp [hA0]
+      · intro v hv
+        have hne : bitVecRingFamily.encodeElem n (v ⟨0, Nat.one_pos⟩) ≠
+            List.replicate (n + 1) false := by
+          rw [← h0]; intro hc
+          refine hv (funext fun ⟨i, hi⟩ => ?_)
+          have hi0 : i = 0 := by change i < 1 at hi; omega
+          subst hi0
+          rw [← bitVecRingFamily.decodeElem_encodeElem n (v ⟨0, Nat.one_pos⟩), hc,
+            BitRingFamily.decodeElem_encodeElem]
+          rfl
+        have ht : 0 < constZeroFwdFam.t n := Nat.one_pos
+        have hAv : A n v = PMF.pure false := by
+          refine congrArg PMF.pure ?_
+          change ((bitVecRingFamily.encodeVec n v).getD 0 [] ==
+            List.replicate (n + 1) false) = false
+          simp only [BitRingFamily.encodeVec, List.getD_eq_getElem?_getD, List.getElem?_ofFn, ht,
+            ↓reduceDIte, Option.getD_some]
+          exact beq_eq_false_iff_ne.mpr hne
+        simp [hAv]
+    have hcard : 2 ≤ Fintype.card (Fin (constZeroFwdFam.t n) → constZeroFwdFam.R.Carrier n) := by
+      rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_congr (constZeroFwdFam.R.equiv n),
+        Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+      change 2 ≤ (2 ^ (n + 1)) ^ 1
+      simpa using Nat.le_self_pow (Nat.succ_ne_zero n) 2
+    rw [hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, one_div]
+    exact inv_anti₀ (by norm_num) (by exact_mod_cast hcard)
+  rw [Game.advantage, NNReal.nnDist_eq, Game.succProbability, Game.succProbability, hReal]
+  refine le_trans (le_tsub_of_add_le_right ?_) (le_max_left _ _)
+  exact (add_le_add le_rfl hIdeal).trans (by norm_num)
 
 end GilboaOTNonvacuity
 

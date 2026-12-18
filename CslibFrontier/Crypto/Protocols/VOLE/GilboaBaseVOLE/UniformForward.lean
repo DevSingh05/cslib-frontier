@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.HybridInterval
+import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -43,16 +44,15 @@ Lifts the concrete characteristic-2 Forward-Gilboa Base-VOLE protocol from
    deterministic polynomial-time input schedule `(δ, u)`, derive `Negligible` distinguishing
    advantages in the declared-transcript / declared-state comparison games from the novel
    randomized-seed Base-OT assumptions (`BaseOTFamily.RandSeedOTSenderInd`,
-   `BaseOTFamily.RandSeedOTRecvInd`) and `Game.Indistinguishable` on `F.G`'s real vs. ideal PRG
-   experiments against word-realized uniform strict-PPT distinguishers (equivalent to
-   `PRG.Family.Secure` via `PRG.Family.secure_iff_indistinguishable`). An inline growing-parameter
-   non-vacuity witness at the end of this file instantiates both headlines and both simulator
-   certificates.
+   `BaseOTFamily.RandSeedOTRecvInd`) and the standard word-realized PRG assumption
+   `GilboaVOLEFamily.WordPRGSecure`. An inline growing-parameter non-vacuity witness at the end of
+   this file instantiates both headlines and both simulator certificates.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily`,
   `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.IsEfficient`,
+  `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.WordPRGSecure`,
   `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.encodeCorr`,
   `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.encodeSenderView`,
   `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.encodeReceiverView`,
@@ -146,6 +146,22 @@ structure IsEfficient (F : GilboaVOLEFamily) : Prop where
   /-- `wordG` is polytime computable. -/
   wordG : ComputableInPolyTime (fun p : ℕ × List Bool => F.wordG p.1 p.2)
     (encProd encUnary encBits) (encList encBits)
+
+/-- Word-realized asymptotic PRG security of `F.G` ([BonehShoup2023], Attack Game 3.1 and
+Definition 3.1, pp. 46–47): every uniform strict-PPT word distinguisher reading
+`(1ⁿ, F.R.vecEncoding n (F.t n) v)` has negligible distinguishing advantage between `(F.G n) s`
+for uniform `s : F.Seed n` and a uniform output in `Fin (F.t n) → F.R.Carrier n`.
+
+Deviations from [BonehShoup2023] Definition 3.1: adversaries are uniform strict-PPT word programs
+reading `(1ⁿ, F.R.vecEncoding n (F.t n) v)` on finite typed outputs `Fin (F.t n) → F.R.Carrier n`
+rather than arbitrary efficient algorithms on fixed bit-string spaces, and no stretch or efficiency
+requirement on `F.G` is bundled inside `WordPRGSecure` itself (deterministic polynomial-time
+evaluation `wordG` is carried separately by `F.IsEfficient`). -/
+@[expose] def WordPRGSecure (F : GilboaVOLEFamily) : Prop :=
+  F.G.Secure fun A =>
+    ∃ W : ℕ → List (List Bool) → ProbComp Bool,
+      IsPPTOn encWordVecInput encBool (fun p => W p.1 p.2) ∧
+      ∀ n v, A n v = ProbComp.eval (W n (F.R.vecEncoding n (F.t n) v))
 
 /-- Encode a typed `VOLECorrelation` into `WordVOLECorr`. -/
 @[expose] def encodeCorr (F : GilboaVOLEFamily) (n : ℕ)
@@ -321,33 +337,32 @@ private def wordGilboaHybOut (F : GilboaVOLEFamily) (n : ℕ) (δ : List Bool)
   (⟨uCanon, v, F.R.wordToDelta n (F.otFam.d n) (F.wordPow2 n) δCanon, w⟩,
     ⟨δCanon, kAct, trR, cw, w⟩)
 
-private def wordGilboaOTSenderReduction (F : GilboaVOLEFamily) (δ : ℕ → List Bool)
-    (u : ℕ → List (List Bool))
-    (D : ℕ → WordGilboaSenderView × WordVOLECorr → ProbComp Bool)
-    (n : ℕ) (chal : WordOTSenderChal) : ProbComp Bool :=
-  let kCanon := F.otFam.wordCanonPairs n chal.m
-  let chosenCanon := F.otFam.wordCanonMsgs n chal.chosen
+private def wordGilboaOTViews (F : GilboaVOLEFamily) (δ : ℕ → List Bool)
+    (u : ℕ → List (List Bool)) (n : ℕ) (m : List WordMsgPair) (chosen : List (List Bool))
+    (tr : List Bool) : WordVOLECorr × WordGilboaSenderView × WordGilboaReceiverView :=
+  let kCanon := F.otFam.wordCanonPairs n m
+  let chosenCanon := F.otFam.wordCanonMsgs n chosen
   let uCanon := F.R.wordCanonVec n (F.t n) (u n)
   let δCanon := wordCanonBits (F.otFam.d n) (δ n)
   let v := wordGilboaComputeV F n kCanon
   let cw := wordGilboaCW F n kCanon uCanon
   let w := wordGilboaComputeW F n δCanon chosenCanon cw
-  D n (⟨uCanon, kCanon, chal.trS, v⟩,
-    ⟨uCanon, v, F.R.wordToDelta n (F.otFam.d n) (F.wordPow2 n) δCanon, w⟩)
+  (⟨uCanon, v, F.R.wordToDelta n (F.otFam.d n) (F.wordPow2 n) δCanon, w⟩,
+    ⟨uCanon, kCanon, tr, v⟩, ⟨δCanon, chosenCanon, tr, cw, w⟩)
+
+private def wordGilboaOTSenderReduction (F : GilboaVOLEFamily) (δ : ℕ → List Bool)
+    (u : ℕ → List (List Bool))
+    (D : ℕ → WordGilboaSenderView × WordVOLECorr → ProbComp Bool)
+    (n : ℕ) (chal : WordOTSenderChal) : ProbComp Bool :=
+  let views := wordGilboaOTViews F δ u n chal.m chal.chosen chal.trS
+  D n (views.2.1, views.1)
 
 private def wordGilboaOTRecvReduction (F : GilboaVOLEFamily) (δ : ℕ → List Bool)
     (u : ℕ → List (List Bool))
     (D : ℕ → WordVOLECorr × WordGilboaReceiverView → ProbComp Bool)
     (n : ℕ) (chal : WordOTRecvChal) : ProbComp Bool :=
-  let kCanon := F.otFam.wordCanonPairs n chal.m
-  let chosenCanon := F.otFam.wordCanonMsgs n chal.chosen
-  let uCanon := F.R.wordCanonVec n (F.t n) (u n)
-  let δCanon := wordCanonBits (F.otFam.d n) (δ n)
-  let v := wordGilboaComputeV F n kCanon
-  let cw := wordGilboaCW F n kCanon uCanon
-  let w := wordGilboaComputeW F n δCanon chosenCanon cw
-  D n (⟨uCanon, v, F.R.wordToDelta n (F.otFam.d n) (F.wordPow2 n) δCanon, w⟩,
-    ⟨δCanon, chosenCanon, chal.trR, cw, w⟩)
+  let views := wordGilboaOTViews F δ u n chal.m chal.chosen chal.trR
+  D n (views.1, views.2.2)
 
 private noncomputable def wordGilboaPRGBranch (F : GilboaVOLEFamily) (δ : ℕ → List Bool)
     (u : ℕ → List (List Bool))
@@ -592,8 +607,8 @@ private theorem eval_wordGilboaOTSenderReduction_eq (F : GilboaVOLEFamily)
     (n : ℕ) (chal : WordOTSenderChal) :
     ProbComp.eval (wordGilboaOTSenderReduction F δ u D n chal) =
       ProbComp.eval (F.gilboaWordToOTSenderDist δ u D n chal) := by
-  unfold wordGilboaOTSenderReduction gilboaWordToOTSenderDist gilboaToOTSenderDist
-    typedSenderDist encodeSenderView encodeCorr
+  unfold wordGilboaOTSenderReduction wordGilboaOTViews gilboaWordToOTSenderDist
+    gilboaToOTSenderDist typedSenderDist encodeSenderView encodeCorr
   dsimp only
   rw [F.otFam.wordCanonPairs_eq, F.otFam.wordCanonMsgs_eq, F.R.wordCanonVec_eq, wordCanonBits_eq,
     wordGilboaComputeV_eq, wordGilboaCW_eq, wordGilboaComputeW_eq, F.wordPow2_eq,
@@ -606,8 +621,8 @@ private theorem eval_wordGilboaOTRecvReduction_eq (F : GilboaVOLEFamily)
     (n : ℕ) (chal : WordOTRecvChal) :
     ProbComp.eval (wordGilboaOTRecvReduction F δ u D n chal) =
       ProbComp.eval (F.gilboaWordToOTRecvDist δ u D n chal) := by
-  unfold wordGilboaOTRecvReduction gilboaWordToOTRecvDist gilboaToOTRecvDist
-    typedRecvDist encodeReceiverView encodeCorr
+  unfold wordGilboaOTRecvReduction wordGilboaOTViews gilboaWordToOTRecvDist
+    gilboaToOTRecvDist typedRecvDist encodeReceiverView encodeCorr
   dsimp only
   rw [F.otFam.wordCanonPairs_eq, F.otFam.wordCanonMsgs_eq, F.R.wordCanonVec_eq, wordCanonBits_eq,
     wordGilboaComputeV_eq, wordGilboaCW_eq, wordGilboaComputeW_eq, F.wordPow2_eq,
@@ -989,6 +1004,34 @@ private theorem poly_wordGilboaHybOut {F : GilboaVOLEFamily} (hF : F.IsEfficient
   dsimp only
   polytime
 
+private theorem poly_wordGilboaOTViews {F : GilboaVOLEFamily} (hF : F.IsEfficient) {α : Type}
+    {encIn : α ↪ List Bool} {δ : ℕ → List Bool} {u : ℕ → List (List Bool)}
+    {param : α → ℕ} {m : α → List WordMsgPair} {chosen : α → List (List Bool)}
+    {tr : α → List Bool}
+    (hδ : ComputableInPolyTime δ encUnary encBits)
+    (hu : ComputableInPolyTime u encUnary (encList encBits))
+    (hparam : ComputableInPolyTime param encIn encUnary)
+    (hm : ComputableInPolyTime m encIn (encList encWordMsgPair))
+    (hchosen : ComputableInPolyTime chosen encIn (encList encBits))
+    (htr : ComputableInPolyTime tr encIn encBits) :
+    ComputableInPolyTime
+      (fun a => wordGilboaOTViews F δ u (param a) (m a) (chosen a) (tr a))
+      encIn (encProd encWordVOLECorr
+        (encProd encWordGilboaSenderView encWordGilboaReceiverView)) := by
+  have _ := hF.ot.d; have _ := hF.t; have _ := hF.wordPow2
+  have hkC := BaseOTFamily.poly_wordCanonPairs hF.ot hparam hm
+  have hchC := BaseOTFamily.poly_wordCanonMsgs hF.ot hparam hchosen
+  have huC := BitRingFamily.poly_wordCanonVec hF.ring hparam (hF.t.comp hparam) (hu.comp hparam)
+  have hδC := poly_wordCanonBits (hF.ot.d.comp hparam) (hδ.comp hparam)
+  have _ := poly_wordGilboaComputeV hF hparam hkC
+  have hcw := poly_wordGilboaCW hF hparam hkC huC
+  have _ := poly_wordGilboaComputeW hF hparam hδC hchC hcw
+  have _ := BitRingFamily.poly_wordToDelta hF.ring hparam (hF.ot.d.comp hparam)
+    (hF.wordPow2.comp hparam) hδC
+  unfold wordGilboaOTViews
+  dsimp only
+  polytime
+
 /-- Uniform strict-PPT certificate for `gilboaWordToOTSenderDist`. -/
 theorem isPPTOn_gilboaWordToOTSenderDist {F : GilboaVOLEFamily} (hF : F.IsEfficient)
     {δ : ℕ → List Bool} {u : ℕ → List (List Bool)}
@@ -997,24 +1040,12 @@ theorem isPPTOn_gilboaWordToOTSenderDist {F : GilboaVOLEFamily} (hF : F.IsEffici
     (hu : ComputableInPolyTime u encUnary (encList encBits))
     (hD : IsPPTOn encGilboaSenderInput encBool fun p => D p.1 p.2) :
     IsPPTOn encOTSenderChalInput encBool fun p => F.gilboaWordToOTSenderDist δ u D p.1 p.2 := by
-  refine (?_ : IsPPTOn encOTSenderChalInput encBool fun p =>
-      wordGilboaOTSenderReduction F δ u D p.1 p.2).congr
+  have _ := poly_wordGilboaOTViews hF hδ hu (encIn := encOTSenderChalInput)
+    (param := fun p => p.1) (m := fun p => p.2.m) (chosen := fun p => p.2.chosen)
+    (tr := fun p => p.2.trS) (by polytime) (by polytime) (by polytime) (by polytime)
+  exact (by realize_ppt [wordGilboaOTSenderReduction] : IsPPTOn encOTSenderChalInput encBool
+    fun p => wordGilboaOTSenderReduction F δ u D p.1 p.2).congr
     fun p => eval_wordGilboaOTSenderReduction_eq F δ u D p.1 p.2
-  have _ := hF.ot.d; have _ := hF.t; have _ := hF.wordPow2
-  have hn : ComputableInPolyTime (fun p : ℕ × WordOTSenderChal => p.1)
-      encOTSenderChalInput encUnary := .fst _ _
-  have hkC := BaseOTFamily.poly_wordCanonPairs hF.ot (encIn := encOTSenderChalInput)
-    hn (by polytime : ComputableInPolyTime (fun p : ℕ × WordOTSenderChal => p.2.m) _ _)
-  have hchC := BaseOTFamily.poly_wordCanonMsgs hF.ot (encIn := encOTSenderChalInput)
-    hn (by polytime : ComputableInPolyTime (fun p : ℕ × WordOTSenderChal => p.2.chosen) _ _)
-  have huC := BitRingFamily.poly_wordCanonVec hF.ring (encIn := encOTSenderChalInput)
-    hn (hF.t.comp hn) (hu.comp hn)
-  have hδC := poly_wordCanonBits (encIn := encOTSenderChalInput) (hF.ot.d.comp hn) (hδ.comp hn)
-  have hv := poly_wordGilboaComputeV hF hn hkC
-  have hcw := poly_wordGilboaCW hF hn hkC huC
-  have hw := poly_wordGilboaComputeW hF hn hδC hchC hcw
-  have htd := BitRingFamily.poly_wordToDelta hF.ring hn (hF.ot.d.comp hn) (hF.wordPow2.comp hn) hδC
-  realize_ppt [wordGilboaOTSenderReduction]
 
 /-- Uniform strict-PPT certificate for `gilboaWordToOTRecvDist`. -/
 theorem isPPTOn_gilboaWordToOTRecvDist {F : GilboaVOLEFamily} (hF : F.IsEfficient)
@@ -1024,24 +1055,12 @@ theorem isPPTOn_gilboaWordToOTRecvDist {F : GilboaVOLEFamily} (hF : F.IsEfficien
     (hu : ComputableInPolyTime u encUnary (encList encBits))
     (hD : IsPPTOn encGilboaRecvInput encBool fun p => D p.1 p.2) :
     IsPPTOn encOTRecvChalInput encBool fun p => F.gilboaWordToOTRecvDist δ u D p.1 p.2 := by
-  refine (?_ : IsPPTOn encOTRecvChalInput encBool fun p =>
-      wordGilboaOTRecvReduction F δ u D p.1 p.2).congr
+  have _ := poly_wordGilboaOTViews hF hδ hu (encIn := encOTRecvChalInput)
+    (param := fun p => p.1) (m := fun p => p.2.m) (chosen := fun p => p.2.chosen)
+    (tr := fun p => p.2.trR) (by polytime) (by polytime) (by polytime) (by polytime)
+  exact (by realize_ppt [wordGilboaOTRecvReduction] : IsPPTOn encOTRecvChalInput encBool
+    fun p => wordGilboaOTRecvReduction F δ u D p.1 p.2).congr
     fun p => eval_wordGilboaOTRecvReduction_eq F δ u D p.1 p.2
-  have _ := hF.ot.d; have _ := hF.t; have _ := hF.wordPow2
-  have hn : ComputableInPolyTime (fun p : ℕ × WordOTRecvChal => p.1)
-      encOTRecvChalInput encUnary := .fst _ _
-  have hkC := BaseOTFamily.poly_wordCanonPairs hF.ot (encIn := encOTRecvChalInput)
-    hn (by polytime : ComputableInPolyTime (fun p : ℕ × WordOTRecvChal => p.2.m) _ _)
-  have hchC := BaseOTFamily.poly_wordCanonMsgs hF.ot (encIn := encOTRecvChalInput)
-    hn (by polytime : ComputableInPolyTime (fun p : ℕ × WordOTRecvChal => p.2.chosen) _ _)
-  have huC := BitRingFamily.poly_wordCanonVec hF.ring (encIn := encOTRecvChalInput)
-    hn (hF.t.comp hn) (hu.comp hn)
-  have hδC := poly_wordCanonBits (encIn := encOTRecvChalInput) (hF.ot.d.comp hn) (hδ.comp hn)
-  have hv := poly_wordGilboaComputeV hF hn hkC
-  have hcw := poly_wordGilboaCW hF hn hkC huC
-  have hw := poly_wordGilboaComputeW hF hn hδC hchC hcw
-  have htd := BitRingFamily.poly_wordToDelta hF.ring hn (hF.ot.d.comp hn) (hF.wordPow2.comp hn) hδC
-  realize_ppt [wordGilboaOTRecvReduction]
 
 private theorem isPPTOn_sampleVec {F : GilboaVOLEFamily} (hF : F.IsEfficient) {α : Type}
     {encIn : α ↪ List Bool} {param : α → ℕ}
@@ -1302,11 +1321,10 @@ private theorem eval_gilboaWordPRG_hybrid_le (F : GilboaVOLEFamily) (δ : ℕ �
           (F.typedU u n) kAct trR opp)) j
   exact hPRGReal ▸ hPRGIdeal ▸ Game.advantage_hybrid_interval_le (F.otFam.d n) n gPRG
 
-/-- Along every deterministic polynomial-time active-bit input schedule `(δ, u)` (`∀ n, ∃ i,
-F.typedDelta δ n i = true`), if `F.otFam` satisfies the novel randomized-seed Base-OT receiver
-assumption `F.otFam.RandSeedOTRecvInd δ` and `F.G`'s real vs. ideal PRG experiments are
-`Game.Indistinguishable` against word-realized uniform strict-PPT distinguishers (equivalent to
-`PRG.Family.Secure` via `PRG.Family.secure_iff_indistinguishable`), then every uniform strict-PPT
+/-- Along every deterministic polynomial-time input schedule `(δ, u)` that is eventually active
+(`∀ᶠ n in Filter.atTop, ∃ i, F.typedDelta δ n i = true`), if `F.otFam` satisfies the novel
+randomized-seed Base-OT receiver assumption `F.otFam.RandSeedOTRecvInd δ` and `F` satisfies the
+word-realized PRG security assumption `F.WordPRGSecure`, then every uniform strict-PPT
 distinguisher `D` has `Negligible` advantage in the declared-transcript / declared-state Forward
 Gilboa corrupted VOLE-Receiver comparison game against `gilboaReceiverSim`. -/
 theorem negligible_corruptReceiverAdvantage_of_randSeedOTRecvInd_of_exists_true
@@ -1314,17 +1332,9 @@ theorem negligible_corruptReceiverAdvantage_of_randSeedOTRecvInd_of_exists_true
     {δ : ℕ → List Bool} {u : ℕ → List (List Bool)}
     (hδ : ComputableInPolyTime δ encUnary encBits)
     (hu : ComputableInPolyTime u encUnary (encList encBits))
-    (hActive : ∀ n, ∃ i : Fin (F.otFam.d n), F.typedDelta δ n i = true)
+    (hActive : ∀ᶠ n in Filter.atTop, ∃ i : Fin (F.otFam.d n), F.typedDelta δ n i = true)
     (hOT : F.otFam.RandSeedOTRecvInd δ)
-    (hPRG : Game.Indistinguishable
-      (fun (A : ∀ n, PRG.Adversary (Fin (F.t n) → F.R.Carrier n)) n =>
-        (F.G n).realExperiment (A n))
-      (fun (A : ∀ n, PRG.Adversary (Fin (F.t n) → F.R.Carrier n)) n =>
-        PRG.Generator.idealExperiment (A n))
-      (fun A =>
-        ∃ W : ℕ → List (List Bool) → ProbComp Bool,
-          IsPPTOn encWordVecInput encBool (fun p => W p.1 p.2) ∧
-          ∀ n v, A n v = ProbComp.eval (W n (F.R.vecEncoding n (F.t n) v))))
+    (hPRG : F.WordPRGSecure)
     {D : ℕ → WordVOLECorr × WordGilboaReceiverView → ProbComp Bool}
     (hD : IsPPTOn encGilboaRecvInput encBool fun p => D p.1 p.2) :
     Negligible fun n =>
@@ -1342,7 +1352,7 @@ theorem negligible_corruptReceiverAdvantage_of_randSeedOTRecvInd_of_exists_true
   let advPRG : ∀ n, PRG.Adversary (Fin (F.t n) → F.R.Carrier n) := fun n v =>
     ProbComp.eval (F.gilboaWordToPRGDist δ u D n (F.R.encodeVec n v))
   have _ := hOT (F.gilboaWordToOTRecvDist δ u D) (isPPTOn_gilboaWordToOTRecvDist hF hδ hu hD)
-  have _ := hPRG advPRG
+  have _ := (PRG.Family.secure_iff_indistinguishable _ _).mp hPRG advPRG
     ⟨F.gilboaWordToPRGDist δ u D, isPPTOn_gilboaWordToPRGDist hF hδ hu hD, fun _ _ => rfl⟩
   have _ : PolynomiallyBounded F.otFam.d := hF.ot.d.polynomiallyBounded
   have _ := negligible_inv_two_pow
@@ -1364,28 +1374,29 @@ theorem negligible_corruptReceiverAdvantage_of_randSeedOTRecvInd_of_exists_true
     F.typedRecvDist D n
       (⟨F.typedU u n, fun j => w j + F.typedU u n j * toDelta (F.pow2 n) (F.typedDelta δ n),
         toDelta (F.pow2 n) (F.typedDelta δ n), w⟩, viewR)
-  have hbound : ∀ n, Game.advantage (realG n) (idealG n) ≤
+  have hbound : ∀ᶠ n in Filter.atTop, Game.advantage (realG n) (idealG n) ≤
       Game.advantage (F.otFam.otRecvRealGame δ (F.gilboaWordToOTRecvDist δ u D) n)
         (F.otFam.otRecvIdealGame δ (F.gilboaWordToOTRecvDist δ u D) n) +
       ((F.otFam.d n : ℝ≥0) * Game.advantage ((F.G n).realExperiment (advPRG n))
-        (PRG.Generator.idealExperiment (advPRG n)) + ((2 : ℝ≥0) ^ n)⁻¹) := fun n => by
-    have hRealEq : realG n = F.otFam.otRecvRealGame δ (F.gilboaWordToOTRecvDist δ u D) n := by
-      dsimp only [realG]; rw [gilboaBaseVole_eval_recv_real_eq]
-      simp only [BaseOTFamily.otRecvRealGame, gilboaWordToOTRecvDist,
-        BaseOTFamily.decodePairs_encodePairs, BaseOTFamily.decodeMsgs_ofFn, pmf_norm,
-        ProbComp.eval_uniform]; rfl
-    have hMidEq : F.otFam.otRecvIdealGame δ (F.gilboaWordToOTRecvDist δ u D) n = hybG n 0 := by
-      dsimp only [hybG]; rw [Game.hybridFamily_zero, ← gilboaBaseVole_eval_recv_otSim_eq]
-      simp only [BaseOTFamily.otRecvIdealGame, BaseOTFamily.typedChoices, typedDelta,
-        gilboaWordToOTRecvDist, BaseOTFamily.decodePairs_encodePairs,
-        BaseOTFamily.decodeMsgs_ofFn, pmf_norm, ProbComp.eval_uniform]; rfl
-    have hEndEq : hybG n (F.otFam.d n) = idealG n := by
-      simpa only [hybG, idealG, Game.hybridFamily_self] using
-        gilboaHyb_ideal_eq_sim (F.pow2 n) (F.G n) (F.typedDelta δ n) (F.typedU u n)
-          (F.otFam.simOTR n) (hActive n) (F.typedRecvDist D n)
-    exact hRealEq ▸ (Game.advantage_triangle _ (hybG n 0) _).trans
-      (add_le_add (by rw [hMidEq]) (hEndEq ▸ eval_gilboaWordPRG_hybrid_le F δ u D n))
-  negligible using hbound
+        (PRG.Generator.idealExperiment (advPRG n)) + ((2 : ℝ≥0) ^ n)⁻¹) :=
+    hActive.mono fun n hAct => by
+      have hRealEq : realG n = F.otFam.otRecvRealGame δ (F.gilboaWordToOTRecvDist δ u D) n := by
+        dsimp only [realG]; rw [gilboaBaseVole_eval_recv_real_eq]
+        simp only [BaseOTFamily.otRecvRealGame, gilboaWordToOTRecvDist,
+          BaseOTFamily.decodePairs_encodePairs, BaseOTFamily.decodeMsgs_ofFn, pmf_norm,
+          ProbComp.eval_uniform]; rfl
+      have hMidEq : F.otFam.otRecvIdealGame δ (F.gilboaWordToOTRecvDist δ u D) n = hybG n 0 := by
+        dsimp only [hybG]; rw [Game.hybridFamily_zero, ← gilboaBaseVole_eval_recv_otSim_eq]
+        simp only [BaseOTFamily.otRecvIdealGame, BaseOTFamily.typedChoices, typedDelta,
+          gilboaWordToOTRecvDist, BaseOTFamily.decodePairs_encodePairs,
+          BaseOTFamily.decodeMsgs_ofFn, pmf_norm, ProbComp.eval_uniform]; rfl
+      have hEndEq : hybG n (F.otFam.d n) = idealG n := by
+        simpa only [hybG, idealG, Game.hybridFamily_self] using
+          gilboaHyb_ideal_eq_sim (F.pow2 n) (F.G n) (F.typedDelta δ n) (F.typedU u n)
+            (F.otFam.simOTR n) hAct (F.typedRecvDist D n)
+      exact hRealEq ▸ (Game.advantage_triangle _ (hybG n 0) _).trans
+        (add_le_add (by rw [hMidEq]) (hEndEq ▸ eval_gilboaWordPRG_hybrid_le F δ u D n))
+  negligible eventually hbound
 
 end GilboaVOLEFamily
 
@@ -1473,23 +1484,14 @@ private example :
     BaseOTFamily.randSeedOTSenderInd_of_ideal (fun _ => rfl) (fun _ _ => rfl) δAct
   have hFwdOTR : witnessFwdFam.otFam.RandSeedOTRecvInd δAct :=
     BaseOTFamily.randSeedOTRecvInd_of_ideal (fun _ => rfl) (fun _ _ _ => rfl) δAct
-  have hFwdPRG : Game.Indistinguishable
-      (fun (A : ∀ n, PRG.Adversary (Fin (witnessFwdFam.t n) → witnessFwdFam.R.Carrier n)) n =>
-        (witnessFwdFam.G n).realExperiment (A n))
-      (fun (A : ∀ n, PRG.Adversary (Fin (witnessFwdFam.t n) → witnessFwdFam.R.Carrier n)) n =>
-        PRG.Generator.idealExperiment (A n))
-      (fun A =>
-        ∃ W : ℕ → List (List Bool) → ProbComp Bool,
-          IsPPTOn encWordVecInput encBool (fun p => W p.1 p.2) ∧
-          ∀ n v, A n v =
-            ProbComp.eval (W n (witnessFwdFam.R.vecEncoding n (witnessFwdFam.t n) v))) := by
-    intro A _
-    have heq : ∀ n, (witnessFwdFam.G n).realExperiment (A n) =
-        PRG.Generator.idealExperiment (A n) := fun n => by
-      simp only [PRG.Generator.realExperiment, PRG.Generator.idealExperiment,
-        PRG.Generator.outputDist, PMF.bind_map, Function.comp_def]
-      relabel_uniform (Equiv.funUnique (Fin 1) (bitVecRingFamily.Carrier n)).symm with s
-    simp [heq]
+  have hFwdPRG : witnessFwdFam.WordPRGSecure :=
+    (PRG.Family.secure_iff_indistinguishable _ _).mpr fun A _ => by
+      have heq : ∀ n, (witnessFwdFam.G n).realExperiment (A n) =
+          PRG.Generator.idealExperiment (A n) := fun n => by
+        simp only [PRG.Generator.realExperiment, PRG.Generator.idealExperiment,
+          PRG.Generator.outputDist, PMF.bind_map, Function.comp_def]
+        relabel_uniform (Equiv.funUnique (Fin 1) (bitVecRingFamily.Carrier n)).symm with s
+      simp [heq]
   exact ⟨GilboaVOLEFamily.isPPTOn_wordGilboaSenderSim witnessFwdFam_isEfficient,
     GilboaVOLEFamily.isPPTOn_wordGilboaReceiverSim witnessFwdFam_isEfficient,
     fun D hD => GilboaVOLEFamily.negligible_corruptSenderAdvantage_of_randSeedOTSenderInd
@@ -1497,7 +1499,8 @@ private example :
     fun D hD =>
       GilboaVOLEFamily.negligible_corruptReceiverAdvantage_of_randSeedOTRecvInd_of_exists_true
         witnessFwdFam_isEfficient hδAct huOne
-        (fun n => ⟨⟨0, Nat.succ_pos n⟩, by simp [GilboaVOLEFamily.typedDelta, δAct]⟩)
+        (Filter.Eventually.of_forall fun n =>
+          ⟨⟨0, Nat.succ_pos n⟩, by simp [GilboaVOLEFamily.typedDelta, δAct]⟩)
         hFwdOTR hFwdPRG hD⟩
 
 end ForwardWitness

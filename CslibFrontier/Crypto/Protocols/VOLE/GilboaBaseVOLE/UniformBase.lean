@@ -447,11 +447,6 @@ theorem wordCanonVec_eq (R : BitRingFamily) (n k : ℕ) (ws : List (List Bool)) 
   simp only [wordCanonVec, List.length_map, List.length_range] at hj
   simp [wordCanonVec, encodeVec, decodeVec, encodeElem_decodeElem_eq_listXor]
 
-/-- `R.wordCanonVec n k` is the identity on canonical encodings `R.encodeVec n v`. -/
-theorem wordCanonVec_encodeVec (R : BitRingFamily) (n : ℕ) {k : ℕ} (v : Fin k → R.Carrier n) :
-    R.wordCanonVec n k (R.encodeVec n v) = R.encodeVec n v := by
-  rw [wordCanonVec_eq, decodeVec_encodeVec]
-
 /-- `R.wordSub` matches ring subtraction on canonical words. -/
 theorem wordSub_eq (R : BitRingFamily) (n : ℕ) (x y : R.Carrier n) :
     R.wordSub n (R.encodeElem n x) (R.encodeElem n y) = R.encodeElem n (x - y) := by

@@ -42,7 +42,7 @@ to uniform asymptotic families (`RevGilboaVOLEFamily`) holding an `ExecBaseOTFam
    `Game.advantage_hybrid_interval_le`.
 4. **Growing-parameter non-vacuity witness:** constructs a growing dyadic ring family
    `Fin (n + 1) → ZMod 2` and growing-batch ideal `ExecBaseOTFamily` exercising both Reverse-Gilboa
-   headlines (at `Δ = 0`) and both strict-PPT simulator certificates.
+   headlines (at nonzero `Δ = 1`) and both strict-PPT simulator certificates.
 
 ## Main definitions
 
@@ -1366,10 +1366,10 @@ private theorem witnessRevFam_isEfficient : witnessRevFam.IsEfficient where
   wordPow2 := poly_bitVecWordPow2
 
 /-- Growing-parameter uniform non-vacuity witness (`d n = t n = n + 1`, ring `Fin (n + 1) → ZMod 2`,
-at `Δ = 0`) instantiating both Reverse-Gilboa asymptotic headlines and both strict-PPT simulator
-certificates. -/
+at nonzero `Δ = 1` exercising the coordinate-basis `toDelta` path) instantiating both
+Reverse-Gilboa asymptotic headlines and both strict-PPT simulator certificates. -/
 private example :
-    let delZero : ℕ → List Bool := fun n => List.replicate (n + 1) false
+    let delOne : ℕ → List Bool := fun n => List.replicate (n + 1) true
     let γOne : ℕ → List (List Bool) := fun n => List.replicate (n + 1) (List.replicate (n + 1) true)
     (IsPPTOn (encProd encUnary (encProd encBits (encList encBits))) encWordRevGilboaReceiverView
       fun p => witnessRevFam.wordRevGilboaReceiverSim p.1 p.2.1 p.2.2) ∧
@@ -1379,22 +1379,22 @@ private example :
       Negligible fun n => Game.advantage
         (ProbComp.eval do
           let out ← revGilboaBaseVoleExec (witnessRevFam.pow2 n) (witnessRevFam.otFam.ot n)
-            (witnessRevFam.typedDelta delZero n) (witnessRevFam.typedGamma γOne n)
+            (witnessRevFam.typedDelta delOne n) (witnessRevFam.typedGamma γOne n)
           witnessRevFam.typedRecvDist D n (out.corr, out.receiverView))
         (ProbComp.eval do
           let w ← ProbComp.uniform (Fin (witnessRevFam.t n) → witnessRevFam.R.Carrier n)
           let viewR ← revGilboaReceiverSim (witnessRevFam.pow2 n) (witnessRevFam.otFam.simOTS n)
-            (witnessRevFam.typedDelta delZero n) w
+            (witnessRevFam.typedDelta delOne n) w
           let u : Fin (witnessRevFam.t n) → witnessRevFam.R.Carrier n :=
             fun j => toDelta (witnessRevFam.pow2 n) (witnessRevFam.typedGamma γOne n j)
           witnessRevFam.typedRecvDist D n
-            (⟨u, fun j => w j - u j * witnessRevFam.typedDelta delZero n,
-              witnessRevFam.typedDelta delZero n, w⟩, viewR))) ∧
+            (⟨u, fun j => w j - u j * witnessRevFam.typedDelta delOne n,
+              witnessRevFam.typedDelta delOne n, w⟩, viewR))) ∧
     (∀ D, IsPPTOn encRevGilboaSenderInput encBool (fun p => D p.1 p.2) →
       Negligible fun n => Game.advantage
         (ProbComp.eval do
           let out ← revGilboaBaseVoleExec (witnessRevFam.pow2 n) (witnessRevFam.otFam.ot n)
-            (witnessRevFam.typedDelta delZero n) (witnessRevFam.typedGamma γOne n)
+            (witnessRevFam.typedDelta delOne n) (witnessRevFam.typedGamma γOne n)
           witnessRevFam.typedSenderDist D n (out.senderView, out.corr))
         (ProbComp.eval do
           let v ← ProbComp.uniform (Fin (witnessRevFam.t n) → witnessRevFam.R.Carrier n)
@@ -1403,28 +1403,28 @@ private example :
           witnessRevFam.typedSenderDist D n
             (viewS, voleSample
               (fun j => toDelta (witnessRevFam.pow2 n) (witnessRevFam.typedGamma γOne n j)) v
-              (witnessRevFam.typedDelta delZero n)))) := by
-  intro delZero γOne
-  have hdelZero : ComputableInPolyTime delZero encUnary encBits := by polytime
+              (witnessRevFam.typedDelta delOne n)))) := by
+  intro delOne γOne
+  have hdelOne : ComputableInPolyTime delOne encUnary encBits := by polytime
   have hγOne : ComputableInPolyTime γOne encUnary (encList encBits) := by polytime
-  have hRevOTS : witnessRevFam.BlockOTSenderInd delZero γOne := fun A _ => by
-    have heq : ∀ n, witnessRevFam.blockOTSenderRealGame delZero γOne A n =
-        witnessRevFam.blockOTSenderIdealGame delZero γOne A n := fun n => by
+  have hRevOTS : witnessRevFam.BlockOTSenderInd delOne γOne := fun A _ => by
+    have heq : ∀ n, witnessRevFam.blockOTSenderRealGame delOne γOne A n =
+        witnessRevFam.blockOTSenderIdealGame delOne γOne A n := fun n => by
       simp [RevGilboaVOLEFamily.blockOTSenderRealGame, RevGilboaVOLEFamily.blockOTSenderIdealGame,
         witnessRevFam, idealBaseOTScheme]
     simp [heq]
-  have hRevOTR : witnessRevFam.BlockOTRecvInd delZero γOne := fun A _ => by
-    have heq : ∀ n, witnessRevFam.blockOTRecvRealGame delZero γOne A n =
-        witnessRevFam.blockOTRecvIdealGame delZero γOne A n := fun n => by
+  have hRevOTR : witnessRevFam.BlockOTRecvInd delOne γOne := fun A _ => by
+    have heq : ∀ n, witnessRevFam.blockOTRecvRealGame delOne γOne A n =
+        witnessRevFam.blockOTRecvIdealGame delOne γOne A n := fun n => by
       simp [RevGilboaVOLEFamily.blockOTRecvRealGame, RevGilboaVOLEFamily.blockOTRecvIdealGame,
         witnessRevFam, idealBaseOTScheme]
     simp [heq]
   exact ⟨RevGilboaVOLEFamily.isPPTOn_wordRevGilboaReceiverSim witnessRevFam_isEfficient,
     RevGilboaVOLEFamily.isPPTOn_wordRevGilboaSenderSim witnessRevFam_isEfficient,
     fun D hD => RevGilboaVOLEFamily.negligible_corruptReceiverAdvantage_of_blockOTSenderInd
-      witnessRevFam_isEfficient hdelZero hγOne hRevOTS hD,
+      witnessRevFam_isEfficient hdelOne hγOne hRevOTS hD,
     fun D hD => RevGilboaVOLEFamily.negligible_corruptSenderAdvantage_of_blockOTRecvInd
-      witnessRevFam_isEfficient hdelZero hγOne hRevOTR hD⟩
+      witnessRevFam_isEfficient hdelOne hγOne hRevOTR hD⟩
 
 end ReverseWitness
 
