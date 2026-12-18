@@ -150,6 +150,7 @@ import CslibFrontierResults.Entries.SubmodularOptimization
 import CslibFrontierResults.Entries.PolynomialCalculusFunctionalPigeonhole
 import CslibFrontierResults.Entries.TreePartition
 import CslibFrontierResults.Entries.BranchingProgramNechiporuk
+import CslibFrontierResults.Entries.CyclicDecoding
 import CslibFrontierResults.Entries.ParseTables
 import CslibFrontierResults.Entries.RazMcKenzie
 import CslibFrontierResults.Entries.DeterminantalUniversality
@@ -222,6 +223,7 @@ import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.TensorFlattening
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
+import CslibFrontierResults.Entries.DoublyEven
 import CslibFrontierResults.Entries.RecognizableTreeYield
 import CslibFrontierResults.Entries.PaturiSaksParity
 import CslibFrontierResults.Entries.WordRAMQuantumTimeSpace
@@ -537,6 +539,7 @@ import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ReverseInfluenceSampling
 import CslibFrontierResults.Entries.ValiantSeparation
 import CslibFrontierResults.Entries.ExternalRegret
+import CslibFrontierResults.Entries.BCHBound
 import CslibFrontierResults.Entries.DependenceHierarchyCollapse
 import CslibFrontierResults.Entries.MinimalDFANerodeClasses
 import CslibFrontierResults.Entries.PalindromicFactors
