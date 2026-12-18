@@ -22,7 +22,14 @@ import Mathlib.Tactic.Ring
 
 Combinatorial classes equipped with an integer parameter, bivariate generating functions (BGFs),
 horizontal polynomials, and exact factorial moment / expectation / variance extraction following
-[FlajoletSedgewick2009, Chapter III (locator not verified)].
+[FlajoletSedgewick2009, Chapter III, §§III.1–III.4, printed pp. 153–176].
+
+Cited endpoints formalized in this module are Proposition III.2 (moments from BGFs, §III.2.1,
+pp. 158–159), the scalar bivariate subset of Theorem III.1 (union, product, sequence, and markers,
+§III.3, pp. 165–167), the labelled-product rule of Theorem III.2 (§III.4, p. 175), and the exact
+finite-`n` moment formulas of Examples III.1–III.5 and the total-summands clause of Proposition
+III.4 (§§III.1–III.3, pp. 154–160, 166–168). Coefficient, `u = 1` specialization, and horizontal-
+polynomial recurrences supply supporting API.
 
 ## Main definitions
 
@@ -62,7 +69,8 @@ open scoped BigOperators
 
 /-! ### Core definitions -/
 
-/-- A combinatorial class equipped with an integer parameter `χ : carrier n → ℕ`. -/
+/-- A combinatorial class equipped with an integer parameter `χ : carrier n → ℕ`
+([FlajoletSedgewick2009, Definition III.2, §III.2, printed p. 156]). -/
 structure ParamClass where
   /-- Combinatorial structures of size `n`. -/
   carrier : ℕ → Type
@@ -85,7 +93,8 @@ namespace ParamClass
 @[expose] def countWithParam (C : ParamClass) (n k : ℕ) : ℕ :=
   (Finset.univ.filter fun x : C.carrier n => C.param n x = k).card
 
-/-- The `n`-th horizontal polynomial `C_n(u) = ∑_{x ∈ C_n} u^{χ(x)}`. -/
+/-- The `n`-th horizontal polynomial `C_n(u) = ∑_{x ∈ C_n} u^{χ(x)}`
+([FlajoletSedgewick2009, Definition III.1, §III.1, printed pp. 153–154]). -/
 @[expose] noncomputable def horizPoly (C : ParamClass) (n : ℕ) (R : Type*) [Semiring R] :
     Polynomial R :=
   ∑ x : C.carrier n, Polynomial.X ^ (C.param n x)
@@ -175,8 +184,9 @@ private theorem iterate_derivative_X_pow_eval_one {R : Type*} [Semiring R] (r k 
         Polynomial.iterate_derivative_C_mul, Polynomial.eval_C_mul, ih k, ← Nat.cast_mul,
         ← Nat.succ_descFactorial_succ]
 
-/-- **Higher Factorial Moment Extraction**: evaluating the `r`-th `u`-derivative of
-`C.horizPoly n R` at `u = 1` gives `∑_{x ∈ C_n} χ(x)^{<u>_r}`. -/
+/-- **Higher Factorial Moment Extraction** (unnormalized horizontal-polynomial form of
+[FlajoletSedgewick2009, Proposition III.2, §III.2.1, printed pp. 158–159]): evaluating the `r`-th
+`u`-derivative of `C.horizPoly n R` at `u = 1` gives `∑_{x ∈ C_n} χ(x)^{<u>_r}`. -/
 theorem eval_one_iterate_derivative_horizPoly {R : Type*} [Semiring R] (C : ParamClass)
     (n r : ℕ) :
     ((Polynomial.derivative (R := R))^[r] (C.horizPoly n R)).eval 1 =
@@ -211,8 +221,8 @@ Division is totalized to `0` when `(C.count n : R) = 0`. -/
 @[expose] def meanParam (C : ParamClass) (n : ℕ) (R : Type*) [Field R] : R :=
   (∑ x : C.carrier n, (C.param n x : R)) / (C.count n : R)
 
-/-- **Mean Extraction from BGF**: when `(C.count n : R) ≠ 0`,
-`E_n[χ] = (∂_u C_n)(1) / C_n(1)` ([FlajoletSedgewick2009, Chapter III (locator not verified)]). -/
+/-- **Mean Extraction from BGF** ([FlajoletSedgewick2009, Proposition III.2, §III.2.1,
+printed pp. 158–159]): when `(C.count n : R) ≠ 0`, `E_n[χ] = (∂_u C_n)(1) / C_n(1)`. -/
 theorem meanParam_eq_bgf {R : Type*} [Field R] (C : ParamClass) (n : ℕ)
     (_hC : (C.count n : R) ≠ 0) :
     C.meanParam n R =
@@ -224,8 +234,8 @@ Division is totalized to `0` when `(C.count n : R) = 0`. -/
 @[expose] def varianceParam (C : ParamClass) (n : ℕ) (R : Type*) [Field R] : R :=
   (∑ x : C.carrier n, ((C.param n x : R) - C.meanParam n R) ^ 2) / (C.count n : R)
 
-/-- **Variance Extraction from BGF** ([FlajoletSedgewick2009, Chapter III (locator not verified)]):
-when `(C.count n : R) ≠ 0`,
+/-- **Variance Extraction from BGF** ([FlajoletSedgewick2009, Proposition III.2, §III.2.1,
+printed pp. 158–159]): when `(C.count n : R) ≠ 0`,
 `Var_n[χ] = C_n''(1)/C_n(1) + C_n'(1)/C_n(1) - (C_n'(1)/C_n(1))²`. -/
 theorem varianceParam_eq_bgf {R : Type*} [Field R] (C : ParamClass) (n : ℕ)
     (hC : (C.count n : R) ≠ 0) :
@@ -356,7 +366,8 @@ theorem bgf_epsilon : epsilon.bgf R = 1 :=
 theorem bgf_atom : atom.bgf R = PowerSeries.X :=
   PowerSeries.ext fun n => by rcases n with _ | _ | n <;> simp [PowerSeries.coeff_X]
 
-/-- **Marking Transfer Theorem**: incrementing `χ` multiplies the BGF by `u`. -/
+/-- **Marking Transfer Theorem** ([FlajoletSedgewick2009, §III.3, "Markers", printed p. 167]):
+incrementing `χ` multiplies the BGF by `u`. -/
 @[simp, scoped grind =]
 theorem bgf_mark (A : ParamClass) : A.mark.bgf R = PowerSeries.C Polynomial.X * A.bgf R :=
   PowerSeries.ext fun n => by simp [PowerSeries.coeff_C_mul]
@@ -366,7 +377,9 @@ theorem bgf_mark (A : ParamClass) : A.mark.bgf R = PowerSeries.C Polynomial.X * 
 theorem bgf_markedAtom : markedAtom.bgf R = PowerSeries.C Polynomial.X * PowerSeries.X := by
   rw [markedAtom, bgf_mark, bgf_atom]
 
-/-- **Disjoint Union BGF Transfer Theorem**: `(A + B)(z, u) = A(z, u) + B(z, u)`. -/
+/-- **Disjoint Union BGF Transfer Theorem** (union clause of
+[FlajoletSedgewick2009, Theorem III.1, §III.3, printed pp. 165–166]):
+`(A + B)(z, u) = A(z, u) + B(z, u)`. -/
 @[simp, scoped grind =]
 theorem bgf_sum (A B : ParamClass) : (A.sum B).bgf R = A.bgf R + B.bgf R :=
   PowerSeries.ext fun n => by simp
@@ -421,7 +434,9 @@ theorem horizPoly_prod {R : Type*} [Semiring R] (A B : ParamClass) (n : ℕ) :
     rw [Finset.mul_sum]
     exact Finset.sum_congr rfl fun b _ => pow_add _ _ _
 
-/-- **Cartesian Product BGF Transfer Theorem**: `(A.prod B).bgf R = A.bgf R * B.bgf R`. -/
+/-- **Cartesian Product BGF Transfer Theorem** (product clause of
+[FlajoletSedgewick2009, Theorem III.1, §III.3, printed pp. 165–166]):
+`(A.prod B).bgf R = A.bgf R * B.bgf R`. -/
 @[simp, scoped grind =]
 theorem bgf_prod {R : Type*} [Semiring R] (A B : ParamClass) :
     (A.prod B).bgf R = A.bgf R * B.bgf R :=
@@ -545,7 +560,8 @@ theorem horizPoly_seq_succ {R : Type*} [Semiring R] (A : ParamClass) (n : ℕ) :
   exact Fin.sum_univ_eq_sum_range (fun k => A.horizPoly (k + 1) R * A.seq.horizPoly (n - k) R)
     (n + 1)
 
-/-- **Sequence BGF Transfer Theorem**: if `A.count 0 = 0`, then
+/-- **Sequence BGF Transfer Theorem** (sequence clause of
+[FlajoletSedgewick2009, Theorem III.1, §III.3, printed pp. 165–166]): if `A.count 0 = 0`, then
 `(1 - A.bgf R) * A.seq.bgf R = 1`. -/
 theorem one_sub_mul_bgf_seq {R : Type*} [Ring R] {A : ParamClass} (h0 : A.count 0 = 0) :
     (1 - A.bgf R) * A.seq.bgf R = 1 := by
@@ -607,7 +623,8 @@ theorem horizPoly_lprod {R : Type*} [Semiring R] (A B : ParamClass) (n : ℕ) :
   exact Finset.sum_congr rfl fun k _ => by
     rw [nsmul_eq_mul, Polynomial.C_eq_natCast, mul_assoc]
 
-/-- **Labelled Product Exponential BGF Transfer Theorem**:
+/-- **Labelled Product Exponential BGF Transfer Theorem** (labelled-product clause of
+[FlajoletSedgewick2009, Theorem III.2, §III.4, printed p. 175]):
 `(A.lprod B).ebgf R = A.ebgf R * B.ebgf R`. -/
 @[simp, scoped grind =]
 theorem ebgf_lprod {R : Type*} [CommRing R] [Algebra ℚ R] (A B : ParamClass) :
@@ -708,7 +725,8 @@ private theorem count_binaryStrings_ne_zero {R : Type*} [CommSemiring R] [NeZero
     one_add_one_eq_two]
   exact pow_ne_zero n (NeZero.ne 2)
 
-/-- Exact mean number of `1`-bits in a uniform binary string of length `n`: `n / 2`. -/
+/-- Exact mean number of `1`-bits in a uniform binary string of length `n`: `n / 2`
+([FlajoletSedgewick2009, Example III.3, §III.2.1, printed pp. 159–160]). -/
 theorem meanParam_binaryStrings {R : Type*} [Field R] [NeZero (2 : R)] (n : ℕ) :
     binaryStrings.meanParam n R = (n : R) / 2 := by
   have h2 : (2 : R) ≠ 0 := NeZero.ne 2
@@ -723,7 +741,8 @@ theorem meanParam_binaryStrings {R : Type*} [Field R] [NeZero (2 : R)] (n : ℕ)
     have h2n : (2 : R) ^ n ≠ 0 := pow_ne_zero n h2
     field_simp [h2, h2n]
 
-/-- Exact variance of the number of `1`-bits in a uniform binary string of length `n`: `n / 4`. -/
+/-- Exact variance of the number of `1`-bits in a uniform binary string of length `n`: `n / 4`
+([FlajoletSedgewick2009, Example III.3, §III.2.1, printed p. 160]). -/
 theorem varianceParam_binaryStrings {R : Type*} [Field R] [NeZero (2 : R)] (n : ℕ) :
     binaryStrings.varianceParam n R = (n : R) / 4 := by
   have h2 : (2 : R) ≠ 0 := NeZero.ne 2
@@ -824,7 +843,8 @@ private theorem permCycles_moments_ind {R : Type*} [Field R] [CharZero R] (n : �
       ring
 
 /-- **Mean Cycles in a Random Permutation**
-([FlajoletSedgewick2009, Chapter III (locator not verified)]): `E_n[cycles] = H_n`,
+([FlajoletSedgewick2009, Example III.4, §III.2.1, Eq. (11), printed p. 160]; also
+[FlajoletSedgewick2009, Example II.12, §II.4, printed p. 122]): `E_n[cycles] = H_n`,
 the `n`-th harmonic number. -/
 theorem meanParam_permCycles {R : Type*} [Field R] [CharZero R] (n : ℕ) :
     permCycles.meanParam n R = (harmonic n : R) := by
@@ -835,7 +855,7 @@ theorem meanParam_permCycles {R : Type*} [Field R] [CharZero R] (n : ℕ) :
   exact (permCycles_moments_ind (R := R) n).right.left
 
 /-- **Variance of Cycles in a Random Permutation**
-([FlajoletSedgewick2009, Chapter III (locator not verified)]):
+([FlajoletSedgewick2009, Example III.4, §III.2.1, Eq. (13), printed p. 160]):
 `Var_n[cycles] = H_n - ∑_{k=1}^n 1 / k²`. -/
 theorem varianceParam_permCycles {R : Type*} [Field R] [CharZero R] (n : ℕ) :
     permCycles.varianceParam n R =
@@ -901,7 +921,9 @@ private theorem count_compositions_succ_ne_zero {R : Type*} [CommSemiring R] [Ne
     Polynomial.eval_one, one_mul, one_add_one_eq_two]
   exact pow_ne_zero m (NeZero.ne 2)
 
-/-- **Mean Number of Summands in Integer Compositions** (`n ≥ 1`): `E_n[length] = (n + 1) / 2`. -/
+/-- **Mean Number of Summands in Integer Compositions** (`n ≥ 1`; total-summands clause of
+[FlajoletSedgewick2009, Proposition III.4 and Example III.5, §III.3, printed pp. 166–168]):
+`E_n[length] = (n + 1) / 2`. -/
 theorem meanParam_compositions {R : Type*} [Field R] [NeZero (2 : R)] {n : ℕ} (hn : 1 ≤ n) :
     compositions.meanParam n R = ((n : R) + 1) / 2 := by
   have h2 : (2 : R) ≠ 0 := NeZero.ne 2
@@ -923,7 +945,9 @@ theorem meanParam_compositions {R : Type*} [Field R] [NeZero (2 : R)] {n : ℕ} 
     field_simp [h2, h2m]
     ring
 
-/-- **Variance of Summands in Integer Compositions** (`n ≥ 1`): `Var_n[length] = (n - 1) / 4`. -/
+/-- **Variance of Summands in Integer Compositions** (`n ≥ 1`; total-summands variance in
+[FlajoletSedgewick2009, Example III.5 and Proposition III.4, §III.3, printed p. 168]):
+`Var_n[length] = (n - 1) / 4`. -/
 theorem varianceParam_compositions {R : Type*} [Field R] [NeZero (2 : R)] {n : ℕ} (hn : 1 ≤ n) :
     compositions.varianceParam n R = ((n : R) - 1) / 4 := by
   have h2 : (2 : R) ≠ 0 := NeZero.ne 2

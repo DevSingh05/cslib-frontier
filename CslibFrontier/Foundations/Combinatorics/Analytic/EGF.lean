@@ -27,7 +27,14 @@ import Mathlib.Tactic.Ring
 # Labelled Combinatorial Structures and Exponential Generating Functions
 
 Labelled combinatorial classes and exponential generating functions (EGFs) following
-[FlajoletSedgewick2009, Chapter II (locator not verified)].
+[FlajoletSedgewick2009, Chapter II, §§II.1–II.6, printed pp. 96–140].
+
+Cited endpoints formalized in this module are Theorem II.1 (basic labelled admissibility, §II.2,
+pp. 103–104), the pointing clause of Theorem II.3 (§II.6.1, p. 137), Theorem II.5 (boxed product,
+§II.6.3, Eq. (60), p. 139), the unconstrained (`Ω = ℤ_{≥0}`) case of Proposition II.5 (Cayley
+trees, §II.5, pp. 127–128), and the Chapter II classical EGFs for permutations (§II.4, Eq. (36),
+p. 120), `r = 1` derangements (Example II.14, pp. 122–123), set partitions and surjections (§II.3,
+Eq. (15), pp. 107–110). Counting recurrences, ODEs, and `abel_binomial_poly` supply supporting API.
 
 ## Main definitions
 
@@ -61,7 +68,7 @@ open PowerSeries
 /-! ### Core definitions -/
 
 /-- A labelled combinatorial class: a size-graded family of finite types on `Fin n`
-[FlajoletSedgewick2009, Chapter II (locator not verified)]. -/
+([FlajoletSedgewick2009, Definition II.1, §II.1, printed p. 96]). -/
 structure LabelledClass where
   /-- Labelled structures of size `n` (canonically relabelled on `Fin n`). -/
   carrier : ℕ → Type
@@ -75,7 +82,8 @@ namespace LabelledClass
 /-- The counting sequence `c_n = |C_n|` of a labelled combinatorial class. -/
 @[expose] def count (C : LabelledClass) (n : ℕ) : ℕ := Fintype.card (C.carrier n)
 
-/-- The exponential generating function `∑_{n ≥ 0} (C.count n / n!) X^n` over a `ℚ`-algebra `R`. -/
+/-- The exponential generating function `∑_{n ≥ 0} (C.count n / n!) X^n` over a `ℚ`-algebra `R`
+([FlajoletSedgewick2009, Definition II.2, §II.1, printed pp. 97–98]). -/
 @[expose] noncomputable def egf (C : LabelledClass) (R : Type*) [CommRing R] [Algebra ℚ R] :
     PowerSeries R :=
   PowerSeries.mk fun n => algebraMap ℚ R ((C.count n : ℚ) / (n.factorial : ℚ))
@@ -214,7 +222,9 @@ theorem egf_epsilon : epsilon.egf R = 1 := PowerSeries.ext fun n => by cases n <
 theorem egf_atom : atom.egf R = X :=
   PowerSeries.ext fun n => by rcases n with _ | _ | n <;> simp [coeff_X]
 
-/-- **Disjoint Union EGF Transfer Theorem**: `(A + B).egf R = A.egf R + B.egf R`. -/
+/-- **Disjoint Union EGF Transfer Theorem**
+([FlajoletSedgewick2009, Theorem II.1, §II.2, printed p. 103]):
+`(A + B).egf R = A.egf R + B.egf R`. -/
 @[simp, scoped grind =]
 theorem egf_sum (A B : LabelledClass) : (A.sum B).egf R = A.egf R + B.egf R :=
   PowerSeries.ext fun n => by simp only [coeff_egf, count_sum, map_add, Nat.cast_add, add_div]
@@ -265,7 +275,7 @@ instance instFintypeLProdElem (A B : LabelledClass) (n : ℕ) : Fintype (LProdEl
       fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
 
 /-- The labelled product `A ⋆ B` of two labelled classes
-[FlajoletSedgewick2009, Chapter II (locator not verified)]. -/
+([FlajoletSedgewick2009, Definition II.3, §II.2, printed p. 101]). -/
 @[expose] def lprod (A B : LabelledClass) : LabelledClass := ⟨LProdElem A B, fun _ => inferInstance⟩
 
 /-- Scoped notation `A ⋆ B` for the labelled product `LabelledClass.lprod`. -/
@@ -282,7 +292,9 @@ theorem count_lprod (A B : LabelledClass) (n : ℕ) :
     Finset.card_univ, Fintype.card_fin]
   exact Finset.sum_congr rfl fun k _ => by rw [smul_eq_mul, mul_assoc]
 
-/-- **Labelled Product Transfer Theorem**: `(A ⋆ B).egf R = A.egf R * B.egf R`. -/
+/-- **Labelled Product Transfer Theorem**
+([FlajoletSedgewick2009, Theorem II.1, §II.2, printed p. 103]):
+`(A ⋆ B).egf R = A.egf R * B.egf R`. -/
 @[simp, scoped grind =]
 theorem egf_lprod (A B : LabelledClass) : (A.lprod B).egf R = A.egf R * B.egf R :=
   PowerSeries.ext fun n => by rw [coeff_egf, count_lprod, coeff_egf_mul]
@@ -298,7 +310,9 @@ theorem count_lpoint (A : LabelledClass) (n : ℕ) : A.lpoint.count n = n * A.co
   (@Fintype.card_prod (Fin n) (A.carrier n) inferInstance (A.instFintype n)).trans
     (congrArg (· * _) (Fintype.card_fin n))
 
-/-- **Labelled Pointing Transfer Theorem**: `A.lpoint.egf R = X * d⁄dX (A.egf R)`. -/
+/-- **Labelled Pointing Transfer Theorem** (pointing clause of
+[FlajoletSedgewick2009, Theorem II.3, §II.6.1, printed p. 137]; substitution is not formalized
+here): `A.lpoint.egf R = X * d⁄dX (A.egf R)`. -/
 theorem egf_lpoint (A : LabelledClass) : A.lpoint.egf R = X * derivative (A.egf R) :=
   PowerSeries.ext fun n => by
     cases n with
@@ -333,7 +347,7 @@ instance instFintypeBoxedProdElem (A B : LabelledClass) (n : ℕ) : Fintype (Box
       fun ⟨⟨_⟩, ⟨_, _⟩, _, _⟩ => rfl, fun ⟨_, _, _, _, _⟩ => rfl⟩
 
 /-- The boxed labelled product `A□ ⋆ B`: forces the smallest label `0` into the `A`-component
-[FlajoletSedgewick2009, Chapter II (locator not verified)]. -/
+([FlajoletSedgewick2009, §II.6.3, printed p. 139]). -/
 @[expose] def boxedProd (A B : LabelledClass) : LabelledClass :=
   ⟨BoxedProdElem A B, fun _ => inferInstance⟩
 
@@ -361,8 +375,9 @@ theorem count_boxedProd_succ (A B : LabelledClass) (n : ℕ) :
   rw [Nat.succ_sub_succ, mul_assoc]
   rfl
 
-/-- **Boxed Product Transfer Theorem**:
-`d⁄dX ((A.boxedProd B).egf R) = d⁄dX (A.egf R) * B.egf R`. -/
+/-- **Boxed Product Transfer Theorem** (differentiated form of
+[FlajoletSedgewick2009, Theorem II.5, §II.6.3, Eq. (60), printed p. 139], together with
+`count_boxedProd_zero`): `d⁄dX ((A.boxedProd B).egf R) = d⁄dX (A.egf R) * B.egf R`. -/
 theorem derivative_egf_boxedProd (A B : LabelledClass) :
     derivative ((A.boxedProd B).egf R) = derivative (A.egf R) * B.egf R :=
   PowerSeries.ext fun n => by
@@ -482,9 +497,9 @@ instance instFintypeLSetElem (A : LabelledClass) (n : ℕ) : Fintype (LSetElem A
     ⟨fun ⟨P, v⟩ => ⟨P, v⟩, fun x => ⟨x.part, x.val⟩, fun ⟨_, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩
 
 /-- Labelled set construction `SET(A)`: unordered partitions of `Fin n` into nonempty `A`-blocks
-[FlajoletSedgewick2009, Chapter II (locator not verified)]. Because `Finpartition` blocks are
-nonempty, size-`0` elements of `A` are ignored (so `A.lset` coincides with `A.pos.lset`); the
-transfer theorem `egf_lset` requires `A.count 0 = 0`. -/
+([FlajoletSedgewick2009, §II.2, printed p. 103]). Because `Finpartition` blocks are nonempty,
+size-`0` elements of `A` are ignored (so `A.lset` coincides with `A.pos.lset`); the transfer
+theorem `egf_lset` requires `A.count 0 = 0`. -/
 @[expose] def lset (A : LabelledClass) : LabelledClass := ⟨LSetElem A, fun _ => inferInstance⟩
 
 private theorem count_lset_eq_sum (A : LabelledClass) (n : ℕ) :
@@ -533,7 +548,8 @@ private theorem eq_of_derivative_eq_mul {f₁ f₂ g : PowerSeries R}
         mul_comm, ← nsmul_eq_mul] at hd
       exact (smul_right_inj (Nat.succ_ne_zero n)).mp hd
 
-/-- **Set Transfer Theorem**: if `A.count 0 = 0`, then `A.lset.egf R = (exp R).subst (A.egf R)`. -/
+/-- **Set Transfer Theorem** ([FlajoletSedgewick2009, Theorem II.1, §II.2, printed p. 104]):
+if `A.count 0 = 0`, then `A.lset.egf R = (exp R).subst (A.egf R)`. -/
 theorem egf_lset {A : LabelledClass} (h0 : A.count 0 = 0) :
     A.lset.egf R = (exp R).subst (A.egf R) := by
   have hcA : constantCoeff (A.egf R) = 0 := by simp [h0]
@@ -563,8 +579,8 @@ instance instFintypeLSeqElem (A : LabelledClass) (n : ℕ) : Fintype (LSeqElem A
       fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
 
 /-- Labelled sequence construction `SEQ(A)`: ordered partitions of `Fin n` into nonempty `A`-blocks
-[FlajoletSedgewick2009, Chapter II (locator not verified)]. Size-`0` elements of `A` are ignored
-because partition blocks are nonempty; `one_sub_mul_egf_lseq` requires `A.count 0 = 0`. -/
+([FlajoletSedgewick2009, §II.2, printed p. 102]). Size-`0` elements of `A` are ignored because
+partition blocks are nonempty; `one_sub_mul_egf_lseq` requires `A.count 0 = 0`. -/
 @[expose] def lseq (A : LabelledClass) : LabelledClass := ⟨LSeqElem A, fun _ => inferInstance⟩
 
 private theorem count_lseq_eq_sum (A : LabelledClass) (n : ℕ) :
@@ -620,7 +636,8 @@ theorem count_lseq_succ (A : LabelledClass) (n : ℕ) :
     Finset.card_univ, Fintype.card_fin]
   exact Finset.sum_congr rfl fun k _ => by rw [smul_eq_mul, mul_assoc]
 
-/-- **Sequence Transfer Theorem**: if `A.count 0 = 0`, then `(1 - A.egf R) * A.lseq.egf R = 1`. -/
+/-- **Sequence Transfer Theorem** ([FlajoletSedgewick2009, Theorem II.1, §II.2, printed p. 104]):
+if `A.count 0 = 0`, then `(1 - A.egf R) * A.lseq.egf R = 1`. -/
 theorem one_sub_mul_egf_lseq {A : LabelledClass} (h0 : A.count 0 = 0) :
     (1 - A.egf R) * A.lseq.egf R = 1 := by
   have heq : A.lseq.egf R = 1 + A.egf R * A.lseq.egf R := by
@@ -661,8 +678,8 @@ noncomputable instance instFintypeLCycElem (A : LabelledClass) (n : ℕ) :
       fun ⟨⟨_⟩, ⟨_, ⟨_, _⟩, _⟩⟩ => rfl, fun ⟨_, _, _, _, _⟩ => rfl⟩
 
 /-- Labelled cycle construction `CYC(A)`: nonempty cyclic arrangements of `A`-labelled blocks
-[FlajoletSedgewick2009, Chapter II (locator not verified)]. Size-`0` elements of `A` are ignored
-because partition blocks are nonempty; `egf_lcyc` requires `A.count 0 = 0`. -/
+([FlajoletSedgewick2009, §II.2, printed p. 103]). Size-`0` elements of `A` are ignored because
+partition blocks are nonempty; `egf_lcyc` requires `A.count 0 = 0`. -/
 @[expose] noncomputable def lcyc (A : LabelledClass) : LabelledClass :=
   ⟨LCycElem A, fun _ => inferInstance⟩
 
@@ -745,7 +762,8 @@ theorem one_sub_mul_derivative_egf_lcyc {A : LabelledClass} (h0 : A.count 0 = 0)
     (1 - A.egf R) * derivative (A.lcyc.egf R) = derivative (A.egf R) := by
   rw [derivative_egf_lcyc, mul_left_comm, one_sub_mul_egf_lseq h0, mul_one]
 
-/-- **Cycle Transfer Theorem**: `A.lcyc.egf R = -((log R).subst (-A.egf R))` if `A.count 0 = 0`. -/
+/-- **Cycle Transfer Theorem** ([FlajoletSedgewick2009, Theorem II.1, §II.2, printed p. 104]):
+`A.lcyc.egf R = -((log R).subst (-A.egf R))` if `A.count 0 = 0`. -/
 theorem egf_lcyc {A : LabelledClass} (h0 : A.count 0 = 0) :
     A.lcyc.egf R = -((log R).subst (-A.egf R)) := by
   have : HasUniqueDiv R := .of_module_rat R
@@ -806,7 +824,9 @@ theorem egf_lset_lcyc_atom : atom.lcyc.lset.egf R = perms.egf R := by
 theorem count_derangements (n : ℕ) : derangements.count n = numDerangements n :=
   card_derangements_fin_eq_numDerangements
 
-/-- **Derangements EGF Transfer Theorem**: `derangements.egf R * (1 - X) = (exp R).subst (-X)`. -/
+/-- **Derangements EGF Transfer Theorem** (`r = 1` case of
+[FlajoletSedgewick2009, Example II.14, §II.4, Eq. (42) and Figure II.8, printed pp. 122–123]):
+`derangements.egf R * (1 - X) = (exp R).subst (-X)`. -/
 theorem egf_derangements_mul_one_sub :
     derangements.egf R * (1 - X) = (exp R).subst (-X) := by
   rw [show (exp R).subst (-X) = rescale (-1 : R) (exp R) by rw [rescale_eq_subst, neg_one_smul]]
@@ -852,7 +872,8 @@ theorem count_setPartitions (n : ℕ) : setPartitions.count n = Nat.bell n := by
       rw [count_pos_succ, count_lset_atom, mul_one]
       exact congrArg (n.choose k * ·) (ih (n - k) (by omega))
 
-/-- **Bell EGF Theorem**: `setPartitions.egf R = (exp R).subst (exp R - 1)`. -/
+/-- **Bell EGF Theorem** ([FlajoletSedgewick2009, §II.3, Eq. (15) and Figure II.3,
+printed pp. 107, 109]): `setPartitions.egf R = (exp R).subst (exp R - 1)`. -/
 theorem egf_setPartitions : setPartitions.egf R = (exp R).subst (exp R - 1) := by
   rw [setPartitions, egf_lset (by simp), egf_pos_lset_atom]
 
@@ -881,7 +902,8 @@ theorem count_surjections (n : ℕ) :
     Finset.sum_const, smul_eq_mul, mul_comm,
     StirlingBellBernoulli.card_finpartition_eq_stirlingSecond]
 
-/-- **Surjections EGF Theorem**: `(2 - exp(X)) * surjections.egf R = 1`. -/
+/-- **Surjections EGF Theorem** ([FlajoletSedgewick2009, §II.3, Eq. (15) and Figure II.3,
+printed pp. 107, 109]): `(2 - exp(X)) * surjections.egf R = 1`. -/
 theorem two_sub_exp_mul_egf_surjections : (2 - exp R) * surjections.egf R = 1 := by
   have h := one_sub_mul_egf_lseq (R := R) (A := atom.lset.pos) (by simp)
   rw [egf_pos_lset_atom] at h
@@ -911,8 +933,9 @@ noncomputable instance instFintypeCayleyTreeElem (n : ℕ) : Fintype (CayleyTree
 theorem count_cayleyTrees_zero : cayleyTrees.count 0 = 0 :=
   Fintype.card_eq_zero_iff.mpr ⟨fun x => x.root.elim0⟩
 
-/-- **Cayley's Formula for Labelled Rooted Trees** (via Prüfer's bijection):
-for all `1 ≤ n`, `cayleyTrees.count n = n ^ (n - 1)`. -/
+/-- **Cayley's Formula for Labelled Rooted Trees** (via Prüfer's bijection; unconstrained
+`Ω = ℤ_{≥0}` case of [FlajoletSedgewick2009, Proposition II.5 and Note II.17, §II.5, Eq. (46),
+printed pp. 127–128]): for all `1 ≤ n`, `cayleyTrees.count n = n ^ (n - 1)`. -/
 theorem count_cayleyTrees {n : ℕ} (hn : 1 ≤ n) : cayleyTrees.count n = n ^ (n - 1) := by
   classical
   dsimp only [count, cayleyTrees, instFintypeCayleyTreeElem]
@@ -1037,7 +1060,9 @@ theorem X_mul_derivative_egf_cayleyTrees :
     refine congrArg Nat.cast (Finset.sum_congr rfl fun k _ => ?_)
     rw [count_cayleyTrees (Nat.succ_pos k), Nat.succ_sub_one, Nat.succ_sub_succ]
 
-/-- **Cayley Tree Functional Equation**: `T = X * (exp R).subst T` for `T = cayleyTrees.egf R`. -/
+/-- **Cayley Tree Functional Equation** (unconstrained `Ω = ℤ_{≥0}` case of
+[FlajoletSedgewick2009, Proposition II.5, §II.5, Eqs. (44)–(45), printed pp. 127–128]):
+`T = X * (exp R).subst T` for `T = cayleyTrees.egf R`. -/
 theorem egf_cayleyTrees : cayleyTrees.egf R = X * (exp R).subst (cayleyTrees.egf R) := by
   have : HasUniqueDiv R := .of_module_rat R
   set T : PowerSeries R := cayleyTrees.egf R
