@@ -1,0 +1,968 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Foundations.Combinatorics.Analytic.EGF
+public import CslibFrontier.Foundations.Combinatorics.StirlingBellTouchardBernoulliAndVonStaudtClausen
+public import CslibFrontier.Init
+public import Mathlib.Algebra.Polynomial.Derivative
+public import Mathlib.Combinatorics.Enumerative.Composition
+public import Mathlib.NumberTheory.Harmonic.Defs
+
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Ring
+
+/-!
+# Combinatorial Parameters, Bivariate Generating Functions, and Moment Extraction
+
+Combinatorial classes equipped with an integer parameter, bivariate generating functions (BGFs),
+horizontal polynomials, and exact factorial moment / expectation / variance extraction following
+Philippe Flajolet and Robert Sedgewick, *Analytic Combinatorics* (Cambridge University Press,
+2009), Ch. III.
+
+## Main definitions
+
+* `ParamClass`: size-graded finite combinatorial class equipped with a parameter `param`.
+* `ParamClass.horizPoly`, `ParamClass.bgf`, `ParamClass.ebgf`: horizontal polynomials, ordinary
+  BGFs, and exponential BGFs.
+* `ParamClass.meanParam`, `ParamClass.varianceParam`: exact expectation and variance of `param`.
+* `ParamClass.empty`, `ParamClass.epsilon`, `ParamClass.atom`, `ParamClass.markedAtom`,
+  `ParamClass.mark`, `ParamClass.pos`, `ParamClass.sum`, `ParamClass.prod`, `ParamClass.seq`,
+  `ParamClass.lprod`: marked admissible bivariate constructions.
+* `ParamClass.binaryStrings`, `ParamClass.permCycles`, `ParamClass.compositions`: classical
+  parameterized families.
+
+## Main results
+
+* `ParamClass.horizPoly_eval_one`, `ParamClass.map_eval_one_bgf`, `ParamClass.map_eval_one_ebgf`:
+  specialization at `u = 1` recovers univariate counting and EGFs.
+* `ParamClass.eval_one_iterate_derivative_horizPoly`, `ParamClass.eval_one_derivative_horizPoly`,
+  `ParamClass.eval_one_second_derivative_horizPoly`, `ParamClass.meanParam_eq_bgf`,
+  `ParamClass.varianceParam_eq_bgf`: factorial-moment, mean, and variance extraction from BGFs.
+* `ParamClass.bgf_markedAtom`, `ParamClass.bgf_mark`, `ParamClass.bgf_sum`, `ParamClass.bgf_prod`,
+  `ParamClass.one_sub_mul_bgf_seq`, `ParamClass.one_sub_C_X_mul_bgf_mark_seq`,
+  `ParamClass.ebgf_lprod`: bivariate symbolic-method transfer theorems.
+* `ParamClass.horizPoly_binaryStrings`, `ParamClass.meanParam_binaryStrings`,
+  `ParamClass.varianceParam_binaryStrings`, `ParamClass.horizPoly_permCycles`,
+  `ParamClass.meanParam_permCycles`, `ParamClass.varianceParam_permCycles`,
+  `ParamClass.horizPoly_compositions`, `ParamClass.meanParam_compositions`,
+  `ParamClass.varianceParam_compositions`: exact moments for binary strings, permutation cycles,
+  and integer compositions.
+-/
+
+public section
+
+namespace Cslib.Combinatorics.Analytic
+
+open scoped BigOperators
+
+/-! ### Core definitions -/
+
+/-- A combinatorial class equipped with an integer parameter `χ : carrier n → ℕ`. -/
+structure ParamClass where
+  /-- Combinatorial structures of size `n`. -/
+  carrier : ℕ → Type
+  /-- Finiteness of structures at each size `n`. -/
+  fintype : ∀ n, Fintype (carrier n)
+  /-- Integer combinatorial parameter `χ` on size-`n` structures. -/
+  param : ∀ n, carrier n → ℕ
+
+namespace ParamClass
+
+/-- Every carrier type of a `ParamClass` is a `Fintype`. -/
+instance instFintypeCarrier (C : ParamClass) (n : ℕ) : Fintype (C.carrier n) := C.fintype n
+
+/-- Forget the parameter to view a `ParamClass` as a `LabelledClass`. -/
+@[expose] def toLabelledClass (C : ParamClass) : LabelledClass := ⟨C.carrier, C.fintype⟩
+
+/-- The univariate counting sequence `c_n = |C_n|`. -/
+@[expose] def count (C : ParamClass) (n : ℕ) : ℕ := Fintype.card (C.carrier n)
+
+/-- The bivariate counting sequence `c_{n, k} = |{x ∈ C_n : χ(x) = k}|`. -/
+@[expose] def countWithParam (C : ParamClass) (n k : ℕ) : ℕ :=
+  (Finset.univ.filter fun x : C.carrier n => C.param n x = k).card
+
+/-- The `n`-th horizontal polynomial `C_n(u) = ∑_{x ∈ C_n} u^{χ(x)}`. -/
+@[expose] noncomputable def horizPoly (C : ParamClass) (n : ℕ) (R : Type*) [Semiring R] :
+    Polynomial R :=
+  ∑ x : C.carrier n, Polynomial.X ^ (C.param n x)
+
+/-- The ordinary bivariate generating function `C(z, u) = ∑_{n ≥ 0} C_n(u) z^n`. -/
+@[expose] noncomputable def bgf (C : ParamClass) (R : Type*) [Semiring R] :
+    PowerSeries (Polynomial R) :=
+  PowerSeries.mk fun n => C.horizPoly n R
+
+/-- The exponential bivariate generating function `Ĉ(z, u) = ∑_{n ≥ 0} (C_n(u) / n!) z^n`. -/
+@[expose] noncomputable def ebgf (C : ParamClass) (R : Type*) [CommRing R] [Algebra ℚ R] :
+    PowerSeries (Polynomial R) :=
+  PowerSeries.mk fun n => (algebraMap ℚ R ((n.factorial : ℚ)⁻¹)) • C.horizPoly n R
+
+/-- The `n`-th coefficient of `C.bgf R` is the horizontal polynomial `C.horizPoly n R`. -/
+@[simp, scoped grind =]
+theorem coeff_bgf {R : Type*} [Semiring R] (C : ParamClass) (n : ℕ) :
+    PowerSeries.coeff n (C.bgf R) = C.horizPoly n R :=
+  PowerSeries.coeff_mk n _
+
+/-- The `n`-th coefficient of `C.ebgf R` is `(n!)⁻¹ • C.horizPoly n R`. -/
+@[simp, scoped grind =]
+theorem coeff_ebgf {R : Type*} [CommRing R] [Algebra ℚ R] (C : ParamClass) (n : ℕ) :
+    PowerSeries.coeff n (C.ebgf R) = (algebraMap ℚ R ((n.factorial : ℚ)⁻¹)) • C.horizPoly n R :=
+  PowerSeries.coeff_mk n _
+
+/-- The `u^k`-coefficient of `C.horizPoly n R` is `C.countWithParam n k`. -/
+@[simp, scoped grind =]
+theorem coeff_horizPoly {R : Type*} [Semiring R] (C : ParamClass) (n k : ℕ) :
+    (C.horizPoly n R).coeff k = (C.countWithParam n k : R) := by
+  rw [horizPoly, ← Polynomial.lcoeff_apply, map_sum]
+  simp only [Polynomial.lcoeff_apply, Polynomial.coeff_X_pow]
+  rw [countWithParam, Finset.card_filter, Nat.cast_sum]
+  exact Finset.sum_congr rfl fun x _ => by split_ifs <;> simp_all [eq_comm]
+
+/-- Horizontal polynomial expanded by parameter value up to an upper bound `M`. -/
+theorem horizPoly_eq_sum_range {R : Type*} [Semiring R] (C : ParamClass) (n M : ℕ)
+    (hM : ∀ x : C.carrier n, C.param n x ≤ M) :
+    C.horizPoly n R =
+      ∑ k ∈ Finset.range (M + 1), Polynomial.C (C.countWithParam n k : R) * Polynomial.X ^ k := by
+  rw [horizPoly, ← Finset.sum_fiberwise_of_maps_to (g := C.param n) (t := Finset.range (M + 1))
+    fun x _ => Finset.mem_range.mpr (Nat.lt_succ_of_le (hM x))]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [Finset.sum_congr rfl fun x hx => congrArg (Polynomial.X ^ ·) (Finset.mem_filter.mp hx).right,
+    Finset.sum_const, nsmul_eq_mul, countWithParam, Polynomial.C_eq_natCast]
+
+private theorem eval_finset_sum {R ι : Type*} [Semiring R] (s : Finset ι) (f : ι → Polynomial R)
+    (a : R) : (∑ i ∈ s, f i).eval a = ∑ i ∈ s, (f i).eval a := by
+  classical
+  induction s using Finset.induction with
+  | empty => simp
+  | insert i s hi ih => rw [Finset.sum_insert hi, Polynomial.eval_add, ih, Finset.sum_insert hi]
+
+/-- Evaluating `C.horizPoly n R` at `u = 1` recovers the univariate count `C.count n`. -/
+@[simp, scoped grind =]
+theorem horizPoly_eval_one {R : Type*} [Semiring R] (C : ParamClass) (n : ℕ) :
+    (C.horizPoly n R).eval 1 = (C.count n : R) := by
+  rw [horizPoly, eval_finset_sum]
+  simp only [Polynomial.eval_X_pow, one_pow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_one, count]
+
+/-- Specializing `u = 1` in `C.bgf R` gives the univariate OGF `∑ C.count n * z^n`. -/
+theorem map_eval_one_bgf {R : Type*} [CommSemiring R] (C : ParamClass) :
+    (C.bgf R).map (Polynomial.evalRingHom 1) = PowerSeries.mk fun n => (C.count n : R) :=
+  PowerSeries.ext fun n => by
+    rw [PowerSeries.coeff_map, coeff_bgf, Polynomial.coe_evalRingHom, horizPoly_eval_one,
+      PowerSeries.coeff_mk]
+
+/-- Specializing `u = 1` in `C.ebgf R` recovers the univariate EGF `C.toLabelledClass.egf R`. -/
+theorem map_eval_one_ebgf {R : Type*} [CommRing R] [Algebra ℚ R] (C : ParamClass) :
+    (C.ebgf R).map (Polynomial.evalRingHom 1) = C.toLabelledClass.egf R :=
+  PowerSeries.ext fun n => by
+    rw [PowerSeries.coeff_map, coeff_ebgf, Polynomial.coe_evalRingHom, Polynomial.eval_smul,
+      smul_eq_mul, horizPoly_eval_one, LabelledClass.coeff_egf]
+    change algebraMap ℚ R ((n.factorial : ℚ)⁻¹) * (C.count n : R) =
+      algebraMap ℚ R ((C.count n : ℚ) / (n.factorial : ℚ))
+    rw [show (C.count n : R) = algebraMap ℚ R (C.count n : ℚ) by simp, ← map_mul,
+      inv_mul_eq_div]
+
+/-! ### Factorial moment, expectation, and variance extraction -/
+
+private theorem iterate_derivative_sum {R ι : Type*} [Semiring R] (s : Finset ι)
+    (f : ι → Polynomial R) (r : ℕ) :
+    (Polynomial.derivative (R := R))^[r] (∑ i ∈ s, f i) =
+      ∑ i ∈ s, (Polynomial.derivative (R := R))^[r] (f i) := by
+  induction r with
+  | zero => rfl
+  | succ r ih => simp_rw [Function.iterate_succ_apply', ih, map_sum]
+
+private theorem iterate_derivative_C_mul {R : Type*} [Semiring R] (a : R) (p : Polynomial R)
+    (r : ℕ) :
+    (Polynomial.derivative (R := R))^[r] (Polynomial.C a * p) =
+      Polynomial.C a * (Polynomial.derivative (R := R))^[r] p := by
+  induction r with
+  | zero => rfl
+  | succ r ih =>
+    rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih, Polynomial.derivative_C_mul]
+
+private theorem succ_mul_descFactorial (k r : ℕ) :
+    (k + 1) * k.descFactorial r = (k + 1).descFactorial (r + 1) := by
+  induction r with
+  | zero => simp
+  | succ r ih =>
+    rw [Nat.descFactorial_succ, Nat.descFactorial_succ, ← ih, Nat.succ_sub_succ]
+    ring
+
+private theorem iterate_derivative_X_pow_eval_one {R : Type*} [CommSemiring R] (r k : ℕ) :
+    ((Polynomial.derivative (R := R))^[r] (Polynomial.X ^ k)).eval 1 = (k.descFactorial r : R) := by
+  induction r generalizing k with
+  | zero => simp
+  | succ r ih =>
+    cases k with
+    | zero =>
+      rw [Function.iterate_succ_apply, pow_zero, Polynomial.derivative_one]
+      have h0 : ∀ m : ℕ, (Polynomial.derivative (R := R))^[m] 0 = 0 := fun m => by
+        induction m with
+        | zero => rfl
+        | succ m ihm => rw [Function.iterate_succ_apply', ihm, map_zero]
+      rw [h0, Polynomial.eval_zero, Nat.zero_descFactorial_succ, Nat.cast_zero]
+    | succ k =>
+      rw [Function.iterate_succ_apply, Polynomial.derivative_X_pow, Nat.add_sub_cancel,
+        iterate_derivative_C_mul, Polynomial.eval_mul, Polynomial.eval_C, ih k, ← Nat.cast_mul,
+        succ_mul_descFactorial]
+
+/-- **Higher Factorial Moment Extraction**: evaluating the `r`-th `u`-derivative of
+`C.horizPoly n R` at `u = 1` gives `∑_{x ∈ C_n} χ(x)^{<u>_r}`. -/
+theorem eval_one_iterate_derivative_horizPoly {R : Type*} [CommSemiring R] (C : ParamClass)
+    (n r : ℕ) :
+    ((Polynomial.derivative (R := R))^[r] (C.horizPoly n R)).eval 1 =
+      ∑ x : C.carrier n, ((C.param n x).descFactorial r : R) := by
+  rw [horizPoly, iterate_derivative_sum, ← Polynomial.coe_evalRingHom, map_sum]
+  exact Finset.sum_congr rfl fun x _ => iterate_derivative_X_pow_eval_one r (C.param n x)
+
+/-- **First Moment (Cumulative Parameter) Extraction**:
+`(∂_u C_n)(1) = ∑_{x ∈ C_n} χ(x)`. -/
+theorem eval_one_derivative_horizPoly {R : Type*} [CommSemiring R] (C : ParamClass) (n : ℕ) :
+    (Polynomial.derivative (C.horizPoly n R)).eval 1 = ∑ x : C.carrier n, (C.param n x : R) := by
+  simpa only [Function.iterate_one, Nat.descFactorial_one] using
+    eval_one_iterate_derivative_horizPoly (R := R) C n 1
+
+/-- **Second Factorial Moment Extraction**:
+`(∂_u² C_n)(1) = ∑_{x ∈ C_n} χ(x) * (χ(x) - 1)`. -/
+theorem eval_one_second_derivative_horizPoly {R : Type*} [CommRing R] (C : ParamClass) (n : ℕ) :
+    (Polynomial.derivative (Polynomial.derivative (C.horizPoly n R))).eval 1 =
+      ∑ x : C.carrier n, (C.param n x : R) * ((C.param n x : R) - 1) := by
+  have h := eval_one_iterate_derivative_horizPoly (R := R) C n 2
+  rw [Function.iterate_succ_apply, Function.iterate_one] at h
+  rw [h]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  cases hpx : C.param n x with
+  | zero => simp
+  | succ k =>
+    rw [Nat.descFactorial_succ, Nat.descFactorial_one, Nat.add_sub_cancel, Nat.cast_mul,
+      Nat.cast_add_one, add_sub_cancel_right, mul_comm]
+
+/-- Exact mean (expectation) `E_n[χ] = (∑_{x ∈ C_n} χ(x)) / |C_n|` over a field `R`. -/
+@[expose] noncomputable def meanParam (C : ParamClass) (n : ℕ) (R : Type*) [Field R] : R :=
+  (∑ x : C.carrier n, (C.param n x : R)) / (C.count n : R)
+
+/-- **Mean Extraction from BGF**: `E_n[χ] = (∂_u C_n)(1) / C_n(1)`. -/
+theorem meanParam_eq_bgf {R : Type*} [Field R] (C : ParamClass) (n : ℕ) :
+    C.meanParam n R =
+      (Polynomial.derivative (C.horizPoly n R)).eval 1 / (C.horizPoly n R).eval 1 := by
+  rw [meanParam, eval_one_derivative_horizPoly, horizPoly_eval_one]
+
+/-- Exact variance `Var_n[χ] = (∑_{x ∈ C_n} (χ(x) - E_n[χ])²) / |C_n|` over a field `R`. -/
+@[expose] noncomputable def varianceParam (C : ParamClass) (n : ℕ) (R : Type*) [Field R] : R :=
+  (∑ x : C.carrier n, ((C.param n x : R) - C.meanParam n R) ^ 2) / (C.count n : R)
+
+/-- **Variance Extraction from BGF** (Flajolet & Sedgewick, Proposition III.2):
+`Var_n[χ] = C_n''(1)/C_n(1) + C_n'(1)/C_n(1) - (C_n'(1)/C_n(1))²`. -/
+theorem varianceParam_eq_bgf {R : Type*} [Field R] (C : ParamClass) (n : ℕ) :
+    C.varianceParam n R =
+      (Polynomial.derivative (Polynomial.derivative (C.horizPoly n R))).eval 1 /
+          (C.horizPoly n R).eval 1 +
+        (Polynomial.derivative (C.horizPoly n R)).eval 1 / (C.horizPoly n R).eval 1 -
+        ((Polynomial.derivative (C.horizPoly n R)).eval 1 / (C.horizPoly n R).eval 1) ^ 2 := by
+  rw [varianceParam, horizPoly_eval_one, eval_one_derivative_horizPoly,
+    eval_one_second_derivative_horizPoly]
+  by_cases h0 : (C.count n : R) = 0
+  · simp [h0]
+  · set S₁ : R := ∑ x : C.carrier n, (C.param n x : R)
+    set S₂ : R := ∑ x : C.carrier n, (C.param n x : R) * ((C.param n x : R) - 1)
+    set μ : R := C.meanParam n R
+    have hμ : μ = S₁ / (C.count n : R) := rfl
+    have hsum : (∑ x : C.carrier n, ((C.param n x : R) - μ) ^ 2) =
+        S₂ + S₁ - 2 * μ * S₁ + (C.count n : R) * μ ^ 2 := by
+      have hexp : ∀ x : C.carrier n, ((C.param n x : R) - μ) ^ 2 =
+          (C.param n x : R) * ((C.param n x : R) - 1) + (C.param n x : R) -
+            2 * μ * (C.param n x : R) + μ ^ 2 := fun x => by ring
+      simp_rw [hexp, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_add_distrib,
+        ← Finset.mul_sum, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, count]
+      rfl
+    rw [hsum, hμ]
+    field_simp
+    ring
+
+/-! ### Marked admissible bivariate constructions -/
+
+/-- The empty parameterized class `∅` (`bgf = 0`). -/
+@[expose] def empty : ParamClass := ⟨fun _ => Empty, fun _ => inferInstance, fun _ e => e.elim⟩
+
+/-- The neutral parameterized class `ε` with one size-`0` object of parameter `0` (`bgf = 1`). -/
+@[expose] def epsilon : ParamClass := ⟨fun n => PLift (n = 0), fun _ => inferInstance, fun _ _ => 0⟩
+
+/-- The unmarked atomic class `Z` with one size-`1` object of parameter `0` (`bgf = z`). -/
+@[expose] def atom : ParamClass := ⟨fun n => PLift (n = 1), fun _ => inferInstance, fun _ _ => 0⟩
+
+/-- The marked atomic class `u Z` with one size-`1` object of parameter `1` (`bgf = u z`). -/
+@[expose] def markedAtom : ParamClass :=
+  ⟨fun n => PLift (n = 1), fun _ => inferInstance, fun _ _ => 1⟩
+
+/-- Mark every structure of `A` by incrementing `χ ↦ χ + 1` (multiplies the BGF by `u`). -/
+@[expose] def mark (A : ParamClass) : ParamClass :=
+  ⟨A.carrier, A.fintype, fun n x => A.param n x + 1⟩
+
+/-- Positive-size restriction `A₊` preserving parameters at sizes `n ≥ 1`. -/
+@[expose] def pos (A : ParamClass) : ParamClass where
+  carrier | 0 => Empty | n + 1 => A.carrier (n + 1)
+  fintype | 0 => inferInstance | n + 1 => A.fintype (n + 1)
+  param | 0, e => e.elim | n + 1, x => A.param (n + 1) x
+
+/-- Disjoint union `A + B` of two parameterized classes. -/
+@[expose] def sum (A B : ParamClass) : ParamClass :=
+  ⟨fun n => A.carrier n ⊕ B.carrier n,
+    fun n => @instFintypeSum (A.carrier n) (B.carrier n) (A.fintype n) (B.fintype n),
+    fun n x => Sum.elim (A.param n) (B.param n) x⟩
+
+private theorem horizPoly_plift {R : Type*} [Semiring R] (p : Prop) [Decidable p] (k : ℕ) :
+    (∑ _ : PLift p, (Polynomial.X : Polynomial R) ^ k) = if p then Polynomial.X ^ k else 0 := by
+  split_ifs with h
+  · have : Unique (PLift p) := ⟨⟨⟨h⟩⟩, fun _ => rfl⟩
+    rw [Fintype.sum_unique]
+  · have : IsEmpty (PLift p) := ⟨fun ⟨hp⟩ => h hp⟩
+    rw [Fintype.sum_empty]
+
+section BasicBGF
+variable {R : Type*} [Semiring R]
+
+@[simp, scoped grind =]
+theorem horizPoly_empty (n : ℕ) : empty.horizPoly n R = 0 := Fintype.sum_empty (ι := Empty) _
+
+@[simp, scoped grind =]
+theorem horizPoly_epsilon (n : ℕ) : epsilon.horizPoly n R = if n = 0 then 1 else 0 := by
+  dsimp only [horizPoly, epsilon]
+  simpa only [pow_zero] using horizPoly_plift (R := R) (n = 0) 0
+
+@[simp, scoped grind =]
+theorem horizPoly_atom (n : ℕ) : atom.horizPoly n R = if n = 1 then 1 else 0 := by
+  dsimp only [horizPoly, atom]
+  simpa only [pow_zero] using horizPoly_plift (R := R) (n = 1) 0
+
+@[simp, scoped grind =]
+theorem horizPoly_markedAtom (n : ℕ) :
+    markedAtom.horizPoly n R = if n = 1 then Polynomial.X else 0 := by
+  dsimp only [horizPoly, markedAtom]
+  simpa only [pow_one] using horizPoly_plift (R := R) (n = 1) 1
+
+@[simp, scoped grind =]
+theorem horizPoly_mark (A : ParamClass) (n : ℕ) :
+    A.mark.horizPoly n R = Polynomial.X * A.horizPoly n R := by
+  rw [horizPoly, horizPoly, Finset.mul_sum]
+  exact Finset.sum_congr rfl fun x _ => pow_succ' Polynomial.X (A.param n x)
+
+@[simp, scoped grind =]
+theorem horizPoly_pos_zero (A : ParamClass) : A.pos.horizPoly 0 R = 0 :=
+  Fintype.sum_empty (ι := Empty) _
+
+@[simp, scoped grind =]
+theorem horizPoly_pos_succ (A : ParamClass) (n : ℕ) :
+    A.pos.horizPoly (n + 1) R = A.horizPoly (n + 1) R := rfl
+
+@[simp, scoped grind =]
+theorem horizPoly_sum (A B : ParamClass) (n : ℕ) :
+    (A.sum B).horizPoly n R = A.horizPoly n R + B.horizPoly n R := by
+  change (∑ x : A.carrier n ⊕ B.carrier n,
+    (Polynomial.X : Polynomial R) ^ Sum.elim (A.param n) (B.param n) x) = _
+  rw [Fintype.sum_sum_type]
+  rfl
+
+@[simp, scoped grind =]
+theorem bgf_empty : empty.bgf R = 0 := PowerSeries.ext fun n => by simp
+
+@[simp, scoped grind =]
+theorem bgf_epsilon : epsilon.bgf R = 1 :=
+  PowerSeries.ext fun n => by cases n <;> simp [PowerSeries.coeff_one]
+
+@[simp, scoped grind =]
+theorem bgf_atom : atom.bgf R = PowerSeries.X :=
+  PowerSeries.ext fun n => by rcases n with _ | _ | n <;> simp [PowerSeries.coeff_X]
+
+/-- **Marked Atom BGF**: `markedAtom.bgf R = C u * z`. -/
+@[simp, scoped grind =]
+theorem bgf_markedAtom : markedAtom.bgf R = PowerSeries.C Polynomial.X * PowerSeries.X :=
+  PowerSeries.ext fun n => by
+    rcases n with _ | _ | n <;> simp [PowerSeries.coeff_C_mul, PowerSeries.coeff_X]
+
+/-- **Marking Transfer Theorem**: incrementing `χ` multiplies the BGF by `u`. -/
+@[simp, scoped grind =]
+theorem bgf_mark (A : ParamClass) : A.mark.bgf R = PowerSeries.C Polynomial.X * A.bgf R :=
+  PowerSeries.ext fun n => by simp [PowerSeries.coeff_C_mul]
+
+/-- **Disjoint Union BGF Transfer Theorem**: `(A + B)(z, u) = A(z, u) + B(z, u)`. -/
+@[simp, scoped grind =]
+theorem bgf_sum (A B : ParamClass) : (A.sum B).bgf R = A.bgf R + B.bgf R :=
+  PowerSeries.ext fun n => by simp
+
+end BasicBGF
+
+/-! ### Additive-parameter Cartesian product `A × B` -/
+
+/-- An element of the unlabelled Cartesian product `A × B` of total size `n`. -/
+structure ProdElem (A B : ParamClass) (n : ℕ) where
+  /-- Size `k ≤ n` allocated to the `A`-component. -/
+  fstSize : Fin (n + 1)
+  /-- `A`-component of size `fstSize`. -/
+  fst : A.carrier fstSize.val
+  /-- `B`-component of size `n - fstSize`. -/
+  snd : B.carrier (n - fstSize.val)
+
+instance instFintypeProdElem (A B : ParamClass) (n : ℕ) : Fintype (ProdElem A B n) :=
+  Fintype.ofEquiv (Σ k : Fin (n + 1), A.carrier k.val × B.carrier (n - k.val))
+    ⟨fun ⟨k, a, b⟩ => ⟨k, a, b⟩, fun x => ⟨x.fstSize, x.fst, x.snd⟩,
+      fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
+
+/-- Unlabelled Cartesian product `A × B` with additive parameter `χ(a, b) = χ_A(a) + χ_B(b)`. -/
+@[expose] def prod (A B : ParamClass) : ParamClass where
+  carrier := ProdElem A B
+  fintype _ := inferInstance
+  param n x := A.param x.fstSize.val x.fst + B.param (n - x.fstSize.val) x.snd
+
+/-- Horizontal polynomial of `A × B` is the Cauchy convolution of horizontal polynomials. -/
+theorem horizPoly_prod {R : Type*} [Semiring R] (A B : ParamClass) (n : ℕ) :
+    (A.prod B).horizPoly n R =
+      ∑ k ∈ Finset.range (n + 1), A.horizPoly k R * B.horizPoly (n - k) R := by
+  let e : (Σ k : Fin (n + 1), A.carrier k.val × B.carrier (n - k.val)) ≃ ProdElem A B n :=
+    ⟨fun p => ⟨p.fst, p.snd.fst, p.snd.snd⟩, fun x => ⟨x.fstSize, x.fst, x.snd⟩,
+      fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
+  conv_lhs => dsimp only [horizPoly, prod, instFintypeCarrier]
+  rw [← Equiv.sum_comp e, Fintype.sum_sigma]
+  simp only [e, Equiv.coe_fn_mk]
+  rw [Fin.sum_univ_eq_sum_range (fun k => ∑ p : A.carrier k × B.carrier (n - k),
+    (Polynomial.X : Polynomial R) ^ (A.param k p.fst + B.param (n - k) p.snd))]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [Fintype.sum_prod_type, horizPoly, horizPoly, Finset.sum_mul]
+  exact Finset.sum_congr rfl fun a _ => by
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun b _ => pow_add _ _ _
+
+/-- **Cartesian Product BGF Transfer Theorem**: `(A.prod B).bgf R = A.bgf R * B.bgf R`. -/
+@[simp, scoped grind =]
+theorem bgf_prod {R : Type*} [Semiring R] (A B : ParamClass) :
+    (A.prod B).bgf R = A.bgf R * B.bgf R :=
+  PowerSeries.ext fun n => by
+    rw [coeff_bgf, horizPoly_prod, PowerSeries.coeff_mul,
+      Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
+    simp only [coeff_bgf]
+
+/-! ### Additive-parameter unlabelled sequence `SEQ(A)` -/
+
+/-- An element of the unlabelled sequence `SEQ(A)` of total size `n`: a composition of `n`
+together with an `A`-structure on each block. -/
+structure SeqElem (A : ParamClass) (n : ℕ) where
+  /-- Composition giving the positive block sizes summing to `n`. -/
+  comp : Composition n
+  /-- `A`-structure assigned to each block of `comp`. -/
+  val : ∀ i : Fin comp.length, A.carrier (comp.blocksFun i)
+
+instance instFintypeSeqElem (A : ParamClass) (n : ℕ) : Fintype (SeqElem A n) :=
+  Fintype.ofEquiv (Σ c : Composition n, ∀ i : Fin c.length, A.carrier (c.blocksFun i))
+    ⟨fun ⟨c, v⟩ => ⟨c, v⟩, fun x => ⟨x.comp, x.val⟩, fun ⟨_, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩
+
+/-- Unlabelled sequence construction `SEQ(A)` with additive parameter across blocks. -/
+@[expose] def seq (A : ParamClass) : ParamClass where
+  carrier := SeqElem A
+  fintype _ := inferInstance
+  param _ x := ∑ i : Fin x.comp.length, A.param (x.comp.blocksFun i) (x.val i)
+
+private def compositionSuccEquiv (n : ℕ) :
+    Composition (n + 1) ≃ Σ k : Fin (n + 1), Composition (n - k.val) where
+  toFun c :=
+    match hb : c.blocks with
+    | [] => absurd ((c.blocks_eq_nil).mp hb) (Nat.succ_ne_zero n)
+    | b :: bs =>
+      have hbpos : 0 < b := c.blocks_pos (hb ▸ List.mem_cons_self)
+      have hbsum : b + bs.sum = n + 1 := by simpa [hb] using c.blocks_sum
+      ⟨⟨b - 1, by omega⟩, ⟨bs, fun hi => c.blocks_pos (hb ▸ List.mem_cons_of_mem _ hi),
+        show bs.sum = n - (b - 1) by omega⟩⟩
+  invFun p := ⟨(p.fst.val + 1) :: p.snd.blocks,
+    fun {i} hi => by
+      rcases List.mem_cons.mp hi with rfl | hmem
+      · exact Nat.succ_pos _
+      · exact p.snd.blocks_pos hmem,
+    by rw [List.sum_cons, p.snd.blocks_sum]; omega⟩
+  left_inv c := by
+    apply Composition.ext
+    dsimp only
+    split
+    next hb => exact absurd ((c.blocks_eq_nil).mp hb) (Nat.succ_ne_zero n)
+    next b bs hb =>
+      have hbpos : 0 < b := c.blocks_pos (hb ▸ List.mem_cons_self)
+      simp [hb, Nat.sub_add_cancel hbpos]
+  right_inv p := by
+    rcases p with ⟨k, t⟩
+    refine Sigma.ext (Fin.ext (by simp)) (heq_of_eq (Composition.ext (by simp)))
+
+private def seqHeadEquiv (A : ParamClass) {n : ℕ} (k : Fin (n + 1)) (t : Composition (n - k.val)) :
+    (A.carrier (k.val + 1) × (∀ j : Fin t.length, A.carrier (t.blocksFun j))) ≃
+      (∀ i : Fin ((compositionSuccEquiv n).symm ⟨k, t⟩).length,
+        A.carrier (((compositionSuccEquiv n).symm ⟨k, t⟩).blocksFun i)) where
+  toFun p i := Fin.cases p.fst p.snd i
+  invFun f := (f ⟨0, Nat.succ_pos t.length⟩, fun j => f ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩)
+  left_inv := fun ⟨_, _⟩ => rfl
+  right_inv _ := funext fun i => Fin.cases rfl (fun _ => rfl) i
+
+/-- At size `0`, the unique empty sequence has parameter `0`, so `A.seq.horizPoly 0 R = 1`. -/
+@[simp, scoped grind =]
+theorem horizPoly_seq_zero {R : Type*} [Semiring R] (A : ParamClass) :
+    A.seq.horizPoly 0 R = 1 := by
+  let c₀ : Composition 0 := ⟨[], fun h => absurd h List.not_mem_nil, rfl⟩
+  let x₀ : SeqElem A 0 := ⟨c₀, fun i => absurd (show i.val < 0 from i.isLt) (Nat.not_lt_zero _)⟩
+  conv_lhs => dsimp only [horizPoly, seq, instFintypeCarrier]
+  rw [Finset.sum_eq_single x₀]
+  · change (Polynomial.X : Polynomial R) ^ (∑ i : Fin 0, _) = 1
+    simp
+  · intro x _ hne
+    refine absurd ?_ hne
+    cases x with
+    | mk c v =>
+      have hc : c = c₀ := Composition.ext (by simp [c₀])
+      subst hc
+      congr 1
+      funext i
+      exact absurd (show i.val < 0 from i.isLt) (Nat.not_lt_zero _)
+  · intro h
+    exact absurd (Finset.mem_univ x₀) h
+
+/-- Horizontal polynomial recurrence for `SEQ(A)` at size `n + 1`. -/
+theorem horizPoly_seq_succ {R : Type*} [Semiring R] (A : ParamClass) (n : ℕ) :
+    A.seq.horizPoly (n + 1) R =
+      ∑ k ∈ Finset.range (n + 1), A.horizPoly (k + 1) R * A.seq.horizPoly (n - k) R := by
+  let eSeq (m : ℕ) : (Σ c : Composition m, ∀ i : Fin c.length, A.carrier (c.blocksFun i)) ≃
+      SeqElem A m :=
+    ⟨fun p => ⟨p.fst, p.snd⟩, fun x => ⟨x.comp, x.val⟩, fun ⟨_, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩
+  conv_lhs => dsimp only [horizPoly, seq, instFintypeCarrier]
+  rw [← Equiv.sum_comp (eSeq (n + 1)), Fintype.sum_sigma,
+    ← Equiv.sum_comp (compositionSuccEquiv n).symm, Fintype.sum_sigma]
+  simp only [eSeq, Equiv.coe_fn_mk]
+  have houter : ∀ k : Fin (n + 1),
+      (∑ t : Composition (n - k.val),
+        ∑ v : ∀ i : Fin ((compositionSuccEquiv n).symm ⟨k, t⟩).length,
+          A.carrier (((compositionSuccEquiv n).symm ⟨k, t⟩).blocksFun i),
+          (Polynomial.X : Polynomial R) ^ (∑ i, A.param _ (v i))) =
+      A.horizPoly (k.val + 1) R * A.seq.horizPoly (n - k.val) R := fun k => by
+    have hstep : ∀ t : Composition (n - k.val),
+        (∑ v : ∀ i : Fin ((compositionSuccEquiv n).symm ⟨k, t⟩).length,
+          A.carrier (((compositionSuccEquiv n).symm ⟨k, t⟩).blocksFun i),
+            (Polynomial.X : Polynomial R) ^ (∑ i, A.param _ (v i))) =
+        A.horizPoly (k.val + 1) R *
+          ∑ vt : ∀ j : Fin t.length, A.carrier (t.blocksFun j),
+            (Polynomial.X : Polynomial R) ^ (∑ j, A.param (t.blocksFun j) (vt j)) := fun t => by
+      rw [← Equiv.sum_comp (seqHeadEquiv A k t), Fintype.sum_prod_type, horizPoly, Finset.sum_mul]
+      refine Finset.sum_congr rfl fun a _ => ?_
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun vt _ => ?_
+      rw [← pow_add]
+      refine congrArg (Polynomial.X ^ ·) ?_
+      change (∑ i : Fin (t.length + 1), _) = _
+      rw [Fin.sum_univ_succ]
+      rfl
+    simp_rw [hstep, ← Finset.mul_sum]
+    congr 1
+    conv_rhs => dsimp only [horizPoly, seq, instFintypeCarrier]
+    rw [← Equiv.sum_comp (eSeq (n - k.val)), Fintype.sum_sigma]
+    simp only [eSeq, Equiv.coe_fn_mk]
+  simp_rw [houter]
+  exact Fin.sum_univ_eq_sum_range (fun k => A.horizPoly (k + 1) R * A.seq.horizPoly (n - k) R)
+    (n + 1)
+
+/-- **Sequence BGF Transfer Theorem**: if `A.count 0 = 0`, then
+`(1 - A.bgf R) * A.seq.bgf R = 1`. -/
+theorem one_sub_mul_bgf_seq {R : Type*} [CommRing R] {A : ParamClass} (h0 : A.count 0 = 0) :
+    (1 - A.bgf R) * A.seq.bgf R = 1 := by
+  have hA0 : A.horizPoly 0 R = 0 := by
+    have : IsEmpty (A.carrier 0) := Fintype.card_eq_zero_iff.mp h0
+    exact Fintype.sum_empty (ι := A.carrier 0) _
+  have heq : A.seq.bgf R = 1 + A.bgf R * A.seq.bgf R := PowerSeries.ext fun n => by
+    cases n with
+    | zero =>
+      rw [coeff_bgf, horizPoly_seq_zero, map_add, PowerSeries.coeff_one, ite_eq_left rfl,
+        PowerSeries.coeff_mul, Finset.Nat.antidiagonal_zero, Finset.sum_singleton, coeff_bgf, hA0,
+        zero_mul, add_zero]
+    | succ n =>
+      rw [coeff_bgf, horizPoly_seq_succ, map_add, PowerSeries.coeff_one,
+        ite_eq_right (Nat.succ_ne_zero n), zero_add, PowerSeries.coeff_mul,
+        Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
+      conv_rhs => rw [Finset.sum_range_succ']
+      rw [coeff_bgf, hA0, zero_mul, add_zero]
+      exact Finset.sum_congr rfl fun k _ => by rw [coeff_bgf, coeff_bgf, Nat.succ_sub_succ]
+  linear_combination heq
+
+/-- **Marked Sequence BGF Transfer Theorem**: if `A.count 0 = 0`, marking each block of `SEQ(A)`
+yields `(1 - C u * A.bgf R) * A.mark.seq.bgf R = 1`. -/
+theorem one_sub_C_X_mul_bgf_mark_seq {R : Type*} [CommRing R] {A : ParamClass}
+    (h0 : A.count 0 = 0) :
+    (1 - PowerSeries.C Polynomial.X * A.bgf R) * A.mark.seq.bgf R = 1 := by
+  rw [← bgf_mark]
+  exact one_sub_mul_bgf_seq (A := A.mark) h0
+
+/-! ### Labelled additive-parameter product `A ⋆ B` -/
+
+/-- Labelled product `A ⋆ B` on parameterized classes with additive parameter
+`χ(a, b) = χ_A(a) + χ_B(b)`. -/
+@[expose] def lprod (A B : ParamClass) : ParamClass where
+  carrier := LabelledClass.LProdElem A.toLabelledClass B.toLabelledClass
+  fintype _ := inferInstance
+  param n x := A.param x.labels.card x.fst + B.param (n - x.labels.card) x.snd
+
+/-- Horizontal polynomial of the labelled product `A ⋆ B`: binomial convolution of horizontal
+polynomials. -/
+theorem horizPoly_lprod {R : Type*} [Semiring R] (A B : ParamClass) (n : ℕ) :
+    (A.lprod B).horizPoly n R =
+      ∑ k ∈ Finset.range (n + 1),
+        Polynomial.C (n.choose k : R) * A.horizPoly k R * B.horizPoly (n - k) R := by
+  let e : (Σ S : Finset (Fin n), A.carrier S.card × B.carrier (n - S.card)) ≃
+      LabelledClass.LProdElem A.toLabelledClass B.toLabelledClass n :=
+    ⟨fun p => ⟨p.fst, p.snd.fst, p.snd.snd⟩, fun x => ⟨x.labels, x.fst, x.snd⟩,
+      fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
+  conv_lhs => dsimp only [horizPoly, lprod, instFintypeCarrier]
+  rw [← Equiv.sum_comp e, Fintype.sum_sigma]
+  change (∑ S : Finset (Fin n), ∑ p : A.carrier S.card × B.carrier (n - S.card),
+    (Polynomial.X : Polynomial R) ^ (A.param S.card p.fst + B.param (n - S.card) p.snd)) = _
+  have hinner : ∀ S : Finset (Fin n),
+      (∑ p : A.carrier S.card × B.carrier (n - S.card),
+        (Polynomial.X : Polynomial R) ^ (A.param S.card p.fst + B.param (n - S.card) p.snd)) =
+      A.horizPoly S.card R * B.horizPoly (n - S.card) R := fun S => by
+    rw [Fintype.sum_prod_type, horizPoly, horizPoly, Finset.sum_mul]
+    exact Finset.sum_congr rfl fun a _ => by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun b _ => pow_add _ _ _
+  simp_rw [hinner]
+  change (∑ S ∈ (Finset.univ : Finset (Fin n)).powerset,
+    A.horizPoly S.card R * B.horizPoly (n - S.card) R) = _
+  rw [← Finset.sum_fiberwise_of_maps_to (g := Finset.card) (t := Finset.range (n + 1)) fun S _ =>
+    Finset.mem_range.mpr (Nat.lt_succ_of_le (by simpa using Finset.card_le_univ S))]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [Finset.sum_congr rfl fun S hS => by rw [(Finset.mem_filter.mp hS).right],
+    Finset.sum_const, nsmul_eq_mul, ← Finset.powersetCard_eq_filter, Finset.card_powersetCard,
+    Finset.card_univ, Fintype.card_fin, Polynomial.C_eq_natCast, mul_assoc]
+
+/-- **Labelled Product Exponential BGF Transfer Theorem**:
+`(A.lprod B).ebgf R = A.ebgf R * B.ebgf R`. -/
+@[simp, scoped grind =]
+theorem ebgf_lprod {R : Type*} [CommRing R] [Algebra ℚ R] (A B : ParamClass) :
+    (A.lprod B).ebgf R = A.ebgf R * B.ebgf R := PowerSeries.ext fun n => by
+  rw [coeff_ebgf, horizPoly_lprod, Finset.smul_sum, PowerSeries.coeff_mul,
+    Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
+  refine Finset.sum_congr rfl fun k hk => ?_
+  have hq : (n.factorial : ℚ)⁻¹ * (n.choose k : ℚ) =
+      (k.factorial : ℚ)⁻¹ * ((n - k).factorial : ℚ)⁻¹ := by
+    rw [mul_comm, ← div_eq_mul_inv,
+      LabelledClass.choose_div_factorial (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))]
+  have hC : Polynomial.C (algebraMap ℚ R (n.factorial : ℚ)⁻¹) * Polynomial.C (n.choose k : R) =
+      Polynomial.C (algebraMap ℚ R (k.factorial : ℚ)⁻¹) *
+        Polynomial.C (algebraMap ℚ R ((n - k).factorial : ℚ)⁻¹) := by
+    rw [← Polynomial.C_mul, ← Polynomial.C_mul, show (n.choose k : R) = algebraMap ℚ R (n.choose k)
+      by simp, ← map_mul, ← map_mul, hq]
+  rw [coeff_ebgf, coeff_ebgf, Polynomial.smul_eq_C_mul, Polynomial.smul_eq_C_mul,
+    Polynomial.smul_eq_C_mul]
+  linear_combination (A.horizPoly k R * B.horizPoly (n - k) R) * hC
+
+/-! ### Classical parameter examples -/
+
+/-- Binary strings of length `n`, parameterized by the number of `true` (`1`) bits. -/
+@[expose] def binaryStrings : ParamClass where
+  carrier n := Fin n → Bool
+  fintype _ := inferInstance
+  param _ f := (Finset.univ.filter fun i => f i = true).card
+
+/-- Horizontal polynomial for `1`-bits in binary strings: `(1 + u)^n`. -/
+@[simp, scoped grind =]
+theorem horizPoly_binaryStrings {R : Type*} [CommSemiring R] (n : ℕ) :
+    binaryStrings.horizPoly n R = (1 + Polynomial.X) ^ n := by
+  induction n with
+  | zero =>
+    conv_lhs => dsimp only [horizPoly, binaryStrings, instFintypeCarrier]
+    rw [Fintype.sum_unique]
+    simp
+  | succ n ih =>
+    let e : (Bool × (Fin n → Bool)) ≃ (Fin (n + 1) → Bool) :=
+      ⟨fun p => Fin.cons (α := fun _ => Bool) p.fst p.snd, fun f => (f 0, fun i => f i.succ),
+        fun ⟨b, g⟩ => Prod.ext (Fin.cons_zero (α := fun _ => Bool) b g)
+          (funext fun i => Fin.cons_succ (α := fun _ => Bool) b g i),
+        fun f => funext fun i => Fin.cases (Fin.cons_zero (α := fun _ => Bool) _ _)
+          (fun j => Fin.cons_succ (α := fun _ => Bool) _ _ j) i⟩
+    conv_lhs => dsimp only [horizPoly, binaryStrings, instFintypeCarrier]
+    rw [← Equiv.sum_comp e, Fintype.sum_prod_type, Fintype.sum_bool, pow_succ', add_mul, one_mul,
+      ← ih, horizPoly, Finset.mul_sum]
+    have hcard : ∀ (b : Bool) (g : Fin n → Bool),
+        (Finset.univ.filter fun i : Fin (n + 1) =>
+            Fin.cons (α := fun _ => Bool) b g i = true).card =
+          (if b = true then 1 else 0) + binaryStrings.param n g := fun b g => by
+      dsimp only [binaryStrings]
+      rw [Finset.card_filter, Finset.card_filter, Fin.sum_univ_succ]
+      simp [Fin.cons_zero, Fin.cons_succ]
+    simp only [e, Equiv.coe_fn_mk]
+    simp_rw [hcard]
+    simp only [Bool.false_eq_true, ↓reduceIte, zero_add, add_comm 1, pow_succ']
+    exact add_comm _ _
+
+/-- Ordinary BGF of `1`-bits in binary strings: `(1 - (1 + u) z) B(z, u) = 1`. -/
+theorem one_sub_mul_bgf_binaryStrings {R : Type*} [CommRing R] :
+    (1 - PowerSeries.C (1 + Polynomial.X) * PowerSeries.X) * binaryStrings.bgf R = 1 :=
+  PowerSeries.ext fun n => by
+    rw [sub_mul, one_mul, map_sub, mul_assoc, PowerSeries.coeff_C_mul]
+    cases n with
+    | zero => simp [PowerSeries.coeff_one]
+    | succ n =>
+      rw [PowerSeries.coeff_succ_X_mul, coeff_bgf, coeff_bgf, horizPoly_binaryStrings,
+        horizPoly_binaryStrings, pow_succ', sub_self, PowerSeries.coeff_one,
+        ite_eq_right (Nat.succ_ne_zero n)]
+
+/-- Exact mean number of `1`-bits in a uniform binary string of length `n`: `n / 2`. -/
+theorem meanParam_binaryStrings {R : Type*} [Field R] [CharZero R] (n : ℕ) :
+    binaryStrings.meanParam n R = (n : R) / 2 := by
+  rw [meanParam_eq_bgf, horizPoly_binaryStrings, Polynomial.derivative_pow, map_add,
+    Polynomial.derivative_one, Polynomial.derivative_X, zero_add, mul_one]
+  simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_add,
+    Polynomial.eval_one, Polynomial.eval_X, one_add_one_eq_two]
+  cases n with
+  | zero => simp
+  | succ n =>
+    rw [Nat.add_sub_cancel, pow_succ]
+    have h2 : (2 : R) ^ n ≠ 0 := pow_ne_zero n two_ne_zero
+    field_simp
+
+/-- Exact variance of the number of `1`-bits in a uniform binary string of length `n`: `n / 4`. -/
+theorem varianceParam_binaryStrings {R : Type*} [Field R] [CharZero R] (n : ℕ) :
+    binaryStrings.varianceParam n R = (n : R) / 4 := by
+  have h1 : Polynomial.derivative ((1 + Polynomial.X : Polynomial R) ^ n) =
+      Polynomial.C (n : R) * (1 + Polynomial.X) ^ (n - 1) := by
+    rw [Polynomial.derivative_pow, map_add, Polynomial.derivative_one, Polynomial.derivative_X,
+      zero_add, mul_one]
+  have h2 : Polynomial.derivative (Polynomial.derivative ((1 + Polynomial.X : Polynomial R) ^ n)) =
+      Polynomial.C (n : R) * Polynomial.C ((n - 1 : ℕ) : R) * (1 + Polynomial.X) ^ (n - 2) := by
+    rw [h1, Polynomial.derivative_C_mul, Polynomial.derivative_pow, map_add,
+      Polynomial.derivative_one, Polynomial.derivative_X, zero_add, mul_one, mul_assoc,
+      show n - 1 - 1 = n - 2 by omega]
+  rw [varianceParam_eq_bgf, horizPoly_binaryStrings, h2, h1]
+  simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_add,
+    Polynomial.eval_one, Polynomial.eval_X, one_add_one_eq_two]
+  rcases n with _ | _ | n
+  · simp
+  · norm_num
+  · rw [show n + 2 - 2 = n by omega, show n + 2 - 1 = n + 1 by omega, pow_succ, pow_succ]
+    have h2n : (2 : R) ^ n ≠ 0 := pow_ne_zero n two_ne_zero
+    push_cast
+    field_simp
+    ring
+
+/-- Permutations of `Fin n`, parameterized by the number of disjoint cycles
+(`StirlingBellBernoulli.stirlingCycleCount`). -/
+@[expose] def permCycles : ParamClass where
+  carrier n := Equiv.Perm (Fin n)
+  fintype _ := inferInstance
+  param _ σ := StirlingBellBernoulli.stirlingCycleCount σ
+
+/-- Horizontal polynomial for permutation cycle counts (rising factorial / Stirling numbers of
+the first kind): `∏_{j=0}^{n-1} (u + j)`. -/
+@[simp, scoped grind =]
+theorem horizPoly_permCycles {R : Type*} [CommRing R] (n : ℕ) :
+    permCycles.horizPoly n R = ∏ j ∈ Finset.range n, (Polynomial.X + Polynomial.C (j : R)) := by
+  have hle : ∀ σ : Equiv.Perm (Fin n), permCycles.param n σ ≤ n := fun σ => by
+    dsimp only [permCycles, StirlingBellBernoulli.stirlingCycleCount]
+    simpa only [Finset.card_univ, Fintype.card_fin] using
+      Finset.card_le_univ (Finset.univ.filter fun v : Fin n => ∀ t : Fin n, v ≤ (σ ^ t.val) v)
+  rw [horizPoly_eq_sum_range permCycles n n hle]
+  have hcnt : ∀ k, permCycles.countWithParam n k = Nat.stirlingFirst n k :=
+    StirlingBellBernoulli.card_perm_cycleCount_eq_stirlingFirst n
+  simp_rw [hcnt]
+  rw [← (StirlingBellBernoulli.stirling_pochhammer_expansions R n).left]
+  clear hle hcnt
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [ascPochhammer_succ_right, ih, Finset.prod_range_succ, Polynomial.C_eq_natCast]
+
+private theorem permCycles_moments_ind {R : Type*} [Field R] [CharZero R] (n : ℕ) :
+    let P := ∏ j ∈ Finset.range n, (Polynomial.X + Polynomial.C (j : R))
+    P.eval 1 ≠ 0 ∧
+      (Polynomial.derivative P).eval 1 / P.eval 1 = (harmonic n : R) ∧
+      (Polynomial.derivative (Polynomial.derivative P)).eval 1 / P.eval 1 +
+          (Polynomial.derivative P).eval 1 / P.eval 1 -
+          ((Polynomial.derivative P).eval 1 / P.eval 1) ^ 2 =
+        (harmonic n : R) - ∑ k ∈ Finset.range n, (((k : R) + 1) ^ 2)⁻¹ := by
+  induction n with
+  | zero => simp [harmonic]
+  | succ n ih =>
+    obtain ⟨hP0, hmean, hvar⟩ := ih
+    set P : Polynomial R := ∏ j ∈ Finset.range n, (Polynomial.X + Polynomial.C (j : R))
+    set Q : Polynomial R := Polynomial.X + Polynomial.C (n : R)
+    have hPQ : (∏ j ∈ Finset.range (n + 1), (Polynomial.X + Polynomial.C (j : R))) = P * Q :=
+      Finset.prod_range_succ _ n
+    have hQ1 : Q.eval 1 = (n : R) + 1 := by simp [Q, add_comm]
+    have hQ1ne : Q.eval 1 ≠ 0 := by
+      rw [hQ1]
+      exact Nat.cast_add_one_ne_zero n
+    have hdQ : Polynomial.derivative Q = 1 := by simp [Q]
+    have hdPQ : Polynomial.derivative (P * Q) = Polynomial.derivative P * Q + P := by
+      rw [Polynomial.derivative_mul, hdQ, mul_one]
+    have hddPQ : Polynomial.derivative (Polynomial.derivative (P * Q)) =
+        Polynomial.derivative (Polynomial.derivative P) * Q + 2 * Polynomial.derivative P := by
+      rw [hdPQ, map_add, Polynomial.derivative_mul, hdQ, mul_one]
+      ring
+    have hPQ0 : (P * Q).eval 1 ≠ 0 := by
+      rw [Polynomial.eval_mul]
+      exact mul_ne_zero hP0 hQ1ne
+    have hharm : (harmonic (n + 1) : R) = (harmonic n : R) + ((n : R) + 1)⁻¹ := by
+      rw [harmonic_succ, Rat.cast_add, Rat.cast_inv, Rat.cast_natCast, Nat.cast_add_one]
+    have hn1 : (n : R) + 1 ≠ 0 := Nat.cast_add_one_ne_zero n
+    refine ⟨hPQ ▸ hPQ0, ?_, ?_⟩
+    · rw [hPQ, hdPQ, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_mul, hharm, ← hmean,
+        hQ1]
+      field_simp
+    · have hsum : (∑ k ∈ Finset.range n, (((k : R) + 1) ^ 2)⁻¹) =
+          (harmonic n : R) -
+            ((Polynomial.derivative (Polynomial.derivative P)).eval 1 / P.eval 1 +
+              (Polynomial.derivative P).eval 1 / P.eval 1 -
+              ((Polynomial.derivative P).eval 1 / P.eval 1) ^ 2) := by
+        linear_combination hvar
+      rw [hPQ, hddPQ, hdPQ, Polynomial.eval_add, Polynomial.eval_add, Polynomial.eval_mul,
+        Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_ofNat,
+        Finset.sum_range_succ, hharm, hsum, ← hmean, hQ1]
+      field_simp
+      ring
+
+/-- **Mean Cycles in a Random Permutation** (Flajolet & Sedgewick, Ch. III):
+`E_n[cycles] = H_n`, the `n`-th harmonic number. -/
+theorem meanParam_permCycles {R : Type*} [Field R] [CharZero R] (n : ℕ) :
+    permCycles.meanParam n R = (harmonic n : R) := by
+  rw [meanParam_eq_bgf, horizPoly_permCycles]
+  exact (permCycles_moments_ind (R := R) n).right.left
+
+/-- **Variance of Cycles in a Random Permutation** (Flajolet & Sedgewick, Ch. III):
+`Var_n[cycles] = H_n - ∑_{k=1}^n 1 / k²`. -/
+theorem varianceParam_permCycles {R : Type*} [Field R] [CharZero R] (n : ℕ) :
+    permCycles.varianceParam n R =
+      (harmonic n : R) - ∑ k ∈ Finset.range n, (((k : R) + 1) ^ 2)⁻¹ := by
+  rw [varianceParam_eq_bgf, horizPoly_permCycles]
+  exact (permCycles_moments_ind (R := R) n).right.right
+
+/-- Integer compositions of `n`, parameterized by the number of summands (`Composition.length`). -/
+@[expose] def compositions : ParamClass where
+  carrier n := Composition n
+  fintype _ := inferInstance
+  param _ c := c.length
+
+/-- At size `0`, the unique empty composition has `0` summands, so `horizPoly 0 = 1`. -/
+@[simp, scoped grind =]
+theorem horizPoly_compositions_zero {R : Type*} [Semiring R] :
+    compositions.horizPoly 0 R = 1 := by
+  let c₀ : Composition 0 := ⟨[], fun h => absurd h List.not_mem_nil, rfl⟩
+  conv_lhs => dsimp only [horizPoly, compositions, instFintypeCarrier]
+  rw [Finset.sum_eq_single c₀]
+  · simp [c₀, Composition.length]
+  · intro c _ hne
+    exact absurd (Composition.ext (by simp [c₀])) hne
+  · intro h
+    exact absurd (Finset.mem_univ c₀) h
+
+private theorem horizPoly_compositions_rec {R : Type*} [Semiring R] (n : ℕ) :
+    compositions.horizPoly (n + 1) R =
+      ∑ k ∈ Finset.range (n + 1), Polynomial.X * compositions.horizPoly (n - k) R := by
+  conv_lhs => dsimp only [horizPoly, compositions, instFintypeCarrier]
+  rw [← Equiv.sum_comp (compositionSuccEquiv n).symm, Fintype.sum_sigma]
+  have hlen : ∀ (k : Fin (n + 1)) (c : Composition (n - k.val)),
+      ((compositionSuccEquiv n).symm ⟨k, c⟩).length = c.length + 1 := fun _ _ => rfl
+  simp_rw [hlen]
+  rw [Fin.sum_univ_eq_sum_range (fun k => ∑ c : Composition (n - k),
+    (Polynomial.X : Polynomial R) ^ (c.length + 1))]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [horizPoly, Finset.mul_sum]
+  exact Finset.sum_congr rfl fun c _ => pow_succ' _ _
+
+/-- Horizontal polynomial for the number of summands in integer compositions of `n ≥ 1`:
+`u (1 + u)^{n - 1}`. -/
+theorem horizPoly_compositions {R : Type*} [CommSemiring R] {n : ℕ} (hn : 1 ≤ n) :
+    compositions.horizPoly n R = Polynomial.X * (1 + Polynomial.X) ^ (n - 1) := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
+  clear hn
+  rw [Nat.succ_sub_one]
+  induction m with
+  | zero => simp [horizPoly_compositions_rec]
+  | succ m ih =>
+    rw [horizPoly_compositions_rec (m + 1), Finset.sum_range_succ', Nat.sub_zero]
+    have htail : (∑ k ∈ Finset.range (m + 1),
+        Polynomial.X * compositions.horizPoly (m + 1 - (k + 1)) R) =
+        compositions.horizPoly (m + 1) R := by
+      rw [horizPoly_compositions_rec m]
+      exact Finset.sum_congr rfl fun k _ => by rw [Nat.succ_sub_succ]
+    rw [htail, ih, pow_succ]
+    ring
+
+/-- **Mean Number of Summands in Integer Compositions** (`n ≥ 1`): `E_n[length] = (n + 1) / 2`. -/
+theorem meanParam_compositions {R : Type*} [Field R] [CharZero R] {n : ℕ} (hn : 1 ≤ n) :
+    compositions.meanParam n R = ((n : R) + 1) / 2 := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
+  rw [meanParam_eq_bgf, horizPoly_compositions (Nat.succ_pos m), Nat.succ_sub_one,
+    Polynomial.derivative_mul, Polynomial.derivative_X, one_mul, Polynomial.derivative_pow,
+    map_add, Polynomial.derivative_one, Polynomial.derivative_X, zero_add, mul_one]
+  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_C,
+    Polynomial.eval_one, Polynomial.eval_X, one_add_one_eq_two, one_mul]
+  cases m with
+  | zero => norm_num
+  | succ m =>
+    rw [Nat.add_sub_cancel, pow_succ]
+    have h2m : (2 : R) ^ m ≠ 0 := pow_ne_zero m two_ne_zero
+    push_cast
+    field_simp
+    ring
+
+/-- **Variance of Summands in Integer Compositions** (`n ≥ 1`): `Var_n[length] = (n - 1) / 4`. -/
+theorem varianceParam_compositions {R : Type*} [Field R] [CharZero R] {n : ℕ} (hn : 1 ≤ n) :
+    compositions.varianceParam n R = ((n : R) - 1) / 4 := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
+  have hd1 : Polynomial.derivative (Polynomial.X * (1 + Polynomial.X : Polynomial R) ^ m) =
+      (1 + Polynomial.X) ^ m +
+        Polynomial.X * (Polynomial.C (m : R) * (1 + Polynomial.X) ^ (m - 1)) := by
+    rw [Polynomial.derivative_mul, Polynomial.derivative_X, one_mul, Polynomial.derivative_pow,
+      map_add, Polynomial.derivative_one, Polynomial.derivative_X, zero_add, mul_one]
+  have hd2 : Polynomial.derivative (Polynomial.derivative
+        (Polynomial.X * (1 + Polynomial.X : Polynomial R) ^ m)) =
+      2 * Polynomial.C (m : R) * (1 + Polynomial.X) ^ (m - 1) +
+        Polynomial.X * (Polynomial.C (m : R) * Polynomial.C ((m - 1 : ℕ) : R) *
+          (1 + Polynomial.X) ^ (m - 2)) := by
+    rw [hd1, map_add, Polynomial.derivative_pow, Polynomial.derivative_mul, Polynomial.derivative_X,
+      one_mul, Polynomial.derivative_C_mul, Polynomial.derivative_pow, map_add,
+      Polynomial.derivative_one, Polynomial.derivative_X, zero_add, mul_one,
+      show m - 1 - 1 = m - 2 by omega]
+    ring
+  rw [varianceParam_eq_bgf, horizPoly_compositions (Nat.succ_pos m), Nat.succ_sub_one, hd2, hd1]
+  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_C,
+    Polynomial.eval_ofNat, Polynomial.eval_one, Polynomial.eval_X, one_add_one_eq_two, one_mul]
+  rcases m with _ | _ | m
+  · norm_num
+  · norm_num
+  · rw [show m + 2 - 2 = m by omega, show m + 2 - 1 = m + 1 by omega, pow_succ, pow_succ]
+    have h2m : (2 : R) ^ m ≠ 0 := pow_ne_zero m two_ne_zero
+    push_cast
+    field_simp
+    ring
+
+/-! ### Inline numerical boundary checks -/
+
+private example :
+    binaryStrings.meanParam 4 ℚ = 2 ∧ binaryStrings.varianceParam 4 ℚ = 1 ∧
+    permCycles.meanParam 3 ℚ = 11 / 6 ∧ permCycles.varianceParam 3 ℚ = 17 / 36 ∧
+    compositions.horizPoly 0 ℚ = 1 ∧
+    compositions.meanParam 4 ℚ = 5 / 2 ∧ compositions.varianceParam 4 ℚ = 3 / 4 := by
+  refine ⟨?_, ?_, ?_, ?_, horizPoly_compositions_zero, ?_, ?_⟩
+  · rw [meanParam_binaryStrings]
+    norm_num
+  · rw [varianceParam_binaryStrings]
+    norm_num
+  · rw [meanParam_permCycles]
+    simp only [harmonic, Finset.sum_range_succ, Finset.sum_range_zero]
+    norm_num
+  · rw [varianceParam_permCycles]
+    simp only [harmonic, Finset.sum_range_succ, Finset.sum_range_zero]
+    norm_num
+  · rw [meanParam_compositions (by omega)]
+    norm_num
+  · rw [varianceParam_compositions (by omega)]
+    norm_num
+
+end ParamClass
+
+end Cslib.Combinatorics.Analytic

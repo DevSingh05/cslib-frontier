@@ -9482,6 +9482,7 @@ public import CslibFrontier.DataStructure.FusionTree.WordRAM.Preprocessing
 public import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.FractionBridge
+public import CslibFrontier.Foundations.Combinatorics.Analytic.EGF
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.SaltedPrograms
 public import CslibFrontier.Logics.FirstOrder.Subformula
 public import CslibFrontier.Foundations.Order.WellQuasiOrdersHigmanLemmaAndKruskalTreeTheorem
@@ -10089,6 +10090,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.GapL
 public import CslibFrontier.Computability.MCSP.NP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ListOracle
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.UniqueCurve
+public import CslibFrontier.Foundations.Combinatorics.Analytic.BGF
 public import CslibFrontier.Tactic.Fits.Dominance
 public import CslibFrontier.Foundations.Probability.Gaussian.Quotient
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
