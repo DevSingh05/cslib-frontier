@@ -37,7 +37,7 @@ autoImplicit = false
 [[require]]
 name = "cslib"
 git = "https://github.com/leanprover/cslib"
-rev = "563b555c8d96cd552e9943adf7bf560801c12603"
+rev = "3567d6a501955e1d676f5b5a5723dbbded4c75fe"
 
 [[lean_lib]]
 name = "CslibFrontier"
