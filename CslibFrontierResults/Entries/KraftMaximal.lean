@@ -37,5 +37,5 @@ register_result "maximal-codes-are-complete" where
     over an arbitrary alphabet (the source assumes at least two letters), via the classical \
     insertion of an unbordered word that is not a factor of `C∗`, and the converse (b) for \
     finite codes, which are thin; (b) for infinite thin codes is not formalized. Also records \
-    the Kraft-sum characterization of finite maximal codes over a finite alphabet. Parts \
+    the Kraft-sum characterization of finite maximal codes over a finite nonempty alphabet. Parts \
     (c)–(f) are not formalized."

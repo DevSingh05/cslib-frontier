@@ -83,6 +83,8 @@ theorem isInvariant_infixCondition : infixCondition.IsInvariant := by
   · have := h (φ u) hu (φ x) (φ y) (by simpa [map_mul] using hxuy)
     exact ⟨hne x this.1, hne y this.2⟩
 
+section Presentation
+
 variable {X : Type} {M : Type} [Monoid M]
 
 /-- A surjective morphism whose kernel is the syntactic congruence of `L` identifies its target
@@ -121,8 +123,6 @@ private theorem syntacticConditions_of_hom [Finite X] {L : Language X} {ψ : Fre
       IsDisjunctiveElem (ψ (ofList u)) ∧ ψ (ofList u) ≠ 1 ∧
       (∀ z, IsZeroElem z → ψ (ofList u) ≠ z) ∧
       ∀ x y, ψ (ofList u) = x * ψ (ofList u) * y → x = 1 ∧ y = 1 := by
-  have hctx : ∀ v ∈ L, ∀ p q, p ++ v ++ q ∈ L ↔ p = [] ∧ q = [] := fun v hv =>
-    mem_ctx_iff hL hv
   have hmul : ∀ a b : List X, ψ (ofList a) * ψ (ofList b) = ψ (ofList (a ++ b)) := by
     intro a b; rw [ofList_append, map_mul]
   have hsurj : ∀ m, ∃ w : List X, ψ (ofList w) = m := fun m => by
@@ -134,11 +134,12 @@ private theorem syntacticConditions_of_hom [Finite X] {L : Language X} {ψ : Fre
     refine fun w => ⟨fun h => ?_, by rintro rfl; simp⟩
     have h' : ψ (ofList w) = ψ (ofList []) := by simpa using h
     have := ((hψ w []).mp h' u []).mpr (by simpa using hu)
-    exact ((hctx u hu [] w).mp (by simpa using this)).2
+    exact ((mem_ctx_iff hL hu [] w).mp (by simpa using this)).2
   have hres : ∀ a b, ψ (ofList (a ++ (u ++ u) ++ b)) = ψ (ofList (u ++ u)) := by
     intro a b
     have hno : ∀ a b p q, p ++ (a ++ (u ++ u) ++ b) ++ q ∉ L := fun a b p q h => by
-      have := (hctx u hu (p ++ a) (u ++ b ++ q)).mp (by simpa only [List.append_assoc] using h)
+      have := (mem_ctx_iff hL hu (p ++ a) (u ++ b ++ q)).mp
+        (by simpa only [List.append_assoc] using h)
       exact hu0 (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp this.2).1).1
     refine (hψ _ _).mpr fun p q => ⟨fun h => (hno a b p q h).elim, fun h => ?_⟩
     exact (hno [] [] p q (by simpa using h)).elim
@@ -147,8 +148,7 @@ private theorem syntacticConditions_of_hom [Finite X] {L : Language X} {ψ : Fre
   · obtain ⟨a, rfl⟩ := hsurj x
     obtain ⟨b, rfl⟩ := hsurj y
     rw [hmul, hone, List.append_eq_nil_iff] at hxy
-    rw [hone, hone]
-    exact hxy
+    rwa [hone, hone]
   · obtain ⟨w, rfl⟩ := hsurj m
     rw [hmul, hmul]
     exact ⟨by simpa using hres [] w, by simpa using hres w []⟩
@@ -159,12 +159,11 @@ private theorem syntacticConditions_of_hom [Finite X] {L : Language X} {ψ : Fre
     exact h _ _
   · have := (hz (ψ (ofList u))).1
     rw [← hcz, hmul, hmem] at this
-    exact hu0 ((hctx u hu [] u).mp (by simpa using this)).2
+    exact hu0 ((mem_ctx_iff hL hu [] u).mp (by simpa using this)).2
   · obtain ⟨p, rfl⟩ := hsurj x
     obtain ⟨q, rfl⟩ := hsurj y
-    rw [hmul, hmul, eq_comm, hmem, hctx u hu] at h
-    rw [h.1, h.2]
-    simp
+    rw [hmul, hmul, eq_comm, hmem, mem_ctx_iff hL hu] at h
+    simp [h.1, h.2]
 
 /-- The converse direction of Theorem 8.1: a finitely generated monoid with (M₁) and a
 disjunctive element `c ≠ 1` on which `P` holds is the syntactic monoid of `L = φ⁻¹(c)` for the
@@ -176,9 +175,8 @@ private theorem exists_syntacticMonoid_of_conditions {P : PointedPredicate} (hP 
       P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) ∧ Nonempty (M ≃* L.SyntacticMonoid) := by
   obtain ⟨S, hS⟩ := Monoid.exists_of_isMulFG M
   let X : Type := {m : M // m ∈ S ∧ m ≠ 1}
-  have hX : Finite X :=
-    Finite.of_injective (fun x : X => (⟨x.val, x.property.1⟩ : S)) fun x y h =>
-      Subtype.ext (by simpa [Subtype.ext_iff] using h)
+  have hX : Finite X := Finite.of_injective (fun x : X => (⟨x.val, x.property.1⟩ : S))
+    fun _ _ h => Subtype.ext (by simpa [Subtype.ext_iff] using h)
   let ψ : FreeMonoid X →* M := FreeMonoid.lift fun x => x.val
   have hs : Function.Surjective ψ := by
     rw [← MonoidHom.mrange_eq_top, FreeMonoid.mrange_lift, eq_top_iff, ← hS,
@@ -314,7 +312,11 @@ theorem PointedPredicate.IsInvariant.iff_syntacticMonoid {P : PointedPredicate}
     have := hP.2 _ _ _ hs hne _ h
     rwa [hsat] at this
 
+end Presentation
+
 /-! ### Conditions (3) and (4): core and annihilators -/
+
+variable {M : Type*} [Monoid M]
 
 /-- A (two-sided) ideal of `M`. -/
 def IsMonoidIdeal (N : Set M) : Prop := N.Nonempty ∧ ∀ n ∈ N, ∀ m, m * n ∈ N ∧ n * m ∈ N
@@ -364,10 +366,8 @@ private theorem core_of_disjunctive {z : M} (hz : IsZeroElem z) (Q : M → Prop)
     have hbz : x * b * y ≠ z := fun h => hcz (ha ▸ (hab x y).mpr h)
     obtain ⟨x', y', h'⟩ := hreach _ hbz
     have hxy' : x' ≠ 1 ∨ y' ≠ 1 := by
-      by_contra h
-      push Not at h
-      rw [h.1, h.2, one_mul, mul_one] at h'
-      exact hb h'
+      by_contra! h
+      exact hb (by rwa [h.1, h.2, one_mul, mul_one] at h')
     have hzc : x' * c * y' = z := by
       rcases hxy' with hx | hy
       · rw [(hann x' hx).2, (hz y').1]
@@ -384,9 +384,8 @@ private theorem core_of_disjunctive {z : M} (hz : IsZeroElem z) (Q : M → Prop)
       (Set.sInter_subset_of_mem ⟨⟨⟨c, Or.inl rfl⟩, ?_⟩, ?_⟩)
       fun t ht => Set.mem_sInter.mpr fun N ⟨hN, hNz⟩ => ?_, hQ⟩
   · rintro n (rfl | rfl) m
-    · by_cases hm : m = 1
-      · subst hm
-        simp
+    · rcases eq_or_ne m 1 with rfl | hm
+      · simp
       · exact ⟨Or.inr (hann m hm).2, Or.inr (hann m hm).1⟩
     · exact ⟨Or.inr (hz m).2, Or.inr (hz m).1⟩
   · exact fun h => hcz (Set.mem_singleton_iff.mp (h ▸ Or.inl rfl))

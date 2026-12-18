@@ -49,5 +49,5 @@ register_result "prefix-suffix-bifix-infix-outfix-hypercodes" where
     nonempty words; Mathlib's `IsPrefixFree` admits `{[]}`), with witnesses that every \
     inclusion is proper and that infix and outfix codes, and prefix and suffix codes, are \
     incomparable. The source's example `{0, 01}` (a code but not a prefix code) is the witness \
-    of `exists_isSuffixFree_not_isPrefixFree`. The shuffle codes of index `n ≥ 2` are recorded \
-    separately."
+    of `exists_isSuffixFree_not_isPrefixFree`. The shuffle codes of index `n ≥ 2` are not \
+    formalized."

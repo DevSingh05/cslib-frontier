@@ -19,8 +19,9 @@ for noisy channels. For the noiseless channel and finite messages (η = *), thei
 specialize as follows:
 
 * `K` is *uniformly synchronous with delay `n`* (Definition 4.2) if, whenever a product `w` of
-  `n` codewords occurs inside a message `u w v ∈ K*`, also `u w ∈ K*` and `w v ∈ K*`; a decoder
-  that has seen `w` can cut the message after `u` and after `w`.
+  `n` codewords occurs inside a message `u w v ∈ K*`, also `u w ∈ K*` and `w v ∈ K*`; so the
+  message prefix ending with `w` and the message suffix starting with `w` are again messages
+  (this does not say that `u` or `v` is a message).
 * A pair `(x, y)` of messages is *synchronizing* (Definition 4.3) if `u x y v ∈ K*` always
   implies `u x ∈ K*` and `y v ∈ K*`; the message can be cut between `x` and `y`.
 
@@ -157,7 +158,12 @@ theorem IsUniformlySynchronous.mono {K : Language α} {n n' : ℕ} (h : IsUnifor
 /-- `K` is a *circular code* [JurgensenKonstantinidis1997, condition (C_circular), §6, p. 556]
 if there are no codewords `u₀, …, u_{n-1}`, `v₀, …, v_{m-1}` and no nonempty word `w` shorter
 than `v₀` with `w u₀ ⋯ u_{n-1} = v₀ ⋯ v_{m-1} w`. (The source requires `n ≥ 1`; for `n = 0`
-the equation is impossible by length, so the condition is the same.) -/
+the equation is impossible by length, so the condition is the same.)
+
+The condition only constrains nonempty codewords: since `w` is nonempty and shorter than `v₀`,
+`v₀ ≠ []`, and empty codewords in `U` and `V` do not change the equation. Hence
+`IsCircularCode (insert [] K) ↔ IsCircularCode K`; results that need a code therefore assume
+`[] ∉ K` separately (`IsCircularCode.isUniquelyDecodable`). -/
 def IsCircularCode (K : Language α) : Prop :=
   ∀ (U : List (List α)) (v₀ : List α) (V : List (List α)), (∀ z ∈ U, z ∈ K) → v₀ ∈ K →
     (∀ z ∈ V, z ∈ K) → ∀ w : List α, w ≠ [] → w.length < v₀.length →
@@ -370,105 +376,70 @@ private theorem stateSet_finite {K : Language α} (hfin : Set.Finite K) :
   rintro ⟨z, t⟩ ⟨hz, ht⟩
   exact Set.mem_biUnion hz ⟨Set.mem_singleton z, ht⟩
 
-/-- In a circular code, among any `|stateSet K| + 1` consecutive cut points of a factorization
-inside a message, one is also a cut point of the message's factorization. -/
+/-- In a circular code, among the first `|stateSet K| + 1` cut points of a factorization `L`
+inside a message, one is also a cut point of the message's factorization `Ms`. -/
 private theorem exists_shared_of_window {K : Language α} (hfin : Set.Finite K)
     (h : IsCircularCode K) (hnil : [] ∉ K) {Ms L : List (List α)} (hMs : ∀ z ∈ Ms, z ∈ K)
-    (hL : ∀ z ∈ L, z ∈ K) {u : List α} (hpre : u ++ L.flatten <+: Ms.flatten) {a : ℕ}
-    (ha : a + (stateSet K).ncard ≤ L.length) :
-    ∃ i, a ≤ i ∧ i ≤ a + (stateSet K).ncard ∧
-      ∃ j, (Ms.take j).flatten = u ++ (L.take i).flatten := by
+    (hL : ∀ z ∈ L, z ∈ K) {u : List α} (hpre : u ++ L.flatten <+: Ms.flatten)
+    (hN : (stateSet K).ncard ≤ L.length) :
+    ∃ i j, (Ms.take j).flatten = u ++ (L.take i).flatten := by
   have hS := stateSet_finite hfin
-  set N := (stateSet K).ncard with hN
+  set N := (stateSet K).ncard
   by_contra hall
   push Not at hall
-  have hex : ∀ i ∈ Finset.Icc a (a + N), ∃ q : List α × ℕ, ∃ j, Ms[j]? = some q.1 ∧ 0 < q.2 ∧
+  have hex : ∀ i ∈ Finset.range (N + 1), ∃ q : List α × ℕ, ∃ j, Ms[j]? = some q.1 ∧ 0 < q.2 ∧
       q.2 < q.1.length ∧ u ++ (L.take i).flatten = (Ms.take j).flatten ++ q.1.take q.2 := by
-    intro i hi
-    rw [Finset.mem_Icc] at hi
+    intro i _
     have hp : u ++ (L.take i).flatten <+: Ms.flatten :=
       ((List.prefix_append_right_inj u).mpr (List.take_prefix i L).flatten).trans hpre
     obtain ⟨j, hj | ⟨z, t, hz, ht, htz, hj⟩⟩ := exists_cut_of_prefix hp
-    · exact (hall i hi.1 hi.2 j hj).elim
+    · exact (hall i j hj).elim
     · exact ⟨(z, t), j, hz, ht, htz, hj⟩
   choose! f g hfg using hex
-  have hmaps : Set.MapsTo f (Finset.Icc a (a + N) : Set ℕ) hS.toFinset := fun i hi => by
+  have hmaps : Set.MapsTo f (Finset.range (N + 1) : Set ℕ) hS.toFinset := fun i hi => by
     obtain ⟨hz, -, htz, -⟩ := hfg i hi
     rw [Set.Finite.coe_toFinset]
     exact ⟨hMs _ (List.mem_of_getElem? hz), htz⟩
-  have hcard : hS.toFinset.card < (Finset.Icc a (a + N)).card := by
-    rw [← Set.ncard_eq_toFinset_card _ hS, Nat.card_Icc]
+  have hcard : hS.toFinset.card < (Finset.range (N + 1)).card := by
+    rw [← Set.ncard_eq_toFinset_card _ hS, Finset.card_range]
     omega
   obtain ⟨x, hx, y, hy, hxy, hfxy⟩ := Finset.exists_ne_map_eq_of_card_lt_of_maps_to hcard hmaps
-  have key : ∀ x ∈ Finset.Icc a (a + N), ∀ y ∈ Finset.Icc a (a + N), x < y → f x = f y → False := by
-    intro x hx y hy hlt hfxy
-    obtain ⟨hz, ht, htz, hj⟩ := hfg x hx
-    obtain ⟨hz', -, -, hj'⟩ := hfg y hy
-    rw [hfxy] at hz ht htz hj
-    rw [Finset.mem_Icc] at hy
-    exact false_of_state_eq h hnil hMs hL hlt (by omega) hz hz' ht htz hj hj'
-  rcases lt_or_gt_of_ne hxy with hlt | hlt
-  · exact key x hx y hy hlt hfxy
-  · exact key y hy x hx hlt hfxy.symm
-
-/-- In a code, a factorization inside a message agrees with the message's factorization between
-two common cut points. -/
-private theorem shared_of_between {K : Language α} (hK : IsUniquelyDecodable K)
-    {Ms L : List (List α)} (hMs : ∀ z ∈ Ms, z ∈ K) (hL : ∀ z ∈ L, z ∈ K) {u : List α}
-    {i k i' j j' : ℕ} (hik : i ≤ k) (hki' : k ≤ i')
-    (hj : (Ms.take j).flatten = u ++ (L.take i).flatten)
-    (hj' : (Ms.take j').flatten = u ++ (L.take i').flatten) :
-    ∃ j'', (Ms.take j'').flatten = u ++ (L.take k).flatten := by
-  rcases le_total j j' with hjj | hjj
-  · have hAB : (Ms.drop j).take (j' - j) = (L.drop i).take (i' - i) :=
-      hK _ _ (fun y hy => hMs y (List.mem_of_mem_drop (List.mem_of_mem_take hy)))
-        (fun y hy => hL y (List.mem_of_mem_drop (List.mem_of_mem_take hy)))
-        (List.append_cancel_left (as := (Ms.take j).flatten) (by
-          rw [← flatten_take_of_le Ms hjj, hj', flatten_take_of_le L (hik.trans hki'), hj,
-            List.append_assoc]))
-    refine ⟨j + min (k - i) (j' - j), ?_⟩
-    rw [List.take_add, ← List.take_take, List.flatten_append, hj, hAB, List.take_take,
-      min_eq_left (Nat.sub_le_sub_right hki' i), flatten_take_of_le L hik, List.append_assoc]
-  · have e1 := congrArg List.length (flatten_take_of_le Ms hjj)
-    have e2 := congrArg List.length (flatten_take_of_le L hik)
-    have e3 := congrArg List.length (flatten_take_of_le L hki')
-    rw [hj, hj'] at e1
-    simp only [List.length_append] at e1 e2 e3
-    refine ⟨j, ?_⟩
-    rw [hj, flatten_take_of_le L hik,
-      List.eq_nil_of_length_eq_zero (l := ((L.drop i).take (k - i)).flatten) (by omega),
-      List.append_nil]
+  wlog hlt : x < y generalizing x y
+  · exact this y hy x hx hxy.symm hfxy.symm (by omega)
+  obtain ⟨hz, ht, htz, hj⟩ := hfg x hx
+  obtain ⟨hz', -, -, hj'⟩ := hfg y hy
+  rw [hfxy] at hz ht htz hj
+  rw [Finset.mem_range] at hy
+  exact false_of_state_eq h hnil hMs hL hlt (by omega) hz hz' ht htz hj hj'
 
 /-- **[JurgensenKonstantinidis1997, Corollary 6.1]**, from circular to uniformly synchronous: a
-finite circular code of nonempty words is uniformly synchronous. Among `N + 1` consecutive cut
-points of a product of codewords inside a message, where `N` bounds the number of pairs
-(codeword, inner offset), two would fall at the same offset of the same codeword unless one of
-them is a cut point of the message; equal offsets would give a circular dependence. Between two
-common cut points the factorizations agree, since `K` is a code. -/
+finite circular code of nonempty words is uniformly synchronous. Among the `N + 1` cut points of a
+product of `N` codewords inside a message, where `N` bounds the number of pairs (codeword, inner
+offset), two would fall at the same offset of the same codeword unless one of them is a cut point
+of the message; equal offsets would give a circular dependence. Cutting the message there splits
+it as required. -/
 theorem IsCircularCode.exists_isUniformlySynchronous {K : Language α} (hfin : Set.Finite K)
     (hnil : [] ∉ K) (h : IsCircularCode K) : ∃ n, IsUniformlySynchronous K n := by
-  have hK := h.isUniquelyDecodable hnil
-  rw [exists_isUniformlySynchronous_iff]
-  refine ⟨(stateSet K).ncard, fun L₁ L₂ hl₁ hl₂ hK₁ hK₂ => ⟨Language.join_mem_kstar hK₁,
-    Language.join_mem_kstar hK₂, fun u v huv => ?_⟩⟩
+  refine ⟨(stateSet K).ncard, fun L hL hLK u v huv => ?_⟩
   obtain ⟨Ms, hMs, hMsK⟩ := Language.mem_kstar.mp huv
-  have hLK : ∀ z ∈ L₁ ++ L₂, z ∈ K := fun z hz => (List.mem_append.mp hz).elim (hK₁ z) (hK₂ z)
-  have hlen : (L₁ ++ L₂).length = (stateSet K).ncard + (stateSet K).ncard := by simp [hl₁, hl₂]
-  have hpre : u ++ (L₁ ++ L₂).flatten <+: Ms.flatten :=
-    ⟨v, by rw [← hMs, List.flatten_append]; simp only [List.append_assoc]⟩
-  obtain ⟨i, -, hi, j, hj⟩ := exists_shared_of_window hfin h hnil hMsK hLK hpre (a := 0)
-    (by omega)
-  obtain ⟨i', hi', -, j', hj'⟩ := exists_shared_of_window hfin h hnil hMsK hLK hpre
-    (a := (stateSet K).ncard) (by omega)
-  obtain ⟨j'', hj''⟩ := shared_of_between hK hMsK hLK (by omega : i ≤ (stateSet K).ncard) hi' hj hj'
-  rw [List.take_left' hl₁] at hj''
-  refine ⟨hj'' ▸ Language.join_mem_kstar fun z hz => hMsK z (List.mem_of_mem_take hz), ?_⟩
-  have hsplit := List.take_append_drop j'' Ms
-  rw [← hsplit, List.flatten_append, hj''] at hMs
-  have hyv : L₂.flatten ++ v = (Ms.drop j'').flatten :=
-    List.append_cancel_left (as := u ++ L₁.flatten) (by simpa only [List.append_assoc] using hMs)
-  rw [hyv]
-  exact Language.join_mem_kstar fun z hz => hMsK z (List.mem_of_mem_drop hz)
+  obtain ⟨i, j, hj⟩ := exists_shared_of_window hfin h hnil hMsK hLK ⟨v, hMs⟩ hL.ge
+  have hmem : ∀ A : List (List α), (∀ z ∈ A, z ∈ K) → A.flatten ∈ K∗ :=
+    fun _ hA => Language.join_mem_kstar hA
+  have hL' : L.flatten = (L.take i).flatten ++ (L.drop i).flatten := by
+    rw [← List.flatten_append, List.take_append_drop]
+  have hrest : (L.drop i).flatten ++ v = (Ms.drop j).flatten := by
+    refine List.append_cancel_left (as := (Ms.take j).flatten) ?_
+    rw [← List.flatten_append, List.take_append_drop, ← hMs, hj, hL']
+    simp only [List.append_assoc]
+  constructor
+  · rw [hL', ← List.append_assoc, ← hj]
+    exact kstar_mul_kstar K ▸ _root_.Language.append_mem_mul
+      (hmem _ fun z hz => hMsK z (List.mem_of_mem_take hz))
+      (hmem _ fun z hz => hLK z (List.mem_of_mem_drop hz))
+  · rw [hL', List.append_assoc, hrest]
+    exact kstar_mul_kstar K ▸ _root_.Language.append_mem_mul
+      (hmem _ fun z hz => hLK z (List.mem_of_mem_take hz))
+      (hmem _ fun z hz => hMsK z (List.mem_of_mem_drop hz))
 
 /-- **[JurgensenKonstantinidis1997, Corollary 6.1]**: a finite code of nonempty words is circular
 if and only if it is uniformly synchronous. -/
@@ -480,84 +451,54 @@ theorem isCircularCode_iff_exists_isUniformlySynchronous {K : Language α} (hfin
 
 /-! ### Example 4.2 (noiseless channel) -/
 
-/-- A prefix code is uniformly synchronous with delay `1` when no codeword starts strictly
-inside a codeword of a message. -/
-private theorem isUniformlySynchronous_one_of_forall_drop {K : Language α} (hK : IsPrefixFree K)
+/-- A language is uniformly synchronous with delay `1` when no codeword starts strictly inside a
+codeword of a message. -/
+private theorem isUniformlySynchronous_one_of_forall_drop {K : Language α}
     (h : ∀ z ∈ K, ∀ k, 0 < k → k < z.length → ∀ F ∈ K, ∀ rest ∈ K∗, ∀ v,
       z.drop k ++ rest ≠ F ++ v) :
     IsUniformlySynchronous K 1 := by
-  have key : ∀ F ∈ K, ∀ (Ms : List (List α)), (∀ z ∈ Ms, z ∈ K) → ∀ u v,
-      u ++ F ++ v = Ms.flatten → u ∈ K∗ ∧ v ∈ K∗ := by
-    intro F hF Ms
-    induction Ms with
-    | nil =>
-      intro _ u v huv
-      obtain ⟨hu, hv⟩ := List.append_eq_nil_iff.mp huv
-      rw [(List.append_eq_nil_iff.mp hu).1, hv]
-      exact ⟨Language.nil_mem_kstar _, Language.nil_mem_kstar _⟩
-    | cons z Ms ih =>
-      intro hMs u v huv
-      have hz := hMs z List.mem_cons_self
-      have hMs' := fun y hy => hMs y (List.mem_cons_of_mem z hy)
-      rw [List.flatten_cons] at huv
-      rcases Nat.eq_zero_or_pos u.length with hu | hu
-      · obtain rfl := List.length_eq_zero_iff.mp hu
-        rw [List.nil_append] at huv
-        have hFz : F = z := by
-          rcases List.prefix_or_prefix_of_prefix (huv ▸ List.prefix_append F v)
-            (List.prefix_append z Ms.flatten) with hp | hp
-          · exact hK F hF z hz hp
-          · exact (hK z hz F hF hp).symm
-        subst hFz
-        exact ⟨Language.nil_mem_kstar _, Language.mem_kstar.mpr
-          ⟨Ms, List.append_cancel_left huv, hMs'⟩⟩
-      have hpre : u <+: z ++ Ms.flatten :=
-        huv ▸ (List.prefix_append u F).trans (List.prefix_append _ v)
-      rcases le_or_gt z.length u.length with hle | hlt
-      · obtain ⟨u', rfl⟩ : z <+: u :=
-          List.prefix_of_prefix_length_le (List.prefix_append z Ms.flatten) hpre hle
-        obtain ⟨hu', hv⟩ := ih hMs' u' v
-          (List.append_cancel_left (by simpa only [List.append_assoc] using huv))
-        exact ⟨kstar_mul_kstar K ▸ _root_.Language.append_mem_mul
-          (Language.mem_kstar.mpr ⟨[z], by simp, by simpa using hz⟩) hu',
-          hv⟩
-      · obtain ⟨r, rfl⟩ : u <+: z :=
-          List.prefix_of_prefix_length_le hpre (List.prefix_append z Ms.flatten) hlt.le
-        refine (h _ hz u.length hu hlt F hF Ms.flatten
-          (Language.mem_kstar.mpr ⟨Ms, rfl, hMs'⟩) v ?_).elim
-        rw [List.drop_left]
-        exact (List.append_cancel_left (by simpa only [List.append_assoc] using huv)).symm
   intro L hL hLK u v huv
   obtain ⟨F, rfl⟩ := List.length_eq_one_iff.mp hL
   have hF := hLK F List.mem_cons_self
   have hFK : F ∈ K∗ := Language.mem_kstar.mpr ⟨[F], by simp, by simpa using hF⟩
   simp only [List.flatten_cons, List.flatten_nil, List.append_nil] at huv ⊢
   obtain ⟨Ms, hMs, hMsK⟩ := Language.mem_kstar.mp huv
-  obtain ⟨hu, hv⟩ := key F hF Ms hMsK u v hMs
-  exact ⟨kstar_mul_kstar K ▸ _root_.Language.append_mem_mul hu hFK,
-    kstar_mul_kstar K ▸ _root_.Language.append_mem_mul hFK hv⟩
+  have hdrop : ∀ j, (Ms.drop j).flatten ∈ K∗ := fun j =>
+    Language.join_mem_kstar fun y hy => hMsK y (List.mem_of_mem_drop hy)
+  obtain ⟨j, hj | ⟨z, t, hz, ht, htz, hj⟩⟩ :=
+    exists_cut_of_prefix (hMs ▸ (List.prefix_append u F).trans (List.prefix_append _ v))
+  · have hFv : F ++ v = (Ms.drop j).flatten := by
+      refine List.append_cancel_left (as := u) ?_
+      rw [← List.append_assoc, hMs, ← hj, ← List.flatten_append, List.take_append_drop]
+    refine ⟨kstar_mul_kstar K ▸ _root_.Language.append_mem_mul (hj ▸ Language.join_mem_kstar
+      fun y hy => hMsK y (List.mem_of_mem_take hy)) hFK, hFv ▸ hdrop j⟩
+  · refine (h z (hMsK z (List.mem_of_getElem? hz)) t ht htz F hF _ (hdrop (j + 1)) v ?_).elim
+    have hsplit : Ms.flatten = (Ms.take j).flatten ++ (z ++ (Ms.drop (j + 1)).flatten) := by
+      obtain ⟨hj', rfl⟩ := List.getElem?_eq_some_iff.mp hz
+      rw [← List.flatten_cons, ← List.drop_eq_getElem_cons hj', ← List.flatten_append,
+        List.take_append_drop]
+    refine List.append_cancel_left (as := (Ms.take j).flatten ++ z.take t) ?_
+    rw [← hj, ← List.append_assoc u F v, hMs, hsplit, hj, List.append_assoc,
+      ← List.append_assoc (z.take t), List.take_append_drop]
 
 /-- **[JurgensenKonstantinidis1997, Example 4.2]**, noiseless channel: the code
 `{0001, 01011}` is uniformly synchronous with delay `1`. -/
 theorem isUniformlySynchronous_example42 :
     IsUniformlySynchronous
       ({[false, false, false, true], [false, true, false, true, true]} : Set (List Bool)) 1 := by
-  refine isUniformlySynchronous_one_of_forall_drop ?_ ?_
-  · simp only [IsPrefixFree, Set.mem_insert_iff, Set.mem_singleton_iff]
-    rintro x (rfl | rfl) y (rfl | rfl) <;> decide
-  · intro z hz k hk hkz F hF rest hrest v heq
-    change z ∈ ({_, _} : Set (List Bool)) at hz
-    change F ∈ ({_, _} : Set (List Bool)) at hF
-    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hz hF
-    rcases hz with rfl | rfl <;> rcases hF with rfl | rfl <;>
-    · obtain ⟨Ms, rfl, hMs⟩ := Language.mem_kstar.mp hrest
-      simp only [List.length_cons, List.length_nil] at hkz
-      interval_cases k <;>
-      · cases Ms with
-        | nil => simp at heq
-        | cons c Ms =>
-          have hc : c ∈ ({_, _} : Set (List Bool)) := hMs c List.mem_cons_self
-          simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hc
-          rcases hc with rfl | rfl <;> simp at heq
+  refine isUniformlySynchronous_one_of_forall_drop fun z hz k hk hkz F hF rest hrest v heq => ?_
+  change z ∈ ({_, _} : Set (List Bool)) at hz
+  change F ∈ ({_, _} : Set (List Bool)) at hF
+  simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hz hF
+  rcases hz with rfl | rfl <;> rcases hF with rfl | rfl <;>
+  · obtain ⟨Ms, rfl, hMs⟩ := Language.mem_kstar.mp hrest
+    simp only [List.length_cons, List.length_nil] at hkz
+    interval_cases k <;>
+    · cases Ms with
+      | nil => simp at heq
+      | cons c Ms =>
+        have hc : c ∈ ({_, _} : Set (List Bool)) := hMs c List.mem_cons_self
+        simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hc
+        rcases hc with rfl | rfl <;> simp at heq
 
 end Cslib.Language

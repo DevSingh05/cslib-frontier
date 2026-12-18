@@ -177,5 +177,8 @@ register_result "circular-codes-uniformly-synchronous" where
     words is circular iff it is uniformly synchronous for some delay. The direction from \
     uniform synchronization to circularity is proved for arbitrary codes; the converse uses \
     finiteness through a pigeonhole argument on (codeword, offset) pairs. Also proves that \
-    circular languages of nonempty words are codes. The source cites [107] for the corollary \
-    and [4] for a proof; Theorem 6.3 (self-correcting decoding automata) is not formalized."
+    circular languages of nonempty words are codes. `IsCircularCode` constrains only nonempty \
+    codewords, so it is invariant under adding `[]` (`IsCircularCode (insert [] K) ↔ \
+    IsCircularCode K`); the results that need a code assume `[] ∉ K` or unique decodability \
+    separately. The source cites [107] for the corollary and [4] for a proof; Theorem 6.3 \
+    (self-correcting decoding automata) is not formalized."
