@@ -395,7 +395,7 @@ theorem multiplexerMap_eq_leaf_iff {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
   have h := stopWalk_eq_leaf_iff M x u (2 * ℓ) 0 (Nat.zero_add _)
   simpa [multiplexerMap, stopInfo, Fin.take_zero] using h
 
-private theorem multiplexerWalk_step_mono_false {N ℓ : ℕ}
+private theorem stopWalk_step_mono_false {N ℓ : ℕ}
     {ax ay : Finset (Fin N)} (hsub : ay ⊆ ax)
     {fx fy : Fin N → MultiplexerOutcome N ℓ}
     (hrec : ∀ a, (fx a = .oneStar → fy a = .oneStar) ∧
@@ -427,7 +427,7 @@ private theorem multiplexerWalk_step_mono_false {N ℓ : ℕ}
     · rw [dite_eq_right hx0, dite_eq_right hx1]
       simp
 
-private theorem multiplexerWalk_step_mono_true {N ℓ : ℕ}
+private theorem stopWalk_step_mono_true {N ℓ : ℕ}
     {ax ay : Finset (Fin N)} (hsub : ax ⊆ ay)
     {fx fy : Fin N → MultiplexerOutcome N ℓ}
     (hrec : ∀ a, (fx a = .oneStar → fy a = .oneStar) ∧
@@ -501,10 +501,10 @@ private theorem stopWalk_mono {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
     rw [hunfold x, hunfold y]
     cases htb : targetBit k
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      exact multiplexerWalk_step_mono_false
+      exact stopWalk_step_mono_false
         (activatedChildren_anti_of_targetBit_false M (j := ⟨k, hlt⟩) htb u hxy) hrec
     · simp only [↓reduceIte]
-      exact multiplexerWalk_step_mono_true
+      exact stopWalk_step_mono_true
         (activatedChildren_mono_of_targetBit_true M (j := ⟨k, hlt⟩) htb u hxy) hrec
 
 /-- **Monotonicity of `Γ_M` on `1*`** ([Chen et al., Section 3.1, Lemma

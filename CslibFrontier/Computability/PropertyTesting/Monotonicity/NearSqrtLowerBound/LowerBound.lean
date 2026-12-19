@@ -18,7 +18,7 @@ import CslibFrontier.Computability.PCP.LocalTest.DecisionTree
 import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Distance
 import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Indistinguishability
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
-import CslibFrontier.Probability.MajorityVote
+import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
