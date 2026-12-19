@@ -23,13 +23,13 @@ class SelectionTests(unittest.TestCase):
         for path in ("CslibFrontier/Algorithms/Example.lean", "CslibFrontierTests/A.lean",
                      "CslibFrontierTests/KiCad/NetlistSubckt.lean",
                      "CslibFrontierResults/Entries/FGLSS.lean", "CslibFrontierResults.lean",
-                     "CslibFrontier.lean", "references.bib"):
+                     "CslibFrontier.lean", "references.bib",
+                     "manual/programs-crypto-and-probability/assumptions.md",
+                     "manual/workflows/contributing.md", "manual/AGENT_OPERATORS.md"):
             self.assertEqual(classify("pull_request", ["README.md", path]), (True, False, False))
             self.assertEqual(classify("merge_group", ["README.md", path]), (True, False, False))
-        for path in ("manual/programs-crypto-and-probability/assumptions.md",
-                     "manual/workflows/contributing.md", "manual/AGENT_OPERATORS.md"):
-            self.assertEqual(classify("pull_request", ["README.md", path]), (True, True, False))
-            self.assertEqual(classify("merge_group", ["README.md", path]), (True, True, False))
+        self.assertEqual(classify("pull_request", ["manual/README.md", "tools/cache-origin/main.go"]),
+                         (True, True, True))
         self.assertEqual(classify("pull_request", ["CslibFrontierResults/Registry.lean"]),
                          (True, False, True))
         for path in ("lakefile.toml", "lake-manifest.json", "lean-toolchain",
