@@ -12,12 +12,11 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.HonestServerReduct
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Security
 
 /-!
-# Collected results: One-More Gap-DH and UC `2HashDH` OPRF / VOPRF security
+# Collected results: Concrete Gap-CDH / One-More Gap-DH bounds and UC `2HashDH` OPRF / VOPRF security
 -/
 
-register_result "one-more-gap-dh-implies-gap-cdh-and-dlog" where
-  title := "Word-level One-More Gap Diffie–Hellman implies Gap-CDH, CDH, discrete log, and \
-    negligible inverse group order"
+register_result "one-more-gap-dh-concrete-reduction" where
+  title := "Concrete strict oracle-PPT reduction from word-level Gap-CDH to One-More Gap Diffie–Hellman"
   topic := "cryptography"
   original := true
   sources := [
@@ -27,66 +26,49 @@ register_result "one-more-gap-dh-implies-gap-cdh-and-dlog" where
   ]
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_gapCDHWordGame_le_oneMoreGapDH,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.OneMoreGapDH.gapCDH,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.OneMoreGapDH.negligible_expected_inv_order
+    Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_gapCDHToOneMoreGapDH
   ]
   corollaries := [
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.OneMoreGapDH.wordCDH,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.OneMoreGapDH.cdh,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.OneMoreGapDH.discreteLog,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_gapCDHToOneMoreGapDH,
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.oneMoreGapDHAdvantage_guessZero,
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.oneMoreGapDHAdvantage_guessZero_const
   ]
   review := .recorded
   reviewNote := "Recorded from CslibFrontier/Crypto/Computational/DiffieHellman/OneMoreGapDH.lean \
-    (#18016). OneMoreGapDH is a library-novel uniform strict oracle-PPT assumption listed in \
-    manual/programs-crypto-and-probability/assumptions.md (background: JareckiKiayiasKrawczyk2014 \
-    uninspected locally; KatzLindell2020 §12.4.4 p. 434 for Gap-CDH); kept at .recorded pending \
-    independent review."
+    (#18016). Registers only the unconditional concrete reduction and strict oracle-PPT witness \
+    (asymptotic corollaries resting on the library-novel assumption OneMoreGapDH are omitted from \
+    the results inventory per assumptions policy); kept at .recorded pending independent review."
   scope := "Over any DecodablePrimeOrderGroupFamily F and arbitrary setup law \
-    setup : ℕ → PMF F.Desc, certifies the interactive word-level One-More Gap Diffie–Hellman \
-    assumption F.OneMoreGapDH setup (three oracle channels .challenge, .dhEval, .ddh; uniform \
-    strict oracle-PPT adversaries IsOraclePPTOn) relative to standard Diffie–Hellman assumptions. \
-    succProbability_gapCDHWordGame_le_oneMoreGapDH bounds Gap-CDH success by the One-More Gap-DH \
-    advantage of the certified uniform strict oracle-PPT reduction gapCDHToOneMoreGapDH \
-    (isOraclePPTOn_gapCDHToOneMoreGapDH) plus the exact expected inverse group order from the \
-    zero-key guesser oneMoreGapDHGuessZero (oneMoreGapDHAdvantage_guessZero). Derives asymptotic \
-    F.GapCDH setup, WordCDH, CDH, DiscreteLog, and negligible expected 1 / F.order d."
+    setup : ℕ → PMF F.Desc, succProbability_gapCDHWordGame_le_oneMoreGapDH bounds Gap-CDH success \
+    by the One-More Gap-DH advantage of the certified uniform strict oracle-PPT reduction \
+    gapCDHToOneMoreGapDH (isOraclePPTOn_gapCDHToOneMoreGapDH) plus the exact expected inverse \
+    group order from the zero-key guesser oneMoreGapDHGuessZero (oneMoreGapDHAdvantage_guessZero). \
+    Asymptotic implications assuming the library-novel assumption F.OneMoreGapDH are omitted."
 
 register_result "uc-2hashdh-oprf-all-corruptions" where
-  title := "All-corruption concrete and uniform strict-PPT UC security of 2HashDH OPRF from \
-    One-More Gap-DH in the pull-based programmable-RO UC model"
+  title := "All-corruption concrete UC security bounds for 2HashDH OPRF in the pull-based \
+    programmable-RO UC model"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.Protocols.UC.OPRF.advantage_oprf_all_corruptions,
-    Cslib.Crypto.Protocols.UC.OPRF.advantage_oprf_dummy_all_corruptions,
-    Cslib.Crypto.Protocols.UC.OPRF.negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH
+    Cslib.Crypto.Protocols.UC.OPRF.advantage_oprf_dummy_all_corruptions
   ]
   review := .recorded
   reviewNote := "Recorded from \
     CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/HonestServerReduction.lean (#18016). \
     Original formalization in this library's local pull-based programmable-RO UC model \
-    (background: JareckiKiayiasKrawczyk2014, uninspected locally, and Canetti2020); kept at \
-    .recorded pending independent review."
-  scope := "Original local-model UC security theorems for 2HashDH OPRF (oprfReal vs ideal foprf \
-    with black-box simulator compSim (oprfSim F outBits) A, or oprfSim F outBits against the dummy \
-    adversary) across all four static corruption sets C ∈ {∅, {0}, {1}, {0, 1}} over any \
-    DecodablePrimeOrderGroupFamily F. Concrete layer (advantage_oprf_all_corruptions, \
-    advantage_oprf_dummy_all_corruptions): for any q-query-bounded absorbed execution, bounds \
+    (background: JareckiKiayiasKrawczyk2014, uninspected locally, and Canetti2020); registers the \
+    concrete bounds only (omitting the asymptotic corollary over the library-novel assumption \
+    OneMoreGapDH); kept at .recorded pending independent review."
+  scope := "Original local-model concrete UC security bounds for 2HashDH OPRF (oprfReal vs ideal \
+    foprf with black-box simulator compSim (oprfSim F outBits) A, or oprfSim F outBits against the \
+    dummy adversary) across all four static corruption sets C ∈ {∅, {0}, {1}, {0, 1}} over any \
+    DecodablePrimeOrderGroupFamily F. For any q-query-bounded absorbed execution, bounds \
     real-vs-ideal UC advantage by 0 for corrupted server (0 ∈ C), Gap-CDH success of oprfGapCDHRed \
     + 2 * q / 2 ^ κ for C = ∅, and One-More Gap-DH advantage of oprfOMGapDHRed + q / 2 ^ κ for \
-    C = {1}. Asymptotic word layer \
-    (negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH): under the single uniform \
-    strict oracle-PPT assumption F.OneMoreGapDH (fun n => (gen n).eval), with strict-PPT group \
-    sampler gen, strict-PPT auxiliary-input sampler draw, polytime outBits and off-group length \
-    cap elemCap (F.elemLenBound d ≤ elemCap κ d), strict-PPT absorbed environment \
-    (absorbAdversary C A Z).IsPPT, and OPRFElemBoundedAt on draw's support, proves negligible \
-    sampled UC distinguishing advantage for every static corruption set C. Stated in this \
-    library's pull-based programmable-RO UC word model (no equivalence to ITM UC Canetti2020 or \
-    JareckiKiayiasKrawczyk2014 is claimed)."
+    C = {1}. Stated in this library's pull-based programmable-RO UC word model (no equivalence to \
+    ITM UC Canetti2020 or JareckiKiayiasKrawczyk2014 is claimed)."
 
 register_result "uc-2hashdh-voprf-corrupt-server-soundness" where
   title := "Information-theoretic corrupted-server UC security (verifiability and obliviousness) \
