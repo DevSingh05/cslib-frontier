@@ -1758,7 +1758,7 @@ theorem twoSided_adaptive_mono_lower {n : ℕ} (μ : RandomizedDecisionTree (Bit
       _ ≤ n := hn_pow
   let Supp := {t : DecisionTree (BitString n) Bool // t ∈ μ.weights.support}
   let wS : Supp → ℝ := fun t => μ.weights t.val
-  have hwS1 : ∑ t : Supp, wS t = 1 := μ.sum_support_weights
+  have hwS1 : ∑ t : Supp, wS t = 1 := Cslib.ForMathlib.Convexity.StdSimplex.sum_support_weights μ
   have herr : ∀ (b : Bool) (h : BitString n → Bool),
       ∑ t : Supp, wS t * (if t.val.eval h = b then (1 : ℝ) else 0) =
         μ.errorProb (fun _ => !b) h := fun b h => μ.sum_support_weights_mul_ite_eval_eq b h
