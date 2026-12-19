@@ -116,16 +116,16 @@ theorem dens_listApproxPoly_ne_le (L r K : ℕ) (hF : Fintype.card F = 2 ^ L) (h
 open Classical in
 /-- **Low-degree list approximation of `1hotSUM`, existential (non-algorithmic) core.** This proves
 the combinatorial and polynomial-degree clauses of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang2026];
-the full algorithmic statement — outputting the collection `{P_{r,a}}` in deterministic
-`MultiTapeTM` time `O(2^(n^(1-ε/6)))` and computing the subcube advice `a(X,r)` in deterministic
-polynomial time — is formalized in
+an intermediate native `MultiTapeTM` algorithmic step toward `#16252` — outputting the collection
+`{P_{r,a}}` in deterministic `MultiTapeTM` time `O(2^(n^(1-ε/6)))` and computing the subcube
+advice `a(X,r)` in deterministic polynomial time — is provided in
 `Cslib.Circuits.Boolean.ChenTalWang.exists_algorithmic_oneHotSum_listApprox`
-(`AlgorithmicListApprox.lean`). What is proved here are the parameters of the paper (`log` read as
-`log₂`): for `0 < ε < 4`, every `C`, all large `n` and every `m ≤ C · n^(2.5-ε)`, there are a
-nonempty seed set of size at most `2^(n^(ε/100))`, an advice set of size at most `n^(10 log₂ n)`
-and polynomials of degree at most `n^(1-ε/6)` such that, on every subcube with at most
-`n^(2-ε/2)` free coordinates, a seed-dependent advice gets every output coordinate right for all
-but a `2^(-n^(ε/500))` fraction of the seeds. -/
+(`AlgorithmicListApprox.lean`), prior to standalone results-inventory registration. What is proved
+here are the parameters of the paper (`log` read as `log₂`): for `0 < ε < 4`, every `C`, all large
+`n` and every `m ≤ C · n^(2.5-ε)`, there are a nonempty seed set of size at most `2^(n^(ε/100))`,
+an advice set of size at most `n^(10 log₂ n)` and polynomials of degree at most `n^(1-ε/6)` such
+that, on every subcube with at most `n^(2-ε/2)` free coordinates, a seed-dependent advice gets
+every output coordinate right for all but a `2^(-n^(ε/500))` fraction of the seeds. -/
 theorem eventually_exists_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 : ε < 4) (C : ℝ) :
     ∀ᶠ n : ℕ in atTop, ∀ m : ℕ, (m : ℝ) ≤ C * (n : ℝ) ^ (5 / 2 - ε) →
       ∃ (Seed Advice : Type) (_ : Fintype Seed) (_ : Nonempty Seed) (_ : Fintype Advice)

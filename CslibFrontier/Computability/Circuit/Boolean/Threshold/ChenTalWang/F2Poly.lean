@@ -13,11 +13,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.FoldMax
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Choose.Lucas
-import Mathlib.Tactic.Linarith
 
 /-!
 # Explicit `𝔽₂`-polynomials and computable binomial-basis interpolation
@@ -353,14 +352,13 @@ private def chooseInterpolantF2Iter (a : ℕ) (vals : List Bool) : List Bool :=
 
 private theorem chooseInterpolantF2Iter_eq (a : ℕ) (vals : List Bool) :
     chooseInterpolantF2Iter a vals = chooseInterpolantF2 a vals := by
-  have hgen : ∀ (n : ℕ) (l : List Bool), l.length = n →
+  have hgen (n : ℕ) : ∀ l : List Bool, l.length = n →
       (((List.range n).reverse.map fun j => diffStepF2^[j] l).foldl
         (fun tailCoeffs cur =>
           let primA := (tailCoeffs.zipIdx.map fun p =>
             p.1 && chooseMod2 a (p.2 + 1)).foldl xor false
           (cur.headD false ^^ primA) :: tailCoeffs)
         []) = chooseInterpolantF2 a l := by
-    intro n
     induction n with
     | zero => intro l hl; cases l <;> simp_all [chooseInterpolantF2]
     | succ n ih =>
@@ -369,30 +367,16 @@ private theorem chooseInterpolantF2Iter_eq (a : ℕ) (vals : List Bool) :
       | nil => simp at hl
       | cons v rest =>
         rw [List.range_succ_eq_map, List.reverse_cons, List.map_append, List.map_singleton,
-          List.foldl_append, List.foldl_cons, List.foldl_nil]
-        have hmap : ((List.range n).map (· + 1)).reverse.map (fun j => diffStepF2^[j] (v :: rest)) =
-            (List.range n).reverse.map (fun j => diffStepF2^[j] (diffStepF2 (v :: rest))) := by
-          rw [List.map_reverse, List.map_map, List.map_reverse]; rfl
-        rw [hmap, ih (diffStepF2 (v :: rest)) (by simpa [diffStepF2] using hl)]
+          List.foldl_append, List.foldl_cons, List.foldl_nil, List.map_reverse, List.map_map,
+          ← List.map_reverse]
+        have hstep : (fun j => diffStepF2^[j] (v :: rest)) ∘ (· + 1) =
+            fun j => diffStepF2^[j] (diffStepF2 (v :: rest)) := funext fun _ => rfl
+        rw [hstep, ih (diffStepF2 (v :: rest)) (by simpa [diffStepF2] using hl)]
         simp [chooseInterpolantF2]
   unfold chooseInterpolantF2Iter diffTables
   rw [diffTables_eq vals vals.length le_rfl, List.range_succ, List.reverse_append,
     List.reverse_singleton, List.singleton_append, List.map_cons, List.tail_cons]
   exact hgen vals.length vals rfl
-
-private theorem foldl_const_eq_range {α β : Type*} (f : β → β) (init : β) (l : List α) :
-    l.foldl (fun acc _ => f acc) init = (List.range l.length).foldl (fun acc _ => f acc) init := by
-  induction l generalizing init with
-  | nil => rfl
-  | cons _ rest ih =>
-    rw [List.foldl_cons, List.length_cons, List.range_succ_eq_map, List.foldl_cons]
-    have hmap : ∀ (xs : List ℕ) (g : ℕ → ℕ) (b : β),
-        (xs.map g).foldl (fun acc _ => f acc) b = xs.foldl (fun acc _ => f acc) b := by
-      intro xs g b
-      induction xs generalizing b with
-      | nil => rfl
-      | cons _ xs ihx => exact ihx (f b)
-    rw [hmap (List.range rest.length) (· + 1) (f init), ← ih]
 
 private theorem computableInPolyTime_diffTables :
     ComputableInPolyTime diffTables encBits (encList encBits) := by
@@ -400,33 +384,37 @@ private theorem computableInPolyTime_diffTables :
     match acc with
     | [] => []
     | cur :: _ => diffStepF2 cur :: acc
-  have hdtStep : ComputableInPolyTime (fun q : List (List Bool) × Bool => dtStep q.1)
-      (encProd (encList encBits) encBool) (encList encBits) := by
+  have hdtStep : ComputableInPolyTime (fun q : (Unit × List (List Bool)) × ℕ => dtStep q.1.2)
+      (encProd (encProd encUnit (encList encBits)) encUnary) (encList encBits) := by
     have _ : ComputableInPolyTime diffStepF2 encBits encBits := by polytime [diffStepF2]
-    exact (by polytime : ComputableInPolyTime (fun q : List (List Bool) × Bool =>
-      if decide (q.1.length = 0) then [] else diffStepF2 (q.1.headD []) :: q.1)
-      (encProd (encList encBits) encBool) (encList encBits)).of_enc_eq fun q => by
-        cases q.1 <;> simp [dtStep]
-  have heq : diffTables = fun vals => vals.foldl (fun acc _ => dtStep acc) [vals] :=
-    funext fun vals => (foldl_const_eq_range dtStep [vals] vals).symm
-  rw [heq]
-  refine ComputableInPolyTime.foldl' (encA := encBool) (encL := encBits)
-    (id' (encIn := encBits)) (by polytime) hdtStep
-    (B := fun vals => (vals.length + 1) * (2 * vals.length + 1))
-    (PolyBounded.of_forall_le 3 2 fun vals => by simp only [encBits_apply]; nlinarith)
-    fun vals i hi => ?_
-  rw [foldl_const_eq_range, List.length_take, Nat.min_eq_left hi]
-  change (encList encBits ((List.range i).foldl (fun acc _ => dtStep acc) [vals])).length ≤ _
-  rw [diffTables_eq vals i hi]
-  refine length_encList_le_mul encBits (by simp; omega) fun w hw => ?_
-  rcases List.mem_map.mp hw with ⟨j, _, rfl⟩
-  have hlen_j : ∀ k, (diffStepF2^[k] vals).length ≤ vals.length := fun k => by
-    induction k with
-    | zero => exact le_rfl
-    | succ k ih =>
-      rw [Function.iterate_succ_apply']
-      exact (by simp [diffStepF2] : (diffStepF2 (diffStepF2^[k] vals)).length ≤ _).trans ih
-  simpa [encBits_apply] using hlen_j j
+    exact (by polytime : ComputableInPolyTime (fun q : (Unit × List (List Bool)) × ℕ =>
+        if decide (q.1.2.length = 0) then [] else diffStepF2 (q.1.2.headD []) :: q.1.2)
+      (encProd (encProd encUnit (encList encBits)) encUnary) (encList encBits)).of_enc_eq
+        fun q => by cases q.1.2 <;> simp [dtStep]
+  exact (ComputableInPolyTime.foldlWith_spec (encIn := encBits) (encP := encUnit)
+    (encA := encUnary) (encB := encList encBits) (encL := encList encUnary)
+    (par := fun _ => ()) (list := fun vals => List.range vals.length) (init := fun vals => [vals])
+    (step := fun _ acc _ => dtStep acc) (by polytime) (by polytime) (by polytime) hdtStep
+    (invariant := fun vals consumed acc =>
+      acc.length ≤ consumed.length + 1 ∧ ∀ w ∈ acc, w.length ≤ vals.length)
+    (fun _ => ⟨le_rfl, by simp⟩)
+    (fun vals _ acc _ _ hinv => by
+      cases acc with
+      | nil => simp [dtStep]
+      | cons cur rest =>
+        refine ⟨by simp only [dtStep, List.length_cons, List.length_append] at hinv ⊢; omega,
+          fun w hw => ?_⟩
+        rcases List.mem_cons.mp hw with rfl | hw
+        · exact (by simp [diffStepF2] : (diffStepF2 cur).length ≤ cur.length).trans
+            (hinv.2 cur List.mem_cons_self)
+        · exact hinv.2 w hw)
+    (size := fun vals => (vals.length + 1) * (2 * vals.length + 1))
+    (by growth_poly)
+    (fun vals _ acc hpre hinv => by
+      have hlen : acc.length ≤ vals.length + 1 := by
+        have := hpre.length_le; simp at this; omega
+      exact length_encList_le_mul encBits hlen fun w hw => by
+        simpa [encBits_apply] using hinv.2 w hw)).1
 
 /-- Polynomial-time computability of `chooseInterpolantF2` (binary window start `a`, bit-list
 table `vals` of length `t`). -/
@@ -436,39 +424,23 @@ theorem computableInPolyTime_chooseInterpolantF2 :
       (encProd encNat encBits) encBits := by
   have _ : ComputableInPolyTime diffTables encBits (encList encBits) :=
     computableInPolyTime_diffTables
-  have hfold_len : ∀ (f : List Bool → List Bool → Bool) (init : List Bool) (l : List (List Bool)),
-      (l.foldl (fun acc b => f acc b :: acc) init).length = init.length + l.length :=
-    fun f init l => by
-    induction l generalizing init with
-    | nil => simp
-    | cons b l ih => rw [List.foldl_cons, ih, List.length_cons, List.length_cons]; omega
-  have hiter : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        ((diffTables p.2).tail).foldl
-          (fun tailCoeffs cur =>
-            let primA := ((List.range tailCoeffs.length).map fun j =>
-              tailCoeffs.getD j false && chooseMod2 p.1 (j + 1)).foldl xor false
-            (cur.headD false ^^ primA) :: tailCoeffs)
-          [])
-      (encProd encNat encBits) encBits := by
-    refine ComputableInPolyTime.foldlWith (encIn := encProd encNat encBits) (encP := encNat)
-      (encA := encBits) (encB := encBits)
-      (par := Prod.fst) (list := fun p : ℕ × List Bool => (diffTables p.2).tail)
-      (init := fun _ => [])
-      (step := fun k tailCoeffs cur =>
-        let primA := ((List.range tailCoeffs.length).map fun j =>
-          tailCoeffs.getD j false && chooseMod2 k (j + 1)).foldl xor false
-        (cur.headD false ^^ primA) :: tailCoeffs)
-      (by polytime) (by polytime) (const []) (by polytime)
-      (B := fun p => (encProd encNat encBits p).length)
-      (PolyBounded.of_forall_le 1 1 fun p => by simp) fun p i hi => ?_
-    rw [encBits_apply, hfold_len, List.length_nil, Nat.zero_add, List.length_take,
-      Nat.min_eq_left hi]
-    have hlen : (diffTables p.2).tail.length = p.2.length := by
-      unfold diffTables; rw [diffTables_eq p.2 p.2.length le_rfl]; simp
-    have hp : (encBits p.2).length ≤ (encProd encNat encBits p).length := by enc_len
-    simp only [encBits_apply] at hp
-    omega
+  have hiter := (ComputableInPolyTime.foldlWith_spec (encIn := encProd encNat encBits)
+    (encP := encNat) (encA := encBits) (encB := encBits)
+    (par := Prod.fst) (list := fun p : ℕ × List Bool => (diffTables p.2).tail) (init := fun _ => [])
+    (step := fun k tailCoeffs cur =>
+      let primA := ((List.range tailCoeffs.length).map fun j =>
+        tailCoeffs.getD j false && chooseMod2 k (j + 1)).foldl xor false
+      (cur.headD false ^^ primA) :: tailCoeffs)
+    (by polytime) (by polytime) (const []) (by polytime)
+    (invariant := fun _ consumed acc => acc.length = consumed.length)
+    (fun _ => rfl) (fun _ _ _ _ _ h => by simp [h])
+    (size := fun p => p.2.length) (by growth_poly)
+    (fun p _ acc hpre hinv => by
+      have hlen : (diffTables p.2).tail.length = p.2.length := by
+        unfold diffTables; rw [diffTables_eq p.2 p.2.length le_rfl]; simp
+      have := hpre.length_le
+      rw [encBits_apply, hinv]
+      omega)).1
   exact hiter.of_enc_eq fun p => congrArg encBits <| by
     rw [← chooseInterpolantF2Iter_eq p.1 p.2]
     unfold chooseInterpolantF2Iter
@@ -476,11 +448,9 @@ theorem computableInPolyTime_chooseInterpolantF2 :
     funext tailCoeffs cur
     simp only [List.cons.injEq, and_true]
     congr 2
-    apply List.ext_getElem
-    · simp
-    · intro i _ h2
-      have hi : i < tailCoeffs.length := by simpa using h2
-      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
+    refine List.ext_getElem (by simp) fun i _ h2 => ?_
+    have hi : i < tailCoeffs.length := by simpa using h2
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
 
 private theorem foldl_xor_eq_countP_mod2 (l : List Bool) :
     l.foldl xor false = decide (l.countP id % 2 = 1) := by

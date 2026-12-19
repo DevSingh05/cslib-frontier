@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.F2Poly
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.LayerRecursion
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
@@ -273,46 +275,36 @@ private theorem eval_flatMap_sublists {m : ℕ} (x : BitString m) (L mon : List 
   induction ds with
   | nil => simp [F2Poly.eval]
   | cons d ds ihd =>
-    have hadd : (⟨(d :: ds).flatMap fun d => (sublistsOfLen d L).map (· ++ mon)⟩ : F2Poly) =
-        (⟨(sublistsOfLen d L).map (· ++ mon)⟩ : F2Poly).add
-          ⟨ds.flatMap fun d => (sublistsOfLen d L).map (· ++ mon)⟩ := rfl
-    rw [hadd, F2Poly.eval_add, ihd, List.map_cons, List.foldl_cons, Bool.false_xor,
-      F2Poly.foldl_xor_init (chooseMod2 wL d)]
     have hd1 : (⟨(sublistsOfLen d L).map (· ++ mon)⟩ : F2Poly).eval x =
         (F2Poly.evalMonomial x mon && chooseMod2 wL d) := by
-      rw [F2Poly.eval, F2Poly.foldl_evalMonomial_eq_map, List.map_map]
-      have hmap : ((sublistsOfLen d L).map (F2Poly.evalMonomial x ∘ (· ++ mon))) =
-          ((sublistsOfLen d L).map (F2Poly.evalMonomial x)).map
-            (F2Poly.evalMonomial x mon && ·) := by
-        rw [List.map_map]
-        exact List.map_congr_left fun _ _ => by simp [F2Poly.evalMonomial_append, Bool.and_comm]
-      rw [hmap, F2Poly.foldl_xor_map_and, xor_evalMonomial_sublistsOfLen]
-    rw [hd1]
-    cases F2Poly.evalMonomial x mon <;> cases chooseMod2 wL d <;>
-      cases (ds.map fun d => chooseMod2 wL d).foldl xor false <;> rfl
+      rw [F2Poly.eval, F2Poly.foldl_evalMonomial_eq_map, List.map_map,
+        show (sublistsOfLen d L).map (F2Poly.evalMonomial x ∘ (· ++ mon)) =
+          ((sublistsOfLen d L).map (F2Poly.evalMonomial x)).map (F2Poly.evalMonomial x mon && ·) by
+          rw [List.map_map]
+          exact List.map_congr_left fun _ _ => by simp [F2Poly.evalMonomial_append, Bool.and_comm],
+        F2Poly.foldl_xor_map_and, xor_evalMonomial_sublistsOfLen]
+    rw [show (⟨(d :: ds).flatMap fun d => (sublistsOfLen d L).map (· ++ mon)⟩ : F2Poly) =
+        (⟨(sublistsOfLen d L).map (· ++ mon)⟩ : F2Poly).add
+          ⟨ds.flatMap fun d => (sublistsOfLen d L).map (· ++ mon)⟩ from rfl,
+      F2Poly.eval_add, ihd, hd1, List.map_cons, List.foldl_cons, Bool.false_xor,
+      F2Poly.foldl_xor_init (chooseMod2 wL d), Bool.and_xor_distrib_left]
 
 private theorem evalChooseBasisF2_eq_filter_xor (cs : List Bool) (wL : ℕ) :
     (((List.range cs.length).filter fun d => cs.getD d false).map
       fun d => chooseMod2 wL d).foldl xor false = evalChooseBasisF2 cs wL := by
   unfold evalChooseBasisF2
-  have hzi : (cs.zipIdx.map fun p => p.1 && chooseMod2 wL p.2) =
-      (List.range cs.length).map fun d => cs.getD d false && chooseMod2 wL d := by
-    apply List.ext_getElem
-    · simp
-    · intro i _ h2
-      have hi : i < cs.length := by simpa using h2
-      simp [List.getD_eq_getElem?_getD, hi]
-  rw [hzi]
+  rw [show (cs.zipIdx.map fun p => p.1 && chooseMod2 wL p.2) =
+      (List.range cs.length).map fun d => cs.getD d false && chooseMod2 wL d by
+    refine List.ext_getElem (by simp) fun i _ h2 => ?_
+    simp [List.getD_eq_getElem?_getD, show i < cs.length by simpa using h2]]
   induction (List.range cs.length) with
   | nil => rfl
   | cons d ds ihd =>
-    cases hcd : cs.getD d false
-    · simp only [List.filter_cons, hcd, Bool.false_eq_true, ↓reduceIte, List.map_cons,
-        Bool.false_and, List.foldl_cons, Bool.false_xor]
-      exact ihd
-    · simp only [List.filter_cons, hcd, ↓reduceIte, List.map_cons, Bool.true_and,
-        List.foldl_cons, Bool.false_xor]
-      rw [F2Poly.foldl_xor_init (chooseMod2 wL d), F2Poly.foldl_xor_init (chooseMod2 wL d), ihd]
+    cases hcd : cs.getD d false <;>
+      simp only [List.filter_cons, hcd, Bool.false_eq_true, ↓reduceIte, List.map_cons,
+        Bool.false_and, Bool.true_and, List.foldl_cons, Bool.false_xor]
+    · exact ihd
+    · rw [F2Poly.foldl_xor_init (chooseMod2 wL d), F2Poly.foldl_xor_init (chooseMod2 wL d), ihd]
 
 private theorem eval_layerBuildStep_macro_one {m : ℕ} (x : BitString m)
     (ctx : LayerBuildCtx) (idx rem t : ℕ) (tail mon : List ℕ) (s' : ℕ) (hs' : s' ≤ ctx.m) :
@@ -337,24 +329,16 @@ private theorem eval_layerBuildStep_macro_one {m : ℕ} (x : BitString m)
     have hd_le : d ≤ 2 * ctx.w := by
       simp only [List.mem_filter, List.mem_range, length_windowCoeffs] at hd
       omega
-    rw [layerBuildStep_pick_iter, List.map_map]
-    have hmap2 : ((fun M => M.flatMap sublistsStep)^[2 * ctx.w] [(d, L, mon)]).map
-        (fun p => (s₀, p.2.2)) =
-        (((fun M => M.flatMap sublistsStep)^[2 * ctx.w] [(d, L, mon)]).map (·.2.2)).map
-          (fun sub => (s₀, sub)) := by
-      rw [List.map_map]; rfl
-    change ((fun M => M.flatMap sublistsStep)^[2 * ctx.w] [(d, L, mon)]).map
-        (fun p => (s₀, p.2.2)) = _
-    rw [hmap2, sublistsStep_iter_map_append L (2 * ctx.w) d mon hd_le,
+    rw [layerBuildStep_pick_iter, List.map_map,
+      show ((fun st : LayerBuildState => (st.s, st.mon)) ∘ fun p : ℕ × List ℕ × List ℕ =>
+          LayerBuildState.mk ctx (idx + 1) 0 p.1 s₀ p.2.1 p.2.2) =
+        (fun sub => (s₀, sub)) ∘ (fun p : ℕ × List ℕ × List ℕ => p.2.2) from rfl,
+      ← List.map_map, sublistsStep_iter_map_append L (2 * ctx.w) d mon hd_le,
       sublistsStep_iter_extra L (2 * ctx.w) d hd_le, List.map_map]
   rw [hout]
-  have hcoord := filter_flatMap_tagged s' (List.range (ctx.m + 1))
-    (fun s₀ => let cs := windowCoeffs ctx.w (2 * (t : ℤ) + a) s₀
-      ((List.range cs.length).filter fun d => cs.getD d false).flatMap fun d =>
-        (sublistsOfLen d L).map (· ++ mon))
-    List.nodup_range (List.mem_range.mpr (by omega))
   change (F2Poly.mk _).eval x = _
-  rw [hcoord, eval_flatMap_sublists, evalChooseBasisF2_eq_filter_xor]
+  rw [filter_flatMap_tagged s' (List.range (ctx.m + 1)) _ List.nodup_range
+    (List.mem_range.mpr (by omega)), eval_flatMap_sublists, evalChooseBasisF2_eq_filter_xor]
 
 private theorem foldl_xor_filter_split {α : Type*} (l : List α) (p : α → Bool) (f : α → Bool) :
     (l.map f).foldl xor false =
@@ -365,11 +349,8 @@ private theorem foldl_xor_filter_split {α : Type*} (l : List α) (p : α → Bo
     rw [List.map_cons, List.foldl_cons, Bool.false_xor, F2Poly.foldl_xor_init, ih]
     cases hp : p a <;>
       simp only [List.filter_cons, hp, Bool.not_false, Bool.not_true, ↓reduceIte,
-        Bool.false_eq_true, List.map_cons, List.foldl_cons, Bool.false_xor]
-    · rw [F2Poly.foldl_xor_init (f a)]
-      cases f a <;> cases ((l.filter p).map f).foldl xor false <;>
-        cases ((l.filter (!p ·)).map f).foldl xor false <;> rfl
-    · rw [F2Poly.foldl_xor_init (f a)]
+        Bool.false_eq_true, List.map_cons, List.foldl_cons, Bool.false_xor] <;>
+      rw [F2Poly.foldl_xor_init (f a)] <;>
       cases f a <;> cases ((l.filter p).map f).foldl xor false <;>
         cases ((l.filter (!p ·)).map f).foldl xor false <;> rfl
 
@@ -388,29 +369,25 @@ private theorem xor_group_by_coord {m : ℕ} (x : BitString m) (g : ℕ → Bool
       F2Poly.foldl_xor_init ((layerPolyCoord ps t).eval x && g t),
       foldl_xor_filter_split ps (fun p => decide (p.1 = t))]
     congr 1
-    · have hmap : ((ps.filter fun p => decide (p.1 = t)).map
-          fun p => F2Poly.evalMonomial x p.2 && g p.1) =
+    · rw [show ((ps.filter fun p => decide (p.1 = t)).map
+            fun p => F2Poly.evalMonomial x p.2 && g p.1) =
           (((ps.filter fun p => decide (p.1 = t)).map Prod.snd).map (F2Poly.evalMonomial x)).map
-            (g t && ·) := by
+            (g t && ·) by
         rw [List.map_map, List.map_map]
-        refine List.map_congr_left fun p hp => ?_
-        have hpt : p.1 = t := by simpa using (List.mem_filter.mp hp).2
-        simp [hpt, Bool.and_comm]
-      rw [hmap, F2Poly.foldl_xor_map_and, Bool.and_comm, layerPolyCoord, F2Poly.eval,
+        exact List.map_congr_left fun p hp => by
+          simp [show p.1 = t by simpa using (List.mem_filter.mp hp).2, Bool.and_comm],
+        F2Poly.foldl_xor_map_and, Bool.and_comm, layerPolyCoord, F2Poly.eval,
         F2Poly.foldl_evalMonomial_eq_map]
-    · have hsub : ∀ p ∈ ps.filter fun p => !decide (p.1 = t), p.1 ∈ ts := fun p hp => by
-        obtain ⟨h1, h2⟩ := List.mem_filter.mp hp
-        exact (List.mem_cons.mp (hmem p h1)).resolve_left (by simpa using h2)
-      rw [ih _ hnd.2 hsub]
+    · rw [ih _ hnd.2 fun p hp =>
+        (List.mem_cons.mp (hmem p (List.mem_filter.mp hp).1)).resolve_left
+          (by simpa using (List.mem_filter.mp hp).2)]
       congr 1
       refine List.map_congr_left fun u hu => ?_
       have hne : u ≠ t := fun h => hnd.1 (h ▸ hu)
-      have hfilt : (ps.filter fun p => !decide (p.1 = t)).filter (fun p => decide (p.1 = u)) =
-          ps.filter (fun p => decide (p.1 = u)) := by
-        rw [List.filter_filter]
-        refine List.filter_congr fun p _ => ?_
+      rw [layerPolyCoord, layerPolyCoord, List.filter_filter]
+      congr 4
+      exact List.filter_congr fun (p : ℕ × List ℕ) _ => by
         by_cases hpu : p.1 = u <;> simp [hpu, hne]
-      simp [layerPolyCoord, hfilt]
 
 private theorem eval_layerBuildStep_macro_list {m : ℕ} (x : BitString m)
     (ctx : LayerBuildCtx) (idx : ℕ) (sts : List LayerBuildState) (s' : ℕ) (hs' : s' ≤ ctx.m)
@@ -426,28 +403,24 @@ private theorem eval_layerBuildStep_macro_list {m : ℕ} (x : BitString m)
           evalChooseBasisF2 (windowCoeffs ctx.w (2 * (t : ℤ) + a) s')
             (L.countP fun i => if h : i < m then x ⟨i, h⟩ else false)).foldl xor false := by
   intro L a prev out
-  set g : ℕ → Bool := fun t =>
-    evalChooseBasisF2 (windowCoeffs ctx.w (2 * (t : ℤ) + a) s')
-      (L.countP fun i => if h : i < m then x ⟨i, h⟩ else false)
-  have hmain : (layerPolyCoord out s').eval x =
-      (prev.map fun p => F2Poly.evalMonomial x p.2 && g p.1).foldl xor false := by
-    induction sts with
-    | nil => dsimp only [out, prev]; rw [flatMap_iterate_nil]; rfl
-    | cons st rest ih =>
-      have hst := hsts st List.mem_cons_self
-      dsimp only [out, prev]
-      rw [← List.singleton_append, flatMap_iterate_append, List.map_append, eval_filter_append,
-        ih fun q hq => hsts q (List.mem_cons_of_mem st hq), List.singleton_append, List.map_cons,
-        List.map_cons, List.foldl_cons, Bool.false_xor,
-        F2Poly.foldl_xor_init (F2Poly.evalMonomial x st.mon && g st.s)]
-      congr 1
-      rcases st with ⟨c0, i0, u0, r0, s0, t0, m0⟩
-      obtain ⟨rfl, rfl, rfl, _⟩ := hst
-      simpa only [g, L, a] using eval_layerBuildStep_macro_one x c0 i0 r0 s0 t0 m0 s' hs'
-  rw [hmain]
-  exact xor_group_by_coord x g (List.range (ctx.m + 1)) prev List.nodup_range fun p hp => by
-    obtain ⟨st, hst, rfl⟩ := List.mem_map.mp hp
-    exact List.mem_range.mpr (Nat.lt_succ_of_le (hsts st hst).2.2.2)
+  set g : ℕ → Bool := fun t => evalChooseBasisF2 (windowCoeffs ctx.w (2 * (t : ℤ) + a) s')
+    (L.countP fun i => if h : i < m then x ⟨i, h⟩ else false)
+  suffices (layerPolyCoord out s').eval x =
+      (prev.map fun p => F2Poly.evalMonomial x p.2 && g p.1).foldl xor false by
+    exact this.trans (xor_group_by_coord x g (List.range (ctx.m + 1)) prev List.nodup_range
+      fun p hp => by obtain ⟨st, hst, rfl⟩ := List.mem_map.mp hp
+                     exact List.mem_range.mpr (Nat.lt_succ_of_le (hsts st hst).2.2.2))
+  induction sts with
+  | nil => dsimp only [out, prev]; rw [flatMap_iterate_nil]; rfl
+  | cons st rest ih =>
+    rcases st with ⟨c0, i0, u0, r0, s0, t0, m0⟩
+    obtain ⟨rfl, rfl, rfl, _⟩ := hsts _ List.mem_cons_self
+    dsimp only [out, prev]
+    rw [← List.singleton_append, flatMap_iterate_append, List.map_append, eval_filter_append,
+      ih fun q hq => hsts q (List.mem_cons_of_mem _ hq), List.singleton_append, List.map_cons,
+      List.map_cons, List.foldl_cons, Bool.false_xor,
+      F2Poly.foldl_xor_init (F2Poly.evalMonomial x m0 && g s0),
+      eval_layerBuildStep_macro_one x c0 i0 r0 s0 t0 m0 s' hs']
 
 private theorem layerBuildStep_macro_shape (ctx : LayerBuildCtx) (j : ℕ) :
     ∀ st ∈ (fun M => M.flatMap layerBuildStep)^[j * (2 * ctx.w + 1)]
@@ -552,56 +525,47 @@ theorem eval_layerPolyCoord {m : ℕ} (w : ℕ) (layers : List (List ℕ)) (advi
   let ctx : LayerBuildCtx := ⟨m, w, layers.reverse, advice.reverse⟩
   let wIdx : ℕ → ℕ := fun k =>
     weightOn (Finset.univ.filter fun i : Fin m => i.val ∈ layers.getD k []) x
-  have hcount : ∀ j < layers.length,
+  have hcount (j : ℕ) (hj : j < layers.length) :
       ((layers.reverse.getD j []).countP fun i => if h : i < m then x ⟨i, h⟩ else false) =
-        wIdx (layers.length - 1 - j) := fun j hj => by
+        wIdx (layers.length - 1 - j) := by
     rw [getD_reverse_eq layers [] hj]
-    have hk : layers.length - 1 - j < layers.length := by omega
     have hmem : layers.getD (layers.length - 1 - j) [] ∈ layers := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
-      exact List.getElem_mem hk
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
+      exact List.getElem_mem (by omega)
     exact countP_eq_weightOn _ (hnd _ hmem) (hlt _ hmem) x
-  have hstep_ind : ∀ j, 0 < j → j ≤ layers.length → ∀ s' ≤ m,
+  have hstep_ind (j : ℕ) : 0 < j → j ≤ layers.length → ∀ s' ≤ m,
       (layerPolyCoord (((fun M => M.flatMap layerBuildStep)^[j * (2 * w + 1)]
         [⟨ctx, 0, 0, 0, 0, [], []⟩]).map fun st => (st.s, st.mon)) s').eval x =
         decide (wIdx (layers.length - j) = s') := by
-    intro j
     induction j with
     | zero => intro h; omega
     | succ j ih =>
       intro _ hj s' hs'
-      rw [Nat.succ_mul, Nat.add_comm, Function.iterate_add_apply]
-      have hshape := layerBuildStep_macro_shape ctx j
-      rw [eval_layerBuildStep_macro_list x ctx j _ s' hs'
-        fun st hst => let h := hshape st hst; ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩]
+      rw [Nat.succ_mul, Nat.add_comm, Function.iterate_add_apply,
+        eval_layerBuildStep_macro_list x ctx j _ s' hs' fun st hst =>
+          let h := layerBuildStep_macro_shape ctx j st hst; ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩]
       dsimp only [ctx]
       rw [hcount j (by omega), getD_reverse_eq advice 0 (by omega), hadv]
       cases j with
       | zero =>
         simp only [Nat.zero_mul, Function.iterate_zero_apply, List.map_singleton, Nat.sub_zero]
-        have hcongr : ∀ t ∈ List.range (m + 1),
-            (layerPolyCoord [(0, [])] t).eval x = decide (0 = t) := fun t _ => by
+        have hzero (t : ℕ) : (layerPolyCoord [(0, [])] t).eval x = decide (0 = t) := by
           by_cases ht : t = 0
           · subst ht; simp [layerPolyCoord, F2Poly.eval, F2Poly.evalMonomial]
           · simp [layerPolyCoord, F2Poly.eval, Ne.symm ht]
-        rw [List.map_congr_left fun t ht => by rw [hcongr t ht],
-          xor_indicator_pick _ 0 _ List.nodup_range (List.mem_range.mpr (by omega))]
+        simp only [hzero]
+        rw [xor_indicator_pick _ 0 _ List.nodup_range (List.mem_range.mpr (by omega))]
         simpa using evalChooseBasisF2_windowCoeffs w (advice.getD (layers.length - 1) 0) s'
           (wIdx (layers.length - 1)) hK
       | succ j =>
-        have hprev := ih (Nat.succ_pos j) (by omega)
-        have hw_le : wIdx (layers.length - (j + 1)) ≤ m :=
-          (Finset.card_le_univ _).trans (by simp)
         rw [List.map_congr_left fun t ht => by
-            rw [hprev t (Nat.lt_succ_iff.mp (List.mem_range.mp ht))],
+              rw [ih (Nat.succ_pos j) (by omega) t (Nat.lt_succ_iff.mp (List.mem_range.mp ht))],
           xor_indicator_pick _ (wIdx (layers.length - (j + 1))) _ List.nodup_range
-            (List.mem_range.mpr (Nat.lt_succ_of_le hw_le))]
+            (List.mem_range.mpr (Nat.lt_succ_of_le ((Finset.card_le_univ _).trans (by simp))))]
         have hcond := hB (layers.length - 1 - (j + 1)) (by omega)
         rw [show layers.length - 1 - (j + 1) + 1 = layers.length - (j + 1) by omega] at hcond
         rw [show layers.length - (j + 1 + 1) = layers.length - 1 - (j + 1) by omega]
-        refine evalChooseBasisF2_windowCoeffs w _ s' _ ?_
-        convert hcond using 2
-        ring
+        refine evalChooseBasisF2_windowCoeffs w _ s' _ (by convert hcond using 2; ring)
   simpa [layerPolyTagged, wIdx] using hstep_ind layers.length hlen le_rfl s hs
 
 /-- Degree bound for every coordinate polynomial of `layerPolyTagged`: at most

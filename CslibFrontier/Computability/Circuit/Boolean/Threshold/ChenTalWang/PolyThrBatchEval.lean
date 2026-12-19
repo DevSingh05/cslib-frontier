@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.PolyThrBatchSpec
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
@@ -20,13 +21,15 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Native `MultiTapeTM` complexity for batched `POLY_{𝔽₂} ∘ THR` column counting (Lemma 5.3)
+# Intermediate `MultiTapeTM` complexity step for batched `POLY_{𝔽₂} ∘ THR` column counting
 
-Proves the deterministic native `MultiTapeTM` running-time and space bounds for
-`polyThrColumnCounts` ([ChenTalWang2026], Lemma 5.3 / Appendix A.4), compiling an `n`-input
-`POLY_{𝔽₂} ∘ THR` circuit `(gs, P)` and live-coordinate list `I ⊆ [n]` into a single
-`SymAndThrInstance` (`AND_2 ∘ THR`) in streaming `linearPolyBox` time, evaluating its all-column
-count table with one call to `SymAnd.computableInO_symAndThrCountList`, and reducing modulo
+This module provides an **intermediate algorithmic complexity step** toward `#16252`, proving the
+deterministic native `MultiTapeTM` running-time and space bounds for `polyThrColumnCounts`
+modeled after [ChenTalWang2026], Lemma 5.3 / Appendix A.4; it is an internal pipeline step feeding
+`CAPPSymAlg.lean` and `CAPPSym.lean`, not a standalone registered cited endpoint. It compiles an
+`n`-input `POLY_{𝔽₂} ∘ THR` circuit `(gs, P)` and live-coordinate list `I ⊆ [n]` into a single
+`SymAndThrInstance` (`AND_2 ∘ THR`) in streaming `linearPolyBox` time, evaluates its all-column
+count table with one call to `SymAnd.computableInO_symAndThrCountList`, and reduces modulo
 `2 ^ (|I| + 1)`.
 
 Crucially, the width parameter `polyThrBatchBaseW` depends only polynomially on `n`, `|I|`, the
@@ -52,8 +55,8 @@ never linearly on `|P.terms|` — so that super-polynomial-size polynomials `P` 
 
 ## References
 
-* [L. Chen, A. Tal, Y. Wang, *Super-Quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*,
-  STOC 2026 / ECCC TR26-039, Lemma 5.3 & Appendix A.4][ChenTalWang2026]
+* [L. Chen, A. Tal, Y. Wang, *Super-quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*,
+  ECCC TR26-039, Lemma 5.3 & Appendix A.4][ChenTalWang2026]
 -/
 
 public section
@@ -102,7 +105,7 @@ enc_structure encPolyThrBatchIn : PolyThrBatchIn where
 
 /-- Encoding length of an `IntLTFCode` with at most `n` weights and bit-width at most `W`. -/
 theorem length_encIntLTFCode_le_of_bits {n W : ℕ} {L : IntLTFCode}
-    (hlen : L.weights.length ≤ n) (hW : ltfWeightBits L ≤ W) :
+    (hlen : L.weights.length ≤ n) (hW : ltfBits L ≤ W) :
     (encIntLTFCode L).length ≤ (4 * n + 1) * (W + 1) := by
   have hws : (encList encIntBin L.weights).length ≤ n * (2 * W + 1) :=
     (length_encList_le encIntBin L.weights fun w hw => by
@@ -146,26 +149,9 @@ private enc_structure encPolyThrLiveIn : PolyThrLiveIn where
 attribute [local fun_prop] encPolyThrLiveIn_n_polyTime encPolyThrLiveIn_live_polyTime
   encPolyThrLiveIn_mk_polyTime
 
-private theorem ltfWeightBits_le_length_encIntLTFCode (L : IntLTFCode) :
-    ltfWeightBits L ≤ (encIntLTFCode L).length + 1 := by
-  rw [encIntLTFCode_apply, encIntLTFCodeFields, length_encProd]
-  dsimp only
-  have hth : L.threshold.natAbs.size + 1 ≤ (encIntBin L.threshold).length :=
-    (length_encIntBin L.threshold).symm.le
-  have hws : listMax (fun w : ℤ => w.natAbs.size + 1) L.weights ≤
-      (encList encIntBin L.weights).length + 1 :=
-    listMax_le fun w hw => by
-      have h1 : (encIntBin w).length ≤ (encList encIntBin L.weights).length :=
-        (List.le_sum_of_mem (List.mem_map_of_mem (f := fun z => (encIntBin z).length) hw)).trans
-          (sum_length_le_length_encList encIntBin L.weights)
-      rw [length_encIntBin] at h1
-      omega
-  unfold ltfWeightBits
-  exact max_le (by omega) (by omega)
-
 private theorem polyThrBatchBaseW_bounds (p : PolyThrBatchIn) :
     let B := polyThrBatchBaseW p
-    p.n ≤ B ∧ p.live.length ≤ B ∧ p.gates.length ≤ B ∧ listMax ltfWeightBits p.gates ≤ B ∧
+    p.n ≤ B ∧ p.live.length ≤ B ∧ p.gates.length ≤ B ∧ listMax ltfBits p.gates ≤ B ∧
     polyThrBaseBits p.n p.gates ≤ 20 * B ∧
     polyThrAmpBaseBits p.n p.gates p.poly.degree ≤ 25 * B ^ 2 := by
   intro B
@@ -176,9 +162,9 @@ private theorem polyThrBatchBaseW_bounds (p : PolyThrBatchIn) :
   have hgs : p.gates.length ≤ B :=
     (length_le_length_encList encIntLTFCode p.gates).trans
       (by dsimp only [B, polyThrBatchBaseW]; omega)
-  have hwb : listMax ltfWeightBits p.gates ≤ B :=
+  have hwb : listMax ltfBits p.gates ≤ B :=
     listMax_le fun g hg =>
-      (ltfWeightBits_le_length_encIntLTFCode g).trans (by
+      (ltfBits_le_encIntLTFCode g).trans (by
         have h1 : (encIntLTFCode g).length ≤ (encList encIntLTFCode p.gates).length :=
           (List.le_sum_of_mem
             (List.mem_map_of_mem (f := fun z => (encIntLTFCode z).length) hg)).trans
@@ -219,11 +205,11 @@ private theorem size_polyThrBatchN_le (p : PolyThrBatchIn) :
   have hdor_sz : (dorMaxLen p.n p.gates + 1).size ≤ 4 * B + 10 := by
     have h1 := Nat.size_add_le_max (dorMaxLen p.n p.gates) 1
     have h2 : (dorMaxLen p.n p.gates).size ≤
-        max (2 : ℕ).size (listMax ltfWeightBits p.gates * ((p.n + 1) * (p.n + 2))).size + 1 :=
+        max (2 : ℕ).size (listMax ltfBits p.gates * ((p.n + 1) * (p.n + 2))).size + 1 :=
       Nat.size_add_le_max _ _
-    have hm1 := Nat.size_mul_le (listMax ltfWeightBits p.gates) ((p.n + 1) * (p.n + 2))
+    have hm1 := Nat.size_mul_le (listMax ltfBits p.gates) ((p.n + 1) * (p.n + 2))
     have hm2 := Nat.size_mul_le (p.n + 1) (p.n + 2)
-    have hs1 : (listMax ltfWeightBits p.gates).size ≤ B := (Nat.size_le_self _).trans hwb
+    have hs1 : (listMax ltfBits p.gates).size ≤ B := (Nat.size_le_self _).trans hwb
     have hs2 : (p.n + 1).size ≤ B + 1 := (Nat.size_le_self _).trans (by omega)
     have hs3 : (p.n + 2).size ≤ B + 2 := (Nat.size_le_self _).trans (by omega)
     have h2s : (2 : ℕ).size = 2 := by decide
@@ -331,14 +317,14 @@ private theorem computableInPolyTime_polyThrBaseBits :
     ComputableInPolyTime (fun q : ℕ × List IntLTFCode => polyThrBaseBits q.1 q.2)
       encArityIntLTFList encUnary := by
   let encQ := encProd encUnary (encList encIntLTFCode)
-  have hmap : ComputableInPolyTime (fun q : ℕ × List IntLTFCode => q.2.map ltfWeightBits)
+  have hmap : ComputableInPolyTime (fun q : ℕ × List IntLTFCode => q.2.map ltfBits)
       encQ (encList encUnary) :=
-    (ComputableInPolyTime.map computableInPolyTime_ltfWeightBits).comp (snd _ _)
-  have hmax : ComputableInPolyTime (fun q : ℕ × List IntLTFCode => listMax ltfWeightBits q.2)
+    (ComputableInPolyTime.map computableInPolyTime_ltfBits).comp (snd _ _)
+  have hmax : ComputableInPolyTime (fun q : ℕ × List IntLTFCode => listMax ltfBits q.2)
       encQ encUnary :=
     ((unary_foldl_max 0).comp hmap).of_enc_eq fun q => congrArg encUnary (by
       have hfl : ∀ (l : List IntLTFCode) (acc : ℕ),
-          (l.map ltfWeightBits).foldl max acc = max acc (listMax ltfWeightBits l) := fun l => by
+          (l.map ltfBits).foldl max acc = max acc (listMax ltfBits l) := fun l => by
         induction l with
         | nil => intro acc; simp [listMax]
         | cons a t ih => intro acc; simp [listMax, ih, max_assoc]
@@ -738,12 +724,12 @@ private theorem computableInO_ethrPowNextIdx :
 
 private theorem length_encIntLTFCode_combineEthrPair_le (n B : ℕ) (E1 E2 : IntLTFCode) :
     (encIntLTFCode (combineEthrPair n B E1 E2)).length ≤
-      (4 * n + 1) * (B.size + ltfWeightBits E1 + ltfWeightBits E2 + 4) := by
-  have hwb : ltfWeightBits (combineEthrPair n B E1 E2) ≤
-      B.size + ltfWeightBits E1 + ltfWeightBits E2 + 3 := by
+      (4 * n + 1) * (B.size + ltfBits E1 + ltfBits E2 + 4) := by
+  have hwb : ltfBits (combineEthrPair n B E1 E2) ≤
+      B.size + ltfBits E1 + ltfBits E2 + 3 := by
     have hcomb : ∀ w1 w2 : ℤ,
-        w1.natAbs.size + 1 ≤ ltfWeightBits E1 → w2.natAbs.size + 1 ≤ ltfWeightBits E2 →
-        ((B : ℤ) * w1 + w2).natAbs.size + 1 ≤ B.size + ltfWeightBits E1 + ltfWeightBits E2 + 3 :=
+        w1.natAbs.size + 1 ≤ ltfBits E1 → w2.natAbs.size + 1 ≤ ltfBits E2 →
+        ((B : ℤ) * w1 + w2).natAbs.size + 1 ≤ B.size + ltfBits E1 + ltfBits E2 + 3 :=
       fun w1 w2 h1 h2 => by
         have htri := Nat.size_le_size (Int.natAbs_add_le ((B : ℤ) * w1) w2)
         have hadd := Nat.size_add_le_max ((B : ℤ) * w1).natAbs w2.natAbs
@@ -752,14 +738,14 @@ private theorem length_encIntLTFCode_combineEthrPair_le (n B : ℕ) (E1 E2 : Int
           exact Nat.size_mul_le _ _
         omega
     have hget : ∀ (L : IntLTFCode) (i : ℕ),
-        (L.weights.getD i 0).natAbs.size + 1 ≤ ltfWeightBits L := fun L i => by
+        (L.weights.getD i 0).natAbs.size + 1 ≤ ltfBits L := fun L i => by
       by_cases hi : i < L.weights.length
       · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
         exact (le_listMax (f := fun w : ℤ => w.natAbs.size + 1) (List.getElem_mem hi)).trans
           (le_max_right _ _)
       · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi)]
-        simpa using one_le_ltfWeightBits L
-    rw [ltfWeightBits]
+        simpa using one_le_ltfBits L
+    rw [ltfBits]
     refine max_le (hcomb _ _ (le_max_left _ _) (le_max_left _ _)) (listMax_le fun w hw => ?_)
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp hw
     exact hcomb _ _ (hget E1 i) (hget E2 i)
@@ -847,13 +833,13 @@ private theorem ethrPowNextPow_enc_le (st : EthrPowState) {E : IntLTFCode}
   simp only [List.mem_flatMap, List.mem_map] at hE
   obtain ⟨E1, hE1, E2, hE2, rfl⟩ := hE
   have h1 := length_encIntLTFCode_combineEthrPair_le st.n st.base E1 E2
-  have hb1 := (ltfWeightBits_le_length_encIntLTFCode E1).trans (Nat.add_le_add_right
-    (le_listMax (f := fun L => (encIntLTFCode L).length) hE1) 1)
-  have hb2 := (ltfWeightBits_le_length_encIntLTFCode E2).trans (Nat.add_le_add_right
-    (le_listMax (f := fun L => (encIntLTFCode L).length) hE2) 1)
+  have hb1 := (ltfBits_le_encIntLTFCode E1).trans
+    (le_listMax (f := fun L => (encIntLTFCode L).length) hE1)
+  have hb2 := (ltfBits_le_encIntLTFCode E2).trans
+    (le_listMax (f := fun L => (encIntLTFCode L).length) hE2)
   have hBsz : st.base.size = (encNat st.base).length := (length_encNat_eq_size st.base).symm
   have hnW : st.n ≤ ethrPowStepW st := by unfold ethrPowStepW; omega
-  have hsumW : st.base.size + ltfWeightBits E1 + ltfWeightBits E2 + 4 ≤ 4 * ethrPowStepW st := by
+  have hsumW : st.base.size + ltfBits E1 + ltfBits E2 + 4 ≤ 4 * ethrPowStepW st := by
     rw [hBsz]
     unfold ethrPowStepW at hb1 hb2 ⊢
     omega
@@ -981,15 +967,15 @@ private theorem polyThrAmp_iter_spec (p : PolyThrBatchIn) (j : ℕ) :
       (parityAmpModTwoPow (p.live.length + 1)).getD (t + 1) 0 *
         (polyThrToEthrList p.n p.gates p.poly).length ^ (t + 1) ∧
     (∀ E ∈ st.curPow, E.weights.length = p.n ∧
-      ltfWeightBits E ≤ 1 + j * polyThrAmpBaseBits p.n p.gates p.poly.degree) ∧
+      ltfBits E ≤ 1 + j * polyThrAmpBaseBits p.n p.gates p.poly.degree) ∧
     (∀ E ∈ st.acc, E.weights.length = p.n ∧
-      ltfWeightBits E ≤ 1 + j * polyThrAmpBaseBits p.n p.gates p.poly.degree) := by
+      ltfBits E ≤ 1 + j * polyThrAmpBaseBits p.n p.gates p.poly.degree) := by
   have h := ethrPowStep_iter_spec (n := p.n)
     (bE := polyThrAmpBaseBits p.n p.gates p.poly.degree)
     (coeffs := parityAmpModTwoPow (p.live.length + 1))
     (Es := polyThrToEthrList p.n p.gates p.poly)
     (fun _ hE => ltfAbsSum_mem_polyThrToEthrList_lt_ampBase p.n p.gates p.poly hE)
-    (fun _ hE => ltfWeightBits_mem_polyThrToEthrList_le_ampBaseBits p.n p.gates p.poly hE) j
+    (fun _ hE => ltfBits_mem_polyThrToEthrList_le_ampBaseBits p.n p.gates p.poly hE) j
   simpa only [polyThrAmpBase] using
     ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
       h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1⟩
@@ -1074,7 +1060,7 @@ private theorem ethrPowStep_iter_count_bounds (p : PolyThrBatchIn)
 
 private theorem length_encIntLTFCode_amp_le (p : PolyThrBatchIn)
     {E : IntLTFCode} (hwl : E.weights.length = p.n)
-    (hwb : ltfWeightBits E ≤
+    (hwb : ltfBits E ≤
       1 + (2 * p.live.length + 1) * polyThrAmpBaseBits p.n p.gates p.poly.degree) :
     (encIntLTFCode E).length ≤ 400 * (polyThrBatchBaseW p + 1) ^ 4 := by
   set B := polyThrBatchBaseW p
@@ -1111,25 +1097,22 @@ private theorem ethrPowStep_iter_width_bounds (p : PolyThrBatchIn)
   set st := ethrPowStep^[j] (ethrPowInit p.n (polyThrAmpBase p.n p.gates p.poly.degree)
     (parityAmpModTwoPow (p.live.length + 1)) (polyThrToEthrList p.n p.gates p.poly))
   set B := polyThrBatchBaseW p
-  set N := polyThrBatchN p
   obtain ⟨hnB, hIB, _, _, _, hampB⟩ := polyThrBatchBaseW_bounds p
   change p.n ≤ B at hnB
   change p.live.length ≤ B at hIB
   change polyThrAmpBaseBits p.n p.gates p.poly.degree ≤ 25 * B ^ 2 at hampB
   have hEs_max : listMax (fun E => (encIntLTFCode E).length) st.baseEthrs ≤ 400 * (B + 1) ^ 4 :=
-    listMax_le fun E hE => by
-      rw [hes] at hE
-      refine length_encIntLTFCode_amp_le p (weights_length_mem_polyThrToEthrList _ _ _ hE) ?_
-      have h1 := ltfWeightBits_mem_polyThrToEthrList_le_ampBaseBits p.n p.gates p.poly hE
-      have h2 := Nat.le_mul_of_pos_left (polyThrAmpBaseBits p.n p.gates p.poly.degree)
-        (by omega : 0 < 2 * p.live.length + 1)
-      omega
+    listMax_le fun E hE => length_encIntLTFCode_amp_le p
+      (weights_length_mem_polyThrToEthrList _ _ _ (hes ▸ hE))
+      ((ltfBits_mem_polyThrToEthrList_le_ampBaseBits p.n p.gates p.poly (hes ▸ hE)).trans
+        (by have := Nat.le_mul_of_pos_left (polyThrAmpBaseBits p.n p.gates p.poly.degree)
+              (by omega : 0 < 2 * p.live.length + 1); omega))
   have hCur_max : listMax (fun E => (encIntLTFCode E).length) st.curPow ≤ 400 * (B + 1) ^ 4 :=
-    listMax_le fun E hE => length_encIntLTFCode_amp_le p (hcmem E hE).1 ((hcmem E hE).2.trans
-      (Nat.add_le_add_left (Nat.mul_le_mul_right _ hj) 1))
+    listMax_le fun E hE => length_encIntLTFCode_amp_le p (hcmem E hE).1
+      ((hcmem E hE).2.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hj) 1))
   have hAcc_max : listMax (fun E => (encIntLTFCode E).length) st.acc ≤ 400 * (B + 1) ^ 4 :=
-    listMax_le fun E hE => length_encIntLTFCode_amp_le p (hamem E hE).1 ((hamem E hE).2.trans
-      (Nat.add_le_add_left (Nat.mul_le_mul_right _ hj) 1))
+    listMax_le fun E hE => length_encIntLTFCode_amp_le p (hamem E hE).1
+      ((hamem E hE).2.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hj) 1))
   have hCoeffs_enc : (encList encNat st.coeffs).length ≤ 10 * (B + 1) ^ 2 := by
     rw [hco]
     have h1 := length_encList_le encNat (parityAmpModTwoPow (p.live.length + 1)) fun c hc => by
@@ -1137,32 +1120,26 @@ private theorem ethrPowStep_iter_width_bounds (p : PolyThrBatchIn)
       exact (Nat.size_le.mpr (mem_parityAmpModTwoPow_lt _ hc)).trans
         (by omega : p.live.length + 1 ≤ B + 1)
     rw [length_parityAmpModTwoPow] at h1
-    have hmul : 2 * (p.live.length + 1) * (2 * (B + 1) + 1) ≤ (2 * (B + 1)) * (3 * (B + 1)) :=
-      Nat.mul_le_mul (by omega) (by omega)
-    exact h1.trans (hmul.trans (by
-      have : (2 * (B + 1)) * (3 * (B + 1)) = 6 * (B + 1) ^ 2 := by ring
-      omega))
+    exact h1.trans ((Nat.mul_le_mul (by omega : 2 * (p.live.length + 1) ≤ 2 * (B + 1))
+      (by omega : 2 * (B + 1) + 1 ≤ 3 * (B + 1))).trans (by nlinarith))
   have hBase_enc : (encNat st.base).length ≤ 25 * B ^ 2 + 1 := by
     rw [hba, polyThrAmpBase, length_encNat_eq_size]
     exact (Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))).trans (by omega)
   have hNsz : (ethrPowStepN st).size ≤ 64 * (B + 1) ^ 3 + 4 := by
-    have h1 := (Nat.size_le_size hN_st).trans (Nat.size_mul_le 8 N)
+    have h1 := (Nat.size_le_size hN_st).trans (Nat.size_mul_le 8 (polyThrBatchN p))
     have h8 : (8 : ℕ).size = 4 := by decide
-    have h2 : N.size ≤ 64 * (B + 1) ^ 3 := size_polyThrBatchN_le p
+    have h2 : (polyThrBatchN p).size ≤ 64 * (B + 1) ^ 3 := size_polyThrBatchN_le p
     omega
-  have hW_st : ethrPowStepW st ≤ 1600 * (B + 1) ^ 4 := by
-    unfold ethrPowStepW
-    have hidx_enc : (encNat st.stepIdx).length ≤ 2 * B + 1 := by
-      rw [hstidx, length_encNat_eq_size]
-      exact (Nat.size_le_self _).trans (by omega)
-    have hB1 : B ≤ (B + 1) ^ 4 := (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
-    have hB2 : (B + 1) ^ 2 ≤ (B + 1) ^ 4 := Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
-    have hB3 : (B + 1) ^ 3 ≤ (B + 1) ^ 4 := Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
-    have hBsq : B ^ 2 ≤ (B + 1) ^ 4 := (Nat.pow_le_pow_left (Nat.le_succ B) 2).trans hB2
-    have hB4 : 1 ≤ (B + 1) ^ 4 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    rw [hn]
-    omega
-  exact ⟨hEs_max, hCur_max, hAcc_max, hCoeffs_enc, hBase_enc, hW_st⟩
+  refine ⟨hEs_max, hCur_max, hAcc_max, hCoeffs_enc, hBase_enc, ?_⟩
+  unfold ethrPowStepW
+  have hidx_enc : (encNat st.stepIdx).length ≤ 2 * B + 1 := by
+    rw [hstidx, length_encNat_eq_size]; exact (Nat.size_le_self _).trans (by omega)
+  have hB1 : B ≤ (B + 1) ^ 4 := (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
+  have hB2 : (B + 1) ^ 2 ≤ (B + 1) ^ 4 := Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
+  have hB3 : (B + 1) ^ 3 ≤ (B + 1) ^ 4 := Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
+  have hBsq : B ^ 2 ≤ (B + 1) ^ 4 := (Nat.pow_le_pow_left (Nat.le_succ B) 2).trans hB2
+  have hB4 : 1 ≤ (B + 1) ^ 4 := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  rw [hn]; omega
 
 private theorem ethrPowStep_iter_box_bounds (p : PolyThrBatchIn)
     {j : ℕ} (hj : j ≤ 2 * p.live.length + 1) :
@@ -1183,41 +1160,31 @@ private theorem ethrPowStep_iter_box_bounds (p : PolyThrBatchIn)
   obtain ⟨hnB, hIB, _, _, _, _⟩ := polyThrBatchBaseW_bounds p
   change p.n ≤ B at hnB
   change p.live.length ≤ B at hIB
-  have hlist_enc : ∀ (L : List IntLTFCode), L.length ≤ N →
-      listMax (fun E => (encIntLTFCode E).length) L ≤ 400 * (B + 1) ^ 4 →
-      (encList encIntLTFCode L).length ≤ 801 * (N + 1) * (B + 1) ^ 4 := fun L hL hM => by
-    have h1 := length_encList_le encIntLTFCode L fun E hE =>
-      (le_listMax (f := fun a => (encIntLTFCode a).length) hE).trans hM
-    have hB4 : 1 ≤ (B + 1) ^ 4 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    calc (encList encIntLTFCode L).length
-        ≤ L.length * (2 * (400 * (B + 1) ^ 4) + 1) := h1
-      _ ≤ (N + 1) * (801 * (B + 1) ^ 4) := Nat.mul_le_mul (by omega) (by omega)
-      _ = 801 * (N + 1) * (B + 1) ^ 4 := by ring
-  have hEs_le : (polyThrToEthrList p.n p.gates p.poly).length ≤
-      polyThrEsMaxLen p.n p.gates p.poly + 1 :=
-    (length_polyThrToEthrList_le _ _ _).trans (Nat.le_succ _)
-  have hEsN : st.baseEthrs.length ≤ N := by
-    rw [hes]
-    exact (length_polyThrToEthrList_le _ _ _).trans (polyThrEsMaxLen_le_polyThrBatchN p)
-  have hCurN : st.curPow.length ≤ N := by
-    rw [hclen]
-    have h1 := (Nat.pow_le_pow_left hEs_le j).trans
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : j ≤ 2 * p.live.length + 2))
-    unfold N polyThrBatchN
-    exact h1.trans (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by omega) (Nat.two_pow_pos _)))
+  have hB4 : 1 ≤ (B + 1) ^ 4 := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hlist_enc (L : List IntLTFCode) (hL : L.length ≤ N)
+      (hM : listMax (fun E => (encIntLTFCode E).length) L ≤ 400 * (B + 1) ^ 4) :
+      (encList encIntLTFCode L).length ≤ 801 * ((N + 1) * (B + 1) ^ 4) :=
+    (length_encList_le encIntLTFCode L fun E hE =>
+      (le_listMax (f := fun a => (encIntLTFCode a).length) hE).trans hM).trans <|
+      (Nat.mul_le_mul (by omega : L.length ≤ N + 1) (by omega : _ ≤ 801 * (B + 1) ^ 4)).trans_eq
+        (by ring)
+  have hEsN : st.baseEthrs.length ≤ N :=
+    hes ▸ (length_polyThrToEthrList_le _ _ _).trans (polyThrEsMaxLen_le_polyThrBatchN p)
+  have hCurN : st.curPow.length ≤ N := hclen ▸
+    ((Nat.pow_le_pow_left ((length_polyThrToEthrList_le _ _ _).trans (Nat.le_succ _)) j).trans
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : j ≤ 2 * p.live.length + 2))).trans
+      (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by omega) (Nat.two_pow_pos _)))
   have hL1 := hlist_enc st.baseEthrs hEsN hEs_max
   have hL2 := hlist_enc st.curPow hCurN hCur_max
   have hL3 := hlist_enc st.acc hacc_N hAcc_max
   have hidx_enc : (encNat st.stepIdx).length ≤ 2 * B + 1 := by
-    rw [hstidx, length_encNat_eq_size]
-    exact (Nat.size_le_self _).trans (by omega)
+    rw [hstidx, length_encNat_eq_size]; exact (Nat.size_le_self _).trans (by omega)
   have hB1 : B ≤ (B + 1) ^ 4 := (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
   have hB2 : (B + 1) ^ 2 ≤ (B + 1) ^ 4 := Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
   have hBsq : B ^ 2 ≤ (B + 1) ^ 4 := (Nat.pow_le_pow_left (Nat.le_succ B) 2).trans hB2
-  have hB4 : 1 ≤ (B + 1) ^ 4 := Nat.one_le_pow _ _ (Nat.succ_pos _)
   have hprod1 : (B + 1) ^ 4 ≤ (N + 1) * (B + 1) ^ 4 := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
   refine ⟨hN_st, hW_st, ?_⟩
-  rw [Nat.mul_assoc] at hL1 hL2 hL3 ⊢
+  rw [Nat.mul_assoc]
   enc_len [encEthrPowState_apply, encEthrPowStateFields]
 
 private theorem computableInO_polyThrAmpInit_box :
@@ -1273,50 +1240,39 @@ private theorem polyThrAmp_iter_loop_le (ds D : ℕ) (hD : 4 * ds + 6 ≤ D) :
         (R p + Bnd p + ((encNat (2 * p.live.length + 1)).length + 1) ^ 2)) ≼
     fun p => linearPolyBox (encPolyThrBatchIn p).length (N p) (B p) D := by
   intro N B R Bnd
-  have hR_le : R ≼ fun p => (N p + 1) * (B p + 1) ^ (4 * ds + 4) := by
-    refine ⟨25000 + 8 * 1601 ^ ds, fun p => ?_⟩
-    dsimp only [R]
-    have hB1 : 1 ≤ (B p + 1) ^ 4 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have h601 : 1600 * (B p + 1) ^ 4 + 1 ≤ 1601 * (B p + 1) ^ 4 := by omega
-    have hpow : (1600 * (B p + 1) ^ 4 + 1) ^ ds ≤ 1601 ^ ds * (B p + 1) ^ (4 * ds) :=
-      (Nat.pow_le_pow_left h601 ds).trans_eq (by rw [Nat.mul_pow, ← pow_mul])
-    have h1 : (B p + 1) ^ 4 ≤ (B p + 1) ^ (4 * ds + 4) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
-    have h2 : (B p + 1) ^ (4 * ds) ≤ (B p + 1) ^ (4 * ds + 4) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
-    have h8 : 8 * N p + 1 ≤ 8 * (N p + 1) := by omega
-    have hmul : (8 * N p + 1) * (1600 * (B p + 1) ^ 4 + 1) ^ ds ≤
-        8 * 1601 ^ ds * ((N p + 1) * (B p + 1) ^ (4 * ds + 4)) := by
-      calc _ ≤ (8 * (N p + 1)) * (1601 ^ ds * (B p + 1) ^ (4 * ds + 4)) :=
-            Nat.mul_le_mul h8 (hpow.trans (Nat.mul_le_mul_left _ h2))
-        _ = _ := by ring
-    have hA : 25000 * (N p + 1) * (B p + 1) ^ 4 ≤
-        25000 * ((N p + 1) * (B p + 1) ^ (4 * ds + 4)) := by
-      rw [Nat.mul_assoc]
-      exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ h1)
-    calc 25000 * (N p + 1) * (B p + 1) ^ 4 + (8 * N p + 1) * (1600 * (B p + 1) ^ 4 + 1) ^ ds
-        ≤ 25000 * ((N p + 1) * (B p + 1) ^ (4 * ds + 4)) +
-            8 * 1601 ^ ds * ((N p + 1) * (B p + 1) ^ (4 * ds + 4)) := Nat.add_le_add hA hmul
-      _ = (25000 + 8 * 1601 ^ ds) * ((N p + 1) * (B p + 1) ^ (4 * ds + 4)) := by ring
-      _ ≤ (25000 + 8 * 1601 ^ ds) * ((N p + 1) * (B p + 1) ^ (4 * ds + 4) + 1) :=
-          Nat.mul_le_mul_left _ (Nat.le_succ _)
+  have hR_le : R ≼ fun p => (N p + 1) * (B p + 1) ^ (4 * ds + 4) :=
+    ⟨25000 + 8 * 1601 ^ ds, fun p => by
+      dsimp only [R]
+      have hB1 : 1 ≤ (B p + 1) ^ 4 := Nat.one_le_pow _ _ (Nat.succ_pos _)
+      have hpow : (1600 * (B p + 1) ^ 4 + 1) ^ ds ≤ 1601 ^ ds * (B p + 1) ^ (4 * ds) :=
+        (Nat.pow_le_pow_left (by omega : 1600 * (B p + 1) ^ 4 + 1 ≤ 1601 * (B p + 1) ^ 4)
+          ds).trans_eq (by rw [Nat.mul_pow, ← pow_mul])
+      have hmul : (8 * N p + 1) * (1600 * (B p + 1) ^ 4 + 1) ^ ds ≤
+          8 * 1601 ^ ds * ((N p + 1) * (B p + 1) ^ (4 * ds + 4)) :=
+        (Nat.mul_le_mul (by omega : 8 * N p + 1 ≤ 8 * (N p + 1)) (hpow.trans (Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_right (by omega : 1 ≤ B p + 1)
+            (show 4 * ds ≤ 4 * ds + 4 by omega))))).trans_eq (by ring)
+      have hA : 25000 * (N p + 1) * (B p + 1) ^ 4 ≤
+          25000 * ((N p + 1) * (B p + 1) ^ (4 * ds + 4)) := by
+        rw [Nat.mul_assoc]
+        exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_right (Nat.succ_pos _) (show 4 ≤ 4 * ds + 4 by omega)))
+      exact (Nat.add_le_add hA hmul).trans ((by ring : _ = (25000 + 8 * 1601 ^ ds) *
+        ((N p + 1) * (B p + 1) ^ (4 * ds + 4))).le.trans (Nat.mul_le_mul_left _ (Nat.le_succ _)))⟩
   have hBnd_le : Bnd ≼ fun p => (N p + 1) * (B p + 1) ^ (4 * ds + 4) :=
     ⟨25000, fun p => by
-      dsimp only [Bnd]
-      rw [Nat.mul_assoc]
+      dsimp only [Bnd]; rw [Nat.mul_assoc]
       exact (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
         (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)))).trans
         (Nat.mul_le_mul_left _ (Nat.le_succ _))⟩
   have hcnt_sq : (fun p : PolyThrBatchIn => ((encNat (2 * p.live.length + 1)).length + 1) ^ 2) ≼
       fun p => (N p + 1) * (B p + 1) ^ (4 * ds + 4) :=
     ⟨16, fun p => by
-      dsimp only
+      dsimp only; rw [length_encNat_eq_size]
       have hI : p.live.length ≤ B p := (polyThrBatchBaseW_bounds p).2.1
-      rw [length_encNat_eq_size]
-      have hsz : (2 * p.live.length + 1).size + 1 ≤ 4 * (B p + 1) :=
-        (Nat.add_le_add_right (Nat.size_le_self _) 1).trans (by omega)
       have hsq : ((2 * p.live.length + 1).size + 1) ^ 2 ≤ 16 * (B p + 1) ^ 2 :=
-        (Nat.pow_le_pow_left hsz 2).trans_eq (by ring)
+        (Nat.pow_le_pow_left ((Nat.add_le_add_right (Nat.size_le_self _) 1).trans
+          (show 2 * p.live.length + 1 + 1 ≤ 4 * (B p + 1) by omega)) 2).trans_eq (by ring)
       have h2 : (B p + 1) ^ 2 ≤ (N p + 1) * (B p + 1) ^ (4 * ds + 4) :=
         (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans
           (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
@@ -1324,28 +1280,16 @@ private theorem polyThrAmp_iter_loop_le (ds D : ℕ) (hD : 4 * ds + 6 ≤ D) :
   obtain ⟨cS, hcS⟩ := (hR_le.add hBnd_le).add hcnt_sq
   refine ⟨6 * cS + 6, fun p => ?_⟩
   have hI : p.live.length ≤ B p := (polyThrBatchBaseW_bounds p).2.1
-  have h1 := hcS p
-  have hmul : (2 * p.live.length + 1 + 1) *
-      (R p + Bnd p + ((encNat (2 * p.live.length + 1)).length + 1) ^ 2) ≤
-      (3 * (B p + 1)) * (cS * ((N p + 1) * (B p + 1) ^ (4 * ds + 4) + 1)) :=
-    Nat.mul_le_mul (by omega) h1
-  have hpow : (B p + 1) * (B p + 1) ^ (4 * ds + 4) ≤ (B p + 1) ^ D := by
-    rw [← pow_succ']
-    exact Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
+  have hmul := Nat.mul_le_mul (by omega : 2 * p.live.length + 1 + 1 ≤ 3 * (B p + 1)) (hcS p)
+  have hpow : (B p + 1) * (B p + 1) ^ (4 * ds + 4) ≤ (B p + 1) ^ D :=
+    pow_succ' (B p + 1) _ ▸ Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
   have hB1 : B p + 1 ≤ (N p + 1) * (B p + 1) ^ D :=
-    (Nat.le_self_pow (by omega : D ≠ 0) (B p + 1)).trans
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+    (Nat.le_self_pow (by omega : D ≠ 0) (B p + 1)).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
   have hlin : (N p + 1) * (B p + 1) ^ D ≤
       linearPolyBox (encPolyThrBatchIn p).length (N p) (B p) D := Nat.le_add_left _ _
-  have hprod : (3 * (B p + 1)) * (cS * ((N p + 1) * (B p + 1) ^ (4 * ds + 4) + 1)) ≤
-      3 * cS * ((N p + 1) * (B p + 1) ^ D + (B p + 1)) := by
-    have : (B p + 1) * ((N p + 1) * (B p + 1) ^ (4 * ds + 4)) ≤ (N p + 1) * (B p + 1) ^ D := by
-      calc _ = (N p + 1) * ((B p + 1) * (B p + 1) ^ (4 * ds + 4)) := by ring
-        _ ≤ _ := Nat.mul_le_mul_left _ hpow
-    nlinarith
-  have hle : (N p + 1) * (B p + 1) ^ D + (B p + 1) ≤
-      2 * (linearPolyBox (encPolyThrBatchIn p).length (N p) (B p) D + 1) := by omega
-  have hstep1 := hmul.trans hprod
+  have hprod : (B p + 1) * ((N p + 1) * (B p + 1) ^ (4 * ds + 4)) ≤ (N p + 1) * (B p + 1) ^ D :=
+    (by ring : _ = (N p + 1) * ((B p + 1) * (B p + 1) ^ (4 * ds + 4))).le.trans
+      (Nat.mul_le_mul_left _ hpow)
   nlinarith
 
 private theorem computableInO_polyThrAmpEthrs_box :
@@ -1487,17 +1431,16 @@ private theorem computableInO_polyThrBatchGates_box :
   obtain ⟨_, hIlen0⟩ := computableInO_comp_polyTime_box h1
     (unary_to_binary.comp (by polytime : ComputableInPolyTime
       (fun q : PolyThrLiveIn => q.live.length) encPolyThrLiveIn encUnary)) h1_sz
-  have hIlen := hIlen0.of_enc_eq (g := fun p : PolyThrBatchIn => p.live.length) fun _ => rfl
-  obtain ⟨_, hys⟩ := computableInO_allMasks_box hIlen
-    ⟨1, fun p => (polyThrBatch_list_lengths_le p).1.trans (by omega)⟩
+  have hys_len : (fun p : PolyThrBatchIn => (allMasks p.live.length).length) ≼ N :=
     ⟨1, fun p => by
-      dsimp only
-      have hI := (polyThrBatchBaseW_bounds p).2.1
-      have hB := hBW4 p
-      dsimp only [W4, B] at hB ⊢
-      omega⟩
+      dsimp only; rw [length_allMasks]
+      exact (polyThrBatch_list_lengths_le p).1.trans (by dsimp only [N]; omega)⟩
+  obtain ⟨_, hys⟩ := computableInO_allMasks_box
+    (hIlen0.of_enc_eq (g := fun p : PolyThrBatchIn => p.live.length) fun _ => rfl)
+    ⟨1, fun p => (polyThrBatch_list_lengths_le p).1.trans (by omega)⟩
+    ⟨1, fun p => ((polyThrBatchBaseW_bounds p).2.1.trans (hBW4 p)).trans
+      (by dsimp only [W4, B]; omega)⟩
   obtain ⟨_, hamp0⟩ := computableInO_polyThrAmpEthrs_box
-  have hamp := hamp0.weaken_linearPolyBox_width hBW4
   have hamp_len : (fun p : PolyThrBatchIn =>
       (polyThrAmpEthrs p.n p.live.length p.gates p.poly).length) ≼ N :=
     ⟨1, fun p => (polyThrBatch_list_lengths_le p).2.1.trans (by dsimp only [N]; omega)⟩
@@ -1507,9 +1450,10 @@ private theorem computableInO_polyThrBatchGates_box :
     ⟨400, fun p E hE =>
       (length_encIntLTFCode_amp_le p
         (weights_length_mem_polyThrAmpEthrs p.n p.live.length p.gates p.poly hE)
-        (ltfWeightBits_mem_polyThrAmpEthrs_le p.n p.live.length p.gates p.poly hE)).trans
+        (ltfBits_mem_polyThrAmpEthrs_le p.n p.live.length p.gates p.poly hE)).trans
         (by dsimp only [W4, B]; omega)⟩
-  obtain ⟨_, htagAmp⟩ := computableInO_streamMapWith_box h1 hamp id' h1_sz hamp_len hamp_mem
+  obtain ⟨_, htagAmp⟩ := computableInO_streamMapWith_box h1 (hamp0.weaken_linearPolyBox_width hBW4)
+    id' h1_sz hamp_len hamp_mem
   have htagAmp_mem : ∃ c, ∀ p : PolyThrBatchIn,
       ∀ q ∈ (polyThrAmpEthrs p.n p.live.length p.gates p.poly).map (PolyThrLiveIn.mk p.n p.live, ·),
         (encProd encPolyThrLiveIn encIntLTFCode q).length ≤ c * (W4 p + 1) := by
@@ -1517,17 +1461,12 @@ private theorem computableInO_polyThrBatchGates_box :
     obtain ⟨c2, hc2⟩ := hamp_mem
     refine ⟨2 * c1 + c2 + 1, fun p q hq => ?_⟩
     obtain ⟨E, hE, rfl⟩ := List.mem_map.mp hq
-    rw [length_encProd]
-    have h1 := hc1 p
-    have h2 := hc2 p E hE
-    dsimp only [W4, B] at h1 h2 ⊢
-    rw [Nat.add_mul, Nat.add_mul, Nat.mul_assoc, Nat.one_mul]
+    have h1' := hc1 p
+    have h2' := hc2 p E hE
+    simp only [length_encProd]
+    dsimp only [W4, B] at h1' h2' ⊢
+    rw [add_mul, add_mul, one_mul, mul_assoc]
     omega
-  have hys_len : (fun p : PolyThrBatchIn => (allMasks p.live.length).length) ≼ N :=
-    ⟨1, fun p => by
-      dsimp only
-      rw [length_allMasks]
-      exact (polyThrBatch_list_lengths_le p).1.trans (by dsimp only [N]; omega)⟩
   have hys_mem : ∃ c, ∀ p : PolyThrBatchIn, ∀ y ∈ allMasks p.live.length,
       (encBits y).length ≤ c * (W4 p + 1) :=
     ⟨1, fun p y hy => by
@@ -1535,32 +1474,24 @@ private theorem computableInO_polyThrBatchGates_box :
       obtain ⟨_, _, rfl⟩ := hy
       rw [encBits_apply, BitString.length_lowBits]
       exact (polyThrBatchBaseW_bounds p).2.1.trans ((hBW4 p).trans (by omega))⟩
-  have hprod_len : (fun p : PolyThrBatchIn =>
-      ((polyThrAmpEthrs p.n p.live.length p.gates p.poly).map
-        (PolyThrLiveIn.mk p.n p.live, ·)).length *
-        (allMasks p.live.length).length) ≼ N :=
-    ⟨1, fun p => by
-      dsimp only
-      rw [List.length_map, length_allMasks]
-      exact (polyThrBatch_list_lengths_le p).2.2.trans (by dsimp only [N]; omega)⟩
-  have hNsz : (fun p : PolyThrBatchIn => (N p).size) ≼ W4 :=
-    ⟨64, fun p => (size_polyThrBatchN_le p).trans (Nat.mul_le_mul_left 64
-      ((Nat.pow_le_pow_right (Nat.succ_pos _) (by decide : 3 ≤ 4)).trans (Nat.le_succ _)))⟩
   have hgate_pt : ComputableInPolyTime
       (fun q : (PolyThrLiveIn × IntLTFCode) × List Bool =>
         ethrToTwoLTFs (reindexHardwireLTFCode q.1.1.n q.1.1.live q.1.2 q.2))
-      (encProd (encProd encPolyThrLiveIn encIntLTFCode) encBits)
-      (encList encIntLTFCode) :=
+      (encProd (encProd encPolyThrLiveIn encIntLTFCode) encBits) (encList encIntLTFCode) :=
     computableInPolyTime_ethrToTwoLTFs.comp
       (computableInPolyTime_reindexHardwireLTFCode.comp (by polytime : ComputableInPolyTime
-        (fun q : (PolyThrLiveIn × IntLTFCode) × List Bool =>
-          ((q.1.1.n, q.1.1.live), (q.1.2, q.2)))
-        (encProd (encProd encPolyThrLiveIn encIntLTFCode) encBits)
-        (encProd encCoordSubset (encProd encIntLTFCode encBits))))
+        (fun q : (PolyThrLiveIn × IntLTFCode) × List Bool => ((q.1.1.n, q.1.1.live), (q.1.2, q.2)))
+        _ _))
   obtain ⟨d, hgates⟩ := computableInO_cartProd_box (default, ⟨[], 0⟩) [] htagAmp hys hgate_pt
-    hNsz (by simpa only [List.length_map] using hamp_len) hys_len hprod_len htagAmp_mem hys_mem
-  refine ⟨d, hgates.of_enc_eq fun p => congrArg (encList (encList encIntLTFCode)) ?_⟩
-  rw [polyThrBatchInst, List.flatMap_map]
+    ⟨64, fun p => (size_polyThrBatchN_le p).trans (Nat.mul_le_mul_left 64
+      ((Nat.pow_le_pow_right (Nat.succ_pos _) (by decide : 3 ≤ 4)).trans (Nat.le_succ _)))⟩
+    (by simpa only [List.length_map] using hamp_len) hys_len
+    ⟨1, fun p => by
+      dsimp only; rw [List.length_map, length_allMasks]
+      exact (polyThrBatch_list_lengths_le p).2.2.trans (by omega)⟩
+    htagAmp_mem hys_mem
+  exact ⟨d, hgates.of_enc_eq fun p => congrArg (encList (encList encIntLTFCode))
+    (by rw [polyThrBatchInst, List.flatMap_map])⟩
 
 private theorem computableInO_polyThrBatchInst_box :
     ∃ d, ComputableInOWithOutput
@@ -1643,8 +1574,8 @@ private theorem polyThrColumnCountsTime_box_weaken (dinst ceval dmap : ℕ) :
     exact h1.trans (Nat.mul_le_mul_left _ (h2.trans (Nat.le_succ _)))
   exact hE2.add htail
 
-/-- **Lemma 5.3 / Appendix A.4** ([ChenTalWang2026]): unconditional native `MultiTapeTM`
-`ComputableInOWithOutput` certificate for `polyThrColumnCounts`. -/
+/-- Intermediate native `MultiTapeTM` `ComputableInOWithOutput` certificate for
+`polyThrColumnCounts` (a step of [ChenTalWang2026], Lemma 5.3 / Appendix A.4). -/
 theorem computableInO_polyThrColumnCounts :
     ∃ c, ComputableInOWithOutput
       (fun p : PolyThrBatchIn => polyThrColumnCounts p.n p.live p.gates p.poly)

@@ -650,9 +650,9 @@ theorem computableInPolyTime_subcubeAdviceCode :
         (encProd encTable (encProd (encList (encSilentOption encBool)) encBits)))
       (encList encNat) := by
   let P := ((ℕ × ℕ) × ℕ) × (List (List (List Bool)) × (List (Option Bool) × List Bool))
-  let encIn := encProd (encProd (encProd encUnary encUnary) encUnary)
-    (encProd encTable (encProd (encList (encSilentOption encBool)) encBits))
   let encOpt := encSilentOption encBool
+  let encIn := encProd (encProd (encProd encUnary encUnary) encUnary)
+    (encProd encTable (encProd (encList encOpt) encBits))
   have hm : ComputableInPolyTime (fun p : P => p.2.2.1.length) encIn encUnary :=
     (ComputableInPolyTime.length_list encOpt).comp (by polytime)
   have hlayers : ComputableInPolyTime
@@ -664,75 +664,44 @@ theorem computableInPolyTime_subcubeAdviceCode :
         (fun p : P => (((p.1.1.1, p.1.1.2), (p.1.2, p.2.2.1.length)), (p.2.1, p.2.2.2))) encIn
         (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
           (encProd encTable encBits)))).of_enc_eq fun _ => rfl
-  have hfw : ComputableInPolyTime
-      (fun q : P × ℕ =>
-        (((polyHashLayerList q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2.2.1.length q.1.2.1 q.1.2.2.2).getD
-          q.2 []).filter fun i => q.1.2.2.1.getD i none == some true).length)
-      (encProd encIn encUnary) encNat := by
-    have hlay := ComputableInPolyTime.listGetDWithInput
-      (hlayers.comp (ComputableInPolyTime.fst encIn encUnary))
-      (ComputableInPolyTime.snd encIn encUnary) []
+  let fw (p : P) (t : ℕ) : ℕ :=
+    ((polyHashLayerList p.1.1.1 p.1.1.2 p.1.2 p.2.2.1.length p.2.1 p.2.2.2).getD t [] |>.filter
+      fun i => p.2.2.1.getD i none == some true).length
+  have hfw :
+      ComputableInPolyTime (fun q : P × ℕ => fw q.1 q.2) (encProd encIn encUnary) encNat := by
     have hgetRho : ComputableInPolyTime (fun r : (P × ℕ) × ℕ => r.1.1.2.2.1.getD r.2 none)
         (encProd (encProd encIn encUnary) encNat) encOpt := by
       simpa only [List.getD_eq_getElem?_getD] using
         optionGetDWithInput (listGetElem?_binary_with (encA := encOpt)
-          (by polytime) (ComputableInPolyTime.snd (encProd encIn encUnary) encNat))
-          (const (encOut := encOpt) none)
-    have hpred := (of_finite (encIn := encOpt) (encOut := encBool)
-      fun o : Option Bool => o == some true).comp hgetRho
-    have hfilt := ComputableInPolyTime.filterWithInput (encIn := encProd encIn encUnary)
-      (test := fun q i => q.1.2.2.1.getD i none == some true) hlay hpred
-    exact unary_to_binary.comp ((ComputableInPolyTime.length_list encNat).comp hfilt)
-  have hfw1 : ComputableInPolyTime
-      (fun q : P × ℕ =>
-        (((polyHashLayerList q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2.2.1.length q.1.2.1 q.1.2.2.2).getD
-          (q.2 + 1) []).filter fun i => q.1.2.2.1.getD i none == some true).length)
-      (encProd encIn encUnary) encNat :=
-    hfw.comp (by polytime : ComputableInPolyTime
-      (fun q : P × ℕ => (q.1, q.2 + 1)) (encProd encIn encUnary) (encProd encIn encUnary))
-  have hfwK : ComputableInPolyTime
-      (fun q : P × ℕ =>
-        (((polyHashLayerList q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2.2.1.length q.1.2.1 q.1.2.2.2).getD
-          q.1.1.2 []).filter fun i => q.1.2.2.1.getD i none == some true).length)
-      (encProd encIn encUnary) encNat :=
-    hfw.comp (by polytime : ComputableInPolyTime
-      (fun q : P × ℕ => (q.1, q.1.1.2)) (encProd encIn encUnary) (encProd encIn encUnary))
-  have hthen : ComputableInPolyTime
-      (fun q : P × ℕ =>
-        ((((polyHashLayerList q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2.2.1.length q.1.2.1 q.1.2.2.2).getD
-            q.2 []).filter fun i => q.1.2.2.1.getD i none == some true).length : ℤ) -
-          2 * ((((polyHashLayerList q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2.2.1.length q.1.2.1
-            q.1.2.2.2).getD (q.2 + 1) []).filter fun i =>
-              q.1.2.2.1.getD i none == some true).length : ℤ))
-      (encProd encIn encUnary) encIntBin :=
-    intBin_sub.comp ((intBin_natCast.comp hfw).prod
-      (intBin_mul.comp ((const (2 : ℤ)).prod (intBin_natCast.comp hfw1))))
-  have helse : ComputableInPolyTime
-      (fun q : P × ℕ =>
-        ((((polyHashLayerList q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2.2.1.length q.1.2.1 q.1.2.2.2).getD
-            q.1.1.2 []).filter fun i => q.1.2.2.1.getD i none == some true).length : ℤ))
-      (encProd encIn encUnary) encIntBin :=
-    intBin_natCast.comp hfwK
+          (by polytime) (ComputableInPolyTime.snd _ _)) (const (encOut := encOpt) none)
+    have hpred := (of_finite (encIn := encOpt) (encOut := encBool) (· == some true)).comp hgetRho
+    have hlay := ComputableInPolyTime.listGetDWithInput
+      (hlayers.comp (ComputableInPolyTime.fst encIn encUnary)) (ComputableInPolyTime.snd _ _) []
+    exact unary_to_binary.comp ((ComputableInPolyTime.length_list encNat).comp
+      (ComputableInPolyTime.filterWithInput hlay hpred))
+  have hfwZ (f : P × ℕ → ℕ) (hf : ComputableInPolyTime f (encProd encIn encUnary) encUnary) :
+      ComputableInPolyTime (fun q : P × ℕ => (fw q.1 (f q) : ℤ))
+        (encProd encIn encUnary) encIntBin :=
+    intBin_natCast.comp (hfw.comp ((ComputableInPolyTime.fst encIn encUnary).prod hf))
   have hbody : ComputableInPolyTime
       (fun q : P × ℕ =>
-        let layers := polyHashLayerList q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2.2.1.length
-          q.1.2.1 q.1.2.2.2
-        let fw (k : ℕ) : ℕ :=
-          ((layers.getD k []).filter fun i => q.1.2.2.1.getD i none == some true).length
-        if q.2 < q.1.1.2 then (fw q.2 : ℤ) - 2 * (fw (q.2 + 1) : ℤ) else (fw q.1.1.2 : ℤ))
-      (encProd encIn encUnary) encIntBin :=
-    (ComputableInPolyTime.ite (by polytime : ComputableInPolyTime
+        if q.2 < q.1.1.2 then (fw q.1 q.2 : ℤ) - 2 * (fw q.1 (q.2 + 1) : ℤ)
+        else (fw q.1 q.1.1.2 : ℤ))
+      (encProd encIn encUnary) encIntBin := by
+    have _ := hfwZ (fun q => q.2) (by polytime)
+    have _ := hfwZ (fun q => q.2 + 1) (by polytime)
+    have hK := hfwZ (fun q => q.1.1.2) (by polytime)
+    exact (ComputableInPolyTime.ite (by polytime : ComputableInPolyTime
         (fun q : P × ℕ => decide (q.2 < q.1.1.2)) (encProd encIn encUnary) encBool)
-      hthen helse).of_enc_eq fun q =>
+      (by polytime : ComputableInPolyTime
+        (fun q : P × ℕ => (fw q.1 q.2 : ℤ) - 2 * (fw q.1 (q.2 + 1) : ℤ))
+        (encProd encIn encUnary) encIntBin) hK).of_enc_eq fun q =>
         congrArg encIntBin <| by by_cases hlt : q.2 < q.1.1.2 <;> simp [hlt]
   have hint := ComputableInPolyTime.mapWithInput (encIn := encIn)
     (f := fun (p : P) (k : ℕ) =>
-      let layers := polyHashLayerList p.1.1.1 p.1.1.2 p.1.2 p.2.2.1.length p.2.1 p.2.2.2
-      let fw (t : ℕ) : ℕ :=
-        ((layers.getD t []).filter fun i => p.2.2.1.getD i none == some true).length
-      if k < p.1.2 then (fw k : ℤ) - 2 * (fw (k + 1) : ℤ) else (fw p.1.2 : ℤ))
-    (ComputableInPolyTime.range.comp (by polytime : ComputableInPolyTime
-      (fun p : P => p.1.2 + 1) encIn encUnary)) hbody
+      if k < p.1.2 then (fw p k : ℤ) - 2 * (fw p (k + 1) : ℤ) else (fw p p.1.2 : ℤ))
+    (ComputableInPolyTime.range.comp (by polytime : ComputableInPolyTime (fun p : P => p.1.2 + 1)
+      encIn encUnary)) hbody
   have hshift : ComputableInPolyTime
       (fun q : P × ℤ => (q.2 + (2 : ℤ) * (q.1.2.2.1.length : ℤ)).toNat)
       (encProd encIn encIntBin) encNat := by
@@ -740,7 +709,6 @@ theorem computableInPolyTime_subcubeAdviceCode :
         (encProd encIn encIntBin) encIntBin :=
       intBin_natCast_unary.comp (hm.comp (ComputableInPolyTime.fst encIn encIntBin))
     polytime
-  exact ComputableInPolyTime.mapWithInput (encIn := encIn)
-    (f := fun (p : P) (z : ℤ) => (z + (2 : ℤ) * (p.2.2.1.length : ℤ)).toNat) hint hshift
+  exact ComputableInPolyTime.mapWithInput hint hshift
 
 end Cslib.Circuits.Boolean.ChenTalWang

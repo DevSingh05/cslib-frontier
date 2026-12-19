@@ -17,25 +17,28 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Specification and exactness for batched `POLY_{𝔽₂} ∘ THR` column counting (Lemma 5.3)
+# Intermediate specification step for batched `POLY_{𝔽₂} ∘ THR` column counting
 
-Implements the pure specification, algebraic correctness, and structural parameter bounds for
-[ChenTalWang2026], Lemma 5.3 / Appendix A.4: given an `n`-input `POLY_{𝔽₂} ∘ THR` circuit `(gs, P)`
-and a live-coordinate list `I ⊆ [n]`, compile the circuit into a single `SymAndThrInstance`
-(`AND_2 ∘ THR`) over the `n - |I|` complement coordinates whose `countList` modulo `2 ^ (|I| + 1)`
-recovers the exact number of live completions `y ∈ {0, 1}^{|I|}` satisfying `P(gs(y; z)) = 1` for
-every column `z ∈ {0, 1}^{[n] \ I}` simultaneously.
+This module provides an **intermediate specification step** toward `#16252`, implementing the pure
+specification, algebraic correctness, and structural parameter bounds modeled after
+[ChenTalWang2026], Lemma 5.3 / Appendix A.4; it is an internal pipeline step feeding
+`PolyThrBatchEval.lean` and `CAPPSym.lean`, not a standalone registered cited endpoint. Given an
+`n`-input `POLY_{𝔽₂} ∘ THR` circuit `(gs, P)` and a live-coordinate list `I ⊆ [n]`, compile the
+circuit into a single `SymAndThrInstance` (`AND_2 ∘ THR`) over the `n - |I|` complement
+coordinates whose `countList` modulo `2 ^ (|I| + 1)` recovers the exact number of live completions
+`y ∈ {0, 1}^{|I|}` satisfying `P(gs(y; z)) = 1` for every column `z ∈ {0, 1}^{[n] \ I}`
+simultaneously.
 
 ## Pipeline
 
 1. **Disjoint-OR expansion (`polyThrToEthrList`):** Replace each bottom `THR` gate `g ∈ gs` by its
-   disjoint `ETHR` decomposition `thrToDorEthr n g` (Lemma 3.4 Item 2) and iteratively distribute
-   each monomial of `P` via pairwise `ETHR` conjunction `combineEthrPair` (Lemma 3.4 Item 1),
-   yielding a list of `ETHR` gates whose satisfied count modulo `2` equals `P(gs(x))`.
+   disjoint `ETHR` decomposition `thrToDorEthr n g` and iteratively distribute each monomial of `P`
+   via pairwise `ETHR` conjunction `combineEthrPair`, yielding a list of `ETHR` gates whose
+   satisfied count modulo `2` equals `P(gs(x))`.
 2. **Modulus amplification (`polyThrAmpEthrs`):** Apply the `2 ^ (|I| + 1)`-modulus parity
-   amplifier `parityAmpModTwoPow (|I| + 1)` (Lemma 3.12) via iterated pairwise `ETHR` powers
-   `ethrPowStep`, yielding a list of `ETHR` gates whose satisfied count modulo `2 ^ (|I| + 1)`
-   equals `(P(gs(x))).toNat`.
+   amplifier `parityAmpModTwoPow (|I| + 1)` via iterated pairwise `ETHR` powers `ethrPowStep`,
+   yielding a list of `ETHR` gates whose satisfied count modulo `2 ^ (|I| + 1)` equals
+   `(P(gs(x))).toNat`.
 3. **Hardwiring and batch instance (`polyThrBatchInst`, `polyThrColumnCounts`):** Hardwire every
    live assignment `y ∈ allMasks I.length` via `reindexHardwireLTFCode` and realize each resulting
    `ETHR` gate as two `THR` gates (`ethrToTwoLTFs`), producing a single `AND_2 ∘ THR`
@@ -61,8 +64,8 @@ every column `z ∈ {0, 1}^{[n] \ I}` simultaneously.
 
 ## References
 
-* [L. Chen, A. Tal, Y. Wang, *Super-Quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*,
-  STOC 2026 / ECCC TR26-039, Lemma 5.3 & Appendix A.4][ChenTalWang2026]
+* [L. Chen, A. Tal, Y. Wang, *Super-quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*,
+  ECCC TR26-039, Lemma 5.3 & Appendix A.4][ChenTalWang2026]
 -/
 
 public section
@@ -75,18 +78,18 @@ open Turing.MultiTapeTM
 /-! ### 1. Pairwise `ETHR` conjunction and `POLY_{𝔽₂} ∘ THR` expansion -/
 
 private theorem ltfAbsSum_lt_two_pow_size_add_bits (n : ℕ) (L : IntLTFCode) :
-    ltfAbsSum n L < 2 ^ ((n + 1).size + ltfWeightBits L) := by
-  have hth := natAbs_threshold_lt_two_pow_ltfWeightBits L
+    ltfAbsSum n L < 2 ^ ((n + 1).size + ltfBits L) := by
+  have hth := natAbs_threshold_lt_two_pow_ltfBits L
   have hsum : ((List.range n).map fun i => (L.weights.getD i 0).natAbs).sum ≤
-      n * 2 ^ ltfWeightBits L := by
+      n * 2 ^ ltfBits L := by
     calc ((List.range n).map fun i => (L.weights.getD i 0).natAbs).sum
-        ≤ ((List.range n).map fun _ => 2 ^ ltfWeightBits L).sum :=
-          List.sum_le_sum fun i _ => (natAbs_getD_lt_two_pow_ltfWeightBits L i).le
-      _ = n * 2 ^ ltfWeightBits L := by
+        ≤ ((List.range n).map fun _ => 2 ^ ltfBits L).sum :=
+          List.sum_le_sum fun i _ => (natAbs_getD_lt_two_pow_ltfBits L i).le
+      _ = n * 2 ^ ltfBits L := by
           rw [List.map_const', List.sum_replicate, smul_eq_mul, List.length_range]
-  have h1 : ltfAbsSum n L < (n + 1) * 2 ^ ltfWeightBits L := by
+  have h1 : ltfAbsSum n L < (n + 1) * 2 ^ ltfBits L := by
     unfold ltfAbsSum
-    have := Nat.add_mul n 1 (2 ^ ltfWeightBits L)
+    have := Nat.add_mul n 1 (2 ^ ltfBits L)
     simp only [one_mul] at this
     omega
   exact h1.trans_le (by
@@ -107,13 +110,13 @@ theorem evalIntETHRCode_trivialEthr (n : ℕ) (x : Fin n → Bool) :
   simp [evalIntETHRCode, trivialEthr]
 
 @[simp, scoped grind =]
-theorem ltfWeightBits_trivialEthr (n : ℕ) : ltfWeightBits (trivialEthr n) = 1 := by
+theorem ltfBits_trivialEthr (n : ℕ) : ltfBits (trivialEthr n) = 1 := by
   have hle : listMax (fun w : ℤ => w.natAbs.size + 1) (List.replicate n (0 : ℤ)) ≤ 1 :=
     listMax_le fun w hw => by
       have hw0 : w = 0 := (List.mem_replicate.mp hw).2
       subst hw0; decide
-  have h1 : 1 ≤ ltfWeightBits (trivialEthr n) := one_le_ltfWeightBits _
-  unfold ltfWeightBits trivialEthr at h1 ⊢
+  have h1 : 1 ≤ ltfBits (trivialEthr n) := one_le_ltfBits _
+  unfold ltfBits trivialEthr at h1 ⊢
   dsimp only at h1 ⊢
   have h0 : ((0 : ℤ).natAbs.size + 1) = 1 := by decide
   omega
@@ -169,77 +172,77 @@ private theorem evalIntETHRCode_combineEthrPair {n B : ℕ} {acc E : IntLTFCode}
       (∑ i : Fin n, if x i then E.weights.getD i.val 0 else 0) = _
     rw [h1, h2]
 
-private theorem ltfWeightBits_combineEthrPair_le (n b : ℕ) {acc E : IntLTFCode}
-    (hE : ltfWeightBits E ≤ b) :
-    ltfWeightBits (combineEthrPair n (2 ^ b) acc E) ≤ ltfWeightBits acc + b := by
-  have hwa1 : 1 ≤ ltfWeightBits acc := one_le_ltfWeightBits acc
+private theorem ltfBits_combineEthrPair_le (n b : ℕ) {acc E : IntLTFCode}
+    (hE : ltfBits E ≤ b) :
+    ltfBits (combineEthrPair n (2 ^ b) acc E) ≤ ltfBits acc + b := by
+  have hwa1 : 1 ≤ ltfBits acc := one_le_ltfBits acc
   have hcomb : ∀ (wa we : ℤ),
-      wa.natAbs.size + 1 ≤ ltfWeightBits acc → we.natAbs.size + 1 ≤ b →
-      (((2 ^ b : ℕ) : ℤ) * wa + we).natAbs.size + 1 ≤ ltfWeightBits acc + b := fun wa we h1 h2 => by
-    have hu : wa.natAbs < 2 ^ (ltfWeightBits acc - 1) :=
+      wa.natAbs.size + 1 ≤ ltfBits acc → we.natAbs.size + 1 ≤ b →
+      (((2 ^ b : ℕ) : ℤ) * wa + we).natAbs.size + 1 ≤ ltfBits acc + b := fun wa we h1 h2 => by
+    have hu : wa.natAbs < 2 ^ (ltfBits acc - 1) :=
       (Nat.lt_size_self wa.natAbs).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
     have hv : we.natAbs < 2 ^ b :=
       (Nat.lt_size_self we.natAbs).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-    have habs : (((2 ^ b : ℕ) : ℤ) * wa + we).natAbs < 2 ^ (b + (ltfWeightBits acc - 1)) := by
+    have habs : (((2 ^ b : ℕ) : ℤ) * wa + we).natAbs < 2 ^ (b + (ltfBits acc - 1)) := by
       have htri : (((2 ^ b : ℕ) : ℤ) * wa + we).natAbs ≤ 2 ^ b * wa.natAbs + we.natAbs := by
         simpa [Int.natAbs_mul] using Int.natAbs_add_le (((2 ^ b : ℕ) : ℤ) * wa) we
       calc (((2 ^ b : ℕ) : ℤ) * wa + we).natAbs
           ≤ 2 ^ b * wa.natAbs + we.natAbs := htri
         _ < 2 ^ b * wa.natAbs + 2 ^ b := Nat.add_lt_add_left hv _
         _ = 2 ^ b * (wa.natAbs + 1) := by ring
-        _ ≤ 2 ^ b * 2 ^ (ltfWeightBits acc - 1) := Nat.mul_le_mul_left _ hu
-        _ = 2 ^ (b + (ltfWeightBits acc - 1)) := (pow_add 2 b _).symm
-    have hsz : (((2 ^ b : ℕ) : ℤ) * wa + we).natAbs.size ≤ b + (ltfWeightBits acc - 1) :=
+        _ ≤ 2 ^ b * 2 ^ (ltfBits acc - 1) := Nat.mul_le_mul_left _ hu
+        _ = 2 ^ (b + (ltfBits acc - 1)) := (pow_add 2 b _).symm
+    have hsz : (((2 ^ b : ℕ) : ℤ) * wa + we).natAbs.size ≤ b + (ltfBits acc - 1) :=
       Nat.size_le.mpr habs
     omega
-  have hget : ∀ (L : IntLTFCode) (i : ℕ), (L.weights.getD i 0).natAbs.size + 1 ≤ ltfWeightBits L :=
+  have hget : ∀ (L : IntLTFCode) (i : ℕ), (L.weights.getD i 0).natAbs.size + 1 ≤ ltfBits L :=
     fun L i => by
       by_cases hi : i < L.weights.length
       · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
         exact (le_listMax (f := fun w : ℤ => w.natAbs.size + 1) (List.getElem_mem hi)).trans
           (le_max_right _ _)
       · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi)]
-        have := one_le_ltfWeightBits L
+        have := one_le_ltfBits L
         simpa using this
-  rw [ltfWeightBits]
+  rw [ltfBits]
   refine max_le (hcomb acc.threshold E.threshold (le_max_left _ _) ((le_max_left _ _).trans hE))
     (listMax_le fun w hw => ?_)
   obtain ⟨i, _, rfl⟩ := List.mem_map.mp hw
   exact hcomb _ _ (hget acc i) ((hget E i).trans hE)
 
 /-- Base bit-width `b` such that every `E ∈ thrToDorEthr n g` (`g ∈ gs`) has
-`ltfWeightBits E ≤ b` and `ltfAbsSum n E < 2 ^ b`. -/
+`ltfBits E ≤ b` and `ltfAbsSum n E < 2 ^ b`. -/
 @[expose] def polyThrBaseBits (n : ℕ) (gs : List IntLTFCode) : ℕ :=
-  2 * listMax ltfWeightBits gs + 3 * (n + 4).size + 18
+  2 * listMax ltfBits gs + 3 * (n + 4).size + 18
 
 /-- Power-of-2 base `2 ^ polyThrBaseBits n gs` used to combine `ETHR` gates inside monomials. -/
 @[expose] def polyThrBase (n : ℕ) (gs : List IntLTFCode) : ℕ :=
   2 ^ polyThrBaseBits n gs
 
-private theorem ltfWeightBits_thrToDorEthr_le_polyThrBaseBits (n : ℕ) {gs : List IntLTFCode}
+private theorem ltfBits_thrToDorEthr_le_polyThrBaseBits (n : ℕ) {gs : List IntLTFCode}
     {g E : IntLTFCode} (hg : g ∈ gs) (hE : E ∈ thrToDorEthr n g) :
-    ltfWeightBits E ≤ polyThrBaseBits n gs := by
-  have h1 := ltfWeightBits_thrToDorEthr_le n g hE
-  have h2 := le_listMax (f := ltfWeightBits) hg
+    ltfBits E ≤ polyThrBaseBits n gs := by
+  have h1 := ltfBits_thrToDorEthr_le n g hE
+  have h2 := le_listMax (f := ltfBits) hg
   unfold polyThrBaseBits; omega
 
 private theorem ltfAbsSum_thrToDorEthr_lt_polyThrBase (n : ℕ) {gs : List IntLTFCode}
     {g E : IntLTFCode} (hg : g ∈ gs) (hE : E ∈ thrToDorEthr n g) :
     ltfAbsSum n E < polyThrBase n gs := by
   have h1 := ltfAbsSum_lt_two_pow_size_add_bits n E
-  have h2 := ltfWeightBits_thrToDorEthr_le n g hE
-  have h3 := le_listMax (f := ltfWeightBits) hg
+  have h2 := ltfBits_thrToDorEthr_le n g hE
+  have h3 := le_listMax (f := ltfBits) hg
   have h4 : (n + 1).size ≤ (n + 4).size := Nat.size_le_size (by omega)
   exact h1.trans_le (Nat.pow_le_pow_right (by decide) (by unfold polyThrBaseBits; omega))
 
 /-- Uniform upper bound on `(thrToDorEthr n g).length` across `g ∈ gs`. -/
 @[expose] def dorMaxLen (n : ℕ) (gs : List IntLTFCode) : ℕ :=
-  2 + listMax ltfWeightBits gs * ((n + 1) * (n + 2))
+  2 + listMax ltfBits gs * ((n + 1) * (n + 2))
 
 private theorem length_thrToDorEthr_le_dorMaxLen (n : ℕ) {gs : List IntLTFCode} {g : IntLTFCode}
     (hg : g ∈ gs) : (thrToDorEthr n g).length ≤ dorMaxLen n gs := by
   rw [length_thrToDorEthr, dorMaxLen]
-  exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (le_listMax (f := ltfWeightBits) hg)) 2
+  exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (le_listMax (f := ltfBits) hg)) 2
 
 /-- One expansion step of `polyThrToEthrList`: pops the next variable index `j` from a monomial
 and distributes over the disjoint `ETHR` list `thrToDorEthr n gs[j]`. -/
@@ -426,12 +429,12 @@ theorem length_polyThrToEthrList_le (n : ℕ) (gs : List IntLTFCode) (P : F2Poly
   exact Nat.mul_le_mul_right _ (Nat.le_succ _)
 
 /-- Member invariant for `k` iterations of `polyThrToEthrStep`: remaining monomial is a suffix of
-some initial monomial, `weights.length = n`, and `ltfWeightBits ≤ 1 + k * polyThrBaseBits n gs`. -/
+some initial monomial, `weights.length = n`, and `ltfBits ≤ 1 + k * polyThrBaseBits n gs`. -/
 theorem mem_polyThrToEthrStep_iter_bounds (n : ℕ) (gs : List IntLTFCode) (P : F2Poly) (k : ℕ) :
     ∀ p ∈ (fun L => L.flatMap (polyThrToEthrStep n (polyThrBase n gs) gs))^[k]
         (P.terms.map fun mon => (mon, trivialEthr n)),
       (∃ mon ∈ P.terms, p.1 <:+ mon) ∧ p.2.weights.length = n ∧
-        ltfWeightBits p.2 ≤ 1 + k * polyThrBaseBits n gs := by
+        ltfBits p.2 ≤ 1 + k * polyThrBaseBits n gs := by
   induction k with
   | zero =>
     intro p hp
@@ -454,8 +457,8 @@ theorem mem_polyThrToEthrStep_iter_bounds (n : ℕ) (gs : List IntLTFCode) (P : 
       · obtain ⟨E, hE, rfl⟩ := List.mem_map.mp hp'
         have hget : gs.getD j ⟨[], 0⟩ = gs[j] := by simp [List.getD_eq_getElem?_getD, hj]
         rw [hget] at hE
-        have hEb := ltfWeightBits_thrToDorEthr_le_polyThrBaseBits n (List.getElem_mem hj) hE
-        have hnew := ltfWeightBits_combineEthrPair_le n (polyThrBaseBits n gs) (acc := acc) hEb
+        have hEb := ltfBits_thrToDorEthr_le_polyThrBaseBits n (List.getElem_mem hj) hE
+        have hnew := ltfBits_combineEthrPair_le n (polyThrBaseBits n gs) (acc := acc) hEb
         refine ⟨⟨orig, horig, (List.suffix_cons j rest).trans hsuf⟩,
           weights_length_combineEthrPair _ _ _ _, ?_⟩
         dsimp only at hbits ⊢; unfold polyThrBase; rw [Nat.succ_mul]; omega
@@ -467,9 +470,9 @@ theorem weights_length_mem_polyThrToEthrList (n : ℕ) (gs : List IntLTFCode) (P
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hE
   exact (mem_polyThrToEthrStep_iter_bounds n gs P P.degree p hp).2.1
 
-private theorem ltfWeightBits_mem_polyThrToEthrList_le (n : ℕ) (gs : List IntLTFCode) (P : F2Poly)
+private theorem ltfBits_mem_polyThrToEthrList_le (n : ℕ) (gs : List IntLTFCode) (P : F2Poly)
     {E : IntLTFCode} (hE : E ∈ polyThrToEthrList n gs P) :
-    ltfWeightBits E ≤ 1 + P.degree * polyThrBaseBits n gs := by
+    ltfBits E ≤ 1 + P.degree * polyThrBaseBits n gs := by
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hE
   exact (mem_polyThrToEthrStep_iter_bounds n gs P P.degree p hp).2.2
 
@@ -486,10 +489,10 @@ degree at most `d`. -/
 
 /-- Every `E ∈ polyThrToEthrList n gs P` has bit-width at most
 `polyThrAmpBaseBits n gs P.degree`. -/
-theorem ltfWeightBits_mem_polyThrToEthrList_le_ampBaseBits (n : ℕ) (gs : List IntLTFCode)
+theorem ltfBits_mem_polyThrToEthrList_le_ampBaseBits (n : ℕ) (gs : List IntLTFCode)
     (P : F2Poly) {E : IntLTFCode} (hE : E ∈ polyThrToEthrList n gs P) :
-    ltfWeightBits E ≤ polyThrAmpBaseBits n gs P.degree := by
-  have h := ltfWeightBits_mem_polyThrToEthrList_le n gs P hE
+    ltfBits E ≤ polyThrAmpBaseBits n gs P.degree := by
+  have h := ltfBits_mem_polyThrToEthrList_le n gs P hE
   unfold polyThrAmpBaseBits; omega
 
 /-- Every `E ∈ polyThrToEthrList n gs P` satisfies
@@ -498,7 +501,7 @@ theorem ltfAbsSum_mem_polyThrToEthrList_lt_ampBase (n : ℕ) (gs : List IntLTFCo
     (P : F2Poly) {E : IntLTFCode} (hE : E ∈ polyThrToEthrList n gs P) :
     ltfAbsSum n E < polyThrAmpBase n gs P.degree := by
   have h1 := ltfAbsSum_lt_two_pow_size_add_bits n E
-  have h2 := ltfWeightBits_mem_polyThrToEthrList_le n gs P hE
+  have h2 := ltfBits_mem_polyThrToEthrList_le n gs P hE
   exact h1.trans_le (Nat.pow_le_pow_right (by decide) (by unfold polyThrAmpBaseBits; omega))
 
 /-- Iteration state for computing `∑_{j=1}^{2k+1} c_j · (∑_{E ∈ Es} E)^j` as a list of `ETHR`
@@ -573,16 +576,16 @@ private theorem countP_cartProd_combineEthrPair {n B : ℕ} {L1 L2 : List IntLTF
     · simp; ring
 
 /-- Exact invariant of `j` iterations of `ethrPowStep`: tracks `stepIdx`, `curPow` and `acc`
-satisfied counts, list lengths, `weights.length = n`, and `ltfWeightBits`. -/
+satisfied counts, list lengths, `weights.length = n`, and `ltfBits`. -/
 theorem ethrPowStep_iter_spec {n bE : ℕ} {coeffs : List ℕ} {Es : List IntLTFCode}
-    (hB : ∀ E ∈ Es, ltfAbsSum n E < 2 ^ bE) (hWb : ∀ E ∈ Es, ltfWeightBits E ≤ bE)
+    (hB : ∀ E ∈ Es, ltfAbsSum n E < 2 ^ bE) (hWb : ∀ E ∈ Es, ltfBits E ≤ bE)
     (j : ℕ) :
     let st := ethrPowStep^[j] (ethrPowInit n (2 ^ bE) coeffs Es)
     st.n = n ∧ st.base = 2 ^ bE ∧ st.stepIdx = j ∧ st.coeffs = coeffs ∧ st.baseEthrs = Es ∧
     st.curPow.length = Es.length ^ j ∧
     st.acc.length = ∑ t ∈ Finset.range j, coeffs.getD (t + 1) 0 * Es.length ^ (t + 1) ∧
-    (∀ E ∈ st.curPow, E.weights.length = n ∧ ltfWeightBits E ≤ 1 + j * bE) ∧
-    (∀ E ∈ st.acc, E.weights.length = n ∧ ltfWeightBits E ≤ 1 + j * bE) ∧
+    (∀ E ∈ st.curPow, E.weights.length = n ∧ ltfBits E ≤ 1 + j * bE) ∧
+    (∀ E ∈ st.acc, E.weights.length = n ∧ ltfBits E ≤ 1 + j * bE) ∧
     ∀ x : Fin n → Bool,
       st.curPow.countP (fun E => evalIntETHRCode n E x) =
         (Es.countP (fun E => evalIntETHRCode n E x)) ^ j ∧
@@ -608,11 +611,11 @@ theorem ethrPowStep_iter_spec {n bE : ℕ} {coeffs : List ℕ} {Es : List IntLTF
         (ethrPowStep st).curPow).length = coeffs.getD (j + 1) 0 * Es.length ^ (j + 1) := by
       simp [List.length_flatMap, List.map_const', List.sum_replicate, hnext_len]
     have hnext_mem : ∀ E ∈ (ethrPowStep st).curPow,
-        E.weights.length = n ∧ ltfWeightBits E ≤ 1 + (j + 1) * bE := fun E hE => by
+        E.weights.length = n ∧ ltfBits E ≤ 1 + (j + 1) * bE := fun E hE => by
       simp only [ethrPowStep, List.mem_flatMap, List.mem_map, hn, hba, hes] at hE
       obtain ⟨E1, hE1, E2, hE2, rfl⟩ := hE
       have h1 := (hcmem E1 hE1).2
-      have h2 := ltfWeightBits_combineEthrPair_le n bE (acc := E1) (hWb E2 hE2)
+      have h2 := ltfBits_combineEthrPair_le n bE (acc := E1) (hWb E2 hE2)
       exact ⟨weights_length_combineEthrPair _ _ _ _, by rw [Nat.succ_mul]; omega⟩
     refine ⟨hn, hba, by simp [ethrPowStep, hidx], hco, hes, hnext_len, ?_, hnext_mem, ?_, ?_⟩
     · rw [Finset.sum_range_succ, ← halen]
@@ -651,7 +654,7 @@ theorem countP_polyThrAmpEthrs_mod (n k : ℕ) (gs : List IntLTFCode) (P : F2Pol
   have hspec := ethrPowStep_iter_spec (n := n) (bE := polyThrAmpBaseBits n gs P.degree)
     (coeffs := parityAmpModTwoPow (k + 1)) (Es := polyThrToEthrList n gs P)
     (fun E hE => ltfAbsSum_mem_polyThrToEthrList_lt_ampBase n gs P hE)
-    (fun E hE => ltfWeightBits_mem_polyThrToEthrList_le_ampBaseBits n gs P hE) (2 * k + 1)
+    (fun E hE => ltfBits_mem_polyThrToEthrList_le_ampBaseBits n gs P hE) (2 * k + 1)
   have hcnt := (hspec.2.2.2.2.2.2.2.2.2 x).2
   set y := (polyThrToEthrList n gs P).countP (fun E => evalIntETHRCode n E x)
   obtain ⟨h0, hmod⟩ := eval_parityAmpModTwoPow_mod (Nat.succ_pos k) y
@@ -672,17 +675,17 @@ theorem weights_length_mem_polyThrAmpEthrs (n k : ℕ) (gs : List IntLTFCode) (P
   ((ethrPowStep_iter_spec (n := n) (bE := polyThrAmpBaseBits n gs P.degree)
     (coeffs := parityAmpModTwoPow (k + 1)) (Es := polyThrToEthrList n gs P)
     (fun _ hE' => ltfAbsSum_mem_polyThrToEthrList_lt_ampBase n gs P hE')
-    (fun _ hE' => ltfWeightBits_mem_polyThrToEthrList_le_ampBaseBits n gs P hE')
+    (fun _ hE' => ltfBits_mem_polyThrToEthrList_le_ampBaseBits n gs P hE')
     (2 * k + 1)).2.2.2.2.2.2.2.2.1 E hE).1
 
 /-- Uniform bit-width upper bound on every `E ∈ polyThrAmpEthrs n k gs P`. -/
-theorem ltfWeightBits_mem_polyThrAmpEthrs_le (n k : ℕ) (gs : List IntLTFCode) (P : F2Poly)
+theorem ltfBits_mem_polyThrAmpEthrs_le (n k : ℕ) (gs : List IntLTFCode) (P : F2Poly)
     {E : IntLTFCode} (hE : E ∈ polyThrAmpEthrs n k gs P) :
-    ltfWeightBits E ≤ 1 + (2 * k + 1) * polyThrAmpBaseBits n gs P.degree :=
+    ltfBits E ≤ 1 + (2 * k + 1) * polyThrAmpBaseBits n gs P.degree :=
   ((ethrPowStep_iter_spec (n := n) (bE := polyThrAmpBaseBits n gs P.degree)
     (coeffs := parityAmpModTwoPow (k + 1)) (Es := polyThrToEthrList n gs P)
     (fun _ hE' => ltfAbsSum_mem_polyThrToEthrList_lt_ampBase n gs P hE')
-    (fun _ hE' => ltfWeightBits_mem_polyThrToEthrList_le_ampBaseBits n gs P hE')
+    (fun _ hE' => ltfBits_mem_polyThrToEthrList_le_ampBaseBits n gs P hE')
     (2 * k + 1)).2.2.2.2.2.2.2.2.1 E hE).2
 
 /-- Upper bound on `(polyThrAmpEthrs n k gs P).length`. -/
@@ -692,7 +695,7 @@ theorem length_polyThrAmpEthrs_le (n k : ℕ) (gs : List IntLTFCode) (P : F2Poly
   have hlen := (ethrPowStep_iter_spec (n := n) (bE := polyThrAmpBaseBits n gs P.degree)
     (coeffs := parityAmpModTwoPow (k + 1)) (Es := polyThrToEthrList n gs P)
     (fun E' hE' => ltfAbsSum_mem_polyThrToEthrList_lt_ampBase n gs P hE')
-    (fun E' hE' => ltfWeightBits_mem_polyThrToEthrList_le_ampBaseBits n gs P hE')
+    (fun E' hE' => ltfBits_mem_polyThrToEthrList_le_ampBaseBits n gs P hE')
     (2 * k + 1)).2.2.2.2.2.2.1
   rw [polyThrAmpEthrs, polyThrAmpBase]
   dsimp only
@@ -779,9 +782,9 @@ theorem maxWeightBits_polyThrBatchInst_le {n : ℕ} {I : List ℕ} (hI : I.lengt
     (gs : List IntLTFCode) (P : F2Poly) :
     (polyThrBatchInst n I gs P).maxWeightBits ≤
       (2 * I.length + 1) * polyThrAmpBaseBits n gs P.degree + (n + 1).size + 3 := by
-  have hneg : ∀ L : IntLTFCode, ltfWeightBits ⟨L.weights.map (-·), -L.threshold⟩ =
-      ltfWeightBits L := fun L => by
-    unfold ltfWeightBits
+  have hneg : ∀ L : IntLTFCode, ltfBits ⟨L.weights.map (-·), -L.threshold⟩ =
+      ltfBits L := fun L => by
+    unfold ltfBits
     simp only [Int.natAbs_neg]
     congr 1
     have hcongr : ∀ ws : List ℤ,
@@ -799,15 +802,15 @@ theorem maxWeightBits_polyThrBatchInst_le {n : ℕ} {I : List ℕ} (hI : I.lengt
   simp only [polyThrBatchInst, List.mem_flatMap, List.mem_map] at hg
   obtain ⟨E, hE, y, _, rfl⟩ := hg
   refine listMax_le fun L hL => ?_
-  have hLb : ltfWeightBits L = ltfWeightBits (reindexHardwireLTFCode n I E y) := by
+  have hLb : ltfBits L = ltfBits (reindexHardwireLTFCode n I E y) := by
     simp only [ethrToTwoLTFs, List.mem_cons, List.not_mem_nil, or_false] at hL
     rcases hL with rfl | rfl
     · rfl
     · exact hneg _
-  change ltfWeightBits L ≤ _
+  change ltfBits L ≤ _
   rw [hLb]
-  have h1 := ltfWeightBits_reindexHardwireLTFCode_le E y hI
-  have h2 := ltfWeightBits_mem_polyThrAmpEthrs_le n I.length gs P hE
+  have h1 := ltfBits_reindexHardwireLTFCode_le E y hI
+  have h2 := ltfBits_mem_polyThrAmpEthrs_le n I.length gs P hE
   omega
 
 @[simp, scoped grind =]
@@ -855,7 +858,7 @@ private theorem count_polyThrBatchInst_eq_sum {n : ℕ} {I : List ℕ} (hnd : I.
       exact hstep (allMasks I.length)
   exact hflat (polyThrAmpEthrs n I.length gs P)
 
-/-- Exact column-count specification of `polyThrColumnCounts` (**Lemma 5.3 / Appendix A.4**):
+/-- Exact column-count specification of `polyThrColumnCounts` (a step of Lemma 5.3 / Appendix A.4):
 for every column index `idx < 2 ^ (compIndices n I).length`, entry `idx` of
 `polyThrColumnCounts n I gs P` equals the exact number of live assignments `y : Fin I.length → Bool`
 for which `P(gs(mergeAssign n I hnd hlt y z)) = true`, where

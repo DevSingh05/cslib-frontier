@@ -12,9 +12,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.FindPartition
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.PolyThrBatchEval
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -23,17 +22,15 @@ import Mathlib.Tactic.Ring
 # Shared Circuit Encodings and Streaming Primitives for `⊕₂ ∘ SYM ∘ THR` CAPP
 
 Provides the `⊕₂ ∘ SYM ∘ THR` circuit encoding (`XorSymThrCircuit`), column-partition identities,
-bijective base-`B` tuple decoding (`baseDigits`), single-`(seed, adv)` streaming polynomial
-builders (`listApproxPolyFor`), good-column count summation (`sumMatchingCounts`), and the
-computable CAPP parameter schedule (`ctwPartK`, `ctwFreeT`) used by `CAPPSymSpec`, `CAPPSymAlg`,
-and `CAPPSym` ([ChenTalWang2026], Section 5.2, Theorem 5.4).
+single-`(seed, adv)` streaming polynomial builders (`listApproxPolyFor`), good-column count
+summation (`sumMatchingCounts`), and the computable CAPP parameter schedule (`ctwPartK`, `ctwFreeT`)
+used by `CAPPSymSpec`, `CAPPSymAlg`, and `CAPPSym` (intermediate helpers toward `#16252`, after
+[ChenTalWang2026], Section 5.2).
 
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.ChenTalWang.XorSymThrCircuit`, `.encXorSymThrCircuit`:
   `⊕₂ ∘ SYM ∘ THR` circuit code, evaluation, and acceptance probability.
-* `Cslib.Circuits.Boolean.ChenTalWang.baseDigits`: bijective polynomial-time index decoder for
-  fixed-length base-`B` advice tuples.
 * `Cslib.Circuits.Boolean.ChenTalWang.singlePolyBoxN`, `.sumMatchingCounts`: streaming polynomial
   count envelope and filtered column-count summation.
 * `Cslib.Circuits.Boolean.ChenTalWang.ctwPartK`, `.ctwFreeT`: computable CAPP parameter schedule.
@@ -41,15 +38,14 @@ and `CAPPSym` ([ChenTalWang2026], Section 5.2, Theorem 5.4).
 ## Main results
 
 * `Cslib.Circuits.Boolean.ChenTalWang.satCount_eq_sum_columns`: exact column-partition identity.
-* `Cslib.Circuits.Boolean.ChenTalWang.exists_unique_baseDigits_eq`: bijectivity of `baseDigits`.
 * `Cslib.Circuits.Boolean.ChenTalWang.computableInO_listApproxPolyFor_box`,
   `Cslib.Circuits.Boolean.ChenTalWang.computableInO_sumMatchingCounts_box`:
   native `MultiTapeTM` `linearPolyBox` certificates.
 
 ## References
 
-* [L. Chen, A. Tal, Y. Wang, *Super-Quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*,
-  STOC 2026 / ECCC TR26-039, Sections 4–5][ChenTalWang2026]
+* [L. Chen, A. Tal, Y. Wang, *Super-quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*,
+  ECCC TR26-039, Sections 4–5][ChenTalWang2026]
 -/
 
 public section
@@ -104,7 +100,7 @@ namespace XorSymThrCircuit
 
 /-- Maximum weight bit-width across all bottom threshold gates of `C`. -/
 @[expose] def maxWeightBits (C : XorSymThrCircuit) : ℕ :=
-  max (listMax ltfWeightBits C.leftGates) (listMax ltfWeightBits C.rightGates)
+  max (listMax ltfBits C.leftGates) (listMax ltfBits C.rightGates)
 
 end XorSymThrCircuit
 
@@ -201,211 +197,7 @@ theorem card_free_partialAssignmentOfList_eq_countP {m : ℕ} {ρ : List (Option
       cases a <;> simp [Nat.add_comm]
   exact hgen ρ
 
-/-! ### 3. Bijective `baseDigits` tuple decoder -/
-
-/-- Decode `idx` into a length-`len` base-`base` digit list (most-significant digit first). -/
-@[expose] def baseDigits (len base idx : ℕ) : List ℕ :=
-  ((List.range len).foldl
-    (fun (st : ℕ × List ℕ) _ => (st.1 / base, (st.1 % base) :: st.2)) (idx, [])).2
-
-private theorem baseDigits_spec (len base idx : ℕ) :
-    let st := (List.range len).foldl
-      (fun (st : ℕ × List ℕ) _ => (st.1 / base, (st.1 % base) :: st.2)) (idx, [])
-    st.1 = idx / base ^ len ∧ st.2.length = len ∧
-    (0 < base → ∀ d ∈ st.2, d < base) ∧
-    (0 < base → st.2.foldl (fun acc d => acc * base + d) 0 + st.1 * base ^ len = idx) := by
-  induction len with
-  | zero => simp
-  | succ k ih =>
-    dsimp only at ih ⊢
-    rw [List.range_succ, List.foldl_concat]
-    obtain ⟨hq, hlen, hlt, hval⟩ := ih
-    refine ⟨by rw [hq, Nat.div_div_eq_div_mul, ← pow_succ], by simp [hlen], fun hb d hd => ?_,
-      fun hb => ?_⟩
-    · rcases List.mem_cons.mp hd with rfl | hdt
-      · exact Nat.mod_lt _ hb
-      · exact hlt hb d hdt
-    · set st := (List.range k).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / base, (st.1 % base) :: st.2)) (idx, [])
-      have hfold : ∀ (l : List ℕ) (a : ℕ),
-          l.foldl (fun acc d => acc * base + d) a =
-            a * base ^ l.length + l.foldl (fun acc d => acc * base + d) 0 := by
-        intro l
-        induction l with
-        | nil => intro a; simp
-        | cons x xs ihx =>
-          intro a
-          simp only [List.foldl_cons, List.length_cons, zero_mul, zero_add]
-          rw [ihx (a * base + x), ihx x]
-          have : (a * base + x) * base ^ xs.length =
-              a * base ^ (xs.length + 1) + x * base ^ xs.length := by rw [pow_succ']; ring
-          omega
-      rw [List.foldl_cons, zero_mul, zero_add, hfold, hlen]
-      have hdm : st.1 % base + (st.1 / base) * base = st.1 := by
-        have := Nat.div_add_mod st.1 base
-        nlinarith
-      calc (st.1 % base) * base ^ k + st.2.foldl (fun acc d => acc * base + d) 0 +
-            (st.1 / base) * base ^ (k + 1)
-          = st.2.foldl (fun acc d => acc * base + d) 0 +
-              (st.1 % base + (st.1 / base) * base) * base ^ k := by rw [pow_succ']; ring
-        _ = st.2.foldl (fun acc d => acc * base + d) 0 + st.1 * base ^ k := by rw [hdm]
-        _ = idx := hval hb
-
-@[simp, scoped grind =]
-theorem length_baseDigits (len base idx : ℕ) : (baseDigits len base idx).length = len :=
-  (baseDigits_spec len base idx).2.1
-
-/-- Every digit returned by `baseDigits len base idx` is strictly less than `base` when
-`0 < base`. -/
-theorem mem_baseDigits_lt {len base idx d : ℕ} (hb : 0 < base) (hd : d ∈ baseDigits len base idx) :
-    d < base :=
-  (baseDigits_spec len base idx).2.2.1 hb d hd
-
-private theorem baseDigits_injOn {len base i₁ i₂ : ℕ} (hb : 0 < base)
-    (h₁ : i₁ < base ^ len) (h₂ : i₂ < base ^ len)
-    (heq : baseDigits len base i₁ = baseDigits len base i₂) : i₁ = i₂ := by
-  have s1 := baseDigits_spec len base i₁
-  have s2 := baseDigits_spec len base i₂
-  have hq1 : i₁ / base ^ len = 0 := Nat.div_eq_of_lt h₁
-  have hq2 : i₂ / base ^ len = 0 := Nat.div_eq_of_lt h₂
-  have hv1 := s1.2.2.2 hb
-  have hv2 := s2.2.2.2 hb
-  rw [s1.1, hq1, zero_mul, add_zero] at hv1
-  rw [s2.1, hq2, zero_mul, add_zero] at hv2
-  dsimp only [baseDigits] at heq
-  rw [← hv1, ← hv2, heq]
-
-/-- Every list `a` of length `len` with entries `< base` has a unique preimage `idx < base ^ len`
-under `baseDigits len base`. -/
-theorem exists_unique_baseDigits_eq {len base : ℕ} (hb : 0 < base) {a : List ℕ}
-    (hlen : a.length = len) (hlt : ∀ d ∈ a, d < base) :
-    ∃! idx, idx < base ^ len ∧ baseDigits len base idx = a := by
-  set idx := a.foldl (fun acc d => acc * base + d) 0
-  have hidx_lt : idx < base ^ len := by
-    subst hlen
-    have hgen : ∀ l : List ℕ, (∀ d ∈ l, d < base) →
-        l.foldl (fun acc d => acc * base + d) 0 < base ^ l.length := by
-      intro l hl
-      induction l using List.reverseRecOn with
-      | nil => simp
-      | append_singleton l d ih =>
-        rw [List.foldl_concat, List.length_append, List.length_singleton, pow_succ]
-        have h1 := ih fun u hu => hl u (List.mem_append_left _ hu)
-        have h2 := hl d (List.mem_append_right _ (List.mem_singleton_self d))
-        nlinarith
-    exact hgen a hlt
-  have hmap (m : ℕ) (init : ℕ × List ℕ) :
-      ((List.range m).map (· + 1)).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / base, (st.1 % base) :: st.2)) init =
-      (List.range m).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / base, (st.1 % base) :: st.2)) init := by
-    rw [List.foldl_map]
-  have hshift : ∀ (m q0 : ℕ) (acc : List ℕ),
-      ((List.range m).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / base, (st.1 % base) :: st.2)) (q0, acc)).2 =
-      ((List.range m).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / base, (st.1 % base) :: st.2)) (q0, [])).2 ++ acc := by
-    intro m
-    induction m with
-    | zero =>
-      intro q0 acc
-      simp
-    | succ m ihm =>
-      intro q0 acc
-      rw [List.range_succ_eq_map, List.foldl_cons, List.foldl_cons]
-      dsimp only
-      rw [hmap, hmap, ihm, ihm (q0 / base) [q0 % base], List.append_assoc]
-      rfl
-  have hbd_eq : baseDigits len base idx = a := by
-    have hrec : ∀ (l : List ℕ) (k : ℕ), l.length = k → (∀ d ∈ l, d < base) →
-        baseDigits k base (l.foldl (fun acc d => acc * base + d) 0) = l := by
-      intro l k hk hl
-      induction l using List.reverseRecOn generalizing k with
-      | nil =>
-        cases hk
-        rfl
-      | append_singleton l d ih =>
-        rw [List.length_append, List.length_singleton] at hk
-        subst hk
-        have hd : d < base := hl d (List.mem_append_right _ (List.mem_singleton_self d))
-        have hl' : ∀ u ∈ l, u < base := fun u hu => hl u (List.mem_append_left _ hu)
-        set q := l.foldl (fun acc u => acc * base + u) 0
-        have hstep : baseDigits (l.length + 1) base (q * base + d) =
-            baseDigits l.length base q ++ [d] := by
-          unfold baseDigits
-          rw [List.range_succ_eq_map, List.foldl_cons]
-          dsimp only
-          have hdiv : (q * base + d) / base = q := by
-            rw [Nat.mul_comm, Nat.mul_add_div hb, Nat.div_eq_of_lt hd, add_zero]
-          have hmod : (q * base + d) % base = d := by
-            rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hd]
-          rw [hmap, hdiv, hmod, hshift l.length q [d]]
-        rw [List.foldl_concat, hstep, ih l.length rfl hl']
-    exact hrec a len hlen hlt
-  exact ⟨idx, ⟨hidx_lt, hbd_eq⟩, fun j ⟨hj_lt, hj_eq⟩ =>
-    baseDigits_injOn hb hj_lt hidx_lt (hj_eq.trans hbd_eq.symm)⟩
-
-/-- Polynomial-time computability of `baseDigits` in unary `len`, binary `base`, binary `idx`. -/
-@[fun_prop]
-theorem computableInPolyTime_baseDigits :
-    ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => baseDigits q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary encNat) encNat) (encList encNat) := by
-  let encQ := encProd (encProd encUnary encNat) encNat
-  let encSt := encProd encNat (encList encNat)
-  have hstep : ComputableInPolyTime
-      (fun r : (ℕ × (ℕ × List ℕ)) × ℕ => (r.1.2.1 / r.1.1, (r.1.2.1 % r.1.1) :: r.1.2.2))
-      (encProd (encProd encNat encSt) encUnary) encSt := by polytime
-  have hfold : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × ℕ => (List.range q.1.1).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / q.1.2, (st.1 % q.1.2) :: st.2)) (q.2, []))
-      encQ encSt := by
-    refine foldlWith (encP := encNat) (encA := encUnary) (encB := encSt) (encL := encList encUnary)
-      (par := fun q : (ℕ × ℕ) × ℕ => q.1.2) (list := fun q => List.range q.1.1)
-      (init := fun q => (q.2, []))
-      (step := fun base st _ => (st.1 / base, (st.1 % base) :: st.2))
-      (by polytime) (ComputableInPolyTime.range.comp (by polytime)) (by polytime) hstep
-      (B := fun q => 2 * (encNat q.2).length + 1 + q.1.1 * (2 * (encNat q.2).length + 1))
-      (PolyBounded.of_forall_le 16 2 fun q => by
-        have hlen : (encQ q).length =
-            2 * (2 * q.1.1 + 1 + (encNat q.1.2).length) + 1 + (encNat q.2).length := by
-          dsimp only [encQ]
-          simp only [length_encProd, encUnary_apply, List.length_replicate]
-        nlinarith)
-      fun q k hk => ?_
-    have hinv : ∀ j,
-        let st := ((List.range q.1.1).take j).foldl
-          (fun (st : ℕ × List ℕ) _ => (st.1 / q.1.2, (st.1 % q.1.2) :: st.2)) (q.2, [])
-        st.1 ≤ q.2 ∧ st.2.length ≤ j ∧ ∀ d ∈ st.2, d ≤ q.2 := by
-      intro j
-      induction j with
-      | zero => simp
-      | succ j ih =>
-        by_cases hj : j < (List.range q.1.1).length
-        · rw [List.take_succ_eq_append_getElem hj, List.foldl_concat]
-          refine ⟨(Nat.div_le_self _ _).trans ih.1, ?_, fun d hd => ?_⟩
-          · dsimp only
-            rw [List.length_cons]
-            omega
-          · rcases List.mem_cons.mp hd with rfl | hdt
-            · exact (Nat.mod_le _ _).trans ih.1
-            · exact ih.2.2 d hdt
-        · rw [List.take_of_length_le (by omega), ← List.take_of_length_le (Nat.le_of_not_lt hj)]
-          exact ⟨ih.1, ih.2.1.trans (by omega), ih.2.2⟩
-    have h1 := hinv k
-    have hk_le : k ≤ q.1.1 := by simp at hk; omega
-    have hs1 : (encNat (((List.range q.1.1).take k).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / q.1.2, (st.1 % q.1.2) :: st.2)) (q.2, [])).1).length ≤
-        (encNat q.2).length := by
-      rw [length_encNat_eq_size, length_encNat_eq_size]
-      exact Nat.size_le_size h1.1
-    have hs2 := length_encList_le_mul encNat (b := (encNat q.2).length) (h1.2.1.trans hk_le)
-      fun d hd => by
-        rw [length_encNat_eq_size, length_encNat_eq_size]
-        exact Nat.size_le_size (h1.2.2 d hd)
-    enc_len [encSt]
-  exact ((snd encNat (encList encNat)).comp hfold).of_enc_eq fun _ => rfl
-
-/-! ### 4. Single-`(seed, adv)` `listApproxPolyFor` streaming builder -/
+/-! ### 3. Single-`(seed, adv)` `listApproxPolyFor` streaming builder -/
 
 /-- Entry-count upper bound for a single `(seed, adv)` call to `listApproxPolyFor`. -/
 @[expose] noncomputable def singlePolyBoxN (p q n m : ℕ) : ℕ :=
@@ -450,36 +242,17 @@ private theorem computableInPolyTime_ctwLayerBuildCtx (p q : ℕ) (hq : q ≠ 0)
           (decodeAdviceList r.1.2 r.2.2).reverse⟩ : LayerBuildCtx))
       (encProd (encProd encUnary encUnary) (encProd encBits (encList encNat)))
       encLayerBuildCtx := by
-  obtain ⟨hK, hL, hR, hWpt⟩ := computableInPolyTime_ctwParams p q hq
-  have htab := computableInPolyTime_ctwFieldTable
-  have _ := hK; have _ := hL; have _ := hR; have _ := hWpt; have _ := htab
+  obtain ⟨_, _, _, _⟩ := computableInPolyTime_ctwParams p q hq
+  have _ := computableInPolyTime_ctwFieldTable
   let Q := (ℕ × ℕ) × (List Bool × List ℕ)
   let encR := encProd (encProd encUnary encUnary) (encProd encBits (encList encNat))
-  have hph : ComputableInPolyTime
-      (fun r : Q =>
-        polyHashLayerList (ctwL r.1.1) (ctwR p q r.1.1) (ctwK r.1.1) r.1.2
-          (fieldTable (ctwL r.1.1)) r.2.1)
-      encR (encList (encList encNat)) :=
-    computableInPolyTime_polyHashLayerList.comp (by polytime : ComputableInPolyTime
-      (fun r : Q => (((ctwL r.1.1, ctwR p q r.1.1), (ctwK r.1.1, r.1.2)),
-        (fieldTable (ctwL r.1.1), r.2.1)))
-      encR (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
-        (encProd encTable encBits)))
-  have _ := hph
-  have hmk : ComputableInPolyTime
-      (fun r : Q =>
-        (⟨r.2.1, r.2.2,
-          ⟨⟨r.1.2, ctwW p q r.1.1,
-            (polyHashLayerList (ctwL r.1.1) (ctwR p q r.1.1) (ctwK r.1.1) r.1.2
-              (fieldTable (ctwL r.1.1)) r.2.1).reverse,
-            (decodeAdviceList r.1.2 r.2.2).reverse⟩,
-            0, 0, 0, 0, [], []⟩⟩ : CollectionBuildState))
-      encR encCollectionBuildState :=
-    computableInPolyTime_mkCollectionInitState.comp (by polytime : ComputableInPolyTime
-      (fun r : Q => (SeedLayerSpec.mk r.1.2 (ctwW p q r.1.1) r.2.1
-        (polyHashLayerList (ctwL r.1.1) (ctwR p q r.1.1) (ctwK r.1.1) r.1.2
-          (fieldTable (ctwL r.1.1)) r.2.1), r.2.2))
-      encR (encProd encSeedLayerSpec (encList encNat)))
+  have _ := computableInPolyTime_polyHashLayerList.comp (by polytime : ComputableInPolyTime
+    (fun r : Q => (((ctwL r.1.1, ctwR p q r.1.1), (ctwK r.1.1, r.1.2)),
+      (fieldTable (ctwL r.1.1), r.2.1))) encR _)
+  have hmk := computableInPolyTime_mkCollectionInitState.comp (by polytime : ComputableInPolyTime
+    (fun r : Q => (SeedLayerSpec.mk r.1.2 (ctwW p q r.1.1) r.2.1
+      (polyHashLayerList (ctwL r.1.1) (ctwR p q r.1.1) (ctwK r.1.1) r.1.2
+        (fieldTable (ctwL r.1.1)) r.2.1), r.2.2)) encR _)
   exact ((by polytime : ComputableInPolyTime (fun st : CollectionBuildState => st.inner.ctx)
     encCollectionBuildState encLayerBuildCtx).comp hmk).of_enc_eq fun _ => rfl
 
@@ -514,38 +287,25 @@ theorem computableInO_listApproxPolyFor_box {ι : Type} {encIn : ι ↪ List Boo
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
   let W4 (x : ι) := (W x + 1) ^ 4
   have hW_W4 (x : ι) : W x ≤ W4 x := (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
-  have harg := computableInO_prod_box (computableInO_prod_box hn hm)
-    (computableInO_prod_box hseed hadv)
-  have harg_sz : (fun x => (encProd (encProd encUnary encUnary) (encProd encBits (encList encNat))
-      ((nFn x, mFn x), (seedFn x, advFn x))).length) ≼ W := by
-    obtain ⟨cn, hcn⟩ := hn_le
-    obtain ⟨cm, hcm⟩ := hm_le
-    obtain ⟨cs, hcs⟩ := hseed_le
-    obtain ⟨ca, hca⟩ := hadv_sz
-    refine ⟨8 * cn + 8 * cm + 8 * cs + 8 * ca + 16, fun x => ?_⟩
-    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-    have := hcn x
-    have := hcm x
-    have := hcs x
-    have := hca x
-    nlinarith
-  obtain ⟨_, hctx0⟩ := computableInO_comp_polyTime_box harg
-    (computableInPolyTime_ctwLayerBuildCtx p q hq) harg_sz
-  have hctx := hctx0.weaken_linearPolyBox_width hW_W4
   obtain ⟨cn, hcn⟩ := hn_le
   obtain ⟨cm, hcm⟩ := hm_le
+  obtain ⟨cs, hcs⟩ := hseed_le
+  obtain ⟨ca, hca⟩ := hadv_sz
+  have harg := computableInO_prod_box (computableInO_prod_box hn hm)
+    (computableInO_prod_box hseed hadv)
+  obtain ⟨_, hctx0⟩ := computableInO_comp_polyTime_box harg
+    (computableInPolyTime_ctwLayerBuildCtx p q hq)
+    ⟨8 * cn + 8 * cm + 8 * cs + 8 * ca + 16, fun x => by
+      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
+      nlinarith [hcn x, hcm x, hcs x, hca x]⟩
   have hK_W (x : ι) : ctwK (nFn x) + 1 ≤ 4 * (cn + 1) * (W x + 1) := by
     unfold ctwK
-    have hlog : Nat.log 2 (nFn x) ≤ nFn x := Nat.log_le_self 2 _
-    have := hcn x
-    nlinarith
+    have := Nat.log_le_self 2 (nFn x)
+    nlinarith [hcn x]
   have hW_ctw (x : ι) : ctwW p q (nFn x) ≤ (cn + 3) * (W x + 1) := by
     unfold ctwW
-    have hdiv : nFn x / max 1 ⌈(nFn x : ℝ) ^ ((p : ℝ) / (5 * q))⌉₊ ≤ nFn x := Nat.div_le_self _ _
-    have h1 := hcn x
-    have h2 : max 3 (nFn x / max 1 ⌈(nFn x : ℝ) ^ ((p : ℝ) / (5 * q))⌉₊) ≤ max 3 (nFn x) :=
-      max_le_max_left 3 hdiv
-    exact h2.trans (max_le (by nlinarith) (by nlinarith))
+    exact (max_le_max_left 3 (Nat.div_le_self _ _)).trans
+      (max_le (by nlinarith) (by nlinarith [hcn x]))
   have hctx_sz : (fun x => (encLayerBuildCtx ⟨mFn x, ctwW p q (nFn x),
       (polyHashLayerList (ctwL (nFn x)) (ctwR p q (nFn x)) (ctwK (nFn x)) (mFn x)
         (fieldTable (ctwL (nFn x))) (seedFn x)).reverse,
@@ -555,43 +315,51 @@ theorem computableInO_listApproxPolyFor_box {ι : Type} {encIn : ι ↪ List Boo
         (mFn x) (ctwW p q (nFn x)) (fieldTable (ctwL (nFn x))) (seedFn x) (advFn x)
         (hadv_len x) (hadv_lt x)
       set C := cn + cm + 4
-      have hK1 : ctwK (nFn x) + 1 + 1 ≤ 5 * C * (W x + 1) := by
-        have := hK_W x
-        dsimp only [C]
-        nlinarith
-      have hm1 : mFn x + 1 ≤ C * (W x + 1) := by
-        have := hcm x
-        dsimp only [C]
-        nlinarith
-      have hmsq : (mFn x + 1) ^ 2 ≤ C ^ 2 * (W x + 1) ^ 2 :=
-        (Nat.pow_le_pow_left hm1 2).trans_eq (by ring)
+      have hK_C : ctwK (nFn x) + 1 + 1 ≤ 5 * C * (W x + 1) :=
+        (Nat.add_le_add_right (hK_W x) 1).trans
+          ((Nat.add_le_add_left (Nat.succ_le_succ (Nat.zero_le _)) _).trans
+            ((by ring : 4 * (cn + 1) * (W x + 1) + (W x + 1) =
+              (4 * cn + 5) * (W x + 1)).le.trans (Nat.mul_le_mul_right _ (by omega))))
+      have hm_C : mFn x + 1 ≤ C * (W x + 1) :=
+        (Nat.add_le_add_right (hcm x) 1).trans
+          ((Nat.add_le_add_left (Nat.succ_le_succ (Nat.zero_le _)) _).trans
+            ((by ring : cm * (W x + 1) + (W x + 1) = (cm + 1) * (W x + 1)).le.trans
+              (Nat.mul_le_mul_right _ (by omega))))
       have hprod : (ctwK (nFn x) + 1 + 1) * (mFn x + 1) ^ 2 ≤ 5 * C ^ 3 * (W x + 1) ^ 3 :=
-        (Nat.mul_le_mul hK1 hmsq).trans_eq (by ring)
-      have hw1 : ctwW p q (nFn x) ≤ C * (W x + 1) := by
-        have := hW_ctw x
-        dsimp only [C]
-        nlinarith
-      have hpow1 : W x + 1 ≤ W4 x := Nat.le_self_pow (by decide) _
+        (Nat.mul_le_mul hK_C ((Nat.pow_le_pow_left hm_C 2).trans_eq (mul_pow _ _ 2))).trans_eq
+          (by ring)
       have hpow3 : (W x + 1) ^ 3 ≤ W4 x := Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
-      have hC1 : 1 ≤ C ^ 3 := Nat.one_le_pow _ _ (by omega)
-      have hC2 : C ≤ C ^ 3 := Nat.le_self_pow (by decide) _
-      nlinarith⟩
+      have hCW : C ^ 3 * (W x + 1) ^ 3 ≤ C ^ 3 * W4 x := Nat.mul_le_mul_left _ hpow3
+      have hW_C : ctwW p q (nFn x) ≤ C ^ 3 * W4 x :=
+        (hW_ctw x).trans ((Nat.mul_le_mul ((by omega : cn + 3 ≤ C).trans
+          (Nat.le_self_pow (by decide) _)) (Nat.le_self_pow (by decide) _)).trans hCW)
+      have h1_C : 1 ≤ C ^ 3 * W4 x := Nat.mul_pos (Nat.pow_pos (by omega)) (Nat.pow_pos (by omega))
+      have hCW' : C ^ 3 * W4 x ≤ C ^ 3 * (W4 x + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
+      dsimp only
+      rw [mul_assoc 256] at h1
+      rw [mul_assoc 5] at hprod
+      rw [mul_assoc 2048]
+      omega⟩
   have hcnt_le : (fun x => (polyHashLayerList (ctwL (nFn x)) (ctwR p q (nFn x)) (ctwK (nFn x))
       (mFn x) (fieldTable (ctwL (nFn x))) (seedFn x)).reverse.length *
       (2 * ctwW p q (nFn x) + 1)) ≼ W4 :=
     ⟨32 * (cn + 4) ^ 2, fun x => by
       simp only [List.length_reverse, length_polyHashLayerList]
-      have h1 : ctwK (nFn x) + 1 ≤ 4 * (cn + 4) * (W x + 1) := by
-        have := hK_W x
-        nlinarith
-      have h2 : 2 * ctwW p q (nFn x) + 1 ≤ 3 * (cn + 4) * (W x + 1) := by
-        have := hW_ctw x
-        nlinarith
+      have hK' : ctwK (nFn x) + 1 ≤ 4 * (cn + 4) * (W x + 1) :=
+        (hK_W x).trans (Nat.mul_le_mul_right _ (by omega))
+      have hW' : 2 * ctwW p q (nFn x) + 1 ≤ 3 * (cn + 4) * (W x + 1) :=
+        (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (hW_ctw x)) 1).trans
+          ((Nat.add_le_add_left (Nat.succ_le_succ (Nat.zero_le _)) _).trans
+            ((by ring : 2 * ((cn + 3) * (W x + 1)) + (W x + 1) =
+              (2 * cn + 7) * (W x + 1)).le.trans (Nat.mul_le_mul_right _ (by omega))))
       have h3 : (ctwK (nFn x) + 1) * (2 * ctwW p q (nFn x) + 1) ≤
-          12 * (cn + 4) ^ 2 * (W x + 1) ^ 2 := (Nat.mul_le_mul h1 h2).trans_eq (by ring)
+          12 * (cn + 4) ^ 2 * (W x + 1) ^ 2 :=
+        (Nat.mul_le_mul hK' hW').trans_eq (by ring)
       have hsq : (W x + 1) ^ 2 ≤ W4 x := Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
-      nlinarith⟩
-  obtain ⟨d0, hpoly⟩ := computableInO_layerPolyTagged_box hctx hctx_sz hcnt_le
+      exact h3.trans ((Nat.mul_le_mul_left _ hsq).trans
+        (Nat.mul_le_mul (by omega) (Nat.le_succ _)))⟩
+  obtain ⟨d0, hpoly⟩ := computableInO_layerPolyTagged_box (hctx0.weaken_linearPolyBox_width hW_W4)
+    hctx_sz hcnt_le
     (fun x lay hl => (polyHashLayerList_props _ _ _ _ _ _).2.1 lay (List.mem_reverse.mp hl))
     (fun x lay hl => (polyHashLayerList_props _ _ _ _ _ _).2.2 lay (List.mem_reverse.mp hl))
     (by
@@ -772,6 +540,8 @@ theorem computableInPolyTime_cappSchedule (p q : ℕ) (hq : q ≠ 0) :
 
 /-! ### Checked concrete non-vacuity witness -/
 
-private example : baseDigits 3 2 5 = [1, 0, 1] := by decide
+private example :
+    sumMatchingCounts [[some true], [none], [some false]] [3, 5, 7]
+      (fun ρ => ρ.all Option.isSome) = 10 := by decide
 
 end Cslib.Circuits.Boolean.ChenTalWang

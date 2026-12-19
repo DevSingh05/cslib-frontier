@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -52,6 +53,7 @@ combinators for combinatorial list operations:
 * `Turing.MultiTapeTM.computableInO_streamLength_box`,
   `Turing.MultiTapeTM.computableInO_cartProd_box`,
   `Turing.MultiTapeTM.computableInO_listFoldl_box`,
+  `Turing.MultiTapeTM.computableInO_pickIndexed_box`,
   `Turing.MultiTapeTM.computableInO_of_polyTime_box`,
   `Turing.MultiTapeTM.computableInO_allMasks_box`,
   `Turing.MultiTapeTM.linearPolyBox_comp_weaken`,
@@ -960,5 +962,80 @@ theorem computableInO_allMasks_box {ι : Type} {encIn : ι ↪ List Bool}
     (BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)).add
       (BigOLe.mul_pow_linearPolyBox h2k (hk_le.add (BigOLe.const 1 W)) (by omega))
   exact ⟨D, (hm.comp hk).weaken hstep hstep⟩
+
+/-- Select the element paired with target index `idx x` from an indexed stream `xs x` (falling
+back to `dflt`) in `linearPolyBox` time and space. -/
+theorem computableInO_pickIndexed_box {ι α : Type}
+    {encIn : ι ↪ List Bool} {encA : α ↪ List Bool}
+    {N W : ι → ℕ} {d₁ d₂ : ℕ}
+    {idx : ι → ℕ} {xs : ι → List (α × ℕ)} (dflt : α)
+    (hidx : ComputableInOWithOutput idx encIn encNat
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d₁)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d₁))
+    (hxs : ComputableInOWithOutput xs encIn (encList (encProd encA encNat))
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d₂)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d₂))
+    (hidx_sz : (fun x => (encNat (idx x)).length) ≼ W)
+    (hxs_len : (fun x => (xs x).length) ≼ N)
+    (hxs_mem : ∃ c, ∀ x, ∀ p ∈ xs x, (encProd encA encNat p).length ≤ c * (W x + 1)) :
+    ∃ d, ComputableInOWithOutput
+      (fun x => (xs x).foldl (fun acc p => if p.2 = idx x then p.1 else acc) dflt)
+      encIn encA
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
+  let encQ := encProd (encProd encNat encA) (encProd encA encNat)
+  have hstep : ComputableInPolyTime
+      (fun q : (ℕ × α) × (α × ℕ) => (q.1.1, if q.2.2 = q.1.1 then q.2.1 else q.1.2))
+      encQ (encProd encNat encA) := by
+    have hb : ComputableInPolyTime (fun q : (ℕ × α) × (α × ℕ) => q.1.1) encQ encNat := by polytime
+    have hacc : ComputableInPolyTime (fun q : (ℕ × α) × (α × ℕ) => q.1.2) encQ encA := by polytime
+    have hI : ComputableInPolyTime (fun q : (ℕ × α) × (α × ℕ) => q.2.1) encQ encA := by polytime
+    have hi : ComputableInPolyTime (fun q : (ℕ × α) × (α × ℕ) => q.2.2) encQ encNat := by polytime
+    exact hb.prod ((ComputableInPolyTime.ite (hi.beq hb) hI hacc).of_enc_eq fun q =>
+      congrArg encA (by simp [beq_iff_eq]))
+  have hinv (b : ℕ) (l : List (α × ℕ)) (acc : α) :
+      l.foldl (fun s p => (s.1, if p.2 = s.1 then p.1 else s.2)) (b, acc) =
+      (b, l.foldl (fun a p => if p.2 = b then p.1 else a) acc) := by
+    induction l generalizing acc with
+    | nil => rfl
+    | cons _ _ ih => simp only [List.foldl_cons, ih]
+  have hmem (b : ℕ) (l : List (α × ℕ)) (acc : α) :
+      let r := l.foldl (fun a p => if p.2 = b then p.1 else a) acc
+      r = acc ∨ ∃ p ∈ l, r = p.1 := by
+    induction l generalizing acc with
+    | nil => exact Or.inl rfl
+    | cons x _ ih =>
+      rcases ih (if x.2 = b then x.1 else acc) with h | ⟨p, hp, hr⟩
+      · by_cases hx : x.2 = b
+        · exact Or.inr ⟨x, List.mem_cons_self, by simpa [hx] using h⟩
+        · exact Or.inl (by simpa [hx] using h)
+      · exact Or.inr ⟨p, List.mem_cons_of_mem _ hp, hr⟩
+  obtain ⟨cI, hcI⟩ := hidx_sz
+  obtain ⟨cM, hcM⟩ := hxs_mem
+  let C := 2 * cI + cM + (encA dflt).length + 4
+  have hbound (x : ι) (l : List (α × ℕ)) (hl : ∀ p ∈ l, p ∈ xs x) :
+      (encProd encNat encA
+        (l.foldl (fun s p => (s.1, if p.2 = s.1 then p.1 else s.2)) (idx x, dflt))).length ≤
+        C * (W x + 1) := by
+    rw [hinv]
+    have hi := hcI x
+    rcases hmem (idx x) l dflt with h0 | ⟨p, hp, hr⟩
+    · rw [h0, length_encProd]
+      dsimp only [C]
+      nlinarith
+    · rw [hr]
+      have hm := hcM x p (hl p hp)
+      rw [length_encProd] at hm ⊢
+      dsimp only [C]
+      nlinarith
+  obtain ⟨_, hpick⟩ := computableInO_listFoldl_box
+    (computableInO_prod_box hidx (computableInO_const_box (encIn := encIn) (encA := encA)
+      (N := N) (W := W) 0 dflt))
+    hxs hstep ⟨C, fun x => by simpa only [List.foldl_nil] using hbound x [] (fun _ h => nomatch h)⟩
+    hxs_len ⟨cM, hcM⟩
+    ⟨C, fun x j _ => hbound x ((xs x).take j) fun _ h => List.mem_of_mem_take h⟩
+  obtain ⟨d, hfin⟩ := computableInO_comp_polyTime_box hpick (ComputableInPolyTime.snd encNat encA)
+    ⟨C, fun x => hbound x (xs x) fun _ h => h⟩
+  exact ⟨d, hfin.of_enc_eq fun x => congrArg encA (by rw [hinv])⟩
 
 end Turing.MultiTapeTM

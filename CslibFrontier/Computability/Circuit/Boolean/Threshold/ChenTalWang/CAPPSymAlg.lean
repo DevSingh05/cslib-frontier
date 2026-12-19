@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.CAPPSymSpec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BaseDigits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -21,12 +23,13 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Native `MultiTapeTM` Complexity for `⊕₂ ∘ SYM ∘ THR`-CAPP (Theorem 5.4)
+# Native `MultiTapeTM` complexity step for the `⊕₂ ∘ SYM ∘ THR` CAPP estimator
 
-Certifies the deterministic multi-tape Turing machine (`Turing.MultiTapeTM`) time and space
-complexity of the streaming `⊕₂ ∘ SYM ∘ THR` CAPP algorithm `symCappEst`
-([Chen, Tal, Wang, Section 5.2, Theorem 5.4, pp. 16–18][ChenTalWang2026]), proving an unconditional
-`ComputableInOWithOutput` bound for `symCappEst`.
+This module provides an **intermediate algorithmic complexity step** toward `#16252`, certifying
+the deterministic multi-tape Turing machine (`Turing.MultiTapeTM`) time and space complexity of
+the streaming `⊕₂ ∘ SYM ∘ THR` estimator `symCappEst` modeled after
+[Chen, Tal, Wang, Section 5.2, Theorem 5.4, pp. 16–18][ChenTalWang2026]; it is an internal
+complexity bridge feeding `CAPPSym.lean`, not a standalone registered cited endpoint.
 
 ## Main definitions
 
@@ -44,8 +47,8 @@ complexity of the streaming `⊕₂ ∘ SYM ∘ THR` CAPP algorithm `symCappEst`
 
 ## References
 
-* [L. Chen, A. Tal, Y. Wang, *Super-Quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*,
-  STOC 2026 / ECCC TR26-039, Section 5.2, Theorem 5.4, pp. 16–18][ChenTalWang2026]
+* [L. Chen, A. Tal, Y. Wang, *Super-quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*,
+  ECCC TR26-039, Section 5.2, Theorem 5.4, pp. 16–18][ChenTalWang2026]
 -/
 
 public section
@@ -112,41 +115,28 @@ private theorem computableInPolyTime_symCappDecode (p q : ℕ) (hq : q ≠ 0) :
   obtain ⟨hK, hL, hR, _⟩ := computableInPolyTime_ctwParams p q hq
   let Q := XorSymThrCircuit × ℕ
   let encQ := encProd encXorSymThrCircuit encNat
-  have _ := hK; have _ := hL; have _ := hR
-  have hseedBits : ComputableInPolyTime (fun x : Q => 2 * ctwR p q x.1.n * ctwL x.1.n)
-      encQ encUnary := by polytime
-  have hrIdx : ComputableInPolyTime (fun x : Q =>
+  have _ := hK
+  have _ := hL
+  have _ := hR
+  have hseed := bitsLow
+    (by polytime : ComputableInPolyTime (fun x : Q => 2 * ctwR p q x.1.n * ctwL x.1.n)
+      encQ encUnary)
+    (by polytime : ComputableInPolyTime (fun x : Q =>
       x.2 / (symCappNumA x.1.n x.1.leftGates.length * symCappNumA x.1.n x.1.rightGates.length))
-      encQ encNat := by polytime
-  have hseed := bitsLow hseedBits hrIdx
+      encQ encNat)
   have hb1 : ComputableInPolyTime (fun x : Q => 4 * x.1.leftGates.length + 1) encQ encNat :=
-    unary_to_binary.comp (by polytime : ComputableInPolyTime
-      (fun x : Q => 4 * x.1.leftGates.length + 1) encQ encUnary)
+    unary_to_binary.comp (by polytime)
   have hb2 : ComputableInPolyTime (fun x : Q => 4 * x.1.rightGates.length + 1) encQ encNat :=
-    unary_to_binary.comp (by polytime : ComputableInPolyTime
-      (fun x : Q => 4 * x.1.rightGates.length + 1) encQ encUnary)
-  have _ := hb1; have _ := hb2
-  have ha1 : ComputableInPolyTime (fun x : Q =>
-      baseDigits (ctwK x.1.n + 1) (4 * x.1.leftGates.length + 1)
-        (x.2 % (symCappNumA x.1.n x.1.leftGates.length * symCappNumA x.1.n x.1.rightGates.length) /
-          symCappNumA x.1.n x.1.rightGates.length)) encQ (encList encNat) :=
-    computableInPolyTime_baseDigits.comp (by polytime : ComputableInPolyTime
-      (fun x : Q => ((ctwK x.1.n + 1, 4 * x.1.leftGates.length + 1),
-        x.2 % (symCappNumA x.1.n x.1.leftGates.length * symCappNumA x.1.n x.1.rightGates.length) /
-          symCappNumA x.1.n x.1.rightGates.length))
-      encQ (encProd (encProd encUnary encNat) encNat))
-  have ha2 : ComputableInPolyTime (fun x : Q =>
-      baseDigits (ctwK x.1.n + 1) (4 * x.1.rightGates.length + 1)
-        (x.2 % (symCappNumA x.1.n x.1.leftGates.length * symCappNumA x.1.n x.1.rightGates.length) %
-          symCappNumA x.1.n x.1.rightGates.length)) encQ (encList encNat) :=
-    computableInPolyTime_baseDigits.comp (by polytime : ComputableInPolyTime
-      (fun x : Q => ((ctwK x.1.n + 1, 4 * x.1.rightGates.length + 1),
-        x.2 % (symCappNumA x.1.n x.1.leftGates.length * symCappNumA x.1.n x.1.rightGates.length) %
-          symCappNumA x.1.n x.1.rightGates.length))
-      encQ (encProd (encProd encUnary encNat) encNat))
-  have _ := hseed; have _ := ha1; have _ := ha2
-  unfold symCappDecode
-  polytime
+    unary_to_binary.comp (by polytime)
+  have hK1 : ComputableInPolyTime (fun x : Q => ctwK x.1.n + 1) encQ encUnary := by polytime
+  have hnumA2 : ComputableInPolyTime (fun x : Q => symCappNumA x.1.n x.1.rightGates.length)
+      encQ encNat := by polytime
+  have hrem : ComputableInPolyTime (fun x : Q =>
+      x.2 % (symCappNumA x.1.n x.1.leftGates.length * symCappNumA x.1.n x.1.rightGates.length))
+      encQ encNat := by polytime
+  have ha1 := baseDigits' hb1 hK1 (binary_div' hrem hnumA2)
+  have ha2 := baseDigits' hb2 hK1 (binary_mod' hrem hnumA2)
+  exact (hseed.prod (ha1.prod ha2)).of_enc_eq fun _ => rfl
 
 private theorem computableInPolyTime_symCappKeep (p q : ℕ) (hq : q ≠ 0) :
     ComputableInPolyTime
@@ -156,39 +146,28 @@ private theorem computableInPolyTime_symCappKeep (p q : ℕ) (hq : q ≠ 0) :
   let Q := SymCappKeepIn × List (Option Bool)
   let encRow := encList (encSilentOption encBool)
   let encQ := encProd encSymCappKeepIn encRow
-  have hT : ComputableInPolyTime (fun x : Q => ctwFreeT p q x.1.C.n) encQ encNat :=
-    (computableInPolyTime_cappSchedule p q hq).2.comp (by polytime : ComputableInPolyTime
-      (fun x : Q => x.1.C.n) encQ encUnary)
-  have hcnt : ComputableInPolyTime (fun x : Q => x.2.countP Option.isNone) encQ encNat :=
+  have _ : ComputableInPolyTime (fun x : Q => ctwFreeT p q x.1.C.n) encQ encNat :=
+    (computableInPolyTime_cappSchedule p q hq).2.comp
+      (by polytime : ComputableInPolyTime (fun x : Q => x.1.C.n) encQ encUnary)
+  have _ : ComputableInPolyTime (fun x : Q => x.2.countP Option.isNone) encQ encNat :=
     unary_to_binary.comp (countPWithInput
       (by polytime : ComputableInPolyTime (fun x : Q => x.2) encQ encRow)
       ((of_finite (encIn := encSilentOption encBool) (encOut := encBool) Option.isNone).comp
-        (by polytime : ComputableInPolyTime
-          (fun p : Q × Option Bool => p.2) (encProd encQ (encSilentOption encBool))
-          (encSilentOption encBool))))
-  have htake : ComputableInPolyTime (fun x : Q => x.2.take x.1.C.leftGates.length) encQ encRow :=
-    listTakeWithInput
-      (by polytime : ComputableInPolyTime (fun x : Q => x.2) encQ encRow)
-      (by polytime : ComputableInPolyTime (fun x : Q => x.1.C.leftGates.length) encQ encUnary)
-  have hdrop : ComputableInPolyTime (fun x : Q => x.2.drop x.1.C.leftGates.length) encQ encRow :=
-    listDropWithInput
-      (by polytime : ComputableInPolyTime (fun x : Q => x.2) encQ encRow)
-      (by polytime : ComputableInPolyTime (fun x : Q => x.1.C.leftGates.length) encQ encUnary)
-  have _ := htake; have _ := hdrop
-  have hadv := computableInPolyTime_ctwSubcubeAdvice p q hq
-  have h1 : ComputableInPolyTime (fun x : Q =>
-      ctwSubcubeAdvice p q x.1.C.n (x.2.take x.1.C.leftGates.length) x.1.seed)
-      encQ (encList encNat) :=
-    hadv.comp (by polytime : ComputableInPolyTime
-      (fun x : Q => (x.1.C.n, (x.2.take x.1.C.leftGates.length, x.1.seed)))
-      encQ (encProd encUnary (encProd encRow encBits)))
-  have h2 : ComputableInPolyTime (fun x : Q =>
-      ctwSubcubeAdvice p q x.1.C.n (x.2.drop x.1.C.leftGates.length) x.1.seed)
-      encQ (encList encNat) :=
-    hadv.comp (by polytime : ComputableInPolyTime
-      (fun x : Q => (x.1.C.n, (x.2.drop x.1.C.leftGates.length, x.1.seed)))
-      encQ (encProd encUnary (encProd encRow encBits)))
-  have _ := hT; have _ := hcnt; have _ := h1; have _ := h2
+        (by polytime : ComputableInPolyTime (fun p : Q × Option Bool => p.2)
+          (encProd encQ (encSilentOption encBool)) (encSilentOption encBool))))
+  have mkAdv (sl : Q → List (Option Bool)) (hsl : ComputableInPolyTime sl encQ encRow) :
+      ComputableInPolyTime (fun x : Q => ctwSubcubeAdvice p q x.1.C.n (sl x) x.1.seed)
+        encQ (encList encNat) :=
+    (computableInPolyTime_ctwSubcubeAdvice p q hq).comp (by
+      have _ := hsl
+      polytime : ComputableInPolyTime (fun x : Q => (x.1.C.n, (sl x, x.1.seed)))
+        encQ (encProd encUnary (encProd encRow encBits)))
+  have _ := mkAdv _ (listTakeWithInput
+    (by polytime : ComputableInPolyTime (fun x : Q => x.2) encQ encRow)
+    (by polytime : ComputableInPolyTime (fun x : Q => x.1.C.leftGates.length) encQ encUnary))
+  have _ := mkAdv _ (listDropWithInput
+    (by polytime : ComputableInPolyTime (fun x : Q => x.2) encQ encRow)
+    (by polytime : ComputableInPolyTime (fun x : Q => x.1.C.leftGates.length) encQ encUnary))
   unfold symCappKeep
   polytime
 
@@ -314,10 +293,13 @@ private theorem length_enc_symCappDecode_le (p q : ℕ) (st : SymCappState) :
   have hK : ctwK st.C.n + 1 ≤ 4 * (W + 1) := by
     unfold ctwK; have := Nat.log_le_self 2 st.C.n; omega
   have hbd (m : ℕ) (hm : m ≤ W) (v : ℕ) :
-      (encList encNat (baseDigits (ctwK st.C.n + 1) (4 * m + 1) v)).length ≤ 40 * (W + 1) ^ 2 := by
-    refine (length_encList_le_mul encNat (b := 4 * m + 1) (length_baseDigits _ _ _).le fun u hu =>
-      by rw [length_encNat_eq_size]
-         exact (Nat.size_le_self u).trans (mem_baseDigits_lt (by omega) hu).le).trans ?_
+      (encList encNat (Cslib.Radix.baseDigits (4 * m + 1) (ctwK st.C.n + 1) v)).length ≤
+        40 * (W + 1) ^ 2 := by
+    refine (length_encList_le_mul encNat (b := 4 * m + 1) (Cslib.Radix.length_baseDigits _ _ _).le
+      fun u hu => by
+        rw [length_encNat_eq_size]
+        exact (Nat.size_le_self u).trans
+          (Cslib.Radix.mem_baseDigits_lt (by omega) _ _ u hu).le).trans ?_
     have := Nat.mul_le_mul hK (show 2 * (4 * m + 1) + 1 ≤ 9 * (W + 1) by omega)
     nlinarith
   unfold symCappDecode
@@ -333,23 +315,28 @@ private theorem length_enc_symCappDecode_le (p q : ℕ) (st : SymCappState) :
   have hWsq : W ≤ (W + 1) ^ 2 := (Nat.le_succ W).trans (Nat.le_self_pow (by decide) _)
   nlinarith
 
+private theorem symCappStepW_param_bounds (p q : ℕ) (st : SymCappState) :
+    let W := symCappStepW p q st
+    (encXorSymThrCircuit st.C).length ≤ W ∧ st.C.n ≤ W ∧
+      ctwK st.C.n + 1 ≤ 4 * (W + 1) ∧ ctwW p q st.C.n ≤ W + 3 ∧ W ≤ (W + 1) ^ 3 := by
+  set W := symCappStepW p q st
+  have hEW : (encXorSymThrCircuit st.C).length ≤ W := by unfold W symCappStepW; omega
+  have hnW : st.C.n ≤ W := (xorSymThrCircuit_field_le_enc st.C).1.trans hEW
+  refine ⟨hEW, hnW, ?_, ?_, (Nat.le_succ W).trans (Nat.le_self_pow (by decide) _)⟩
+  · unfold ctwK; have := Nat.log_le_self 2 st.C.n; omega
+  · unfold ctwW
+    have := Nat.div_le_self st.C.n (max 1 ⌈(st.C.n : ℝ) ^ ((p : ℝ) / (5 * q))⌉₊); omega
+
 private theorem length_enc_symCapp_listApprox_mem (p q : ℕ) (st : SymCappState) {m : ℕ}
     (hm : m ≤ symCappStepW p q st) (a : List ℕ) {e : ℕ × List ℕ}
     (he : e ∈ listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n) m (ctwW p q st.C.n)
       (symCappDecode p q st.C st.idx).1 a) :
     (encTaggedMonomial e).length ≤ 256 * ((symCappStepW p q st + 1) ^ 3 + 1) := by
   set W := symCappStepW p q st
+  obtain ⟨_, _, hKW, hwW, _⟩ := symCappStepW_param_bounds p q st
   obtain ⟨he1, hlen, hlt⟩ := (listApproxPolyFor_bounds _ _ _ _ _ _ _).2 e he
-  have hnW : st.C.n ≤ W :=
-    (xorSymThrCircuit_field_le_enc st.C).1.trans (by unfold W symCappStepW; omega)
-  have hKW : ctwK st.C.n + 1 ≤ 4 * (W + 1) := by
-    unfold ctwK; have := Nat.log_le_self 2 st.C.n; omega
-  have hwW : ctwW p q st.C.n ≤ W + 3 := by
-    unfold ctwW; have := Nat.div_le_self st.C.n (max 1 ⌈(st.C.n : ℝ) ^ ((p : ℝ) / (5 * q))⌉₊)
-    omega
   have hdeg : (ctwK st.C.n + 1) * (2 * ctwW p q st.C.n) ≤ 32 * (W + 1) ^ 2 := by
-    have := Nat.mul_le_mul hKW (show 2 * ctwW p q st.C.n ≤ 8 * (W + 1) by omega)
-    nlinarith
+    have := Nat.mul_le_mul hKW (show 2 * ctwW p q st.C.n ≤ 8 * (W + 1) by omega); nlinarith
   have hmon : (encList encNat e.2).length ≤ 32 * (W + 1) ^ 2 * (2 * (W + 1) + 1) :=
     length_encList_le_mul encNat (hlen.trans hdeg) fun i hi => by
       rw [length_encNat_eq_size]
@@ -361,18 +348,8 @@ private theorem length_enc_symCapp_listApprox_mem (p q : ℕ) (st : SymCappState
 private theorem size_symCappStepN_le (p q : ℕ) (st : SymCappState) :
     (symCappStepN p q st).size ≤ 256 * ((symCappStepW p q st + 1) ^ 3 + 1) := by
   set W := symCappStepW p q st
-  have hEW : (encXorSymThrCircuit st.C).length ≤ W := by
-    unfold W symCappStepW
-    omega
-  have hnW : st.C.n ≤ W := (xorSymThrCircuit_field_le_enc st.C).1.trans hEW
-  have hKW : ctwK st.C.n + 1 ≤ 4 * (W + 1) := by
-    unfold ctwK
-    have := Nat.log_le_self 2 st.C.n
-    omega
-  have hwW : ctwW p q st.C.n ≤ W + 3 := by
-    unfold ctwW
-    have := Nat.div_le_self st.C.n (max 1 ⌈(st.C.n : ℝ) ^ ((p : ℝ) / (5 * q))⌉₊)
-    omega
+  obtain ⟨hEW, hnW, hKW, hwW, hW3⟩ := symCappStepW_param_bounds p q st
+  change W ≤ (W + 1) ^ 3 at hW3
   have hsp (m : ℕ) (hm : m ≤ W) : singlePolyBoxN p q st.C.n m < 2 ^ (64 * (W + 1) ^ 3) := by
     have hm1 : m + 1 < 2 ^ (W + 1) := (by omega : m + 1 ≤ W + 1).trans_lt Nat.lt_two_pow_self
     have hw1 : 2 * ctwW p q st.C.n + 1 < 2 ^ (2 * W + 8) :=
@@ -380,13 +357,11 @@ private theorem size_symCappStepN_le (p q : ℕ) (st : SymCappState) :
         have := Nat.lt_two_pow_self (n := 2 * W + 8)
         omega)
     have hbase : (m + 1) * (2 * ctwW p q st.C.n + 1) * (m + 1) ^ (2 * ctwW p q st.C.n) ≤
-        2 ^ ((W + 1) * (2 * ctwW p q st.C.n + 1) + (2 * W + 8)) := by
-      calc _ ≤ 2 ^ (W + 1) * 2 ^ (2 * W + 8) * (2 ^ (W + 1)) ^ (2 * ctwW p q st.C.n) :=
-            Nat.mul_le_mul (Nat.mul_le_mul hm1.le hw1.le) (Nat.pow_le_pow_left hm1.le _)
-        _ = 2 ^ ((W + 1) * (2 * ctwW p q st.C.n + 1) + (2 * W + 8)) := by
-            rw [← pow_mul, ← pow_add, ← pow_add]
-            congr 1
-            ring
+        2 ^ ((W + 1) * (2 * ctwW p q st.C.n + 1) + (2 * W + 8)) :=
+      (Nat.mul_le_mul (Nat.mul_le_mul hm1.le hw1.le) (Nat.pow_le_pow_left hm1.le _)).trans_eq (by
+        rw [← pow_mul, ← pow_add, ← pow_add]
+        congr 1
+        ring)
     have hexp : ((W + 1) * (2 * ctwW p q st.C.n + 1) + (2 * W + 8)) * (ctwK st.C.n + 1) <
         64 * (W + 1) ^ 3 := by
       have h1 : (W + 1) * (2 * ctwW p q st.C.n + 1) + (2 * W + 8) ≤ 15 * (W + 1) ^ 2 := by
@@ -394,22 +369,17 @@ private theorem size_symCappStepN_le (p q : ℕ) (st : SymCappState) :
         nlinarith
       have := Nat.mul_le_mul h1 hKW
       nlinarith
-    calc singlePolyBoxN p q st.C.n m
-        ≤ (2 ^ ((W + 1) * (2 * ctwW p q st.C.n + 1) + (2 * W + 8))) ^ (ctwK st.C.n + 1) :=
-          Nat.pow_le_pow_left hbase _
-      _ = 2 ^ (((W + 1) * (2 * ctwW p q st.C.n + 1) + (2 * W + 8)) * (ctwK st.C.n + 1)) := by
-          rw [← pow_mul]
-      _ < 2 ^ (64 * (W + 1) ^ 3) := Nat.pow_lt_pow_right (by decide) hexp
+    exact ((Nat.pow_le_pow_left hbase _).trans_eq (pow_mul _ _ _).symm).trans_lt
+      (Nat.pow_lt_pow_right (by decide) hexp)
   have h1 := hsp st.C.leftGates.length ((xorSymThrCircuit_field_le_enc st.C).2.1.trans hEW)
   have h2 := hsp st.C.rightGates.length ((xorSymThrCircuit_field_le_enc st.C).2.2.1.trans hEW)
-  have hW3 : W ≤ (W + 1) ^ 3 := (Nat.le_succ W).trans (Nat.le_self_pow (by decide) _)
-  have hcomp : (compIndices st.C.n st.I).length ≤ st.C.n :=
-    (List.length_filter_le _ _).trans (by simp)
   have h3 : 2 ^ (compIndices st.C.n st.I).length ≤ 2 ^ (64 * (W + 1) ^ 3) :=
-    Nat.pow_le_pow_right (by decide) (by omega)
-  have h4 : st.cols.length < 2 ^ (64 * (W + 1) ^ 3) :=
-    (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by decide) (by
-      have hcs : st.cols.length.size ≤ W := by
+    Nat.pow_le_pow_right (by decide)
+      (((List.length_filter_le _ _).trans (by simp : (List.range st.C.n).length ≤ st.C.n)).trans
+        (by omega))
+  have h4 : st.cols.length < 2 ^ (64 * (W + 1) ^ 3) := (Nat.lt_size_self _).trans_le
+    (Nat.pow_le_pow_right (by decide) (by
+      have : st.cols.length.size ≤ W := by
         unfold W symCappStepW
         omega
       omega))
@@ -445,32 +415,26 @@ private theorem computableInO_symCappBranchPolys_box (p q : ℕ) (hq : q ≠ 0) 
   let N := symCappStepN p q
   let W := symCappStepW p q
   let W3 (st : SymCappState) := (W st + 1) ^ 3
-  have hW_W3 (st : SymCappState) : W st ≤ W3 st :=
-    (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
   obtain ⟨hC, _, _, hidx, _⟩ := symCappState_proj_box _ N W3 (BigOLe.refl _)
-  have hC_sz : (fun st : SymCappState => (encXorSymThrCircuit st.C).length) ≼ W3 :=
-    ⟨1, fun st => by dsimp only; have := hW_W3 st; dsimp only [W, symCappStepW] at this; omega⟩
-  have hCidx_sz : (fun st : SymCappState =>
-      (encProd encXorSymThrCircuit encNat (st.C, st.idx)).length) ≼ W3 :=
+  have hfield_W3 (f : XorSymThrCircuit → ℕ) (hf : ∀ C, f C ≤ (encXorSymThrCircuit C).length) :
+      (fun st : SymCappState => f st.C) ≼ W3 :=
+    ⟨1, fun st => by
+      obtain ⟨hEW, _, _, _, hW3⟩ := symCappStepW_param_bounds p q st
+      have := hf st.C
+      dsimp only [W3, W] at hEW hW3 ⊢
+      omega⟩
+  have hC_sz := hfield_W3 (fun C => (encXorSymThrCircuit C).length) fun _ => le_rfl
+  obtain ⟨_, hdec0⟩ := computableInO_comp_polyTime_box (computableInO_prod_box hC hidx)
+    (computableInPolyTime_symCappDecode p q hq)
     ⟨4, fun st => by
-      have hW := hW_W3 st
+      have hW := (symCappStepW_param_bounds p q st).2.2.2.2
       dsimp only [W3, W, symCappStepW] at hW ⊢
       enc_len⟩
-  obtain ⟨_, hdec0⟩ := computableInO_comp_polyTime_box (computableInO_prod_box hC hidx)
-    (computableInPolyTime_symCappDecode p q hq) hCidx_sz
   have hdec := hdec0.of_enc_eq (g := fun st : SymCappState => symCappDecode p q st.C st.idx)
     fun _ => rfl
   obtain ⟨_, hn0⟩ := computableInO_comp_polyTime_box hC
     (by polytime : ComputableInPolyTime XorSymThrCircuit.n encXorSymThrCircuit encUnary) hC_sz
   have hn := hn0.of_enc_eq (g := fun st : SymCappState => st.C.n) fun _ => rfl
-  obtain ⟨_, hm10⟩ := computableInO_comp_polyTime_box hC
-    (by polytime : ComputableInPolyTime (fun C : XorSymThrCircuit => C.leftGates.length)
-      encXorSymThrCircuit encUnary) hC_sz
-  have hm1 := hm10.of_enc_eq (g := fun st : SymCappState => st.C.leftGates.length) fun _ => rfl
-  obtain ⟨_, hm20⟩ := computableInO_comp_polyTime_box hC
-    (by polytime : ComputableInPolyTime (fun C : XorSymThrCircuit => C.rightGates.length)
-      encXorSymThrCircuit encUnary) hC_sz
-  have hm2 := hm20.of_enc_eq (g := fun st : SymCappState => st.C.rightGates.length) fun _ => rfl
   have hdec_sz : (fun st : SymCappState =>
       (encSymCappTuple (symCappDecode p q st.C st.idx)).length) ≼ W3 :=
     ⟨130, fun st => (length_enc_symCappDecode_le p q st).trans
@@ -478,33 +442,48 @@ private theorem computableInO_symCappBranchPolys_box (p q : ℕ) (hq : q ≠ 0) 
         ((Nat.pow_le_pow_right (Nat.succ_pos _) (by decide : 2 ≤ 3)).trans (Nat.le_succ _)))⟩
   have hseed_le : (fun st : SymCappState => (symCappDecode p q st.C st.idx).1.length) ≼ W3 :=
     ⟨1, fun st => by
-      dsimp only [symCappDecode]; rw [length_lowBits]
-      have := hW_W3 st; dsimp only [W, symCappStepW] at this; omega⟩
-  have ha1_sz : (fun st : SymCappState =>
-      (encList encNat (symCappDecode p q st.C st.idx).2.1).length) ≼ W3 :=
-    (BigOLe.of_le fun st => by enc_len [encSymCappTuple]).trans hdec_sz
-  have ha2_sz : (fun st : SymCappState =>
-      (encList encNat (symCappDecode p q st.C st.idx).2.2).length) ≼ W3 :=
-    (BigOLe.of_le fun st => by enc_len [encSymCappTuple]).trans hdec_sz
-  have hfield_W3 (f : XorSymThrCircuit → ℕ) (hf : ∀ C, f C ≤ (encXorSymThrCircuit C).length) :
-      (fun st : SymCappState => f st.C) ≼ W3 :=
-    ⟨1, fun st => by
-      dsimp only
-      exact ((hf st.C).trans (by unfold W symCappStepW; omega)).trans ((hW_W3 st).trans (by omega))⟩
-  obtain ⟨d1, hP1⟩ := computableInO_listApproxPolyFor_box p q hq hn hm1 hdec.fst' hdec.snd'.fst'
-    (hfield_W3 _ fun C => (xorSymThrCircuit_field_le_enc C).1)
-    (hfield_W3 _ fun C => (xorSymThrCircuit_field_le_enc C).2.1) hseed_le ha1_sz
-    (fun _ => length_baseDigits _ _ _) (fun _ _ hu => mem_baseDigits_lt (by omega) hu)
-    (BigOLe.of_le fun st => by
-      dsimp only [N, symCappStepN]
-      exact (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-  obtain ⟨d2, hP2⟩ := computableInO_listApproxPolyFor_box p q hq hn hm2 hdec.fst' hdec.snd'.snd'
-    (hfield_W3 _ fun C => (xorSymThrCircuit_field_le_enc C).1)
-    (hfield_W3 _ fun C => (xorSymThrCircuit_field_le_enc C).2.2.1) hseed_le ha2_sz
-    (fun _ => length_baseDigits _ _ _) (fun _ _ hu => mem_baseDigits_lt (by omega) hu)
-    (BigOLe.of_le fun st => by
-      dsimp only [N, symCappStepN]
-      exact (Nat.le_add_left _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
+      dsimp only [symCappDecode]
+      rw [length_lowBits]
+      have := (symCappStepW_param_bounds p q st).2.2.2.2
+      dsimp only [W3, W, symCappStepW] at this ⊢
+      omega⟩
+  have mkBranch {da : ℕ} (mFn : XorSymThrCircuit → ℕ) (aFn : SymCappState → List ℕ)
+      (hm_pt : ComputableInPolyTime mFn encXorSymThrCircuit encUnary)
+      (hm_le : ∀ C, mFn C ≤ (encXorSymThrCircuit C).length)
+      (ha_box : ComputableInOWithOutput aFn encSymCappState (encList encNat)
+        (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) da)
+        (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) da))
+      (ha_sz : (fun st => (encList encNat (aFn st)).length) ≼ W3)
+      (ha_len : ∀ st, (aFn st).length = ctwK st.C.n + 1)
+      (ha_lt : ∀ st, ∀ u ∈ aFn st, u < 4 * mFn st.C + 1)
+      (hN_le : (fun st => singlePolyBoxN p q st.C.n (mFn st.C)) ≼ N) :
+      ∃ d, ComputableInOWithOutput
+        (fun st : SymCappState => listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n)
+          (ctwK st.C.n) (mFn st.C) (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1 (aFn st))
+        encSymCappState (encList encTaggedMonomial)
+        (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) d)
+        (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) d) := by
+    obtain ⟨_, hm0⟩ := computableInO_comp_polyTime_box hC hm_pt hC_sz
+    exact computableInO_listApproxPolyFor_box p q hq hn
+      (hm0.of_enc_eq (g := fun st : SymCappState => mFn st.C) fun _ => rfl)
+      hdec.fst' ha_box (hfield_W3 _ fun C => (xorSymThrCircuit_field_le_enc C).1)
+      (hfield_W3 mFn hm_le) hseed_le ha_sz ha_len ha_lt hN_le
+  obtain ⟨d1, hP1⟩ := mkBranch (fun C => C.leftGates.length)
+    (fun st => (symCappDecode p q st.C st.idx).2.1) (by polytime)
+    (fun C => (xorSymThrCircuit_field_le_enc C).2.1) hdec.snd'.fst'
+    ((BigOLe.of_le fun st => by enc_len [encSymCappTuple]).trans hdec_sz)
+    (fun _ => Cslib.Radix.length_baseDigits _ _ _)
+    (fun _ u hu => Cslib.Radix.mem_baseDigits_lt (by omega) _ _ u hu)
+    (BigOLe.of_le fun st =>
+      (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
+  obtain ⟨d2, hP2⟩ := mkBranch (fun C => C.rightGates.length)
+    (fun st => (symCappDecode p q st.C st.idx).2.2) (by polytime)
+    (fun C => (xorSymThrCircuit_field_le_enc C).2.2.1) hdec.snd'.snd'
+    ((BigOLe.of_le fun st => by enc_len [encSymCappTuple]).trans hdec_sz)
+    (fun _ => Cslib.Radix.length_baseDigits _ _ _)
+    (fun _ u hu => Cslib.Radix.mem_baseDigits_lt (by omega) _ _ u hu)
+    (BigOLe.of_le fun st =>
+      (Nat.le_add_left _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
   exact ⟨d1, d2, hP1, hP2⟩
 
 private theorem computableInO_symCappFilterTable_box {p q dT dP : ℕ}
@@ -562,80 +541,85 @@ private theorem computableInO_symCappTuplePoly_box (p q : ℕ) (hq : q ≠ 0) :
         (symCappStepW p q st) d)
       (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
         (symCappStepW p q st) d) := by
-  let N := symCappStepN p q
-  let W := symCappStepW p q
+  let N := symCappStepN p q; let W := symCappStepW p q
   let W3 (st : SymCappState) := (W st + 1) ^ 3
-  have hW_W3 (st : SymCappState) : W st ≤ W3 st :=
-    (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
   obtain ⟨hC, _, _, _, _⟩ := symCappState_proj_box _ N W3 (BigOLe.refl _)
   have hC_sz : (fun st : SymCappState => (encXorSymThrCircuit st.C).length) ≼ W3 :=
-    ⟨1, fun st => by dsimp only; have := hW_W3 st; dsimp only [W, symCappStepW] at this; omega⟩
-  obtain ⟨_, htab10⟩ := computableInO_comp_polyTime_box hC
-    (bitsToList.comp (by polytime : ComputableInPolyTime
-      XorSymThrCircuit.leftTable encXorSymThrCircuit encBits)) hC_sz
-  have htab1 := htab10.of_enc_eq (g := fun st : SymCappState => st.C.leftTable) fun _ => rfl
-  obtain ⟨_, htab20⟩ := computableInO_comp_polyTime_box hC
-    (bitsToList.comp (by polytime : ComputableInPolyTime
-      XorSymThrCircuit.rightTable encXorSymThrCircuit encBits)) hC_sz
-  have htab2 := htab20.of_enc_eq (g := fun st : SymCappState => st.C.rightTable) fun _ => rfl
-  obtain ⟨_, hm10⟩ := computableInO_comp_polyTime_box hC
-    (by polytime : ComputableInPolyTime (fun C : XorSymThrCircuit => C.leftGates.length)
-      encXorSymThrCircuit encUnary) hC_sz
-  have hm1 := hm10.of_enc_eq (g := fun st : SymCappState => st.C.leftGates.length) fun _ => rfl
+    ⟨1, fun st => by
+      obtain ⟨hEW, _, _, _, hW3⟩ := symCappStepW_param_bounds p q st
+      dsimp only [W3, W] at hEW hW3 ⊢; omega⟩
   obtain ⟨_, _, hP1, hP2⟩ := computableInO_symCappBranchPolys_box p q hq
-  have hP1_len : (fun st => (listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n)
-      st.C.leftGates.length (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1
-      (symCappDecode p q st.C st.idx).2.1).length) ≼ N :=
-    BigOLe.of_le fun st => ((listApproxPolyFor_bounds _ _ _ _ _ _ _).1).trans (by
-      dsimp only [N, symCappStepN, singlePolyBoxN]
-      exact (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-  have hP2_len : (fun st => (listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n)
-      st.C.rightGates.length (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1
-      (symCappDecode p q st.C st.idx).2.2).length) ≼ N :=
-    BigOLe.of_le fun st => ((listApproxPolyFor_bounds _ _ _ _ _ _ _).1).trans (by
-      dsimp only [N, symCappStepN, singlePolyBoxN]
-      exact (Nat.le_add_left _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-  have hc1 : ∀ st, ∀ e ∈ listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n)
-      st.C.leftGates.length (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1
-      (symCappDecode p q st.C st.idx).2.1,
-      (encTaggedMonomial e).length ≤ 256 * (W3 st + 1) := fun st e he =>
-    length_enc_symCapp_listApprox_mem p q st
-      ((xorSymThrCircuit_field_le_enc st.C).2.1.trans (by unfold symCappStepW; omega)) _ he
-  have hc2 : ∀ st, ∀ e ∈ listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n)
-      st.C.rightGates.length (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1
-      (symCappDecode p q st.C st.idx).2.2,
-      (encTaggedMonomial e).length ≤ 256 * (W3 st + 1) := fun st e he =>
-    length_enc_symCapp_listApprox_mem p q st
-      ((xorSymThrCircuit_field_le_enc st.C).2.2.1.trans (by unfold symCappStepW; omega)) _ he
-  obtain ⟨_, hF1⟩ := computableInO_symCappFilterTable_box htab1 hP1
-    (fun st => (xorSymThrCircuit_field_le_enc st.C).2.2.2.1) hP1_len hc1
+  have mkFilt {dP : ℕ} (tabFn : XorSymThrCircuit → List Bool) (mFn : XorSymThrCircuit → ℕ)
+      (aFn : SymCappState → List ℕ)
+      (htab_pt : ComputableInPolyTime tabFn encXorSymThrCircuit encBits)
+      (htab_len : ∀ C, (tabFn C).length ≤ (encXorSymThrCircuit C).length)
+      (hm_le : ∀ C, mFn C ≤ (encXorSymThrCircuit C).length)
+      (hN_le : ∀ st, singlePolyBoxN p q st.C.n (mFn st.C) ≤ N st)
+      (hP : ComputableInOWithOutput
+        (fun st : SymCappState => listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n)
+          (ctwK st.C.n) (mFn st.C) (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1 (aFn st))
+        encSymCappState (encList encTaggedMonomial)
+        (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) dP)
+        (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) dP)) :
+      (fun st : SymCappState => (listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n)
+        (mFn st.C) (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1 (aFn st)).length) ≼ N ∧
+      (∀ st, ∀ e ∈ listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n) (mFn st.C)
+        (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1 (aFn st),
+        (encTaggedMonomial e).length ≤ 256 * (W3 st + 1)) ∧
+      ∃ d, ComputableInOWithOutput
+        (fun st : SymCappState => (listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n)
+          (mFn st.C) (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1 (aFn st)).filter fun e =>
+          (tabFn st.C).getD e.1 false)
+        encSymCappState (encList encTaggedMonomial)
+        (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) d)
+        (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) d) := by
+    obtain ⟨_, ht0⟩ := computableInO_comp_polyTime_box hC (bitsToList.comp htab_pt) hC_sz
+    have hPlen : (fun st : SymCappState => (listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n)
+        (ctwK st.C.n) (mFn st.C) (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1
+        (aFn st)).length) ≼ N :=
+      BigOLe.of_le fun st => ((listApproxPolyFor_bounds _ _ _ _ _ _ _).1).trans (hN_le st)
+    have hPmem : ∀ st, ∀ e ∈ listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n)
+        (mFn st.C) (ctwW p q st.C.n) (symCappDecode p q st.C st.idx).1 (aFn st),
+        (encTaggedMonomial e).length ≤ 256 * (W3 st + 1) := fun st e he =>
+      length_enc_symCapp_listApprox_mem p q st
+        ((hm_le st.C).trans (symCappStepW_param_bounds p q st).1) _ he
+    exact ⟨hPlen, hPmem, computableInO_symCappFilterTable_box
+      (ht0.of_enc_eq (g := fun st : SymCappState => tabFn st.C) fun _ => rfl)
+      hP (fun st => htab_len st.C) hPlen hPmem⟩
+  obtain ⟨hP1_len, hc1, _, hF1⟩ := mkFilt XorSymThrCircuit.leftTable (fun C => C.leftGates.length)
+    (fun st => (symCappDecode p q st.C st.idx).2.1) (by polytime)
+    (fun C => (xorSymThrCircuit_field_le_enc C).2.2.2.1)
+    (fun C => (xorSymThrCircuit_field_le_enc C).2.1)
+    (fun _ => (Nat.le_add_right _ _).trans
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))) hP1
+  obtain ⟨hP2_len, hc2, _, hF2⟩ := mkFilt XorSymThrCircuit.rightTable (fun C => C.rightGates.length)
+    (fun st => (symCappDecode p q st.C st.idx).2.2) (by polytime)
+    (fun C => (xorSymThrCircuit_field_le_enc C).2.2.2.2.1)
+    (fun C => (xorSymThrCircuit_field_le_enc C).2.2.1)
+    (fun _ => (Nat.le_add_left _ _).trans
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))) hP2
   obtain ⟨_, hQ1⟩ := computableInO_streamMap_box hF1
     (by polytime : ComputableInPolyTime (fun e : ℕ × List ℕ => e.2)
       encTaggedMonomial (encList encNat))
     ((BigOLe.of_le fun _ => List.length_filter_le _ _).trans hP1_len)
     ⟨256, fun st e he => hc1 st e (List.mem_filter.mp he).1⟩
-  obtain ⟨_, hF2⟩ := computableInO_symCappFilterTable_box htab2 hP2
-    (fun st => (xorSymThrCircuit_field_le_enc st.C).2.2.2.2.1) hP2_len hc2
-  let Qs := ℕ × (ℕ × List ℕ)
-  let encQs := encProd encNat encTaggedMonomial
+  let Qs := ℕ × (ℕ × List ℕ); let encQs := encProd encNat encTaggedMonomial
   have hshift_pt : ComputableInPolyTime (fun q : Qs => q.2.2.map (· + q.1))
       encQs (encList encNat) :=
-    mapWithInput
-      (by polytime : ComputableInPolyTime (fun q : Qs => q.2.2) encQs (encList encNat))
+    mapWithInput (by polytime : ComputableInPolyTime (fun q : Qs => q.2.2) encQs (encList encNat))
       (by polytime : ComputableInPolyTime (fun p : Qs × ℕ => p.2 + p.1.1)
         (encProd encQs encNat) encNat)
-  obtain ⟨_, hm1b0⟩ := computableInO_comp_polyTime_box hm1 unary_to_binary
-    ⟨1, fun st => by
-      have hm := (xorSymThrCircuit_field_le_enc st.C).2.1
-      have hW := hW_W3 st
-      dsimp only [W3, W, symCappStepW] at hW ⊢
-      enc_len⟩
-  have hm1b := hm1b0.of_enc_eq (g := fun st : SymCappState => st.C.leftGates.length) fun _ => rfl
-  obtain ⟨_, hQ2⟩ := computableInO_streamMapWith_box hm1b hF2 hshift_pt
+  obtain ⟨_, hm1b0⟩ := computableInO_comp_polyTime_box hC
+    (unary_to_binary.comp (by polytime : ComputableInPolyTime
+      (fun C : XorSymThrCircuit => C.leftGates.length) encXorSymThrCircuit encUnary)) hC_sz
+  obtain ⟨_, hQ2⟩ := computableInO_streamMapWith_box
+    (hm1b0.of_enc_eq (g := fun st : SymCappState => st.C.leftGates.length) fun _ => rfl)
+    hF2 hshift_pt
     ⟨1, fun st => by
       dsimp only; rw [length_encNat_eq_size]
-      exact ((Nat.size_le_self _).trans ((xorSymThrCircuit_field_le_enc st.C).2.1.trans
-        (by unfold W symCappStepW; omega))).trans ((hW_W3 st).trans (by omega))⟩
+      obtain ⟨hEW, _, _, _, hW3⟩ := symCappStepW_param_bounds p q st
+      have := (Nat.size_le_self _).trans ((xorSymThrCircuit_field_le_enc st.C).2.1.trans hEW)
+      dsimp only [W3, W] at hW3 ⊢; omega⟩
     ((BigOLe.of_le fun _ => List.length_filter_le _ _).trans hP2_len)
     ⟨256, fun st e he => hc2 st e (List.mem_filter.mp he).1⟩
   obtain ⟨d0, hres⟩ : ∃ d0, ComputableInOWithOutput
@@ -646,7 +630,8 @@ private theorem computableInO_symCappTuplePoly_box (p q : ℕ) (hq : q ≠ 0) :
       (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) d0)
       (fun st => linearPolyBox (encSymCappState st).length (N st) (W3 st) d0) :=
     ⟨_, (computableInO_append_box hQ1 hQ2).of_enc_eq (encC := encF2Poly) fun st => by
-      rcases symCappDecode p q st.C st.idx with ⟨s, a1, a2⟩; rfl⟩
+      rw [encF2Poly_apply]
+      congr 1⟩
   exact ⟨3 * d0 + 1, hres.collapse_linearPolyBox_pow_width⟩
 
 /-- Upper bound on `sumMatchingCounts cols cnts keep` whenever every entry of `cnts` is `< M`. -/
@@ -782,70 +767,64 @@ private theorem computableInO_symCappStep_delta (p q : ℕ) (hq : q ≠ 0) :
   let N := symCappStepN p q
   let W := symCappStepW p q
   let W3 (st : SymCappState) := (W st + 1) ^ 3
-  have hW_W3 (st : SymCappState) : W st ≤ W3 st :=
-    (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
   obtain ⟨hC, _, _, hidx, _⟩ := symCappState_proj_box _ N W (BigOLe.refl _)
-  have hCidx_sz : (fun st : SymCappState =>
-      (encProd encXorSymThrCircuit encNat (st.C, st.idx)).length) ≼ W :=
-    ⟨4, fun st => by enc_len [W, symCappStepW]⟩
   obtain ⟨d_pre, c_b, hcnts_step⟩ := computableInO_symCappStepCounts p q hq
   let E2 (st : SymCappState) := symCappStepTime p q d_pre c_b st
   have hcnts_box := hcnts_step.weaken
     (T' := fun st => linearPolyBox (E2 st) (N st) (W3 st) 1)
     (S' := fun st => linearPolyBox (E2 st) (N st) (W3 st) 1)
     BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
-  have hbase_E2 : (fun st : SymCappState => (encSymCappState st).length) ≼ E2 :=
+  obtain ⟨_, _, hcols_box, _, _⟩ := symCappState_proj_box E2 N W3
     ⟨1, fun st => by
       dsimp only [E2, symCappStepTime, linearPolyBox]
       omega⟩
-  obtain ⟨_, _, hcols_box, _, _⟩ := symCappState_proj_box E2 N W3 hbase_E2
   obtain ⟨d_dec, hdec_w0⟩ := computableInO_comp_polyTime_box (computableInO_prod_box hC hidx)
-    (computableInPolyTime_symCappDecode p q hq) hCidx_sz
-  have hdec_w := hdec_w0.of_enc_eq (g := fun st : SymCappState => symCappDecode p q st.C st.idx)
-    fun _ => rfl
-  have hparam_le : ∀ st, linearPolyBox (encSymCappState st).length (N st) (W st) (max 1 d_dec) ≤
-      linearPolyBox (E2 st) (N st) (W3 st) (max 1 d_dec) := fun st =>
-    linearPolyBox_mono (by
+    (computableInPolyTime_symCappDecode p q hq)
+    ⟨4, fun st => by enc_len [W, symCappStepW]⟩
+  have hparam_le : (fun st => linearPolyBox (encSymCappState st).length (N st) (W st)
+      (max 1 d_dec)) ≼ fun st => linearPolyBox (E2 st) (N st) (W3 st) (max 1 d_dec) :=
+    BigOLe.of_le fun st => linearPolyBox_mono
+      (by
         dsimp only [E2, symCappStepTime, linearPolyBox]
         omega)
-      le_rfl (hW_W3 st) le_rfl
-  have hparam_box := ((computableInO_prod_box hC hdec_w).of_enc_eq (encC := encSymCappKeepIn)
+      le_rfl (symCappStepW_param_bounds p q st).2.2.2.2 le_rfl
+  have hparam_box := ((computableInO_prod_box hC
+    (hdec_w0.of_enc_eq (g := fun st : SymCappState => symCappDecode p q st.C st.idx)
+      fun _ => rfl)).of_enc_eq (encC := encSymCappKeepIn)
     (g := fun st : SymCappState =>
       let (s, a1, a2) := symCappDecode p q st.C st.idx
-      SymCappKeepIn.mk st.C s a1 a2) fun st => by
-    generalize symCappDecode p q st.C st.idx = dec
-    rcases dec with ⟨s, a1, a2⟩
-    exact encSymCappKeepIn_apply _).weaken (BigOLe.of_le hparam_le) (BigOLe.of_le hparam_le)
+      SymCappKeepIn.mk st.C s a1 a2)
+    fun st => by
+      rcases symCappDecode p q st.C st.idx with ⟨s, a1, a2⟩
+      exact encSymCappKeepIn_apply _
+    ).weaken hparam_le hparam_le
   obtain ⟨d_sum, hdelta⟩ := computableInO_sumMatchingCounts_box hparam_box hcols_box hcnts_box
     (computableInPolyTime_symCappKeep p q hq)
     ⟨150, fun st => by
-      have h1 := (by
-        unfold W symCappStepW
-        omega : (encXorSymThrCircuit st.C).length ≤ W st).trans (hW_W3 st)
+      obtain ⟨hEW, _, _, _, hW3⟩ := symCappStepW_param_bounds p q st
       have h2 := (length_enc_symCappDecode_le p q st).trans
         (Nat.mul_le_mul_left 130 (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide : 2 ≤ 3)))
-      dsimp only [W3, encSymCappTuple] at h1 h2 ⊢
+      dsimp only [W3, encSymCappTuple] at hW3 h2 ⊢
       rcases hdec : symCappDecode p q st.C st.idx with ⟨s, a1, a2⟩
       rw [hdec] at h2
       rw [encSymCappKeepIn_apply, encSymCappKeepInFields, length_encProd]
       dsimp only
       nlinarith⟩
     ⟨256, fun st => size_symCappStepN_le p q st⟩
+    (BigOLe.of_le fun _ => Nat.le_add_left _ _)
     (BigOLe.of_le fun st => by
-      dsimp only [N, symCappStepN]
-      exact Nat.le_add_left _ _)
-    (BigOLe.of_le fun st => by
-      dsimp only [N, symCappStepN]
+      simp only [N, symCappStepN]
       rcases symCappDecode p q st.C st.idx with ⟨s, a1, a2⟩
       dsimp only
       rw [length_polyThrColumnCounts]
-      exact (Nat.le_add_left _ _).trans (Nat.le_add_right _ _))
+      omega)
     ⟨1, fun st ρ hρ => by
       have h1 : (encList (encSilentOption encBool) ρ).length ≤ W st :=
         (le_listMax (f := fun r => (encList (encSilentOption encBool) r).length) hρ).trans (by
           unfold W symCappStepW
           omega)
-      have := hW_W3 st
+      have hW3 := (symCappStepW_param_bounds p q st).2.2.2.2
+      dsimp only [W3, W] at h1 hW3 ⊢
       omega⟩
     ⟨2, fun st v hv => by
       rw [length_encNat_eq_size]
@@ -859,15 +838,15 @@ private theorem computableInO_symCappStep_delta (p q : ℕ) (hq : q ≠ 0) :
           (by
             unfold W symCappStepW
             omega)
+      have hW3 := (symCappStepW_param_bounds p q st).2.2.2.2
       exact (Nat.size_le.mpr hlt).trans (by
-        have := hW_W3 st
+        dsimp only [W3, W] at hIlen hW3 ⊢
         omega)⟩
   have hweaken := symCappStepTime_box_weaken p q d_pre c_b d_sum
   exact ⟨max d_pre (3 * d_sum + 1), c_b,
     (hdelta.of_enc_eq (g := symCappStepDelta p q) fun st => by
       unfold symCappStepDelta
-      generalize symCappDecode p q st.C st.idx = dec
-      rcases dec with ⟨s, a1, a2⟩
+      rcases symCappDecode p q st.C st.idx with ⟨s, a1, a2⟩
       rfl).weaken hweaken hweaken⟩
 
 private theorem computableInO_symCappStep (p q : ℕ) (hq : q ≠ 0) :
@@ -937,21 +916,19 @@ private theorem computableInO_symCappInit (p q : ℕ) (hq : q ≠ 0) :
       have hgs := (xorSymThrCircuit_field_le_enc C).2.2.2.2.2
       enc_len [encFindPartIn_apply, encFindPartInFields, W, gsFn]⟩
   let d1 := max (max d_fpIn dfp) 1
+  have hw1 := linearPolyBox_comp_weaken (E₁ := fun C => (encXorSymThrCircuit C).length) (N := N)
+    (W := W) (d₁ := d_fpIn) (d₂ := dfp) (fun _ => le_rfl) (fun _ => Nat.le_add_right _ _)
+    (fun _ => le_rfl) hfp_sz (hfp_sz.add (BigOLe.const 1 W))
   have hI_box : ComputableInOWithOutput IFn encXorSymThrCircuit (encList encNat)
       (fun C => linearPolyBox (encXorSymThrCircuit C).length (N C) (W C) d1)
       (fun C => linearPolyBox (encXorSymThrCircuit C).length (N C) (W C) d1) :=
-    ((hfp_raw.comp hfp_in).of_enc_eq (g := IFn) fun _ => rfl).weaken
-      (linearPolyBox_comp_weaken (fun _ => le_rfl) (fun _ => Nat.le_add_right _ _)
-        (fun _ => le_rfl) hfp_sz (hfp_sz.add (BigOLe.const 1 W)))
-      (linearPolyBox_comp_weaken (fun _ => le_rfl) (fun _ => Nat.le_add_right _ _)
-        (fun _ => le_rfl) hfp_sz (hfp_sz.add (BigOLe.const 1 W)))
+    ((hfp_raw.comp hfp_in).of_enc_eq (g := IFn) fun _ => rfl).weaken hw1 hw1
   obtain ⟨d_n, hn_box⟩ := computableInO_of_polyTime_box
     (E := fun C => (encXorSymThrCircuit C).length) (N := N)
     (by polytime : ComputableInPolyTime XorSymThrCircuit.n encXorSymThrCircuit encUnary) hEncW
   obtain ⟨d_g, hgs_box⟩ := computableInO_of_polyTime_box
     (E := fun C => (encXorSymThrCircuit C).length) (N := N)
     (by polytime : ComputableInPolyTime gsFn encXorSymThrCircuit (encList encIntLTFCode)) hEncW
-  have hcl_in := computableInO_prod_box (computableInO_prod_box hn_box hI_box) hgs_box
   obtain ⟨dcl, hcl_raw⟩ := computableInO_classifyAllColumns_box
   have hcl_sz : (fun C : XorSymThrCircuit =>
       (encProd encCoordSubset (encList encIntLTFCode) ((C.n, IFn C), gsFn C)).length) ≼ W :=
@@ -960,18 +937,17 @@ private theorem computableInO_symCappInit (p q : ℕ) (hq : q ≠ 0) :
       have hgs := (xorSymThrCircuit_field_le_enc C).2.2.2.2.2
       enc_len [encCoordSubset, W, gsFn]⟩
   let d2 := max (max (max (max d_n d1) d_g) dcl) 1
+  have hw2 := linearPolyBox_comp_weaken (E₁ := fun C => (encXorSymThrCircuit C).length) (N := N)
+    (W := W) (d₁ := max (max d_n d1) d_g) (d₂ := dcl) (fun _ => le_rfl)
+    (fun _ => Nat.le_add_left _ _) (fun _ => le_rfl) hcl_sz (hcl_sz.add (BigOLe.const 1 W))
   have hcols_box : ComputableInOWithOutput
       (fun C : XorSymThrCircuit => classifyAllColumns C.n (IFn C) (gsFn C))
       encXorSymThrCircuit (encList (encList (encSilentOption encBool)))
       (fun C => linearPolyBox (encXorSymThrCircuit C).length (N C) (W C) d2)
       (fun C => linearPolyBox (encXorSymThrCircuit C).length (N C) (W C) d2) :=
-    ((hcl_raw.comp hcl_in).of_enc_eq
-      (g := fun C : XorSymThrCircuit => classifyAllColumns C.n (IFn C) (gsFn C))
-      fun _ => rfl).weaken
-      (linearPolyBox_comp_weaken (fun _ => le_rfl) (fun _ => Nat.le_add_left _ _)
-        (fun _ => le_rfl) hcl_sz (hcl_sz.add (BigOLe.const 1 W)))
-      (linearPolyBox_comp_weaken (fun _ => le_rfl) (fun _ => Nat.le_add_left _ _)
-        (fun _ => le_rfl) hcl_sz (hcl_sz.add (BigOLe.const 1 W)))
+    ((hcl_raw.comp (computableInO_prod_box (computableInO_prod_box hn_box hI_box) hgs_box)
+      ).of_enc_eq (g := fun C : XorSymThrCircuit => classifyAllColumns C.n (IFn C) (gsFn C))
+      fun _ => rfl).weaken hw2 hw2
   have hC_box : ComputableInOWithOutput (fun C : XorSymThrCircuit => C)
       encXorSymThrCircuit encXorSymThrCircuit
       (fun C => linearPolyBox (encXorSymThrCircuit C).length (N C) (W C) 1)
@@ -1025,16 +1001,14 @@ theorem computableInO_symCappEst (p q : ℕ) (hq : q ≠ 0) :
   let B (C : XorSymThrCircuit) := listMax
     (fun j => (encSymCappState ((symCappStep p q)^[j] (symCappInit p q C))).length)
     (List.range (nSteps C + 1))
+  have hR_le (C : XorSymThrCircuit) (k : ℕ) (hk : k ≤ nSteps C) :
+      symCappStepTime p q d_s c_b ((symCappStep p q)^[k] (symCappInit p q C)) ≤ R C :=
+    le_listMax (f := fun j => symCappStepTime p q d_s c_b
+      ((symCappStep p q)^[j] (symCappInit p q C))) (List.mem_range.mpr (Nat.lt_succ_of_le hk))
   have hiter := ComputableInOWithOutput.iterate hn_o hinit hstep (R := R) (Q := R) (B := B)
-    (fun C _ hk => le_listMax
-      (f := fun j => symCappStepTime p q d_s c_b ((symCappStep p q)^[j] (symCappInit p q C)))
-      (List.mem_range.mpr (Nat.lt_succ_of_le hk)))
-    (fun C _ hk => le_listMax
-      (f := fun j => symCappStepTime p q d_s c_b ((symCappStep p q)^[j] (symCappInit p q C)))
-      (List.mem_range.mpr (Nat.lt_succ_of_le hk)))
-    (fun C _ hk => le_listMax
+    hR_le hR_le fun C _ hk => le_listMax
       (f := fun j => (encSymCappState ((symCappStep p q)^[j] (symCappInit p q C))).length)
-      (List.mem_range.mpr (Nat.lt_succ_of_le hk)))
+      (List.mem_range.mpr (Nat.lt_succ_of_le hk))
   have hC_n : ComputableInOWithOutput XorSymThrCircuit.n encXorSymThrCircuit encUnary
       (fun C => (encXorSymThrCircuit C).length) (fun C => (encXorSymThrCircuit C).length) :=
     (ComputableInOWithOutput.id'.of_enc_eq (encC := encXorSymThrCircuitFields)
@@ -1044,27 +1018,26 @@ theorem computableInO_symCappEst (p q : ℕ) (hq : q ≠ 0) :
   have hproj : ComputableInOWithOutput (fun st : SymCappState => (st.C.n, st.acc))
       encSymCappState (encProd encUnary encNat)
       (fun st => (encSymCappState st).length) (fun st => (encSymCappState st).length) := by
-    have h1 : ComputableInOWithOutput (fun st : SymCappState => st.C.n) encSymCappState encUnary
-        (fun st => (encSymCappState st).length) (fun st => (encSymCappState st).length) :=
-      (hC_n.comp hC_st).weaken
-        ⟨2, fun st => by enc_len [encSymCappState_apply, encSymCappStateFields]⟩
-        ⟨2, fun st => by enc_len [encSymCappState_apply, encSymCappStateFields]⟩
-    exact (h1.prod hacc_st).weaken ⟨2, fun _ => by dsimp only; omega⟩
-      ⟨2, fun _ => by dsimp only; omega⟩
+    have h1w : (fun st => (encSymCappState st).length + (encXorSymThrCircuit st.C).length) ≼
+        fun st => (encSymCappState st).length :=
+      ⟨2, fun st => by enc_len [encSymCappState_apply, encSymCappStateFields]⟩
+    have h2w :
+        (fun st : SymCappState => (encSymCappState st).length + (encSymCappState st).length) ≼
+        fun st => (encSymCappState st).length := ⟨2, fun _ => by dsimp only; omega⟩
+    exact ((hC_n.comp hC_st).weaken h1w h1w |>.prod hacc_st).weaken h2w h2w
   have hpost_pt : ComputableInPolyTime
       (fun x : ℕ × ℕ =>
         Rat.divInt (x.2 : ℤ) ((2 ^ x.1 * 2 ^ (2 * ctwR p q x.1 * ctwL x.1) : ℕ) : ℤ))
       (encProd encUnary encNat) encRat := by
     obtain ⟨_, hL, hR, _⟩ := computableInPolyTime_ctwParams p q hq
     have _ := hL; have _ := hR
-    have h2x : ComputableInPolyTime (fun x : ℕ × ℕ => 2 ^ x.1) (encProd encUnary encNat) encNat :=
+    have _ : ComputableInPolyTime (fun x : ℕ × ℕ => 2 ^ x.1) (encProd encUnary encNat) encNat :=
       binary_two_pow.comp (by polytime : ComputableInPolyTime
         (fun x : ℕ × ℕ => x.1) (encProd encUnary encNat) encUnary)
-    have h2s : ComputableInPolyTime (fun x : ℕ × ℕ => 2 ^ (2 * ctwR p q x.1 * ctwL x.1))
+    have _ : ComputableInPolyTime (fun x : ℕ × ℕ => 2 ^ (2 * ctwR p q x.1 * ctwL x.1))
         (encProd encUnary encNat) encNat :=
       binary_two_pow.comp (by polytime : ComputableInPolyTime
         (fun x : ℕ × ℕ => 2 * ctwR p q x.1 * ctwL x.1) (encProd encUnary encNat) encUnary)
-    have _ := h2x; have _ := h2s
     exact rat_divInt'
       (intBin_natCast.comp (by polytime : ComputableInPolyTime
         (fun x : ℕ × ℕ => x.2) (encProd encUnary encNat) encNat))
@@ -1077,25 +1050,22 @@ theorem computableInO_symCappEst (p q : ℕ) (hq : q ≠ 0) :
       have hCeq := (symCappStep_iter_spec p q C (symCappTotalSteps p q C)).1
       simp only [Function.comp_def, symCappEst, hCeq]
   let d_p := max (max dn dp) 1
-  have hpair (stF : SymCappState) :
-      (encProd encUnary encNat (stF.C.n, stF.acc)).length + 1 ≤
-        2 * (stF.C.n + (encNat stF.acc).length + 1) := by enc_len
-  refine ⟨d_i, d_s, c_b, d_p, hraw.weaken ⟨2 ^ d_p + 8, fun C => ?_⟩ ⟨2 ^ d_p + 8, fun C => ?_⟩⟩
-  · dsimp only [Function.comp_def, symCappEstTime, nSteps, R, B]
-    exact (symCappEst_weaken_arith
-      (hdn := le_trans (le_max_left _ _) (le_max_left _ _))
-      (hdp := le_trans (le_max_right _ _) (le_max_left _ _))
-      (hst := le_listMax (f := fun j =>
-        (encSymCappState ((symCappStep p q)^[j] (symCappInit p q C))).length)
-        (List.mem_range.mpr (Nat.lt_succ_self (symCappTotalSteps p q C))))
-      (hp := hpair ((symCappStep p q)^[symCappTotalSteps p q C] (symCappInit p q C)))).1
-  · dsimp only [Function.comp_def, symCappEstTime, nSteps, R, B]
-    exact (symCappEst_weaken_arith
-      (hdn := le_trans (le_max_left _ _) (le_max_left _ _))
-      (hdp := le_trans (le_max_right _ _) (le_max_left _ _))
-      (hst := le_listMax (f := fun j =>
-        (encSymCappState ((symCappStep p q)^[j] (symCappInit p q C))).length)
-        (List.mem_range.mpr (Nat.lt_succ_self (symCappTotalSteps p q C))))
-      (hp := hpair ((symCappStep p q)^[symCappTotalSteps p q C] (symCappInit p q C)))).2
+  have hweak (C : XorSymThrCircuit) := symCappEst_weaken_arith
+    (dn := dn) (dp := dp) (d_p := d_p)
+    (eN := (encXorSymThrCircuit C).length) (iT := symCappInitTime p q d_i C) (nS := nSteps C)
+    (rT := R C) (bT := B C) (sN := (encNat (nSteps C)).length)
+    (stLen := (encSymCappState ((symCappStep p q)^[nSteps C] (symCappInit p q C))).length)
+    (pLen := (encProd encUnary encNat (((symCappStep p q)^[nSteps C] (symCappInit p q C)).C.n,
+      ((symCappStep p q)^[nSteps C] (symCappInit p q C)).acc)).length)
+    (sP := ((symCappStep p q)^[nSteps C] (symCappInit p q C)).C.n +
+      (encNat ((symCappStep p q)^[nSteps C] (symCappInit p q C)).acc).length)
+    (hdn := le_trans (le_max_left dn dp) (le_max_left _ 1))
+    (hdp := le_trans (le_max_right dn dp) (le_max_left _ 1))
+    (hst := le_listMax (f := fun j =>
+      (encSymCappState ((symCappStep p q)^[j] (symCappInit p q C))).length)
+      (List.mem_range.mpr (Nat.lt_succ_self (nSteps C))))
+    (hp := by enc_len)
+  exact ⟨d_i, d_s, c_b, d_p, hraw.weaken ⟨2 ^ d_p + 8, fun C => (hweak C).1⟩
+    ⟨2 ^ d_p + 8, fun C => (hweak C).2⟩⟩
 
 end Cslib.Circuits.Boolean.ChenTalWang
