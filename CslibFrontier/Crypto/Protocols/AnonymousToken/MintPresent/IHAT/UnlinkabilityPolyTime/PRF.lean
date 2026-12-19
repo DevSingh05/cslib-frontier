@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.UnlinkabilityPolyTime.Transport
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -27,7 +27,7 @@ Certifies `Cslib.Crypto.AnonymousToken.MintPresent.ihatUnlinkPrfDist`
 (`CslibFrontier/Crypto/Protocols/AnonymousToken/MintPresent/IHAT/Unlinkability/Hops.lean`) by
 reusing `MultiKeyLazyPolyTime.lean`:
 
-* `ihatUnlinkPrfHandlerWord`, `ihatUnlinkPrfProgWord`, `isOraclePPT_ihatUnlinkPrfProgWord`:
+* `ihatUnlinkPrfProgWord`, `isOraclePPT_ihatUnlinkPrfProgWord`:
   word-level multi-key PRF distinguisher matching `ihatUnlinkPrfProg`.
 * `ihatUnlinkPrfDistWord`, `isOraclePPT_ihatUnlinkPrfDistWord`: single-key PRF reduction reusing
   `PRF.multiKeyPrfReductionWord` and `PRF.isOraclePPT_multiKeyPrfReductionWord`.
@@ -37,7 +37,7 @@ reusing `MultiKeyLazyPolyTime.lean`:
   against `ihatUnlinkPrfProg` and `ihatUnlinkPrfDist`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.AnonymousToken.MintPresent
 
@@ -49,7 +49,7 @@ section PRFReduction
 /-- Per-query word-level handler for `ihatUnlinkPrfProgWord`, sampling dummy commitments locally,
 simulating issuance and redemption proofs locally, and querying the multi-key PRF oracle with
 `PRF.encWordMultiKeyPrfQuery ⟨min (Q n) tid, encIhatDeriveArg arg⟩` whenever `tid < Q n`. -/
-noncomputable def ihatUnlinkPrfHandlerWord (cfg : WordIhatConfig) (nfLen Q : ℕ → ℕ)
+private noncomputable def ihatUnlinkPrfHandlerWord (cfg : WordIhatConfig) (nfLen Q : ℕ → ℕ)
     (dummyMsg : ℕ → IhatComMsg (List Bool) (List Bool)) (n : ℕ) (ck : List Bool) (b : Bool) :
     Unit × List Bool → IhatUnlinkSimState wordIhatCarriers →
       FunctionOracleComp Unit (List Bool × IhatUnlinkSimState wordIhatCarriers) :=
@@ -76,16 +76,14 @@ noncomputable def ihatUnlinkPrfProgWord (cfg : WordIhatConfig) (nfLen Q : ℕ �
   let ck ← ProbOracleComp.sample (cfg.com.keyGen n)
   let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let res ←
-    (OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-        (ihatUnlinkPrfHandlerWord cfg nfLen Q dummyMsg n ck b))
+    (ProbOracleComp.simulateState
+      (ihatUnlinkPrfHandlerWord cfg nfLen Q dummyMsg n ck b)
       (A n ck)).run ⟨[], [], [], []⟩
   return decide (res.1 = b)
 
 /-- Word-level single-key PRF reduction certifying `ihatUnlinkPrfDist`, reusing
 `PRF.multiKeyPrfReductionWord` on `ihatUnlinkPrfProgWord`. -/
-noncomputable def ihatUnlinkPrfDistWord (valid : ℕ → List Bool → Bool) (nfLen Q : ℕ → ℕ)
+@[expose] noncomputable def ihatUnlinkPrfDistWord (valid : ℕ → List Bool → Bool) (nfLen Q : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (cfg : WordIhatConfig)
     (dummyMsg : ℕ → IhatComMsg (List Bool) (List Bool)) (A : WordIhatUnlinkAdversary) :
     OracleDistinguisher :=
@@ -304,36 +302,6 @@ private lemma evalRealSlot_mapPrfState {Key In₁ In₂ Out : Type}
     simp only [pmf_norm, Prod.map_apply, id_eq, mapPrfState, ← hkey]
     exact Probability.PMF.bind_congr_on_support _ _ _ fun k hk => by rw [heval k hk]
 
-private lemma runWith_map_fst_of_queriesSatisfy {Q S₁ S₂ α : Type} {spec : Q → Type}
-    (O₁ : (q : Q) → StateT S₁ PMF (spec q)) (O₂ : (q : Q) → StateT S₂ PMF (spec q))
-    (rep : S₁ → S₂) (inv : S₁ → Prop) (p : Q → Prop)
-    (hinv : ∀ q, p q → ∀ s, inv s → ∀ a s', (a, s') ∈ (O₁ q s).support → inv s')
-    (hstep : ∀ q, p q → ∀ s, inv s → (O₁ q s).map (Prod.map id rep) = O₂ q (rep s))
-    {prog : ProbOracleComp spec α} (hp : prog.QueriesSatisfy p) :
-    ∀ s, inv s →
-      (ProbOracleComp.runWith O₁ prog s).map Prod.fst =
-        (ProbOracleComp.runWith O₂ prog (rep s)).map Prod.fst := by
-  induction prog with
-  | pure a =>
-    intro s _
-    change (ProbOracleComp.runWith O₁ (pure a) s).map Prod.fst =
-      (ProbOracleComp.runWith O₂ (pure a) (rep s)).map Prod.fst
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-  | liftBind q cont ih =>
-    intro s hs
-    have hlb := (OracleComp.QueriesSatisfy.liftBind_iff
-      (p := Sum.elim (fun _ => True) p) (q := q) (cont := cont)).mp hp
-    cases q with
-    | inl m =>
-      simp only [ProbOracleComp.runWith_liftBind_inl, PMF.map_bind]
-      exact congrArg _ (funext fun x => ih x (hlb.2 x) s hs)
-    | inr q =>
-      simp only [ProbOracleComp.runWith_liftBind_inr, PMF.map_bind]
-      rw [← hstep q hlb.1 s hs, PMF.bind_map]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hm => ?_
-      simp only [Prod.map_apply, id_eq, Function.comp_def]
-      exact ih r (hlb.2 r) s' (hinv q hlb.1 s hs r s' hm)
-
 /-- Generic injective-input law equality for `PRF.multiKeyPrfExperiment`. -/
 private theorem eval_multiKeyPrfExperiment_map_inj {Key In₁ In₂ Out : Type}
     [DecidableEq In₁] [DecidableEq In₂] [Fintype Out] [Nonempty Out]
@@ -350,19 +318,31 @@ private theorem eval_multiKeyPrfExperiment_map_inj {Key In₁ In₂ Out : Type}
             else PRF.evalRealSlot keyGen₂ eval₂ mq.slot (f mq.input) st))
         P ⟨[], []⟩).map Prod.fst := by
   simp only [PRF.multiKeyPrfExperiment, ProbComp.eval_map, ProbOracleComp.eval_runState]
-  refine runWith_map_fst_of_queriesSatisfy _ _ (mapPrfState f)
-    (fun st => ∀ e ∈ st.keys, e.2 ∈ (ProbComp.eval keyGen₁).support)
-    (fun mq => p mq.input) (fun mq _ st hst _ _ hm => ?_) (fun mq hmq st hst => ?_)
-    hp ⟨[], []⟩ (fun _ h => nomatch h)
-  · cases ideal
-    · exact evalRealSlot_preserves_keys hst
-        (by simpa only [Bool.false_eq_true, ↓reduceIte] using hm)
-    · exact evalIdealSlot_preserves_keys hst (by simpa only [↓reduceIte] using hm)
-  · cases ideal
-    · simpa only [Bool.false_eq_true, ↓reduceIte] using
-        evalRealSlot_mapPrfState keyGen₁ keyGen₂ eval₁ eval₂ f mq.slot mq.input st hkey hst
-          (fun k hk => heval k hk mq.input hmq)
-    · simpa only [↓reduceIte] using evalIdealSlot_mapPrfState f mq.slot mq.input st
+  simpa only [PMF.pure_bind, mapPrfState, List.map_nil] using
+    ProbOracleComp.runWith_map_fst_simulation_of_queries
+      (fun (mq : PRF.MultiKeyPrfQuery In₁) st =>
+        ProbComp.eval (if ideal then PRF.evalIdealSlot mq.slot mq.input st
+          else PRF.evalRealSlot keyGen₁ eval₁ mq.slot mq.input st))
+      (fun (mq : PRF.MultiKeyPrfQuery In₁) st =>
+        ProbComp.eval (if ideal then PRF.evalIdealSlot mq.slot (f mq.input) st
+          else PRF.evalRealSlot keyGen₂ eval₂ mq.slot (f mq.input) st))
+      (fun st => PMF.pure (mapPrfState f st)) (fun mq => p mq.input)
+      (fun st => ∀ e ∈ st.keys, e.2 ∈ (ProbComp.eval keyGen₁).support)
+      (fun mq st _ hst _ _ hm => by
+        cases ideal
+        · exact evalRealSlot_preserves_keys hst
+            (by simpa only [Bool.false_eq_true, ↓reduceIte] using hm)
+        · exact evalIdealSlot_preserves_keys hst (by simpa only [↓reduceIte] using hm))
+      (fun mq st hmq hst => by
+        simp only [PMF.pure_map, PMF.pure_bind]
+        cases ideal
+        · simpa only [Bool.false_eq_true, ↓reduceIte, PMF.map, Prod.map, id_eq,
+            Function.comp_def] using
+            evalRealSlot_mapPrfState keyGen₁ keyGen₂ eval₁ eval₂ f mq.slot mq.input st hkey hst
+              (fun k hk => heval k hk mq.input hmq)
+        · simpa only [↓reduceIte, PMF.map, Prod.map, id_eq, Function.comp_def] using
+            evalIdealSlot_mapPrfState f mq.slot mq.input st)
+      P ⟨[], []⟩ hp (fun _ h => nomatch h)
 
 /-- Joint ideal-branch oracle for `PRF.multiKeyPrfReduction` run under `memoize (uniform Out)`. -/
 private noncomputable def multiKeyPrfIdealOracle {Key In Out : Type} [DecidableEq In]
@@ -448,22 +428,26 @@ private theorem eval_prfExperiment_multiKeyPrfReduction_map_inj {Key In₁ In₂
         split_ifs <;> simp only [ProbOracleComp.run_sample, ProbOracleComp.run_bind,
           ProbOracleComp.run_query, ProbOracleComp.run_pure, pure_bind, ProbComp.eval_pure]
       simp only [hsim, ProbOracleComp.runWith_simulate]
-      simpa only [PMF.map, Function.comp_def, mapPrfState, List.map_nil] using
-        runWith_map_fst_of_queriesSatisfy _ _ (mapPrfState f)
-        (fun st => ∀ e ∈ st.keys, e.2 ∈ (ProbComp.eval keyGen₁).support) (fun mq => p mq.input)
-        (fun mq _ st hst _ _ hm => by
+      simpa only [PMF.pure_bind, PMF.map, Function.comp_def, mapPrfState, List.map_nil] using
+        ProbOracleComp.runWith_map_fst_simulation_of_queries _ _
+        (fun st => PMF.pure (mapPrfState f st)) (fun mq => p mq.input)
+        (fun st => ∀ e ∈ st.keys, e.2 ∈ (ProbComp.eval keyGen₁).support)
+        (fun mq st _ hst _ _ hm => by
           split_ifs at hm
           · exact evalIdealSlot_preserves_keys hst hm
-          · supp_cases hm; exact hst
+          · supp_cases hm
+            exact hst
           · exact evalRealSlot_preserves_keys hst hm)
-        (fun mq hmq st hst => by
-          simp only [ProbOracleComp.runWith_query]
+        (fun mq st hmq hst => by
+          simp only [ProbOracleComp.runWith_query, PMF.pure_map, PMF.pure_bind]
           split_ifs
-          · exact evalIdealSlot_mapPrfState f mq.slot mq.input st
-          · simp only [PMF.pure_map, Prod.map_apply, id_eq, heval chalKey hchal mq.input hmq]
-          · exact evalRealSlot_mapPrfState keyGen₁ keyGen₂ eval₁ eval₂ f mq.slot mq.input st
-              hkey hst (fun k hk => heval k hk mq.input hmq))
-        hp ⟨[], []⟩ (fun _ h => nomatch h)
+          · simpa only [PMF.map, Prod.map, id_eq, Function.comp_def] using
+              evalIdealSlot_mapPrfState f mq.slot mq.input st
+          · simp only [PMF.pure_bind, heval chalKey hchal mq.input hmq]
+          · simpa only [PMF.map, Prod.map, id_eq, Function.comp_def] using
+              evalRealSlot_mapPrfState keyGen₁ keyGen₂ eval₁ eval₂ f mq.slot mq.input st
+                hkey hst (fun k hk => heval k hk mq.input hmq))
+        P ⟨[], []⟩ hp (fun _ h => nomatch h)
     | true =>
       simp only [PRF.prfExperiment, PRF.multiKeyPrfReduction, ↓reduceIte,
         ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, ProbOracleComp.runState_pure,
@@ -473,43 +457,42 @@ private theorem eval_prfExperiment_multiKeyPrfReduction_map_inj {Key In₁ In₂
       have hR := eval_multiKeyPrfReduction_ideal_eq_runWith keyGen₂ eval₂ slotStar.val
         (P.simulate fun mq => ProbOracleComp.query ⟨mq.slot, f mq.input⟩)
       simp only [ProbOracleComp.runWith_simulate] at hR
-      have hmid := runWith_map_fst_of_queriesSatisfy
+      have hmid := ProbOracleComp.runWith_map_fst_simulation_of_queries
         (multiKeyPrfIdealOracle keyGen₁ eval₁ slotStar.val)
-        (fun mq st => multiKeyPrfIdealOracle keyGen₂ eval₂ slotStar.val ⟨mq.slot, f mq.input⟩ st)
+        (fun mq => ProbOracleComp.runWith (multiKeyPrfIdealOracle keyGen₂ eval₂ slotStar.val)
+          (ProbOracleComp.query ⟨mq.slot, f mq.input⟩))
         (fun x : PRF.MultiKeyPrfState Key In₁ Out × List (In₁ × Out) =>
-          (mapPrfState f x.1, x.2.map fun e => (f e.1, e.2)))
-        (fun x => ∀ e ∈ x.1.keys, e.2 ∈ (ProbComp.eval keyGen₁).support) (fun mq => p mq.input)
-        (fun mq _ ⟨s, ext⟩ hst _ ⟨s', ext'⟩ hm => by
+          PMF.pure (mapPrfState f x.1, x.2.map fun e => (f e.1, e.2)))
+        (fun mq => p mq.input)
+        (fun x => ∀ e ∈ x.1.keys, e.2 ∈ (ProbComp.eval keyGen₁).support)
+        (fun mq ⟨s, ext⟩ _ hst _ ⟨s', ext'⟩ hm => by
           dsimp only [multiKeyPrfIdealOracle] at hst hm ⊢
-          split_ifs at hm <;> (supp_cases hm with ⟨⟨_, s₁⟩, hm₁, hEq⟩; obtain ⟨_, rfl, rfl⟩ := hEq)
+          split_ifs at hm <;>
+            (supp_cases hm with ⟨⟨_, s₁⟩, hm₁, hEq⟩
+             obtain ⟨_, rfl, rfl⟩ := hEq)
           · exact evalIdealSlot_preserves_keys hst hm₁
           · exact hst
           · exact evalRealSlot_preserves_keys hst hm₁)
-        (fun mq hmq ⟨s, ext⟩ hst => by
-          dsimp only [multiKeyPrfIdealOracle] at hst ⊢
+        (fun mq ⟨s, ext⟩ hmq hst => by
+          simp only [ProbOracleComp.runWith_query, multiKeyPrfIdealOracle,
+            PMF.pure_map, PMF.pure_bind] at hst ⊢
           split_ifs
           · rw [← evalIdealSlot_mapPrfState f mq.slot mq.input s]
-            simp only [PMF.map_comp, Function.comp_def, Prod.map, id_eq]
+            simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
           · have hlu : (ext.map fun e => (f e.1, e.2)).lookup (f mq.input) = ext.lookup mq.input :=
               by simpa only [Option.map_id, id_eq] using
                 List.lookup_map_of_injective f.injective id ext _
             simp only [memoize, hlu]
             cases ext.lookup mq.input <;>
-              simp only [pmf_norm, Prod.map_apply, id_eq, List.map_cons]
+              simp only [pmf_norm, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
+                List.map_cons]
           · rw [← evalRealSlot_mapPrfState keyGen₁ keyGen₂ eval₁ eval₂ f mq.slot mq.input s
               hkey hst (fun k hk => heval k hk mq.input hmq)]
-            simp only [PMF.map_comp, Function.comp_def, Prod.map, id_eq])
-        hp (⟨[], []⟩, []) (fun _ h => nomatch h)
-      have hReq :
-          (fun (mq : PRF.MultiKeyPrfQuery In₁) => ProbOracleComp.runWith
-            (multiKeyPrfIdealOracle keyGen₂ eval₂ slotStar.val)
-            (ProbOracleComp.query ⟨mq.slot, f mq.input⟩)) =
-          (fun mq st =>
-            multiKeyPrfIdealOracle keyGen₂ eval₂ slotStar.val ⟨mq.slot, f mq.input⟩ st) :=
-        funext fun mq => funext fun st => ProbOracleComp.runWith_query _ _ _
-      rw [hReq] at hR
-      simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
-        (hL.trans (hmid.trans hR.symm))
+            simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq])
+        P (⟨[], []⟩, []) hp (fun _ h => nomatch h)
+      simp only [PMF.pure_bind] at hmid
+      simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, mapPrfState,
+        List.map_nil] using (hL.trans (hmid.trans hR.symm))
 
 /-! ### Exact `ihatUnlinkPrfProgWord.toTyped` simulation and advantage equalities -/
 

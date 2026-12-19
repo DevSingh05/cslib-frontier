@@ -531,10 +531,8 @@ private lemma runWith_ihatUnlinkSimStepWord_eq_fixedNf_of_bit_eq {QExt S : Type}
       (do
         let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
         let res ←
-          (OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-              (ihatUnlinkSimStepWord cfg n ck b skW dcW diW ddW drW))
+          (ProbOracleComp.simulateState
+            (ihatUnlinkSimStepWord cfg n ck b skW dcW diW ddW drW)
             (A n ck)).run ⟨[], [], [], []⟩
         return decide (res.1 = b)) s₀).map Prod.fst =
       (ProbOracleComp.runWith oT
@@ -546,8 +544,9 @@ private lemma runWith_ihatUnlinkSimStepWord_eq_fixedNf_of_bit_eq {QExt S : Type}
             (A.toFixedNfTyped nfLen n ck)).run ⟨[], [], [], []⟩
           return (out.1 == b)) s₀).map Prod.fst := by
   rw [runWith_ihatUnlinkCoinFlip_toFixedNf]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-    ProbOracleComp.runWith_pure, ProbComp.eval_uniform, ProbOracleComp.runWith_run_interpret]
+  simp only [ProbOracleComp.simulateState, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, ProbComp.eval_uniform,
+    ProbOracleComp.runWith_run_interpret]
   simp only [StateT.run, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun b => ?_)
   have hmap := congrArg (PMF.map fun guess => decide (guess = b)) (hbit b)
@@ -600,10 +599,8 @@ theorem runWith_ihatUnlinkSimStepWord_eq_fixedNf {QExt S : Type} {specExt : QExt
       (do
         let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
         let res ←
-          (OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-              (ihatUnlinkSimStepWord cfg n ck b skW dcW diW ddW drW))
+          (ProbOracleComp.simulateState
+            (ihatUnlinkSimStepWord cfg n ck b skW dcW diW ddW drW)
             (A n ck)).run ⟨[], [], [], []⟩
         return decide (res.1 = b)) s₀).map Prod.fst =
       (ProbOracleComp.runWith oT
@@ -687,10 +684,8 @@ theorem runWith_ihatUnlinkSimStepWord_eq_fixedNf_of_queryBounded {QExt S : Type}
       (do
         let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
         let res ←
-          (OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-              (ihatUnlinkSimStepWord cfg n ck b skW dcW diW ddW drW))
+          (ProbOracleComp.simulateState
+            (ihatUnlinkSimStepWord cfg n ck b skW dcW diW ddW drW)
             (A n ck)).run ⟨[], [], [], []⟩
         return decide (res.1 = b)) s₀).map Prod.fst =
       (ProbOracleComp.runWith oT

@@ -31,12 +31,13 @@ Provides the shared word-level infrastructure for certifying all three `IHAT-UNL
   `IHAT.UnlinkAdversary (ihatTypes (wordIhatCarriersOf (BitString (nfLen n))))` (where
   `Nullifier := BitString (nfLen n)` supplies `[Fintype]` and `[Nonempty]` for lazy-PRF
   reductions), together with `eval_ihatUnlinkWordGame_eq_fixedNf`.
-* **Weighted state encoding (`encIhatUnlinkSimPending`, `encIhatUnlinkSimState`)**: places
-  `pending` in the `2×`-weighted leading slot and `tokens` in the `1×`-weighted trailing slot so
-  consuming `st.pending[pid]` and appending a finalized token in `.issueFinish` yields purely
+* **Weighted state encoding (`encIhatUnlinkSimPending`)**: places `pending` in the `2×`-weighted
+  leading slot and `tokens` in the `1×`-weighted trailing slot inside the internal state encoding
+  so consuming `st.pending[pid]` and appending a finalized token in `.issueFinish` yields purely
   request-bounded additive state growth via `length_encList_set_eq`, without any state invariant.
-* **Shared word-level step (`ihatUnlinkSimStepWord`)**: uniform `IsOraclePPTOn` certificate and
-  additive encoded-state growth bound shared across the ZK, commitment-hiding, and PRF handlers.
+* **Shared word-level step (`ihatUnlinkSimStepWord`)**: uniform `IsOraclePPTOn` game-loop
+  certificate (`isOraclePPTOn_ihatUnlinkGameLoopWord`) shared across the ZK, commitment-hiding,
+  and PRF handlers.
 * **Polynomial-time length and query bounds**: `exists_ihatComLengthBound`,
   `exists_ihatZKReplyBound`, and `exists_ihatUnlinkQueryBound`.
 
@@ -48,9 +49,8 @@ Provides the shared word-level infrastructure for certifying all three `IHAT-UNL
   nullifier query/reply bridge and typed adversary adapter.
 * `Cslib.Crypto.AnonymousToken.MintPresent.ihatUnlinkWordGame`: word-level malicious-Anchor
   `IHAT-UNLINK` experiment averaged over `ck ← cfg.com.keyGen n`.
-* `Cslib.Crypto.AnonymousToken.MintPresent.encIhatUnlinkSimPending`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.encIhatUnlinkSimState`: framed encodings of
-  `IhatUnlinkSimPending wordIhatCarriers` and `IhatUnlinkSimState wordIhatCarriers`.
+* `Cslib.Crypto.AnonymousToken.MintPresent.encIhatUnlinkSimPending`: framed encoding of
+  `IhatUnlinkSimPending wordIhatCarriers`.
 * `Cslib.Crypto.AnonymousToken.MintPresent.ihatUnlinkSimStepWord`: word-level open stateful
   wrapper around `ihatUnlinkSimStep`.
 
@@ -58,16 +58,15 @@ Provides the shared word-level infrastructure for certifying all three `IHAT-UNL
 
 * `Cslib.Crypto.AnonymousToken.MintPresent.eval_ihatUnlinkWordGame_eq_fixedNf`: exact `PMF` law
   transfer from `ihatUnlinkWordGame` to `cfg.toFixedNfTyped` and `A.toFixedNfTyped`.
-* `Cslib.Crypto.AnonymousToken.MintPresent.isOraclePPTOn_ihatUnlinkSimStepWord`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.isOraclePPTOn_ihatUnlinkGameLoopWord`: shared strict
-  oracle-PPT step and game-loop certificates for all three `IHAT-UNLINK` word handlers.
+* `Cslib.Crypto.AnonymousToken.MintPresent.isOraclePPTOn_ihatUnlinkGameLoopWord`: shared strict
+  oracle-PPT game-loop certificate for all three `IHAT-UNLINK` word handlers.
 * `Cslib.Crypto.AnonymousToken.MintPresent.exists_ihatComLengthBound`,
   `Cslib.Crypto.AnonymousToken.MintPresent.exists_ihatZKReplyBound`,
   `Cslib.Crypto.AnonymousToken.MintPresent.exists_ihatUnlinkQueryBound`: uniform polynomial-time
   commitment, ZK-reply, and adversary query bounds.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.AnonymousToken.MintPresent
 
@@ -80,7 +79,7 @@ section FixedNfAdapter
 
 /-- Transport an `IHAT.UnlinkQuery` from `wordIhatTypes` (`Nullifier := List Bool`) to fixed-width
 `BitString nfWidth` nullifiers (no query constructor mentions `Nullifier`). -/
-def ihatUnlinkQueryToFixedNf (nfWidth : ℕ) :
+@[expose] def ihatUnlinkQueryToFixedNf (nfWidth : ℕ) :
     IHAT.UnlinkQuery wordIhatTypes →
       IHAT.UnlinkQuery (ihatTypes (wordIhatCarriersOf (BitString nfWidth)))
   | .issueStart pk ctxIss => .issueStart pk ctxIss
@@ -92,7 +91,7 @@ def ihatUnlinkQueryToFixedNf (nfWidth : ℕ) :
 
 /-- Encode a dependent `IHAT.unlinkReply` for fixed-width `BitString nfWidth` nullifiers as a bit
 string, serializing each `BitString nfWidth` nullifier via `List.ofFn`. -/
-def encIhatUnlinkFixedNfReplyFor (nfWidth : ℕ) :
+@[expose] def encIhatUnlinkFixedNfReplyFor (nfWidth : ℕ) :
     (q : IHAT.UnlinkQuery (ihatTypes (wordIhatCarriersOf (BitString nfWidth)))) →
       IHAT.unlinkReply (ihatTypes (wordIhatCarriersOf (BitString nfWidth))) q → List Bool
   | .issueStart _ _, r => encProd encNat encIhatIssueRequest r
@@ -104,7 +103,7 @@ def encIhatUnlinkFixedNfReplyFor (nfWidth : ℕ) :
 
 /-- Adapt a `WordIhatUnlinkAdversary` to a typed `IHAT.UnlinkAdversary` over fixed-width
 `BitString (nfLen n)` nullifiers at `(n, ck)`. -/
-def WordIhatUnlinkAdversary.toFixedNfTyped (A : WordIhatUnlinkAdversary) (nfLen : ℕ → ℕ)
+@[expose] def WordIhatUnlinkAdversary.toFixedNfTyped (A : WordIhatUnlinkAdversary) (nfLen : ℕ → ℕ)
     (n : ℕ) (ck : List Bool) :
     IHAT.UnlinkAdversary (ihatTypes (wordIhatCarriersOf (BitString (nfLen n)))) :=
   ProbOracleComp.simulate
@@ -134,7 +133,7 @@ def ihatUnlinkWordGame (cfg : WordIhatConfig) (A : WordIhatUnlinkAdversary) (b :
 
 /-- Transport `IhatUnlinkSimState` from `wordIhatCarriers` (`Nullifier := List Bool`) to
 `wordIhatCarriersOf (BitString nfWidth)` (none of the state fields mention `Nullifier`). -/
-def ihatSimStateToFixedNf (nfWidth : ℕ) (st : IhatUnlinkSimState wordIhatCarriers) :
+@[expose] def ihatSimStateToFixedNf (nfWidth : ℕ) (st : IhatUnlinkSimState wordIhatCarriers) :
     IhatUnlinkSimState (wordIhatCarriersOf (BitString nfWidth)) where
   pending := st.pending.map fun o => o.map fun p => ⟨p.cid, p.pk, p.ctxIss, p.nfKey, p.c⟩
   tokens := st.tokens.map fun t => ⟨t.cid, t.pk, t.ctxIss, t.nfKey, t.c, t.sig⟩
@@ -188,19 +187,6 @@ theorem ihatSimStateToFixedNf_mem_norm (nfWidth : ℕ)
     exact hr
   · intro h
     exact List.mem_map.mpr ⟨⟨tid, ctxRed, showIndex⟩, h, rfl⟩
-
-/-- Challenge admissibility predicate `IhatUnlink.chalAdmBool` is invariant under
-`ihatSimStateToFixedNf`. -/
-theorem ihatSimStateToFixedNf_chalAdmBool (nfWidth : ℕ) (s : IhatUnlinkSimState wordIhatCarriers)
-    (ht0 ht1 : IhatSimToken wordIhatCarriers) (tid0 tid1 : ℕ) (anchors : List (List Bool))
-    (ctxRed : List Bool) (show0 show1 maxShows : ℕ) :
-    IhatUnlink.chalAdmBool (ihatSimStateToFixedNf nfWidth s)
-      ⟨ht0.cid, ht0.pk, ht0.ctxIss, ht0.nfKey, ht0.c, ht0.sig⟩
-      ⟨ht1.cid, ht1.pk, ht1.ctxIss, ht1.nfKey, ht1.c, ht1.sig⟩
-      tid0 tid1 anchors ctxRed show0 show1 maxShows =
-    IhatUnlink.chalAdmBool s ht0 ht1 tid0 tid1 anchors ctxRed show0 show1 maxShows := by
-  simp only [IhatUnlink.chalAdmBool, ihatSimStateToFixedNf, ihatSimStateToFixedNf_pattern,
-    ihatSimStateToFixedNf_mem_norm]
 
 /-- Lift a word-level `IHAT.UnlinkState` to the fixed-nullifier carrier (none of the state fields
 mention `Nullifier`). -/
@@ -278,47 +264,28 @@ private lemma unlinkOracle_nfKey_inv (cfg : WordIhatConfig) (b : Bool) (n : ℕ)
     rw [hq] at hmem
     obtain ⟨⟨_, _⟩, hstep, _, rfl⟩ := hmem
     simp only [IHAT.unlinkOracle] at hstep
-    cases htok : st.tokens[tid]? with
-    | none =>
-      simp only [htok, pmf_norm] at hstep
-      supp_cases hstep
+    rcases htok : st.tokens[tid]? with _ | ht <;> simp only [htok, pmf_norm] at hstep
+    · supp_cases hstep
       exact ⟨hpInv, htInv⟩
-    | some ht =>
-      simp only [htok] at hstep
-      split at hstep
-      · simp only [pmf_norm] at hstep
-        supp_cases hstep
+    · split at hstep
+      · supp_cases hstep
         exact ⟨hpInv, htInv⟩
       · simp only [pmf_norm] at hstep
         supp_cases hstep with ⟨rreq?, _, hpost⟩
-        cases rreq? with
-        | none =>
-          simp only [pmf_norm] at hpost
-          supp_cases hpost
-          exact ⟨hpInv, htInv⟩
-        | some _ =>
-          simp only [pmf_norm] at hpost
-          supp_cases hpost
+        rcases rreq? with _ | _ <;> simp only [pmf_norm] at hpost <;> supp_cases hpost <;>
           exact ⟨hpInv, htInv⟩
   | challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
     rw [hq] at hmem
     obtain ⟨⟨_, _⟩, hstep, _, rfl⟩ := hmem
     simp only [IHAT.unlinkOracle] at hstep
-    cases h0 : st.tokens[tid0]? with
-    | none =>
-      simp only [h0, pmf_norm] at hstep
-      supp_cases hstep
+    rcases h0 : st.tokens[tid0]? with _ | ht0 <;> simp only [h0, pmf_norm] at hstep
+    · supp_cases hstep
       exact ⟨hpInv, htInv⟩
-    | some ht0 => cases h1 : st.tokens[tid1]? with
-      | none =>
-        simp only [h0, h1, pmf_norm] at hstep
-        supp_cases hstep
+    · rcases h1 : st.tokens[tid1]? with _ | ht1 <;> simp only [h1, pmf_norm] at hstep
+      · supp_cases hstep
         exact ⟨hpInv, htInv⟩
-      | some ht1 =>
-        simp only [h0, h1] at hstep
-        split at hstep
-        · simp only [pmf_norm] at hstep
-          supp_cases hstep
+      · split at hstep
+        · supp_cases hstep
           exact ⟨hpInv, htInv⟩
         · simp only [pmf_norm] at hstep
           supp_cases hstep with ⟨_, _, _, rfl⟩
@@ -468,8 +435,6 @@ end FixedNfAdapter
 
 /-! ### 2. Weighted state encodings and polynomial-time unlinkability helpers -/
 
-section StateEncodings
-
 /-- Framed word encoding for `IhatUnlinkSimPending wordIhatCarriers`. -/
 enc_structure encIhatUnlinkSimPending : IhatUnlinkSimPending wordIhatCarriers where
   cid : encNat, pk : encBits, ctxIss : encBits, nfKey : encBits, c : encBits
@@ -481,7 +446,7 @@ attribute [fun_prop] encIhatUnlinkSimPending_cid_polyTime encIhatUnlinkSimPendin
 /-- Equivalence ordering `IhatUnlinkSimState wordIhatCarriers` with `pending` first (`2×`-weighted)
 and `tokens` last (`1×`-weighted) so moving a pending record into `tokens` in `.issueFinish`
 automatically pays for all pending fields out of the deleted `pending` slot. -/
-def ihatUnlinkSimStateEquiv :
+private def ihatUnlinkSimStateEquiv :
     IhatUnlinkSimState wordIhatCarriers ≃
       List (Option (IhatUnlinkSimPending wordIhatCarriers)) ×
         List (IHAT.UnlinkNormRecord wordIhatTypes) ×
@@ -495,7 +460,7 @@ def ihatUnlinkSimStateEquiv :
 
 /-- Framed word encoding for `IhatUnlinkSimState wordIhatCarriers` with `pending` in the
 `2×`-weighted leading slot and `tokens` in the `1×`-weighted trailing slot. -/
-abbrev encIhatUnlinkSimState : IhatUnlinkSimState wordIhatCarriers ↪ List Bool :=
+private abbrev encIhatUnlinkSimState : IhatUnlinkSimState wordIhatCarriers ↪ List Bool :=
   encOfEquiv ihatUnlinkSimStateEquiv
     (encProd (encList (encSilentOption encIhatUnlinkSimPending))
       (encProd (encList encIhatUnlinkNormRecord)
@@ -510,8 +475,8 @@ private theorem encIhatUnlinkSimState_toTuple_polyTime :
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- Polynomial-time projection `IhatUnlinkSimState.pending`. -/
-@[fun_prop]
-theorem encIhatUnlinkSimState_pending_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem encIhatUnlinkSimState_pending_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → IhatUnlinkSimState wordIhatCarriers}
     (hf : ComputableInPolyTime f encIn encIhatUnlinkSimState) :
     ComputableInPolyTime (fun x => (f x).pending) encIn
@@ -521,8 +486,8 @@ theorem encIhatUnlinkSimState_pending_polyTime {γ : Type} {encIn : γ ↪ List 
   exact this
 
 /-- Polynomial-time projection `IhatUnlinkSimState.normQueries`. -/
-@[fun_prop]
-theorem encIhatUnlinkSimState_normQueries_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem encIhatUnlinkSimState_normQueries_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → IhatUnlinkSimState wordIhatCarriers}
     (hf : ComputableInPolyTime f encIn encIhatUnlinkSimState) :
     ComputableInPolyTime (fun x => (f x).normQueries) encIn (encList encIhatUnlinkNormRecord) := by
@@ -531,8 +496,8 @@ theorem encIhatUnlinkSimState_normQueries_polyTime {γ : Type} {encIn : γ ↪ L
   exact this
 
 /-- Polynomial-time projection `IhatUnlinkSimState.chalQueries`. -/
-@[fun_prop]
-theorem encIhatUnlinkSimState_chalQueries_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem encIhatUnlinkSimState_chalQueries_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → IhatUnlinkSimState wordIhatCarriers}
     (hf : ComputableInPolyTime f encIn encIhatUnlinkSimState) :
     ComputableInPolyTime (fun x => (f x).chalQueries) encIn (encList encIhatUnlinkChalRecord) := by
@@ -541,8 +506,8 @@ theorem encIhatUnlinkSimState_chalQueries_polyTime {γ : Type} {encIn : γ ↪ L
   exact this
 
 /-- Polynomial-time projection `IhatUnlinkSimState.tokens`. -/
-@[fun_prop]
-theorem encIhatUnlinkSimState_tokens_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem encIhatUnlinkSimState_tokens_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → IhatUnlinkSimState wordIhatCarriers}
     (hf : ComputableInPolyTime f encIn encIhatUnlinkSimState) :
     ComputableInPolyTime (fun x => (f x).tokens) encIn (encList encIhatSimToken) := by
@@ -551,8 +516,8 @@ theorem encIhatUnlinkSimState_tokens_polyTime {γ : Type} {encIn : γ ↪ List B
   exact this
 
 /-- Polynomial-time constructor `IhatUnlinkSimState.mk`. -/
-@[fun_prop]
-theorem encIhatUnlinkSimState_mk_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem encIhatUnlinkSimState_mk_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {pending : γ → List (Option (IhatUnlinkSimPending wordIhatCarriers))}
     {tokens : γ → List (IhatSimToken wordIhatCarriers)}
     {normQueries : γ → List (IHAT.UnlinkNormRecord wordIhatTypes)}
@@ -612,8 +577,8 @@ private theorem length_encIhatUnlinkSimState_issueFinish_reject_le
     Equiv.coe_fn_mk] at hset ⊢
 
 /-- `IHAT.collidesWithChallenge` is computable in plain polynomial time on `wordIhatTypes`. -/
-@[fun_prop]
-theorem computableInPolyTime_collidesWithChallenge {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_collidesWithChallenge {γ : Type} {encIn : γ ↪ List Bool}
     {qs : γ → List (IHAT.UnlinkChalRecord wordIhatTypes)}
     {tid : γ → ℕ} {ctxRed : γ → List Bool} {showIndex : γ → ℕ}
     (hqs : ComputableInPolyTime qs encIn (encList encIhatUnlinkChalRecord))
@@ -626,8 +591,8 @@ theorem computableInPolyTime_collidesWithChallenge {γ : Type} {encIn : γ ↪ L
   realize_ppt [IHAT.collidesWithChallenge]
 
 /-- `IHAT.preservesChallengePattern` is computable in plain polynomial time on `wordIhatTypes`. -/
-@[fun_prop]
-theorem computableInPolyTime_preservesChallengePattern {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_preservesChallengePattern {γ : Type} {encIn : γ ↪ List Bool}
     {qs : γ → List (IHAT.UnlinkChalRecord wordIhatTypes)}
     {tid0 tid1 : γ → ℕ} {ctxRed : γ → List Bool} {show0 show1 : γ → ℕ}
     (hqs : ComputableInPolyTime qs encIn (encList encIhatUnlinkChalRecord))
@@ -653,8 +618,9 @@ theorem computableInPolyTime_preservesChallengePattern {γ : Type} {encIn : γ �
   simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
 /-- `IhatConfig.withinCaps` at `cfg.toTyped n ck` is computable in plain polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_withinCaps (cfg : WordIhatConfig) {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_withinCaps (cfg : WordIhatConfig) {γ : Type}
+    {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {ck : γ → List Bool} {params : γ → IHAT.RedeemParams wordIhatTypes}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hparams : ComputableInPolyTime params encIn encIhatRedeemParams) :
@@ -671,8 +637,8 @@ theorem computableInPolyTime_withinCaps (cfg : WordIhatConfig) {γ : Type} {encI
   exact hcheck.of_enc_eq fun x => rfl
 
 /-- `IhatUnlink.chalAdmBool` on `wordIhatCarriers` is computable in plain polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_chalAdmBool {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_chalAdmBool {γ : Type} {encIn : γ ↪ List Bool}
     {st : γ → IhatUnlinkSimState wordIhatCarriers}
     {ht0 ht1 : γ → IhatSimToken wordIhatCarriers}
     {tid0 tid1 : γ → ℕ} {anchors : γ → List (List Bool)} {ctxRed : γ → List Bool}
@@ -719,8 +685,6 @@ theorem computableInPolyTime_chalAdmBool {γ : Type} {encIn : γ ↪ List Bool}
   refine hcheck.of_enc_eq fun x => congrArg encBool ?_
   simp only [IhatUnlink.chalAdmBool, Bool.decide_and, decide_not]
 
-end StateEncodings
-
 /-! ### 3. Shared word-level `ihatUnlinkSimStepWord`, PPT certificate, and state growth -/
 
 section SharedSimStep
@@ -728,7 +692,7 @@ section SharedSimStep
 /-- Word-level open stateful wrapper around `ihatUnlinkSimStep` at `cfg.toTyped n ck`: decodes
 the `Unit × List Bool` query word with `ihatUnlinkQueryDecoder`, executes `ihatUnlinkSimStep`, and
 encodes the dependent reply with `encIhatUnlinkReplyFor`. -/
-def ihatUnlinkSimStepWord (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) (b : Bool)
+@[expose] def ihatUnlinkSimStepWord (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) (b : Bool)
     (sampleKey : FunctionOracleComp Unit (List Bool))
     (doCommit : IhatComMsg (List Bool) (List Bool) → FunctionOracleComp Unit (ℕ × List Bool))
     (doIssueProve : ℕ → IhatIssueStmt (List Bool) (List Bool) → FunctionOracleComp Unit (List Bool))
@@ -1082,7 +1046,7 @@ private theorem isOraclePPTOn_ihatUnlinkSimStep_challenge {Caller : Type}
 /-- Shared uniform strict oracle-PPT certificate for `ihatUnlinkSimStepWord` parameterized by any
 caller encoding `callerEnc` and five strict oracle-PPT hook families (`sampleKey`, `doCommit`,
 `doIssueProve`, `doDerive`, `doRedeemProve`). -/
-theorem isOraclePPTOn_ihatUnlinkSimStepWord {Caller : Type} {callerEnc : Caller ↪ List Bool}
+private theorem isOraclePPTOn_ihatUnlinkSimStepWord {Caller : Type} {callerEnc : Caller ↪ List Bool}
     (cfg : WordIhatConfig)
     {n : Caller → ℕ} {ck : Caller → List Bool} {b : Caller → Bool}
     {sampleKey : Caller → FunctionOracleComp Unit (List Bool)}
@@ -1441,12 +1405,10 @@ theorem isOraclePPTOn_ihatUnlinkGameLoopWord (cfg : WordIhatConfig)
       (fun p => do
         let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
         let res ←
-          (OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-              (ihatUnlinkSimStepWord cfg p.1 p.2 b
-                (sampleKey (p, b)) (doCommit (p, b)) (doIssueProve (p, b))
-                (doDerive (p, b)) (doRedeemProve (p, b))))
+          (ProbOracleComp.simulateState
+            (ihatUnlinkSimStepWord cfg p.1 p.2 b
+              (sampleKey (p, b)) (doCommit (p, b)) (doIssueProve (p, b))
+              (doDerive (p, b)) (doRedeemProve (p, b)))
             (A p.1 p.2)).run ⟨[], [], [], []⟩
         return decide (res.1 = b)) := by
   let encP := encProd encUnary encBits
@@ -1464,11 +1426,9 @@ theorem isOraclePPTOn_ihatUnlinkGameLoopWord (cfg : WordIhatConfig)
       (fun pair : ((ℕ × List Bool) × Bool) × List Bool => growth pair.1 pair.2)
       (encProd encC encBits) encUnary).polyBounded
   have hsim : IsOraclePPTOn encC (encProd encBool encIhatUnlinkSimState)
-      (fun c => (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (ihatUnlinkSimStepWord cfg c.1.1 c.1.2 c.2
-            (sampleKey c) (doCommit c) (doIssueProve c) (doDerive c) (doRedeemProve c)))
+      (fun c => (ProbOracleComp.simulateState
+        (ihatUnlinkSimStepWord cfg c.1.1 c.1.2 c.2
+          (sampleKey c) (doCommit c) (doIssueProve c) (doDerive c) (doRedeemProve c))
         (A c.1.1 c.1.2)).run ⟨[], [], [], []⟩) := by
     refine hA.on.run_interpret_preprocess_open_of_bounded_growth
       (input := encC) (prepare := Prod.fst) (growth := growth) (by realize_ppt)
@@ -1482,13 +1442,10 @@ theorem isOraclePPTOn_ihatUnlinkGameLoopWord (cfg : WordIhatConfig)
       (by dsimp only [growth]; omega)⟩
   have hcont : IsOraclePPTOn (Operation := Unit) encC encBool
       (fun c => do
-        let res ←
-          (OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-              (ihatUnlinkSimStepWord cfg c.1.1 c.1.2 c.2
-                (sampleKey c) (doCommit c) (doIssueProve c) (doDerive c) (doRedeemProve c)))
-            (A c.1.1 c.1.2)).run ⟨[], [], [], []⟩
+        let res ← (ProbOracleComp.simulateState
+          (ihatUnlinkSimStepWord cfg c.1.1 c.1.2 c.2
+            (sampleKey c) (doCommit c) (doIssueProve c) (doDerive c) (doRedeemProve c))
+          (A c.1.1 c.1.2)).run ⟨[], [], [], []⟩
         return decide (res.1 = c.2)) :=
     IsOraclePPTOn.bind_with (middle := encProd encBool encIhatUnlinkSimState) hsim
       (by realize_ppt : ComputableInPolyTime
@@ -1653,7 +1610,7 @@ theorem exists_ihatUnlinkQueryBound (cfg : WordIhatConfig) {A : WordIhatUnlinkAd
 
 end LengthBounds
 
-/-! ### 8. Negative witness for `ihatUnlinkWordGame` -/
+/-! ### 5. Negative witness for `ihatUnlinkWordGame` -/
 
 private example :
     let cfg : WordIhatConfig :=

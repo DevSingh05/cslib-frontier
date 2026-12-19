@@ -25,14 +25,13 @@ Certifies `Cslib.Crypto.AnonymousToken.MintPresent.ihatUnlinkZKDist`
 against the word-level secret-opening ZK game `ihatSecretOpeningZKWordGame`
 (`CslibFrontier/Crypto/Protocols/AnonymousToken/MintPresent/IHAT/PolyTimeEncoding.lean`):
 
-* `ihatUnlinkZKHandlerWord`, `ihatUnlinkZKDistWord`: uniform word-level `OracleDistinguisher`
-  certifying `ihatUnlinkZKDist`.
+* `ihatUnlinkZKDistWord`: uniform word-level `OracleDistinguisher` certifying `ihatUnlinkZKDist`.
 * `isOraclePPT_ihatUnlinkZKDistWord`: uniform strict oracle-PPT certificate.
 * `eval_ihatSecretOpeningZKWordGame_ihatUnlinkZKDistWord_eq`: exact `PMF Bool` law equality with
   `ck`-averaged `secretOpeningZKExperiment ... (ihatUnlinkZKDist ...)`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.AnonymousToken.MintPresent
 
@@ -110,40 +109,22 @@ private abbrev ihatZKRedeemHook (zkBound : ℕ → ℕ → ℕ) (n : ℕ) (ck : 
 /-- Per-query word-level handler for `ihatUnlinkZKDistWord`, truncating every secret-opening ZK
 oracle reply at `2 * Q n + 1 + zkBound n (ck.length + qWord.length)` (for `.commit`) or
 `zkBound n (ck.length + qWord.length)` (for `.prove`). -/
-def ihatUnlinkZKHandlerWord (cfg : WordIhatConfig) (Q : ℕ → ℕ) (zkBound : ℕ → ℕ → ℕ)
+private def ihatUnlinkZKHandlerWord (cfg : WordIhatConfig) (Q : ℕ → ℕ) (zkBound : ℕ → ℕ → ℕ)
     (n : ℕ) (ck : List Bool) (b : Bool) :
     Unit × List Bool → IhatUnlinkSimState wordIhatCarriers →
       FunctionOracleComp Unit (List Bool × IhatUnlinkSimState wordIhatCarriers) :=
   ihatUnlinkSimStepWord cfg n ck b (ProbOracleComp.sample (cfg.nfKeyGen n))
-    (fun m =>
-      let qWord := encIhatZKQuery (.commit m)
-      (Decoder.pair Decoder.nat Decoder.bits).decode <$>
-        (List.take (2 * Q n + 1 + zkBound n (ck.length + qWord.length)) <$>
-          ProbOracleComp.query ((), qWord)))
-    (fun cid s => do
-      let qWord := encIhatZKQuery (.prove [cid] (.inl s) (.inl ()))
-      let ans ← (Decoder.option ihatZKProofDecoder).decode <$>
-        (List.take (zkBound n (ck.length + qWord.length)) <$> ProbOracleComp.query ((), qWord))
-      Option.elim ans
-        (ProbOracleComp.sample (cfg.issueSys.simulate n ck (encIhatIssueStmt s)))
-        (Sum.elim pure fun _ =>
-          ProbOracleComp.sample (cfg.issueSys.simulate n ck (encIhatIssueStmt s))))
+    (ihatZKCommitHook Q zkBound n ck) (ihatZKIssueHook cfg zkBound n ck)
     (fun _ k arg => pure (cfg.deriveNf n k arg.ctxRed arg.showIndex))
-    (fun cid s aux => do
-      let qWord := encIhatZKQuery (.prove [cid] (.inr s) (.inr aux))
-      let ans ← (Decoder.option ihatZKProofDecoder).decode <$>
-        (List.take (zkBound n (ck.length + qWord.length)) <$> ProbOracleComp.query ((), qWord))
-      pure (Option.elim ans none (Sum.elim (fun _ => none) some)))
+    (ihatZKRedeemHook zkBound n ck)
 
 /-- Word-level `SecretOpeningZK` distinguisher certifying `ihatUnlinkZKDist`. -/
 noncomputable def ihatUnlinkZKDistWord (cfg : WordIhatConfig) (Q : ℕ → ℕ) (zkBound : ℕ → ℕ → ℕ)
     (A : WordIhatUnlinkAdversary) : ℕ → List Bool → FunctionOracleComp Unit Bool := fun n ck => do
   let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let res ←
-    (OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-        (ihatUnlinkZKHandlerWord cfg Q zkBound n ck b))
+    (ProbOracleComp.simulateState
+      (ihatUnlinkZKHandlerWord cfg Q zkBound n ck b)
       (A n ck)).run ⟨[], [], [], []⟩
   return decide (res.1 = b)
 

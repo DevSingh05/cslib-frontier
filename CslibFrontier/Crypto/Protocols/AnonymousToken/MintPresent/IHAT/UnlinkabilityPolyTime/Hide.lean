@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.UnlinkabilityPolyTime.Transport
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -24,9 +25,9 @@ Certifies `Cslib.Crypto.AnonymousToken.MintPresent.ihatUnlinkHideDist`
 (`CslibFrontier/Crypto/Protocols/AnonymousToken/MintPresent/IHAT/Unlinkability/Hops.lean`) by
 reusing `MultiHidingPolyTime.lean`:
 
-* `ihatWordKeyGen`, `ihatWordCommit`, `isPPTOn_ihatWordCommit`:
+* `ihatWordKeyGen`, `ihatWordCommit`:
   `MultiHidingPolyTime`-compatible word commitment sampler for `cfg.com.toCommitmentScheme`.
-* `ihatUnlinkHideHandlerWord`, `ihatUnlinkHideProgWord`, `isOraclePPT_ihatUnlinkHideProgWord`,
+* `ihatUnlinkHideProgWord`, `isOraclePPT_ihatUnlinkHideProgWord`,
   `isQueryBounded_ihatUnlinkHideProgWord`: adaptive `WordMultiCommitAdversary`.
 * `ihatUnlinkHideDistWord`, `isPPT_ihatUnlinkHideDistWord`: single-slot hiding reduction reusing
   `Commitment.slotHidingReductionWord` and `Commitment.isPPT_slotHidingReductionWord`.
@@ -36,7 +37,7 @@ reusing `MultiHidingPolyTime.lean`:
   equalities against `ihatUnlinkHideProg` and `ihatUnlinkHideDist`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.AnonymousToken.MintPresent
 
@@ -46,7 +47,7 @@ open scoped BigOperators ENNReal NNReal
 section HideReduction
 
 /-- Setup key sampler for `Com.toCommitmentScheme`, pairing unary `n` with `ck ← Com.keyGen n`. -/
-def ihatWordKeyGen (Com : Unlinkability.WordOpeningCommitment) (n : ℕ) :
+@[expose] def ihatWordKeyGen (Com : Unlinkability.WordOpeningCommitment) (n : ℕ) :
     ProbComp (ℕ × List Bool) :=
   (n, ·) <$> Com.keyGen n
 
@@ -58,7 +59,7 @@ theorem eval_ihatWordKeyGen (Com : Unlinkability.WordOpeningCommitment) (n : ℕ
 
 /-- Word-level commitment sampler for `Com.toCommitmentScheme`, decoding `ckWord` as `(k₁, k₂)`
 and running `Com.openSample k₁` + `Com.eval k₁ k₂ m r`. -/
-def ihatWordCommit (Com : Unlinkability.WordOpeningCommitment) (_ : ℕ)
+@[expose] def ihatWordCommit (Com : Unlinkability.WordOpeningCommitment) (_ : ℕ)
     (ckWord m : List Bool) : ProbComp (List Bool × List Bool) :=
   let k := (Decoder.pair Decoder.unary Decoder.bits).decode ckWord
   (fun r => (Com.eval k.1 k.2 m r, r)) <$> Com.openSample k.1
@@ -72,8 +73,7 @@ private theorem eval_ihatWordCommit_eq (Com : Unlinkability.WordOpeningCommitmen
     (Decoder.pair Decoder.unary Decoder.bits).decode_enc, ProbComp.eval_map]
 
 /-- Uniform strict-PPT certificate for `ihatWordCommit`. -/
-@[program_certificate]
-theorem isPPTOn_ihatWordCommit (Com : Unlinkability.WordOpeningCommitment) :
+private theorem isPPTOn_ihatWordCommit (Com : Unlinkability.WordOpeningCommitment) :
     IsPPTOn Commitment.encWordCommitInput (encProd encBits encBits)
       (fun p => ihatWordCommit Com p.1 p.2.1 p.2.2) := by
   have hk : ComputableInPolyTime
@@ -93,7 +93,7 @@ theorem isPPTOn_ihatWordCommit (Com : Unlinkability.WordOpeningCommitment) :
 /-- Per-query word-level handler for `ihatUnlinkHideProgWord`. Each `.issueStart` forwards
 `(encIhatComMsg m, encIhatComMsg (dummyMsg n))` to the multi-commitment oracle and truncates the
 returned commitment digest to `comBound n (ck.length + max m₀.length m₁.length)`. -/
-def ihatUnlinkHideHandlerWord (cfg : WordIhatConfig) (comBound : ℕ → ℕ → ℕ)
+private def ihatUnlinkHideHandlerWord (cfg : WordIhatConfig) (comBound : ℕ → ℕ → ℕ)
     (dummyMsg : ℕ → IhatComMsg (List Bool) (List Bool)) (n : ℕ) (ck : List Bool) (b : Bool) :
     Unit × List Bool → IhatUnlinkSimState wordIhatCarriers →
       FunctionOracleComp Unit (List Bool × IhatUnlinkSimState wordIhatCarriers) :=
@@ -116,16 +116,14 @@ noncomputable def ihatUnlinkHideProgWord (cfg : WordIhatConfig) (comBound : ℕ 
   let ck := ((Decoder.pair Decoder.unary Decoder.bits).decode ckWord).2
   let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let res ←
-    (OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-        (ihatUnlinkHideHandlerWord cfg comBound dummyMsg n ck b))
+    (ProbOracleComp.simulateState
+      (ihatUnlinkHideHandlerWord cfg comBound dummyMsg n ck b)
       (A n ck)).run ⟨[], [], [], []⟩
   return decide (res.1 = b)
 
 /-- Single-slot word-level commitment-hiding reduction certifying `ihatUnlinkHideDist`,
 instantiated directly from `Commitment.slotHidingReductionWord`. -/
-noncomputable def ihatUnlinkHideDistWord (cfg : WordIhatConfig) (Q : ℕ → ℕ)
+@[expose] noncomputable def ihatUnlinkHideDistWord (cfg : WordIhatConfig) (Q : ℕ → ℕ)
     (k : ℕ) (Control : Type) (machine : Turing.MultiTapePTM k Bool Control Unit) (c d : ℕ) :
     Encryption.WordAdversary :=
   Commitment.slotHidingReductionWord (ihatWordCommit cfg.com) Q k Control machine c d
@@ -145,7 +143,8 @@ theorem isQueryBounded_ihatUnlinkHideProgWord (cfg : WordIhatConfig) (comBound :
     {n Q : ℕ} {key : ℕ × List Bool} (hQ : (A n key.2).IsQueryBounded Q) :
     (ihatUnlinkHideProgWord cfg comBound dummyMsg A n
       (cfg.com.toCommitmentScheme.encodeKey key)).IsQueryBounded Q := by
-  simp only [ihatUnlinkHideProgWord, Unlinkability.WordOpeningCommitment.toCommitmentScheme,
+  simp only [ihatUnlinkHideProgWord, ProbOracleComp.simulateState,
+    Unlinkability.WordOpeningCommitment.toCommitmentScheme,
     (Decoder.pair Decoder.unary Decoder.bits).decode_enc]
   rw [← Nat.zero_add Q]
   refine (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform Bool)).bind fun b => ?_
@@ -325,23 +324,19 @@ private theorem eval_ihatUnlinkHideProgWord_sel_eq
       IhatRedeemStmt.ofParams, pmf_norm, BitString.ofFn_ofList (hlen nfKey params.ctxRed showIndex)]
 
 private theorem eval_run_eq_runWith_nat {Query α : Type} {spec : Query → Type}
-    (O : (q : Query) → ProbComp (spec q)) (prog : ProbOracleComp spec α) :
-    ∀ idx : ℕ, ProbComp.eval (prog.run O) =
+    (O : (q : Query) → ProbComp (spec q)) (prog : ProbOracleComp spec α) (idx : ℕ) :
+    ProbComp.eval (prog.run O) =
       (ProbOracleComp.runWith (fun q i => (ProbComp.eval (O q)).map (·, i + 1)) prog idx).map
         Prod.fst := by
-  induction prog with
-  | pure a => intro idx; exact (PMF.pure_map Prod.fst (a, idx)).symm
-  | liftBind q cont ih =>
-    intro idx
-    cases q with
-    | inl m =>
-      simp only [ProbOracleComp.run, OracleComp.interpret, PFunctor.FreeM.liftM, ProbComp.eval_bind,
-        ProbOracleComp.runWith_liftBind_inl, PMF.map_bind]
-      exact congrArg _ (funext fun x => ih x idx)
-    | inr q =>
-      simp only [ProbOracleComp.run, OracleComp.interpret, PFunctor.FreeM.liftM, ProbComp.eval_bind,
-        ProbOracleComp.runWith_liftBind_inr, PMF.bind_map, PMF.map_bind, Function.comp_def]
-      exact congrArg _ (funext fun r => ih r (idx + 1))
+  have hinv := ProbOracleComp.runWith_map_fst_of_invariant
+    (fun q i => (ProbComp.eval (O q)).map (·, i + 1))
+    (fun q () => (ProbComp.eval (O q)).map (·, ()))
+    (fun _ => ()) (fun _ => True) (fun _ _ _ _ _ _ => trivial)
+    (fun q _ _ => by simp only [PMF.map_comp, Function.comp_def])
+    prog idx trivial
+  rw [ProbOracleComp.runWith_memoryless, PMF.map_comp,
+    show Prod.fst ∘ (·, ()) = id from rfl, PMF.map_id, OracleComp.evalWith_eq_interpret] at hinv
+  rw [ProbOracleComp.eval_run, ← hinv]
 
 /-- Exact `PMF Bool` equality between `Commitment.multiCommitWordGame` on `ihatUnlinkHideProgWord`
 and the `ck`-averaged `Commitment.multiCommitExperiment` on `ihatUnlinkHideProg`. -/
