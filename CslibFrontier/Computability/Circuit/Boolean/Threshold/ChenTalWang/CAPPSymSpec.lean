@@ -31,10 +31,8 @@ bad-column bound) and Lemma 5.1 (subcube list-approximation error bound).
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ChenTalWang.eval_symCappTuplePoly`: pointwise exactness when both
-  `1hotSUM` list-approximating polynomials succeed.
-* `Cslib.Circuits.Boolean.ChenTalWang.symCappStep_total_acc_eq`: exact tuple-sum collapse onto good
-  columns and their canonical subcube advice.
+* `Cslib.Circuits.Boolean.ChenTalWang.symCappStep_iter_spec`: loop invariant for iterating
+  `symCappStep`.
 * `Cslib.Circuits.Boolean.ChenTalWang.symCappEst_error_le`: explicit additive error bound
   `|(symCappEst p q C : ℝ) - C.accProb| ≤ δ_bad + 2 * δ_err`.
 
@@ -138,9 +136,7 @@ enc_structure encSymCappState : SymCappState where
 
 /-! ### 2. Exactness and error bound for `symCappEst` -/
 
-/-- Filtering a tagged `𝔽₂`-polynomial by a Boolean table `tab` evaluates to `tab.getD w false`
-whenever `layerPolyCoord T s` equals `decide (w = s)` on `y`. -/
-theorem eval_filtered_taggedPoly {m : ℕ} (T : List (ℕ × List ℕ)) (tab : List Bool)
+private theorem eval_filtered_taggedPoly {m : ℕ} (T : List (ℕ × List ℕ)) (tab : List Bool)
     (y : BitString m) {w : ℕ} (hT_val : ∀ e ∈ T, e.1 ≤ m)
     (hagree : ∀ s ≤ m, (layerPolyCoord T s).eval y = decide (w = s)) (hw : w ≤ m) :
     (⟨(T.filter fun e => tab.getD e.1 false).map Prod.snd⟩ : F2Poly).eval y =
@@ -180,10 +176,7 @@ theorem eval_filtered_taggedPoly {m : ℕ} (T : List (ℕ × List ℕ)) (tab : L
     rw [hagree s hsl, decide_eq_false (Ne.symm hne)]; simp
   · intro h; exact absurd hw_mem h
 
-/-- Pointwise exactness of `symCappTuplePoly`: whenever the left and right `listApproxPolyFor`
-polynomials agree with `1hotSUM` on `C.leftGates(x)` and `C.rightGates(x)`, `symCappTuplePoly`
-evaluates to `C.eval x`. -/
-theorem eval_symCappTuplePoly (p q : ℕ) (C : XorSymThrCircuit) (seed : List Bool)
+private theorem eval_symCappTuplePoly (p q : ℕ) (C : XorSymThrCircuit) (seed : List Bool)
     (a₁ a₂ : List ℕ) (x : BitString C.n)
     (h1 : ∀ s ≤ C.leftGates.length,
       (layerPolyCoord (listApproxPolyFor (ctwL C.n) (ctwR p q C.n) (ctwK C.n)
@@ -227,8 +220,10 @@ theorem eval_symCappTuplePoly (p q : ℕ) (C : XorSymThrCircuit) (seed : List Bo
       evalSymThr C.n C.leftGates C.leftTable x := by
     have heq : (⟨(P₁.filter fun e => C.leftTable.getD e.1 false).map Prod.snd⟩ : F2Poly).eval y =
         (⟨(P₁.filter fun e => C.leftTable.getD e.1 false).map Prod.snd⟩ : F2Poly).eval y₁ := by
-      unfold F2Poly.eval; rw [F2Poly.foldl_evalMonomial_eq_map, F2Poly.foldl_evalMonomial_eq_map]
-      congr 1; refine List.map_congr_left fun mon hmon => ?_
+      unfold F2Poly.eval
+      rw [F2Poly.foldl_evalMonomial_eq_map, F2Poly.foldl_evalMonomial_eq_map]
+      congr 1
+      refine List.map_congr_left fun mon hmon => ?_
       obtain ⟨e, he, rfl⟩ := List.mem_map.mp hmon
       have hlt := (hb1 e (List.mem_filter.mp he).1).2.2
       unfold F2Poly.evalMonomial
@@ -239,7 +234,9 @@ theorem eval_symCappTuplePoly (p q : ℕ) (C : XorSymThrCircuit) (seed : List Bo
       simp [hi1, hig, y, y₁, gs, List.getElem_append_left hi1]
     rw [heq, eval_filtered_taggedPoly P₁ C.leftTable y₁ (fun e he => (hb1 e he).1) h1
       (weight_le_length y₁)]
-    unfold evalSymThr; congr 1; exact hcnt C.leftGates
+    unfold evalSymThr
+    congr 1
+    exact hcnt C.leftGates
   have hQ2 : (⟨(P₂.filter fun e => C.rightTable.getD e.1 false).map
       fun e => e.2.map (· + C.leftGates.length)⟩ : F2Poly).eval y =
       evalSymThr C.n C.rightGates C.rightTable x := by
@@ -249,7 +246,8 @@ theorem eval_symCappTuplePoly (p q : ℕ) (C : XorSymThrCircuit) (seed : List Bo
       unfold F2Poly.eval
       rw [F2Poly.foldl_evalMonomial_eq_map, F2Poly.foldl_evalMonomial_eq_map, List.map_map,
         List.map_map]
-      congr 1; refine List.map_congr_left fun e he => ?_
+      congr 1
+      refine List.map_congr_left fun e he => ?_
       have hlt := (hb2 e (List.mem_filter.mp he).1).2.2
       simp only [Function.comp_def, F2Poly.evalMonomial, List.all_map]
       rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
@@ -260,11 +258,14 @@ theorem eval_symCappTuplePoly (p q : ℕ) (C : XorSymThrCircuit) (seed : List Bo
       simp [hi2, hig, y, y₂, gs, List.getElem_append_right hge]
     rw [heq, eval_filtered_taggedPoly P₂ C.rightTable y₂ (fun e he => (hb2 e he).1) h2
       (weight_le_length y₂)]
-    unfold evalSymThr; congr 1; exact hcnt C.rightGates
+    unfold evalSymThr
+    congr 1
+    exact hcnt C.rightGates
   change (F2Poly.add ⟨(P₁.filter fun e => C.leftTable.getD e.1 false).map Prod.snd⟩
     ⟨(P₂.filter fun e => C.rightTable.getD e.1 false).map
       fun e => e.2.map (· + C.leftGates.length)⟩).eval y = _
-  rw [F2Poly.eval_add, hQ1, hQ2]; rfl
+  rw [F2Poly.eval_add, hQ1, hQ2]
+  rfl
 
 /-- Invariants of `(symCappStep p q)^[j] (symCappInit p q C)` for all `j : ℕ`. -/
 theorem symCappStep_iter_spec (p q : ℕ) (C : XorSymThrCircuit) (j : ℕ) :
@@ -285,8 +286,7 @@ theorem symCappStep_iter_spec (p q : ℕ) (C : XorSymThrCircuit) (j : ℕ) :
     rw [Function.iterate_succ_apply', Finset.sum_range_succ]
     simp only [symCappStep, hC, hI, hcols, hidx, hacc, true_and]
 
-/-- Block-decoding identity for `symCappDecode` at `rIdx * (numA1 * numA2) + rem`. -/
-theorem symCappDecode_block_eq (p q : ℕ) (C : XorSymThrCircuit) (rIdx rem : ℕ)
+private theorem symCappDecode_block_eq (p q : ℕ) (C : XorSymThrCircuit) (rIdx rem : ℕ)
     (hrem : rem < symCappNumA C.n C.leftGates.length * symCappNumA C.n C.rightGates.length) :
     let numA1 := symCappNumA C.n C.leftGates.length
     let numA2 := symCappNumA C.n C.rightGates.length
@@ -304,10 +304,7 @@ theorem symCappDecode_block_eq (p q : ℕ) (C : XorSymThrCircuit) (rIdx rem : �
   dsimp only [numA1, numA2] at hd hm ⊢
   rw [hd, hm]
 
-/-- Collapsing the inner `(a₁, a₂)` advice sum for a single column `ρ` and seed `seed` selects the
-unique pair `(ctwSubcubeAdvice … (ρ.take …) seed, ctwSubcubeAdvice … (ρ.drop …) seed)` on good
-columns and vanishes on bad columns. -/
-theorem symCapp_sum_advice_block (p q : ℕ) (C : XorSymThrCircuit)
+private theorem symCapp_sum_advice_block (p q : ℕ) (C : XorSymThrCircuit)
     (ρ : List (Option Bool)) (hρ_len : ρ.length = C.leftGates.length + C.rightGates.length)
     (rIdx : ℕ) (val : List ℕ → List ℕ → ℕ) :
     let numA1 := symCappNumA C.n C.leftGates.length
@@ -370,11 +367,7 @@ theorem symCapp_sum_advice_block (p q : ℕ) (C : XorSymThrCircuit)
     simp only [symCappKeep, Bool.and_eq_true, decide_eq_true_eq] at hk
     exact hk.1.1
 
-/-- Exact sum characterization of
-`((symCappStep p q)^[symCappTotalSteps p q C] (symCappInit p q C)).acc`: reordering the tuple sum
-over `(seed, a₁, a₂)` collapses to the sum over all seeds `r ∈ S` and all good columns `z`
-evaluated at their exact subcube advice `(adv₁(ρ₁, r), adv₂(ρ₂, r))`. -/
-theorem symCappStep_total_acc_eq (p q : ℕ) (C : XorSymThrCircuit) :
+private theorem symCappStep_total_acc_eq (p q : ℕ) (C : XorSymThrCircuit) :
     let gs := C.leftGates ++ C.rightGates
     let I := findGoodPartition C.n (ctwPartK p q C.n) gs
     let hI := sublistsOfLen_range_props
@@ -462,8 +455,7 @@ theorem symCappStep_total_acc_eq (p q : ℕ) (C : XorSymThrCircuit) :
   dsimp only [numA1, numA2] at hdec_eq ⊢
   simp only [hdec_eq, seed]
 
-/-- Cast `((allMasks m).countP f : ℝ)` to a `Finset.range (2 ^ m)` indicator sum. -/
-theorem countP_allMasks_cast_eq_sum (m : ℕ) (f : List Bool → Bool) :
+private theorem countP_allMasks_cast_eq_sum (m : ℕ) (f : List Bool → Bool) :
     (((allMasks m).countP f : ℕ) : ℝ) =
       ∑ rIdx ∈ Finset.range (2 ^ m), if f (lowBits m rIdx) then (1 : ℝ) else 0 := by
   rw [allMasks_eq, List.countP_map, List.countP_eq_length_filter]
@@ -485,8 +477,7 @@ theorem countP_allMasks_cast_eq_sum (m : ℕ) (f : List Bool → Bool) :
         List.sum_singleton, ih, Finset.sum_range_succ]
   exact h2 (2 ^ m) _
 
-/-- Pointwise seed-averaging error bound on a single input `x` agreeing with a good subcube `ρ`. -/
-theorem symCappEst_point_diff_le {p q : ℕ} {C : XorSymThrCircuit} {δ_err : ℝ}
+private theorem symCappEst_point_diff_le {p q : ℕ} {C : XorSymThrCircuit} {δ_err : ℝ}
     {ρ : List (Option Bool)} (hρ_len : ρ.length = C.leftGates.length + C.rightGates.length)
     (hρ_free : ρ.countP Option.isNone ≤ ctwFreeT p q C.n)
     (x : BitString C.n)
@@ -580,29 +571,27 @@ theorem symCappEst_point_diff_le {p q : ℕ} {C : XorSymThrCircuit} {δ_err : �
     rw [countP_allMasks_cast_eq_sum, countP_allMasks_cast_eq_sum, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun rIdx _ => ?_
     set s0 := lowBits (2 * ctwR p q C.n * ctwL C.n) rIdx
-    by_cases hbad1 : ∃ s ≤ C.leftGates.length,
+    let badHalf (gs' : List IntLTFCode) (ρ' : List (Option Bool)) : Prop :=
+      ∃ s ≤ gs'.length,
         (layerPolyCoord (listApproxPolyFor (ctwL C.n) (ctwR p q C.n) (ctwK C.n)
-          C.leftGates.length (ctwW p q C.n) s0
-          (ctwSubcubeAdvice p q C.n (ρ.take C.leftGates.length) s0)) s).eval
-          (fun j : Fin C.leftGates.length => evalIntLTFCode C.n C.leftGates[j.val] x) ≠
-        decide (weight (fun j : Fin C.leftGates.length =>
-          evalIntLTFCode C.n C.leftGates[j.val] x) = s)
-    · simp only [decide_eq_true hbad1, ↓reduceIte]; split_ifs <;> norm_num
-    · by_cases hbad2 : ∃ s ≤ C.rightGates.length,
-          (layerPolyCoord (listApproxPolyFor (ctwL C.n) (ctwR p q C.n) (ctwK C.n)
-            C.rightGates.length (ctwW p q C.n) s0
-            (ctwSubcubeAdvice p q C.n (ρ.drop C.leftGates.length) s0)) s).eval
-            (fun j : Fin C.rightGates.length => evalIntLTFCode C.n C.rightGates[j.val] x) ≠
-          decide (weight (fun j : Fin C.rightGates.length =>
-            evalIntLTFCode C.n C.rightGates[j.val] x) = s)
-      · simp only [decide_eq_true hbad2, ↓reduceIte]; split_ifs <;> norm_num
-      · push Not at hbad1 hbad2
-        rw [eval_symCappTuplePoly p q C s0 _ _ x hbad1 hbad2, sub_self, abs_zero]; positivity
+          gs'.length (ctwW p q C.n) s0 (ctwSubcubeAdvice p q C.n ρ' s0)) s).eval
+          (fun j : Fin gs'.length => evalIntLTFCode C.n gs'[j.val] x) ≠
+        decide (weight (fun j : Fin gs'.length => evalIntLTFCode C.n gs'[j.val] x) = s)
+    by_cases hbad1 : badHalf C.leftGates (ρ.take C.leftGates.length)
+    · dsimp only [badHalf] at hbad1
+      simp only [decide_eq_true hbad1, ↓reduceIte]
+      split_ifs <;> norm_num
+    · by_cases hbad2 : badHalf C.rightGates (ρ.drop C.leftGates.length)
+      · dsimp only [badHalf] at hbad2
+        simp only [decide_eq_true hbad2, ↓reduceIte]
+        split_ifs <;> norm_num
+      · dsimp only [badHalf] at hbad1 hbad2
+        push Not at hbad1 hbad2
+        rw [eval_symCappTuplePoly p q C s0 _ _ x hbad1 hbad2, sub_self, abs_zero]
+        positivity
   linarith
 
-/-- Total mass of `exactCol` on bad columns (`countP isNone > ctwFreeT p q C.n`) is at most
-`δ_bad * 2 ^ C.n`. -/
-theorem symCappEst_badCols_sum_le {p q : ℕ} {C : XorSymThrCircuit} {δ_bad : ℝ}
+private theorem symCappEst_badCols_sum_le {p q : ℕ} {C : XorSymThrCircuit} {δ_bad : ℝ}
     (hbad :
       (((classifyAllColumns C.n (findGoodPartition C.n (ctwPartK p q C.n)
             (C.leftGates ++ C.rightGates)) (C.leftGates ++ C.rightGates)).countP
@@ -680,9 +669,7 @@ theorem symCappEst_badCols_sum_le {p q : ℕ} {C : XorSymThrCircuit} {δ_bad : �
   rw [← hm'] at hb'
   nlinarith [show (0 : ℝ) ≤ (2 : ℝ) ^ I.length by positivity]
 
-/-- Per-column error bound between the seed-summed estimator count and `numS` times the exact
-column count on good columns (and `0` on bad columns). -/
-theorem symCappEst_col_diff_le {p q : ℕ} {C : XorSymThrCircuit} {δ_err : ℝ}
+private theorem symCappEst_col_diff_le {p q : ℕ} {C : XorSymThrCircuit} {δ_err : ℝ}
     (herr1 : ∀ ρ₁ : List (Option Bool), ρ₁.length = C.leftGates.length →
       #(partialAssignmentOfList (m := C.leftGates.length) ρ₁).free ≤ ctwFreeT p q C.n →
       ∀ y : BitString C.leftGates.length, (partialAssignmentOfList ρ₁).Agrees y →
@@ -791,9 +778,7 @@ theorem symCappEst_col_diff_le {p q : ℕ} {C : XorSymThrCircuit} {δ_err : ℝ}
       exact le_trans (by positivity) h
     positivity
 
-/-- Combine per-column good-column approximation error and bad-column mass into an additive error
-bound for a normalized estimator. -/
-theorem abs_capp_error_of_split {ι : Type*} [Fintype ι] {P : ι → Prop} [DecidablePred P]
+private theorem abs_capp_error_of_split {ι : Type*} [Fintype ι] {P : ι → Prop} [DecidablePred P]
     {estCol exactCol : ι → ℕ} {D S δ_bad δ_err : ℝ} (hD : 0 < D) (hS : 0 < S)
     (h1 : |∑ z : ι, ((estCol z : ℝ) - (if P z then (exactCol z : ℝ) else 0) * S)| ≤
       2 * δ_err * (D * S))

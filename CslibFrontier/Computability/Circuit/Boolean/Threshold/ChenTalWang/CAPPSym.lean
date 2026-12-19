@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.CAPPSymAlg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -24,13 +26,12 @@ import Mathlib.Tactic.Ring
 Formalizes [Chen, Tal, Wang, Section 5.2, Theorem 5.4, pp. 16–18][ChenTalWang2026] on native
 deterministic multi-tape Turing machines (`Turing.MultiTapeTM`): for every `0 < ε < 1`, constant
 `K₀ : ℝ`, and polynomial weight-bit exponent `d_w : ℕ`, there is a deterministic algorithm running
-in time and space `≤ 2 ^ (n - n ^ (ε / 100))` that approximates the acceptance probability of any
-`⊕₂ ∘ SYM^{≤ K₀ n^{2.5 - ε}} ∘ THR` circuit to additive error `≤ n ^ (-ε / 4) = o(1)`.
+in time and space `O(T)` with `(T C : ℝ) ≤ 2 ^ (n - n ^ (ε / 100))` that approximates the
+acceptance probability of any `⊕₂ ∘ SYM^{≤ K₀ n^{2.5 - ε}} ∘ THR` circuit to additive error
+`≤ n ^ (-ε / 4) = o(1)`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ChenTalWang.symCappEstTime_le_of_regime`: explicit `MultiTapeTM` runtime
-  and space bound in the Theorem 5.4 parameter regime.
 * `Cslib.Circuits.Boolean.ChenTalWang.exists_capp_xor_symThr`: **Theorem 5.4** of
   [ChenTalWang2026].
 
@@ -50,12 +51,9 @@ open Turing.MultiTapeTM
 
 /-! ### 1. Encoding-size, bad-column, and per-step trajectory bounds -/
 
-/-- `ctwPartK p q n` never exceeds `n`. -/
-theorem ctwPartK_le (p q n : ℕ) : ctwPartK p q n ≤ n := min_le_left _ _
+private theorem ctwPartK_le (p q n : ℕ) : ctwPartK p q n ≤ n := min_le_left _ _
 
-/-- Polynomial upper bound on `(encXorSymThrCircuit C).length` from gate count, arity, and
-weight-bit bounds. -/
-theorem encXorSymThrCircuit_length_le {C : XorSymThrCircuit} {d_w : ℕ}
+private theorem encXorSymThrCircuit_length_le {C : XorSymThrCircuit} {d_w : ℕ}
     (ht1 : C.leftTable.length ≤ C.leftGates.length + 1)
     (ht2 : C.rightTable.length ≤ C.rightGates.length + 1)
     (hlen : ∀ L ∈ C.leftGates ++ C.rightGates, L.weights.length ≤ C.n)
@@ -82,8 +80,7 @@ theorem encXorSymThrCircuit_length_le {C : XorSymThrCircuit} {d_w : ℕ}
   have h1 : 1 ≤ (C.n + 1) * (C.n ^ d_w + 1) := by nlinarith
   nlinarith
 
-/-- Explicit power-of-two upper bound on `singlePolyBoxN p q n m`. -/
-theorem singlePolyBoxN_le_two_pow {p q n m : ℕ}
+private theorem singlePolyBoxN_le_two_pow {p q n m : ℕ}
     (hm : m + 1 ≤ 2 ^ ctwL n) (hw : 2 * ctwW p q n + 1 ≤ 2 ^ ctwL n) :
     singlePolyBoxN p q n m ≤ 2 ^ (ctwL n * (2 * ctwW p q n + 2) * (ctwK n + 1)) := by
   unfold singlePolyBoxN
@@ -96,8 +93,7 @@ theorem singlePolyBoxN_le_two_pow {p q n m : ℕ}
   calc _ ≤ (2 ^ (ctwL n * (2 * ctwW p q n + 2))) ^ (ctwK n + 1) := Nat.pow_le_pow_left hbase _
     _ = 2 ^ (ctwL n * (2 * ctwW p q n + 2) * (ctwK n + 1)) := (pow_mul _ _ _).symm
 
-/-- Bad-column fraction bound for Theorem 5.4 via `countP_badColumns_findGoodPartition_le`. -/
-theorem symCapp_badCols_frac_le {p q : ℕ} {C : XorSymThrCircuit} {K₀ ε : ℝ}
+private theorem symCapp_badCols_frac_le {p q : ℕ} {C : XorSymThrCircuit} {K₀ ε : ℝ}
     (hn : 0 < C.n)
     (hm1 : (C.leftGates.length : ℝ) ≤ max K₀ 1 * (C.n : ℝ) ^ (5 / 2 - ε))
     (hm2 : (C.rightGates.length : ℝ) ≤ max K₀ 1 * (C.n : ℝ) ^ (5 / 2 - ε))
@@ -164,8 +160,7 @@ theorem symCapp_badCols_frac_le {p q : ℕ} {C : XorSymThrCircuit} {K₀ ε : �
         mul_le_mul_of_nonneg_left hdom h2_pos.le
     _ = (1 / 2) * X ^ (-ε / 4) * (2 : ℝ) ^ (C.n - k) := by ring
 
-/-- State-size and width bounds along every trajectory iterate `j ≤ symCappTotalSteps p q C`. -/
-theorem symCapp_step_state_enc_le {p q E_deg : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_step_state_enc_le {p q E_deg : ℕ} {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n) (hE_bd : (encXorSymThrCircuit C).length ≤ C.n ^ E_deg)
     (hsteps_lt : symCappTotalSteps p q C + 1 ≤ 2 ^ C.n)
     (hRL_le : 2 * ctwR p q C.n * ctwL C.n ≤ C.n)
@@ -258,14 +253,22 @@ theorem symCapp_step_state_enc_le {p q E_deg : ℕ} {C : XorSymThrCircuit}
 
 /-! ### 2. Batch-evaluator and total-runtime bounds in the Theorem 5.4 regime -/
 
-/-- The `𝔽₂`-polynomial compiled at iterate `j` of `symCappStep p q` on `C`. -/
-@[expose] noncomputable def symCappIterPoly (p q : ℕ) (C : XorSymThrCircuit) (j : ℕ) : F2Poly :=
+private noncomputable def symCappIterPoly (p q : ℕ) (C : XorSymThrCircuit) (j : ℕ) : F2Poly :=
   let st := (symCappStep p q)^[j] (symCappInit p q C)
   let (seed, a₁, a₂) := symCappDecode p q st.C st.idx
   symCappTuplePoly p q st.C seed a₁ a₂
 
-/-- Term-count and degree bounds on `symCappIterPoly p q C j`. -/
-theorem symCappIterPoly_terms_degree_le {p q : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_iter_goodPart_props (p q : ℕ) (C : XorSymThrCircuit) (j : ℕ) :
+    let st := (symCappStep p q)^[j] (symCappInit p q C)
+    let I := findGoodPartition C.n (ctwPartK p q C.n) (C.leftGates ++ C.rightGates)
+    I.length = ctwPartK p q C.n ∧ (compIndices C.n I).length = C.n - ctwPartK p q C.n ∧
+    st.C = C ∧ st.I = I := by
+  have hI := sublistsOfLen_range_props
+    (findGoodPartition_mem_sublistsOfLen (ctwPartK_le p q C.n) (C.leftGates ++ C.rightGates))
+  obtain ⟨hstC, hstI, _, _, _⟩ := symCappStep_iter_spec p q C j
+  exact ⟨hI.1, by rw [(length_compIndices hI.2.1 hI.2.2).1, hI.1], hstC, hstI⟩
+
+private theorem symCappIterPoly_terms_degree_le {p q : ℕ} {C : XorSymThrCircuit}
     (hm1L : C.leftGates.length + 1 ≤ 2 ^ ctwL C.n)
     (hm2L : C.rightGates.length + 1 ≤ 2 ^ ctwL C.n)
     (hwL : 2 * ctwW p q C.n + 1 ≤ 2 ^ ctwL C.n) (j : ℕ) :
@@ -305,8 +308,7 @@ theorem symCappIterPoly_terms_degree_le {p q : ℕ} {C : XorSymThrCircuit}
       · exact ((listApproxPolyFor_bounds _ _ _ _ _ _ _).2 e he).2.1
       · simp only [List.length_map]; exact ((listApproxPolyFor_bounds _ _ _ _ _ _ _).2 e he).2.1
 
-/-- Power-of-two upper bound on `dorMaxLen C.n (C.leftGates ++ C.rightGates) + 1`. -/
-theorem symCapp_dorMaxLen_le_two_pow {d_w : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_dorMaxLen_le_two_pow {d_w : ℕ} {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n) (hW_bd : C.maxWeightBits ≤ C.n ^ d_w) :
     dorMaxLen C.n (C.leftGates ++ C.rightGates) + 1 ≤
       2 ^ ((d_w + 4) * (Nat.log 2 C.n + 1) + 4) := by
@@ -332,9 +334,7 @@ theorem symCapp_dorMaxLen_le_two_pow {d_w : ℕ} {C : XorSymThrCircuit}
         Nat.pow_le_pow_right (by decide)
           (Nat.add_le_add_right (Nat.mul_le_mul_right _ (by omega)) 4)
 
-/-- Term-count, degree, batch-size, and Coppersmith-regime bounds for the `symCappStep` batch
-evaluation input at iterate `j`. -/
-theorem symCapp_polyThr_batchN_le {p q d_w : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_polyThr_batchN_le {p q d_w : ℕ} {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n) (hW_bd : C.maxWeightBits ≤ C.n ^ d_w)
     (hm1L : C.leftGates.length + 1 ≤ 2 ^ ctwL C.n)
     (hm2L : C.rightGates.length + 1 ≤ 2 ^ ctwL C.n)
@@ -347,7 +347,7 @@ theorem symCapp_polyThr_batchN_le {p q d_w : ℕ} {C : XorSymThrCircuit}
     (j : ℕ) :
     let st := (symCappStep p q)^[j] (symCappInit p q C)
     let P := symCappIterPoly p q C j
-    let bIn : PolyThrBatchIn := ((st.C.n, st.I), (st.C.leftGates ++ st.C.rightGates, P))
+    let bIn : PolyThrBatchIn := ⟨st.C.n, st.I, st.C.leftGates ++ st.C.rightGates, P⟩
     let L0 := ctwL C.n * (2 * ctwW p q C.n + 2) * (ctwK C.n + 1)
     let Pexp := L0 +
       (ctwK C.n + 1) * (2 * ctwW p q C.n) * ((d_w + 4) * (Nat.log 2 C.n + 1) + 4) + 8
@@ -362,12 +362,9 @@ theorem symCapp_polyThr_batchN_le {p q d_w : ℕ} {C : XorSymThrCircuit}
   set gs := C.leftGates ++ C.rightGates
   set k := ctwPartK p q C.n
   set I := findGoodPartition C.n k gs
-  have hI := sublistsOfLen_range_props
-    (findGoodPartition_mem_sublistsOfLen (ctwPartK_le p q C.n) gs)
-  have hI_len : I.length = k := hI.1
-  have hm' : (compIndices C.n I).length = C.n - k := by
-    rw [(length_compIndices hI.2.1 hI.2.2).1, hI_len]
-  obtain ⟨hstC, hstI, _, _, _⟩ := symCappStep_iter_spec p q C j
+  obtain ⟨hI_len, hm', hstC, hstI⟩ := symCapp_iter_goodPart_props p q C j
+  change I.length = k at hI_len
+  change (compIndices C.n I).length = C.n - k at hm'
   change st.C = C at hstC
   change st.I = I at hstI
   obtain ⟨hP_len, hP_deg⟩ := symCappIterPoly_terms_degree_le hm1L hm2L hwL j
@@ -379,7 +376,10 @@ theorem symCapp_polyThr_batchN_le {p q d_w : ℕ} {C : XorSymThrCircuit}
     have h1 : (P.terms.length + 1) * (dorMaxLen C.n gs + 1) ^ P.degree ≤
         2 ^ (L0 + 2) * (2 ^ ((d_w + 4) * (Nat.log 2 C.n + 1) + 4)) ^
           ((ctwK C.n + 1) * (2 * ctwW p q C.n)) :=
-      Nat.mul_le_mul (by rw [pow_succ]; have := Nat.one_le_two_pow (n := L0 + 1); omega)
+      Nat.mul_le_mul (by
+          rw [pow_succ]
+          have := Nat.one_le_two_pow (n := L0 + 1)
+          omega)
         ((Nat.pow_le_pow_left hdor _).trans (Nat.pow_le_pow_right Nat.one_le_two_pow hP_deg))
     rw [← pow_mul, ← pow_add] at h1
     have h2 : 2 ^ (L0 + 2 + ((d_w + 4) * (Nat.log 2 C.n + 1) + 4) *
@@ -388,13 +388,20 @@ theorem symCapp_polyThr_batchN_le {p q d_w : ℕ} {C : XorSymThrCircuit}
           ((ctwK C.n + 1) * (2 * ctwW p q C.n)) + 1) := by
       have hone : 1 ≤ 2 ^ (L0 + 2 + ((d_w + 4) * (Nat.log 2 C.n + 1) + 4) *
           ((ctwK C.n + 1) * (2 * ctwW p q C.n))) := Nat.one_le_two_pow
-      rw [pow_succ]; omega
+      rw [pow_succ]
+      omega
     have hexp : L0 + 2 + ((d_w + 4) * (Nat.log 2 C.n + 1) + 4) *
         ((ctwK C.n + 1) * (2 * ctwW p q C.n)) + 1 ≤ Pexp := by
-      rw [Nat.mul_comm ((d_w + 4) * (Nat.log 2 C.n + 1) + 4)]; dsimp only [Pexp]; omega
+      rw [Nat.mul_comm ((d_w + 4) * (Nat.log 2 C.n + 1) + 4)]
+      dsimp only [Pexp]
+      omega
     exact (Nat.add_le_add_right h1 1).trans (h2.trans (Nat.pow_le_pow_right (by decide) hexp))
   have hBN : polyThrBatchN bIn ≤ 2 ^ Bexp := by
-    dsimp only [bIn]; rw [hstC, hstI]; unfold polyThrBatchN; dsimp only; rw [hI_len]
+    dsimp only [bIn]
+    rw [hstC, hstI]
+    unfold polyThrBatchN
+    dsimp only
+    rw [hI_len]
     have h1 : 2 * k + 2 ≤ 2 ^ (2 * k + 2) := (Nat.lt_two_pow_self (n := 2 * k + 2)).le
     have h2 : (polyThrEsMaxLen C.n gs P + 1) ^ (2 * k + 2) ≤ 2 ^ (Pexp * (2 * k + 2)) :=
       (Nat.pow_le_pow_left hes _).trans_eq (pow_mul _ _ _).symm
@@ -411,31 +418,39 @@ theorem symCapp_polyThr_batchN_le {p q d_w : ℕ} {C : XorSymThrCircuit}
   intro inst
   have hM2 : inst.gates.length ≤ 2 ^ Bexp :=
     ((gates_length_polyThrBatchInst_le _ _ _ _).trans (by
+      dsimp only [bIn]
       unfold polyThrBatchN
+      dsimp only
       exact Nat.mul_le_mul (Nat.mul_le_mul (by omega)
         (Nat.pow_le_pow_right (by decide) (by omega)))
         (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)))).trans hBN
   have hmax : max 1 (inst.gates.length * 2) ≤ 2 ^ (Bexp + 1) :=
-    max_le Nat.one_le_two_pow (by rw [pow_succ]; omega)
+    max_le Nat.one_le_two_pow (by
+      rw [pow_succ]
+      omega)
   have hbase : 4 * inst.gates.length * (max 1 (inst.gates.length * 2)) ^ 2 ≤ 2 ^ (3 * Bexp + 4) :=
-    (Nat.mul_le_mul (Nat.mul_le_mul_left 4 hM2) (Nat.pow_le_pow_left hmax 2)).trans_eq
-      (by rw [show (4 : ℕ) = 2 ^ 2 by decide, ← pow_mul, ← pow_add, ← pow_add]; congr 1; ring)
+    (Nat.mul_le_mul (Nat.mul_le_mul_left 4 hM2) (Nat.pow_le_pow_left hmax 2)).trans_eq (by
+      rw [show (4 : ℕ) = 2 ^ 2 by decide, ← pow_mul, ← pow_add, ← pow_add]
+      congr 1
+      ring)
   rw [hstC, hstI, hm']
   have hreg_b : 27 * Bexp + 36 ≤ (C.n - k + 1) / 2 :=
     (Nat.add_le_add_left (by decide : 36 ≤ 54) (27 * Bexp)).trans hreg_exp
   calc _ ≤ (2 ^ (3 * Bexp + 4)) ^ 9 := Nat.pow_le_pow_left hbase 9
-    _ = 2 ^ (27 * Bexp + 36) := by rw [← pow_mul]; congr 1; ring
+    _ = 2 ^ (27 * Bexp + 36) := by
+        rw [← pow_mul]
+        congr 1
+        ring
     _ ≤ 2 ^ ((C.n - k + 1) / 2) := Nat.pow_le_pow_right (by decide) hreg_b
 
-/-- Polynomial width bound on `polyThrBatchBaseW` at iterate `j` of `symCappStep`. -/
-theorem symCapp_polyThr_batchBaseW_only_le {p q E_deg : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_polyThr_batchBaseW_only_le {p q E_deg : ℕ} {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n) (hE_bd : (encXorSymThrCircuit C).length ≤ C.n ^ E_deg) (j : ℕ)
     (hP_len : (symCappIterPoly p q C j).terms.length ≤
       2 ^ (ctwL C.n * (2 * ctwW p q C.n + 2) * (ctwK C.n + 1) + 1))
     (hP_deg : (symCappIterPoly p q C j).degree ≤ (ctwK C.n + 1) * (2 * ctwW p q C.n)) :
     let st := (symCappStep p q)^[j] (symCappInit p q C)
-    polyThrBatchBaseW ((st.C.n, st.I), (st.C.leftGates ++ st.C.rightGates,
-      symCappIterPoly p q C j)) ≤ 170 * (C.n ^ (E_deg + 4) + 1) := by
+    polyThrBatchBaseW ⟨st.C.n, st.I, st.C.leftGates ++ st.C.rightGates,
+      symCappIterPoly p q C j⟩ ≤ 170 * (C.n ^ (E_deg + 4) + 1) := by
   intro st
   set P := symCappIterPoly p q C j
   set gs := C.leftGates ++ C.rightGates
@@ -447,7 +462,9 @@ theorem symCapp_polyThr_batchBaseW_only_le {p q E_deg : ℕ} {C : XorSymThrCircu
   change st.C = C at hstC
   change st.I = I at hstI
   have hn_pos : 1 ≤ C.n := by omega
-  rw [hstC, hstI]; unfold polyThrBatchBaseW; dsimp only
+  rw [hstC, hstI]
+  unfold polyThrBatchBaseW
+  dsimp only
   have hI_enc : (encList encNat I).length ≤ 3 * C.n ^ 2 :=
     (length_encList_le_mul encNat (b := C.n) (hI.1.le.trans (ctwPartK_le p q C.n))
       fun i hi => by
@@ -455,20 +472,29 @@ theorem symCapp_polyThr_batchBaseW_only_le {p q E_deg : ℕ} {C : XorSymThrCircu
         exact (Nat.size_le_self i).trans (hI.2.2 i hi).le).trans (by nlinarith only [h8n])
   have hgs_enc : (encList encIntLTFCode gs).length ≤ C.n ^ E_deg :=
     (xorSymThrCircuit_field_le_enc C).2.2.2.2.2.trans hE_bd
-  have hKW : ctwK C.n + 1 ≤ 4 * C.n := by unfold ctwK; have := Nat.log_le_self 2 C.n; omega
+  have hKW : ctwK C.n + 1 ≤ 4 * C.n := by
+    unfold ctwK
+    have := Nat.log_le_self 2 C.n
+    omega
   have hwW : ctwW p q C.n ≤ C.n + 3 := by
-    unfold ctwW; have := Nat.div_le_self C.n (max 1 ⌈(C.n : ℝ) ^ ((p : ℝ) / (5 * q))⌉₊); omega
+    unfold ctwW
+    have := Nat.div_le_self C.n (max 1 ⌈(C.n : ℝ) ^ ((p : ℝ) / (5 * q))⌉₊)
+    omega
   have hdeg_le : P.degree ≤ 12 * C.n ^ 2 :=
     hP_deg.trans (by
       have hmul := Nat.mul_le_mul hKW (show 2 * ctwW p q C.n ≤ 2 * C.n + 6 by omega)
       nlinarith only [hmul, h8n])
   have hPlen_sz : P.terms.length.size ≤ 74 * C.n ^ 3 := by
-    have hL : ctwL C.n ≤ 6 * C.n := by unfold ctwL; have := Nat.log_le_self 2 C.n; omega
+    have hL : ctwL C.n ≤ 6 * C.n := by
+      unfold ctwL
+      have := Nat.log_le_self 2 C.n
+      omega
     have hL0 : ctwL C.n * (2 * ctwW p q C.n + 2) * (ctwK C.n + 1) + 1 < 74 * C.n ^ 3 := by
       have hmul := Nat.mul_le_mul
         (Nat.mul_le_mul hL (show 2 * ctwW p q C.n + 2 ≤ 2 * C.n + 8 by omega)) hKW
       have h23 : 8 * C.n ^ 2 ≤ C.n ^ 3 := by
-        rw [show C.n ^ 3 = C.n * C.n ^ 2 by ring]; exact Nat.mul_le_mul_right _ h8n
+        rw [show C.n ^ 3 = C.n * C.n ^ 2 by ring]
+        exact Nat.mul_le_mul_right _ h8n
       have hone : 1 ≤ C.n ^ 3 := Nat.one_le_pow _ _ hn_pos
       nlinarith only [hmul, h23, hone]
     exact Nat.size_le.mpr (hP_len.trans_lt (Nat.pow_lt_pow_right (by decide) hL0))
@@ -488,12 +514,16 @@ theorem symCapp_polyThr_batchBaseW_only_le {p q E_deg : ℕ} {C : XorSymThrCircu
         rcases hmon with ⟨e, ⟨he, _⟩, rfl⟩ | ⟨e, ⟨he, _⟩, rfl⟩
         · exact (((listApproxPolyFor_bounds _ _ _ _ _ _ _).2 e he).2.2 i hi).trans_le (by omega)
         · obtain ⟨j', hj', rfl⟩ := List.mem_map.mp hi
-          have := ((listApproxPolyFor_bounds _ _ _ _ _ _ _).2 e he).2.2 j' hj'; omega
+          have := ((listApproxPolyFor_bounds _ _ _ _ _ _ _).2 e he).2.2 j' hj'
+          omega
       have hm1 := (xorSymThrCircuit_field_le_enc C).2.1
       have hm2 := (xorSymThrCircuit_field_le_enc C).2.2.1
       exact (Nat.size_le_self i).trans (by omega : i ≤ 2 * C.n ^ E_deg)
     have hmul : 12 * C.n ^ 2 * (2 * (2 * C.n ^ E_deg) + 1) ≤
-        48 * C.n ^ (E_deg + 2) + 12 * C.n ^ 2 := by rw [pow_add]; ring_nf; omega
+        48 * C.n ^ (E_deg + 2) + 12 * C.n ^ 2 := by
+      rw [pow_add]
+      ring_nf
+      omega
     have h1 := Nat.pow_le_pow_right hn_pos (show E_deg + 2 ≤ E_deg + 3 by omega)
     have h2 := Nat.pow_le_pow_right hn_pos (show 2 ≤ E_deg + 3 by omega)
     exact (length_encList_le_mul encNat hml hbd).trans (hmul.trans (by omega))
@@ -502,11 +532,10 @@ theorem symCapp_polyThr_batchBaseW_only_le {p q E_deg : ℕ} {C : XorSymThrCircu
   have h3 := Nat.pow_le_pow_right hn_pos (show 3 ≤ E_deg + 4 by omega)
   have h4 := Nat.pow_le_pow_right hn_pos (show 2 ≤ E_deg + 4 by omega)
   have h5 := Nat.le_self_pow (show E_deg + 4 ≠ 0 by omega) C.n
-  dsimp only [gs] at hgs_enc; omega
+  dsimp only [gs] at hgs_enc
+  omega
 
-/-- Width and encoded-input-length bounds for the `symCappStep` batch evaluation input at
-iterate `j`. -/
-theorem symCapp_polyThr_batchBaseW_le {p q E_deg Bexp : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_polyThr_batchBaseW_le {p q E_deg Bexp : ℕ} {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n) (hE_bd : (encXorSymThrCircuit C).length ≤ C.n ^ E_deg) (j : ℕ)
     (hP_len : (symCappIterPoly p q C j).terms.length ≤
       2 ^ (ctwL C.n * (2 * ctwW p q C.n + 2) * (ctwK C.n + 1) + 1))
@@ -514,7 +543,7 @@ theorem symCapp_polyThr_batchBaseW_le {p q E_deg Bexp : ℕ} {C : XorSymThrCircu
     (hLB : ctwL C.n * (2 * ctwW p q C.n + 2) * (ctwK C.n + 1) + 1 ≤ Bexp) :
     let st := (symCappStep p q)^[j] (symCappInit p q C)
     let P := symCappIterPoly p q C j
-    let bIn : PolyThrBatchIn := ((st.C.n, st.I), (st.C.leftGates ++ st.C.rightGates, P))
+    let bIn : PolyThrBatchIn := ⟨st.C.n, st.I, st.C.leftGates ++ st.C.rightGates, P⟩
     polyThrBatchBaseW bIn ≤ 170 * (C.n ^ (E_deg + 4) + 1) ∧
     (encPolyThrBatchIn bIn).length ≤ 2 ^ (Bexp + 3) * (200 * (C.n ^ (E_deg + 4) + 1)) := by
   intro st P bIn
@@ -530,34 +559,46 @@ theorem symCapp_polyThr_batchBaseW_le {p q E_deg Bexp : ℕ} {C : XorSymThrCircu
     change (encList (encList encNat) P.terms).length ≤ _
     exact length_encList_le_mul (encList encNat) le_rfl fun mon hmon => by
       have hlm := le_listMax (f := fun m => (encList encNat m).length) hmon
-      dsimp only [bIn]; unfold polyThrBatchBaseW; dsimp only; omega
+      dsimp only [bIn]
+      unfold polyThrBatchBaseW
+      dsimp only
+      omega
   have hPt : P.terms.length ≤ 2 ^ Bexp := hP_len.trans (Nat.pow_le_pow_right (by decide) hLB)
   have hB0 : C.n + (encList encNat I).length + (encList encIntLTFCode gs).length ≤
       polyThrBatchBaseW bIn := by
-    dsimp only [bIn, gs]; rw [hstC, hstI]; unfold polyThrBatchBaseW; dsimp only; omega
-  rw [encPolyThrBatchIn, length_encProd, length_encProd, length_encProd]
-  dsimp only [bIn]; rw [hstC, hstI, encUnary_apply, List.length_replicate]
+    dsimp only [bIn, gs]
+    rw [hstC, hstI]
+    unfold polyThrBatchBaseW
+    dsimp only
+    omega
+  rw [encPolyThrBatchIn_apply, encPolyThrBatchInFields, length_encProd, length_encProd,
+    length_encProd]
+  dsimp only [bIn]
+  rw [hstC, hstI, encUnary_apply, List.length_replicate]
   have hone : 1 ≤ 2 ^ Bexp := Nat.one_le_two_pow
   dsimp only [gs] at hB0
   have hmul : P.terms.length * (2 * polyThrBatchBaseW bIn + 1) ≤
       2 ^ Bexp * (2 * polyThrBatchBaseW bIn + 1) := Nat.mul_le_mul_right _ hPt
-  have hlin : 2 * (2 * C.n + 1 + (encList encNat I).length) + 1 +
+  have hlin : 2 * C.n + 1 + (2 * (encList encNat I).length + 1 +
       (2 * (encList encIntLTFCode (C.leftGates ++ C.rightGates)).length + 1 +
-        (encF2Poly P).length) ≤
+        (encF2Poly P).length)) ≤
       (4 * polyThrBatchBaseW bIn + 4) + 2 ^ Bexp * (2 * polyThrBatchBaseW bIn + 1) := by omega
   have hlift : 4 * polyThrBatchBaseW bIn + 4 ≤ 2 ^ Bexp * (4 * polyThrBatchBaseW bIn + 4) :=
     Nat.le_mul_of_pos_left _ hone
   have hfac : 6 * polyThrBatchBaseW bIn + 5 ≤ 8 * (200 * (C.n ^ (E_deg + 4) + 1)) := by omega
-  have hpow : 2 ^ (Bexp + 3) = 8 * 2 ^ Bexp := by rw [pow_add]; ring
+  have hpow : 2 ^ (Bexp + 3) = 8 * 2 ^ Bexp := by
+    rw [pow_add]
+    ring
   calc _ ≤ (4 * polyThrBatchBaseW bIn + 4) + 2 ^ Bexp * (2 * polyThrBatchBaseW bIn + 1) := hlin
     _ ≤ 2 ^ Bexp * (4 * polyThrBatchBaseW bIn + 4) +
           2 ^ Bexp * (2 * polyThrBatchBaseW bIn + 1) := Nat.add_le_add_right hlift _
     _ = 2 ^ Bexp * (6 * polyThrBatchBaseW bIn + 5) := by ring
     _ ≤ 2 ^ Bexp * (8 * (200 * (C.n ^ (E_deg + 4) + 1))) := Nat.mul_le_mul_left _ hfac
-    _ = 2 ^ (Bexp + 3) * (200 * (C.n ^ (E_deg + 4) + 1)) := by rw [hpow]; ring
+    _ = 2 ^ (Bexp + 3) * (200 * (C.n ^ (E_deg + 4) + 1)) := by
+        rw [hpow]
+        ring
 
-/-- Batch-evaluator regime and runtime bound for one `symCappStep` iterate. -/
-theorem symCapp_polyThr_batch_le {p q c_b d_w E_deg : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_polyThr_batch_le {p q c_b d_w E_deg : ℕ} {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n) (hE_bd : (encXorSymThrCircuit C).length ≤ C.n ^ E_deg)
     (hW_bd : C.maxWeightBits ≤ C.n ^ d_w)
     (hm1L : C.leftGates.length + 1 ≤ 2 ^ ctwL C.n)
@@ -574,7 +615,7 @@ theorem symCapp_polyThr_batch_le {p q c_b d_w E_deg : ℕ} {C : XorSymThrCircuit
     let Pexp := ctwL C.n * (2 * ctwW p q C.n + 2) * (ctwK C.n + 1) +
       (ctwK C.n + 1) * (2 * ctwW p q C.n) * ((d_w + 4) * (Nat.log 2 C.n + 1) + 4) + 8
     let Bexp := (2 * ctwPartK p q C.n + 3) * (Pexp + 2 * ctwPartK p q C.n + 4)
-    polyThrColumnCountsTime c_b ((st.C.n, st.I), (st.C.leftGates ++ st.C.rightGates, P)) ≤
+    polyThrColumnCountsTime c_b ⟨st.C.n, st.I, st.C.leftGates ++ st.C.rightGates, P⟩ ≤
       (46 * 11 ^ c_b * 80 ^ (c_b + 1) + 1) *
         ((2 ^ (C.n - ctwPartK p q C.n) + 2 ^ (Bexp + 4)) *
           (200 * (C.n ^ (E_deg + 4) + 1)) ^ (3 * c_b + 4)) := by
@@ -582,15 +623,12 @@ theorem symCapp_polyThr_batch_le {p q c_b d_w E_deg : ℕ} {C : XorSymThrCircuit
   set gs := C.leftGates ++ C.rightGates
   set k := ctwPartK p q C.n
   set I := findGoodPartition C.n k gs
-  have hI := sublistsOfLen_range_props
-    (findGoodPartition_mem_sublistsOfLen (ctwPartK_le p q C.n) gs)
-  have hI_len : I.length = k := hI.1
-  have hm' : (compIndices C.n I).length = C.n - k := by
-    rw [(length_compIndices hI.2.1 hI.2.2).1, hI_len]
-  obtain ⟨hstC, hstI, _, _, _⟩ := symCappStep_iter_spec p q C j
+  obtain ⟨hI_len, hm', hstC, hstI⟩ := symCapp_iter_goodPart_props p q C j
+  change I.length = k at hI_len
+  change (compIndices C.n I).length = C.n - k at hm'
   change st.C = C at hstC
   change st.I = I at hstI
-  set bIn : PolyThrBatchIn := ((st.C.n, st.I), (st.C.leftGates ++ st.C.rightGates, P))
+  set bIn : PolyThrBatchIn := ⟨st.C.n, st.I, st.C.leftGates ++ st.C.rightGates, P⟩
   obtain ⟨hP_len, hP_deg, hBN, hreg⟩ :=
     symCapp_polyThr_batchN_le h8n hW_bd hm1L hm2L hwL hreg_exp j
   obtain ⟨hB_batch, hEnc_batch⟩ := symCapp_polyThr_batchBaseW_le (Bexp := Bexp) h8n hE_bd j
@@ -629,9 +667,8 @@ theorem symCapp_polyThr_batch_le {p q c_b d_w E_deg : ℕ} {C : XorSymThrCircuit
       (2 ^ (C.n - k) + (2 ^ (Bexp + 3) + 2 ^ (Bexp + 2))) * M_W ^ (3 * c_b + 4)).le.trans
       (Nat.mul_le_mul_right _ (Nat.add_le_add_left h24 _)))
 
-/-- Single-step `symCappStepTime` upper bound along any trajectory iterate in the Theorem 5.4
-regime. -/
-theorem symCapp_stepTime_le_of_regime {p q d_i d_s c_b d_p d_w E_deg : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_stepTime_le_of_regime {p q d_i d_s c_b d_p d_w E_deg : ℕ}
+    {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n) (hE_bd : (encXorSymThrCircuit C).length ≤ C.n ^ E_deg)
     (hW_bd : C.maxWeightBits ≤ C.n ^ d_w)
     (hm1L : C.leftGates.length + 1 ≤ 2 ^ ctwL C.n)
@@ -727,8 +764,7 @@ theorem symCapp_stepTime_le_of_regime {p q d_i d_s c_b d_p d_w E_deg : ℕ} {C :
       (92 * 11 ^ c_b * 80 ^ (c_b + 1) + 7) * (2 ^ (C.n - k) * M_W ^ D_all)).le.trans
       (Nat.mul_le_mul_right _ (by omega)))
 
-/-- Initialization time bound `symCappInitTime` in the Theorem 5.4 parameter regime. -/
-theorem symCapp_initTime_le_of_regime {p q d_i E_deg D_all : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_initTime_le_of_regime {p q d_i E_deg D_all : ℕ} {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n) (hE_bd : (encXorSymThrCircuit C).length ≤ C.n ^ E_deg)
     (hfp_le : findPartBoxN C.n (ctwPartK p q C.n) (C.leftGates ++ C.rightGates) ≤
       2 ^ (C.n - ctwPartK p q C.n))
@@ -767,8 +803,8 @@ theorem symCapp_initTime_le_of_regime {p q d_i E_deg D_all : ℕ} {C : XorSymThr
       (Nat.pow_le_pow_right hM_ge hd_i))).trans_eq (by ring)
   exact (Nat.add_le_add h1 h2).trans_eq (by ring)
 
-/-- Total `symCappEstTime` upper bound in the Theorem 5.4 parameter regime. -/
-theorem symCappEstTime_le_of_regime {p q d_i d_s c_b d_p d_w E_deg : ℕ} {C : XorSymThrCircuit}
+private theorem symCappEstTime_le_of_regime {p q d_i d_s c_b d_p d_w E_deg : ℕ}
+    {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n) (hE_bd : (encXorSymThrCircuit C).length ≤ C.n ^ E_deg)
     (hW_bd : C.maxWeightBits ≤ C.n ^ d_w)
     (hm1L : C.leftGates.length + 1 ≤ 2 ^ ctwL C.n)
@@ -874,19 +910,6 @@ theorem symCappEstTime_le_of_regime {p q d_i d_s c_b d_p d_w E_deg : ℕ} {C : X
 
 /-! ### 3. Asymptotic parameter inequalities and Theorem 5.4 -/
 
-/-- For any real exponents `a < b` and constant `C`, `C * n ^ a ≤ n ^ b` eventually for `n : ℕ`. -/
-private theorem eventually_nat_mul_rpow_le_rpow {a b : ℝ} (hab : a < b) (C : ℝ) :
-    ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ a ≤ (n : ℝ) ^ b := by
-  filter_upwards [tendsto_natCast_atTop_atTop.eventually
-      ((tendsto_rpow_atTop (sub_pos.mpr hab)).eventually_ge_atTop (max C 0)),
-    eventually_ge_atTop (1 : ℕ)] with n hn hn1
-  have hX0 : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
-  calc C * (n : ℝ) ^ a
-      ≤ (n : ℝ) ^ (b - a) * (n : ℝ) ^ a :=
-        mul_le_mul_of_nonneg_right ((le_max_left C 0).trans hn) (Real.rpow_nonneg hX0.le a)
-    _ = (n : ℝ) ^ b := by rw [← Real.rpow_add hX0, sub_add_cancel]
-
-/-- For any `a < b`, `k : ℕ`, and `C : ℝ`, `C * (log n) ^ k * n ^ a ≤ n ^ b` eventually. -/
 private theorem eventually_nat_mul_log_rpow_le_rpow {a b : ℝ} (k : ℕ) (hab : a < b) (C : ℝ) :
     ∀ᶠ n : ℕ in atTop, C * (Real.log (n : ℝ)) ^ k * (n : ℝ) ^ a ≤ (n : ℝ) ^ b := by
   filter_upwards [tendsto_natCast_atTop_atTop.eventually
@@ -899,8 +922,23 @@ private theorem eventually_nat_mul_log_rpow_le_rpow {a b : ℝ} (k : ℕ) (hab :
         mul_le_mul_of_nonneg_right hn (Real.rpow_nonneg hX0.le a)
     _ = (n : ℝ) ^ b := by rw [← Real.rpow_add hX0, sub_add_cancel]
 
-/-- Asymptotic exponent-dominance inequalities for the Theorem 5.4 runtime budget. -/
-theorem symCapp_eventually_exp_bounds {ε : ℝ} (hε1 : ε < 1)
+private theorem nat_le_two_pow_logb_add_three {n : ℕ} (hn : 1 ≤ n) :
+    (n : ℝ) ≤ (2 : ℝ) ^ (Real.logb 2 (n : ℝ) + 3) := by
+  have hX0 : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
+  calc (n : ℝ) = (2 : ℝ) ^ (Real.logb 2 (n : ℝ)) :=
+        (Real.rpow_logb two_pos (by norm_num) hX0).symm
+    _ ≤ (2 : ℝ) ^ (Real.logb 2 (n : ℝ) + 3) :=
+        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+
+private theorem nat_pow_three_le_two_pow_logb_add_three {n : ℕ} (hn : 1 ≤ n) :
+    (n : ℝ) ^ 3 ≤ (2 : ℝ) ^ (3 * (Real.logb 2 (n : ℝ) + 3)) := by
+  have hX0 : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
+  calc (n : ℝ) ^ 3 ≤ ((2 : ℝ) ^ (Real.logb 2 (n : ℝ) + 3)) ^ 3 :=
+        pow_le_pow_left₀ hX0.le (nat_le_two_pow_logb_add_three hn) 3
+    _ = _ := by
+        rw [← Real.rpow_natCast (_ ^ _), ← Real.rpow_mul two_pos.le]; congr 1; push_cast; ring
+
+private theorem symCapp_eventually_exp_bounds {ε : ℝ} (hε1 : ε < 1)
     (d_w E_deg D_all : ℕ) (C_const : ℝ) {p q : ℕ}
     (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε) :
     ∀ᶠ n : ℕ in atTop,
@@ -918,12 +956,12 @@ theorem symCapp_eventually_exp_bounds {ε : ℝ} (hε1 : ε < 1)
     eventually_nat_mul_log_rpow_le_rpow (a := 1 - 3 * α / 20) (b := 1) 2 (by linarith)
       (2560000 * ((d_w : ℝ) + 6)),
     eventually_nat_mul_log_rpow_le_rpow (a := α / 20) (b := 1) 1 (by linarith) (80 : ℝ),
-    eventually_nat_mul_rpow_le_rpow (a := α / 20) (b := 1) (by linarith) (16 : ℝ),
-    eventually_nat_mul_rpow_le_rpow (a := 0) (b := 1) (by norm_num) (64000 : ℝ),
-    eventually_nat_mul_rpow_le_rpow (a := ε / 100) (b := α / 20) (by linarith) (6 : ℝ),
+    eventually_mul_rpow_le_rpow (a := α / 20) (b := 1) (by linarith) (16 : ℝ),
+    eventually_mul_rpow_le_rpow (a := 0) (b := 1) (by norm_num) (64000 : ℝ),
+    eventually_mul_rpow_le_rpow (a := ε / 100) (b := α / 20) (by linarith) (6 : ℝ),
     eventually_nat_mul_log_rpow_le_rpow (a := 0) (b := α / 20) 2 (by linarith)
       (64 * (((E_deg + 4) * D_all : ℝ) + 60)),
-    eventually_nat_mul_rpow_le_rpow (a := 0) (b := α / 20) (by linarith)
+    eventually_mul_rpow_le_rpow (a := 0) (b := α / 20) (by linarith)
       (8 * (|Real.logb 2 (max C_const 1 + 16)| + 30)),
     eventually_nat_mul_log_rpow_le_rpow (a := 0) (b := ε / 200) 1 (by linarith) (24 : ℝ)]
     with n hn hL1 hL2 hL3 hL4 hT1 hT2 hT3 hE8
@@ -971,8 +1009,7 @@ theorem symCapp_eventually_exp_bounds {ε : ℝ} (hε1 : ε < 1)
     linarith only [hnl, hlg_ln, hE8]
   exact ⟨by linarith, by linarith, by linarith, by linarith, hE8'⟩
 
-/-- Asymptotic parameter bundle for Theorem 5.4 (`exists_capp_xor_symThr`). -/
-theorem symCapp_eventually_params {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1) (K₀ : ℝ)
+private theorem symCapp_eventually_params {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1) (K₀ : ℝ)
     (d_w E_deg D_all : ℕ) (C_const : ℝ) {p q : ℕ}
     (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε)
     (hE_deg : d_w + 5 ≤ E_deg) :
@@ -999,10 +1036,10 @@ theorem symCapp_eventually_params {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1) (K�
       32 * max K₀ 1 * (n : ℝ) ^ (13 / 20 * α - ε) ≤ (1 / 2) * (n : ℝ) ^ (-ε / 4) ∧
       512 * max K₀ 1 * (n : ℝ) ^ (d_w + 4 : ℝ) ≤ (n : ℝ) ^ (E_deg : ℝ) := by
     filter_upwards [eventually_ge_atTop (16 : ℕ),
-      eventually_nat_mul_rpow_le_rpow (a := α / 20) (b := 1) (by linarith) (8 : ℝ),
-      eventually_nat_mul_rpow_le_rpow (a := 13 / 20 * α - ε) (b := -ε / 4) (by linarith)
+      eventually_mul_rpow_le_rpow (a := α / 20) (b := 1) (by linarith) (8 : ℝ),
+      eventually_mul_rpow_le_rpow (a := 13 / 20 * α - ε) (b := -ε / 4) (by linarith)
         (64 * max K₀ 1),
-      eventually_nat_mul_rpow_le_rpow (a := (d_w + 4 : ℝ)) (b := (E_deg : ℝ))
+      eventually_mul_rpow_le_rpow (a := (d_w + 4 : ℝ)) (b := (E_deg : ℝ))
         (by exact_mod_cast (by omega : d_w + 4 < E_deg)) (512 * max K₀ 1)]
       with n hn hk2 hbad hE
     have hX1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
@@ -1016,7 +1053,7 @@ theorem symCapp_eventually_params {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1) (K�
       tendsto_natCast_atTop_atTop.eventually
         (Real.eventually_logb_le_mul_rpow (r := 2) one_lt_two (by linarith : (0 : ℝ) < ε / 500)
           (show (0 : ℝ) < (4 / ε)⁻¹ by positivity)),
-      eventually_nat_mul_rpow_le_rpow (a := 0) (b := ε / 500) (by linarith) (4 : ℝ)]
+      eventually_mul_rpow_le_rpow (a := 0) (b := ε / 500) (by linarith) (4 : ℝ)]
       with n hn hlg h4
     have hX0 : (0 : ℝ) < (n : ℝ) := by positivity
     rw [Real.rpow_zero, mul_one] at h4
@@ -1043,8 +1080,7 @@ theorem symCapp_eventually_params {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1) (K�
   obtain ⟨hb1, hb2, hb3, hb4, hb5⟩ := h3'
   exact ⟨ha1, ha2, ha3, ha4, ha5, h2', ha6, hb1, hb2, hb3, hb4, hb5⟩
 
-/-- Lower and upper bounds on `ctwPartK p q n` and `ctwFreeT p q n`. -/
-theorem ctwPartK_freeT_bounds {p q n : ℕ} {ε : ℝ}
+private theorem ctwPartK_freeT_bounds {p q n : ℕ} {ε : ℝ}
     (h8n : 8 ≤ n)
     (hk1 : (1 : ℝ) ≤ (n : ℝ) ^ (((p : ℝ) / q) / 20))
     (hk2 : 2 * (n : ℝ) ^ (((p : ℝ) / q) / 20) ≤ (n : ℝ) / 4)
@@ -1073,7 +1109,8 @@ theorem ctwPartK_freeT_bounds {p q n : ℕ} {ε : ℝ}
     have h1 : ((min n (max 1 ⌈(n : ℝ) ^ (α / 20)⌉₊) : ℕ) : ℝ) ≤
         ((max 1 ⌈(n : ℝ) ^ (α / 20)⌉₊ : ℕ) : ℝ) := Nat.cast_le.mpr (min_le_right _ _)
     have h2 : ((max 1 ⌈(n : ℝ) ^ (α / 20)⌉₊ : ℕ) : ℝ) ≤ 2 * (n : ℝ) ^ (α / 20) := by
-      push_cast; exact max_le (by linarith) (by linarith)
+      rw [Nat.cast_max]
+      exact max_le (by cast_linarith) (by cast_linarith)
     exact h1.trans h2
   set den := max 1 ⌈(n : ℝ) ^ (3 * α / 5)⌉₊
   have hden_nat : 0 < den := lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 _)
@@ -1093,7 +1130,9 @@ theorem ctwPartK_freeT_bounds {p q n : ℕ} {ε : ℝ}
   have hT_lo : (n : ℝ) ^ (2 - 3 * α / 5) / 2 ≤ ((ctwFreeT p q n + 1 : ℕ) : ℝ) := by
     have hden_le : (den : ℝ) ≤ 2 * (n : ℝ) ^ (3 * α / 5) := by
       have := Nat.ceil_lt_add_one (show (0 : ℝ) ≤ (n : ℝ) ^ (3 * α / 5) by positivity)
-      push_cast [den]; exact max_le (by linarith) (by linarith)
+      dsimp only [den]
+      rw [Nat.cast_max]
+      exact max_le (by cast_linarith) (by cast_linarith)
     have hlt : n ^ 2 < (ctwFreeT p q n + 1) * den := by
       unfold ctwFreeT; rw [hpowT, Nat.add_mul, Nat.one_mul]
       exact Nat.lt_div_mul_add (a := n ^ 2) hden_nat
@@ -1105,8 +1144,7 @@ theorem ctwPartK_freeT_bounds {p q n : ℕ} {ε : ℝ}
     exact (div_le_div_of_nonneg_left (by positivity) hden_pos hden_le).trans h1
   exact ⟨hk_lo, hk_hi, hT_hi, hT_lo⟩
 
-/-- Pointwise schedule, gate-count, encoding-size, and seed-length inequalities for Theorem 5.4. -/
-theorem symCapp_schedule_bounds {p q d_w E_deg : ℕ} {C : XorSymThrCircuit} {ε K₀ : ℝ}
+private theorem symCapp_schedule_bounds {p q d_w E_deg : ℕ} {C : XorSymThrCircuit} {ε K₀ : ℝ}
     (hε1 : ε < 1)
     (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε)
     (h8n : 8 ≤ C.n) (hC1 : 4 * max K₀ 1 * (C.n : ℝ) ^ (5 / 2 - ε) + 1 ≤ (C.n : ℝ) ^ 3)
@@ -1144,18 +1182,21 @@ theorem symCapp_schedule_bounds {p q d_w E_deg : ℕ} {C : XorSymThrCircuit} {ε
   have h4m1_X3 : 4 * (C.leftGates.length : ℝ) + 1 ≤ (C.n : ℝ) ^ 3 := by linarith
   have h4m2_X3 : 4 * (C.rightGates.length : ℝ) + 1 ≤ (C.n : ℝ) ^ 3 := by linarith
   have h4m1_L : 4 * C.leftGates.length + 1 ≤ 2 ^ ctwL C.n := by
-    unfold ctwL; rw [Nat.mul_comm 3, pow_mul]
+    unfold ctwL
+    rw [Nat.mul_comm 3, pow_mul]
     exact (by exact_mod_cast h4m1_X3 : 4 * C.leftGates.length + 1 ≤ C.n ^ 3).trans
       (Nat.pow_le_pow_left hn2.le 3)
   have h4m2_L : 4 * C.rightGates.length + 1 ≤ 2 ^ ctwL C.n := by
-    unfold ctwL; rw [Nat.mul_comm 3, pow_mul]
+    unfold ctwL
+    rw [Nat.mul_comm 3, pow_mul]
     exact (by exact_mod_cast h4m2_X3 : 4 * C.rightGates.length + 1 ≤ C.n ^ 3).trans
       (Nat.pow_le_pow_left hn2.le 3)
   have hwL : 2 * ctwW p q C.n + 1 ≤ 2 ^ ctwL C.n := by
     have hwn : ctwW p q C.n ≤ C.n := by
       exact_mod_cast (hw_hi.trans ((Real.rpow_le_rpow_of_exponent_le hX1 (by linarith)).trans_eq
         (Real.rpow_one _)))
-    unfold ctwL; rw [Nat.mul_comm 3, pow_mul]
+    unfold ctwL
+    rw [Nat.mul_comm 3, pow_mul]
     have : C.n ≤ C.n ^ 2 := Nat.le_self_pow (by decide) C.n
     exact (by nlinarith : 2 * ctwW p q C.n + 1 ≤ C.n ^ 3).trans (Nat.pow_le_pow_left hn2.le 3)
   obtain ⟨hk_lo, hk_hi, hT_hi, hT_lo⟩ := ctwPartK_freeT_bounds h8n hk1 hk2 hT1 hT2
@@ -1169,26 +1210,35 @@ theorem symCapp_schedule_bounds {p q d_w E_deg : ℕ} {C : XorSymThrCircuit} {ε
       have : (1 : ℝ) ≤ max K₀ 1 := le_max_right _ _
       nlinarith
     have hX1d : (C.n : ℝ) ^ d_w + 1 ≤ 2 * (C.n : ℝ) ^ d_w := by
-      have := one_le_pow₀ hX1 (n := d_w); linarith
+      have := one_le_pow₀ hX1 (n := d_w)
+      linarith
     have hmul : 32 * ((C.leftGates.length : ℝ) + (C.rightGates.length : ℝ) + 1) * ((C.n : ℝ) + 1) *
         ((C.n : ℝ) ^ d_w + 1) ≤ 512 * max K₀ 1 * (C.n : ℝ) ^ (d_w + 4 : ℝ) := by
       have hbd := mul_le_mul (mul_le_mul (mul_le_mul_of_nonneg_left h3 (by norm_num : (0 : ℝ) ≤ 32))
         (show (C.n : ℝ) + 1 ≤ 2 * (C.n : ℝ) by linarith) (by positivity) (by positivity)) hX1d
         (by positivity) (by positivity)
       refine hbd.trans_eq ?_
-      rw [show (d_w + 4 : ℝ) = ((d_w + 4 : ℕ) : ℝ) by push_cast; ring, Real.rpow_natCast, pow_add]
+      rw [show (d_w + 4 : ℝ) = ((d_w + 4 : ℕ) : ℝ) by
+          push_cast
+          ring,
+        Real.rpow_natCast, pow_add]
       ring
     have hcast : ((encXorSymThrCircuit C).length : ℝ) ≤ ((C.n ^ E_deg : ℕ) : ℝ) := by
-      rw [Nat.cast_pow, ← Real.rpow_natCast]; exact (h1.trans hmul).trans hE_dom
+      rw [Nat.cast_pow, ← Real.rpow_natCast]
+      exact (h1.trans hmul).trans hE_dom
     exact_mod_cast hcast
   have hrL_le : 2 * (ctwR p q C.n : ℝ) * (ctwL C.n : ℝ) ≤ (C.n : ℝ) ^ (ε / 100) := by
     have hAA : (C.n : ℝ) ^ (ε / 100) = (C.n : ℝ) ^ (ε / 200) * (C.n : ℝ) ^ (ε / 200) := by
-      rw [← Real.rpow_add hX0]; congr 1; ring
-    rw [hAA]; unfold ctwL; push_cast; nlinarith [Real.rpow_nonneg hX0.le (ε / 200)]
+      rw [← Real.rpow_add hX0]
+      congr 1
+      ring
+    have hnn := Real.rpow_nonneg hX0.le (ε / 200)
+    rw [hAA]
+    unfold ctwL
+    cast_nlinarith
   exact ⟨h4m1_L, h4m2_L, hwL, hk_lo, hk_hi, hT_hi, hT_lo, hE_bd, hrL_le⟩
 
-/-- Step-count and seed-length bounds for Theorem 5.4. -/
-theorem symCapp_steps_le {p q : ℕ} {C : XorSymThrCircuit} {ε : ℝ}
+private theorem symCapp_steps_le {p q : ℕ} {C : XorSymThrCircuit} {ε : ℝ}
     (hε : 0 < ε) (hε1 : ε < 1) (h8n : 8 ≤ C.n)
     (h4m1_X3 : 4 * (C.leftGates.length : ℝ) + 1 ≤ (C.n : ℝ) ^ 3)
     (h4m2_X3 : 4 * (C.rightGates.length : ℝ) + 1 ≤ (C.n : ℝ) ^ 3)
@@ -1202,28 +1252,23 @@ theorem symCapp_steps_le {p q : ℕ} {C : XorSymThrCircuit} {ε : ℝ}
   have hX0 : (0 : ℝ) < (C.n : ℝ) := by linarith
   have hlog_le : (Nat.log 2 C.n : ℝ) ≤ Real.logb 2 (C.n : ℝ) := Real.natLog_le_logb C.n 2
   have hlg0 : 0 ≤ Real.logb 2 (C.n : ℝ) := Real.logb_nonneg one_lt_two hX1
-  have hX2 : (C.n : ℝ) ≤ (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ) + 3) := by
-    calc (C.n : ℝ) = (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ)) :=
-          (Real.rpow_logb two_pos (by norm_num) hX0).symm
-      _ ≤ (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ) + 3) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-  have hX3 : (C.n : ℝ) ^ 3 ≤ (2 : ℝ) ^ (3 * (Real.logb 2 (C.n : ℝ) + 3)) := by
-    calc (C.n : ℝ) ^ 3 ≤ ((2 : ℝ) ^ (Real.logb 2 (C.n : ℝ) + 3)) ^ 3 :=
-          pow_le_pow_left₀ hX0.le hX2 3
-      _ = _ := by
-          rw [← Real.rpow_natCast (_ ^ _), ← Real.rpow_mul two_pos.le]; congr 1; push_cast; ring
+  have hX3 := nat_pow_three_le_two_pow_logb_add_three (by omega : 1 ≤ C.n)
   have hsteps_exp : ((symCappTotalSteps p q C + 1 : ℕ) : ℝ) ≤
       (2 : ℝ) ^ (2 * (C.n : ℝ) ^ (ε / 100) + 20 * (Real.logb 2 (C.n : ℝ) + 3) ^ 2) := by
     have hA (m : ℕ) (hm : 4 * (m : ℝ) + 1 ≤ (C.n : ℝ) ^ 3) :
         ((symCappNumA C.n m : ℕ) : ℝ) ≤ (2 : ℝ) ^ (9 * (Real.logb 2 (C.n : ℝ) + 3) ^ 2) := by
-      unfold symCappNumA; push_cast
+      unfold symCappNumA
+      push_cast
       have hK : (ctwK C.n : ℝ) + 1 ≤ 3 * (Real.logb 2 (C.n : ℝ) + 3) := by
-        unfold ctwK; push_cast; linarith
+        unfold ctwK
+        cast_linarith
       calc (4 * (m : ℝ) + 1) ^ (ctwK C.n + 1)
           ≤ ((2 : ℝ) ^ (3 * (Real.logb 2 (C.n : ℝ) + 3))) ^ (ctwK C.n + 1) :=
             pow_le_pow_left₀ (by positivity) (hm.trans hX3) _
         _ = (2 : ℝ) ^ (3 * (Real.logb 2 (C.n : ℝ) + 3) * ((ctwK C.n : ℝ) + 1)) := by
-            rw [← Real.rpow_natCast (_ ^ _), ← Real.rpow_mul two_pos.le]; push_cast; rfl
+            rw [← Real.rpow_natCast (_ ^ _), ← Real.rpow_mul two_pos.le]
+            push_cast
+            rfl
         _ ≤ (2 : ℝ) ^ (9 * (Real.logb 2 (C.n : ℝ) + 3) ^ 2) :=
             Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith)
     have hS : (2 : ℝ) ^ (2 * ctwR p q C.n * ctwL C.n) ≤ (2 : ℝ) ^ ((C.n : ℝ) ^ (ε / 100)) := by
@@ -1231,7 +1276,8 @@ theorem symCapp_steps_le {p q : ℕ} {C : XorSymThrCircuit} {ε : ℝ}
       exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by exact_mod_cast hrL_le)
     have hprod : ((symCappTotalSteps p q C : ℕ) : ℝ) ≤
         (2 : ℝ) ^ ((C.n : ℝ) ^ (ε / 100) + 18 * (Real.logb 2 (C.n : ℝ) + 3) ^ 2) := by
-      unfold symCappTotalSteps; push_cast
+      unfold symCappTotalSteps
+      push_cast
       calc (2 : ℝ) ^ (2 * ctwR p q C.n * ctwL C.n) *
             ((symCappNumA C.n C.leftGates.length : ℝ) *
               (symCappNumA C.n C.rightGates.length : ℝ))
@@ -1240,12 +1286,16 @@ theorem symCapp_steps_le {p q : ℕ} {C : XorSymThrCircuit} {ε : ℝ}
               (2 : ℝ) ^ (9 * (Real.logb 2 (C.n : ℝ) + 3) ^ 2)) :=
             mul_le_mul hS (mul_le_mul (hA _ h4m1_X3) (hA _ h4m2_X3) (by positivity) (by positivity))
               (by positivity) (by positivity)
-        _ = _ := by rw [← Real.rpow_add two_pos, ← Real.rpow_add two_pos]; congr 1; ring
+        _ = _ := by
+            rw [← Real.rpow_add two_pos, ← Real.rpow_add two_pos]
+            congr 1
+            ring
     have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((C.n : ℝ) ^ (ε / 100) + 18 * (Real.logb 2 (C.n : ℝ) + 3) ^ 2) :=
       Real.one_le_rpow (by norm_num) (by positivity)
     have h2 : (2 : ℝ) ^ ((C.n : ℝ) ^ (ε / 100) + 18 * (Real.logb 2 (C.n : ℝ) + 3) ^ 2) + 1 ≤
         (2 : ℝ) ^ ((C.n : ℝ) ^ (ε / 100) + 18 * (Real.logb 2 (C.n : ℝ) + 3) ^ 2 + 1) := by
-      rw [Real.rpow_add_one two_pos.ne']; linarith
+      rw [Real.rpow_add_one two_pos.ne']
+      linarith
     push_cast
     exact (by linarith : (symCappTotalSteps p q C : ℝ) + 1 ≤ _).trans
       (h2.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num)
@@ -1253,15 +1303,15 @@ theorem symCapp_steps_le {p q : ℕ} {C : XorSymThrCircuit} {ε : ℝ}
   have hsteps_lt : symCappTotalSteps p q C + 1 ≤ 2 ^ C.n := by
     have : ((symCappTotalSteps p q C + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ (C.n : ℝ) :=
       hsteps_exp.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
-    rw [Real.rpow_natCast] at this; exact_mod_cast this
+    rw [Real.rpow_natCast] at this
+    exact_mod_cast this
   have hRL_le : 2 * ctwR p q C.n * ctwL C.n ≤ C.n := by
     have h1 : (C.n : ℝ) ^ (ε / 100) ≤ (C.n : ℝ) :=
       (Real.rpow_le_rpow_of_exponent_le hX1 (by linarith)).trans_eq (Real.rpow_one _)
     exact_mod_cast hrL_le.trans h1
   exact ⟨hsteps_exp, hsteps_lt, hRL_le⟩
 
-/-- Partition-finder box bound `findPartBoxN ≤ 2 ^ (n - k)` for Theorem 5.4. -/
-theorem symCapp_findPartBoxN_le {p q : ℕ} {C : XorSymThrCircuit}
+private theorem symCapp_findPartBoxN_le {p q : ℕ} {C : XorSymThrCircuit}
     (h8n : 8 ≤ C.n)
     (h4m1_X3 : 4 * (C.leftGates.length : ℝ) + 1 ≤ (C.n : ℝ) ^ 3)
     (h4m2_X3 : 4 * (C.rightGates.length : ℝ) + 1 ≤ (C.n : ℝ) ^ 3)
@@ -1274,16 +1324,7 @@ theorem symCapp_findPartBoxN_le {p q : ℕ} {C : XorSymThrCircuit}
   have hX1 : (1 : ℝ) ≤ (C.n : ℝ) := by exact_mod_cast (by omega : 1 ≤ C.n)
   have hX0 : (0 : ℝ) < (C.n : ℝ) := by linarith
   have hlg0 : 0 ≤ Real.logb 2 (C.n : ℝ) := Real.logb_nonneg one_lt_two hX1
-  have hX2 : (C.n : ℝ) ≤ (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ) + 3) := by
-    calc (C.n : ℝ) = (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ)) :=
-          (Real.rpow_logb two_pos (by norm_num) hX0).symm
-      _ ≤ (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ) + 3) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-  have hX3 : (C.n : ℝ) ^ 3 ≤ (2 : ℝ) ^ (3 * (Real.logb 2 (C.n : ℝ) + 3)) := by
-    calc (C.n : ℝ) ^ 3 ≤ ((2 : ℝ) ^ (Real.logb 2 (C.n : ℝ) + 3)) ^ 3 :=
-          pow_le_pow_left₀ hX0.le hX2 3
-      _ = _ := by
-          rw [← Real.rpow_natCast (_ ^ _), ← Real.rpow_mul two_pos.le]; congr 1; push_cast; ring
+  have hX3 := nat_pow_three_le_two_pow_logb_add_three (by omega : 1 ≤ C.n)
   have h1 : (findPartBoxN C.n (ctwPartK p q C.n) (C.leftGates ++ C.rightGates) : ℝ) ≤
       (2 : ℝ) ^ ((2 * (C.n : ℝ) ^ (α / 20) + 3) * (Real.logb 2 (C.n : ℝ) + 3) +
         (C.n : ℝ) / 2 + 10) := by
@@ -1297,7 +1338,9 @@ theorem symCapp_findPartBoxN_le {p q : ℕ} {C : XorSymThrCircuit}
         have : (C.n : ℝ) ≤ (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ)) := by
           rw [Real.rpow_logb two_pos (by norm_num) hX0]
         have : (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ) + 3) = 8 * (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ)) := by
-          rw [Real.rpow_add two_pos]; norm_num; ring
+          rw [Real.rpow_add two_pos]
+          norm_num
+          ring
         linarith
       have hp1 : ((C.n : ℝ) + 1) ^ (ctwPartK p q C.n) ≤
           (2 : ℝ) ^ ((2 * (C.n : ℝ) ^ (α / 20)) * (Real.logb 2 (C.n : ℝ) + 3)) := by
@@ -1309,11 +1352,13 @@ theorem symCapp_findPartBoxN_le {p q : ℕ} {C : XorSymThrCircuit}
               (mul_le_mul_of_nonneg_right hk_hi (by linarith))
       have h1ge : (1 : ℝ) ≤ (2 : ℝ) ^ ((2 * (C.n : ℝ) ^ (α / 20)) * (Real.logb 2 (C.n : ℝ) + 3)) :=
         Real.one_le_rpow (by norm_num) (by positivity)
-      rw [Nat.cast_add, Nat.cast_one, Real.rpow_add_one two_pos.ne']; linarith
+      rw [Nat.cast_add, Nat.cast_one, Real.rpow_add_one two_pos.ne']
+      linarith
     have hB : (((C.leftGates ++ C.rightGates).length + 1 : ℕ) : ℝ) ≤
         (2 : ℝ) ^ (3 * (Real.logb 2 (C.n : ℝ) + 3) + 1) := by
       have hgs : ((C.leftGates ++ C.rightGates).length : ℝ) + 1 ≤ (C.n : ℝ) ^ 3 := by
-        simp only [List.length_append, Nat.cast_add]; linarith
+        simp only [List.length_append, Nat.cast_add]
+        linarith
       rw [Nat.cast_add, Nat.cast_one, Real.rpow_add_one two_pos.ne']
       have : (1 : ℝ) ≤ (2 : ℝ) ^ (3 * (Real.logb 2 (C.n : ℝ) + 3)) :=
         Real.one_le_rpow (by norm_num) (by positivity)
@@ -1327,7 +1372,8 @@ theorem symCapp_findPartBoxN_le {p q : ℕ} {C : XorSymThrCircuit}
         linarith
       have hpow : (2 : ℝ) ^ ((C.n - ctwPartK p q C.n + 1) / 2 : ℕ) ≤
           (2 : ℝ) ^ ((C.n : ℝ) / 2 + 1) := by
-        rw [← Real.rpow_natCast]; exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hdiv
+        rw [← Real.rpow_natCast]
+        exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hdiv
       rw [Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one,
         show (C.n : ℝ) / 2 + 2 = ((C.n : ℝ) / 2 + 1) + 1 by ring, Real.rpow_add_one two_pos.ne']
       have : (1 : ℝ) ≤ (2 : ℝ) ^ ((C.n : ℝ) / 2 + 1) :=
@@ -1340,16 +1386,19 @@ theorem symCapp_findPartBoxN_le {p q : ℕ} {C : XorSymThrCircuit}
             (by positivity) (by positivity)
       _ = (2 : ℝ) ^ ((2 * (C.n : ℝ) ^ (α / 20) + 3) * (Real.logb 2 (C.n : ℝ) + 3) +
             (C.n : ℝ) / 2 + 4) := by
-          rw [← Real.rpow_add two_pos, ← Real.rpow_add two_pos]; congr 1; ring
+          rw [← Real.rpow_add two_pos, ← Real.rpow_add two_pos]
+          congr 1
+          ring
       _ ≤ _ := Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
   have h2 : (2 : ℝ) ^ ((2 * (C.n : ℝ) ^ (α / 20) + 3) * (Real.logb 2 (C.n : ℝ) + 3) +
       (C.n : ℝ) / 2 + 10) ≤ (2 : ℝ) ^ ((C.n - ctwPartK p q C.n : ℕ) : ℝ) := by
     refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-    rw [Nat.cast_sub (ctwPartK_le p q C.n)]; linarith
-  rw [Real.rpow_natCast] at h2; exact_mod_cast h1.trans h2
+    rw [Nat.cast_sub (ctwPartK_le p q C.n)]
+    linarith
+  rw [Real.rpow_natCast] at h2
+  exact_mod_cast h1.trans h2
 
-/-- Coppersmith-batch regime exponent inequality for Theorem 5.4. -/
-theorem symCapp_reg_exp_le {p q d_w n : ℕ} {ε : ℝ}
+private theorem symCapp_reg_exp_le {p q d_w n : ℕ} {ε : ℝ}
     (hε1 : ε < 1)
     (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε)
     (h8n : 8 ≤ n)
@@ -1368,8 +1417,8 @@ theorem symCapp_reg_exp_le {p q d_w n : ℕ} {ε : ℝ}
   have hX1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
   have hX0 : (0 : ℝ) < (n : ℝ) := lt_of_lt_of_le zero_lt_one hX1
   have hlog_le : (Nat.log 2 n : ℝ) ≤ Real.logb 2 (n : ℝ) := Real.natLog_le_logb n 2
-  have hL : (ctwL n : ℝ) ≤ 3 * (Real.logb 2 (n : ℝ) + 3) := by unfold ctwL; push_cast; linarith
-  have hK : (ctwK n : ℝ) + 1 ≤ 3 * (Real.logb 2 (n : ℝ) + 3) := by unfold ctwK; push_cast; linarith
+  have hL : (ctwL n : ℝ) ≤ 3 * (Real.logb 2 (n : ℝ) + 3) := by unfold ctwL; cast_linarith
+  have hK : (ctwK n : ℝ) + 1 ≤ 3 * (Real.logb 2 (n : ℝ) + 3) := by unfold ctwK; cast_linarith
   have hlg0 : 0 ≤ Real.logb 2 (n : ℝ) := Real.logb_nonneg one_lt_two hX1
   have h1w : (1 : ℝ) ≤ (n : ℝ) ^ (1 - α / 5) := Real.one_le_rpow hX1 (by linarith)
   have hdw0 : (0 : ℝ) ≤ (d_w : ℝ) := Nat.cast_nonneg _
@@ -1403,7 +1452,8 @@ theorem symCapp_reg_exp_le {p q d_w n : ℕ} {ε : ℝ}
       nlinarith [mul_le_mul_of_nonneg_right hsq1 (Real.rpow_nonneg hX0.le (1 - α / 5))]
     have hpos := mul_nonneg (sq_nonneg (Real.logb 2 (n : ℝ) + 3))
       (Real.rpow_nonneg hX0.le (1 - α / 5))
-    dsimp only [Pexp]; push_cast; nlinarith
+    dsimp only [Pexp]
+    cast_nlinarith
   have hk_fac : 2 * (ctwPartK p q n : ℝ) + 3 ≤ 7 * (n : ℝ) ^ (α / 20) := by linarith
   have hprod_le : 27 * ((2 * (ctwPartK p q n : ℝ) + 3) *
       ((Pexp : ℝ) + 2 * (ctwPartK p q n : ℝ) + 4)) + 54 ≤
@@ -1434,9 +1484,8 @@ theorem symCapp_reg_exp_le {p q d_w n : ℕ} {ε : ℝ}
     exact_mod_cast this
   omega
 
-/-- Collapse the regime runtime bound of `symCappEstTime_le_of_regime` into
-`2 ^ (n - n ^ (ε / 100))`. -/
-theorem symCapp_runtime_le_subexp {p q d_i d_s c_b d_p E_deg : ℕ} {C : XorSymThrCircuit} {ε : ℝ}
+private theorem symCapp_runtime_le_subexp {p q d_i d_s c_b d_p E_deg : ℕ} {C : XorSymThrCircuit}
+    {ε : ℝ}
     (h8n : 8 ≤ C.n)
     (hT : symCappEstTime p q d_i d_s c_b d_p C ≤
       (92 * 11 ^ c_b * 80 ^ (c_b + 1) + 64) * (symCappTotalSteps p q C + 1) *
@@ -1467,11 +1516,7 @@ theorem symCapp_runtime_le_subexp {p q d_i d_s c_b d_p E_deg : ℕ} {C : XorSymT
       (400 : ℝ) ^ D_all * (2 : ℝ) ^ (((E_deg + 4) * D_all : ℝ) * (Real.logb 2 (C.n : ℝ) + 3)) := by
     have h1 : 200 * ((C.n : ℝ) ^ (E_deg + 4) + 1) ≤ 400 * (C.n : ℝ) ^ (E_deg + 4) := by
       have := one_le_pow₀ hX1 (n := E_deg + 4); linarith
-    have hX2 : (C.n : ℝ) ≤ (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ) + 3) := by
-      calc (C.n : ℝ) = (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ)) :=
-            (Real.rpow_logb two_pos (by norm_num) hX0).symm
-        _ ≤ (2 : ℝ) ^ (Real.logb 2 (C.n : ℝ) + 3) :=
-            Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+    have hX2 := nat_le_two_pow_logb_add_three (by omega : 1 ≤ C.n)
     calc (200 * ((C.n : ℝ) ^ (E_deg + 4) + 1)) ^ D_all
         ≤ (400 * (C.n : ℝ) ^ (E_deg + 4)) ^ D_all := pow_le_pow_left₀ (by positivity) h1 _
       _ = (400 : ℝ) ^ D_all * ((C.n : ℝ) ^ (E_deg + 4)) ^ D_all := mul_pow _ _ _
@@ -1522,7 +1567,7 @@ theorem symCapp_runtime_le_subexp {p q d_i d_s c_b d_p E_deg : ℕ} {C : XorSymT
 /-- **Theorem 5.4** ([Chen, Tal, Wang, Section 5.2, Theorem 5.4, pp. 16–18][ChenTalWang2026]):
 for every `0 < ε < 1`, size constant `K₀ : ℝ`, and polynomial weight-bit exponent `d_w : ℕ`,
 there is a deterministic `MultiTapeTM` estimator `est : XorSymThrCircuit → ℚ` running in time and
-space `T` such that for all sufficiently large `n` and every `⊕₂ ∘ SYM^{≤ K₀ n^{2.5 - ε}} ∘ THR`
+space `O(T)` such that for all sufficiently large `n` and every `⊕₂ ∘ SYM^{≤ K₀ n^{2.5 - ε}} ∘ THR`
 circuit `C` on `n` inputs with weight bit-width `≤ n ^ d_w`:
 1. `(T C : ℝ) ≤ 2 ^ (n - n ^ (ε / 100))`, and
 2. `|(est C : ℝ) - C.accProb| ≤ n ^ (-ε / 4)`. -/
@@ -1538,20 +1583,12 @@ theorem exists_capp_xor_symThr {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1) (K₀ :
         C.maxWeightBits ≤ n ^ d_w →
         (T C : ℝ) ≤ 2 ^ ((n : ℝ) - (n : ℝ) ^ (ε / 100)) ∧
         |(est C : ℝ) - C.accProb| ≤ (n : ℝ) ^ (-ε / 4) := by
-  obtain ⟨rQ, hrQ_lo, hrQ_hi⟩ := exists_rat_btwn (show 99 / 100 * ε < ε by linarith)
-  have hrQ_pos : (0 : ℚ) < rQ := by exact_mod_cast (by linarith : (0 : ℝ) < (rQ : ℝ))
-  let p : ℕ := rQ.num.toNat
-  let q : ℕ := rQ.den
-  have hq : q ≠ 0 := rQ.den_nz
-  have hpq_eq : ((p : ℝ) / (q : ℝ)) = (rQ : ℝ) := by
-    rw [Rat.cast_def]
-    have hnum : (p : ℤ) = rQ.num := Int.toNat_of_nonneg (Rat.num_pos.mpr hrQ_pos).le
-    rw [(by exact_mod_cast hnum : (p : ℝ) = (rQ.num : ℝ))]
+  obtain ⟨p, q, hq, hα_lo, hα_hi⟩ :=
+    exists_nat_ratio_btwn (by positivity : (0 : ℝ) ≤ 99 / 100 * ε)
+      (by linarith : (99 / 100 : ℝ) * ε < ε)
   obtain ⟨d_i, d_s, c_b, d_p, hest_o⟩ := computableInO_symCappEst p q hq
   refine ⟨symCappEst p q, symCappEstTime p q d_i d_s c_b d_p, hest_o, ?_⟩
   set α : ℝ := (p : ℝ) / (q : ℝ)
-  have hα_lo : 99 / 100 * ε < α := hpq_eq.symm ▸ hrQ_lo
-  have hα_hi : α < ε := hpq_eq.symm ▸ hrQ_hi
   let E_deg : ℕ := d_w + 5
   let D_all : ℕ := max (max d_i d_s) (max (3 * c_b + 4) d_p) + 1
   let C_const : ℝ := (92 * 11 ^ c_b * 80 ^ (c_b + 1) + 64) * (400 : ℝ) ^ D_all

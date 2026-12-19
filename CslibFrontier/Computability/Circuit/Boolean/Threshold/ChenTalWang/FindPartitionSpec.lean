@@ -72,8 +72,7 @@ enc_structure encFindPartState : FindPartState where
 @[expose] def findPartKey (bVal bG bI valKey : ℕ) (isMin : Bool) (gIdx iIdx : ℕ) : List Bool :=
   lowBits bVal valKey ++ [isMin] ++ lowBits bG gIdx ++ lowBits bI iIdx
 
-/-- Exact `evalBits` value of `findPartKey`. -/
-theorem evalBits_findPartKey {bVal bG bI valKey gIdx iIdx : ℕ} (isMin : Bool)
+private theorem evalBits_findPartKey {bVal bG bI valKey gIdx iIdx : ℕ} (isMin : Bool)
     (hv : valKey < 2 ^ bVal) (hg : gIdx < 2 ^ bG) (hi : iIdx < 2 ^ bI) :
     evalBits (bVal + 1 + bG + bI) (findPartKey bVal bG bI valKey isMin gIdx iIdx) =
       valKey + 2 ^ bVal * (isMin.toNat + 2 * (gIdx + 2 ^ bG * iIdx)) := by
@@ -86,8 +85,7 @@ theorem evalBits_findPartKey {bVal bG bI valKey gIdx iIdx : ℕ} (isMin : Bool)
     evalBits_lowBits bI iIdx hi]
   ring
 
-/-- Equality test on `evalBits` of `findPartKey` decomposes coordinatewise. -/
-theorem findPartKey_beq_iff {bVal bG bI v1 v2 g1 g2 i1 i2 : ℕ} {b1 b2 : Bool}
+private theorem findPartKey_beq_iff {bVal bG bI v1 v2 g1 g2 i1 i2 : ℕ} {b1 b2 : Bool}
     (hv1 : v1 < 2 ^ bVal) (hv2 : v2 < 2 ^ bVal) (hg1 : g1 < 2 ^ bG) (hg2 : g2 < 2 ^ bG)
     (hi1 : i1 < 2 ^ bI) (hi2 : i2 < 2 ^ bI) :
     (evalBits (bVal + 1 + bG + bI) (findPartKey bVal bG bI v1 b1 g1 i1) ==
@@ -193,9 +191,7 @@ streaming fold. -/
 
 /-! ### 2. Exactness of the batched radix sort and streaming fold -/
 
-/-- Filtering `List.zipWith Prod.mk xs (List.range xs.length)` by index `idx` returns
-`[(xs[idx], idx)]` when `idx < xs.length` and `[]` otherwise. -/
-theorem filter_zipWith_range {α : Type*} (xs : List α) (idx : ℕ) :
+private theorem filter_zipWith_range {α : Type*} (xs : List α) (idx : ℕ) :
     (List.zipWith Prod.mk xs (List.range xs.length)).filter (fun p => decide (p.2 = idx)) =
       if h : idx < xs.length then [(xs[idx], idx)] else [] := by
   have hfin : List.zipWith Prod.mk xs (List.range xs.length) =
@@ -226,8 +222,7 @@ theorem filter_zipWith_range {α : Type*} (xs : List α) (idx : ℕ) :
     fun j => (xs[j.val], j.val)) = _
   rw [hf]; split_ifs <;> simp
 
-/-- Decompose `List.range (2 ^ (bVal + 1 + bG + bI))` into nested `(iIdx, gIdx, isMin, valKey)`. -/
-theorem range_pow_split4 {α : Type*} (bVal bG bI : ℕ) (f : ℕ → List α) :
+private theorem range_pow_split4 {α : Type*} (bVal bG bI : ℕ) (f : ℕ → List α) :
     (List.range (2 ^ (bVal + 1 + bG + bI))).flatMap f =
       (List.range (2 ^ bI)).flatMap fun iIdx =>
       (List.range (2 ^ bG)).flatMap fun gIdx =>
@@ -237,7 +232,8 @@ theorem range_pow_split4 {α : Type*} (bVal bG bI : ℕ) (f : ℕ → List α) :
   have hmul : ∀ (A B : ℕ) (h : ℕ → List α),
       (List.range (A * B)).flatMap h =
         (List.range B).flatMap fun q => (List.range A).flatMap fun r => h (r + A * q) := by
-    intro A B h; induction B with
+    intro A B h
+    induction B with
     | zero => simp
     | succ B ih =>
       rw [Nat.mul_succ, List.range_add, List.flatMap_append, ih, List.range_succ,
@@ -254,11 +250,12 @@ theorem range_pow_split4 {α : Type*} (bVal bG bI : ℕ) (f : ℕ → List α) :
   rw [show List.range 2 = [0, 1] by decide]
   rfl
 
-private theorem sum_flatMap_eq {α : Type*} (l : List α) (f : α → List ℕ) :
-    (l.flatMap f).sum = (l.map fun x => (f x).sum).sum := by
-  induction l with
-  | nil => simp
-  | cons a t ih => simp [List.flatMap_cons, ih]
+private theorem findPart_size_bounds (n k : ℕ) (gs : List IntLTFCode) :
+    4 * andEthrBase n gs + 3 < 2 ^ (4 * andEthrBase n gs + 3).size ∧
+    gs.length + 1 < 2 ^ (gs.length + 1).size ∧
+    (sublistsOfLen k (List.range n)).length + 1 <
+      2 ^ ((sublistsOfLen k (List.range n)).length + 1).size :=
+  ⟨Nat.lt_size_self _, Nat.lt_size_self _, Nat.lt_size_self _⟩
 
 private theorem sum_map_eq_filter {α : Type*} (l : List α) (f : α → ℕ) (p : α → Bool)
     (hp : ∀ x ∈ l, p x = false → f x = 0) :
@@ -281,8 +278,7 @@ theorem zipWith_range_mem_lt {α : Type*} {xs : List α} {p : α × ℕ}
   simp only [List.getElem_zipWith, List.getElem_range]
   exact ⟨List.getElem_mem hj, hj⟩
 
-/-- Exact filter count for one `(false, true)` MAX/MIN `findPartKey` record pair. -/
-theorem filter_findPartKey_pair_length {bVal bG bI vMax vMin valKey g' gIdx i' iIdx : ℕ}
+private theorem filter_findPartKey_pair_length {bVal bG bI vMax vMin valKey g' gIdx i' iIdx : ℕ}
     {isMin : Bool} {p1 p2 : ℕ × ℕ}
     (hvMax : vMax < 2 ^ bVal) (hvMin : vMin < 2 ^ bVal) (hv : valKey < 2 ^ bVal)
     (hg' : g' < 2 ^ bG) (hg : gIdx < 2 ^ bG) (hi' : i' < 2 ^ bI) (hi : iIdx < 2 ^ bI) :
@@ -309,9 +305,7 @@ theorem filter_findPartKey_pair_length {bVal bG bI vMax vMin valKey g' gIdx i' i
         exact hc ⟨h.2, h.1.2, h.1.1⟩
       simp only [hc, hne, Bool.false_and, Bool.false_eq_true, ↓reduceIte, List.length_nil]
 
-/-- Collapsing an indicator sum over `(I, i') ∈ subs`, `(L, g') ∈ gs`, and `v ∈ masks` to
-`masks.countP` at `(subs[iIdx], gs[gIdx])` when `valKey` matches parity `rem`. -/
-theorem sum_findPartRecs_indicator (subs : List (List ℕ)) (gs : List IntLTFCode)
+private theorem sum_findPartRecs_indicator (subs : List (List ℕ)) (gs : List IntLTFCode)
     (masks : List (List Bool)) (f : List ℕ → IntLTFCode → List Bool → ℕ)
     (iIdx gIdx valKey rem : ℕ) (hrem : rem < 2) :
     (((findPartSubGate subs gs).flatMap fun sg => masks.map fun v => (sg, v)).map
@@ -320,23 +314,34 @@ theorem sum_findPartRecs_indicator (subs : List (List ℕ)) (gs : List IntLTFCod
       if h : iIdx < subs.length ∧ gIdx < gs.length ∧ valKey % 2 = rem then
         masks.countP fun v => decide (f subs[iIdx] gs[gIdx] v = valKey / 2)
       else 0 := by
-  rw [List.map_flatMap, sum_flatMap_eq, findPartSubGate, List.map_flatMap, sum_flatMap_eq]
+  rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map,
+    findPartSubGate, List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map]
   simp only [List.map_map, Function.comp_def]
   rw [sum_map_eq_filter (List.zipWith Prod.mk subs (List.range subs.length)) _
     (fun si => decide (si.2 = iIdx)) (fun si _ hne => by
       have hne' : si.2 ≠ iIdx := by simpa using hne
-      rw [List.sum_eq_zero]; intro _ h; obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
-      rw [List.sum_eq_zero]; intro _ h2; obtain ⟨_, _, rfl⟩ := List.mem_map.mp h2; simp [hne']),
+      rw [List.sum_eq_zero]
+      intro _ h
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
+      rw [List.sum_eq_zero]
+      intro _ h2
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp h2
+      simp [hne']),
     filter_zipWith_range]
   by_cases hi_lt : iIdx < subs.length
-  · rw [dite_eq_left hi_lt]; simp only [List.map_singleton, List.sum_singleton]
+  · rw [dite_eq_left hi_lt]
+    simp only [List.map_singleton, List.sum_singleton]
     rw [sum_map_eq_filter (List.zipWith Prod.mk gs (List.range gs.length)) _
       (fun gi => decide (gi.2 = gIdx)) (fun gi _ hne => by
         have hne' : gi.2 ≠ gIdx := by simpa using hne
-        rw [List.sum_eq_zero]; intro _ h; obtain ⟨_, _, rfl⟩ := List.mem_map.mp h; simp [hne']),
+        rw [List.sum_eq_zero]
+        intro _ h
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
+        simp [hne']),
       filter_zipWith_range]
     by_cases hg_lt : gIdx < gs.length
-    · rw [dite_eq_left hg_lt]; simp only [List.map_singleton, List.sum_singleton, true_and]
+    · rw [dite_eq_left hg_lt]
+      simp only [List.map_singleton, List.sum_singleton, true_and]
       by_cases hpar : valKey % 2 = rem
       · rw [dite_eq_left ⟨hi_lt, hg_lt, hpar⟩, List.countP_eq_length_filter]
         induction masks with
@@ -346,18 +351,36 @@ theorem sum_findPartRecs_indicator (subs : List (List ℕ)) (gs : List IntLTFCod
           have hiff : (2 * f subs[iIdx] gs[gIdx] v + rem = valKey) ↔
               (f subs[iIdx] gs[gIdx] v = valKey / 2) := by omega
           by_cases hv2 : f subs[iIdx] gs[gIdx] v = valKey / 2
-          · simp only [hiff]; simp only [hv2, ↓reduceIte, decide_true, List.length_cons]; omega
-          · simp only [hiff]; simp only [hv2, ↓reduceIte, decide_false, Bool.false_eq_true,
-              Nat.zero_add]
+          · simp only [hiff]
+            simp only [hv2, ↓reduceIte, decide_true, List.length_cons]
+            omega
+          · simp only [hiff]
+            simp only [hv2, ↓reduceIte, decide_false, Bool.false_eq_true, Nat.zero_add]
       · rw [dite_eq_right (fun h => hpar h.2.2), List.sum_eq_zero]
-        intro _ h; obtain ⟨v, _, rfl⟩ := List.mem_map.mp h
+        intro _ h
+        obtain ⟨v, _, rfl⟩ := List.mem_map.mp h
         have : 2 * f subs[iIdx] gs[gIdx] v + rem ≠ valKey := by omega
         simp [this]
-    · rw [dite_eq_right hg_lt, dite_eq_right (fun h => hg_lt h.2.1)]; rfl
-  · rw [dite_eq_right hi_lt, dite_eq_right (fun h => hi_lt h.1)]; rfl
+    · rw [dite_eq_right hg_lt, dite_eq_right (fun h => hg_lt h.2.1)]
+      rfl
+  · rw [dite_eq_right hi_lt, dite_eq_right (fun h => hi_lt h.1)]
+    rfl
 
-/-- Exact filtering of `findPartRecsB` at bucket `(iIdx, gIdx, isMin, valKey)`. -/
-theorem filter_findPartRecsB (n k : ℕ) (gs : List IntLTFCode)
+private theorem findPart_ltfAbsSum_minMax_le {n k : ℕ} {gs : List IntLTFCode}
+    {I' : List ℕ} {L' : IntLTFCode}
+    (hI' : I' ∈ sublistsOfLen k (List.range n)) (hL' : L' ∈ gs) :
+    ltfAbsSum (n - k) (minLTFOnComp n I' L') ≤ andEthrBase n gs ∧
+    ltfAbsSum (n - k) (maxLTFOnComp n I' L') ≤ andEthrBase n gs := by
+  obtain ⟨hl', hnd', hlt'⟩ := sublistsOfLen_range_props hI'
+  have hcm' : (compIndices n I').length = n - k := by
+    rw [(length_compIndices hnd' hlt').1, hl']
+  have hM' : ltfAbsSum n L' < andEthrBase n gs := by
+    have := le_listMax (f := ltfAbsSum n) hL'; unfold andEthrBase; omega
+  have habs := ltfAbsSum_minMaxLTFOnComp_le hnd' hlt' L'
+  rw [hcm'] at habs
+  exact ⟨habs.1.trans hM'.le, habs.2.trans hM'.le⟩
+
+private theorem filter_findPartRecsBA (isA : Bool) (n k : ℕ) (gs : List IntLTFCode)
     (iIdx gIdx valKey : ℕ) (isMin : Bool)
     (hv : valKey < 2 ^ (4 * andEthrBase n gs + 3).size)
     (hg : gIdx < 2 ^ (gs.length + 1).size)
@@ -366,145 +389,82 @@ theorem filter_findPartRecsB (n k : ℕ) (gs : List IntLTFCode)
     let M := andEthrBase n gs
     let bVal := (4 * M + 3).size; let bG := (gs.length + 1).size; let bI := (subs.length + 1).size
     let key := valKey + 2 ^ bVal * (isMin.toNat + 2 * (gIdx + 2 ^ bG * iIdx))
-    let flt := (findPartRecsB n k gs).filter fun r => evalBits (bVal + 1 + bG + bI) r.1 == key
-    (∀ key' tag idx, (key', (tag, idx)) ∈ flt → tag = 0) ∧
-    flt.length = if h : iIdx < subs.length ∧ gIdx < gs.length ∧ valKey % 2 = 0 then
+    let recs := if isA then findPartRecsA n k gs else findPartRecsB n k gs
+    let flt := recs.filter fun r => evalBits (bVal + 1 + bG + bI) r.1 == key
+    (∀ key' tag idx, (key', (tag, idx)) ∈ flt → tag = isA.toNat) ∧
+    flt.length = if h : iIdx < subs.length ∧ gIdx < gs.length ∧ valKey % 2 = isA.toNat then
       let L' := if isMin then minLTFOnComp n subs[iIdx] gs[gIdx]
                 else maxLTFOnComp n subs[iIdx] gs[gIdx]
-      (allMasks ((n - k) - (n - k) / 2)).countP fun v =>
-        decide (thrValB (n - k) M L' v = valKey / 2)
+      if isA then
+        (allMasks ((n - k) / 2)).countP fun u => decide (thrValA (n - k) M L' u = valKey / 2)
+      else
+        (allMasks ((n - k) - (n - k) / 2)).countP fun v =>
+          decide (thrValB (n - k) M L' v = valKey / 2)
     else 0 := by
-  intro subs M bVal bG bI key flt
-  have h2bV : 4 * andEthrBase n gs + 3 < 2 ^ (4 * andEthrBase n gs + 3).size := Nat.lt_size_self _
-  have h2bG : gs.length + 1 < 2 ^ (gs.length + 1).size := Nat.lt_size_self _
-  have h2bI : (sublistsOfLen k (List.range n)).length + 1 <
-      2 ^ ((sublistsOfLen k (List.range n)).length + 1).size := Nat.lt_size_self _
-  constructor
-  · intro key' tag idx hr
-    have hr' := (List.mem_filter.mp hr).1
-    simp only [findPartRecsB, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hr'
-    obtain ⟨⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, _⟩, _, h | h⟩ := hr' <;> cases h <;> rfl
-  · have hstep : ∀ sg ∈ findPartSubGate subs gs, ∀ v ∈ allMasks ((n - k) - (n - k) / 2),
-        let I' := sg.1.1; let i' := sg.1.2; let L' := sg.2.1; let g' := sg.2.2
-        (([ (findPartKey (4 * andEthrBase n gs + 3).size (gs.length + 1).size
-              ((sublistsOfLen k (List.range n)).length + 1).size
-              (2 * thrValB (n - k) (andEthrBase n gs) (maxLTFOnComp n I' L') v) false g' i',
-              (0, i')),
-            (findPartKey (4 * andEthrBase n gs + 3).size (gs.length + 1).size
-              ((sublistsOfLen k (List.range n)).length + 1).size
-              (2 * thrValB (n - k) (andEthrBase n gs) (minLTFOnComp n I' L') v) true g' i',
-              (0, i')) ]
-          ).filter fun r => evalBits (bVal + 1 + bG + bI) r.1 == key).length =
-        if i' = iIdx ∧ g' = gIdx ∧
+  intro subs M bVal bG bI key recs flt
+  obtain ⟨h2bV, h2bG, h2bI⟩ := findPart_size_bounds n k gs
+  have hmem_pair (sg) (hsg : sg ∈ findPartSubGate subs gs) :
+      sg.1.2 < subs.length ∧ sg.2.2 < gs.length ∧
+      ltfAbsSum (n - k) (minLTFOnComp n sg.1.1 sg.2.1) ≤ M ∧
+      ltfAbsSum (n - k) (maxLTFOnComp n sg.1.1 sg.2.1) ≤ M := by
+    obtain ⟨si, hsi, hsg'⟩ := List.mem_flatMap.mp hsg
+    obtain ⟨gi, hgi, rfl⟩ := List.mem_map.mp hsg'
+    obtain ⟨hI', hi'⟩ := zipWith_range_mem_lt hsi
+    obtain ⟨hL', hg'⟩ := zipWith_range_mem_lt hgi
+    exact ⟨hi', hg', findPart_ltfAbsSum_minMax_le hI' hL'⟩
+  cases isA
+  · constructor
+    · intro key' tag idx hr
+      have hr' := (List.mem_filter.mp hr).1
+      simp only [recs, Bool.false_eq_true, ↓reduceIte, findPartRecsB, List.mem_flatMap,
+        List.mem_cons, List.not_mem_nil, or_false] at hr'
+      obtain ⟨⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, _⟩, _, h | h⟩ := hr' <;> cases h <;> rfl
+    · simp only [flt, recs, Bool.false_eq_true, ↓reduceIte, findPartRecsB]
+      rw [List.filter_flatMap, List.length_flatMap]
+      rw [List.map_congr_left (g := fun (((I', i'), (L', g')), v) =>
+          if i' = iIdx ∧ g' = gIdx ∧
             2 * thrValB (n - k) M
               (if isMin then minLTFOnComp n I' L' else maxLTFOnComp n I' L') v + 0 =
-              valKey then 1 else 0 := by
-      intro sg hsg v _
-      obtain ⟨si, hsi, hsg'⟩ := List.mem_flatMap.mp hsg
-      obtain ⟨gi, hgi, rfl⟩ := List.mem_map.mp hsg'
-      obtain ⟨hI', hi'⟩ := zipWith_range_mem_lt hsi
-      obtain ⟨hL', hg'⟩ := zipWith_range_mem_lt hgi
-      obtain ⟨hl', hnd', hlt'⟩ := sublistsOfLen_range_props hI'
-      have hcm' : (compIndices n si.1).length = n - k := by
-        rw [(length_compIndices hnd' hlt').1, hl']
-      have hM' : ltfAbsSum n gi.1 < andEthrBase n gs := by
-        have := le_listMax (f := ltfAbsSum n) hL'; unfold andEthrBase; omega
-      have habs := ltfAbsSum_minMaxLTFOnComp_le hnd' hlt' gi.1
-      have hmax_v := (thrValAB_spec (M := andEthrBase n gs) (hcm' ▸ habs.2.trans hM'.le) [] v).2.1
-      have hmin_v := (thrValAB_spec (M := andEthrBase n gs) (hcm' ▸ habs.1.trans hM'.le) [] v).2.1
-      dsimp only [key, bVal, bG, bI, M, subs] at hi' ⊢
-      rw [filter_findPartKey_pair_length (by omega) (by omega) hv (by omega) hg (by omega) hi]
-      cases isMin <;> rfl
-    dsimp only [flt, findPartRecsB]
-    rw [List.filter_flatMap, List.length_flatMap,
-      List.map_congr_left (g := fun (((I', i'), (L', g')), v) =>
-        if i' = iIdx ∧ g' = gIdx ∧
-          2 * thrValB (n - k) M
-            (if isMin then minLTFOnComp n I' L' else maxLTFOnComp n I' L') v + 0 =
-            valKey then 1 else 0) (fun q hq => by
-        obtain ⟨sg, hsg, hq'⟩ := List.mem_flatMap.mp hq
-        obtain ⟨v, hv', rfl⟩ := List.mem_map.mp hq'
-        exact hstep sg hsg v hv')]
-    exact sum_findPartRecs_indicator subs gs (allMasks ((n - k) - (n - k) / 2))
-      (fun I' L' v => thrValB (n - k) M
-        (if isMin then minLTFOnComp n I' L' else maxLTFOnComp n I' L') v)
-      iIdx gIdx valKey 0 (by decide)
-
-/-- Exact filtering of `findPartRecsA` at bucket `(iIdx, gIdx, isMin, valKey)`. -/
-theorem filter_findPartRecsA (n k : ℕ) (gs : List IntLTFCode)
-    (iIdx gIdx valKey : ℕ) (isMin : Bool)
-    (hv : valKey < 2 ^ (4 * andEthrBase n gs + 3).size)
-    (hg : gIdx < 2 ^ (gs.length + 1).size)
-    (hi : iIdx < 2 ^ ((sublistsOfLen k (List.range n)).length + 1).size) :
-    let subs := sublistsOfLen k (List.range n)
-    let M := andEthrBase n gs
-    let bVal := (4 * M + 3).size; let bG := (gs.length + 1).size; let bI := (subs.length + 1).size
-    let key := valKey + 2 ^ bVal * (isMin.toNat + 2 * (gIdx + 2 ^ bG * iIdx))
-    let flt := (findPartRecsA n k gs).filter fun r => evalBits (bVal + 1 + bG + bI) r.1 == key
-    (∀ key' tag idx, (key', (tag, idx)) ∈ flt → tag = 1) ∧
-    flt.length = if h : iIdx < subs.length ∧ gIdx < gs.length ∧ valKey % 2 = 1 then
-      let L' := if isMin then minLTFOnComp n subs[iIdx] gs[gIdx]
-                else maxLTFOnComp n subs[iIdx] gs[gIdx]
-      (allMasks ((n - k) / 2)).countP fun u => decide (thrValA (n - k) M L' u = valKey / 2)
-    else 0 := by
-  intro subs M bVal bG bI key flt
-  have h2bV : 4 * andEthrBase n gs + 3 < 2 ^ (4 * andEthrBase n gs + 3).size := Nat.lt_size_self _
-  have h2bG : gs.length + 1 < 2 ^ (gs.length + 1).size := Nat.lt_size_self _
-  have h2bI : (sublistsOfLen k (List.range n)).length + 1 <
-      2 ^ ((sublistsOfLen k (List.range n)).length + 1).size := Nat.lt_size_self _
-  constructor
-  · intro key' tag idx hr
-    have hr' := (List.mem_filter.mp hr).1
-    simp only [findPartRecsA, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hr'
-    obtain ⟨⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, _⟩, _, h | h⟩ := hr' <;> cases h <;> rfl
-  · have hstep : ∀ sg ∈ findPartSubGate subs gs, ∀ u ∈ allMasks ((n - k) / 2),
-        let I' := sg.1.1; let i' := sg.1.2; let L' := sg.2.1; let g' := sg.2.2
-        (([ (findPartKey (4 * andEthrBase n gs + 3).size (gs.length + 1).size
-              ((sublistsOfLen k (List.range n)).length + 1).size
-              (2 * thrValA (n - k) (andEthrBase n gs) (maxLTFOnComp n I' L') u + 1) false g' i',
-              (1, i')),
-            (findPartKey (4 * andEthrBase n gs + 3).size (gs.length + 1).size
-              ((sublistsOfLen k (List.range n)).length + 1).size
-              (2 * thrValA (n - k) (andEthrBase n gs) (minLTFOnComp n I' L') u + 1) true g' i',
-              (1, i')) ]
-          ).filter fun r => evalBits (bVal + 1 + bG + bI) r.1 == key).length =
-        if i' = iIdx ∧ g' = gIdx ∧
+              valKey then 1 else 0) (fun q hq => by
+          obtain ⟨⟨⟨I', i'⟩, ⟨L', g'⟩⟩, hsg, hq'⟩ := List.mem_flatMap.mp hq
+          obtain ⟨v, _, rfl⟩ := List.mem_map.mp hq'
+          obtain ⟨hi', hg', hminM, hmaxM⟩ := hmem_pair ((I', i'), (L', g')) hsg
+          have hmax_v := (thrValAB_spec hmaxM [] v).2.1
+          have hmin_v := (thrValAB_spec hminM [] v).2.1
+          dsimp only [key, bVal, bG, bI, M, subs] at hi' hg' hmax_v hmin_v ⊢
+          rw [filter_findPartKey_pair_length (by omega) (by omega) hv (by omega) hg (by omega) hi]
+          cases isMin <;> rfl)]
+      simpa using sum_findPartRecs_indicator subs gs (allMasks ((n - k) - (n - k) / 2))
+        (fun I' L' v => thrValB (n - k) M
+          (if isMin then minLTFOnComp n I' L' else maxLTFOnComp n I' L') v)
+        iIdx gIdx valKey 0 (by decide)
+  · constructor
+    · intro key' tag idx hr
+      have hr' := (List.mem_filter.mp hr).1
+      simp only [recs, ↓reduceIte, findPartRecsA, List.mem_flatMap,
+        List.mem_cons, List.not_mem_nil, or_false] at hr'
+      obtain ⟨⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, _⟩, _, h | h⟩ := hr' <;> cases h <;> rfl
+    · simp only [flt, recs, ↓reduceIte, findPartRecsA]
+      rw [List.filter_flatMap, List.length_flatMap]
+      rw [List.map_congr_left (g := fun (((I', i'), (L', g')), u) =>
+          if i' = iIdx ∧ g' = gIdx ∧
             2 * thrValA (n - k) M
               (if isMin then minLTFOnComp n I' L' else maxLTFOnComp n I' L') u + 1 =
-              valKey then 1 else 0 := by
-      intro sg hsg u _
-      obtain ⟨si, hsi, hsg'⟩ := List.mem_flatMap.mp hsg
-      obtain ⟨gi, hgi, rfl⟩ := List.mem_map.mp hsg'
-      obtain ⟨hI', hi'⟩ := zipWith_range_mem_lt hsi
-      obtain ⟨hL', hg'⟩ := zipWith_range_mem_lt hgi
-      obtain ⟨hl', hnd', hlt'⟩ := sublistsOfLen_range_props hI'
-      have hcm' : (compIndices n si.1).length = n - k := by
-        rw [(length_compIndices hnd' hlt').1, hl']
-      have hM' : ltfAbsSum n gi.1 < andEthrBase n gs := by
-        have := le_listMax (f := ltfAbsSum n) hL'; unfold andEthrBase; omega
-      have habs := ltfAbsSum_minMaxLTFOnComp_le hnd' hlt' gi.1
-      have hmax_u := (thrValAB_spec (M := andEthrBase n gs) (hcm' ▸ habs.2.trans hM'.le) u []).1
-      have hmin_u := (thrValAB_spec (M := andEthrBase n gs) (hcm' ▸ habs.1.trans hM'.le) u []).1
-      dsimp only [key, bVal, bG, bI, M, subs] at hi' ⊢
-      rw [filter_findPartKey_pair_length (by omega) (by omega) hv (by omega) hg (by omega) hi]
-      cases isMin <;> rfl
-    dsimp only [flt, findPartRecsA]
-    rw [List.filter_flatMap, List.length_flatMap,
-      List.map_congr_left (g := fun (((I', i'), (L', g')), u) =>
-        if i' = iIdx ∧ g' = gIdx ∧
-          2 * thrValA (n - k) M
-            (if isMin then minLTFOnComp n I' L' else maxLTFOnComp n I' L') u + 1 =
-            valKey then 1 else 0) (fun q hq => by
-        obtain ⟨sg, hsg, hq'⟩ := List.mem_flatMap.mp hq
-        obtain ⟨u, hu', rfl⟩ := List.mem_map.mp hq'
-        exact hstep sg hsg u hu')]
-    exact sum_findPartRecs_indicator subs gs (allMasks ((n - k) / 2))
-      (fun I' L' u => thrValA (n - k) M
-        (if isMin then minLTFOnComp n I' L' else maxLTFOnComp n I' L') u)
-      iIdx gIdx valKey 1 (by decide)
+              valKey then 1 else 0) (fun q hq => by
+          obtain ⟨⟨⟨I', i'⟩, ⟨L', g'⟩⟩, hsg, hq'⟩ := List.mem_flatMap.mp hq
+          obtain ⟨u, _, rfl⟩ := List.mem_map.mp hq'
+          obtain ⟨hi', hg', hminM, hmaxM⟩ := hmem_pair ((I', i'), (L', g')) hsg
+          have hmax_u := (thrValAB_spec hmaxM u []).1
+          have hmin_u := (thrValAB_spec hminM u []).1
+          dsimp only [key, bVal, bG, bI, M, subs] at hi' hg' hmax_u hmin_u ⊢
+          rw [filter_findPartKey_pair_length (by omega) (by omega) hv (by omega) hg (by omega) hi]
+          cases isMin <;> rfl)]
+      simpa using sum_findPartRecs_indicator subs gs (allMasks ((n - k) / 2))
+        (fun I' L' u => thrValA (n - k) M
+          (if isMin then minLTFOnComp n I' L' else maxLTFOnComp n I' L') u)
+        iIdx gIdx valKey 1 (by decide)
 
-/-- Restricting `l.flatMap f` to elements satisfying `p` whenever `f x = []` for `p x = false`. -/
-theorem flatMap_eq_filter_flatMap {α β : Type} (l : List α) (f : α → List β) (p : α → Bool)
+private theorem flatMap_eq_filter_flatMap {α β : Type} (l : List α) (f : α → List β) (p : α → Bool)
     (hp : ∀ x ∈ l, p x = false → f x = []) : l.flatMap f = (l.filter p).flatMap f := by
   induction l with
   | nil => simp
@@ -514,9 +474,8 @@ theorem flatMap_eq_filter_flatMap {α β : Type} (l : List α) (f : α → List 
     · simp [hp a (List.mem_cons_self ..) hpa, ih fun x hx => hp x (List.mem_cons_of_mem _ hx)]
     · simp [ih fun x hx => hp x (List.mem_cons_of_mem _ hx)]
 
-/-- Filtering a single gate-sentinel pair at bucket `(iIdx, gIdx, isMin, valKey)`. -/
-theorem filter_findPartGateSent_pair {bVal bG bI M i' g' iIdx gIdx valKey : ℕ} {isMin : Bool}
-    (hM : 4 * M + 2 < 2 ^ bVal) (hv : valKey < 2 ^ bVal)
+private theorem filter_findPartGateSent_pair {bVal bG bI M i' g' iIdx gIdx valKey : ℕ}
+    {isMin : Bool} (hM : 4 * M + 2 < 2 ^ bVal) (hv : valKey < 2 ^ bVal)
     (hg' : g' < 2 ^ bG) (hg : gIdx < 2 ^ bG) (hi' : i' < 2 ^ bI) (hi : iIdx < 2 ^ bI) :
     let key := valKey + 2 ^ bVal * (isMin.toNat + 2 * (gIdx + 2 ^ bG * iIdx))
     ([ (findPartKey bVal bG bI (4 * M + 2) false g' i', (2, i')),
@@ -547,8 +506,7 @@ theorem filter_findPartGateSent_pair {bVal bG bI M i' g' iIdx gIdx valKey : ℕ}
       exact hc ⟨h.2, h.1.2, h.1.1.symm⟩
     simp only [hne, Bool.false_eq_true, ↓reduceIte]
 
-/-- Exact filtering of `findPartGateSent` at bucket `(iIdx, gIdx, isMin, valKey)`. -/
-theorem filter_findPartGateSent (n k : ℕ) (gs : List IntLTFCode)
+private theorem filter_findPartGateSent (n k : ℕ) (gs : List IntLTFCode)
     (iIdx gIdx valKey : ℕ) (isMin : Bool)
     (hv : valKey < 2 ^ (4 * andEthrBase n gs + 3).size)
     (hg : gIdx < 2 ^ (gs.length + 1).size)
@@ -562,10 +520,7 @@ theorem filter_findPartGateSent (n k : ℕ) (gs : List IntLTFCode)
         [(findPartKey bVal bG bI (4 * M + 2) isMin gIdx iIdx, (if isMin then 3 else 2, iIdx))]
       else [] := by
   intro subs M bVal bG bI key
-  have h2bV : 4 * andEthrBase n gs + 3 < 2 ^ (4 * andEthrBase n gs + 3).size := Nat.lt_size_self _
-  have h2bG : gs.length + 1 < 2 ^ (gs.length + 1).size := Nat.lt_size_self _
-  have h2bI : (sublistsOfLen k (List.range n)).length + 1 <
-      2 ^ ((sublistsOfLen k (List.range n)).length + 1).size := Nat.lt_size_self _
+  obtain ⟨h2bV, h2bG, h2bI⟩ := findPart_size_bounds n k gs
   dsimp only [findPartGateSent, findPartSubGate]
   rw [List.filter_flatMap, List.flatMap_assoc]
   have hcongr : List.flatMap (fun si => List.flatMap (fun x =>
@@ -610,8 +565,7 @@ theorem filter_findPartGateSent (n k : ℕ) (gs : List IntLTFCode)
       simp only [List.flatMap_nil, hg_lt, false_and, and_false, ↓reduceIte]
   · rw [dite_eq_right hi_lt]; simp only [List.flatMap_nil, hi_lt, false_and, ↓reduceIte]
 
-/-- Exact filtering of `findPartSubSent` at bucket `(iIdx, gIdx, isMin, valKey)`. -/
-theorem filter_findPartSubSent (n k : ℕ) (gs : List IntLTFCode)
+private theorem filter_findPartSubSent (n k : ℕ) (gs : List IntLTFCode)
     (iIdx gIdx valKey : ℕ) (isMin : Bool)
     (hv : valKey < 2 ^ (4 * andEthrBase n gs + 3).size)
     (hg : gIdx < 2 ^ (gs.length + 1).size)
@@ -625,10 +579,7 @@ theorem filter_findPartSubSent (n k : ℕ) (gs : List IntLTFCode)
         [(findPartKey bVal bG bI 0 false gs.length iIdx, (4, iIdx))]
       else [] := by
   intro subs M bVal bG bI key
-  have h2bV : 4 * andEthrBase n gs + 3 < 2 ^ (4 * andEthrBase n gs + 3).size := Nat.lt_size_self _
-  have h2bG : gs.length + 1 < 2 ^ (gs.length + 1).size := Nat.lt_size_self _
-  have h2bI : (sublistsOfLen k (List.range n)).length + 1 <
-      2 ^ ((sublistsOfLen k (List.range n)).length + 1).size := Nat.lt_size_self _
+  obtain ⟨h2bV, h2bG, h2bI⟩ := findPart_size_bounds n k gs
   dsimp only [findPartSubSent]
   rw [List.filter_map]
   have hcongr : ((List.zipWith Prod.mk subs (List.range subs.length)).filter fun si =>
@@ -662,8 +613,7 @@ theorem filter_findPartSubSent (n k : ℕ) (gs : List IntLTFCode)
     · rw [dite_eq_right hi_lt, ite_eq_right (fun h => hi_lt h.1)]; rfl
   · rw [ite_eq_right hcond, ite_eq_right (fun h => hcond h.2)]; rfl
 
-/-- Folding a homogeneous block of tag-0 (`B`) or tag-1 (`A`) records in `FindPartState`. -/
-theorem foldl_findPart_constTag (tag : ℕ) (htag : tag = 0 ∨ tag = 1)
+private theorem foldl_findPart_constTag (tag : ℕ) (htag : tag = 0 ∨ tag = 1)
     (l : List (List Bool × (ℕ × ℕ)))
     (hl : ∀ key' tag' idx, (key', (tag', idx)) ∈ l → tag' = tag) (s : FindPartState) :
     l.foldl findPartFoldStep s =
@@ -683,9 +633,48 @@ theorem foldl_findPart_constTag (tag : ℕ) (htag : tag = 0 ∨ tag = 1)
     · simp only [findPartFoldStep, hr, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte]
       rw [ih hrs]; simp; ring
 
-/-- Every bucket of `findPartAllRecs` with `4 * M + 3 ≤ valKey < 2 ^ bVal` and valid
-`(iIdx, gIdx)` is empty. -/
-theorem filter_findPartAllRecs_valKey_ge (n k : ℕ) (gs : List IntLTFCode)
+private theorem filter_findPartRecsBA_eq_nil_of_ge (isA : Bool) (n k : ℕ) (gs : List IntLTFCode)
+    {iIdx gIdx valKey : ℕ} (isMin : Bool)
+    (hi : iIdx < (sublistsOfLen k (List.range n)).length) (hg : gIdx < gs.length)
+    (hvk1 : 4 * andEthrBase n gs + 2 ≤ valKey)
+    (hvk2 : valKey < 2 ^ (4 * andEthrBase n gs + 3).size) :
+    let subs := sublistsOfLen k (List.range n)
+    let M := andEthrBase n gs
+    let bVal := (4 * M + 3).size; let bG := (gs.length + 1).size; let bI := (subs.length + 1).size
+    ((if isA then findPartRecsA n k gs else findPartRecsB n k gs).filter fun r =>
+      evalBits (bVal + 1 + bG + bI) r.1 ==
+        valKey + 2 ^ bVal * (isMin.toNat + 2 * (gIdx + 2 ^ bG * iIdx))) = [] := by
+  intro subs M bVal bG bI
+  obtain ⟨_, h2bG, h2bI⟩ := findPart_size_bounds n k gs
+  have habs := findPart_ltfAbsSum_minMax_le (List.getElem_mem hi) (List.getElem_mem hg)
+  have hML' : ltfAbsSum (n - k) (if isMin then minLTFOnComp n subs[iIdx] gs[gIdx]
+      else maxLTFOnComp n subs[iIdx] gs[gIdx]) ≤ M := by
+    cases isMin
+    · exact habs.2
+    · exact habs.1
+  have hlen := (filter_findPartRecsBA isA n k gs iIdx gIdx valKey isMin hvk2
+    (by omega) (by omega)).2
+  dsimp only at hlen
+  refine List.length_eq_zero_iff.mp ?_
+  rw [hlen]
+  by_cases hc : iIdx < subs.length ∧ gIdx < gs.length ∧ valKey % 2 = isA.toNat
+  · rw [dite_eq_left hc]
+    cases isA
+    · simp only [Bool.false_eq_true, ↓reduceIte, List.countP_eq_zero]
+      intro v _
+      have hv := (thrValAB_spec hML' [] v).2.1
+      dsimp only [M, subs] at hv
+      simp only [decide_eq_true_eq]
+      omega
+    · simp only [↓reduceIte, List.countP_eq_zero]
+      intro u _
+      have hu := (thrValAB_spec hML' u []).1
+      dsimp only [M, subs] at hu
+      simp only [decide_eq_true_eq]
+      omega
+  · rw [dite_eq_right hc]
+
+private theorem filter_findPartAllRecs_valKey_ge (n k : ℕ) (gs : List IntLTFCode)
     {iIdx gIdx valKey : ℕ} (isMin : Bool)
     (hi : iIdx < (sublistsOfLen k (List.range n)).length) (hg : gIdx < gs.length)
     (hvk1 : 4 * andEthrBase n gs + 3 ≤ valKey)
@@ -697,64 +686,18 @@ theorem filter_findPartAllRecs_valKey_ge (n k : ℕ) (gs : List IntLTFCode)
       evalBits (bVal + 1 + bG + bI) r.1 ==
         valKey + 2 ^ bVal * (isMin.toNat + 2 * (gIdx + 2 ^ bG * iIdx))) = [] := by
   intro subs M bVal bG bI
-  have h2bG : gs.length + 1 < 2 ^ (gs.length + 1).size := Nat.lt_size_self _
-  have h2bI : (sublistsOfLen k (List.range n)).length + 1 <
-      2 ^ ((sublistsOfLen k (List.range n)).length + 1).size := Nat.lt_size_self _
-  obtain ⟨hlI, hndI, hltI⟩ := sublistsOfLen_range_props (List.getElem_mem hi)
-  have hcm : (compIndices n subs[iIdx]).length = n - k := by
-    rw [(length_compIndices hndI hltI).1, hlI]
-  let L' := if isMin then minLTFOnComp n subs[iIdx] gs[gIdx] else maxLTFOnComp n subs[iIdx] gs[gIdx]
-  have hML' : ltfAbsSum (n - k) L' ≤ M := by
-    rw [← hcm]
-    have habs := ltfAbsSum_minMaxLTFOnComp_le hndI hltI gs[gIdx]
-    have hM' : ltfAbsSum n gs[gIdx] < M := by
-      have := le_listMax (f := ltfAbsSum n) (List.getElem_mem hg); unfold M andEthrBase; omega
-    dsimp only [L']; split_ifs
-    · exact habs.1.trans hM'.le
-    · exact habs.2.trans hM'.le
-  simp only [findPartAllRecs, List.filter_append]
-  dsimp only [subs, M, bVal, bG, bI] at hML' hvk1 hvk2 ⊢
-  let pred : List Bool × (ℕ × ℕ) → Bool := fun r =>
-    evalBits ((4 * andEthrBase n gs + 3).size + 1 + (gs.length + 1).size +
-      ((sublistsOfLen k (List.range n)).length + 1).size) r.1 ==
-      valKey + 2 ^ (4 * andEthrBase n gs + 3).size *
-        (isMin.toNat + 2 * (gIdx + 2 ^ (gs.length + 1).size * iIdx))
-  have hB := (filter_findPartRecsB n k gs iIdx gIdx valKey isMin hvk2 (by omega) (by omega)).2
-  have hA := (filter_findPartRecsA n k gs iIdx gIdx valKey isMin hvk2 (by omega) (by omega)).2
+  obtain ⟨_, h2bG, h2bI⟩ := findPart_size_bounds n k gs
+  have hB0 := filter_findPartRecsBA_eq_nil_of_ge false n k gs isMin hi hg (by omega) hvk2
+  have hA0 := filter_findPartRecsBA_eq_nil_of_ge true n k gs isMin hi hg (by omega) hvk2
   have hG := filter_findPartGateSent n k gs iIdx gIdx valKey isMin hvk2 (by omega) (by omega)
   have hS := filter_findPartSubSent n k gs iIdx gIdx valKey isMin hvk2 (by omega) (by omega)
-  dsimp only at hB hA hG hS
-  have hB0 : ((findPartRecsB n k gs).filter pred).length = 0 := by
-    dsimp only [pred]; rw [hB]
-    by_cases hc : iIdx < (sublistsOfLen k (List.range n)).length ∧ gIdx < gs.length ∧
-        valKey % 2 = 0
-    · rw [dite_eq_left hc, List.countP_eq_zero]; intro v _
-      have hv := (thrValAB_spec hML' [] v).2.1; dsimp only [L', subs] at hv
-      have hne : thrValB (n - k) (andEthrBase n gs) (if isMin then
-          minLTFOnComp n (sublistsOfLen k (List.range n))[iIdx] gs[gIdx]
-        else maxLTFOnComp n (sublistsOfLen k (List.range n))[iIdx] gs[gIdx]) v ≠ valKey / 2 := by
-        omega
-      simp [hne]
-    · rw [dite_eq_right hc]
-  have hA0 : ((findPartRecsA n k gs).filter pred).length = 0 := by
-    dsimp only [pred]; rw [hA]
-    by_cases hc : iIdx < (sublistsOfLen k (List.range n)).length ∧ gIdx < gs.length ∧
-        valKey % 2 = 1
-    · rw [dite_eq_left hc, List.countP_eq_zero]; intro u _
-      have hu := (thrValAB_spec hML' u []).1; dsimp only [L', subs] at hu
-      have hne : thrValA (n - k) (andEthrBase n gs) (if isMin then
-          minLTFOnComp n (sublistsOfLen k (List.range n))[iIdx] gs[gIdx]
-        else maxLTFOnComp n (sublistsOfLen k (List.range n))[iIdx] gs[gIdx]) u ≠ valKey / 2 := by
-        omega
-      simp [hne]
-    · rw [dite_eq_right hc]
-  dsimp only [pred] at hB0 hA0
-  rw [List.length_eq_zero_iff.mp hB0, List.length_eq_zero_iff.mp hA0, hG, hS]
-  simp [show valKey ≠ 4 * andEthrBase n gs + 2 by omega, show valKey ≠ 0 by omega]
+  simp only [Bool.false_eq_true, ↓reduceIte] at hB0 hA0
+  dsimp only [subs, M, bVal, bG, bI] at hB0 hA0 hG hS ⊢
+  simp only [findPartAllRecs, List.filter_append, hB0, hA0, hG, hS,
+    show valKey ≠ 4 * andEthrBase n gs + 2 by omega, show valKey ≠ 0 by omega,
+    and_false, ↓reduceIte, List.nil_append]
 
-/-- Prefix bucket scan for one `(iIdx, gIdx, isMin)` half-gate block over value buckets
-`0, …, 2 * T - 1`. -/
-theorem foldl_findPart_halfGate_scan (n k : ℕ) (gs : List IntLTFCode)
+private theorem foldl_findPart_halfGate_scan (n k : ℕ) (gs : List IntLTFCode)
     {iIdx gIdx : ℕ} (hi : iIdx < (sublistsOfLen k (List.range n)).length) (hg : gIdx < gs.length)
     (isMin : Bool) (s0 : FindPartState) (hsB : s0.seenB = 0) (hsC : s0.curCnt = 0)
     (T : ℕ) (hT : T ≤ 2 * andEthrBase n gs + 1) :
@@ -777,10 +720,7 @@ theorem foldl_findPart_halfGate_scan (n k : ℕ) (gs : List IntLTFCode)
             (2 * t + 1) + 2 ^ bVal * (isMin.toNat + 2 * (gIdx + 2 ^ bG * iIdx)))).foldl
         findPartFoldStep s) s0) = { s0 with seenB := p.1, curCnt := p.2 } := by
   intro subs M bVal bG bI L' p
-  have h2bV : 4 * andEthrBase n gs + 3 < 2 ^ (4 * andEthrBase n gs + 3).size := Nat.lt_size_self _
-  have h2bG : gs.length + 1 < 2 ^ (gs.length + 1).size := Nat.lt_size_self _
-  have h2bI : (sublistsOfLen k (List.range n)).length + 1 <
-      2 ^ ((sublistsOfLen k (List.range n)).length + 1).size := Nat.lt_size_self _
+  obtain ⟨h2bV, h2bG, h2bI⟩ := findPart_size_bounds n k gs
   dsimp only [p]
   induction T with
   | zero => cases s0; dsimp only at hsB hsC; simp [hsB, hsC]
@@ -789,23 +729,24 @@ theorem foldl_findPart_halfGate_scan (n k : ℕ) (gs : List IntLTFCode)
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, hih,
       List.foldl_append]
     dsimp only [subs, M, bVal, bG, bI, L'] at *
-    have hBe := filter_findPartRecsB n k gs iIdx gIdx (2 * T) isMin
+    have hBe := filter_findPartRecsBA false n k gs iIdx gIdx (2 * T) isMin
       (by omega) (by omega) (by omega)
-    have hAe := filter_findPartRecsA n k gs iIdx gIdx (2 * T) isMin
+    have hAe := filter_findPartRecsBA true n k gs iIdx gIdx (2 * T) isMin
       (by omega) (by omega) (by omega)
     have hGe := filter_findPartGateSent n k gs iIdx gIdx (2 * T) isMin
       (by omega) (by omega) (by omega)
     have hSe := filter_findPartSubSent n k gs iIdx gIdx (2 * T) isMin
       (by omega) (by omega) (by omega)
-    have hBo := filter_findPartRecsB n k gs iIdx gIdx (2 * T + 1) isMin
+    have hBo := filter_findPartRecsBA false n k gs iIdx gIdx (2 * T + 1) isMin
       (by omega) (by omega) (by omega)
-    have hAo := filter_findPartRecsA n k gs iIdx gIdx (2 * T + 1) isMin
+    have hAo := filter_findPartRecsBA true n k gs iIdx gIdx (2 * T + 1) isMin
       (by omega) (by omega) (by omega)
     have hGo := filter_findPartGateSent n k gs iIdx gIdx (2 * T + 1) isMin
       (by omega) (by omega) (by omega)
     have hSo := filter_findPartSubSent n k gs iIdx gIdx (2 * T + 1) isMin
       (by omega) (by omega) (by omega)
-    dsimp only at hBe hAe hGe hSe hBo hAo hGo hSo
+    simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, Bool.toNat_true]
+      at hBe hAe hGe hSe hBo hAo hGo hSo
     have hAe0 : (findPartRecsA n k gs).filter _ = [] :=
       List.length_eq_zero_iff.mp (by rw [hAe.2]; simp)
     have hBo0 : (findPartRecsB n k gs).filter _ = [] :=
@@ -822,9 +763,7 @@ theorem foldl_findPart_halfGate_scan (n k : ℕ) (gs : List IntLTFCode)
       Nat.mul_div_right _ (by decide : 0 < 2), show (2 * T + 1) / 2 = T by omega,
       List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-/-- Folding one `(iIdx, gIdx, isMin)` half-gate block updates `curIScore` by `± thrCount` and
-resets `(seenB, curCnt) = (0, 0)`. -/
-theorem foldl_findPart_halfGate (n k : ℕ) (gs : List IntLTFCode)
+private theorem foldl_findPart_halfGate (n k : ℕ) (gs : List IntLTFCode)
     {iIdx gIdx : ℕ} (hi : iIdx < (sublistsOfLen k (List.range n)).length) (hg : gIdx < gs.length)
     (isMin : Bool) (s0 : FindPartState) (hsB : s0.seenB = 0) (hsC : s0.curCnt = 0) :
     let subs := sublistsOfLen k (List.range n)
@@ -841,21 +780,13 @@ theorem foldl_findPart_halfGate (n k : ℕ) (gs : List IntLTFCode)
       curIScore := if isMin then s0.curIScore - thrCount (n - k) L'
                    else s0.curIScore + thrCount (n - k) L' } := by
   intro subs M bVal bG bI L'
-  have h2bV : 4 * andEthrBase n gs + 3 < 2 ^ (4 * andEthrBase n gs + 3).size := Nat.lt_size_self _
-  have h2bG : gs.length + 1 < 2 ^ (gs.length + 1).size := Nat.lt_size_self _
-  have h2bI : (sublistsOfLen k (List.range n)).length + 1 <
-      2 ^ ((sublistsOfLen k (List.range n)).length + 1).size := Nat.lt_size_self _
-  obtain ⟨hlI, hndI, hltI⟩ := sublistsOfLen_range_props (List.getElem_mem hi)
-  have hcm : (compIndices n subs[iIdx]).length = n - k := by
-    rw [(length_compIndices hndI hltI).1, hlI]
+  obtain ⟨h2bV, h2bG, h2bI⟩ := findPart_size_bounds n k gs
+  have habs := findPart_ltfAbsSum_minMax_le (List.getElem_mem hi) (List.getElem_mem hg)
   have hML' : ltfAbsSum (n - k) L' ≤ M := by
-    rw [← hcm]
-    have habs := ltfAbsSum_minMaxLTFOnComp_le hndI hltI gs[gIdx]
-    have hM' : ltfAbsSum n gs[gIdx] < M := by
-      have := le_listMax (f := ltfAbsSum n) (List.getElem_mem hg); unfold M andEthrBase; omega
-    dsimp only [L']; split_ifs
-    · exact habs.1.trans hM'.le
-    · exact habs.2.trans hM'.le
+    dsimp only [L']
+    cases isMin
+    · exact habs.2
+    · exact habs.1
   rw [flatMap_range_drop_tail (N := 4 * M + 3) (by omega) _
       (fun vk h1 h2 => filter_findPartAllRecs_valKey_ge n k gs isMin hi hg h1 h2),
     show List.range (4 * M + 3) = List.range (2 * (2 * M + 1) + 1) by congr 1; omega,
@@ -870,39 +801,27 @@ theorem foldl_findPart_halfGate (n k : ℕ) (gs : List IntLTFCode)
           decide (thrValB (n - k) M L' v ≤ thrValA (n - k) M L' u)
       else 0).sum = thrCount (n - k) L' := by
     rw [thrCount_eq_sum_masks hML']
-    congr 1; refine List.map_congr_left fun u _ => ?_
-    have hu := (thrValAB_spec hML' u []).1; simp [show thrValA (n - k) M L' u < 2 * M + 1 by omega]
-  dsimp only [subs, M, bVal, bG, bI, L'] at hdata hcnt hML' ⊢
+    congr 1
+    refine List.map_congr_left fun u _ => ?_
+    have hu := (thrValAB_spec hML' u []).1
+    simp [show thrValA (n - k) M L' u < 2 * M + 1 by omega]
+  dsimp only [subs, M, bVal, bG, bI, L'] at hdata hcnt ⊢
   rw [hdata, hcnt]
-  have hBs := (filter_findPartRecsB n k gs iIdx gIdx (4 * andEthrBase n gs + 2) isMin
-    (by omega) (by omega) (by omega)).2
-  have hAs := (filter_findPartRecsA n k gs iIdx gIdx (4 * andEthrBase n gs + 2) isMin
-    (by omega) (by omega) (by omega)).2
+  have hBs0 := filter_findPartRecsBA_eq_nil_of_ge false n k gs isMin hi hg le_rfl (by omega)
+  have hAs0 := filter_findPartRecsBA_eq_nil_of_ge true n k gs isMin hi hg le_rfl (by omega)
   have hGs := filter_findPartGateSent n k gs iIdx gIdx (4 * andEthrBase n gs + 2) isMin
     (by omega) (by omega) (by omega)
   have hSs := filter_findPartSubSent n k gs iIdx gIdx (4 * andEthrBase n gs + 2) isMin
     (by omega) (by omega) (by omega)
-  dsimp only at hBs hAs hGs hSs
-  have hBs0 : (findPartRecsB n k gs).filter _ = [] := List.length_eq_zero_iff.mp (by
-    rw [hBs]
-    rw [dite_eq_left ⟨hi, hg, by omega⟩, List.countP_eq_zero]; intro v _
-    have hv := (thrValAB_spec hML' [] v).2.1
-    have hne : thrValB (n - k) (andEthrBase n gs) (if isMin then
-        minLTFOnComp n (sublistsOfLen k (List.range n))[iIdx] gs[gIdx]
-      else maxLTFOnComp n (sublistsOfLen k (List.range n))[iIdx] gs[gIdx]) v ≠
-      (4 * andEthrBase n gs + 2) / 2 := by omega
-    simp only [hne, decide_false, Bool.false_eq_true, not_false_eq_true])
-  have hAs0 : (findPartRecsA n k gs).filter _ = [] :=
-    List.length_eq_zero_iff.mp (by rw [hAs, dite_eq_right (by omega)])
+  simp only [Bool.false_eq_true, ↓reduceIte] at hBs0 hAs0
+  dsimp only at hBs0 hAs0 hGs hSs
   rw [show 2 * (2 * andEthrBase n gs + 1) = 4 * andEthrBase n gs + 2 by omega]
   simp only [findPartAllRecs, List.filter_append, hBs0, hAs0, hGs, hSs, hi, hg, true_and,
     show 4 * andEthrBase n gs + 2 ≠ 0 by omega, and_false, ↓reduceIte, List.nil_append,
     List.append_nil, List.foldl_cons, List.foldl_nil, findPartFoldStep]
   cases isMin <;> cases s0 <;> (dsimp only at hsB hsC; simp [hsB, hsC])
 
-/-- Folding one `(iIdx, gIdx)` gate pair adds `nonForcedCount n subs[iIdx] gs[gIdx]` to `curIScore`.
--/
-theorem foldl_findPart_gatePair (n k : ℕ) (gs : List IntLTFCode)
+private theorem foldl_findPart_gatePair (n k : ℕ) (gs : List IntLTFCode)
     {iIdx gIdx : ℕ} (hi : iIdx < (sublistsOfLen k (List.range n)).length) (hg : gIdx < gs.length)
     (s0 : FindPartState) (hsB : s0.seenB = 0) (hsC : s0.curCnt = 0) :
     let subs := sublistsOfLen k (List.range n)
@@ -932,9 +851,7 @@ theorem foldl_findPart_gatePair (n k : ℕ) (gs : List IntLTFCode)
   unfold nonForcedCount; rw [hcm]; dsimp only [subs] at hle
   cases s0; simp only [FindPartState.mk.injEq, true_and, and_true]; omega
 
-/-- Empty-bucket helper for `findPartAllRecs` whenever either `iIdx ≥ subs.length` or
-`gIdx > gs.length` or (`gIdx = gs.length` and `(isMin, valKey) ≠ (false, 0)`). -/
-theorem filter_findPartAllRecs_eq_nil (n k : ℕ) (gs : List IntLTFCode)
+private theorem filter_findPartAllRecs_eq_nil (n k : ℕ) (gs : List IntLTFCode)
     {iIdx gIdx valKey : ℕ} {isMin : Bool}
     (hv : valKey < 2 ^ (4 * andEthrBase n gs + 3).size)
     (hg : gIdx < 2 ^ (gs.length + 1).size)
@@ -950,10 +867,11 @@ theorem filter_findPartAllRecs_eq_nil (n k : ℕ) (gs : List IntLTFCode)
   intro subs M bVal bG bI
   dsimp only [subs, M, bVal, bG, bI, findPartAllRecs]
   rw [List.filter_append, List.filter_append, List.filter_append]
-  have hB := (filter_findPartRecsB n k gs iIdx gIdx valKey isMin hv hg hi).2
-  have hA := (filter_findPartRecsA n k gs iIdx gIdx valKey isMin hv hg hi).2
+  have hB := (filter_findPartRecsBA false n k gs iIdx gIdx valKey isMin hv hg hi).2
+  have hA := (filter_findPartRecsBA true n k gs iIdx gIdx valKey isMin hv hg hi).2
   have hG := filter_findPartGateSent n k gs iIdx gIdx valKey isMin hv hg hi
   have hS := filter_findPartSubSent n k gs iIdx gIdx valKey isMin hv hg hi
+  simp only [Bool.false_eq_true, ↓reduceIte] at hB hA
   dsimp only at hB hA hG hS
   have hno : ¬ (iIdx < (sublistsOfLen k (List.range n)).length ∧ gIdx < gs.length) := by omega
   have hB0 : (findPartRecsB n k gs).filter _ = [] := List.length_eq_zero_iff.mp (by
@@ -966,9 +884,7 @@ theorem filter_findPartAllRecs_eq_nil (n k : ℕ) (gs : List IntLTFCode)
     rcases hbad with hbad | hbad | ⟨_, rfl | hne⟩ <;> [omega; omega; cases h3; exact hne h4]
   rw [hB0, hA0, hG, hS, ite_eq_right (fun h => hno ⟨h.1, h.2.1⟩), ite_eq_right hnoS]; rfl
 
-/-- Folding one complete subset `iIdx < subs.length` updates `(bestI, bestScore, hasBest)` with
-`totalNonForcedCount n subs[iIdx] gs` and resets `(seenB, curCnt, curIScore) = (0, 0, 0)`. -/
-theorem foldl_findPart_subset (n k : ℕ) (gs : List IntLTFCode)
+private theorem foldl_findPart_subset (n k : ℕ) (gs : List IntLTFCode)
     {iIdx : ℕ} (hi : iIdx < (sublistsOfLen k (List.range n)).length)
     (s0 : FindPartState) (hsB : s0.seenB = 0) (hsC : s0.curCnt = 0) (hsI : s0.curIScore = 0) :
     let subs := sublistsOfLen k (List.range n)
@@ -987,10 +903,7 @@ theorem foldl_findPart_subset (n k : ℕ) (gs : List IntLTFCode)
     else ⟨0, 0, 0, s0.bestI, s0.bestScore, s0.hasBest⟩ := by
   intro subs M bVal bG bI score
   dsimp only [subs, M, bVal, bG, bI, score]
-  have h2bV : 4 * andEthrBase n gs + 3 < 2 ^ (4 * andEthrBase n gs + 3).size := Nat.lt_size_self _
-  have h2bG : gs.length + 1 < 2 ^ (gs.length + 1).size := Nat.lt_size_self _
-  have h2bI : (sublistsOfLen k (List.range n)).length + 1 <
-      2 ^ ((sublistsOfLen k (List.range n)).length + 1).size := Nat.lt_size_self _
+  obtain ⟨h2bV, h2bG, h2bI⟩ := findPart_size_bounds n k gs
   have hdropG : ∀ gIdx, gs.length + 1 ≤ gIdx → gIdx < 2 ^ (gs.length + 1).size →
       ([false, true].flatMap fun isMin =>
         (List.range (2 ^ (4 * andEthrBase n gs + 3).size)).flatMap fun valKey =>
@@ -1016,7 +929,8 @@ theorem foldl_findPart_subset (n k : ℕ) (gs : List IntLTFCode)
                 (isMin.toNat + 2 * (gIdx + 2 ^ (gs.length + 1).size * iIdx))).foldl
         findPartFoldStep s0 =
       { s0 with curIScore := ((gs.take G).map fun L => nonForcedCount n subs[iIdx] L).sum } := by
-    intro G hG; induction G with
+    intro G hG
+    induction G with
     | zero => cases s0; dsimp only at hsI; simp [hsI]
     | succ G ih =>
       rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.foldl_append,
@@ -1046,14 +960,15 @@ theorem foldl_findPart_subset (n k : ℕ) (gs : List IntLTFCode)
         filter_findPartAllRecs_eq_nil n k gs h2 (by omega) (by omega)
           (Or.inr (Or.inr ⟨rfl, Or.inr (by omega)⟩))]
     simp only [List.range_one, List.flatMap_singleton, findPartAllRecs, List.filter_append]
-    have hB := (filter_findPartRecsB n k gs iIdx gs.length 0 false
+    have hB := (filter_findPartRecsBA false n k gs iIdx gs.length 0 false
       (by omega) (by omega) (by omega)).2
-    have hA := (filter_findPartRecsA n k gs iIdx gs.length 0 false
+    have hA := (filter_findPartRecsBA true n k gs iIdx gs.length 0 false
       (by omega) (by omega) (by omega)).2
     have hG := filter_findPartGateSent n k gs iIdx gs.length 0 false
       (by omega) (by omega) (by omega)
     have hS := filter_findPartSubSent n k gs iIdx gs.length 0 false
       (by omega) (by omega) (by omega)
+    simp only [Bool.false_eq_true, ↓reduceIte] at hB hA
     dsimp only at hB hA hG hS
     have hB0 : (findPartRecsB n k gs).filter _ = [] := List.length_eq_zero_iff.mp (by rw [hB]; simp)
     have hA0 : (findPartRecsA n k gs).filter _ = [] := List.length_eq_zero_iff.mp (by rw [hA]; simp)
@@ -1067,9 +982,7 @@ theorem foldl_findPart_subset (n k : ℕ) (gs : List IntLTFCode)
     Bool.or_eq_true, Bool.not_eq_true']
   exact if_congr (or_congr_right decide_eq_true_iff.symm) rfl rfl
 
-/-- Loop invariant for folding `findPartFoldStep` across the first `T` subset buckets of
-`findPartAllRecs n k gs`. -/
-theorem findGoodPartition_foldl_inv (n k : ℕ) (gs : List IntLTFCode)
+private theorem findGoodPartition_foldl_inv (n k : ℕ) (gs : List IntLTFCode)
     (T : ℕ) (hT : T ≤ (sublistsOfLen k (List.range n)).length) :
     let subs := sublistsOfLen k (List.range n)
     let M := andEthrBase n gs
@@ -1127,8 +1040,7 @@ theorem findGoodPartition_foldl_inv (n k : ℕ) (gs : List IntLTFCode)
         · rw [hjT, hgetD T (by dsimp only [subs]; omega)]; dsimp only [subs]; omega
         · exact hMin j hjlt
 
-/-- Exact argmin specification of the main fold in `findGoodPartition`. -/
-theorem findGoodPartition_spec {n k : ℕ} (hk : k ≤ n) (gs : List IntLTFCode) :
+private theorem findGoodPartition_spec {n k : ℕ} (hk : k ≤ n) (gs : List IntLTFCode) :
     findGoodPartition n k gs ∈ sublistsOfLen k (List.range n) ∧
     ∀ I ∈ sublistsOfLen k (List.range n),
       totalNonForcedCount n (findGoodPartition n k gs) gs ≤ totalNonForcedCount n I gs := by
