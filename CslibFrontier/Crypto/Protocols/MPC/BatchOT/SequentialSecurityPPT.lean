@@ -1545,12 +1545,54 @@ theorem ProtocolFamily.SemiHonestSecure.compose_seqBatchOT_fixedSchedule {m : �
     (hSub : ∀ (j : ℕ) (hj : j < S.sc₁.oracleRounds),
       S.singleOTFamily.SemiHonestSecure W₂ (fun n d => otFunctionality (S.M n d)) setup
         (S.sc₁.nthSubCoalition I j hj) E.singleOTEncoding) :
-    S.composedFamily.SemiHonestSecure W₂ f setup I E.composedEncoding :=
-  ProtocolFamily.SemiHonestSecure.compose_fixedSchedule S.toCompositionSystem
-    E.toCompositionEncoding W₂ f (fun _ => S.idealBatchFunc) setup I
-    (E.componentsPPT W₂ hOuterCoins hSubReal) hOuter
-    fun j hj => ProtocolFamily.SemiHonestSecure.seqBatchOT S.k E.k_polyBounded E.msg S.sub W₂
-      E.coins₂ E.received₂ setup (S.sc₁.nthSubCoalition I j hj) hSubReal (hSub j hj)
+    S.composedFamily.SemiHonestSecure W₂ f setup I E.composedEncoding := by
+  obtain ⟨S₁, hS₁, hOuterNeg⟩ := hOuter
+  have hEx (J : Finset (Fin 2)) :
+      ∃ Sim : SimulatorFamily S.singleOTFamily J,
+        (∃ l : Fin S.sc₁.oracleRounds, S.sc₁.nthSubCoalition I l.val l.isLt = J) →
+          Sim.IsPPT E.singleOTEncoding ∧
+          Game.Indistinguishable (S.singleOTFamily.realGame W₂ setup J)
+            (S.singleOTFamily.idealGame (fun n d => otFunctionality (S.M n d)) setup J Sim)
+            (Environment.IsPPT E.singleOTEncoding) := by
+    by_cases h : ∃ l : Fin S.sc₁.oracleRounds, S.sc₁.nthSubCoalition I l.val l.isLt = J
+    · rcases h with ⟨⟨l, hl⟩, rfl⟩
+      obtain ⟨Sim, hPPT, hNeg⟩ := hSub l hl
+      exact ⟨Sim, fun _ => ⟨hPPT, hNeg⟩⟩
+    · exact ⟨fun n d xJ _ => pure fun s =>
+        let w := Classical.choice (exists_subCoins_and_received E.msg S.sub W₂ n d s.val)
+        ⟨xJ s, w.1, w.2⟩,
+        fun h' => (h h').elim⟩
+  choose S₂ hS₂Spec using hEx
+  have hS₂ (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
+      (S₂ (S.sc₁.nthSubCoalition I j hj)).IsPPT E.singleOTEncoding :=
+    (hS₂Spec _ ⟨⟨j, hj⟩, rfl⟩).1
+  refine ⟨S.toCompositionSystem.composeSimFamily I S₁
+      (fun _ J => seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ (S₂ J)),
+    S.toCompositionSystem.isPPT_composeSimFamily E.toCompositionEncoding I hS₁ fun l hl =>
+      isPPT_seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ E.coins₂ E.received₂ (hS₂ l hl),
+    fun Z hZ => ?_⟩
+  have _ := hOuterNeg
+    (S.toCompositionSystem.composeEnvToOuterEnv E.toCompositionEncoding I
+      (fun _ J => some (seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ (S₂ J))) Z hZ)
+    (S.toCompositionSystem.isPPT_composeEnvToOuterEnv E.toCompositionEncoding I _ Z hZ)
+  let Zj (j : Fin S.sc₁.oracleRounds) := S.composeSeqBatchOTRoundEnvToSubEnv E W₂
+    (fun J => some (S₂ J)) I hOuterCoins hSubReal Z hZ j.val j.isLt
+  have _ : Negligible fun n => ∑ j : Fin S.sc₁.oracleRounds,
+      (dyadicSize (S.k n) : NNReal) * Game.advantage
+        (S.singleOTFamily.realGame W₂ setup (S.sc₁.nthSubCoalition I j.val j.isLt) (Zj j) n)
+        (S.singleOTFamily.idealGame (fun n d => otFunctionality (S.M n d)) setup
+          (S.sc₁.nthSubCoalition I j.val j.isLt) (S₂ (S.sc₁.nthSubCoalition I j.val j.isLt))
+          (Zj j) n) :=
+    (Negligible.sum (Finset.univ : Finset (Fin S.sc₁.oracleRounds)) fun j _ =>
+      Negligible.polynomiallyBounded_mul
+        ((hS₂Spec _ ⟨j, rfl⟩).2 (Zj j)
+          (S.isPPT_composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (S₂ J)) I hOuterCoins
+            hSubReal Z hZ j.val j.isLt))
+        (dyadicSize_polynomiallyBounded.comp E.k_polyBounded)).congr'
+      (Filter.Eventually.of_forall fun n => Finset.sum_apply n _ _)
+  negligible using fun n =>
+    S.advantage_compose_seqBatchOT_le_add_sum_subEnv E W₂ f setup I hOuterCoins hSubReal S₁ S₂ hS₂
+      Z hZ n
 
 end SeqBatchOTComposition
 
