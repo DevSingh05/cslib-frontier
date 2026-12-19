@@ -18,6 +18,7 @@ import CslibFrontier.Computability.PCP.LocalTest.DecisionTree
 import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Distance
 import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Indistinguishability
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Probability.MajorityVote
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -88,61 +89,7 @@ private theorem depth_majorityTree_le {ι : Type*} {K d : ℕ} (ts : Fin K → D
     (majorityTree ts).depth ≤ K * d := by
   simpa [majorityTree] using DecisionTree.depth_seqFin_le ts hd
 
-/-! ### Part 2: Exponential Markov majority amplification and Yao averaging -/
-
-/-- General odd-trial majority amplification: if a single trial errs (`P a`) with probability
-at most `1 / 3`, then across `2 * m + 1` independent trials at least `m + 1` trials err with
-probability at most `(2 / 3) * (8 / 9) ^ m`. -/
-private theorem majority_error_le {α : Type*} [Fintype α] (w : α → ℝ) (hw0 : ∀ a, 0 ≤ w a)
-    (hw1 : ∑ a : α, w a = 1) (P : α → Prop) [DecidablePred P]
-    (hp : ∑ a : α, w a * (if P a then (1 : ℝ) else 0) ≤ 1 / 3) (m : ℕ) :
-    ∑ τ : Fin (2 * m + 1) → α, (∏ j : Fin (2 * m + 1), w (τ j)) *
-        (if m + 1 ≤ #{j : Fin (2 * m + 1) | P (τ j)} then (1 : ℝ) else 0) ≤
-      (2 / 3 : ℝ) * (8 / 9 : ℝ) ^ m := by
-  have hsingle : ∑ a : α, w a * (if P a then (2 : ℝ) else 1) ≤ 4 / 3 := by
-    have hsplit : ∀ a : α, w a * (if P a then (2 : ℝ) else 1) =
-        w a + w a * (if P a then (1 : ℝ) else 0) := fun a => by split_ifs <;> ring
-    simp_rw [hsplit, Finset.sum_add_distrib, hw1]
-    linarith
-  have hterm : ∀ τ : Fin (2 * m + 1) → α,
-      (2 : ℝ) ^ (m + 1) * ((∏ j : Fin (2 * m + 1), w (τ j)) *
-        (if m + 1 ≤ #{j : Fin (2 * m + 1) | P (τ j)} then (1 : ℝ) else 0)) ≤
-      ∏ j : Fin (2 * m + 1), w (τ j) * (if P (τ j) then (2 : ℝ) else 1) := fun τ => by
-    have hpeq : ∏ j : Fin (2 * m + 1), w (τ j) * (if P (τ j) then (2 : ℝ) else 1) =
-        (∏ j : Fin (2 * m + 1), w (τ j)) * (2 : ℝ) ^ #{j : Fin (2 * m + 1) | P (τ j)} := by
-      rw [Finset.prod_mul_distrib, Finset.prod_ite, Finset.prod_const, Finset.prod_const_one,
-        mul_one]
-    rw [hpeq]
-    have hw_nn : 0 ≤ ∏ j : Fin (2 * m + 1), w (τ j) := Finset.prod_nonneg fun j _ => hw0 (τ j)
-    by_cases hmaj : m + 1 ≤ #{j : Fin (2 * m + 1) | P (τ j)}
-    · rw [ite_eq_left hmaj, mul_one, mul_comm ((2 : ℝ) ^ (m + 1))]
-      exact mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by norm_num) hmaj) hw_nn
-    · rw [ite_eq_right hmaj, mul_zero, mul_zero]
-      exact mul_nonneg hw_nn (by positivity)
-  have hsum_le :
-      (2 : ℝ) ^ (m + 1) * ∑ τ : Fin (2 * m + 1) → α, (∏ j : Fin (2 * m + 1), w (τ j)) *
-          (if m + 1 ≤ #{j : Fin (2 * m + 1) | P (τ j)} then (1 : ℝ) else 0) ≤
-        (4 / 3 : ℝ) ^ (2 * m + 1) := by
-    rw [Finset.mul_sum]
-    calc _ ≤ ∑ τ : Fin (2 * m + 1) → α,
-              ∏ j : Fin (2 * m + 1), w (τ j) * (if P (τ j) then (2 : ℝ) else 1) :=
-            Finset.sum_le_sum fun τ _ => hterm τ
-      _ = (∑ a : α, w a * (if P a then (2 : ℝ) else 1)) ^ (2 * m + 1) := by
-            rw [← Fintype.prod_sum (fun (_ : Fin (2 * m + 1)) (a : α) =>
-                w a * (if P a then (2 : ℝ) else 1)),
-              Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-      _ ≤ (4 / 3 : ℝ) ^ (2 * m + 1) :=
-            pow_le_pow_left₀ (Finset.sum_nonneg fun a _ =>
-              mul_nonneg (hw0 a) (by split_ifs <;> norm_num)) hsingle _
-  have h2pos : (0 : ℝ) < (2 : ℝ) ^ (m + 1) := by positivity
-  rw [← le_div_iff₀' h2pos] at hsum_le
-  refine hsum_le.trans_eq ?_
-  have hpow : (4 / 3 : ℝ) ^ (2 * m + 1) = (4 / 3 : ℝ) * ((16 / 9 : ℝ) ^ m) := by
-    rw [pow_succ', pow_mul]; norm_num
-  rw [hpow, pow_succ', show (8 / 9 : ℝ) ^ m = (16 / 9 : ℝ) ^ m / (2 : ℝ) ^ m by
-    rw [← div_pow]; norm_num]
-  field_simp
-  ring
+/-! ### Part 2: Majority amplification and Yao averaging -/
 
 /-- Explicit half-amplification parameter `m = 6 * (144 * ℓ + 6)` sufficient to drive two-sided
 error below `noDistConst ℓ / 4`. -/
@@ -190,16 +137,10 @@ private theorem majority_amplified_bounds {n ℓ : ℕ} (μ : RandomizedDecision
   let Supp := {t : DecisionTree (BitString n) Bool // t ∈ μ.weights.support}
   let w : Supp → ℝ := fun t => μ.weights t.val
   have hw0 : ∀ t : Supp, 0 ≤ w t := fun t => μ.weights_nonneg t.val
-  have hw1 : ∑ t : Supp, w t = 1 := by
-    rw [Finset.univ_eq_attach,
-      Finset.sum_attach (s := μ.weights.support) (f := fun t => μ.weights t)]
-    simpa [Finsupp.sum] using μ.total
+  have hw1 : ∑ t : Supp, w t = 1 := μ.sum_support_weights
   have herr : ∀ (b : Bool) (h : BitString n → Bool),
       ∑ t : Supp, w t * (if t.val.eval h = b then (1 : ℝ) else 0) =
-        μ.errorProb (fun _ => !b) h := fun b h => by
-    rw [RandomizedDecisionTree.errorProb_eq_sum, Finsupp.sum, ← Finset.sum_attach μ.weights.support]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    dsimp only [w]; cases b <;> cases t.val.eval h <;> simp
+        μ.errorProb (fun _ => !b) h := fun b h => μ.sum_support_weights_mul_ite_eval_eq b h
   let m := ampHalf ℓ
   let K := ampTrials ℓ
   let W : (Fin K → Supp) → ℝ := fun τ => ∏ j : Fin K, w (τ j)
@@ -211,7 +152,7 @@ private theorem majority_amplified_bounds {n ℓ : ℕ} (μ : RandomizedDecision
   refine ⟨fun τ => Finset.prod_nonneg fun j _ => hw0 (τ j), hW1, fun τ =>
     depth_majorityTree_le (fun j => (τ j).val) fun j =>
       RandomizedDecisionTree.depth_le_depth (τ j).property, fun g hg => ?_, fun f hf => ?_⟩
-  · have hfail := majority_error_le w hw0 hw1 (fun t : Supp => t.val.eval g = false)
+  · have hfail := odd_majority_error_le w hw0 hw1 (fun t : Supp => t.val.eval g = false)
       (by simpa [Bool.not_false] using (herr false g).le.trans (hcomplete g hg)) m
     have hiff : ∀ τ : Fin K → Supp,
         ((majorityTree fun j => (τ j).val).eval g = false) ↔
@@ -249,7 +190,7 @@ private theorem majority_amplified_bounds {n ℓ : ℕ} (μ : RandomizedDecision
         Finset.sum_congr rfl fun τ _ => by rw [if_congr (hiff τ) rfl rfl]
       rw [heq]; exact hfail.trans (amp_error_le_noDistConst_div_four ℓ)
     linarith
-  · have hfail := majority_error_le w hw0 hw1 (fun t : Supp => t.val.eval f = true)
+  · have hfail := odd_majority_error_le w hw0 hw1 (fun t : Supp => t.val.eval f = true)
       (by simpa [Bool.not_true] using (herr true f).le.trans (hsound f hf)) m
     have heq : (∑ τ : Fin K → Supp,
           W τ * (if (majorityTree fun j => (τ j).val).eval f = true then (1 : ℝ) else 0)) =

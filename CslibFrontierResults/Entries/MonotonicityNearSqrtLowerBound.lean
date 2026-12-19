@@ -35,9 +35,12 @@ register_result "chen-chen-cui-pires-stockwell-monotonicity-near-sqrt-lower-boun
     Cslib.BitString.NearSqrtMono.prob_far_noInstance_ge,
     Cslib.BitString.NearSqrtMono.monotone_yesInstance
   ]
-  review := .recorded
-  reviewNote := "Recorded from arXiv:2511.04558v2 (Standard_Model.tex); independent \
-    non-author primary-source statement audit pending."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet source comparison at 1ceda34f58c6 confirmed Theorems 1 \
+    and 17, the two-sided membership-query model, and depth/distance conventions against pinned \
+    arXiv:2511.04558v2 (§1.1, §2, §4, Appendix B.3); \
+    https://github.com/cslib-community/cslib-frontier/pull/18471#issuecomment-7867419484 \
+    (not human review)."
   scope := "Two-sided adaptive monotonicity testing on Boolean functions BitString n → Bool \
     in the RandomizedDecisionTree model (worst-case depth RandomizedDecisionTree.depth over \
     finitely supported trees, two-sided error at most 1/3 on monotone functions and on functions \
@@ -49,6 +52,6 @@ register_result "chen-chen-cui-pires-stockwell-monotonicity-near-sqrt-lower-boun
     ℓ = ⌈1 / (2 * c)⌉₊ + 1, matching the paper's ε_c quantifier order) and N₀ such that every \
     tester satisfies n ^ (1/2 - c) ≤ μ.depth for all n ≥ N₀. The corollary \
     nonadaptive_localTest_monotonicity_nearSqrt_lower transfers the bound to non-adaptive \
-    PCP.LocalTest testers. The paper's round-adaptivity hierarchy (Theorem 2), unateness \
-    lower bounds (Theorem 3), and relative-error model lower bounds (Theorem 4) are not \
+    PCP.LocalTest testers. The paper's limited-round adaptivity lower bound (Theorem 2), \
+    relative-error monotonicity and unateness lower bounds (Theorem 3), and Fact 4 are not \
     formalized here."

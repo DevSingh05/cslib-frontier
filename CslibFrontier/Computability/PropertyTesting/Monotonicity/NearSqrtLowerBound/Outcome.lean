@@ -27,19 +27,19 @@ This module formalizes Sections 3.4–3.5 and 4.1 of Chen, Chen, Cui, Pires, and
 [ChenChenCuiPiresStockwell2025]:
 
 1. **Stronger-oracle outcomes and product consistency (Section 3.4, Facts 11–12):**
-   Every query `x` produces a stopping record `StopInfo` along its unique activation path in `M`
-   (`stopInfo`), assigning per-edge positive/negative memberships `pointPos` / `pointNeg` and an
+   Building on the shared stopping-record walk `StopInfo` / `stopInfo` in `Distribution.lean`,
+   every query `x` assigns per-edge positive/negative memberships `pointPos` / `pointNeg` and an
    aggregated `QueryOutcome` (`outcomeOf`). Product consistency (`outcomeOf_eq_iff_consistent`,
    Fact 11) characterizes all `(M, H)` producing a given outcome as independent per-edge and
    per-leaf constraints, while `posSet_child_subset_parent`, `sum_card_posSet_children_le`,
    `sum_card_posSet_root_le`, and `card_nonempty_posSet_le` formalize Fact 12.
 2. **Good outcomes imply small total dangerous set (Section 4.1, Claims 21–22, Corollaries 24–25,
    Smoothing Lemma 26, Lemma 19):**
-   Using the unified opposite-parity common-coordinate bound (`card_commonCoords_not_ge`), the
-   subtree dangerous-set minimum bound (`card_subtreeDangerousSet_le_min`), and the Smoothing
-   Lemma (`smoothing_lemma`), any good outcome (`IsGoodOutcome`) on a middle-band query set `Q`
-   has total dangerous set of size at most
-   `4 ^ (2 * ℓ - 1) * (4 * K') * (2 * |Q|) ^ (1 + 1 / (2 * ℓ))`
+   Using the quadratic opposite-parity common-coordinate bound (`card_commonCoords_not_ge`, the
+   quadratic part of Claims 21–22), the per-child subtree dangerous-set minimum bound
+   (`card_subtreeDangerousSet_le_min`, feeding Corollary 25), and the Smoothing Lemma
+   (`smoothing_lemma`), any good outcome (`IsGoodOutcome`) on a middle-band query set `Q` has total
+   dangerous set of size at most `4 ^ (2 * ℓ - 1) * (4 * K') * (2 * |Q|) ^ (1 + 1 / (2 * ℓ))`
    (`card_totalDangerousSet_le_of_good`).
 3. **Safe-outcome likelihood ratio (Section 3.5, Lemma 15):**
    For any outcome whose recorded leaf values are constant on each leaf's `posSet`, avoiding the
@@ -48,7 +48,8 @@ This module formalizes Sections 3.4–3.5 and 4.1 of Chen, Chen, Cui, Pires, and
 
 ## Main definitions
 
-* `Cslib.BitString.NearSqrtMono.StopInfo`, `stopInfo`: stronger-oracle trace for a single query.
+* `Cslib.BitString.NearSqrtMono.pointPos`, `pointNeg`: positive/negative edge constraints of a
+  query's stopping record `stopInfo`.
 * `Cslib.BitString.NearSqrtMono.QueryOutcome`, `outcomeOf`, `outcomeConsistent`: aggregated
   stronger-oracle outcome and its product consistency predicate.
 * `Cslib.BitString.NearSqrtMono.commonCoords`, `dangerousSet`, `totalDangerousSet`,
@@ -77,36 +78,6 @@ open scoped BigOperators
 
 /-! ### Part 1: Stronger-oracle trace, `QueryOutcome`, and Facts 11–12 -/
 
-/-- The length-`m` prefix of a length-`k` node path (`m ≤ k`). -/
-@[expose] def prefixOf {N k : ℕ} (u : NodeId N k) (m : ℕ) (hm : m ≤ k) : NodeId N m :=
-  fun i => u ⟨i.val, Nat.lt_of_lt_of_le i.isLt hm⟩
-
-/-- Coordinate lookup in `prefixOf u m hm`. -/
-@[simp, scoped grind =]
-theorem prefixOf_apply {N k : ℕ} (u : NodeId N k) (m : ℕ) (hm : m ≤ k) (i : Fin m) :
-    prefixOf u m hm i = u ⟨i.val, Nat.lt_of_lt_of_le i.isLt hm⟩ :=
-  rfl
-
-/-- Prefix of `Fin.snoc u a` of length `k` recovers `u`. -/
-@[simp, scoped grind =]
-theorem prefixOf_snoc_self {N k : ℕ} (u : NodeId N k) (a : Fin N) :
-    prefixOf (Fin.snoc u a) k (Nat.le_succ k) = u :=
-  funext fun i => Fin.snoc_castSucc (α := fun _ => Fin N) a u i
-
-/-- Prefix of `Fin.snoc u a` of length `m ≤ k` equals `prefixOf u m`. -/
-@[simp, scoped grind =]
-theorem prefixOf_snoc_le {N k : ℕ} (u : NodeId N k) (a : Fin N) {m : ℕ} (hm : m ≤ k) :
-    prefixOf (Fin.snoc u a) m (Nat.le_trans hm (Nat.le_succ k)) = prefixOf u m hm :=
-  funext fun i => by
-    have hlt : i.val < k := Nat.lt_of_lt_of_le i.isLt hm
-    simpa [prefixOf] using Fin.snoc_castSucc (α := fun _ => Fin N) a u ⟨i.val, hlt⟩
-
-/-- Extending `prefixOf w k` by `w ⟨k, h⟩` produces `prefixOf w (k + 1)`. -/
-@[simp, scoped grind =]
-theorem snoc_prefixOf {N m : ℕ} (w : NodeId N m) {k : ℕ} (hk : k < m) :
-    Fin.snoc (prefixOf w k hk.le) (w ⟨k, hk⟩) = prefixOf w (k + 1) hk :=
-  funext fun i => Fin.lastCases (by simp [prefixOf]) (fun t => by simp [prefixOf]) i
-
 /-- The tree edge entering a non-root node `(k, v)` (`1 ≤ k ≤ 2 * ℓ`). -/
 @[expose] def nodeEdge {N ℓ : ℕ} {k : ℕ} (hk1 : 1 ≤ k) (hk2 : k ≤ 2 * ℓ)
     (v : NodeId N k) : EdgeId N ℓ :=
@@ -126,74 +97,13 @@ theorem nodeEdge_snoc {N ℓ : ℕ} {k : ℕ} (hk : k < 2 * ℓ) (v : NodeId N k
 @[expose] def leafEdge {N ℓ : ℕ} (hℓ : 1 ≤ ℓ) (u : LeafId N ℓ) : EdgeId N ℓ :=
   nodeEdge (by omega) le_rfl u
 
-/-- Stronger-oracle stopping information along a single query's unique activation path
-([Chen et al., Section 3.4][ChenChenCuiPiresStockwell2025]). -/
-inductive StopInfo (N ℓ : ℕ) where
-  /-- Case 1: full unique activation path reaches leaf `u`. -/
-  | leaf (u : LeafId N ℓ)
-  /-- Case 2: unique activation stops at internal node `(j, u)` with `0` activated children. -/
-  | zero (j : Fin (2 * ℓ)) (u : NodeId N j.val)
-  /-- Case 3: unique activation stops at internal node `(j, u)` with `≥ 2` activated children,
-  recording the two smallest activated child indices `a₁ < a₂`. -/
-  | multi (j : Fin (2 * ℓ)) (u : NodeId N j.val) (a₁ a₂ : Fin N)
-
-/-- Recursive stronger-oracle walk from level-`k` node `u` with `rem` levels remaining
-(`k + rem = 2 * ℓ`). -/
-@[expose] def stopWalk {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
-    ∀ (rem k : ℕ), k + rem = 2 * ℓ → NodeId (2 ^ r) k → StopInfo (2 ^ r) ℓ
-  | 0, k, hk, u => .leaf (u ∘ Fin.cast hk.symm)
-  | rem + 1, k, hk, u =>
-    let act := activatedChildren M ⟨k, by omega⟩ u x
-    if h0 : #act = 0 then
-      .zero ⟨k, by omega⟩ u
-    else if h1 : #act = 1 then
-      stopWalk M x rem (k + 1) (by omega)
-        (Fin.snoc u (act.min' (Finset.card_pos.1 (by omega))))
-    else
-      let a₁ := act.min' (Finset.card_pos.1 (by omega))
-      let h2 : (act.erase a₁).Nonempty := Finset.card_pos.1 (by
-        rw [card_erase_of_mem (Finset.min'_mem _ _)]
-        omega)
-      .multi ⟨k, by omega⟩ u a₁ ((act.erase a₁).min' h2)
-
-/-- Stronger-oracle stopping information `stopInfo M x` of query `x` in tree `M`. -/
-@[expose] def stopInfo {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
-    StopInfo (2 ^ r) ℓ :=
-  stopWalk M x (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0
-
-/-- The multiplexer outcome determined purely by `StopInfo`. -/
-private def outcomeOfStop {N ℓ : ℕ} : StopInfo N ℓ → MultiplexerOutcome N ℓ
-  | .leaf u => .leaf u
-  | .zero j _ => if targetBit j.val then .zeroStar else .oneStar
-  | .multi j _ _ _ => if targetBit j.val then .oneStar else .zeroStar
-
-private theorem outcomeOfStop_stopWalk {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
-    ∀ (rem k : ℕ) (hk : k + rem = 2 * ℓ) (u : NodeId (2 ^ r) k),
-      outcomeOfStop (stopWalk M x rem k hk u) = multiplexerWalk M x rem k hk u
-  | 0, k, hk, u => rfl
-  | rem + 1, k, hk, u => by
-    simp only [stopWalk, multiplexerWalk]
-    set act := activatedChildren M ⟨k, by omega⟩ u x
-    by_cases h0 : #act = 0
-    · rw [dite_eq_left h0, dite_eq_left h0]; rfl
-    · rw [dite_eq_right h0, dite_eq_right h0]
-      by_cases h1 : #act = 1
-      · rw [dite_eq_left h1, dite_eq_left h1]
-        exact outcomeOfStop_stopWalk M x rem (k + 1) (by omega) _
-      · rw [dite_eq_right h1, dite_eq_right h1]; rfl
-
-/-- `stopInfo M x` determines `multiplexerMap M x` via `outcomeOfStop`. -/
-private theorem outcomeOfStop_stopInfo {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
-    outcomeOfStop (stopInfo M x) = multiplexerMap M x :=
-  outcomeOfStop_stopWalk M x (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0
-
 /-- Whether edge `e` receives `x` in its positive set `P_e` given stopping record `s`. -/
 @[expose] def pointPosOfStop {N ℓ : ℕ} (s : StopInfo N ℓ) (e : EdgeId N ℓ) : Prop :=
   match s with
-  | .leaf u => e.2 = nodePrefix u (e.1.val + 1) e.1.isLt
-  | .zero j₀ u => ∃ h : e.1.val < j₀.val, e.2 = prefixOf u (e.1.val + 1) h
+  | .leaf u => e.2 = Fin.take (e.1.val + 1) e.1.isLt u
+  | .zero j₀ u => ∃ h : e.1.val < j₀.val, e.2 = Fin.take (e.1.val + 1) h u
   | .multi j₀ u a₁ a₂ =>
-    (∃ h : e.1.val < j₀.val, e.2 = prefixOf u (e.1.val + 1) h) ∨
+    (∃ h : e.1.val < j₀.val, e.2 = Fin.take (e.1.val + 1) h u) ∨
       ∃ heq : e.1 = j₀, (e.2 = (Fin.snoc u a₁) ∘ Fin.cast (by rw [heq]) ∨
         e.2 = (Fin.snoc u a₂) ∘ Fin.cast (by rw [heq]))
 
@@ -201,14 +111,14 @@ private theorem outcomeOfStop_stopInfo {n r ℓ : ℕ} (M : MultiplexerTree n r 
 @[expose] def pointNegOfStop {N ℓ : ℕ} (s : StopInfo N ℓ) (e : EdgeId N ℓ) : Prop :=
   match s with
   | .leaf u =>
-    Fin.init e.2 = nodePrefix u e.1.val e.1.isLt.le ∧ e.2 (Fin.last e.1.val) ≠ u e.1
+    Fin.init e.2 = Fin.take e.1.val e.1.isLt.le u ∧ e.2 (Fin.last e.1.val) ≠ u e.1
   | .zero j₀ u =>
     (∃ h : e.1.val < j₀.val,
-      Fin.init e.2 = prefixOf u e.1.val h.le ∧ e.2 (Fin.last e.1.val) ≠ u ⟨e.1.val, h⟩) ∨
+      Fin.init e.2 = Fin.take e.1.val h.le u ∧ e.2 (Fin.last e.1.val) ≠ u ⟨e.1.val, h⟩) ∨
     (∃ heq : e.1 = j₀, Fin.init e.2 = u ∘ Fin.cast (by rw [heq]))
   | .multi j₀ u a₁ a₂ =>
     (∃ h : e.1.val < j₀.val,
-      Fin.init e.2 = prefixOf u e.1.val h.le ∧ e.2 (Fin.last e.1.val) ≠ u ⟨e.1.val, h⟩) ∨
+      Fin.init e.2 = Fin.take e.1.val h.le u ∧ e.2 (Fin.last e.1.val) ≠ u ⟨e.1.val, h⟩) ∨
     (∃ heq : e.1 = j₀, Fin.init e.2 = u ∘ Fin.cast (by rw [heq]) ∧
       e.2 (Fin.last e.1.val) < a₂ ∧ e.2 (Fin.last e.1.val) ≠ a₁)
 
@@ -227,21 +137,21 @@ private theorem outcomeOfStop_stopInfo {n r ℓ : ℕ} (M : MultiplexerTree n r 
 private theorem edgeActivated_of_unique_prefix {n r ℓ k : ℕ} {M : MultiplexerTree n r ℓ}
     {x : BitString n} {u : NodeId (2 ^ r) k}
     (huniq : ∀ (j : Fin (2 * ℓ)) (hj : j.val < k),
-      activatedChildren M j (prefixOf u j.val hj.le) x = {u ⟨j.val, hj⟩}) :
+      activatedChildren M j (Fin.take j.val hj.le u) x = {u ⟨j.val, hj⟩}) :
     (∀ (j : Fin (2 * ℓ)) (hj : j.val < k) (v : NodeId (2 ^ r) (j.val + 1)),
-      v = prefixOf u (j.val + 1) hj → edgeActivated M ⟨j, v⟩ x) ∧
+      v = Fin.take (j.val + 1) hj u → edgeActivated M ⟨j, v⟩ x) ∧
     (∀ (j : Fin (2 * ℓ)) (hj : j.val < k) (v : NodeId (2 ^ r) (j.val + 1)),
-      Fin.init v = prefixOf u j.val hj.le → v (Fin.last j.val) ≠ u ⟨j.val, hj⟩ →
+      Fin.init v = Fin.take j.val hj.le u → v (Fin.last j.val) ≠ u ⟨j.val, hj⟩ →
         ¬ edgeActivated M ⟨j, v⟩ x) := by
   refine ⟨fun j hj v hv => ?_, fun j hj v hinit hne hact => ?_⟩
-  · have hmem : u ⟨j.val, hj⟩ ∈ activatedChildren M j (prefixOf u j.val hj.le) x := by
+  · have hmem : u ⟨j.val, hj⟩ ∈ activatedChildren M j (Fin.take j.val hj.le u) x := by
       rw [huniq j hj]; exact mem_singleton_self _
-    have heq : Fin.snoc (prefixOf u j.val hj.le) (u ⟨j.val, hj⟩) = v := by
-      rw [hv, snoc_prefixOf]
+    have heq : Fin.snoc (Fin.take j.val hj.le u) (u ⟨j.val, hj⟩) = v := by
+      rw [hv, Fin.take_succ_eq_snoc]
     simpa [heq] using mem_activatedChildren.1 hmem
-  · have hsnoc : Fin.snoc (prefixOf u j.val hj.le) (v (Fin.last j.val)) = v := by
+  · have hsnoc : Fin.snoc (Fin.take j.val hj.le u) (v (Fin.last j.val)) = v := by
       rw [← hinit, Fin.snoc_init_self]
-    have hmem : v (Fin.last j.val) ∈ activatedChildren M j (prefixOf u j.val hj.le) x :=
+    have hmem : v (Fin.last j.val) ∈ activatedChildren M j (Fin.take j.val hj.le u) x :=
       mem_activatedChildren.2 (by rwa [hsnoc])
     rw [huniq j hj, mem_singleton] at hmem
     exact hne hmem
@@ -251,7 +161,7 @@ private theorem edgeActivated_of_unique_prefix {n r ℓ k : ℕ} {M : Multiplexe
 private theorem stopWalk_sound {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
     ∀ (rem k : ℕ) (hk : k + rem = 2 * ℓ) (u : NodeId (2 ^ r) k),
       (∀ (j : Fin (2 * ℓ)) (hj : j.val < k),
-        activatedChildren M j (prefixOf u j.val hj.le) x = {u ⟨j.val, hj⟩}) →
+        activatedChildren M j (Fin.take j.val hj.le u) x = {u ⟨j.val, hj⟩}) →
       (∀ e, pointPosOfStop (stopWalk M x rem k hk u) e → edgeActivated M e x) ∧
       (∀ e, pointNegOfStop (stopWalk M x rem k hk u) e → ¬ edgeActivated M e x)
   | 0, k, hk, u, huniq => by
@@ -297,13 +207,17 @@ private theorem stopWalk_sound {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x 
           subst hjeq
           have hlast : Fin.snoc (α := fun _ => Fin (2 ^ r)) u a ⟨k, hj⟩ = a :=
             Fin.snoc_last (α := fun _ => Fin (2 ^ r)) a u
-          change activatedChildren M j₀ (prefixOf (Fin.snoc u a) k hj.le) x =
+          change activatedChildren M j₀
+              (Fin.take k hj.le (Fin.snoc (α := fun _ => Fin (2 ^ r)) u a)) x =
             {Fin.snoc (α := fun _ => Fin (2 ^ r)) u a ⟨k, hj⟩}
-          rw [prefixOf_snoc_self, hlast]
+          rw [Fin.take_eq_init, Fin.init_snoc, hlast]
           exact hact_eq
         · have hval : Fin.snoc (α := fun _ => Fin (2 ^ r)) u a ⟨j.val, hj⟩ = u ⟨j.val, hjk⟩ :=
             Fin.snoc_castSucc (α := fun _ => Fin (2 ^ r)) a u ⟨j.val, hjk⟩
-          rw [prefixOf_snoc_le u a hjk.le, hval]
+          have htake : Fin.take j.val hj.le (Fin.snoc (α := fun _ => Fin (2 ^ r)) u a) =
+              Fin.take j.val hjk.le u := by
+            rw [← Fin.take_init, Fin.init_snoc]
+          rw [htake, hval]
           exact huniq j hjk
       · rw [dite_eq_right h1]
         dsimp only
@@ -406,9 +320,9 @@ private theorem stopWalk_eq_of_consistent {n r ℓ : ℕ} (M : MultiplexerTree n
     (hord : ∀ j u a₁ a₂, s = .multi j u a₁ a₂ → a₁ < a₂) :
     ∀ (rem k : ℕ) (hk : k + rem = 2 * ℓ) (u : NodeId (2 ^ r) k),
       (match s with
-        | .leaf w => u = nodePrefix w k (by omega)
-        | .zero j₀ w => ∃ h : k ≤ j₀.val, u = prefixOf w k h
-        | .multi j₀ w _ _ => ∃ h : k ≤ j₀.val, u = prefixOf w k h) →
+        | .leaf w => u = Fin.take k (by omega) w
+        | .zero j₀ w => ∃ h : k ≤ j₀.val, u = Fin.take k h w
+        | .multi j₀ w _ _ => ∃ h : k ≤ j₀.val, u = Fin.take k h w) →
       stopWalk M x rem k hk u = s
   | 0, k, hk, u, hpre => by
     have hk2 : k = 2 * ℓ := by omega
@@ -417,7 +331,7 @@ private theorem stopWalk_eq_of_consistent {n r ℓ : ℕ} (M : MultiplexerTree n
     | leaf w =>
       simp only [stopWalk, StopInfo.leaf.injEq]
       funext i
-      simpa [nodePrefix] using congrFun hpre i
+      simpa [Fin.take_apply] using congrFun hpre i
     | zero j₀ w =>
       obtain ⟨h, _⟩ := hpre
       omega
@@ -429,10 +343,9 @@ private theorem stopWalk_eq_of_consistent {n r ℓ : ℕ} (M : MultiplexerTree n
     set j : Fin (2 * ℓ) := ⟨k, hlt⟩
     cases s with
     | leaf w =>
-      have hsnoc : Fin.snoc u (w j) = nodePrefix w (k + 1) hlt := by
+      have hsnoc : Fin.snoc u (w j) = Fin.take (k + 1) hlt w := by
         dsimp only [j]
-        rw [hpre]
-        exact snoc_nodePrefix w k hlt
+        rw [hpre, ← Fin.take_succ_eq_snoc k hlt w]
       have hact : activatedChildren M j u x = {w j} :=
         activatedChildren_eq_singleton_of_sound
           (hpos ⟨j, Fin.snoc u (w j)⟩ hsnoc)
@@ -446,7 +359,7 @@ private theorem stopWalk_eq_of_consistent {n r ℓ : ℕ} (M : MultiplexerTree n
       rcases eq_or_lt_of_le hle with hjk | hjk
       · have hjeq : j = j₀ := Fin.ext hjk
         subst hjeq
-        have hu' : u = w := funext fun i => by simpa [prefixOf] using congrFun hu i
+        have hu' : u = w := funext fun i => by simpa [Fin.take_apply] using congrFun hu i
         subst hu'
         rw [stopWalk]
         set act := activatedChildren M ⟨k, hlt⟩ u x
@@ -458,19 +371,19 @@ private theorem stopWalk_eq_of_consistent {n r ℓ : ℕ} (M : MultiplexerTree n
         rw [dite_eq_left h0]
       · have hact : activatedChildren M j u x = {w ⟨k, hjk⟩} :=
           activatedChildren_eq_singleton_of_sound
-            (hpos ⟨j, Fin.snoc u (w ⟨k, hjk⟩)⟩ ⟨hjk, by rw [hu, snoc_prefixOf]⟩)
+            (hpos ⟨j, Fin.snoc u (w ⟨k, hjk⟩)⟩ ⟨hjk, by rw [hu, ← Fin.take_succ_eq_snoc]⟩)
             (fun b hne => hneg ⟨j, Fin.snoc u b⟩
               (Or.inl ⟨hjk, funext fun i => by simp [hu, Fin.init], by simpa using hne⟩))
         rw [stopWalk_unique_step M x hk u (w ⟨k, hjk⟩) hact]
         exact stopWalk_eq_of_consistent M x (.zero j₀ w) hpos hneg hord rem (k + 1) (by omega)
-          (Fin.snoc u (w ⟨k, hjk⟩)) ⟨hjk, by rw [hu, snoc_prefixOf]⟩
+          (Fin.snoc u (w ⟨k, hjk⟩)) ⟨hjk, by rw [hu, ← Fin.take_succ_eq_snoc]⟩
     | multi j₀ w a₁ a₂ =>
       obtain ⟨hle, hu⟩ := hpre
       have ha12 : a₁ < a₂ := hord j₀ w a₁ a₂ rfl
       rcases eq_or_lt_of_le hle with hjk | hjk
       · have hjeq : j = j₀ := Fin.ext hjk
         subst hjeq
-        have hu' : u = w := funext fun i => by simpa [prefixOf] using congrFun hu i
+        have hu' : u = w := funext fun i => by simpa [Fin.take_apply] using congrFun hu i
         subst hu'
         exact stopWalk_multi_step M x hk u ha12
           (mem_activatedChildren.2 (hpos ⟨j, Fin.snoc u a₁⟩ (Or.inr ⟨rfl, Or.inl rfl⟩)))
@@ -480,12 +393,12 @@ private theorem stopWalk_eq_of_consistent {n r ℓ : ℕ} (M : MultiplexerTree n
               by simpa using hlt2, by simpa using hne1⟩) (mem_activatedChildren.1 ha)
       · have hact : activatedChildren M j u x = {w ⟨k, hjk⟩} :=
           activatedChildren_eq_singleton_of_sound
-            (hpos ⟨j, Fin.snoc u (w ⟨k, hjk⟩)⟩ (Or.inl ⟨hjk, by rw [hu, snoc_prefixOf]⟩))
+            (hpos ⟨j, Fin.snoc u (w ⟨k, hjk⟩)⟩ (Or.inl ⟨hjk, by rw [hu, ← Fin.take_succ_eq_snoc]⟩))
             (fun b hne => hneg ⟨j, Fin.snoc u b⟩
               (Or.inl ⟨hjk, funext fun i => by simp [hu, Fin.init], by simpa using hne⟩))
         rw [stopWalk_unique_step M x hk u (w ⟨k, hjk⟩) hact]
         exact stopWalk_eq_of_consistent M x (.multi j₀ w a₁ a₂) hpos hneg hord rem (k + 1)
-          (by omega) (Fin.snoc u (w ⟨k, hjk⟩)) ⟨hjk, by rw [hu, snoc_prefixOf]⟩
+          (by omega) (Fin.snoc u (w ⟨k, hjk⟩)) ⟨hjk, by rw [hu, ← Fin.take_succ_eq_snoc]⟩
 
 private theorem stopWalk_multi_lt {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
     ∀ (rem k : ℕ) (hk : k + rem = 2 * ℓ) (u : NodeId (2 ^ r) k) (j : Fin (2 * ℓ))
@@ -525,7 +438,7 @@ private theorem stopInfo_eq_iff {n r ℓ : ℕ} (M M₀ : MultiplexerTree n r �
       (fun j w a₁ a₂ hm => stopWalk_multi_lt M₀ x (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0 j w a₁ a₂ hm)
       (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0 ?_
     cases stopInfo M₀ x with
-    | leaf w => exact (nodePrefix_zero w).symm
+    | leaf w => exact (Fin.take_zero w).symm
     | zero j₀ w => exact ⟨Nat.zero_le _, funext fun i => Fin.elim0 i⟩
     | multi j₀ w _ _ => exact ⟨Nat.zero_le _, funext fun i => Fin.elim0 i⟩
 
@@ -633,8 +546,7 @@ theorem multilevelTalagrand_eq_of_outcomeConsistent {n r ℓ : ℕ} (hℓ : 1 �
   have hstop : stopInfo M x = stopInfo M₀ x := (stopInfo_eq_iff M M₀ x).2
     ⟨fun e hp => (hcon.1 e).1 x (mem_filter.2 ⟨hx, hp⟩),
      fun e hn => (hcon.1 e).2 x (mem_filter.2 ⟨hx, hn⟩)⟩
-  have hmap : multiplexerMap M x = multiplexerMap M₀ x := by
-    rw [← outcomeOfStop_stopInfo, ← outcomeOfStop_stopInfo, hstop]
+  have hmap : multiplexerMap M x = multiplexerMap M₀ x := congrArg outcomeOfStop hstop
   unfold multilevelTalagrand
   rw [hmap]
   split_ifs
@@ -647,22 +559,18 @@ theorem multilevelTalagrand_eq_of_outcomeConsistent {n r ℓ : ℕ} (hℓ : 1 �
       have hs0 : stopInfo M₀ x = .leaf u := by
         cases hst : stopInfo M₀ x with
         | leaf w =>
-          have hmw : multiplexerMap M₀ x = .leaf w := by
-            rw [← outcomeOfStop_stopInfo, hst]
-            rfl
+          have hmw : multiplexerMap M₀ x = .leaf w := by simp [multiplexerMap, hst, outcomeOfStop]
           rw [hmx] at hmw
           cases hmw
           rfl
         | zero j _ =>
           have hmw : multiplexerMap M₀ x = if targetBit j.val then .zeroStar else .oneStar := by
-            rw [← outcomeOfStop_stopInfo, hst]
-            rfl
+            simp [multiplexerMap, hst, outcomeOfStop]
           rw [hmx] at hmw
           cases htb : targetBit j.val <;> simp [htb] at hmw
         | multi j _ _ _ =>
           have hmw : multiplexerMap M₀ x = if targetBit j.val then .oneStar else .zeroStar := by
-            rw [← outcomeOfStop_stopInfo, hst]
-            rfl
+            simp [multiplexerMap, hst, outcomeOfStop]
           rw [hmx] at hmw
           cases htb : targetBit j.val <;> simp [htb] at hmw
       have hpos : pointPos M₀ x (leafEdge hℓ u) := by
@@ -682,17 +590,17 @@ private theorem pointPosOfStop_parent {N ℓ : ℕ} (s : StopInfo N ℓ) {j : �
   | leaf u =>
     simp only [pointPosOfStop] at h ⊢
     funext i
-    simpa [Fin.snoc_castSucc, nodePrefix] using congrFun h i.castSucc
+    simpa [Fin.snoc_castSucc, Fin.take_apply] using congrFun h i.castSucc
   | zero j₀ u =>
     simp only [pointPosOfStop] at h ⊢
     obtain ⟨hlt, heq⟩ := h
     refine ⟨by omega, funext fun i => ?_⟩
-    simpa [Fin.snoc_castSucc, prefixOf] using congrFun heq i.castSucc
+    simpa [Fin.snoc_castSucc, Fin.take_apply] using congrFun heq i.castSucc
   | multi j₀ u a₁ a₂ =>
     simp only [pointPosOfStop] at h ⊢
     rcases h with ⟨hlt, heq⟩ | ⟨heqJ, heq | heq⟩
     · refine Or.inl ⟨by omega, funext fun i => ?_⟩
-      simpa [Fin.snoc_castSucc, prefixOf] using congrFun heq i.castSucc
+      simpa [Fin.snoc_castSucc, Fin.take_apply] using congrFun heq i.castSucc
     · have hj0 : j + 1 = j₀.val := congrArg Fin.val heqJ
       refine Or.inl ⟨by omega, funext fun i => ?_⟩
       have hi := congrFun heq i.castSucc
@@ -718,14 +626,14 @@ private theorem card_filter_pointPosOfStop_children_le_two {N ℓ : ℕ} (s : St
     have hp := (mem_filter.1 ha).2
     simp only [pointPosOfStop] at hp
     have hl := congrFun hp (Fin.last j.val)
-    simp only [Fin.snoc_last, nodePrefix_apply] at hl
+    simp only [Fin.snoc_last, Fin.take_apply] at hl
     exact mem_singleton.2 hl
   | zero j₀ u =>
     by_cases hlt : j.val < j₀.val
     · refine (card_le_card (t := {u ⟨j.val, hlt⟩}) fun a ha => ?_).trans (by simp)
       obtain ⟨_, hp⟩ := (mem_filter.1 ha).2
       have hl := congrFun hp (Fin.last j.val)
-      simp only [Fin.snoc_last, prefixOf_apply] at hl
+      simp only [Fin.snoc_last, Fin.take_apply] at hl
       exact mem_singleton.2 hl
     · have hempty : (univ.filter fun a : Fin N =>
           pointPosOfStop (.zero j₀ u) ⟨j, Fin.snoc v a⟩) = ∅ := by
@@ -739,7 +647,7 @@ private theorem card_filter_pointPosOfStop_children_le_two {N ℓ : ℕ} (s : St
       simp only [pointPosOfStop] at hp
       rcases hp with ⟨_, hp⟩ | ⟨heq, _⟩
       · have hl := congrFun hp (Fin.last j.val)
-        simp only [Fin.snoc_last, prefixOf_apply] at hl
+        simp only [Fin.snoc_last, Fin.take_apply] at hl
         exact mem_singleton.2 hl
       · exact absurd (congrArg Fin.val heq) (by omega)
     · by_cases heq : j = j₀
@@ -773,7 +681,7 @@ private theorem card_filter_pointPosOfStop_le {N ℓ : ℕ} (s : StopInfo N ℓ)
   | leaf u =>
     have hle : ∀ j : Fin (2 * ℓ), #{v : NodeId N (j.val + 1) |
         pointPosOfStop (.leaf u) ⟨j, v⟩} ≤ 1 := fun j =>
-      (card_le_card (t := {nodePrefix u (j.val + 1) j.isLt}) fun v hv => by
+      (card_le_card (t := {Fin.take (j.val + 1) j.isLt u}) fun v hv => by
         have hp : pointPosOfStop (.leaf u) ⟨j, v⟩ := (mem_filter.1 hv).2
         exact mem_singleton.2 hp).trans (by simp)
     exact (Finset.sum_le_sum fun j _ => hle j).trans (by simp)
@@ -781,7 +689,7 @@ private theorem card_filter_pointPosOfStop_le {N ℓ : ℕ} (s : StopInfo N ℓ)
     have hle : ∀ j : Fin (2 * ℓ), #{v : NodeId N (j.val + 1) |
         pointPosOfStop (.zero j₀ u) ⟨j, v⟩} ≤ 1 := fun j => by
       by_cases hlt : j.val < j₀.val
-      · exact (card_le_card (t := {prefixOf u (j.val + 1) hlt}) fun v hv => by
+      · exact (card_le_card (t := {Fin.take (j.val + 1) hlt u}) fun v hv => by
           obtain ⟨_, hp⟩ := (mem_filter.1 hv).2
           exact mem_singleton.2 hp).trans (by simp)
       · have he : (univ.filter fun v : NodeId N (j.val + 1) =>
@@ -808,7 +716,7 @@ private theorem card_filter_pointPosOfStop_le {N ℓ : ℕ} (s : StopInfo N ℓ)
         · simp [hp]
       · rw [ite_eq_right heq]
         by_cases hlt : j.val < j₀.val
-        · refine (card_le_card (t := {prefixOf u (j.val + 1) hlt}) fun v hv => ?_).trans (by simp)
+        · refine (card_le_card (t := {Fin.take (j.val + 1) hlt u}) fun v hv => ?_).trans (by simp)
           rcases (mem_filter.1 hv).2 with ⟨_, hp⟩ | ⟨h, _⟩
           · exact mem_singleton.2 hp
           · exact absurd h heq
@@ -840,18 +748,18 @@ theorem posSet_child_subset_parent {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ) (M : Multi
 
 /-- Every leaf `u` in the subtree rooted at `(k + 1, v)` has its leaf-edge `posSet` contained in
 the `posSet` of the edge entering `(k + 1, v)`. -/
-private theorem posSet_leafEdge_subset_of_nodePrefix {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ)
+private theorem posSet_leafEdge_subset_of_take {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (M : MultiplexerTree n r ℓ) (H : LeafId (2 ^ r) ℓ → BitString n → Bool)
     (Q : Finset (BitString n)) {k : ℕ} (hk : k < 2 * ℓ) (v : NodeId (2 ^ r) (k + 1))
-    {u : LeafId (2 ^ r) ℓ} (hu : nodePrefix u (k + 1) hk = v) :
+    {u : LeafId (2 ^ r) ℓ} (hu : Fin.take (k + 1) hk u = v) :
     (outcomeOf hℓ M H Q).posSet (leafEdge hℓ u) ⊆
       (outcomeOf hℓ M H Q).posSet ⟨⟨k, hk⟩, v⟩ := by
   suffices ∀ (d m : ℕ) (hml : m < 2 * ℓ) (hdm : k + d = m),
-      (outcomeOf hℓ M H Q).posSet ⟨⟨m, hml⟩, nodePrefix u (m + 1) hml⟩ ⊆
+      (outcomeOf hℓ M H Q).posSet ⟨⟨m, hml⟩, Fin.take (m + 1) hml u⟩ ⊆
         (outcomeOf hℓ M H Q).posSet ⟨⟨k, hk⟩, v⟩ by
     have h0 := this (2 * ℓ - 1 - k) (2 * ℓ - 1) (by omega) (by omega)
     have heq_leaf : leafEdge hℓ u =
-        ⟨⟨2 * ℓ - 1, by omega⟩, nodePrefix u ((2 * ℓ - 1) + 1) (by omega)⟩ := by
+        ⟨⟨2 * ℓ - 1, by omega⟩, Fin.take ((2 * ℓ - 1) + 1) (by omega) u⟩ := by
       ext
       · rfl
       · exact heq_of_eq (funext fun i => rfl)
@@ -862,7 +770,7 @@ private theorem posSet_leafEdge_subset_of_nodePrefix {n r ℓ : ℕ} (hℓ : 1 �
     intro m hml hdm
     have hmk : m = k := by omega
     subst hmk
-    have hveq : (⟨⟨m, hml⟩, nodePrefix u (m + 1) hml⟩ : EdgeId (2 ^ r) ℓ) = ⟨⟨m, hk⟩, v⟩ := by
+    have hveq : (⟨⟨m, hml⟩, Fin.take (m + 1) hml u⟩ : EdgeId (2 ^ r) ℓ) = ⟨⟨m, hk⟩, v⟩ := by
       ext
       · rfl
       · exact heq_of_eq hu
@@ -871,8 +779,8 @@ private theorem posSet_leafEdge_subset_of_nodePrefix {n r ℓ : ℕ} (hℓ : 1 �
     intro m hml hdm
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨k + d, by omega⟩
     have hstep := posSet_child_subset_parent hℓ M H Q hml
-      (nodePrefix u (m' + 1) (by omega)) (u ⟨m' + 1, hml⟩)
-    rw [snoc_nodePrefix u (m' + 1) hml] at hstep
+      (Fin.take (m' + 1) (by omega) u) (u ⟨m' + 1, hml⟩)
+    rw [← Fin.take_succ_eq_snoc (m' + 1) hml u] at hstep
     exact hstep.trans (ih m' (by omega) (by omega))
 
 /-- **Fact 12(2)** (internal node): child `posSet` sizes sum to at most twice the parent's size. -/
@@ -962,7 +870,7 @@ theorem card_nonempty_posSet_le {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ) (M : Multiple
 /-- Union of leaf dangerous sets `D_w` over all leaves `w` in the subtree rooted at `(k, v)`. -/
 @[expose] def subtreeDangerousSet {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ) (O : QueryOutcome n r ℓ)
     (k : ℕ) (hk : k ≤ 2 * ℓ) (v : NodeId (2 ^ r) k) : Finset (Fin n) :=
-  (univ.filter fun u : LeafId (2 ^ r) ℓ => nodePrefix u k hk = v).biUnion fun u =>
+  (univ.filter fun u : LeafId (2 ^ r) ℓ => Fin.take k hk u = v).biUnion fun u =>
     dangerousSet (O.posSet (leafEdge hℓ u))
 
 /-- **Good outcome** ([Chen et al., Section 4, Definition 18][ChenChenCuiPiresStockwell2025]):
@@ -974,9 +882,10 @@ and every leaf's recorded `leafVal` is constant on its `posSet`. -/
   (∀ u : LeafId (2 ^ r) ℓ, ∀ x ∈ O.posSet (leafEdge hℓ u), ∀ y ∈ O.posSet (leafEdge hℓ u),
     O.leafVal u x = O.leafVal u y)
 
-/-- Unified **Claims 21–22** ([Chen et al., Section 4.1][ChenChenCuiPiresStockwell2025]): on any
-nonempty middle-band query set `S`, a lower bound on `commonCoords S b` yields a quadratic lower
-bound on the opposite parity `commonCoords S (!b)`. -/
+/-- Quadratic opposite-parity common-coordinate bound (the quadratic part of **Claims 21–22**,
+[Chen et al., Section 4.1][ChenChenCuiPiresStockwell2025], without the parent-count `min`, which is
+combined in `card_subtreeDangerousSet_le_min`): on any nonempty middle-band query set `S`, a lower
+bound on `commonCoords S b` yields a quadratic lower bound on `commonCoords S (!b)`. -/
 theorem card_commonCoords_not_ge {n r K' : ℕ} {S : Finset (BitString n)} (hS : S.Nonempty)
     (hmid : ∀ x ∈ S, inMiddleBand n r x) (hK : r + 1 ≤ K') (b : Bool)
     (hb : n / 2 ≤ #(commonCoords S b) + #S * K') :
@@ -1052,8 +961,10 @@ theorem card_commonCoords_not_ge {n r K' : ℕ} {S : Finset (BitString n)} (hS :
     omega
   omega
 
-/-- Unified **Corollaries 24–25** ([Chen et al., Section 4.1][ChenChenCuiPiresStockwell2025]):
-for any node `(k + 1, v)` at level `k + 1 ≥ 2` (edge `e` with parent edge `ePar`),
+/-- Per-child subtree dangerous-set bound (combining the quadratic bound with the parent-count
+`min`, feeding **Corollaries 24–25** of [Chen et al., Section 4.1][ChenChenCuiPiresStockwell2025],
+whose paper Corollary 25 sums this estimate over children): for any node `(k + 1, v)` at level
+`k + 1 ≥ 2` (edge `e` with parent edge `ePar`),
 `|B_v| ≤ min (|P_e| ^ 2) |P_{ePar}| * (4 * K')`. -/
 theorem card_subtreeDangerousSet_le_min {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
     (M : MultiplexerTree n r ℓ) (H : LeafId (2 ^ r) ℓ → BitString n → Bool)
@@ -1082,9 +993,9 @@ theorem card_subtreeDangerousSet_le_min {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
       · exact heq_of_eq (Fin.snoc_init_self v).symm
     rw [hePar, he]
     exact posSet_child_subset_parent hℓ M H Q hk2 (Fin.init v) (v (Fin.last (m + 1)))
-  have hleaf_sub : ∀ u : LeafId (2 ^ r) ℓ, nodePrefix u (k + 1) hk2 = v →
+  have hleaf_sub : ∀ u : LeafId (2 ^ r) ℓ, Fin.take (k + 1) hk2 u = v →
       O.posSet (leafEdge hℓ u) ⊆ O.posSet e := fun u hu =>
-    posSet_leafEdge_subset_of_nodePrefix hℓ M H Q hk2 v hu
+    posSet_leafEdge_subset_of_take hℓ M H Q hk2 v hu
   by_cases hPe : (O.posSet e).Nonempty
   · have hPpar : (O.posSet ePar).Nonempty := hPe.mono hsub_par
     have hsub_compl : subtreeDangerousSet hℓ O (k + 1) hk2 v ⊆
@@ -1236,7 +1147,7 @@ private theorem card_subtreeDangerousSet_le_sum_children {n r ℓ : ℕ} (hℓ :
     have hpre := (mem_filter.1 hu).2
     refine mem_biUnion.2
       ⟨u ⟨k, hk⟩, mem_univ _, mem_biUnion.2 ⟨u, mem_filter.2 ⟨mem_univ u, ?_⟩, hiD⟩⟩
-    rw [← hpre]; exact (snoc_nodePrefix u k hk).symm
+    rw [← hpre, Fin.take_succ_eq_snoc k hk u]
   exact (card_le_card hsub).trans card_biUnion_le
 
 /-- Base case (`k = 2 * ℓ - 1`) of the inductive subtree dangerous-set bound (Section 4.1). -/
@@ -1577,5 +1488,56 @@ theorem yes_sub_no_consistent_le {n r ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ)
         split_ifs <;> norm_num
   rw [hyes_eq]
   linarith
+
+/-! ### Inline `.multi` stopping-record boundary witness (`#act ≥ 3`) -/
+
+private example :
+    let x : BitString 2 := ![true, false]
+    let M : MultiplexerTree 2 3 1 :=
+      ⟨fun e =>
+        if e.1.val = 0 ∧
+            (e.2 ⟨0, Nat.zero_lt_succ _⟩ = (1 : Fin 8) ∨
+              e.2 ⟨0, Nat.zero_lt_succ _⟩ = (3 : Fin 8) ∨
+              e.2 ⟨0, Nat.zero_lt_succ _⟩ = (5 : Fin 8)) then
+          fun _ => (0 : Fin 2)
+        else
+          fun _ => (1 : Fin 2)⟩
+    let edgeAt (a : Fin 8) : EdgeId 8 1 := ⟨⟨0, by decide⟩, Fin.snoc Fin.elim0 a⟩
+    stopInfo M x = .multi ⟨0, by decide⟩ Fin.elim0 1 3 ∧
+    multiplexerMap M x = .oneStar ∧
+    (pointPos M x (edgeAt 1) ∧ pointPos M x (edgeAt 3)) ∧
+    (pointNeg M x (edgeAt 0) ∧ pointNeg M x (edgeAt 2)) ∧
+    (¬ pointPos M x (edgeAt 0) ∧ ¬ pointPos M x (edgeAt 2)) ∧
+    (¬ pointPos M x (edgeAt 4) ∧ ¬ pointNeg M x (edgeAt 4)) ∧
+    (¬ pointPos M x (edgeAt 5) ∧ ¬ pointNeg M x (edgeAt 5)) := by
+  intro x M edgeAt
+  have hact : activatedChildren M ⟨0, by decide⟩ Fin.elim0 x = {1, 3, 5} := by
+    ext a; fin_cases a <;> decide
+  have hstop : stopInfo M x = .multi ⟨0, by decide⟩ Fin.elim0 1 3 := by
+    change stopWalk M x 2 0 (Nat.zero_add _) Fin.elim0 = _
+    unfold stopWalk
+    simp only [hact]
+    rw [dite_eq_right (by decide), dite_eq_right (by decide)]
+    rfl
+  have hlast (a : Fin 8) : Fin.snoc (α := fun _ => Fin 8) Fin.elim0 a 0 = a := by
+    simpa using Fin.snoc_last (α := fun _ => Fin 8) a Fin.elim0
+  have hnotPos : ∀ a : Fin 8, a ≠ 1 → a ≠ 3 → ¬ pointPos M x (edgeAt a) := fun a ha1 ha3 hp => by
+    simp only [pointPos, hstop, pointPosOfStop, edgeAt] at hp
+    rcases hp with ⟨h, _⟩ | ⟨_, h | h⟩
+    · exact Nat.not_lt_zero _ h
+    · exact ha1 (by simpa [hlast] using congrFun h 0)
+    · exact ha3 (by simpa [hlast] using congrFun h 0)
+  have hnotNeg : ∀ a : Fin 8, ¬ a < 3 → ¬ pointNeg M x (edgeAt a) := fun a hge hn => by
+    simp only [pointNeg, hstop, pointNegOfStop, edgeAt] at hn
+    rcases hn with ⟨h, _⟩ | ⟨_, _, hlt, _⟩
+    · exact Nat.not_lt_zero _ h
+    · exact hge (by simpa [hlast] using hlt)
+  refine ⟨hstop, by simp [multiplexerMap, hstop, outcomeOfStop],
+    by simp [pointPos, hstop, pointPosOfStop, edgeAt],
+    ⟨by simp [pointNeg, hstop, pointNegOfStop, edgeAt, hlast],
+     by simp [pointNeg, hstop, pointNegOfStop, edgeAt, hlast]⟩,
+    ⟨hnotPos 0 (by decide) (by decide), hnotPos 2 (by decide) (by decide)⟩,
+    ⟨hnotPos 4 (by decide) (by decide), hnotNeg 4 (by decide)⟩,
+    ⟨hnotPos 5 (by decide) (by decide), hnotNeg 5 (by decide)⟩⟩
 
 end Cslib.BitString.NearSqrtMono

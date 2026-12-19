@@ -39,21 +39,24 @@ dangerous-set bounds, and safe likelihood ratios in `Outcome.lean`.
    Any deterministic `DecisionTree (BitString n) Bool` can be restricted via `DecisionTree.restrict`
    to middle-band queries without increasing depth or changing evaluation on any multilevel
    Talagrand function.
-3. **Single-step and multi-step bad-outcome probability (Lemmas 27 and 20):**
+3. **Single-step and multi-step bad-outcome probability (Lemma 27 and Boolean-answer `DecisionTree`
+   specialization of Lemma 20):**
    At each step `k < q`, turning bad from a good outcome forces activation of some edge in a
    candidate set of size at most `(2 * ℓ + 1) * |Q|`, each of probability at most `2 ^ (-t)` via
-   Claim 28, giving `step_bad_prob_le` (Lemma 27) and `prob_not_good_finalOutcome_le` (Lemma 20).
+   Claim 28, giving `step_bad_prob_le` (Lemma 27) and `prob_not_good_finalOutcome_le` (the
+   Boolean-answer `DecisionTree` specialization of Lemma 20, sufficient for Theorems 1 and 17).
 4. **Main adaptive indistinguishability bound (`adaptive_tree_advantage_le`):**
    Combining the good-accepting outcome partition, Lemma 15 (`yes_sub_no_consistent_le`), Lemma 19
-   (`card_totalDangerousSet_le_of_good`), and Lemma 20 yields a closed-form non-asymptotic upper
-   bound on the distinguishing advantage of any adaptive deterministic
+   (`card_totalDangerousSet_le_of_good`), and `prob_not_good_finalOutcome_le` yields a closed-form
+   non-asymptotic upper bound on the distinguishing advantage of any adaptive deterministic
    `DecisionTree (BitString n) Bool` of depth at most `q`.
 
 ## Main results
 
 * `Cslib.BitString.NearSqrtMono.card_avoid_delta_le`: Claim 28 bipartite double-counting ratio.
 * `Cslib.BitString.NearSqrtMono.step_bad_prob_le`: Lemma 27 single-step bad-outcome bound.
-* `Cslib.BitString.NearSqrtMono.prob_not_good_finalOutcome_le`: Lemma 20 bad-outcome whp bound.
+* `Cslib.BitString.NearSqrtMono.prob_not_good_finalOutcome_le`: Boolean-answer `DecisionTree`
+  specialization of Lemma 20.
 * `Cslib.BitString.NearSqrtMono.adaptive_tree_advantage_le`: closed-form adaptive distinguishing
   advantage bound between `D_yes` and `D_no`.
 
@@ -767,7 +770,7 @@ open scoped Classical in
 /-- Single-step bad-transition probability at step `k` of a middle-band decision tree `T` of depth
 at most `q ≤ r / 2`. -/
 private theorem prob_step_becomes_bad_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) (hr : 4 ≤ r)
-    (hrn : n < (r + 1) ^ 2) (ht1 : 1 ≤ t) (htr : t ≤ r / 2) (hq : q ≤ r / 2)
+    (hrn : n < (r + 1) ^ 2) (hn : 0 < n) (ht1 : 1 ≤ t) (htr : t ≤ r / 2) (hq : q ≤ r / 2)
     (T : DecisionTree (BitString n) Bool) (hTd : T.depth ≤ q)
     (hTmid : ∀ x ∈ T.allQueries, inMiddleBand n r x) (k : ℕ) :
     let K' := 16 * r * t
@@ -815,23 +818,26 @@ private theorem prob_step_becomes_bad_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) 
             ∑ O ∈ Realized, if stepO k M c = O then (1 : ℝ) else 0) := by
           rw [← Finset.mul_sum]; congr 1
           simp_rw [Finset.expect_sum_comm]
-    _ ≤ (((2 * ℓ + 1) * q : ℕ) : ℝ) / (2 : ℝ) ^ t := by
+    _ = (((2 * ℓ + 1) * q : ℕ) : ℝ) / (2 : ℝ) ^ t := by
           have h1 : ∀ (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ),
               (∑ O ∈ Realized, if stepO k M c = O then (1 : ℝ) else 0) = 1 := fun M c => by
             rw [Finset.sum_eq_single (stepO k M c)]
             · simp
             · intro O _ hne; simp [hne.symm]
             · intro hmem; exact absurd (mem_image.2 ⟨(M, c), mem_univ _, rfl⟩) hmem
-          rcases isEmpty_or_nonempty (MultiplexerTree n r ℓ) with hE | hNE
-          · rw [Finset.univ_eq_empty, Finset.expect_empty, mul_zero]; positivity
-          · simp_rw [h1, Fintype.expect_const, mul_one]; exact le_rfl
+          have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
+          simp_rw [h1, Fintype.expect_const, mul_one]
 
 open scoped Classical in
-/-- **Lemma 20** ([Chen et al., Section 4.2][ChenChenCuiPiresStockwell2025]): running a middle-band
-decision tree `T` of depth `≤ q ≤ r / 2` on `D_yes` fails to end in a good outcome with probability
-at most `(2 * ℓ + 1) * q ^ 2 / 2 ^ t`. -/
+/-- Boolean-answer `DecisionTree` specialization of **Lemma 20**
+([Chen et al., Section 4.2][ChenChenCuiPiresStockwell2025]): for a positive dimension `n > 0`
+(guaranteeing a nonempty `MultiplexerTree` sample space), running an adaptive middle-band
+`DecisionTree (BitString n) Bool` `T` of depth `≤ q ≤ r / 2` on `D_yes` fails to end in a good
+outcome with probability at most `(2 * ℓ + 1) * q ^ 2 / 2 ^ t`. Unlike the paper's stronger-oracle
+algorithm class (which adapts on full stopping records), `T` adapts only to prior Boolean oracle
+values `yesInstance M c`; this specialization suffices for Theorems 1 and 17. -/
 theorem prob_not_good_finalOutcome_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) (hr : 4 ≤ r)
-    (hrn : n < (r + 1) ^ 2) (ht1 : 1 ≤ t) (htr : t ≤ r / 2) (hq : q ≤ r / 2)
+    (hrn : n < (r + 1) ^ 2) (hn : 0 < n) (ht1 : 1 ≤ t) (htr : t ≤ r / 2) (hq : q ≤ r / 2)
     (T : DecisionTree (BitString n) Bool) (hTd : T.depth ≤ q)
     (hTmid : ∀ x ∈ T.allQueries, inMiddleBand n r x) :
     let K' := 16 * r * t
@@ -889,7 +895,7 @@ theorem prob_not_good_finalOutcome_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) (hr
           then (1 : ℝ) else 0 := by
         simp_rw [Finset.expect_sum_comm]
     _ ≤ ∑ _k ∈ range q, (((2 * ℓ + 1) * q : ℕ) : ℝ) / (2 : ℝ) ^ t :=
-        Finset.sum_le_sum fun k _ => prob_step_becomes_bad_le hℓ hr hrn ht1 htr hq T hTd hTmid k
+        Finset.sum_le_sum fun k _ => prob_step_becomes_bad_le hℓ hr hrn hn ht1 htr hq T hTd hTmid k
     _ = (((2 * ℓ + 1) * q ^ 2 : ℕ) : ℝ) / (2 : ℝ) ^ t := by
         rw [Finset.sum_const, card_range, nsmul_eq_mul, mul_div_assoc']; push_cast; ring
 
@@ -930,7 +936,7 @@ open scoped Classical in
 /-- YES-distribution partition bounds over `goodAccOutcomes hℓ K' T`: the YES acceptance probability
 is bounded by the sum over good accepting outcomes plus the bad-outcome probability, and the sum of
 outcome probabilities over `goodAccOutcomes hℓ K' T` is at most `1`. -/
-private theorem goodAcc_yes_bounds {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
+private theorem goodAcc_yes_bounds {n r ℓ K' : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ)
     (T : DecisionTree (BitString n) Bool) :
     (𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
         if T.eval (yesInstance M c) = true then (1 : ℝ) else 0) ≤
@@ -1002,14 +1008,14 @@ private theorem goodAcc_yes_bounds {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
       · rw [Finset.sum_eq_zero fun O hO =>
           ite_eq_right (fun h : finalO M (yesLeafFn c) = O => hm (h ▸ hO))]
         norm_num
+    have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
     calc _ = 𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
               ∑ O ∈ goodAccOutcomes hℓ K' T,
                 if outcomeConsistent hℓ M (yesLeafFn c) O then (1 : ℝ) else 0 := by
             simp_rw [← Finset.expect_sum_comm]
       _ ≤ 𝔼 _M : MultiplexerTree n r ℓ, 𝔼 _c : LeafBits (2 ^ r) ℓ, (1 : ℝ) :=
             Finset.expect_le_expect fun M _ => Finset.expect_le_expect fun c _ => hpt M c
-      _ ≤ 1 := by
-            rcases isEmpty_or_nonempty (MultiplexerTree n r ℓ) with hE | hNE <;> simp
+      _ = 1 := by simp
 
 open scoped Classical in
 /-- NO-distribution partition bound over `goodAccOutcomes hℓ K' T`: the sum of NO-consistency
@@ -1102,7 +1108,8 @@ theorem adaptive_tree_advantage_le {n ℓ t q : ℕ} (hn : 16 ≤ n) (hℓ : 1 �
   let GoodAcc := goodAccOutcomes (r := r) hℓ K' T'
   let δ : ℝ := ((4 : ℝ) ^ (2 * ℓ - 1) * ((64 * r * t : ℕ) : ℝ) *
       (2 * (q : ℝ)) ^ (1 + 1 / (2 * (ℓ : ℝ)))) / (n : ℝ)
-  have ⟨hyes_split, hsum_yes_le⟩ := goodAcc_yes_bounds (r := r) (ℓ := ℓ) (K' := K') hℓ T'
+  have ⟨hyes_split, hsum_yes_le⟩ :=
+    goodAcc_yes_bounds (r := r) (ℓ := ℓ) (K' := K') (by omega) hℓ T'
   have hsum_no_le := goodAcc_no_sum_le (r := r) (ℓ := ℓ) (K' := K') hℓ T'
   have hperO : ∀ O ∈ GoodAcc,
       (𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
@@ -1142,7 +1149,7 @@ theorem adaptive_tree_advantage_le {n ℓ t q : ℕ} (hn : 16 ≤ n) (hℓ : 1 �
             (Finset.mul_sum _ _ _).symm
       _ ≤ δ * 1 := mul_le_mul_of_nonneg_left hsum_yes_le (by positivity)
       _ = δ := mul_one δ
-  have hbad := prob_not_good_finalOutcome_le hℓ hr4 hrn ht1 htr hq T' hT'd hT'mid
+  have hbad := prob_not_good_finalOutcome_le hℓ hr4 hrn (by omega) ht1 htr hq T' hT'd hT'mid
   dsimp only at hbad
   dsimp only [GoodAcc, δ, K', r] at hyes_split hsum_no_le hsum_diff hbad ⊢
   linarith
