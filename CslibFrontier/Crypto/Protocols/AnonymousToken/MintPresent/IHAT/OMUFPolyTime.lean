@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -343,7 +344,7 @@ private theorem exists_issueRecord_growth_bound :
 
 /-- `runIhatOmufTranscriptWord` is uniformly strict PPT in `(n, ck)` whenever `numKeys` is unary
 polynomial-time computable and `A` is uniformly strict oracle PPT. -/
-theorem isPPTOn_runIhatOmufTranscriptWord (cfg : WordIhatConfig) {numKeys : ℕ → ℕ}
+private theorem isPPTOn_runIhatOmufTranscriptWord (cfg : WordIhatConfig) {numKeys : ℕ → ℕ}
     {A : WordIhatOmufAdversary}
     (hnumKeys : ComputableInPolyTime numKeys encUnary encUnary)
     (hA : IsOraclePPT encIhatOmufOutput A) :
@@ -386,7 +387,7 @@ theorem isPPTOn_runIhatOmufTranscriptWord (cfg : WordIhatConfig) {numKeys : ℕ 
 
 /-- `ihatOmufMultiKeyForgerWord` is uniformly strict oracle PPT whenever `sigBound` is unary
 polynomial-time computable and `A` is uniformly strict oracle PPT. -/
-theorem isOraclePPT_ihatOmufMultiKeyForgerWord (cfg : WordIhatConfig)
+private theorem isOraclePPT_ihatOmufMultiKeyForgerWord (cfg : WordIhatConfig)
     {sigBound : ℕ → ℕ → ℕ} (ext : WordIhatExtractors) {A : WordIhatOmufAdversary}
     (hsigBound : ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2)
       (encProd encUnary encUnary) encUnary)
@@ -452,7 +453,7 @@ theorem isOraclePPT_ihatOmufMultiKeyForgerWord (cfg : WordIhatConfig)
                 decide (pks.getD k [] = pkJ)).map fun k =>
                   (⟨k, tgt, w.sig⟩ : WordMultiKeyForgery))
       postIn (encOption encWordMultiKeyForgery) := by
-    refine computableInPolyTime_findSomeWithInput (by dsimp only [postIn]; realize_ppt) ?_
+    refine ComputableInPolyTime.listFindSome?_with (by dsimp only [postIn]; realize_ppt) ?_
     dsimp only [postIn]
     realize_ppt
   have _ := cfg.com.keyGen_ppt
@@ -510,7 +511,7 @@ theorem isPPTOn_ihatOmufTagColliderWord (cfg : WordIhatConfig) {numKeys : ℕ �
                   cfg.tag x.1.1 x.1.2 p₂.c p₂.ctxIss)).map
               fun e => (⟨e.c, e.ctxIss⟩, p₂))
       postEnc (encOption (encProd encIhatTagPair encIhatTagPair)) := by
-    refine computableInPolyTime_findSomeWithInput (by dsimp only [postEnc]; realize_ppt) ?_
+    refine ComputableInPolyTime.listFindSome?_with (by dsimp only [postEnc]; realize_ppt) ?_
     dsimp only [postEnc]
     realize_ppt
   realize_ppt [ihatOmufTagColliderWord]
@@ -604,10 +605,6 @@ private def toWordIssueRecord {N : ℕ} (e : IhatIssueRecord wordIhatCarriers N)
     WordIhatIssueRecord :=
   ⟨e.anchor.val, e.ctxIss, e.c, e.proof⟩
 
-private theorem getD_ofFn {α : Type} {k : ℕ} (f : Fin k → α) (i : ℕ) (hi : i < k) (d : α) :
-    (List.ofFn f).getD i d = f ⟨i, hi⟩ := by
-  simp [List.getD_eq_getElem?_getD, hi]
-
 /-- Exact `PMF` law equality equating `runIhatOmufTranscriptWord` with the word projection of
 typed `runIhatOmufTranscript` at `cfg.toTyped n ck` and `A.toTyped n ck (numKeys n)`. -/
 private theorem eval_runIhatOmufTranscriptWord_eq (cfg : WordIhatConfig) (numKeys : ℕ → ℕ)
@@ -653,7 +650,7 @@ private theorem eval_runIhatOmufTranscriptWord_eq (cfg : WordIhatConfig) (numKey
             Prod.map_apply, id_eq]
         | true =>
           simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
-            ProbOracleComp.run_query, ProbOracleComp.run_pure, getD_ofFn keys q.anchor hlt,
+            ProbOracleComp.run_query, ProbOracleComp.run_pure, List.getD_ofFn_of_lt keys hlt,
             pmf_norm, PMF.map_bind, PMF.pure_map, Prod.map_apply, id_eq, List.map_cons,
             toWordIssueRecord]
       · simp only [hlt, List.length_ofFn, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_pure,
@@ -693,22 +690,22 @@ theorem eval_ihatTagCollision_ihatOmufColliderWord_eq (cfg : WordIhatConfig)
 
 /-- Exact `PMF` law equality between `cfg.com.toCommitmentScheme.bindingGame cfg.com.keyDist` on
 `ihatOmufComBinderWord` and the `cfg.com.keyGen n`-averaged typed `bindingExperiment` of
-`ihatOmufComBinder` (for any dummy context `dummyCtx : List Bool`). -/
+`ihatOmufComBinder`. -/
 theorem eval_bindingGame_ihatOmufComBinderWord_eq (cfg : WordIhatConfig)
-    (numKeys : ℕ → ℕ) (dummyCtx : List Bool) (ext : WordIhatExtractors)
+    (numKeys : ℕ → ℕ) (ext : WordIhatExtractors)
     (A : WordIhatOmufAdversary) (n : ℕ) :
     cfg.com.toCommitmentScheme.bindingGame cfg.com.keyDist
         (ihatOmufComBinderWord cfg numKeys ext A) n =
       (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
         ProbComp.eval ((cfg.toTyped n ck).mint.com.toCommitmentScheme.bindingExperiment
-          (ihatOmufComBinder (cfg.toTyped n ck) (numKeys n) dummyCtx
+          (ihatOmufComBinder (cfg.toTyped n ck) (numKeys n)
             (ext.issExtract n ck) (ext.redExtract n ck) (A.toTyped n ck (numKeys n)))) := by
   simp only [CommitmentScheme.bindingGame, CommitmentScheme.isBindingCollision,
     Unlinkability.WordOpeningCommitment.keyDist,
     Unlinkability.WordOpeningCommitment.toCommitmentScheme,
     ihatOmufComBinderWord, dropDelimited_encProd_encBits, pmf_norm]
   refine congrArg (ProbComp.eval (cfg.com.keyGen n)).bind (funext fun ck => ?_)
-  rw [eval_comBinder_eq_map_transcript (cfg.toTyped n ck) (numKeys n) dummyCtx
+  rw [eval_comBinder_eq_map_transcript (cfg.toTyped n ck) (numKeys n)
     (ext.issExtract n ck) (ext.redExtract n ck) (A.toTyped n ck (numKeys n)),
     eval_runIhatOmufTranscriptWord_eq, PMF.bind_map, ← PMF.bind_pure_comp]
   refine congrArg _ (funext fun ⟨pks, out, log⟩ => ?_)
@@ -796,17 +793,8 @@ private theorem find?_range_pks_eq_finRange {m : ℕ} (pks : Fin (m + 1) → Lis
   rw [hrange, List.find?_map]
   have hpred : (fun k : Fin (m + 1) => decide ((List.ofFn pks).getD k.val [] = pkJ)) =
       (fun k : Fin (m + 1) => decide (pks k = pkJ)) :=
-    funext fun k => by rw [getD_ofFn pks k.val k.isLt]
+    funext fun k => by rw [List.getD_ofFn pks k]
   simp only [Function.comp_def, hpred]
-
-private lemma findSome?_eq_map {α β γ : Type} (g : β → γ) {f₁ : α → Option γ} {f₂ : α → Option β}
-    (h : ∀ a, f₁ a = (f₂ a).map g) (xs : List α) :
-    xs.findSome? f₁ = (xs.findSome? f₂).map g := by
-  induction xs with
-  | nil => rfl
-  | cons a xs ih =>
-    simp only [List.findSome?_cons, h a]
-    cases f₂ a <;> simp [ih]
 
 private theorem slotSignHandler_support_length_le (S : WordSignatureScheme)
     (sigBound : ℕ → ℕ → ℕ) {n m : ℕ} {pk sk : List Bool} {guess : Fin (m + 1)}
@@ -994,7 +982,11 @@ private theorem eval_singleKey_ihatOmufMultiKeyForgerWord_toTyped_eq
           (o₂.getD ⟨0, default, default⟩).sig &&
         freshMessage (o₂.getD ⟨0, default, default⟩).msg
           (o₂.getD ⟨0, default, default⟩).sig signLog) by
-    refine hopt _ _ (findSome?_eq_map _ (fun r => ?_) out.redemptions)
+    refine hopt _ _ ?_
+    rw [List.map_findSome?]
+    congr 1
+    funext r
+    dsimp only [Function.comp_apply]
     cases ext.redExtract n ck (IhatRedeemStmt.ofParams (out.redeemParams r.chal) r.req.nf)
         r.req.proof with
     | none => rfl
@@ -1020,7 +1012,7 @@ private theorem eval_singleKey_ihatOmufMultiKeyForgerWord_toTyped_eq
             congr 1
             funext e
             simp only [Function.comp_apply, toWordIssueRecord, ihatBlindComOfWord, blindComOfWord,
-              getD_ofFn pks e.anchor.val e.anchor.isLt, Fin.eta]
+              List.getD_ofFn pks e.anchor]
             exact decide_eq_decide.mpr Iff.rfl
           rw [hany]
           split_ifs with hs
@@ -1114,10 +1106,11 @@ theorem succProbability_ihatOmufWordGame_le
         (ext.redExtract n ck) (A.toTyped n ck (numKeys n))))
   let fBind (ck : List Bool) :=
     ProbComp.eval ((cfg.toTyped n ck).mint.com.toCommitmentScheme.bindingExperiment
-      (ihatOmufComBinder (cfg.toTyped n ck) (numKeys n) []
+      (ihatOmufComBinder (cfg.toTyped n ck) (numKeys n)
         (ext.issExtract n ck) (ext.redExtract n ck) (A.toTyped n ck (numKeys n))))
-  let fIss (ck : List Bool) :=
-    ProbComp.eval (multiExtractFailExperiment (cfg.toTyped n ck).mint.issueProof
+  let fIss (ck : List Bool) : PMF Bool :=
+    if cfg.proofFreeIssue then PMF.pure false
+    else ProbComp.eval (multiExtractFailExperiment (cfg.toTyped n ck).mint.issueProof
       (ext.issExtract n ck)
       (ihatOmufIssueExtractAdv (cfg.toTyped n ck) (numKeys n) (A.toTyped n ck (numKeys n))))
   let fRed (ck : List Bool) :=
@@ -1127,71 +1120,70 @@ theorem succProbability_ihatOmufWordGame_le
   have hpt (ck : List Bool) :
       fOmuf ck true ≤
         (numKeys n : ℝ≥0∞) * fSig ck true + fTag ck true + fBind ck true +
-        (if cfg.proofFreeIssue then 0 else fIss ck true) + fRed ck true := by
+        fIss ck true + fRed ck true := by
     have hconc := commitProveIHAT_omufExperiment_succProbability_le
-      (cfg.toTyped n ck) (numKeys n) [] (ext.issExtract n ck) (ext.redExtract n ck)
+      (cfg.toTyped n ck) (numKeys n) (ext.issExtract n ck) (ext.redExtract n ck)
       (A.toTyped n ck (numKeys n))
     rw [← ENNReal.coe_le_coe] at hconc
     cases hpf : cfg.proofFreeIssue <;>
-      simp only [hpf, ↓reduceIte, Bool.false_eq_true, WordIhatConfig.toTyped_proofFreeIssue,
-        ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_zero,
-        Experiment.succProbability, Game.succProbability,
+      simp only [fIss, hpf, ↓reduceIte, Bool.false_eq_true, Bool.true_eq_false,
+        WordIhatConfig.toTyped_proofFreeIssue, PMF.pure_apply, ENNReal.coe_add, ENNReal.coe_mul,
+        ENNReal.coe_natCast, ENNReal.coe_zero, Experiment.succProbability, Game.succProbability,
         ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at hconc ⊢ <;>
       exact hconc
   have havg :
       (μ.bind fOmuf) true ≤
         (numKeys n : ℝ≥0∞) * (μ.bind fSig) true + (μ.bind fTag) true + (μ.bind fBind) true +
-        (if cfg.proofFreeIssue then 0 else (μ.bind fIss) true) + (μ.bind fRed) true := by
+        (μ.bind fIss) true + (μ.bind fRed) true := by
     simp only [PMF.bind_apply]
     calc ∑' ck, μ ck * fOmuf ck true
         ≤ ∑' ck, μ ck * ((numKeys n : ℝ≥0∞) * fSig ck true + fTag ck true + fBind ck true +
-            (if cfg.proofFreeIssue then 0 else fIss ck true) + fRed ck true) :=
+            fIss ck true + fRed ck true) :=
           tsum_le_tsum fun ck => mul_le_mul_of_nonneg_left (hpt ck) zero_le
       _ = ∑' ck, ((numKeys n : ℝ≥0∞) * (μ ck * fSig ck true) + μ ck * fTag ck true +
-            μ ck * fBind ck true +
-            (if cfg.proofFreeIssue then 0 else μ ck * fIss ck true) + μ ck * fRed ck true) := by
-          refine tsum_congr fun ck => ?_
-          cases cfg.proofFreeIssue <;>
-            simp only [↓reduceIte, Bool.false_eq_true, mul_add, mul_zero] <;>
-            ring
+            μ ck * fBind ck true + μ ck * fIss ck true + μ ck * fRed ck true) :=
+          tsum_congr fun ck => by ring
       _ = (numKeys n : ℝ≥0∞) * (∑' ck, μ ck * fSig ck true) + (∑' ck, μ ck * fTag ck true) +
-            (∑' ck, μ ck * fBind ck true) +
-            (if cfg.proofFreeIssue then 0 else ∑' ck, μ ck * fIss ck true) +
+            (∑' ck, μ ck * fBind ck true) + (∑' ck, μ ck * fIss ck true) +
             (∑' ck, μ ck * fRed ck true) := by
-          cases cfg.proofFreeIssue <;>
-            simp only [↓reduceIte, Bool.false_eq_true, tsum_add, ENNReal.tsum_mul_left,
-              tsum_zero]
+          simp only [tsum_add, ENNReal.tsum_mul_left]
   have hnn :
       (Game.succProbability (μ.bind fOmuf) : ℝ) ≤
         ((numKeys n : ℕ) : ℝ) * (Game.succProbability (μ.bind fSig) : ℝ) +
         (Game.succProbability (μ.bind fTag) : ℝ) +
         (Game.succProbability (μ.bind fBind) : ℝ) +
-        (if cfg.proofFreeIssue then (0 : ℝ) else (Game.succProbability (μ.bind fIss) : ℝ)) +
+        (Game.succProbability (μ.bind fIss) : ℝ) +
         (Game.succProbability (μ.bind fRed) : ℝ) := by
     have hnn' :
         Game.succProbability (μ.bind fOmuf) ≤
           (numKeys n : ℝ≥0) * Game.succProbability (μ.bind fSig) +
           Game.succProbability (μ.bind fTag) +
           Game.succProbability (μ.bind fBind) +
-          (if cfg.proofFreeIssue then 0 else Game.succProbability (μ.bind fIss)) +
+          Game.succProbability (μ.bind fIss) +
           Game.succProbability (μ.bind fRed) := by
-      cases hpf : cfg.proofFreeIssue <;>
-        simp only [hpf, ↓reduceIte, Bool.false_eq_true, add_zero] at havg ⊢ <;>
-        ennreal_to_nnreal [Game.succProbability] using havg
+      ennreal_to_nnreal [Game.succProbability] using havg
     have hreal : ((Game.succProbability (μ.bind fOmuf) : ℝ≥0) : ℝ) ≤ _ :=
       NNReal.coe_le_coe.mpr hnn'
-    cases hpf : cfg.proofFreeIssue <;>
-      simp only [hpf, ↓reduceIte, Bool.false_eq_true, NNReal.coe_add, NNReal.coe_mul,
-        NNReal.coe_natCast, NNReal.coe_zero] at hreal ⊢ <;>
-      exact hreal
+    simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast] using hreal
   have homuf : ProbComp.eval (ihatOmufWordGame cfg numKeys A n) = μ.bind fOmuf :=
     ProbComp.eval_bind _ _
   have hsig := succProbability_eufCmaGame_ihatOmufForgerWord_eq
     cfg numKeys sigBound ext A n hsigBound
   have htag := eval_ihatTagCollision_ihatOmufColliderWord_eq cfg numKeys ext A n
-  have hbind := eval_bindingGame_ihatOmufComBinderWord_eq cfg numKeys [] ext A n
-  have hiss := eval_ihatIssueExtract_ihatOmufAdvWord_eq
-    cfg numKeys ext.issExtract A n
+  have hbind := eval_bindingGame_ihatOmufComBinderWord_eq cfg numKeys ext A n
+  have hiss :
+      (if cfg.proofFreeIssue then (0 : ℝ) else
+        (Game.succProbability (ProbComp.eval
+          (ihatIssueMultiExtractWordGame cfg ext.issExtract
+            (ihatOmufIssueExtractAdvWord cfg numKeys A) n)) : ℝ)) =
+      (Game.succProbability (μ.bind fIss) : ℝ) := by
+    cases hpf : cfg.proofFreeIssue with
+    | true =>
+      simp only [fIss, hpf, ↓reduceIte, PMF.bind_const, Game.succProbability, PMF.pure_apply,
+        Bool.true_eq_false, ENNReal.toNNReal_zero, NNReal.coe_zero]
+    | false =>
+      simp only [fIss, μ, hpf, Bool.false_eq_true, ↓reduceIte,
+        eval_ihatIssueExtract_ihatOmufAdvWord_eq cfg numKeys ext.issExtract A n]
   have hred := eval_ihatRedeemExtract_ihatOmufAdvWord_eq
     cfg numKeys ext.redExtract A n
   rw [homuf]
@@ -1248,54 +1240,37 @@ theorem negligible_ihatOmufWordGame_of_assumptions
     simpa only [Game.advantage_pure_false] using hRedExt
       (ihatOmufRedeemExtractAdvWord cfg numKeys A)
       (isPPTOn_ihatOmufRedeemExtractAdvWord cfg hnumKeys hA)
-  cases hpf : cfg.proofFreeIssue with
-  | true =>
-    have hle : ∀ n,
-        (Game.succProbability (ProbComp.eval (ihatOmufWordGame cfg numKeys A n)) : ℝ) ≤
-          ((dyadicSize (numKeys n) : ℕ) : ℝ) *
-            (Game.succProbability (ProbComp.eval
-              (cfg.sig.eufCmaGame
-                (ihatOmufSingleKeyForgerWord cfg numKeys sigBound ext A) n)) : ℝ) +
+  let issTerm : ℕ → ℝ≥0 := fun n => if cfg.proofFreeIssue then 0 else
+    Game.succProbability (ProbComp.eval
+      (ihatIssueMultiExtractWordGame cfg ext.issExtract
+        (ihatOmufIssueExtractAdvWord cfg numKeys A) n))
+  have hIssN : Negligible issTerm := by
+    cases hpf : cfg.proofFreeIssue with
+    | true => simpa only [issTerm, hpf, ↓reduceIte] using negligible_zero
+    | false =>
+      simpa only [issTerm, hpf, Bool.false_eq_true, ↓reduceIte, Game.advantage_pure_false] using
+        hIssExt hpf (ihatOmufIssueExtractAdvWord cfg numKeys A)
+          (isPPTOn_ihatOmufIssueExtractAdvWord cfg hnumKeys hA)
+  have hle : ∀ n,
+      (Game.succProbability (ProbComp.eval (ihatOmufWordGame cfg numKeys A n)) : ℝ) ≤
+        ((dyadicSize (numKeys n) : ℕ) : ℝ) *
           (Game.succProbability (ProbComp.eval
-            (ihatTagCollisionWordGame cfg
-              (ihatOmufTagColliderWord cfg numKeys ext A) n)) : ℝ) +
-          (Game.succProbability
-            (cfg.com.toCommitmentScheme.bindingGame cfg.com.keyDist
-              (ihatOmufComBinderWord cfg numKeys ext A) n) : ℝ) +
-          (Game.succProbability (ProbComp.eval
-            (ihatRedeemMultiExtractWordGame cfg ext.redExtract
-              (ihatOmufRedeemExtractAdvWord cfg numKeys A) n)) : ℝ) := fun n => by
-      have h := succProbability_ihatOmufWordGame_le cfg numKeys sigBound ext A n (hsigLen n)
-      simpa only [hpf, ↓reduceIte, add_zero] using h
-    negligible using hle
-  | false =>
-    have hIssN : Negligible fun n => Game.succProbability (ProbComp.eval
-        (ihatIssueMultiExtractWordGame cfg ext.issExtract
-          (ihatOmufIssueExtractAdvWord cfg numKeys A) n)) := by
-      simpa only [Game.advantage_pure_false] using hIssExt hpf
-        (ihatOmufIssueExtractAdvWord cfg numKeys A)
-        (isPPTOn_ihatOmufIssueExtractAdvWord cfg hnumKeys hA)
-    have hle : ∀ n,
-        (Game.succProbability (ProbComp.eval (ihatOmufWordGame cfg numKeys A n)) : ℝ) ≤
-          ((dyadicSize (numKeys n) : ℕ) : ℝ) *
-            (Game.succProbability (ProbComp.eval
-              (cfg.sig.eufCmaGame
-                (ihatOmufSingleKeyForgerWord cfg numKeys sigBound ext A) n)) : ℝ) +
-          (Game.succProbability (ProbComp.eval
-            (ihatTagCollisionWordGame cfg
-              (ihatOmufTagColliderWord cfg numKeys ext A) n)) : ℝ) +
-          (Game.succProbability
-            (cfg.com.toCommitmentScheme.bindingGame cfg.com.keyDist
-              (ihatOmufComBinderWord cfg numKeys ext A) n) : ℝ) +
-          (Game.succProbability (ProbComp.eval
-            (ihatIssueMultiExtractWordGame cfg ext.issExtract
-              (ihatOmufIssueExtractAdvWord cfg numKeys A) n)) : ℝ) +
-          (Game.succProbability (ProbComp.eval
-            (ihatRedeemMultiExtractWordGame cfg ext.redExtract
-              (ihatOmufRedeemExtractAdvWord cfg numKeys A) n)) : ℝ) := fun n => by
-      have h := succProbability_ihatOmufWordGame_le cfg numKeys sigBound ext A n (hsigLen n)
-      simpa only [hpf, Bool.false_eq_true, ↓reduceIte] using h
-    negligible using hle
+            (cfg.sig.eufCmaGame
+              (ihatOmufSingleKeyForgerWord cfg numKeys sigBound ext A) n)) : ℝ) +
+        (Game.succProbability (ProbComp.eval
+          (ihatTagCollisionWordGame cfg
+            (ihatOmufTagColliderWord cfg numKeys ext A) n)) : ℝ) +
+        (Game.succProbability
+          (cfg.com.toCommitmentScheme.bindingGame cfg.com.keyDist
+            (ihatOmufComBinderWord cfg numKeys ext A) n) : ℝ) +
+        (issTerm n : ℝ) +
+        (Game.succProbability (ProbComp.eval
+          (ihatRedeemMultiExtractWordGame cfg ext.redExtract
+            (ihatOmufRedeemExtractAdvWord cfg numKeys A) n)) : ℝ) := fun n => by
+    have h := succProbability_ihatOmufWordGame_le cfg numKeys sigBound ext A n (hsigLen n)
+    cases hpf : cfg.proofFreeIssue <;>
+      simpa only [issTerm, hpf, ↓reduceIte, Bool.false_eq_true, NNReal.coe_zero] using h
+  negligible using hle
 
 /-- In proof-bearing mode (`proofFreeIssue = false`), whenever `cfg.tag` is injective in its
 commitment argument (e.g. `tag n ck c _ = c`), `ihatTagCollisionWordGame` has success probability
@@ -1339,7 +1314,7 @@ theorem ihatTagCollisionIndist_of_com_inj (cfg : WordIhatConfig)
 
 /-- Word-level `CollisionFinderFor (ℕ × List Bool)` lifting a tag-collision finder into
 `CollisionResistantFor (encProd encUnary encBits) cfg.com.keyDist cfg.tagHash`. -/
-@[expose] def ihatTagCollisionFinder
+private def ihatTagCollisionFinder
     (B : ℕ → List Bool →
       ProbComp (Option (IhatTagPair (List Bool) (List Bool) ×
         IhatTagPair (List Bool) (List Bool)))) :
@@ -1349,8 +1324,7 @@ theorem ihatTagCollisionIndist_of_com_inj (cfg : WordIhatConfig)
   | some (p₁, p₂) => return (encIhatTagPair p₁, encIhatTagPair p₂)
 
 /-- `ihatTagCollisionFinder B` is uniformly strict PPT whenever `B` is uniformly strict PPT. -/
-@[program_certificate]
-theorem isPPTOn_ihatTagCollisionFinder
+private theorem isPPTOn_ihatTagCollisionFinder
     {B : ℕ → List Bool →
       ProbComp (Option (IhatTagPair (List Bool) (List Bool) ×
         IhatTagPair (List Bool) (List Bool)))}
