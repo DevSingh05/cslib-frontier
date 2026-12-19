@@ -406,8 +406,10 @@ example {family : List Bool → List Bool → List Bool}
     ∃ S : ℕ → PrvSimulator ValidTopo,
       Cslib.Probability.IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
         (fun (k, y, t) => S k y t) ∧
-      Negligible fun k => prvSimAdvantage (PointPermute.scheme family) phiTopo k (S k)
-        (andAdversary k) :=
+      Negligible fun k =>
+        Experiment.advantage
+          (prvSimExperiment (PointPermute.scheme family) phiTopo k (S k) (andAdversary k) false)
+          (prvSimExperiment (PointPermute.scheme family) phiTopo k (S k) (andAdversary k) true) :=
   h.prvSim_pointPermute Bool encBool andAdversary isPPT_andAdversary
 
 end CslibFrontierTests.Crypto.GarblingPointPermute
@@ -573,8 +575,12 @@ example {State : Type} (oracle : Unit × List Bool → StateT State PMF (List Bo
 
 /-- At `k = 5`, the `prv.sim` advantage of `adversary` equals the CCR advantage of
 `prvSimReduction`. -/
-example : prvSimAdvantage (FreeXOR.scheme toyHash) FreeXOR.phiXor 5
-      (FreeXOR.simWord toyHash 5) (adversary 5) =
+example :
+    Experiment.advantage
+        (prvSimExperiment (FreeXOR.scheme toyHash) FreeXOR.phiXor 5 (FreeXOR.simWord toyHash 5)
+          (adversary 5) false)
+        (prvSimExperiment (FreeXOR.scheme toyHash) FreeXOR.phiXor 5 (FreeXOR.simWord toyHash 5)
+          (adversary 5) true) =
     CCR.advantage (CCR.atLevel toyHash 5) CCR.offset CCR.offset
       ((CCR.codec 5).adapt (FreeXOR.prvSimReduction toyHash adversary 5 [])) :=
   FreeXOR.prvSimAdvantage_simWord_eq toyHash adversary 5 fun _ _ h _ => capacity_adversary h
@@ -586,8 +592,10 @@ example {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationR
       IsPPTOn (Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary
         (Cslib.Encoding.encProd Turing.MultiTapeTM.encBits FreeXOR.encXorTopology))
         encPrvView (fun (k, y, φ) => S k y φ) ∧
-      Negligible fun k => prvSimAdvantage (FreeXOR.scheme hash) FreeXOR.phiXor k (S k)
-        (adversary k) :=
+      Negligible fun k =>
+        Experiment.advantage
+          (prvSimExperiment (FreeXOR.scheme hash) FreeXOR.phiXor k (S k) (adversary k) false)
+          (prvSimExperiment (FreeXOR.scheme hash) FreeXOR.phiXor k (S k) (adversary k) true) :=
   h.prvSim_freeXOR Bool Turing.MultiTapeTM.encBool adversary adversary_isPPT
 end CslibFrontierTests.Crypto.GarblingFreeXORFamily
 
@@ -723,8 +731,12 @@ theorem capacity_adversary {q : Query XorAndCircuit} {state : Unit}
 
 /-- **The exact identity at `k = 2`.** The `prv.sim` advantage of the adversary against the
 simulator, with the toy hash, equals the CCR advantage of the reduction at level `2`. -/
-example : prvSimAdvantage (HalfGates.scheme toyHash) (SideInfo.circ (HalfGates.scheme toyHash)) 2
-      (HalfGates.simWord toyHash 2) (adversary 2) =
+example :
+    Experiment.advantage
+        (prvSimExperiment (HalfGates.scheme toyHash) (SideInfo.circ (HalfGates.scheme toyHash)) 2
+          (HalfGates.simWord toyHash 2) (adversary 2) false)
+        (prvSimExperiment (HalfGates.scheme toyHash) (SideInfo.circ (HalfGates.scheme toyHash)) 2
+          (HalfGates.simWord toyHash 2) (adversary 2) true) =
     CCR.advantage (CCR.atLevel toyHash 2) CCR.offset CCR.offset
       ((CCR.codec 2).adapt (HalfGates.prvSimReduction toyHash adversary 2 [])) :=
   HalfGates.prvSimAdvantage_simWord_eq toyHash adversary 2 fun _ _ h _ => capacity_adversary h
@@ -732,8 +744,12 @@ example : prvSimAdvantage (HalfGates.scheme toyHash) (SideInfo.circ (HalfGates.s
 /-- Under circular correlation robustness of a hash family, the adversary's advantage against the
 simulator is negligible. -/
 example {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationRobust hash) :
-    Negligible fun k => prvSimAdvantage (HalfGates.scheme hash)
-      (SideInfo.circ (HalfGates.scheme hash)) k (HalfGates.simWord hash k) (adversary k) :=
+    Negligible fun k =>
+      Experiment.advantage
+        (prvSimExperiment (HalfGates.scheme hash) (SideInfo.circ (HalfGates.scheme hash)) k
+          (HalfGates.simWord hash k) (adversary k) false)
+        (prvSimExperiment (HalfGates.scheme hash) (SideInfo.circ (HalfGates.scheme hash)) k
+          (HalfGates.simWord hash k) (adversary k) true) :=
   h.negligible_prvSimAdvantage_simWord adversary_isPPT
 
 end CslibFrontierTests.Crypto.GarblingHalfGates
@@ -1103,7 +1119,7 @@ private def toyPRF {nIn nOut s : ℕ} {τ : Circuit.Topology nIn nOut s} (n : �
     let kIdx : Fin 2 := ⟨(idx.val + arg.val) % 2, Nat.mod_lt _ (by decide)⟩
     key kIdx + gBit + cBit + aBit + tBit
 
-/-- Non-zero wire seeds varying across parties, wires, and colours. -/
+/-- Toy wire seeds varying across parties, wires, and colours. -/
 private def toySeeds (n nIn s : ℕ) : BMR90WireSeeds n 2 nIn s :=
   fun p idx =>
     let (i, w, c) := p

@@ -36,7 +36,8 @@ register_result "syntactic-monoids-of-infix-code-classes" where
   review := .recorded
   scope := "Defines predicates on pointed monoids (`PointedPredicate`, quantifying over monoids \
     in `Type`) and their invariance, and proves Theorem 8.1, (1) ⇔ (2): for an invariant `P` \
-    whose languages are infix codes, a monoid is isomorphic to the syntactic monoid of a \
+    whose languages over finite alphabets are infix codes (the source's `L_P ⊆ L_i`, over the \
+    chapter's finite alphabet), a monoid is isomorphic to the syntactic monoid of a \
     nonempty code `L ⊆ X⁺` over a finite alphabet with `P` true on `(X*, L)` iff it is \
     finitely generated, `M \\ {1}` is a subsemigroup, it has a zero, and it has a disjunctive \
     element `c ≠ 1, 0` with `c = x c y → x = y = 1` and `P` true on `(M, {c})`. Proves \
