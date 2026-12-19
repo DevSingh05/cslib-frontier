@@ -640,9 +640,13 @@ theorem computableInO_allBaseTuples_box {ι : Type} {encIn : ι ↪ List Bool}
     (by polytime : ComputableInPolyTime (fun b : ℕ => [(b, ([] : List ℕ))])
       encUnary (encList encSt))
     (by simpa [encUnary_apply] using hbase_le)
-  obtain ⟨cN, hcN⟩ := hN_bound; have ⟨cL, hcL⟩ := hlen_le; obtain ⟨cB, hcB⟩ := hbase_le
+  obtain ⟨cN, hcN⟩ := hN_bound
+  have ⟨cL, hcL⟩ := hlen_le
+  obtain ⟨cB, hcB⟩ := hbase_le
   let W2 : ι → ℕ := fun q => (W q + 1) ^ 2
-  have hW_le : ∀ q, W q ≤ W2 q := fun q => by dsimp only [W2]; nlinarith
+  have hW_le : ∀ q, W q ≤ W2 q := fun q => by
+    dsimp only [W2]
+    nlinarith
   have hst_bound : ∀ q k, k ≤ lenFn q →
       ∀ st ∈ (fun L => L.flatMap baseTupleStep)^[k] [(baseFn q, [])],
         (encSt st).length ≤ 16 * (cL + cB + 1) ^ 2 * (W q + 1) ^ 2 := by
@@ -658,7 +662,9 @@ theorem computableInO_allBaseTuples_box {ι : Type} {encIn : ι ↪ List Bool}
     have : lenFn q ≤ C := (hcL q).trans (Nat.mul_le_mul_right _ (by omega))
     have : baseFn q ≤ C := (hcB q).trans (Nat.mul_le_mul_right _ (by omega))
     have : 1 ≤ C := Nat.mul_pos (by omega) (Nat.succ_pos _)
-    have hsq : C * C = (cL + cB + 1) ^ 2 * (W q + 1) ^ 2 := by dsimp only [C]; ring
+    have hsq : C * C = (cL + cB + 1) ^ 2 * (W q + 1) ^ 2 := by
+      dsimp only [C]
+      ring
     nlinarith
   have hpow_le : ∀ q k, k ≤ lenFn q → (baseFn q) ^ k ≤ max 1 ((baseFn q) ^ (lenFn q)) := by
     intro q k hk
