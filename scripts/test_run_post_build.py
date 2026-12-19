@@ -15,7 +15,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from scripts.ci import run_post_build as runner
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from scripts.ci import run_post_build as runner  # noqa: E402
 
 
 class SelectChecksTests(unittest.TestCase):
@@ -170,6 +171,7 @@ class SharedScanPlanTests(unittest.TestCase):
 
         bundle = by_id[runner.SECURITY_BUNDLE_KEY]
         self.assertTrue(bundle.lean_heavy)
+        self.assertGreaterEqual(bundle.memory_weight_gib, 15)
         self.assertIn("--bundle", bundle.command)
         bundle_idx = bundle.command.index("--bundle")
         prem_arg, assump_arg, red_arg = bundle.command[bundle_idx + 1 : bundle_idx + 4]
@@ -404,7 +406,7 @@ class SchedulerTests(unittest.TestCase):
         self.assertIn("FAIL", stdout)
         self.assertIn("ok   ", stdout)
         self.assertIn("1 ok, 1 failed.", stdout)
-        self.assertIn("::notice title=Elsewhere::1 diff\n", stdout)
+        self.assertEqual((stdout + stderr).count("::notice title=Elsewhere::1 diff\n"), 1)
         self.assertIn("::error title=failing failed::", stdout)
         self.assertIn("still-ran", stdout)
         self.assertIn("=== FAIL: failing (exit 2,", stderr)
@@ -622,13 +624,15 @@ class SchedulerTests(unittest.TestCase):
         pid_file = self.root / "child.pid"
         sleeper = (
             "import os, pathlib, sys, time\n"
-            "pathlib.Path(sys.argv[1]).write_text(str(os.getpid()))\n"
+            "tmp = pathlib.Path(sys.argv[1]).with_suffix('.tmp')\n"
+            "tmp.write_text(str(os.getpid()))\n"
+            "tmp.replace(sys.argv[1])\n"
             "time.sleep(30)\n"
         )
         checks = (
             (
                 runner.Check("slow", (), runner.ALL_EVENTS, est_seconds=30),
-                ("python3", "-c", sleeper, str(pid_file)),
+                (sys.executable, "-c", sleeper, str(pid_file)),
             ),
         )
 

@@ -297,7 +297,7 @@ def load_scan_output(path: Path) -> tuple[dict[str, Reduction], dict[str, ViaChe
     """Read precomputed `scripts/SecurityPremises.lean --reductions` stdout from `path`."""
     try:
         output = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         sys.exit(f"cannot read scan output {path}: {exc}")
     try:
         return _reductions_from_output(output, source=str(path))

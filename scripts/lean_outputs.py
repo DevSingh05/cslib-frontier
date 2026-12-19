@@ -317,7 +317,10 @@ class Source:
 
 
 class Library:
-    """Build outputs and sources of `roots`, loaded lazily where possible."""
+    """Build outputs and sources of `roots`, loaded lazily where possible.
+
+    Unless explicitly overridden, `definitions_only` follows `exported_only`.
+    """
 
     def __init__(self, build_dir: Path, roots: tuple[str, ...] = ROOTS,
                  exported_only: bool = False,

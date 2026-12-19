@@ -786,9 +786,8 @@ unsafe def main : IO Unit := do
             )
             self.assertEqual(a_only.read_text(encoding="utf-8"), solo_assump)
 
-    def test_pruning_preserves_module_counts_missing_order_and_split_validation(self) -> None:
-        """Unrelated non-Crypto modules are skipped in Phase 2 while keeping exact `modules`
-        counts, `missing` order, and fail-closed incomplete split `.olean` validation."""
+    def test_bundle_preserves_module_counts_missing_order_and_split_validation(self) -> None:
+        """Check module counts, missing order and incomplete split output validation."""
         dummy_src = self.root / "src/CslibFrontier/Unrelated/Dummy.lean"
         dummy_olean = self.root / "build/CslibFrontier/Unrelated/Dummy.olean"
         dummy_src.parent.mkdir(parents=True, exist_ok=True)
@@ -824,25 +823,23 @@ unsafe def main : IO Unit := do
                     summary["missing"],
                     ["CslibFrontier.Unrelated.MissingFirst", "CslibFrontier.Unrelated.MissingLast"],
                 )
-        # Removing `.olean.private` from an unrelated (pruned) split module must still fail closed.
-        broken_dir = self.root / "broken_build"
-        shutil.copytree(self.root / "build", broken_dir)
-        broken_priv = broken_dir / "CslibFrontier/Unrelated/Dummy.olean.private"
-        self.assertTrue(broken_priv.exists())
-        broken_priv.unlink()
-        failed = subprocess.run(
-            ["lake", "env", "lean", "--run", c.csp.TOOL, str(broken_dir), "--assumptions"],
-            cwd=c.ROOT, input="CslibFrontier.Unrelated.Dummy\nCslibFrontier.Crypto.Fixture\n",
-            capture_output=True, text=True,
-        )
-        self.assertNotEqual(failed.returncode, 0)
-        self.assertIn("incomplete split module outputs", failed.stderr)
+            # Removing `.olean.private` from an unrelated split module must still fail closed.
+            broken_dir = t / "broken_build"
+            shutil.copytree(self.root / "build", broken_dir)
+            broken_priv = broken_dir / "CslibFrontier/Unrelated/Dummy.olean.private"
+            self.assertTrue(broken_priv.exists())
+            broken_priv.unlink()
+            failed = subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, str(broken_dir), "--assumptions"],
+                cwd=c.ROOT, input="CslibFrontier.Unrelated.Dummy\nCslibFrontier.Crypto.Fixture\n",
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("incomplete split module outputs", failed.stderr)
 
-    def test_pruning_preserves_private_external_atoms_private_crypto_and_instances(self) -> None:
-        """Phase-1 pruning preserves private `securityAtomName` assumptions, external-module
-        assumptions, private `Cslib.Crypto` theorems, and downstream `attribute [instance]`
-        entries, while still skipping unrelated `.olean.private` files in Phase 2."""
-        with tempfile.TemporaryDirectory(prefix="pruning-exact-") as tmp:
+    def test_bundle_matches_each_standalone_scan_on_private_imports(self) -> None:
+        """Read private definitions, external atoms and downstream instance registrations."""
+        with tempfile.TemporaryDirectory(prefix="bundle-exact-") as tmp:
             t = pathlib.Path(tmp)
             src = t / "src"
             build = t / "build"
@@ -851,6 +848,7 @@ unsafe def main : IO Unit := do
 
             files = {
                 "ExtMod.lean": "module\npublic def extAdvantage : Nat := 0\n",
+                "Utility.lean": "module\npublic abbrev Wrap (p : Prop) := p\n",
                 "HiddenMod.lean": (
                     "module\n"
                     "private def advantage : Nat := 0\n"
@@ -858,8 +856,9 @@ unsafe def main : IO Unit := do
                 ),
                 "ExtUserMod.lean": (
                     "module\n"
+                    "public import Utility\n"
                     "import ExtMod\n"
-                    "public def ExtAssumption : Prop := extAdvantage = 0\n"
+                    "public def ExtAssumption : Prop := Wrap (extAdvantage = 0)\n"
                 ),
                 "PrivCrypto.lean": (
                     "module\n"
@@ -876,10 +875,6 @@ unsafe def main : IO Unit := do
                     "module\n"
                     "public import CslibFrontier.Crypto.Demo\n"
                     "attribute [instance] demoInst\n"
-                ),
-                "Irrelevant.lean": (
-                    "module\n"
-                    "public def unrelatedVal : Nat := 1\n"
                 ),
             }
             lean_bin = subprocess.check_output(
@@ -904,8 +899,6 @@ unsafe def main : IO Unit := do
                     compiled.returncode, 0,
                     f"failed to compile {rel}:\n{compiled.stdout}{compiled.stderr}",
                 )
-            # Overwrite Irrelevant.olean.private to prove Phase 2 does not read pruned modules.
-            (build / "Irrelevant.olean.private").write_bytes(b"PRUNED")
             # ExtMod is intentionally unlisted on stdin.
             mods_in = "\n".join([
                 "HiddenMod",
@@ -913,7 +906,7 @@ unsafe def main : IO Unit := do
                 "PrivCrypto",
                 "CslibFrontier.Crypto.Demo",
                 "DownstreamInst",
-                "Irrelevant",
+                "Utility",
             ]) + "\n"
             p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
             scanned = subprocess.run(
@@ -925,6 +918,13 @@ unsafe def main : IO Unit := do
                 scanned.returncode, 0,
                 f"SecurityPremises --bundle failed:\n{scanned.stdout}{scanned.stderr}",
             )
+            for path, mode in ((p_out, []), (a_out, ["--assumptions"]),
+                               (r_out, ["--reductions"])):
+                solo = subprocess.run(
+                    [lean_bin, "--run", c.csp.TOOL, str(build), *mode],
+                    cwd=c.ROOT, env=env, input=mods_in, capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(path.read_text(encoding="utf-8"), solo.stdout)
             prem_summary = json.loads(p_out.read_text(encoding="utf-8").splitlines()[-1])
             self.assertEqual(prem_summary["theorems"], 1)  # demoInst skipped via DownstreamInst
             assump_reading = c.read(a_out.read_text(encoding="utf-8"))

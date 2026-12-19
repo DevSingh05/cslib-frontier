@@ -36,6 +36,7 @@ full = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = full
 SPEC.loader.exec_module(full)
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
 WORKFLOW = REPO / ".github/workflows/lean_action_ci.yml"
 EXECUTION_JOBS = ("source-checks", "lean-checks")
 ADVISORY_JOBS = ("pr-notices",)

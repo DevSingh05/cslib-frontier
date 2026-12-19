@@ -162,7 +162,7 @@ def load_scan_output(path: Path) -> dict[str, Hit]:
     """Read precomputed `scripts/SecurityPremises.lean` stdout from `path`."""
     try:
         output = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         sys.exit(f"cannot read scan output {path}: {exc}")
     try:
         return _hits_from_output(output, source=str(path))

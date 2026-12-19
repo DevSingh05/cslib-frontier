@@ -14,8 +14,8 @@ post-build audits against the compiled `.olean`/`.ilean` outputs. This orchestra
    shared `scripts/ExportResults.lean` export whenever both hardness-assumptions and result
    registry checks are active, eliminating redundant full-library `.olean` scans.
 3. Schedules shared producers and checks longest-first (LPT) under worker, Lean-subprocess
-   concurrency, and private-RSS memory budgets so 4-vCPU runners stay saturated without page-cache
-   thrashing, buffers subprocess output to prevent interleaving, preserves GitHub Actions
+   concurrency, and estimated memory budgets. Buffers subprocess output to prevent
+   interleaving, preserves GitHub Actions
    `::notice` annotations and exact exit-code gating, and tears down active process groups on
    cancellation.
 
@@ -56,6 +56,9 @@ PR_AND_LOCAL = frozenset({"pull_request", "local"})
 PR_MG_AND_LOCAL = frozenset({"pull_request", "merge_group", "local"})
 NON_PR_CI_EVENTS = frozenset({"merge_group", "push", "workflow_dispatch"})
 BASE_PLACEHOLDER = "{BASE}"
+# Full scan reached ~15 GiB RSS in #17893. On 16 GiB hosted runners, let it run alone
+# under the default 10 GiB budget. Lightweight consumers need only their JSON input.
+SCAN_WEIGHT_GIB = 15
 SECURITY_BUNDLE_KEY = "security_bundle"
 RESULTS_EXPORT_KEY = "results_export"
 
@@ -89,9 +92,6 @@ CHECKS: tuple[Check, ...] = (
         lean_heavy=True,
         build_targets=("CslibFrontier",),
     ),
-    # `SecurityPremises` uses ~4.8–5.4 GiB peak RSS across the 18k-module library (even after
-    # Phase-1 pruning), so weight it at 5 GiB to prevent overcommit on smaller hosts or higher
-    # `POST_BUILD_LEAN_WORKERS` while still packing 2 Lean workers under the 10 GiB runner budget.
     Check(
         name="Security premise report (changed modules)",
         command=(
@@ -100,7 +100,7 @@ CHECKS: tuple[Check, ...] = (
         ),
         events=PR_AND_LOCAL,
         needs_base=True,
-        memory_weight_gib=5,
+        memory_weight_gib=SCAN_WEIGHT_GIB,
         est_seconds=83,
         lean_heavy=True,
         build_targets=("CslibFrontier",),
@@ -114,7 +114,7 @@ CHECKS: tuple[Check, ...] = (
         ),
         events=PR_AND_LOCAL,
         needs_base=True,
-        memory_weight_gib=5,
+        memory_weight_gib=SCAN_WEIGHT_GIB,
         est_seconds=91,
         lean_heavy=True,
         build_targets=("CslibFrontier",),
@@ -124,7 +124,7 @@ CHECKS: tuple[Check, ...] = (
         name="Named assumptions (whole library)",
         command=("python3", "-B", "scripts/check_hardness_assumptions.py", "--no-build-check"),
         events=NON_PUSH_EVENTS,
-        memory_weight_gib=5,
+        memory_weight_gib=SCAN_WEIGHT_GIB,
         est_seconds=30,
         lean_heavy=True,
         build_targets=("CslibFrontier", "CslibFrontierResults"),
@@ -324,14 +324,15 @@ def build_outputs_current(targets: tuple[str, ...], root: Path = ROOT) -> bool:
     """Verify once upfront that the compiled outputs for `targets` are present and current."""
     if root.resolve() == ROOT.resolve():
         return lo.lake_outputs_current(targets)
-    return (
-        subprocess.run(
+    try:
+        return subprocess.run(
             ["lake", "build", "--no-build", *targets],
             cwd=root,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
-        ).returncode
-        == 0
-    )
+        ).returncode == 0
+    except OSError:
+        return False
 
 
 def _plan_tasks(
@@ -391,7 +392,7 @@ def _plan_tasks(
                             "lake", "env", "lean", "--run", csp.TOOL, str(lib_dir),
                             "--bundle", premises_arg, assumptions_arg, reductions_arg,
                         ),
-                        memory_weight_gib=5,
+                        memory_weight_gib=SCAN_WEIGHT_GIB,
                         est_seconds=60,
                         lean_heavy=True,
                         is_producer=True,
@@ -638,18 +639,6 @@ def run_checks(
             for proc in snapshot:
                 _terminate_process_group(proc)
 
-        installed_handlers: list[tuple[int, object]] = []
-        if threading.current_thread() is threading.main_thread():
-            def handle_signal(signum: int, _frame: object) -> None:
-                terminate_all()
-                raise KeyboardInterrupt(f"terminated by signal {signum}")
-
-            for sig_name in ("SIGTERM", "SIGINT"):
-                sig = getattr(signal, sig_name, None)
-                if sig is not None:
-                    installed_handlers.append((sig, signal.getsignal(sig)))
-                    signal.signal(sig, handle_signal)
-
         started = time.monotonic()
         task_results: dict[str, CheckResult] = {}
         running: dict[Future[CheckResult], _Task] = {}
@@ -689,8 +678,16 @@ def run_checks(
                 out.flush()
             pending[:] = remaining
 
+        installed_handlers: list[tuple[int, object]] = []
+
+        def handle_signal(signum: int, _frame: object) -> None:
+            raise KeyboardInterrupt(f"terminated by signal {signum}")
+
         pool = ThreadPoolExecutor(max_workers=max_workers)
         try:
+            if threading.current_thread() is threading.main_thread():
+                for sig in (signal.SIGTERM, signal.SIGINT):
+                    installed_handlers.append((sig, signal.signal(sig, handle_signal)))
             while pending or running:
                 drain_failed_dependents()
                 while len(running) < max_workers and pending:
@@ -745,13 +742,16 @@ def run_checks(
                             f"FAIL {res.duration:6.2f}s  {res.name} (exit {res.returncode})\n"
                         )
                     out.flush()
-        except BaseException:
-            terminate_all()
-            raise
         finally:
-            pool.shutdown(wait=True)
-            for sig, previous in installed_handlers:
-                signal.signal(sig, previous)
+            # Never acquire the process lock from a signal handler or interrupt cleanup.
+            for sig, _ in installed_handlers:
+                signal.signal(sig, signal.SIG_IGN)
+            try:
+                terminate_all()
+                pool.shutdown(wait=True)
+            finally:
+                for sig, previous in installed_handlers:
+                    signal.signal(sig, previous)
 
     wall = time.monotonic() - started
     producer_results = [task_results[pid] for pid in producer_ids if pid in task_results]
@@ -801,10 +801,6 @@ def run_checks(
             _write_block(err, res.stdout)
             _write_block(err, res.stderr)
             if in_gha:
-                for stream_text in (res.stdout, res.stderr):
-                    for line in stream_text.splitlines():
-                        if line.startswith(("::notice", "::warning", "::error")):
-                            out.write(line + "\n")
                 out.write(
                     f"::error title={res.name} failed::"
                     f"Check exited with status {res.returncode}; see the Post-build audits log.\n"

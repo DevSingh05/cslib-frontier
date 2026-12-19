@@ -241,7 +241,7 @@ def registered_result_theorems(
     if results_export is not None:
         try:
             manifest = json.loads(results_export.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             sys.exit(f"{results_export}: failed to read ExportResults output: {exc}")
         if not isinstance(manifest, dict):
             sys.exit(f"{results_export}: expected JSON object from ExportResults")
@@ -628,7 +628,7 @@ def load_scan_output(path: Path) -> Reading:
     """Read precomputed `scripts/SecurityPremises.lean --assumptions` stdout from `path`."""
     try:
         output = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         sys.exit(f"cannot read scan output {path}: {exc}")
     try:
         return _reading_from_output(output, source=str(path))
