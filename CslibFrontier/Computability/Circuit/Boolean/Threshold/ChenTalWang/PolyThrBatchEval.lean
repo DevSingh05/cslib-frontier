@@ -269,7 +269,7 @@ theorem computableInPolyTime_combineEthrPair :
 @[fun_prop]
 theorem computableInPolyTime_polyThrBaseBits :
     ComputableInPolyTime (fun q : ℕ × List IntLTFCode => polyThrBaseBits q.1 q.2)
-      (encProd encUnary (encList encIntLTFCode)) encUnary := by
+      encArityIntLTFList encUnary := by
   let encQ := encProd encUnary (encList encIntLTFCode)
   have hmap : ComputableInPolyTime (fun q : ℕ × List IntLTFCode => q.2.map ltfWeightBits)
       encQ (encList encUnary) :=
@@ -293,7 +293,7 @@ theorem computableInPolyTime_polyThrBaseBits :
 @[fun_prop]
 theorem computableInPolyTime_polyThrBase :
     ComputableInPolyTime (fun q : ℕ × List IntLTFCode => polyThrBase q.1 q.2)
-      (encProd encUnary (encList encIntLTFCode)) encNat :=
+      encArityIntLTFList encNat :=
   (binary_two_pow.comp computableInPolyTime_polyThrBaseBits).of_enc_eq fun _ => rfl
 
 /-- Polynomial-time computability of `polyThrAmpBaseBits` (unary output). -/
@@ -301,7 +301,7 @@ theorem computableInPolyTime_polyThrBase :
 theorem computableInPolyTime_polyThrAmpBaseBits :
     ComputableInPolyTime
       (fun q : (ℕ × List IntLTFCode) × ℕ => polyThrAmpBaseBits q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary (encList encIntLTFCode)) encUnary) encUnary := by
+      (encProd encArityIntLTFList encUnary) encUnary := by
   let encQ := encProd (encProd encUnary (encList encIntLTFCode)) encUnary
   have hsz : ComputableInPolyTime (fun q : (ℕ × List IntLTFCode) × ℕ => (q.1.1 + 1).size)
       encQ encUnary := binary_size.comp (unary_to_binary.comp (by polytime))
@@ -317,7 +317,7 @@ theorem computableInPolyTime_polyThrAmpBaseBits :
 theorem computableInPolyTime_polyThrAmpBase :
     ComputableInPolyTime
       (fun q : (ℕ × List IntLTFCode) × ℕ => polyThrAmpBase q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary (encList encIntLTFCode)) encUnary) encNat :=
+      (encProd encArityIntLTFList encUnary) encNat :=
   (binary_two_pow.comp computableInPolyTime_polyThrAmpBaseBits).of_enc_eq fun _ => rfl
 
 /-- Tagged element carried through `computableInO_iterFlatMap_box` for `polyThrToEthrList`. -/

@@ -489,11 +489,15 @@ theorem ltfAbsSum_minMaxLTFOnComp_le {n : ℕ} {I : List ℕ} (hnd : I.Nodup) (h
     have htri := Int.natAbs_sub_le L.threshold (I.map fun i => max (L.weights.getD i 0) 0).sum
     omega
 
+/-- Binary-tape encoding for an ambient input arity paired with a coordinate subset `I`. -/
+abbrev encCoordSubset : (ℕ × List ℕ) ↪ List Bool :=
+  encProd encUnary (encList encNat)
+
 /-- Polynomial-time computability of `compIndices`. -/
 @[fun_prop]
 theorem computableInPolyTime_compIndices :
     ComputableInPolyTime (fun p : ℕ × List ℕ => compIndices p.1 p.2)
-      (encProd encUnary (encList encNat)) (encList encNat) := by
+      encCoordSubset (encList encNat) := by
   let encP := encProd encUnary (encList encNat)
   have hrange : ComputableInPolyTime (fun p : ℕ × List ℕ => List.range p.1) encP (encList encNat) :=
     ((ComputableInPolyTime.map unary_to_binary).comp
@@ -510,7 +514,7 @@ theorem computableInPolyTime_reindexHardwireLTFCode :
     ComputableInPolyTime
       (fun p : (ℕ × List ℕ) × (IntLTFCode × List Bool) =>
         reindexHardwireLTFCode p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encUnary (encList encNat)) (encProd encIntLTFCode encBits))
+      (encProd encCoordSubset (encProd encIntLTFCode encBits))
       encIntLTFCode := by
   let P := (ℕ × List ℕ) × (IntLTFCode × List Bool)
   let encP := encProd (encProd encUnary (encList encNat)) (encProd encIntLTFCode encBits)
@@ -593,14 +597,14 @@ private theorem computableInPolyTime_minMaxLTFOnComp (isMax : Bool) :
 @[fun_prop]
 theorem computableInPolyTime_minLTFOnComp :
     ComputableInPolyTime (fun p : (ℕ × List ℕ) × IntLTFCode => minLTFOnComp p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary (encList encNat)) encIntLTFCode) encIntLTFCode :=
+      (encProd encCoordSubset encIntLTFCode) encIntLTFCode :=
   computableInPolyTime_minMaxLTFOnComp false
 
 /-- Polynomial-time computability of `maxLTFOnComp`. -/
 @[fun_prop]
 theorem computableInPolyTime_maxLTFOnComp :
     ComputableInPolyTime (fun p : (ℕ × List ℕ) × IntLTFCode => maxLTFOnComp p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary (encList encNat)) encIntLTFCode) encIntLTFCode :=
+      (encProd encCoordSubset encIntLTFCode) encIntLTFCode :=
   computableInPolyTime_minMaxLTFOnComp true
 
 /-! ### 2. Lemma 3.9: Split-half exact `THR-#SAT` via LSB radix sort -/
@@ -1318,6 +1322,7 @@ theorem computableInO_thrSharpSAT_box :
     dsimp only [W, encIn]; simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
   have hM_sz : ∀ p : ℕ × IntLTFCode, (4 * ltfAbsSum p.1 p.2 + 2).size ≤ 2 * W p + 4 := fun p => by
     have hlt := ltfAbsSum_lt_two_pow_enc p.1 [p.2] (List.mem_cons_self ..)
+    dsimp only [encArityIntLTFList] at hlt
     have hlen_l : (encProd encUnary (encList encIntLTFCode) (p.1, [p.2])).length ≤ 2 * W p := by
       dsimp only [W, encIn]; enc_len
     have h1 : 2 ^ (encProd encUnary (encList encIntLTFCode) (p.1, [p.2])).length ≤ 2 ^ (2 * W p) :=
@@ -1849,7 +1854,7 @@ theorem computableInPolyTime_classifyColumn :
     ComputableInPolyTime
       (fun p : ((ℕ × List ℕ) × List IntLTFCode) × List Bool =>
         classifyColumn p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary (encList encNat)) (encList encIntLTFCode)) encBits)
+      (encProd (encProd encCoordSubset (encList encIntLTFCode)) encBits)
       (encList (encSilentOption encBool)) := by
   let P := ((ℕ × List ℕ) × List IntLTFCode) × List Bool
   let encP := encProd (encProd (encProd encUnary (encList encNat)) (encList encIntLTFCode)) encBits
@@ -1894,16 +1899,16 @@ theorem computableInPolyTime_classifyColumn :
 theorem computableInO_classifyAllColumns_box :
     ∃ d, ComputableInOWithOutput
       (fun p : (ℕ × List ℕ) × List IntLTFCode => classifyAllColumns p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary (encList encNat)) (encList encIntLTFCode))
+      (encProd encCoordSubset (encList encIntLTFCode))
       (encList (encList (encSilentOption encBool)))
       (fun p => linearPolyBox
-        (encProd (encProd encUnary (encList encNat)) (encList encIntLTFCode) p).length
+        (encProd encCoordSubset (encList encIntLTFCode) p).length
         (2 ^ (p.1.1 - p.1.2.length))
-        ((encProd (encProd encUnary (encList encNat)) (encList encIntLTFCode) p).length + 1) d)
+        ((encProd encCoordSubset (encList encIntLTFCode) p).length + 1) d)
       (fun p => linearPolyBox
-        (encProd (encProd encUnary (encList encNat)) (encList encIntLTFCode) p).length
+        (encProd encCoordSubset (encList encIntLTFCode) p).length
         (2 ^ (p.1.1 - p.1.2.length))
-        ((encProd (encProd encUnary (encList encNat)) (encList encIntLTFCode) p).length + 1)
+        ((encProd encCoordSubset (encList encIntLTFCode) p).length + 1)
         d) := by
   let P := (ℕ × List ℕ) × List IntLTFCode
   let encIn := encProd (encProd encUnary (encList encNat)) (encList encIntLTFCode)

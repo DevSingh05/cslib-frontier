@@ -131,11 +131,18 @@ theorem computableInPolyTime_symCappTotalSteps (p q : ℕ) (hq : q ≠ 0) :
   have hA2 := computableInPolyTime_symCappNumA.comp (hn.prod hm2)
   exact (binary_mul.comp (hnumS.prod (binary_mul.comp (hA1.prod hA2)))).of_enc_eq fun _ => rfl
 
+/-- Binary-tape encoding for a decoded `symCapp` tuple `(seed, (a₁, a₂))`. -/
+abbrev encSymCappTuple : (List Bool × (List ℕ × List ℕ)) ↪ List Bool :=
+  encProd encBits (encProd (encList encNat) (encList encNat))
+
+/-- Binary-tape encoding for a tagged `𝔽₂`-monomial `(tag, vars)`. -/
+abbrev encTaggedMonomial : (ℕ × List ℕ) ↪ List Bool :=
+  encProd encNat (encList encNat)
+
 /-- Polynomial-time computability of `symCappDecode p q`. -/
 theorem computableInPolyTime_symCappDecode (p q : ℕ) (hq : q ≠ 0) :
     ComputableInPolyTime (fun x : XorSymThrCircuit × ℕ => symCappDecode p q x.1 x.2)
-      (encProd encXorSymThrCircuit encNat)
-      (encProd encBits (encProd (encList encNat) (encList encNat))) := by
+      (encProd encXorSymThrCircuit encNat) encSymCappTuple := by
   obtain ⟨hK, hL, hR, _⟩ := computableInPolyTime_ctwParams p q hq
   obtain ⟨hn0, _, _, _, _, hm10, hm20, _⟩ := xorSymThrCircuit_field_polyTime
   let encX := encProd encXorSymThrCircuit encNat
@@ -172,8 +179,7 @@ theorem computableInPolyTime_symCappKeep (p q : ℕ) (hq : q ≠ 0) :
     ComputableInPolyTime
       (fun x : (XorSymThrCircuit × (List Bool × (List ℕ × List ℕ))) × List (Option Bool) =>
         symCappKeep p q x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2)
-      (encProd (encProd encXorSymThrCircuit
-        (encProd encBits (encProd (encList encNat) (encList encNat))))
+      (encProd (encProd encXorSymThrCircuit encSymCappTuple)
         (encList (encSilentOption encBool))) encBool := by
   obtain ⟨hn0, _, _, _, _, hm10, _, _⟩ := xorSymThrCircuit_field_polyTime
   let S := XorSymThrCircuit × (List Bool × (List ℕ × List ℕ))
@@ -347,8 +353,8 @@ theorem xorSymThrCircuit_field_le_enc (C : XorSymThrCircuit) :
 
 /-- Encoded-size bound on `symCappDecode p q st.C st.idx` in terms of `symCappStepW p q st`. -/
 theorem length_enc_symCappDecode_le (p q : ℕ) (st : SymCappState) :
-    (encProd encBits (encProd (encList encNat) (encList encNat))
-      (symCappDecode p q st.C st.idx)).length ≤ 130 * (symCappStepW p q st + 1) ^ 2 := by
+    (encSymCappTuple (symCappDecode p q st.C st.idx)).length ≤
+      130 * (symCappStepW p q st + 1) ^ 2 := by
   set W := symCappStepW p q st
   obtain ⟨hn, hm1, hm2, _, _, _⟩ := xorSymThrCircuit_field_le_enc st.C
   have hE : (encXorSymThrCircuit st.C).length ≤ W := by unfold W symCappStepW; omega
@@ -380,7 +386,7 @@ theorem length_enc_symCapp_listApprox_mem (p q : ℕ) (st : SymCappState) {m : �
     (hm : m ≤ symCappStepW p q st) (a : List ℕ) {e : ℕ × List ℕ}
     (he : e ∈ listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n) m (ctwW p q st.C.n)
       (symCappDecode p q st.C st.idx).1 a) :
-    (encProd encNat (encList encNat) e).length ≤ 256 * ((symCappStepW p q st + 1) ^ 3 + 1) := by
+    (encTaggedMonomial e).length ≤ 256 * ((symCappStepW p q st + 1) ^ 3 + 1) := by
   set W := symCappStepW p q st
   obtain ⟨he1, hlen, hlt⟩ := (listApproxPolyFor_bounds _ _ _ _ _ _ _).2 e he
   have hnW : st.C.n ≤ W :=
@@ -459,7 +465,7 @@ theorem computableInO_symCappBranchPolys_box (p q : ℕ) (hq : q ≠ 0) :
           let dec := symCappDecode p q st.C st.idx
           listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n)
             st.C.leftGates.length (ctwW p q st.C.n) dec.1 dec.2.1)
-        encSymCappState (encList (encProd encNat (encList encNat)))
+        encSymCappState (encList encTaggedMonomial)
         (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
           ((symCappStepW p q st + 1) ^ 3) d1)
         (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
@@ -469,7 +475,7 @@ theorem computableInO_symCappBranchPolys_box (p q : ℕ) (hq : q ≠ 0) :
           let dec := symCappDecode p q st.C st.idx
           listApproxPolyFor (ctwL st.C.n) (ctwR p q st.C.n) (ctwK st.C.n)
             st.C.rightGates.length (ctwW p q st.C.n) dec.1 dec.2.2)
-        encSymCappState (encList (encProd encNat (encList encNat)))
+        encSymCappState (encList encTaggedMonomial)
         (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
           ((symCappStepW p q st + 1) ^ 3) d2)
         (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
@@ -558,7 +564,7 @@ theorem computableInO_symCappFilterTable_box {p q dT dP : ℕ}
         ((symCappStepW p q st + 1) ^ 3) dT)
       (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
         ((symCappStepW p q st + 1) ^ 3) dT))
-    (hP : ComputableInOWithOutput P encSymCappState (encList (encProd encNat (encList encNat)))
+    (hP : ComputableInOWithOutput P encSymCappState (encList encTaggedMonomial)
       (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
         ((symCappStepW p q st + 1) ^ 3) dP)
       (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
@@ -566,10 +572,10 @@ theorem computableInO_symCappFilterTable_box {p q dT dP : ℕ}
     (htab_len : ∀ st, (tab st).length ≤ (encXorSymThrCircuit st.C).length)
     (hP_len : (fun st => (P st).length) ≼ symCappStepN p q)
     (hP_mem : ∀ st, ∀ e ∈ P st,
-      (encProd encNat (encList encNat) e).length ≤ 256 * ((symCappStepW p q st + 1) ^ 3 + 1)) :
+      (encTaggedMonomial e).length ≤ 256 * ((symCappStepW p q st + 1) ^ 3 + 1)) :
     ∃ d, ComputableInOWithOutput
       (fun st => (P st).filter fun e => (tab st).getD e.1 false)
-      encSymCappState (encList (encProd encNat (encList encNat)))
+      encSymCappState (encList encTaggedMonomial)
       (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
         ((symCappStepW p q st + 1) ^ 3) d)
       (fun st => linearPolyBox (encSymCappState st).length (symCappStepN p q st)
@@ -878,7 +884,7 @@ theorem computableInO_symCappStep_delta (p q : ℕ) (hq : q ≠ 0) :
         (hW_W3 st)
       have h2 := (length_enc_symCappDecode_le p q st).trans
         (Nat.mul_le_mul_left 130 (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide : 2 ≤ 3)))
-      dsimp only [W3] at h1 h2 ⊢; nlinarith⟩
+      dsimp only [W3, encSymCappTuple] at h1 h2 ⊢; nlinarith⟩
     ⟨256, fun st => size_symCappStepN_le p q st⟩
     (BigOLe.of_le fun st => by dsimp only [N, symCappStepN]; exact Nat.le_add_left _ _)
     (BigOLe.of_le fun st => by

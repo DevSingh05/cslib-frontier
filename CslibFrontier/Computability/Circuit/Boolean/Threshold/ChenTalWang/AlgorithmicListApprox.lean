@@ -494,6 +494,16 @@ theorem collectionBoxN_size_le_poly {p q cRL dRL cK dK cW dW : ℕ}
     linarith
   exact (collectionBoxN_size_le p q x).trans (by dsimp only [M] at *; nlinarith)
 
+/-- Binary-tape encoding for the CTW schedule parameter tuple `(((L, r), (K, m)), (w, table))`. -/
+abbrev encCollectionParams :
+    (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × List (List (List Bool)))) ↪ List Bool :=
+  encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
+    (encProd encUnary encTable)
+
+/-- Binary-tape encoding for a seed-and-layer specification `((m, w), (seed, layers))`. -/
+abbrev encSeedLayerSpec : ((ℕ × ℕ) × (List Bool × List (List ℕ))) ↪ List Bool :=
+  encProd (encProd encUnary encUnary) (encProd encBits (encList (encList encNat)))
+
 /-- Polynomial width exponent `Dpow` dominating all parameter, table, context, and bit-size
 quantities for `listApproxCollection p q`. -/
 theorem exists_collection_width_bounds (p q : ℕ) (hq : q ≠ 0) :
@@ -507,8 +517,7 @@ theorem exists_collection_width_bounds (p q : ℕ) (hq : q ≠ 0) :
       (fun x : ℕ × ℕ => 256 * ((ctwK x.1 + 1) + 1) * (x.2 + 1) ^ 2 + 16 * ctwW p q x.1 + 16)
         ≼ Wbig ∧
       (fun x : ℕ × ℕ => (collectionBoxN p q x).size) ≼ Wbig ∧
-      (fun x : ℕ × ℕ => (encProd (encProd (encProd encUnary encUnary)
-        (encProd encUnary encUnary)) (encProd encUnary encTable)
+      (fun x : ℕ × ℕ => (encCollectionParams
         (((ctwL x.1, ctwR p q x.1), (ctwK x.1, x.2)),
           (ctwW p q x.1, fieldTable (ctwL x.1)))).length) ≼ Wbig := by
   let encIn := encProd encUnary encUnary
@@ -594,9 +603,7 @@ theorem computableInPolyTime_mkSeedLayers :
       (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × List (List (List Bool)))) × List Bool =>
         ((q.1.1.2.2, q.1.2.1),
          (q.2, polyHashLayerList q.1.1.1.1 q.1.1.1.2 q.1.1.2.1 q.1.1.2.2 q.1.2.2 q.2)))
-      (encProd (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
-        (encProd encUnary encTable)) encBits)
-      (encProd (encProd encUnary encUnary) (encProd encBits (encList (encList encNat)))) := by
+      (encProd encCollectionParams encBits) encSeedLayerSpec := by
   let encPar := encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
     (encProd encUnary encTable)
   have hfst := ComputableInPolyTime.fst encPar encBits
@@ -619,8 +626,7 @@ theorem computableInPolyTime_mkCollectionInitState :
         (⟨q.1.2.1, q.2,
           ⟨⟨q.1.1.1, q.1.1.2, q.1.2.2.reverse, (decodeAdviceList q.1.1.1 q.2).reverse⟩,
             0, 0, 0, 0, [], []⟩⟩ : CollectionBuildState))
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits (encList (encList encNat))))
-        (encList encNat)) encCollectionBuildState := by
+      (encProd encSeedLayerSpec (encList encNat)) encCollectionBuildState := by
   let encSL := encProd (encProd encUnary encUnary) (encProd encBits (encList (encList encNat)))
   have hsub : ComputableInPolyTime
       (fun r : (((ℕ × ℕ) × (List Bool × List (List ℕ))) × List ℕ) × ℕ =>
@@ -648,8 +654,7 @@ theorem encSeedLayers_mem_le (p q : ℕ) (Wbig : ℕ × ℕ → ℕ)
     ∃ c, ∀ x : ℕ × ℕ, ∀ sl ∈ (allMasks (2 * ctwR p q x.1 * ctwL x.1)).map (fun seed =>
       ((x.2, ctwW p q x.1), (seed, polyHashLayerList (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
         (fieldTable (ctwL x.1)) seed))),
-      (encProd (encProd encUnary encUnary) (encProd encBits (encList (encList encNat))) sl).length ≤
-        c * (Wbig x + 1) := by
+      (encSeedLayerSpec sl).length ≤ c * (Wbig x + 1) := by
   obtain ⟨cRL', hcRL'⟩ := hRL_big
   obtain ⟨cCtx', hcCtx'⟩ := hCtx_big
   refine ⟨16 * cRL' + 16 * cCtx' + 16, fun x sl hsl => ?_⟩
@@ -727,8 +732,7 @@ theorem computableInO_collectionInit_box (p q : ℕ) (hq : q ≠ 0) (Wbig : ℕ 
     (hCtx_big : (fun x : ℕ × ℕ => 256 * ((ctwK x.1 + 1) + 1) * (x.2 + 1) ^ 2 +
       16 * ctwW p q x.1 + 16) ≼ Wbig)
     (hNsz_big : (fun x : ℕ × ℕ => (collectionBoxN p q x).size) ≼ Wbig)
-    (hpar_sz : (fun x : ℕ × ℕ => (encProd (encProd (encProd encUnary encUnary)
-      (encProd encUnary encUnary)) (encProd encUnary encTable)
+    (hpar_sz : (fun x : ℕ × ℕ => (encCollectionParams
       (((ctwL x.1, ctwR p q x.1), (ctwK x.1, x.2)),
         (ctwW p q x.1, fieldTable (ctwL x.1)))).length) ≼ Wbig) :
     ∃ d, ComputableInOWithOutput (fun x : ℕ × ℕ => collectionInit p q x.1 x.2)

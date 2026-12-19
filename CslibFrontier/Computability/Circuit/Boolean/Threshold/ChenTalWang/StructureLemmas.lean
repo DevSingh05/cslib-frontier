@@ -429,9 +429,13 @@ theorem computableInPolyTime_ltfAbsSum :
     intBin_natAbs.comp (by polytime)
   exact (binary_add.comp (hthr.prod hsum)).of_enc_eq fun _ => rfl
 
+/-- Binary-tape encoding for an arity paired with a list of integer-weight threshold gates. -/
+abbrev encArityIntLTFList : (ℕ × List IntLTFCode) ↪ List Bool :=
+  encProd encUnary (encList encIntLTFCode)
+
 /-- Exponential encoded-length upper bound on `ltfAbsSum n g` for any `g` in a list of gates. -/
 theorem ltfAbsSum_lt_two_pow_enc (n : ℕ) (gs : List IntLTFCode) {g : IntLTFCode} (hg : g ∈ gs) :
-    ltfAbsSum n g < 2 ^ (encProd encUnary (encList encIntLTFCode) (n, gs)).length := by
+    ltfAbsSum n g < 2 ^ (encArityIntLTFList (n, gs)).length := by
   have hlen_g := SizedListEncoding.length_elem_le (encA := encIntLTFCode)
     (encL := encList encIntLTFCode) gs g hg
   have hlen_in : n + (encIntLTFCode g).length ≤
@@ -469,13 +473,13 @@ theorem ltfAbsSum_lt_two_pow_enc (n : ℕ) (gs : List IntLTFCode) {g : IntLTFCod
 
 /-- Binary bit-length bound on `andEthrBase n gs`. -/
 theorem size_andEthrBase_le (n : ℕ) (gs : List IntLTFCode) :
-    (andEthrBase n gs).size ≤ (encProd encUnary (encList encIntLTFCode) (n, gs)).length + 2 := by
+    (andEthrBase n gs).size ≤ (encArityIntLTFList (n, gs)).length + 2 := by
   have hmax : listMax (ltfAbsSum n) gs <
-      2 ^ (encProd encUnary (encList encIntLTFCode) (n, gs)).length := by
+      2 ^ (encArityIntLTFList (n, gs)).length := by
     have hlt : ∀ l : List IntLTFCode, (∀ g ∈ l, ltfAbsSum n g <
-        2 ^ (encProd encUnary (encList encIntLTFCode) (n, gs)).length) →
+        2 ^ (encArityIntLTFList (n, gs)).length) →
         listMax (ltfAbsSum n) l <
-          2 ^ (encProd encUnary (encList encIntLTFCode) (n, gs)).length := by
+          2 ^ (encArityIntLTFList (n, gs)).length := by
       intro l
       induction l with
       | nil => intro _; exact Nat.two_pow_pos _
@@ -489,7 +493,7 @@ theorem size_andEthrBase_le (n : ℕ) (gs : List IntLTFCode) :
 @[fun_prop]
 theorem computableInPolyTime_andEthrBase :
     ComputableInPolyTime (fun p : ℕ × List IntLTFCode => andEthrBase p.1 p.2)
-      (encProd encUnary (encList encIntLTFCode)) encNat := by
+      encArityIntLTFList encNat := by
   let encIn := encProd encUnary (encList encIntLTFCode)
   have hms := ComputableInPolyTime.mapWithInput (encIn := encIn)
     (f := fun p g => ltfAbsSum p.1 g) (ComputableInPolyTime.snd _ _)
@@ -544,7 +548,7 @@ theorem computableInPolyTime_andEthrBase :
 entries. -/
 theorem computableInPolyTime_hornerEthr {α : Type} {encA : α ↪ List Bool}
     (proj : α → ℕ × List IntLTFCode)
-    (hproj : ComputableInPolyTime proj encA (encProd encUnary (encList encIntLTFCode)))
+    (hproj : ComputableInPolyTime proj encA encArityIntLTFList)
     (val : α → IntLTFCode → ℤ)
     (hval : ComputableInPolyTime (fun q : α × IntLTFCode => val q.1 q.2)
       (encProd encA encIntLTFCode) encIntBin)
@@ -618,7 +622,7 @@ theorem computableInPolyTime_hornerEthr {α : Type} {encA : α ↪ List Bool}
 @[fun_prop]
 theorem computableInPolyTime_andEthrToEthr :
     ComputableInPolyTime (fun p : ℕ × List IntLTFCode => andEthrToEthr p.1 p.2)
-      (encProd encUnary (encList encIntLTFCode)) encIntLTFCode := by
+      encArityIntLTFList encIntLTFCode := by
   let encIn := encProd encUnary (encList encIntLTFCode)
   have hthr0 := computableInPolyTime_hornerEthr id id' (fun _ g => g.threshold) (by polytime)
     fun p g hg => by

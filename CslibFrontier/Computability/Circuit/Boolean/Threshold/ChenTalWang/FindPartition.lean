@@ -253,6 +253,18 @@ abbrev encFindPartMeta : FindPartMeta ↪ List Bool :=
   encProd (encProd (encProd encUnary encUnary) encNat)
     (encProd encUnary (encProd encUnary encUnary))
 
+/-- Binary-tape encoding for an indexed `k`-subset `(I, iIdx)`. -/
+abbrev encFindPartSubIdx : (List ℕ × ℕ) ↪ List Bool :=
+  encProd (encList encNat) encNat
+
+/-- Binary-tape encoding for an indexed subset-gate pair `((I, iIdx), (L, gIdx))`. -/
+abbrev encFindPartSubGate : ((List ℕ × ℕ) × (IntLTFCode × ℕ)) ↪ List Bool :=
+  encProd encFindPartSubIdx (encProd encIntLTFCode encNat)
+
+/-- Binary-tape encoding for a radix-sort record `(key, (tag, iIdx))`. -/
+abbrev encFindPartRecord : (List Bool × (ℕ × ℕ)) ↪ List Bool :=
+  encProd encBits (encProd encNat encNat)
+
 /-- Canonical metadata tuple `(((n, k), M), (bVal, bG, bI))` for `findGoodPartition n k gs`. -/
 @[expose] def findPartMeta (n k : ℕ) (gs : List IntLTFCode) : FindPartMeta :=
   let M := andEthrBase n gs
@@ -377,8 +389,7 @@ theorem findPartSubsIdx_enc_le (n k : ℕ) (gs : List IntLTFCode) {si : List ℕ
 theorem findPartSubGate_enc_le (n k : ℕ) (gs : List IntLTFCode)
     {sg : (List ℕ × ℕ) × (IntLTFCode × ℕ)}
     (hsg : sg ∈ findPartSubGate (sublistsOfLen k (List.range n)) gs) :
-    (encProd (encProd (encList encNat) encNat) (encProd encIntLTFCode encNat) sg).length ≤
-      50 * (findPartW2 ((n, k), gs) + 1) := by
+    (encFindPartSubGate sg).length ≤ 50 * (findPartW2 ((n, k), gs) + 1) := by
   obtain ⟨_, _, hgl⟩ := findPartNk_le n k gs
   obtain ⟨si, hsi, hsg'⟩ := List.mem_flatMap.mp hsg
   obtain ⟨gi, hgi, rfl⟩ := List.mem_map.mp hsg'
@@ -497,10 +508,8 @@ theorem computableInPolyTime_findPartEmitBA (isA : Bool) :
               (2 * thrValB (n - k) M (maxLTFOnComp n I L) bs) false gIdx iIdx, (0, iIdx)),
             (findPartKey bVal bG bI
               (2 * thrValB (n - k) M (minLTFOnComp n I L) bs) true gIdx iIdx, (0, iIdx)) ])
-      (encProd encFindPartMeta
-        (encProd (encProd (encProd (encList encNat) encNat) (encProd encIntLTFCode encNat))
-          encBits))
-      (encList (encProd encBits (encProd encNat encNat))) := by
+      (encProd encFindPartMeta (encProd encFindPartSubGate encBits))
+      (encList encFindPartRecord) := by
   let Q := FindPartMeta × (((List ℕ × ℕ) × (IntLTFCode × ℕ)) × List Bool)
   let encQ := encProd encFindPartMeta
     (encProd (encProd (encProd (encList encNat) encNat) (encProd encIntLTFCode encNat)) encBits)
@@ -560,17 +569,17 @@ theorem computableInPolyTime_findPartEmitBA (isA : Bool) :
 /-- Native `MultiTapeTM` `linearPolyBox` certificate for the indexed `k`-subset list. -/
 theorem computableInO_findPartSubsIdx_box :
     let P := (ℕ × ℕ) × List IntLTFCode
-    let encIn := encProd (encProd encUnary encUnary) (encList encIntLTFCode)
     let N : P → ℕ := fun ((n, k), gs) => findPartBoxN n k gs
-    let W2 : P → ℕ := fun p => ((encIn p).length + 2) ^ 2
+    let W2 : P → ℕ := fun p => ((encFindPartIn p).length + 2) ^ 2
     ∃ d,
       ComputableInOWithOutput (fun ((n, k), _) =>
         let subs := sublistsOfLen k (List.range n)
         List.zipWith Prod.mk subs (List.range subs.length))
-        encIn (encList (encProd (encList encNat) encNat))
-        (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d)
-        (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d) := by
-  intro P encIn N W2
+        encFindPartIn (encList encFindPartSubIdx)
+        (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d)
+        (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d) := by
+  intro P N W2
+  let encIn := encFindPartIn
   have hEncW2 : (fun p : P => (encIn p).length) ≼ W2 :=
     BigOLe.of_le fun p => by dsimp only [W2]; nlinarith
   have hNsz : (fun p : P => (N p).size) ≼ W2 := findPartBoxN_size_le_W2
@@ -629,19 +638,18 @@ theorem computableInO_findPartSubsIdx_box :
 /-- Native `MultiTapeTM` `linearPolyBox` certificate for `findPartSubGate` and indexed subsets. -/
 theorem computableInO_findPartSubGate_box :
     let P := (ℕ × ℕ) × List IntLTFCode
-    let encIn := encProd (encProd encUnary encUnary) (encList encIntLTFCode)
     let N : P → ℕ := fun ((n, k), gs) => findPartBoxN n k gs
-    let W2 : P → ℕ := fun p => ((encIn p).length + 2) ^ 2
+    let W2 : P → ℕ := fun p => ((encFindPartIn p).length + 2) ^ 2
     ∃ d,
       ComputableInOWithOutput (fun ((n, k), gs) =>
         let subs := sublistsOfLen k (List.range n)
         (List.zipWith Prod.mk subs (List.range subs.length), findPartSubGate subs gs))
-        encIn
-        (encProd (encList (encProd (encList encNat) encNat))
-          (encList (encProd (encProd (encList encNat) encNat) (encProd encIntLTFCode encNat))))
-        (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d)
-        (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d) := by
-  intro P encIn N W2
+        encFindPartIn
+        (encProd (encList encFindPartSubIdx) (encList encFindPartSubGate))
+        (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d)
+        (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d) := by
+  intro P N W2
+  let encIn := encFindPartIn
   have hEncW2 : (fun p : P => (encIn p).length) ≼ W2 :=
     BigOLe.of_le fun p => by dsimp only [W2]; nlinarith
   have hNsz : (fun p : P => (N p).size) ≼ W2 := findPartBoxN_size_le_W2
@@ -702,14 +710,14 @@ theorem computableInO_findPartSubGate_box :
 /-- Native `MultiTapeTM` `linearPolyBox` certificate for `findPartMeta`. -/
 theorem computableInO_findPartMeta_box :
     let P := (ℕ × ℕ) × List IntLTFCode
-    let encIn := encProd (encProd encUnary encUnary) (encList encIntLTFCode)
     let N : P → ℕ := fun ((n, k), gs) => findPartBoxN n k gs
-    let W2 : P → ℕ := fun p => ((encIn p).length + 2) ^ 2
+    let W2 : P → ℕ := fun p => ((encFindPartIn p).length + 2) ^ 2
     ∃ d, ComputableInOWithOutput (fun ((n, k), gs) => findPartMeta n k gs)
-      encIn encFindPartMeta
-      (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d)
-      (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d) := by
-  intro P encIn N W2
+      encFindPartIn encFindPartMeta
+      (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d)
+      (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d) := by
+  intro P N W2
+  let encIn := encFindPartIn
   have hEncW2 : (fun p : P => (encIn p).length) ≼ W2 :=
     BigOLe.of_le fun p => by dsimp only [W2]; nlinarith
   have hNsz : (fun p : P => (N p).size) ≼ W2 := findPartBoxN_size_le_W2
@@ -767,15 +775,15 @@ theorem computableInO_findPartMeta_box :
 `findPartRecsA` (`isA = true`). -/
 theorem computableInO_findPartRecsBA_box (isA : Bool) :
     let P := (ℕ × ℕ) × List IntLTFCode
-    let encIn := encProd (encProd encUnary encUnary) (encList encIntLTFCode)
     let N : P → ℕ := fun ((n, k), gs) => findPartBoxN n k gs
-    let W2 : P → ℕ := fun p => ((encIn p).length + 2) ^ 2
+    let W2 : P → ℕ := fun p => ((encFindPartIn p).length + 2) ^ 2
     ∃ d, ComputableInOWithOutput
       (fun ((n, k), gs) => if isA then findPartRecsA n k gs else findPartRecsB n k gs)
-      encIn (encList (encProd encBits (encProd encNat encNat)))
-      (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d)
-      (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d) := by
-  intro P encIn N W2
+      encFindPartIn (encList encFindPartRecord)
+      (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d)
+      (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d) := by
+  intro P N W2
+  let encIn := encFindPartIn
   let encSG := encProd (encProd (encList encNat) encNat) (encProd encIntLTFCode encNat)
   have hEncW2 : (fun p : P => (encIn p).length) ≼ W2 :=
     BigOLe.of_le fun p => by dsimp only [W2]; nlinarith
@@ -850,6 +858,7 @@ theorem computableInO_findPartRecsBA_box (isA : Bool) :
       obtain ⟨sg, hsg, hq'⟩ := List.mem_flatMap.mp hq
       obtain ⟨bs, hbs, rfl⟩ := List.mem_map.mp hq'
       have h1 := findPartSubGate_enc_le n k gs hsg; have h2 := hmask_mem ((n, k), gs) bs hbs
+      dsimp only [encFindPartSubGate, encFindPartSubIdx] at h1
       rw [length_encProd]; dsimp only [W2, encSG, encIn] at h2 ⊢; nlinarith⟩
   exact ⟨d, hrecs.of_enc_eq fun ((n, k), gs) => congrArg _ (by
     cases isA
@@ -860,16 +869,15 @@ theorem computableInO_findPartRecsBA_box (isA : Bool) :
 `(findPartGateSent, findPartSubSent)`. -/
 theorem computableInO_findPartSentinels_box :
     let P := (ℕ × ℕ) × List IntLTFCode
-    let encIn := encProd (encProd encUnary encUnary) (encList encIntLTFCode)
     let N : P → ℕ := fun ((n, k), gs) => findPartBoxN n k gs
-    let W2 : P → ℕ := fun p => ((encIn p).length + 2) ^ 2
+    let W2 : P → ℕ := fun p => ((encFindPartIn p).length + 2) ^ 2
     ∃ d, ComputableInOWithOutput
       (fun ((n, k), gs) => (findPartGateSent n k gs, findPartSubSent n k gs))
-      encIn (encProd (encList (encProd encBits (encProd encNat encNat)))
-        (encList (encProd encBits (encProd encNat encNat))))
-      (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d)
-      (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d) := by
-  intro P encIn N W2
+      encFindPartIn (encProd (encList encFindPartRecord) (encList encFindPartRecord))
+      (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d)
+      (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d) := by
+  intro P N W2
+  let encIn := encFindPartIn
   let encSG := encProd (encProd (encList encNat) encNat) (encProd encIntLTFCode encNat)
   let encRec := encProd encBits (encProd encNat encNat)
   have hEncW2 : (fun p : P => (encIn p).length) ≼ W2 :=
@@ -960,9 +968,8 @@ theorem computableInO_findPartSentinels_box :
 subsets. -/
 theorem computableInO_findPartAllRecs_box :
     let P := (ℕ × ℕ) × List IntLTFCode
-    let encIn := encProd (encProd encUnary encUnary) (encList encIntLTFCode)
     let N : P → ℕ := fun ((n, k), gs) => findPartBoxN n k gs
-    let W2 : P → ℕ := fun p => ((encIn p).length + 2) ^ 2
+    let W2 : P → ℕ := fun p => ((encFindPartIn p).length + 2) ^ 2
     ∃ d,
       ComputableInOWithOutput (fun ((n, k), gs) =>
         let subs := sublistsOfLen k (List.range n)
@@ -970,11 +977,12 @@ theorem computableInO_findPartAllRecs_box :
         (((4 * M + 3).size + 1 + (gs.length + 1).size + (subs.length + 1).size,
           findPartAllRecs n k gs),
           List.zipWith Prod.mk subs (List.range subs.length)))
-        encIn (encProd (encProd encNat (encList (encProd encBits (encProd encNat encNat))))
-          (encList (encProd (encList encNat) encNat)))
-        (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d)
-        (fun p => linearPolyBox (encIn p).length (N p) (W2 p) d) := by
-  intro P encIn N W2
+        encFindPartIn (encProd (encProd encNat (encList encFindPartRecord))
+          (encList encFindPartSubIdx))
+        (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d)
+        (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) d) := by
+  intro P N W2
+  let encIn := encFindPartIn
   obtain ⟨_, hmeta⟩ := computableInO_findPartMeta_box
   obtain ⟨_, hpairSG⟩ := computableInO_findPartSubGate_box
   obtain ⟨_, hrecsB⟩ := computableInO_findPartRecsBA_box false
@@ -1004,15 +1012,11 @@ theorem computableInO_findPartAllRecs_box :
 theorem computableInO_findGoodPartition_box :
     ∃ d, ComputableInOWithOutput
       (fun p : (ℕ × ℕ) × List IntLTFCode => findGoodPartition p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) (encList encIntLTFCode)) (encList encNat)
-      (fun p => linearPolyBox
-        (encProd (encProd encUnary encUnary) (encList encIntLTFCode) p).length
-        (findPartBoxN p.1.1 p.1.2 p.2)
-        ((encProd (encProd encUnary encUnary) (encList encIntLTFCode) p).length + 1) d)
-      (fun p => linearPolyBox
-        (encProd (encProd encUnary encUnary) (encList encIntLTFCode) p).length
-        (findPartBoxN p.1.1 p.1.2 p.2)
-        ((encProd (encProd encUnary encUnary) (encList encIntLTFCode) p).length + 1) d) := by
+      encFindPartIn (encList encNat)
+      (fun p => linearPolyBox (encFindPartIn p).length
+        (findPartBoxN p.1.1 p.1.2 p.2) ((encFindPartIn p).length + 1) d)
+      (fun p => linearPolyBox (encFindPartIn p).length
+        (findPartBoxN p.1.1 p.1.2 p.2) ((encFindPartIn p).length + 1) d) := by
   let P := (ℕ × ℕ) × List IntLTFCode
   let encIn := encProd (encProd encUnary encUnary) (encList encIntLTFCode)
   let N : P → ℕ := fun ((n, k), gs) => findPartBoxN n k gs
