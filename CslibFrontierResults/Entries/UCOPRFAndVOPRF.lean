@@ -82,10 +82,8 @@ register_result "uc-2hashdh-voprf-corrupt-server-soundness" where
       locator := "Version 0.6, printed p. 136 / PDF p. 152" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.UC.VOPRF.advantage_voprf_corruptServer_le,
     Cslib.Crypto.Protocols.UC.VOPRF.voprf_corruptServer_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.VOPRF.voprf_corruptServer_dummy_indistinguishableWithin,
-    Cslib.Crypto.Protocols.UC.VOPRF.voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.VOPRF.voprf_bothCorrupt_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.VOPRF.voprf_bothCorrupt_dummy_indistinguishableWithin
   ]
