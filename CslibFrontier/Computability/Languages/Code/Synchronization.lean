@@ -56,7 +56,8 @@ variable {α : Type*}
 
 /-- `K` is *uniformly synchronous with delay `n`* [JurgensenKonstantinidis1997, Definition 4.2,
 for the noiseless channel and η = *]: if a product `w` of `n` codewords occurs in a message
-`u w v ∈ K*`, then `u w ∈ K*` and `w v ∈ K*`. -/
+`u w v ∈ K*`, then `u w ∈ K*` and `w v ∈ K*`. Here `n` is a bound, not the least delay
+(`IsUniformlySynchronous.mono`); the source distinguishes the least such `n` (p. 535). -/
 def IsUniformlySynchronous (K : Language α) (n : ℕ) : Prop :=
   ∀ L : List (List α), L.length = n → (∀ w ∈ L, w ∈ K) → ∀ u v : List α,
     u ++ L.flatten ++ v ∈ K∗ → u ++ L.flatten ∈ K∗ ∧ L.flatten ++ v ∈ K∗

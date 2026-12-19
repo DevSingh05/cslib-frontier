@@ -28,9 +28,9 @@ reflected by surjective non-erasing ones.
 * `isInvariant_infixCondition` (Proposition 8.2 for the class of infix codes): the implicational
   condition is invariant and characterizes infix codes by `infixCondition_iff`.
 * `exists_mulEquiv_syntacticMonoid_iff` (Theorem 8.1, (1) ⇔ (2)): for an invariant `P` whose
-  languages are infix codes, the syntactic monoids of the nonempty codes satisfying `P` are, up
-  to isomorphism, the monoids with properties (M₀)–(M₃) whose distinguished element `c`
-  satisfies `P`.
+  languages over finite alphabets are infix codes, the syntactic monoids of the nonempty codes
+  satisfying `P` are, up to isomorphism, the monoids with properties (M₀)–(M₃) whose
+  distinguished element `c` satisfies `P`.
 * `exists_mulEquiv_syntacticMonoid_isInfixFree_iff`: the case of infix codes.
 * `exists_mulEquiv_syntacticMonoid_iff_core`, `exists_mulEquiv_syntacticMonoid_iff_mem_core`
   (Theorem 8.1, (1) ⇔ (3) and (1) ⇔ (4)): the characterizations through a disjunctive zero, the
@@ -216,14 +216,16 @@ private theorem exists_syntacticMonoid_of_conditions {P : PointedPredicate} (hP 
     simp only [Set.mem_preimage, Set.mem_singleton_iff, L, Set.mem_ofPred_eq]
 
 /-- **[JurgensenKonstantinidis1997, Theorem 8.1, (1) ⇔ (2)]**: let `P` be an invariant predicate
-on pointed monoids all of whose languages are infix codes. A monoid `M` is isomorphic to the
-syntactic monoid of a nonempty code `L ⊆ X⁺` (over a finite alphabet `X`) on which `P` holds iff
+on pointed monoids all of whose languages over finite alphabets are infix codes (the source's
+`L_P ⊆ L_i`, with the alphabet finite as throughout the chapter, p. 522). A monoid `M` is
+isomorphic to the syntactic monoid of a nonempty code `L ⊆ X⁺` (over a finite alphabet `X`) on
+which `P` holds iff
 `M` is finitely generated (M₀), `M \ {1}` is a subsemigroup (M₁), `M` has a zero (M₂), and `M`
 has a disjunctive element `c ≠ 1, 0` with `c = x c y → x = y = 1` (M₃) such that `P` holds on
 `(M, {c})`. The element `c` is the image of `L`. -/
 theorem exists_mulEquiv_syntacticMonoid_iff {P : PointedPredicate} (hP : P.IsInvariant)
-    (hPi : ∀ (X : Type) (L : Language X), P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) →
-      IsInfixFree L) (M : Type) [Monoid M] :
+    (hPi : ∀ (X : Type) [Finite X] (L : Language X),
+      P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) → IsInfixFree L) (M : Type) [Monoid M] :
     (∃ (X : Type) (_ : Finite X) (L : Language X), (∃ u, u ∈ L) ∧ [] ∉ L ∧
         P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) ∧ Nonempty (M ≃* L.SyntacticMonoid)) ↔
       IsMulFG M ∧ (∀ x y : M, x * y = 1 → x = 1 ∧ y = 1) ∧ (∃ z : M, IsZeroElem z) ∧
@@ -273,7 +275,7 @@ theorem exists_mulEquiv_syntacticMonoid_isInfixFree_iff (M : Type) [Monoid M] :
         ∃ c : M, IsDisjunctiveElem c ∧ c ≠ 1 ∧ (∀ z, IsZeroElem z → c ≠ z) ∧
           ∀ x y, c = x * c * y → x = 1 ∧ y = 1 := by
   have h := exists_mulEquiv_syntacticMonoid_iff isInvariant_infixCondition
-    (fun _ _ => infixCondition_iff.mp) M
+    (fun _ _ _ => infixCondition_iff.mp) M
   constructor
   · rintro ⟨X, hX, L, hne, hnil, hL, he⟩
     obtain ⟨hfg, h1, hz, c, hd, hc1, hcz, hcxy, -⟩ :=
@@ -465,8 +467,8 @@ private theorem zero_disjunctive_iff_mem_core (h1 : ∀ x y : M, x * y = 1 → x
 /-- **[JurgensenKonstantinidis1997, Theorem 8.1, (1) ⇔ (3)]**, with `c ≠ 1` added to (M₅) (see
 `fin_two_core_conditions_not_syntacticMonoid`). -/
 theorem exists_mulEquiv_syntacticMonoid_iff_core {P : PointedPredicate} (hP : P.IsInvariant)
-    (hPi : ∀ (X : Type) (L : Language X), P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) →
-      IsInfixFree L) (M : Type) [Monoid M] :
+    (hPi : ∀ (X : Type) [Finite X] (L : Language X),
+      P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) → IsInfixFree L) (M : Type) [Monoid M] :
     (∃ (X : Type) (_ : Finite X) (L : Language X), (∃ u, u ∈ L) ∧ [] ∉ L ∧
         P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) ∧ Nonempty (M ≃* L.SyntacticMonoid)) ↔
       IsMulFG M ∧ (∀ x y : M, x * y = 1 → x = 1 ∧ y = 1) ∧ ∃ z, IsZeroElem z ∧
@@ -479,8 +481,8 @@ theorem exists_mulEquiv_syntacticMonoid_iff_core {P : PointedPredicate} (hP : P.
 `fin_two_core_conditions_not_syntacticMonoid`). -/
 theorem exists_mulEquiv_syntacticMonoid_iff_mem_core {P : PointedPredicate}
     (hP : P.IsInvariant)
-    (hPi : ∀ (X : Type) (L : Language X), P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) →
-      IsInfixFree L) (M : Type) [Monoid M] :
+    (hPi : ∀ (X : Type) [Finite X] (L : Language X),
+      P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) → IsInfixFree L) (M : Type) [Monoid M] :
     (∃ (X : Type) (_ : Finite X) (L : Language X), (∃ u, u ∈ L) ∧ [] ∉ L ∧
         P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) ∧ Nonempty (M ≃* L.SyntacticMonoid)) ↔
       IsMulFG M ∧ (∀ x y : M, x * y = 1 → x = 1 ∧ y = 1) ∧ ∃ z, IsZeroElem z ∧

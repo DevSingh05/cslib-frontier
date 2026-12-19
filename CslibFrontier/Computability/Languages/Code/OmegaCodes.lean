@@ -690,7 +690,9 @@ private theorem isOmegaCode_of_head_eq {K : Set (List α)} (hK : [] ∉ K)
 /-- `K` has *(right) deciphering delay* `d` [JurgensenKonstantinidis1997, Definition 4.4, for the
 noiseless channel and η = *]: whenever a codeword `u` followed by `d` codewords is a prefix of a
 codeword `u'` followed by any number of codewords, then `u = u'`. So a left-to-right decoder
-identifies each codeword after reading the next `d` codewords. -/
+identifies each codeword after reading the next `d` codewords. Here `d` is a bound: the source
+calls `K` *decodable with delay `d`* and reserves *decoding delay* for the least such `d`
+(p. 538). -/
 def HasDecipheringDelay (K : Set (List α)) (d : ℕ) : Prop :=
   ∀ u ∈ K, ∀ u' ∈ K, ∀ v w : List (List α), v.length = d → (∀ z ∈ v, z ∈ K) →
     (∀ z ∈ w, z ∈ K) → u ++ v.flatten <+: u' ++ w.flatten → u = u'
