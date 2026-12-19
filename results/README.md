@@ -155,9 +155,10 @@ Four optional clauses extend `register_result` while keeping existing entries un
   theorems without relaxing the single-module ownership invariant on primary `theorems`.
 - **`review := .recorded | .agentReviewed | .externalAgentReviewed | .humanReviewed`** (default
   `.recorded`) and **`reviewNote := "..."`**: explicit source-review provenance. Every tier above
-  `.recorded` requires a non-empty `reviewNote` naming who checked the statement and what source
-  version was read; agent reviews are never recorded as `.humanReviewed`. Every tier above
-  `.recorded` also requires verified `theorem` and `locator` fields for every entry in `sources`
+  `.recorded` requires a non-empty `reviewNote`. Name the reviewer, identify the source version
+  read and link the review or record the evidence inline. Reserve `.humanReviewed` for human
+  checks. New reviews above `.recorded` also require verified `theorem` and `locator` fields
+  for every entry in `sources`
   (keep paywalled or unverified historical credit in `scope` or `reviewNote`, not `sources`, and
   move `pagination unverified` caveats out of `locator`).
 
@@ -199,6 +200,18 @@ Generated JSON preserves all legacy entry keys (`id`, `title`, `topic`, `module`
 `sources`, `source_review`, `scope`) and adds `canonical_topic`, `area`, `original`,
 `review_status`, `review_note`, `corollaries` (with `corollary_modules` when non-empty),
 `registry_file`, `registry_line`, and `locators_verified`.
+
+`review_status` mirrors the Lean `review` field exported as `source_review`. Omitting `review`
+means `recorded`, regardless of the wording in `scope` or `reviewNote`. Historical source checks
+moved from `scope` to explicit review fields retain links to the original checks. The landing
+commit in those notes identifies the reviewed PR or its rollup for staleness checks. Moving
+the record does not renew the review.
+
+`locators_verified` reports whether every cited source has both a theorem identifier and a
+locator without an unverified marker. It cannot certify that anyone read the paper. For the
+[historical exceptions](https://github.com/cslib-community/cslib-frontier/issues/12173), the
+catalogue flags incomplete source locators alongside the review tier. Consult the review note
+and individual citations to see which sources the reviewer could access.
 
 ## Human source-audit packets
 
@@ -248,7 +261,7 @@ There is no committed meaning-hash baseline file. By default, `--check-stale` (e
 `--fail-on-stale` is set) compares every audited entry (`review_status != "recorded"`) dynamically
 against its recorded audit commit—the newest explicit commit SHA in `reviewNote` that is an
 ancestor of `HEAD`, or otherwise the newest commit from `git blame` on the entry's
-`review`/`reviewNote` (or legacy check) lines in `registry_file`—and reports `recorded` entries as
+`review`/`reviewNote` lines in `registry_file`—and reports `recorded` entries as
 `unaudited`. Introduce a digit-only abbreviated SHA with `commit`, as in
 `re-audited at commit 9494601326`. Git must resolve the prefix uniquely to a commit.
 Pass `--since REF` to compare all headlines
@@ -276,8 +289,8 @@ current bibliography by the Python validator, rather than frozen when a Lean mod
   null corresponds to the explicit Lean `unverified` marker.
 - **`agent_reviewed`** / **`external_agent_reviewed`**: a non-author agent (within or outside the
   authoring fleet) checked the statement and opened definitions against the cited source and
-  recorded the review link (either via `review` / `reviewNote` or legacy `Source check:` prose in
-  `scope`). Agent review is never classified as `human_reviewed`.
+  recorded the evidence in `reviewNote`. For library-original results, the note describes
+  the statement and definition checks. Agent review is never classified as `human_reviewed`.
 - **`human_reviewed`**: a human reviewer verified the statement, opened definitions and locator
   against the pinned primary source, recorded in `reviewNote`.
 

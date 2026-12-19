@@ -24,10 +24,13 @@ register_result "directed-symmetric-self-closing-door-pspace" where
     Cslib.Complexity.SelfClosingDoor.Reachability_pspaceHard,
     Cslib.Complexity.SelfClosingDoor.Reachability_pspaceComplete
   ]
+  review := .agentReviewed
+  reviewNote := "Source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/8343#issuecomment-7138309266 Landed \
+    in commit 91cff07c86057a88bb7a984c424b81ea4413b5c5."
   scope := "Single-player target-location reachability in arbitrary finite networks of \
     directed symmetric self-closing doors with prescribed initial bits and unrestricted final \
     door bits. Location labels encode freely connected wiring components, allowing identified \
     endpoints, loops and parallel doors; no planarity restriction. Explicit framed door lists \
     and binary location labels, uniform multitape polynomial-time many-one reductions. \
-    Completeness combines the directed symmetric hardness case with a Savitch space upper bound. \
-    Source check: https://github.com/cslib-community/cslib-frontier/pull/8343#issuecomment-7138309266"
+    Completeness combines the directed symmetric hardness case with a Savitch space upper bound."

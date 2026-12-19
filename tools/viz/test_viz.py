@@ -1041,7 +1041,8 @@ class RepoMetadataAndTrust(unittest.TestCase):
                 "  original := true\n"
                 "  sources := []\n"
                 "  theorems := [Cslib.Circuits.orig]\n"
-                '  scope := "BooleanCircuit bound."\n'
+                '  -- review := .humanReviewed reviewNote := "Comment"\n'
+                '  scope := "BooleanCircuit bound. review := .humanReviewed"\n'
             )
             reg = rm.scan_registry_sources(repo)
             self.assertEqual(set(reg), {"dh-kem", "orig-thm"})
@@ -1053,16 +1054,16 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(dh["review_note"], "Checked by external reviewer")
             self.assertEqual(dh["corollaries"], ["Cslib.Crypto.dhKEM_cor"])
             # Agent checks are NEVER classified as human review (AGENTS.md).
-            srcs = [["KL20", "Theorem 12.22", "p. 435"]]
-            self.assertEqual(rm.classify_review(dh, srcs), "external_agent")
-            self.assertEqual(rm.classify_review({"review_status": "agent_reviewed"}, srcs), "agent")
-            self.assertEqual(rm.classify_review({"review_status": "human_reviewed"}, srcs), "human")
-            self.assertEqual(rm.classify_review({"review_status": "recorded"}, srcs), "recorded_located")
-            self.assertEqual(
-                rm.classify_review({"review_status": "recorded"}, [["KL20", "", ""]]),
-                "recorded_unverified",
-            )
-            self.assertEqual(rm.classify_review(reg["orig-thm"], []), "original")
+            self.assertEqual(rm.classify_review(dh), "external_agent")
+            self.assertEqual(rm.classify_review(dict(dh, source_review="agent_reviewed")), "agent")
+            self.assertEqual(rm.classify_review(dict(dh, source_review="human_reviewed")), "human")
+            recorded = dict(dh, source_review="recorded", review_status="human_reviewed")
+            self.assertEqual(rm.classify_review(recorded), "recorded_located")
+            recorded["sources"][0]["locator"] = None
+            self.assertEqual(rm.classify_review(recorded), "recorded_unverified")
+            self.assertEqual(reg["orig-thm"]["review_status"], "recorded")
+            self.assertEqual(reg["orig-thm"]["review_note"], "")
+            self.assertEqual(rm.classify_review(reg["orig-thm"]), "original")
 
             # Assumptions parsing: dot-notation match in Crypto vs. zero false positive on "SIS" epidemic!
             ass_dir = repo / "manual" / "programs-crypto-and-probability"
@@ -1257,6 +1258,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
             vcg = by_id["vcg-truthful"]
             self.assertEqual(vcg["area"], "GameTheory")
             self.assertEqual(vcg["review"], "recorded_located")
+            self.assertTrue(vcg["locators_verified"])
             self.assertEqual(vcg["registry_file"], "CslibFrontierResults/Entries/VCG.lean")
             self.assertEqual(vcg["registry_line"], 3)
             self.assertIn("theorem vcg_truthful (n : Nat := 1) : n = n", vcg["theorem_details"][0]["sig"])
@@ -1269,6 +1271,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
             bs = by_id["bid-sort"]
             self.assertEqual(bs["model"], "Word RAM")
             self.assertEqual(bs["review"], "recorded_unverified")
+            self.assertFalse(bs["locators_verified"])
             self.assertEqual(bs["deps"], ["vcg-truthful"])
 
             # Verify textbooks declaration link mapping: unique global link works, ambiguous

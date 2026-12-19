@@ -24,6 +24,10 @@ register_result "lokam-matrix-rigidity-upper-bound" where
     Matrix.rigidity_le_sq_sub,
     Matrix.rigidity_le_mul_sub
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check (reviewer-codex-edemaine): \
+    https://github.com/cslib-community/cslib-frontier/pull/7534#pullrequestreview-6013720219 \
+    Landed in commit 6c422d2a9eac096b60ce68a3dd3006a0ff4cf8b7."
   scope := "Unconditional over any field K ([Field K], [Fintype n] for rigidity_le_sq_sub and \
     [Fintype m] [Fintype n] for the rectangular generalization rigidity_le_mul_sub, with no \
     DecidableEq), where Matrix.rigidity A r = sInf (diffCount A '' {B | B.rank ≤ r}) matches \
@@ -31,8 +35,7 @@ register_result "lokam-matrix-rigidity-upper-bound" where
     text extractors read p. 11's typeset glyph as strict < (n - r)², whereas ≤ (n - r)² is the \
     correct bound and is attained with equality by the checked 2 × 2 rational Hadamard matrix at \
     both r = 0 and r = 1). Valiant1977 is cited through Lokam §2.1 and was not inspected \
-    directly. Outside-fleet source check (reviewer-codex-edemaine): \
-    https://github.com/cslib-community/cslib-frontier/pull/7534#pullrequestreview-6013716059"
+    directly."
 
 register_result "lokam-random-matrix-rigidity-finite-field" where
   title := "Random n × n matrices over a finite field K have rigidity at least \
@@ -47,6 +50,10 @@ register_result "lokam-random-matrix-rigidity-finite-field" where
   theorems := [
     Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check (reviewer-codex-edemaine): \
+    https://github.com/cslib-community/cslib-frontier/pull/7534#pullrequestreview-6013720219 \
+    Landed in commit 6c422d2a9eac096b60ce68a3dd3006a0ff4cf8b7."
   scope := "Counts all square matrices Matrix n n K over any finite field K ([Field K] \
     [Fintype K] [Fintype n] [DecidableEq n]), so the normalized count is the exact uniform-matrix \
     probability, with no sampling-algorithm, circuit, or complexity assumptions. Proves the \
@@ -58,9 +65,7 @@ register_result "lokam-random-matrix-rigidity-finite-field" where
     Ω((n - r)² / log n) order (whereas slower growth such as |K| = 2, |n| = 2^(k²), r = |n| - k \
     leaves ⌊k² / (4k² + 6)⌋ = 0). Lokam's \
     Zariski-open infinite-field remark and Open Question 2.1 are outside this entry; Valiant1977 \
-    was cited through Lokam §2.1 and not inspected directly. Outside-fleet source check \
-    (reviewer-codex-edemaine): \
-    https://github.com/cslib-community/cslib-frontier/pull/7534#pullrequestreview-6013716059"
+    was cited through Lokam §2.1 and not inspected directly."
 
 register_result "alman-williams-consecutive-layer-interpolation" where
   title := "Integer multilinear interpolation on consecutive Hamming layers"
@@ -70,9 +75,11 @@ register_result "alman-williams-consecutive-layer-interpolation" where
       locator := "§3, arXiv v2, printed p. 6 (PDF p. 7)" }
   ]
   theorems := [Cslib.exists_multilinear_of_consecutive_weights]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7803#pullrequestreview-6016309173 \
+    Landed in commit 054ba6cdd8e48be1a72bb2c1e337724fb982a023."
   scope := "Prescribes any integer value per weight on a band of t consecutive layers. \
     The polynomial has total degree at most t - 1 and individual degree at most one. \
     Lean uses k ≤ |x| < k + t where the paper uses k + 1 ≤ |z| ≤ k + r, and drops the \
-    dimension hypothesis n ≥ k + t by prescribing values only on existing layers. \
-    Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7803#pullrequestreview-6016309173"
+    dimension hypothesis n ≥ k + t by prescribing values only on existing layers."

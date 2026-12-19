@@ -691,17 +691,8 @@ def results(H: h.History, census, rows_by_book, ctx: dict | None = None) -> dict
         canonical_topic = r.get("canonical_topic") or topic
         scope = r.get("scope") or ""
         original = bool(r.get("original") or src_fallback.get("original") or False)
-        review_note = r.get("review_note") or src_fallback.get("review_note") or ""
-        merged_entry = {
-            "original": original,
-            "review_status": (
-                r.get("review_status")
-                or r.get("source_review")
-                or src_fallback.get("review_status")
-                or "recorded"
-            ),
-        }
-        review_key = rm.classify_review(merged_entry, sources)
+        review_note = r.get("review_note")
+        review_key = rm.classify_review(r)
 
         if cone:
             if cone.get("sorry"):
@@ -767,6 +758,7 @@ def results(H: h.History, census, rows_by_book, ctx: dict | None = None) -> dict
             "kernel": kernel,
             "model": model,
             "review": review_key,
+            "locators_verified": r["locators_verified"],
             "original": original,
             "assumptions": ass_ids,
             "guides": sorted(g_hits),

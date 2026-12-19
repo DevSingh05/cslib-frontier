@@ -16,10 +16,10 @@
 
   const MODEL_DESC = Object.fromEntries((RP.models || []).map(([m, d]) => [m, d]));
   const REVIEW_LIST = RP.review_levels || [
-    ["human", "Human source-checked", "Verified against the primary source by a human reviewer."],
-    ["external_agent", "Outside-fleet agent check", "Checked against the primary source by an outside-fleet agent (0 human reviews)."],
-    ["agent", "Agent source-checked", "Checked against the primary source by a non-authoring agent (0 human reviews)."],
-    ["recorded_located", "Recorded (locator verified)", "Recorded citation with explicit source theorem and section/page locator (not human-reviewed)."],
+    ["human", "Human-reviewed", "A human reviewer checked the statement. See the review note for source coverage."],
+    ["external_agent", "Outside-fleet agent check", "An outside-fleet agent checked the statement (0 human reviews). See the review note for source coverage."],
+    ["agent", "Agent-reviewed", "A non-authoring agent checked the statement (0 human reviews). See the review note for source coverage."],
+    ["recorded_located", "Recorded (locator present)", "Recorded citation with explicit source theorem and section/page locator (not human-reviewed)."],
     ["recorded_unverified", "Recorded (locator unverified)", "One or more source theorem numbers or locators marked unverified."],
     ["original", "Library original", "Original formalization developed in cslib-frontier."],
   ];
@@ -106,6 +106,9 @@
     if (!b) return true;
     if (b === "kernel:verified") return r.kernel === "verified";
     if (b === "kernel:sorry") return r.kernel === "sorry";
+    if (b === "review:original") return r.original;
+    if (b === "review:recorded_located") return r.sources.length > 0 && r.locators_verified;
+    if (b === "review:recorded_unverified") return r.locators_verified === false;
     if (b.startsWith("review:")) return r.review === b.slice(7);
     if (b === "assumption:any") return (r.assumptions || []).length > 0;
     if (b === "assumption:novel") return (r.assumptions || []).some((i) => ASSUMPTIONS[i] && ASSUMPTIONS[i].status === "novel");
@@ -118,10 +121,10 @@
   const candidateBadges = [
     ["kernel:verified", "✓ 0 sorry", "Kernel-checked with zero sorryAx in dependency cone"],
     ["kernel:sorry", "⚠ sorryAx", "Dependency cone contains sorryAx"],
-    ["review:human", "✓ Human source-checked", REVIEW_META.human.desc],
+    ["review:human", "✓ Human-reviewed", REVIEW_META.human.desc],
     ["review:external_agent", "◈ Outside-fleet check", REVIEW_META.external_agent.desc],
-    ["review:agent", "◇ Agent source-checked", REVIEW_META.agent.desc],
-    ["review:recorded_located", "§ Locator verified", REVIEW_META.recorded_located.desc],
+    ["review:agent", "◇ Agent-reviewed", REVIEW_META.agent.desc],
+    ["review:recorded_located", "§ Locator present", "All citations include a source theorem and locator."],
     ["review:recorded_unverified", "◌ Locator unverified", REVIEW_META.recorded_unverified.desc],
     ["review:original", "★ Library original", REVIEW_META.original.desc],
     ["assumption:any", "⚿ Crypto assumption", "Matched hardness assumption in assumptions.md"],
@@ -196,6 +199,14 @@
     const [cls, icon] = REVIEW_STYLE[revKey] || ["tb-muted", "·"];
     return `<span class="tbadge ${cls}${small ? " tbadge-sm" : ""}" data-tip="${esc(rm.desc)}">${icon} ${esc(rm.label)}</span>`;
   }
+  function reviewBadges(r, small = false) {
+    let badges = reviewBadge(r.review, small);
+    if (r.original && r.review !== "original") badges += reviewBadge("original", small);
+    if (r.locators_verified === false && r.review !== "recorded_unverified") {
+      badges += `<span class="tbadge tb-warn${small ? " tbadge-sm" : ""}">Incomplete source locators</span>`;
+    }
+    return badges;
+  }
   function kernelBadge(kKey, small = false) {
     const [cls, icon, label, tip] = KERNEL_META[kKey] || KERNEL_META.uncensused;
     return `<span class="tbadge ${cls}${small ? " tbadge-sm" : ""}" data-tip="${esc(tip)}">${icon} ${esc(label)}</span>`;
@@ -254,7 +265,7 @@
         return `<tr data-i="${i}" aria-selected="${state.sel === i}">` +
           `<td><div>${esc(r.title)}</div>` +
           `<div class="res-row-badges"><span class="tag">${key(r.area || "Other")}${esc(topicOf(r))}</span>` +
-          `${modelBadge(r.model, true)}${reviewBadge(r.review, true)}${assTag}</div></td>` +
+          `${modelBadge(r.model, true)}${reviewBadges(r, true)}${assTag}</div></td>` +
           `<td class="r num">${rightVal}</td></tr>`;
       }).join("") + `</tbody></table>`;
     listEl.querySelectorAll("tbody tr").forEach((tr) => {
@@ -427,7 +438,7 @@
       const warn = a.locator_verified === false ? " · locator unverified" : "";
       return `<span class="tbadge ${cls}" data-tip="${esc(`${a.full} (${a.status}${warn})\n${a.source || ""}`)}">⚿ ${esc(a.name)} <span class="muted">(${esc(tag)})</span></span>`;
     }).join("");
-    html += `<div class="trust-row">${kernelBadge(r.kernel)}${modelBadge(r.model)}${reviewBadge(r.review)}${assBadges}</div>`;
+    html += `<div class="trust-row">${kernelBadge(r.kernel)}${modelBadge(r.model)}${reviewBadges(r)}${assBadges}</div>`;
     if (r.review_note) {
       html += `<p class="small muted" style="margin:2px 0 8px">Review note: ${esc(r.review_note)}</p>`;
     }

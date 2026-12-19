@@ -29,6 +29,10 @@ register_result "alternation-atime-dspace" where
     Cslib.Complexity.ATIME_subset_DSPACE,
     Cslib.Complexity.ATIME_subset_DSPACE_of_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7746#pullrequestreview-6016192018 \
+    Landed in commit cb706fd6850ad2291ad8c8c4a1efc1ed9c781870."
   scope := "One finite-state binary-alphabet alternating multi-tape machine per problem \
     (Turing.MultiTapeATM, two transition choices per live step, no negating states) with \
     least-fixed-point acceptance and every computation path halting within c_1 * t(n) + c_2 \
@@ -49,5 +53,4 @@ register_result "alternation-atime-dspace" where
     with random-access input indexing suffices in their proof to avoid storing the entire input \
     in each reconstructed configuration and relax T(n) >= n to T(n) >= log n (without proving \
     random access is necessary); that random-access variant and Theorem 3.1 \
-    (NSPACE(s) <= ATIME(s^2)) are not included. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7746#pullrequestreview-6016192018"
+    (NSPACE(s) <= ATIME(s^2)) are not included."

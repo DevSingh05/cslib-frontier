@@ -106,32 +106,37 @@ class RegistryTests(unittest.TestCase):
         papers_md = registry.markdown([enriched], self.root, papers=True)
         self.assertIn("## Original results (no external source)", papers_md)
 
+    def test_scope_cannot_confer_review_credit(self):
+        for text in (
+            "Source check: not yet performed.",
+            "Source check: incomplete.",
+            "Source check: independent agent review on PR #42.",
+            "Outside-fleet source check: https://example.invalid/pr/1#review-2.",
+            "(outside-fleet source check on PR #23)",
+            "Awaits outside-fleet source check on the PR.",
+        ):
+            with self.subTest(scope=text):
+                entry = dict(self.entry, scope="Bound holds. " + text)
+                enriched = registry.enrich_entry(entry)
+                self.assertEqual(enriched["review_status"], "recorded")
+                self.assertEqual(enriched["review_note"], "")
+                registry.validate([entry], self.root)
+                registry.validate([enriched], self.root, from_source=True)
+                explicit = dict(entry, source_review="agent_reviewed", review_note="PR #42.")
+                reviewed = registry.enrich_entry(explicit)
+                self.assertEqual(reviewed["review_status"], "agent_reviewed")
+                self.assertEqual(reviewed["review_note"], explicit["review_note"])
+
+    def test_review_status_must_mirror_lean(self):
+        entry = dict(self.entry, review_status="human_reviewed", review_note="Jane Doe, p. 3.")
+        with self.assertRaisesRegex(ValueError, "review_status must match source_review"):
+            registry.validate([entry], self.root)
+        enriched = registry.enrich_entry(entry)
+        self.assertEqual(enriched["review_status"], "recorded")
+        self.assertEqual(enriched["review_note"], entry["review_note"])
+        self.assertNotIn("human_reviewed", registry.markdown([entry], self.root))
+
     def test_review_provenance_never_upgrades_agent_checks_to_human_reviewed(self):
-        # Legacy outside-fleet prose -> external_agent_reviewed, NEVER human_reviewed.
-        ext = dict(
-            self.entry,
-            scope="Bound holds. Outside-fleet source check: https://example.invalid/pr/1#review-2.",
-        )
-        enriched_ext = registry.enrich_entry(ext)
-        self.assertEqual(enriched_ext["review_status"], "external_agent_reviewed")
-        self.assertIn("Outside-fleet source check:", enriched_ext["review_note"])
-        self.assertNotEqual(enriched_ext["review_status"], "human_reviewed")
-
-        # Legacy general Source check -> agent_reviewed, NEVER human_reviewed.
-        agent = dict(
-            self.entry,
-            scope="Bound holds. Source check: independent agent review (codex-a1b2) on PR #42.",
-        )
-        enriched_agent = registry.enrich_entry(agent)
-        self.assertEqual(enriched_agent["review_status"], "agent_reviewed")
-
-        # Pending/awaiting prose stays `recorded`.
-        pending = dict(
-            self.entry,
-            scope="Bound holds. Awaits outside-fleet source check on the PR.",
-        )
-        self.assertEqual(registry.enrich_entry(pending)["review_status"], "recorded")
-
         # Every explicit non-recorded tier requires a nonempty review_note.
         for tier in ("agent_reviewed", "external_agent_reviewed", "human_reviewed"):
             with self.subTest(tier=tier), self.assertRaisesRegex(ValueError, "review_note"):
@@ -495,20 +500,6 @@ register_result "no-spoof" where
             ):
                 registry.validate([entry], self.root)
 
-        # Legacy `Outside-fleet source check:` prose in `scope` also triggers the ratchet
-        # on both raw and enriched entries.
-        inferred_bad = copy.deepcopy(self.entry)
-        inferred_bad["scope"] = "Bound holds. Outside-fleet source check: https://example.invalid/pr/1."
-        inferred_bad["sources"][0]["locator"] = None
-        for label, candidate in (
-            ("raw", inferred_bad),
-            ("enriched", registry.enrich_entry(inferred_bad)),
-        ):
-            with self.subTest(form=label), self.assertRaisesRegex(
-                ValueError, "external_agent_reviewed.*Example2026"
-            ):
-                registry.validate([candidate], self.root)
-
         # Reviewed entry with verified `sources` and paywalled/historical caveats only in
         # `scope` / `review_note` passes cleanly.
         clean_reviewed = copy.deepcopy(self.entry)
@@ -536,6 +527,7 @@ register_result "no-spoof" where
         for scope in (
             "One bounded model.",
             "One bounded model. Awaits outside-fleet source check on the PR.",
+            "Bound holds. Outside-fleet source check: https://example.invalid/pr/1.",
         ):
             for patch_src in (
                 lambda r: r.update(source_theorem=None, locator=None),
@@ -545,6 +537,7 @@ register_result "no-spoof" where
                 rec["scope"] = scope
                 patch_src(rec["sources"][0])
                 registry.validate([rec], self.root)
+                registry.validate([registry.enrich_entry(rec)], self.root)
 
         # Legacy allowlisted IDs still pass when unverified AND pass without editing the
         # allowlist once their locators are fixed.
@@ -556,12 +549,17 @@ register_result "no-spoof" where
         legacy_unverified["sources"][0]["source_theorem"] = None
         legacy_unverified["sources"][0]["locator"] = None
         registry.validate([legacy_unverified], self.root)
+        rendered = registry.markdown([legacy_unverified], self.root)
+        self.assertIn("agent_reviewed", rendered)
+        self.assertIn(note, rendered)
+        self.assertIn("Incomplete source locators", rendered)
 
         legacy_fixed = copy.deepcopy(self.entry)
         legacy_fixed["id"] = legacy_id
         legacy_fixed["source_review"] = "agent_reviewed"
         legacy_fixed["review_note"] = note
         registry.validate([legacy_fixed], self.root)
+        self.assertNotIn("Incomplete source locators", registry.markdown([legacy_fixed], self.root))
 
     def test_collect_from_source_validates_locators_and_cli_flags(self):
         entries_dir = self.root / "CslibFrontierResults/Entries"

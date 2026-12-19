@@ -3812,7 +3812,7 @@ def _parse_registry_entry_from_text(text: str, rel: str, slug: str) -> dict | No
 
 
 def _registry_review_lines(root: Path, entry: dict) -> list[int]:
-    """Return 1-based line numbers of `review`/`reviewNote` (or legacy `Source check:`) lines."""
+    """Return 1-based line numbers of `review`/`reviewNote` lines."""
     reg_file = entry.get("registry_file")
     start_line = entry.get("registry_line")
     if not reg_file or not isinstance(start_line, int) or start_line < 1:
@@ -3881,23 +3881,8 @@ def _registry_review_lines(root: Path, entry: dict) -> list[int]:
                     in_review_note = False
                     code_part = line.split("--", 1)[0].rstrip()
                     awaiting_review_note_str = code_part.endswith("++")
-        if target:
-            return target
-
-    # Legacy inferred reviews: find lines inside `scope` mentioning the source check.
-    check_lines = [
-        ln
-        for ln in block_lines
-        if re.search(
-            r"source\s+check|outside-fleet|pullrequestreview-|issuecomment-|review\s+\d",
-            raw_lines[ln - 1],
-            re.I,
-        )
-    ]
-    if check_lines:
-        return check_lines
-    scope_lines = [ln for ln in block_lines if re.match(r"^\s*scope\s*:=", raw_lines[ln - 1])]
-    return scope_lines or [start_line]
+        return target
+    return []
 
 
 def _find_audit_commit(
@@ -3909,7 +3894,7 @@ def _find_audit_commit(
        (rejecting unmerged PR-branch commits so local checkouts match CI clones) and pick the
        newest matching ancestor commit. Digit-only abbreviations require the `commit <SHA>`
        spelling and a unique matching commit object.
-    2. Otherwise use `git blame` on the entry's `review`/`reviewNote` (or legacy check) lines.
+    2. Otherwise use `git blame` on the entry's `review`/`reviewNote` lines.
     """
     note = entry.get("review_note") or ""
     ancestor_shas: list[str] = []
@@ -3968,7 +3953,7 @@ def _compare_meaning_records(
     baseline_depth: int | None = None,
 ) -> dict:
     """Compare `live` vs `base` meaning-hash records and produce an honest status row."""
-    review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
+    review_status = entry.get("source_review", "recorded")
     live_untracked = list(live.get("untracked_deps") or [])
     base_untracked = list(base.get("untracked_deps") or []) if base is not None else []
     combined_untracked = sorted(set(live_untracked) | set(base_untracked))
@@ -4140,7 +4125,7 @@ def check_meaning_staleness(
         def make_unaudited(
             entry: dict, live: Mapping | None, bsrc: str, note: str
         ) -> dict:
-            review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
+            review_status = entry.get("source_review", "recorded")
             return {
                 "id": entry["id"],
                 "status": "unaudited",
@@ -4164,7 +4149,7 @@ def check_meaning_staleness(
             }
 
         for entry in target_entries:
-            review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
+            review_status = entry.get("source_review", "recorded")
 
             if baseline_mode == "recorded_audit_commit":
                 if review_status == "recorded":
@@ -4636,7 +4621,7 @@ def build_packet(
     direct_importers, transitive_reach = ctx.module_reach(primary_mod)
 
     # Compute explicit risk flags.
-    review_status = entry.get("review_status") or entry.get("source_review") or "recorded"
+    review_status = entry.get("source_review", "recorded")
     risk_flags: list[dict] = []
     if review_status != "human_reviewed":
         risk_flags.append({
@@ -4827,7 +4812,7 @@ def rank_audit_queue(
 
     ranked: list[dict] = []
     for entry in entries:
-        status = entry.get("review_status") or entry.get("source_review") or "recorded"
+        status = entry.get("source_review", "recorded")
         if status == "human_reviewed":
             continue
         if area and entry["area"].lower() != area.lower():
@@ -5595,7 +5580,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                 rendered = render_staleness_report(report, detailed=has_selector)
 
         elif args.queue and not args.emit_packets:
-            human_count = sum(1 for e in entries if e.get("review_status") == "human_reviewed")
+            human_count = sum(1 for e in entries if e.get("source_review") == "human_reviewed")
             queue = rank_audit_queue(
                 entries,
                 ctx,

@@ -205,22 +205,6 @@ _IMPORT_RE = re.compile(
     re.M,
 )
 
-_LEGACY_CHECK_CLAUSE_RE = re.compile(
-    r"(?:^|[.;]\s*)("
-    r"Outside(?:-fleet)?(?:\s+(?:agent|six-point|scan))*\s+source\s+checks?[^.:]*:\s*.+"
-    r"|Independent(?:\s+(?:outside-fleet|agent))*\s+source\s+(?:check|review)s?[^.:]*:\s*.+"
-    r"|(?:Non-author\s+)?source\s+checks?\s*:\s*.+"
-    r")",
-    re.I,
-)
-_INLINE_OUTSIDE_CHECK_RE = re.compile(
-    r"\((outside(?:-fleet)?\s+(?:agent\s+)?source\s+check\s+on\s+PR\s+#\d+[^)]*)\)",
-    re.I,
-)
-_PENDING_CHECK_RE = re.compile(
-    r"\b(?:awaits?|awaiting|pending|not\s+yet|todo|tbd|unverified)\b",
-    re.I,
-)
 _AGENT_NOTE_RE = re.compile(
     r"(?:"
     r"\b(?:outside-fleet\s+agent|non-author\s+agent|independent\s+agent)\b"
@@ -233,8 +217,7 @@ _AGENT_NOTE_RE = re.compile(
 )
 _UNVERIFIED_LOCATOR_RE = re.compile(r"\b(?:unverified|not\s+verified)\b", re.I)
 
-# Pre-existing reviewed `register_result` entries (explicit `review` != `.recorded` or legacy
-# `Source check:` prose in `scope`) whose `sources` still carry `unverified` theorem/locator
+# Pre-existing reviewed entries whose sources still carry unverified theorem/locator
 # markers or `(pagination unverified)` caveats (#12173). New reviewed entries must verify every
 # entry in `sources` (keep paywalled/unverified historical credit in `scope` or `reviewNote`);
 # fixing a legacy entry needs no edit here to pass validation (this allowlist may only shrink).
@@ -289,43 +272,6 @@ def unmapped_topics(entries: list[dict]) -> dict[str, list[str]]:
         if not resolve_topic(raw)[2]:
             missing[raw].append(entry["id"])
     return dict(sorted(missing.items()))
-
-
-def infer_review(entry: dict) -> tuple[str, str]:
-    """Determine `(effective_review_status, review_note)` without ever upgrading an agent check
-    to `human_reviewed`.
-
-    Explicit non-`recorded` tiers set on `register_result` take precedence. For legacy entries
-    left at `recorded`, completed `Source check:` / `Outside-fleet source check:` clauses in
-    `scope` are classified as `external_agent_reviewed` or `agent_reviewed`, never
-    `human_reviewed`; pending/awaiting wording stays `recorded`.
-    """
-    declared = entry.get("source_review") or "recorded"
-    explicit_note = (entry.get("review_note") or "").strip()
-    if declared != "recorded":
-        return declared, explicit_note
-    normalized = " ".join((entry.get("scope") or "").split())
-    match = _LEGACY_CHECK_CLAUSE_RE.search(normalized)
-    if match:
-        clause = match.group(1).strip()
-        head, _, body = clause.partition(":")
-        body = body.strip()
-        if body and not _PENDING_CHECK_RE.search(head) and not re.match(
-            r"^(?:none|pending|awaits?|awaiting|tbd|todo)\b", body, re.I
-        ):
-            lower = clause.lower()
-            tier = (
-                "external_agent_reviewed"
-                if ("outside-fleet" in lower or lower.startswith("outside "))
-                else "agent_reviewed"
-            )
-            return tier, explicit_note or clause
-    inline = _INLINE_OUTSIDE_CHECK_RE.search(normalized)
-    if inline:
-        clause = inline.group(1).strip()
-        if not _PENDING_CHECK_RE.search(clause):
-            return "external_agent_reviewed", explicit_note or clause
-    return "recorded", explicit_note
 
 
 def _source_locator_verified(ref: dict) -> bool:
@@ -399,7 +345,6 @@ def enrich_entry(
     original = bool(out.get("original", False))
     corollaries = list(out.get("corollaries") or [])
     corollary_modules = dict(out.get("corollary_modules") or {})
-    review_status, review_note = infer_review(out)
     reg_file = out.get("registry_file") or None
     reg_line = out.get("registry_line")
     if not reg_file:
@@ -409,8 +354,9 @@ def enrich_entry(
     out["canonical_topic"] = canonical
     out["area"] = area
     out["original"] = original
-    out["review_status"] = review_status
-    out["review_note"] = review_note
+    # Historical JSON clients use both keys. Only the Lean review field grants credit.
+    out["review_status"] = out.get("source_review", "recorded")
+    out.setdefault("review_note", "")
     out["corollaries"] = corollaries
     if corollary_modules:
         out["corollary_modules"] = corollary_modules
@@ -540,22 +486,18 @@ def validate(
         source_review = entry.get("source_review", "recorded")
         if source_review not in REVIEW_STATUSES:
             raise ValueError(f"Unsupported source_review status {source_review!r}: {entry['id']}")
-        review_status = entry.get("review_status", source_review)
-        if review_status not in REVIEW_STATUSES:
-            raise ValueError(f"Unsupported review_status {review_status!r}: {entry['id']}")
+        if entry.get("review_status", source_review) != source_review:
+            raise ValueError(f"review_status must match source_review: {entry['id']}")
         review_note = entry.get("review_note", "")
         if not isinstance(review_note, str):
             raise ValueError(f"Result review_note must be a string: {entry['id']}")
         if review_note and not review_note.strip():
             raise ValueError(f"Result review_note must not be whitespace-only: {entry['id']}")
-        if source_review != "recorded" or review_status != "recorded":
-            if not review_note.strip():
-                raise ValueError(
-                    f"Non-recorded review status requires a nonempty review_note: {entry['id']}"
-                )
-        if "human_reviewed" in (source_review, review_status) and _AGENT_NOTE_RE.search(
-            review_note
-        ):
+        if source_review != "recorded" and not review_note.strip():
+            raise ValueError(
+                f"Non-recorded review status requires a nonempty review_note: {entry['id']}"
+            )
+        if source_review == "human_reviewed" and _AGENT_NOTE_RE.search(review_note):
             raise ValueError(
                 f"Agent review must not be recorded as human_reviewed: {entry['id']}"
             )
@@ -630,11 +572,8 @@ def validate(
             locator = reference.get("locator")
             if locator is not None and (not isinstance(locator, str) or not locator.strip()):
                 raise ValueError(f"Invalid source locator: {key}")
-        effective_review = (
-            review_status if review_status != "recorded" else infer_review(entry)[0]
-        )
         if (
-            effective_review != "recorded"
+            source_review != "recorded"
             and not locators_verified(entry)
             and entry["id"] not in legacy_unverified_reviewed
         ):
@@ -644,7 +583,7 @@ def validate(
                 if not _source_locator_verified(ref)
             )
             raise ValueError(
-                f"Reviewed result {entry['id']!r} ({effective_review}) has unverified source "
+                f"Reviewed result {entry['id']!r} ({source_review}) has unverified source "
                 f"theorem/locator for {unverified_keys}: keep paywalled or unverified historical "
                 "credit in `scope` or `reviewNote` (not `sources`), move `pagination unverified` "
                 "caveats out of `locator` into `reviewNote`/`scope`, or keep "
@@ -977,7 +916,7 @@ def bibliography_links(root: Path) -> dict[str, str]:
 
 
 def _format_sources_line(entry: dict, links: dict[str, str]) -> str:
-    review = entry.get("review_status") or entry.get("source_review") or "recorded"
+    review = entry.get("source_review", "recorded")
     is_original = bool(entry.get("original", False))
     if not entry["sources"] and is_original:
         label = f"Provenance ({review}): library-original result (no external source endpoint)"
@@ -998,6 +937,8 @@ def _format_sources_line(entry: dict, links: dict[str, str]) -> str:
         ]
         prefix = "Original result; background references" if is_original else "References"
         label = f"{prefix} ({review}): " + ", ".join(sources)
+    if review != "recorded" and not locators_verified(entry):
+        label += " · **Incomplete source locators**"
     reg_file = entry.get("registry_file")
     reg_line = entry.get("registry_line")
     if reg_file:
@@ -1046,6 +987,8 @@ def markdown(entries: list[dict], root: Path = ROOT, papers: bool = False) -> st
             target = API + mod.replace(".", "/") + ".html#" + quote(name)
             lines.append(f"- Corollary: [`{name}`]({target})")
         lines.extend(["", _format_sources_line(entry, links), ""])
+        if entry.get("review_note"):
+            lines.extend([f"**Review note** · {entry['review_note']}", ""])
 
     for group, results in sorted(groups.items()):
         label = f"[{group}]({links[group]})" if papers else group
@@ -1070,7 +1013,7 @@ def topics_report(entries: list[dict]) -> str:
     for entry in enriched:
         by_area[entry["area"]][entry["canonical_topic"]] += 1
         raw_by_canonical[entry["canonical_topic"]][" ".join(entry["topic"].split())] += 1
-        reviews[entry["review_status"]] += 1
+        reviews[entry.get("source_review", "recorded")] += 1
         if entry["locators_verified"]:
             verified_locators += 1
         if entry["original"]:
@@ -1207,9 +1150,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             keys = {r["bib_key"] for e in entries for r in e["sources"]}
             canon_count = len({e["canonical_topic"] for e in entries})
-            human = sum(1 for e in entries if e["review_status"] == "human_reviewed")
+            human = sum(1 for e in entries if e["source_review"] == "human_reviewed")
             ext_agent = sum(
-                1 for e in entries if e["review_status"] == "external_agent_reviewed"
+                1 for e in entries if e["source_review"] == "external_agent_reviewed"
             )
             orig = sum(1 for e in entries if e["original"])
             orig_part = f"; {orig} original" if orig else ""
