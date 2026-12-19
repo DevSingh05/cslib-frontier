@@ -15,6 +15,7 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Computability.DecisionTree.Restrict
+import CslibFrontier.Computability.DecisionTree.Truncate
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Linarith
@@ -31,30 +32,38 @@ dangerous-set bounds, and safe likelihood ratios in `Outcome.lean`.
 
 ## Proof overview
 
-1. **Bipartite double-counting ratio bound (Section 4.2, Claim 28):**
+1. **Finite bipartite double-counting step (Section 4.2, supporting Claim 28):**
    A pure-`ℕ` double-counting argument (`card_avoid_delta_le`) shows that avoiding a subset
    `Δ ⊆ A` of size `≥ 16 * r * t` while still falsifying all `R` (`|R| ≤ r / 2`) shrinks the number
-   of valid `r`-tuples by at least `2 ^ t`.
-2. **Middle-band pruning and prefix execution (`DecisionTree.restrict`):**
+   of valid `r`-tuples by a factor of at least `2 ^ t`, supplying the finite counting step behind
+   Claim 28 (which states an asymptotic probability comparison).
+2. **Middle-band restriction and prefix execution (`DecisionTree.restrict`,
+   `DecisionTree.runPrefix`):**
    Any deterministic `DecisionTree (BitString n) Bool` can be restricted via `DecisionTree.restrict`
    to middle-band queries without increasing depth or changing evaluation on any multilevel
-   Talagrand function.
-3. **Single-step and multi-step bad-outcome probability (Lemma 27 and Boolean-answer `DecisionTree`
-   specialization of Lemma 20):**
+   Talagrand function, and stepped prefix-by-prefix via `DecisionTree.runPrefix`.
+3. **Single-step joint-probability and multi-step bad-outcome bounds (supporting Lemma 27 and
+   Boolean-answer `DecisionTree` specialization of Lemma 20):**
    At each step `k < q`, turning bad from a good outcome forces activation of some edge in a
-   candidate set of size at most `(2 * ℓ + 1) * |Q|`, each of probability at most `2 ^ (-t)` via
-   Claim 28, giving `step_bad_prob_le` (Lemma 27) and `prob_not_good_finalOutcome_le` (the
-   Boolean-answer `DecisionTree` specialization of Lemma 20, sufficient for Theorems 1 and 17).
+   candidate set of size at most `(2 * ℓ + 1) * |Q|`, each of joint probability at most
+   `2 ^ (-t) * Pr_yes[O]` via `card_avoid_delta_le`. This gives the finite joint-probability step
+   `step_bad_prob_le` supporting Lemma 27 (which states an asymptotic probability comparison) and
+   `prob_not_good_finalOutcome_le` (the Boolean-answer `DecisionTree` specialization of Lemma 20,
+   sufficient for Theorems 1 and 17).
 4. **Main adaptive indistinguishability bound (`adaptive_tree_advantage_le`):**
-   Combining the good-accepting outcome partition, Lemma 15 (`yes_sub_no_consistent_le`), Lemma 19
-   (`card_totalDangerousSet_le_of_good`), and `prob_not_good_finalOutcome_le` yields a closed-form
+   Combining the good-accepting outcome partition, the consistency-probability difference bound
+   `yes_sub_no_consistent_le` (supporting Lemma 15), the dangerous-set cardinality estimate
+   `card_totalDangerousSet_le_of_good` (from the proof of Lemma 19), and
+   `prob_not_good_finalOutcome_le` (Boolean-answer specialization of Lemma 20) yields a closed-form
    non-asymptotic upper bound on the distinguishing advantage of any adaptive deterministic
    `DecisionTree (BitString n) Bool` of depth at most `q`.
 
 ## Main results
 
-* `Cslib.BitString.NearSqrtMono.card_avoid_delta_le`: Claim 28 bipartite double-counting ratio.
-* `Cslib.BitString.NearSqrtMono.step_bad_prob_le`: Lemma 27 single-step bad-outcome bound.
+* `Cslib.BitString.NearSqrtMono.card_avoid_delta_le`: finite bipartite double-counting step
+  supporting Claim 28.
+* `Cslib.BitString.NearSqrtMono.step_bad_prob_le`: finite single-step joint-probability bound
+  supporting Lemma 27.
 * `Cslib.BitString.NearSqrtMono.prob_not_good_finalOutcome_le`: Boolean-answer `DecisionTree`
   specialization of Lemma 20.
 * `Cslib.BitString.NearSqrtMono.adaptive_tree_advantage_le`: closed-form adaptive distinguishing
@@ -73,7 +82,7 @@ namespace Cslib.BitString.NearSqrtMono
 open Finset Function
 open scoped BigOperators
 
-/-! ### Part 1: Bipartite double-counting ratio bound (Section 4.2, Claim 28) -/
+/-! ### Part 1: Finite bipartite double-counting step (Section 4.2, supporting Claim 28) -/
 
 /-- Lower degree bound in the Claim 28 bipartite graph: each tuple `v ∈ V` avoiding `Δ` has at least
 `(r / 2).choose t * #Δ ^ t` neighbors in `U'` obtained by overwriting `t` non-witness slots with
@@ -133,9 +142,11 @@ private theorem card_avoid_delta_deg_lower {n r t : ℕ} (hr : 1 ≤ r) (b : Boo
           simp [Fintype.card_coe, (mem_powersetCard.1 hT).2], card_powersetCard]
     _ ≤ _ := card_le_card_of_injOn build (fun p hp => hmap p (mem_coe.1 hp)) hinj
 
-/-- **Claim 28** ([Chen et al., Section 4.2][ChenChenCuiPiresStockwell2025]): avoiding a subset
-`Δ ⊆ A` of size `≥ 16 * r * t` while falsifying every string in `R` (`#R ≤ r / 2`) shrinks the
-number of valid `r`-tuples by a factor of at least `2 ^ t`. -/
+/-- Finite bipartite double-counting step supporting **Claim 28**
+([Chen et al., Section 4.2][ChenChenCuiPiresStockwell2025]): avoiding a subset `Δ ⊆ A` of size
+`≥ 16 * r * t` while falsifying every string in `R` (`#R ≤ r / 2`) shrinks the number of valid
+`r`-tuples by a factor of at least `2 ^ t`. Claim 28 itself states the resulting asymptotic
+probability comparison. -/
 theorem card_avoid_delta_le {n r t : ℕ} (hr : 1 ≤ r) (hrn : n < (r + 1) ^ 2)
     (b : Bool) (A Δ : Finset (Fin n)) (hΔA : Δ ⊆ A) (hΔ : 16 * r * t ≤ #Δ)
     (R : Finset (BitString n)) (hR : #R ≤ r / 2) :
@@ -230,103 +241,12 @@ private theorem inMiddleBand_of_mem_allQueries_restrict (n r : ℕ)
         exact ⟨by omega, by omega⟩
       · exact (mem_union.1 hx).elim (ih₀ x) (ih₁ x)
 
-/-- Run `k` steps of a deterministic decision tree `T` on oracle `f`, returning the set of queried
-points so far together with the remaining subtree. -/
-private def runPrefix {n : ℕ} : ℕ → DecisionTree (BitString n) Bool → (BitString n → Bool) →
-    Finset (BitString n) × DecisionTree (BitString n) Bool
-  | 0, T, _ => (∅, T)
-  | _ + 1, .leaf b, _ => (∅, .leaf b)
-  | k + 1, .node x t₀ t₁, f =>
-    let res := runPrefix k (cond (f x) t₁ t₀) f
-    (insert x res.1, res.2)
+/-! ### Part 3: Single-step and multi-step bad-outcome bounds (supporting Lemmas 27 and 20) -/
 
-/-- All queries visited or remaining in `runPrefix k T f` belong to `T.allQueries`. -/
-private theorem runPrefix_subset_allQueries {n : ℕ} :
-    ∀ (k : ℕ) (T : DecisionTree (BitString n) Bool) (f : BitString n → Bool),
-      (runPrefix k T f).1 ⊆ T.allQueries ∧ (runPrefix k T f).2.allQueries ⊆ T.allQueries
-  | 0, _, _ => ⟨empty_subset _, subset_rfl⟩
-  | _ + 1, .leaf _, _ => ⟨empty_subset _, subset_rfl⟩
-  | k + 1, .node x t₀ t₁, f => by
-    simp only [runPrefix, DecisionTree.allQueries]
-    cases f x <;> simp only [Bool.cond_false, Bool.cond_true]
-    · have ih := runPrefix_subset_allQueries k t₀ f
-      exact ⟨insert_subset_insert x (ih.1.trans subset_union_left),
-        ih.2.trans (subset_union_left.trans (subset_insert x _))⟩
-    · have ih := runPrefix_subset_allQueries k t₁ f
-      exact ⟨insert_subset_insert x (ih.1.trans subset_union_right),
-        ih.2.trans (subset_union_right.trans (subset_insert x _))⟩
-
-/-- `runPrefix k T f` makes at most `min k T.depth` queries. -/
-private theorem card_runPrefix_le {n : ℕ} :
-    ∀ (k : ℕ) (T : DecisionTree (BitString n) Bool) (f : BitString n → Bool),
-      #(runPrefix k T f).1 ≤ k ∧ #(runPrefix k T f).1 ≤ T.depth
-  | 0, _, _ => ⟨le_rfl, Nat.zero_le _⟩
-  | _ + 1, .leaf _, _ => ⟨Nat.zero_le _, le_rfl⟩
-  | k + 1, .node x t₀ t₁, f => by
-    simp only [runPrefix, DecisionTree.depth_node]
-    cases f x <;> simp only [Bool.cond_false, Bool.cond_true]
-    · have ih := card_runPrefix_le k t₀ f
-      exact ⟨(card_insert_le _ _).trans (Nat.add_le_add_right ih.1 1),
-        (card_insert_le _ _).trans (Nat.add_le_add_right (ih.2.trans (le_max_left _ _)) 1)⟩
-    · have ih := card_runPrefix_le k t₁ f
-      exact ⟨(card_insert_le _ _).trans (Nat.add_le_add_right ih.1 1),
-        (card_insert_le _ _).trans (Nat.add_le_add_right (ih.2.trans (le_max_right _ _)) 1)⟩
-
-/-- Agreement on the first `k` queries implies identical `runPrefix k` trace and subtree. -/
-private theorem runPrefix_eq_of_agree {n : ℕ} :
-    ∀ (k : ℕ) (T : DecisionTree (BitString n) Bool) {f g : BitString n → Bool},
-      (∀ x ∈ (runPrefix k T f).1, g x = f x) → runPrefix k T g = runPrefix k T f
-  | 0, _, _, _, _ => rfl
-  | _ + 1, .leaf _, _, _, _ => rfl
-  | k + 1, .node x t₀ t₁, f, g, h => by
-    simp only [runPrefix] at h ⊢
-    have hx : g x = f x := h x (mem_insert_self x _)
-    rw [hx]
-    have hrest : ∀ y ∈ (runPrefix k (cond (f x) t₁ t₀) f).1, g y = f y :=
-      fun y hy => h y (mem_insert_of_mem hy)
-    rw [runPrefix_eq_of_agree k (cond (f x) t₁ t₀) hrest]
-
-/-- Running at least `T.depth` steps visits all of `T.queries f` and reaches `.leaf (T.eval f)`. -/
-private theorem runPrefix_of_depth_le {n : ℕ} :
-    ∀ (k : ℕ) (T : DecisionTree (BitString n) Bool) (f : BitString n → Bool),
-      T.depth ≤ k → (runPrefix k T f).1 = T.queries f ∧ (runPrefix k T f).2 = .leaf (T.eval f)
-  | k, .leaf b, _, _ => by cases k <;> simp [runPrefix, DecisionTree.queries, DecisionTree.eval]
-  | 0, .node _ _ _, _, h => by simp [DecisionTree.depth_node] at h
-  | k + 1, .node x t₀ t₁, f, h => by
-    simp only [DecisionTree.depth_node] at h
-    simp only [runPrefix, DecisionTree.queries_node, DecisionTree.eval_node]
-    cases hfx : f x <;> simp only [Bool.cond_false, Bool.cond_true]
-    · have ih := runPrefix_of_depth_le k t₀ f
-        (le_trans (le_max_left _ _) (Nat.le_of_succ_le_succ h))
-      exact ⟨congrArg (insert x) ih.1, ih.2⟩
-    · have ih := runPrefix_of_depth_le k t₁ f
-        (le_trans (le_max_right _ _) (Nat.le_of_succ_le_succ h))
-      exact ⟨congrArg (insert x) ih.1, ih.2⟩
-
-/-- One-step query update for `runPrefix`: at step `k + 1`, either the remaining subtree is a leaf
-(no new query) or a node `x` (inserting `x`). -/
-private theorem runPrefix_succ_queries {n : ℕ} :
-    ∀ (k : ℕ) (T : DecisionTree (BitString n) Bool) (f : BitString n → Bool),
-      (runPrefix (k + 1) T f).1 =
-        match (runPrefix k T f).2 with
-        | .leaf _ => (runPrefix k T f).1
-        | .node x _ _ => insert x (runPrefix k T f).1
-  | 0, .leaf _, _ => rfl
-  | 0, .node _ _ _, _ => rfl
-  | _ + 1, .leaf _, _ => rfl
-  | k + 1, .node y t₀ t₁, f => by
-    simp only [runPrefix]
-    have ih := runPrefix_succ_queries k (cond (f y) t₁ t₀) f
-    rw [ih]
-    cases (runPrefix k (cond (f y) t₁ t₀) f).2 with
-    | leaf b => rfl
-    | node x s₀ s₁ => exact insert_comm y x _
-
-/-! ### Part 3: Single-step and multi-step bad-outcome bounds (Lemmas 27 and 20) -/
-
-/-- Deterministic necessity for Lemma 27: if `(M, yesLeafFn c)` is consistent with a good outcome
-`O` on `Q` (`r ≤ K'`) and inserting middle-band query `x` makes the outcome bad, then `x` activates
-some edge `e` with nonempty `O.posSet e` where `x` eliminates at least `K'` common coordinates. -/
+/-- Deterministic necessity supporting Lemma 27: if `(M, yesLeafFn c)` is consistent with a good
+outcome `O` on `Q` (`r ≤ K'`) and inserting middle-band query `x` makes the outcome bad, then `x`
+activates some edge `e` with nonempty `O.posSet e` where `x` eliminates at least `K'` common
+coordinates. -/
 private theorem exists_activated_cand_of_not_good {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ) (hrK : r ≤ K')
     {M M₀ : MultiplexerTree n r ℓ} {c c₀ : LeafBits (2 ^ r) ℓ} {Q : Finset (BitString n)}
     (hgood : IsGoodOutcome hℓ K' (outcomeOf hℓ M₀ (yesLeafFn c₀) Q))
@@ -384,7 +304,7 @@ private theorem exists_activated_cand_of_not_good {n r ℓ K' : ℕ} (hℓ : 1 �
     exact absurd (hgood.1 e hne') (not_le_of_gt hlt)
 
 open scoped Classical in
-/-- Per-edge conditional probability bound from Claim 28 (`card_avoid_delta_le`) and product
+/-- Per-edge joint-probability bound from `card_avoid_delta_le` (supporting Claim 28) and product
 factorization of `MultiplexerTree`: if `x` eliminates at least `16 * r * t` coordinates from
 `commonCoords (O.posSet e) (targetBit e.1)`, then
 `Pr_yes[consistent O ∧ edgeActivated M e x] ≤ (1 / 2 ^ t) * Pr_yes[consistent O]`. -/
@@ -472,10 +392,12 @@ private theorem prob_consistent_and_edgeActivated_le {n r ℓ t : ℕ} (hℓ : 1
       split_ifs <;> norm_num)
 
 open scoped Classical in
-/-- Single-step bad probability bound (**Lemma 27** of [ChenChenCuiPiresStockwell2025]): given a
-good outcome `O` on `Q` (`#Q ≤ r / 2`) and next middle-band query `x`, the probability under `D_yes`
-of being consistent with `O` and becoming bad after inserting `x` is at most
-`((2 * ℓ + 1) * #Q / 2 ^ t) * Pr_yes[O]`. -/
+/-- Finite single-step joint-probability bound supporting **Lemma 27**
+([Chen et al., Section 4.2][ChenChenCuiPiresStockwell2025]): given a good outcome `O` on `Q`
+(`#Q ≤ r / 2`) and next middle-band query `x`, the joint probability under `D_yes` of being
+consistent with `O` and becoming bad after inserting `x` is at most
+`((2 * ℓ + 1) * #Q / 2 ^ t) * Pr_yes[O]`. Lemma 27 itself states the corresponding asymptotic
+probability comparison. -/
 theorem step_bad_prob_le {n r ℓ t : ℕ} (hℓ : 1 ≤ ℓ) (hr : 1 ≤ r) (hrn : n < (r + 1) ^ 2)
     (ht1 : 1 ≤ t) (M₀ : MultiplexerTree n r ℓ) (c₀ : LeafBits (2 ^ r) ℓ)
     {Q : Finset (BitString n)} (hQr : #Q ≤ r / 2)
@@ -532,9 +454,9 @@ theorem step_bad_prob_le {n r ℓ t : ℕ} (hℓ : 1 ≤ ℓ) (hr : 1 ≤ r) (hr
             split_ifs <;> norm_num)
 
 open scoped Classical in
-/-- Per-outcome single-step bad-transition bound: conditioned on reaching a realized step-`k`
-outcome `O = stepO k M₀ c₀`, the probability of transitioning from good to bad at step `k + 1` is
-at most `((2 * ℓ + 1) * q / 2 ^ t) * Pr_yes[stepO k = O]`. -/
+/-- Per-outcome single-step joint-probability bound: for any realized step-`k` outcome
+`O = stepO k M₀ c₀`, the joint probability under `D_yes` of reaching `O` at step `k` with `O` good
+and becoming bad at step `k + 1` is at most `((2 * ℓ + 1) * q / 2 ^ t) * Pr_yes[stepO k = O]`. -/
 private theorem prob_step_becomes_bad_given_outcome_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) (hr : 1 ≤ r)
     (hrn : n < (r + 1) ^ 2) (ht1 : 1 ≤ t) (hq : q ≤ r / 2)
     (T : DecisionTree (BitString n) Bool) (hTd : T.depth ≤ q)
@@ -542,7 +464,7 @@ private theorem prob_step_becomes_bad_given_outcome_le {n r ℓ t q : ℕ} (hℓ
     (M₀ : MultiplexerTree n r ℓ) (c₀ : LeafBits (2 ^ r) ℓ) :
     let K' := 16 * r * t
     let stepO (j : ℕ) (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ) :=
-      outcomeOf hℓ M (yesLeafFn c) (runPrefix j T (yesInstance M c)).1
+      outcomeOf hℓ M (yesLeafFn c) (T.runPrefix j (yesInstance M c)).1
     let O := stepO k M₀ c₀
     (𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
         if stepO k M c = O ∧ IsGoodOutcome hℓ K' O ∧ ¬ IsGoodOutcome hℓ K' (stepO (k + 1) M c)
@@ -553,7 +475,7 @@ private theorem prob_step_becomes_bad_given_outcome_le {n r ℓ t q : ℕ} (hℓ
   dsimp only
   let K' := 16 * r * t
   let stepO (j : ℕ) (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ) : QueryOutcome n r ℓ :=
-    outcomeOf hℓ M (yesLeafFn c) (runPrefix j T (yesInstance M c)).1
+    outcomeOf hℓ M (yesLeafFn c) (T.runPrefix j (yesInstance M c)).1
   let O := stepO k M₀ c₀
   have hnonneg : 0 ≤ 𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
       if stepO k M c = O then (1 : ℝ) else 0 :=
@@ -563,13 +485,13 @@ private theorem prob_step_becomes_bad_given_outcome_le {n r ℓ t q : ℕ} (hℓ
   · simpa [O, stepO, K', hgO] using mul_nonneg (by positivity) hnonneg
   have hpre (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ)
       (hcon : outcomeConsistent hℓ M (yesLeafFn c) O) :
-      runPrefix k T (yesInstance M c) = runPrefix k T (yesInstance M₀ c₀) :=
-    runPrefix_eq_of_agree k T fun y hy =>
+      T.runPrefix k (yesInstance M c) = T.runPrefix k (yesInstance M₀ c₀) :=
+    T.runPrefix_eq_of_forall_mem k fun y hy =>
       multilevelTalagrand_eq_of_outcomeConsistent hℓ hcon hy
   have hiff (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ) :
       stepO k M c = O ↔ outcomeConsistent hℓ M (yesLeafFn c) O := by
     refine ⟨fun heq => ?_, fun hcon => ?_⟩
-    · have hQeq : (runPrefix k T (yesInstance M c)).1 = (runPrefix k T (yesInstance M₀ c₀)).1 :=
+    · have hQeq : (T.runPrefix k (yesInstance M c)).1 = (T.runPrefix k (yesInstance M₀ c₀)).1 :=
         congrArg QueryOutcome.queries heq
       dsimp only [O, stepO] at heq
       rw [hQeq] at heq
@@ -577,13 +499,13 @@ private theorem prob_step_becomes_bad_given_outcome_le {n r ℓ t q : ℕ} (hℓ
     · dsimp only [O, stepO]
       rw [hpre M c hcon]
       exact (outcomeOf_eq_iff_consistent hℓ M M₀ (yesLeafFn c) (yesLeafFn c₀) _).2 hcon
-  cases ht : (runPrefix k T (yesInstance M₀ c₀)).2 with
+  cases ht : (T.runPrefix k (yesInstance M₀ c₀)).2 with
   | leaf b =>
     have h0 (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ) :
         ¬ (stepO k M c = O ∧ IsGoodOutcome hℓ K' O ∧ ¬ IsGoodOutcome hℓ K' (stepO (k + 1) M c)) :=
       fun ⟨heq, hg, hnb⟩ => by
         have hp := hpre M c ((hiff M c).1 heq)
-        have hq1 := runPrefix_succ_queries k T (yesInstance M c)
+        have hq1 := T.fst_runPrefix_succ k (yesInstance M c)
         rw [hp, ht] at hq1
         have hsame : stepO (k + 1) M c = stepO k M c := by
           dsimp only [stepO]
@@ -592,25 +514,25 @@ private theorem prob_step_becomes_bad_given_outcome_le {n r ℓ t q : ℕ} (hℓ
         exact hnb hg
     simpa [O, stepO, K', h0] using mul_nonneg (by positivity) hnonneg
   | node x s₀ s₁ =>
-    have hx_mid : inMiddleBand n r x := hTmid x ((runPrefix_subset_allQueries k T _).2
+    have hx_mid : inMiddleBand n r x := hTmid x (T.snd_runPrefix_allQueries_subset k _
       (by rw [ht]; exact mem_insert_self x _))
-    have hQ_le : #(runPrefix k T (yesInstance M₀ c₀)).1 ≤ q :=
-      (card_runPrefix_le k T _).2.trans hTd
+    have hQ_le : #(T.runPrefix k (yesInstance M₀ c₀)).1 ≤ q :=
+      (T.card_fst_runPrefix_le_depth k _).trans hTd
     have hstep := step_bad_prob_le hℓ hr hrn ht1 M₀ c₀ (hQ_le.trans hq) hgO hx_mid
     have hL_le : (𝔼 M, 𝔼 c, if stepO k M c = O ∧ IsGoodOutcome hℓ K' O ∧
           ¬ IsGoodOutcome hℓ K' (stepO (k + 1) M c) then (1 : ℝ) else 0) ≤
         𝔼 M, 𝔼 c, if outcomeConsistent hℓ M (yesLeafFn c) O ∧ ¬ IsGoodOutcome hℓ K'
-          (outcomeOf hℓ M (yesLeafFn c) (insert x (runPrefix k T (yesInstance M₀ c₀)).1))
+          (outcomeOf hℓ M (yesLeafFn c) (insert x (T.runPrefix k (yesInstance M₀ c₀)).1))
           then (1 : ℝ) else 0 :=
       Finset.expect_le_expect fun M _ => Finset.expect_le_expect fun c _ => by
         by_cases h : stepO k M c = O ∧ IsGoodOutcome hℓ K' O ∧
             ¬ IsGoodOutcome hℓ K' (stepO (k + 1) M c)
         · have hcon := (hiff M c).1 h.1
           have hp := hpre M c hcon
-          have hq1 := runPrefix_succ_queries k T (yesInstance M c)
+          have hq1 := T.fst_runPrefix_succ k (yesInstance M c)
           rw [hp, ht] at hq1
           simp [h, hcon, show ¬ IsGoodOutcome hℓ K' (outcomeOf hℓ M (yesLeafFn c)
-            (insert x (runPrefix k T (yesInstance M₀ c₀)).1)) by simpa [stepO, hq1, hp] using h.2.2]
+            (insert x (T.runPrefix k (yesInstance M₀ c₀)).1)) by simpa [stepO, hq1, hp] using h.2.2]
         · rw [ite_eq_right h]
           split_ifs <;> norm_num
     refine hL_le.trans (hstep.trans ?_)
@@ -629,7 +551,7 @@ private theorem prob_step_becomes_bad_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) 
     (hTmid : ∀ x ∈ T.allQueries, inMiddleBand n r x) (k : ℕ) :
     let K' := 16 * r * t
     let stepO (j : ℕ) (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ) :=
-      outcomeOf hℓ M (yesLeafFn c) (runPrefix j T (yesInstance M c)).1
+      outcomeOf hℓ M (yesLeafFn c) (T.runPrefix j (yesInstance M c)).1
     (𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
         if IsGoodOutcome hℓ K' (stepO k M c) ∧ ¬ IsGoodOutcome hℓ K' (stepO (k + 1) M c)
         then (1 : ℝ) else 0) ≤
@@ -637,7 +559,7 @@ private theorem prob_step_becomes_bad_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) 
   dsimp only
   let K' := 16 * r * t
   let stepO (j : ℕ) (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ) : QueryOutcome n r ℓ :=
-    outcomeOf hℓ M (yesLeafFn c) (runPrefix j T (yesInstance M c)).1
+    outcomeOf hℓ M (yesLeafFn c) (T.runPrefix j (yesInstance M c)).1
   let Realized : Finset (QueryOutcome n r ℓ) :=
     (univ : Finset (MultiplexerTree n r ℓ × LeafBits (2 ^ r) ℓ)).image fun p => stepO k p.1 p.2
   have hsingle (P : QueryOutcome n r ℓ → Prop) (M : MultiplexerTree n r ℓ)
@@ -688,7 +610,7 @@ theorem prob_not_good_finalOutcome_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) (hr
   dsimp only
   let K' := 16 * r * t
   let stepO (k : ℕ) (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ) : QueryOutcome n r ℓ :=
-    outcomeOf hℓ M (yesLeafFn c) (runPrefix k T (yesInstance M c)).1
+    outcomeOf hℓ M (yesLeafFn c) (T.runPrefix k (yesInstance M c)).1
   let trans (k : ℕ) (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ) : ℝ :=
     if IsGoodOutcome hℓ K' (stepO k M c) ∧ ¬ IsGoodOutcome hℓ K' (stepO (k + 1) M c) then 1 else 0
   have hfirst (M : MultiplexerTree n r ℓ) (c : LeafBits (2 ^ r) ℓ) :
@@ -704,8 +626,8 @@ theorem prob_not_good_finalOutcome_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) (hr
           induction m with
           | zero =>
             intro _
-            exact ⟨fun _ he => by simp [stepO, runPrefix, outcomeOf] at he,
-              fun _ _ hx => by simp [stepO, runPrefix, outcomeOf] at hx⟩
+            exact ⟨fun _ he => by simp [stepO, outcomeOf] at he,
+              fun _ _ hx => by simp [stepO, outcomeOf] at hx⟩
           | succ m ih =>
             intro hm
             exact hnone m (mem_range.2 (by omega)) (ih (by omega))
@@ -718,7 +640,7 @@ theorem prob_not_good_finalOutcome_le {n r ℓ t q : ℕ} (hℓ : 1 ≤ ℓ) (hr
   calc _ = 𝔼 M, 𝔼 c, if ¬ IsGoodOutcome hℓ K' (stepO q M c) then (1 : ℝ) else 0 :=
           Finset.expect_congr rfl fun M _ => Finset.expect_congr rfl fun c _ => by
             dsimp only [stepO, K']
-            simp only [(runPrefix_of_depth_le q T (yesInstance M c) hTd).1]
+            simp only [T.fst_runPrefix_of_depth_le (yesInstance M c) hTd]
     _ ≤ 𝔼 M, 𝔼 c, ∑ k ∈ range q, trans k M c :=
           Finset.expect_le_expect fun M _ => Finset.expect_le_expect fun c _ => hfirst M c
     _ = ∑ k ∈ range q, 𝔼 M, 𝔼 c, trans k M c := by simp_rw [Finset.expect_sum_comm]
@@ -789,11 +711,11 @@ private theorem sum_outcomeConsistent_goodAcc_eq {n r ℓ K' : ℕ} (hℓ : 1 �
 
 open scoped Classical in
 /-- **Main adaptive indistinguishability bound** ([Chen et al., §4][ChenChenCuiPiresStockwell2025]):
-for any `n ≥ 16` (`r = Nat.sqrt n`), `ℓ ≥ 1`, `1 ≤ t`, `q ≤ r / 2`, and any deterministic
-adaptive `DecisionTree (BitString n) Bool` of depth at most `q`, the distinguishing advantage
-between `D_yes` and `D_no` is bounded explicitly by the dangerous-set fraction plus the bad-outcome
-probability `(2 * ℓ + 1) * q ^ 2 / 2 ^ t`. -/
-theorem adaptive_tree_advantage_le {n ℓ t q : ℕ} (hn : 16 ≤ n) (hℓ : 1 ≤ ℓ)
+for any positive dimension `n > 0` (`r = Nat.sqrt n`), `ℓ ≥ 1`, `1 ≤ t`, `q ≤ r / 2`, and any
+deterministic adaptive `DecisionTree (BitString n) Bool` of depth at most `q`, the distinguishing
+advantage between `D_yes` and `D_no` is bounded explicitly by the dangerous-set fraction plus the
+bad-outcome probability `(2 * ℓ + 1) * q ^ 2 / 2 ^ t`. -/
+theorem adaptive_tree_advantage_le {n ℓ t q : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ)
     (ht1 : 1 ≤ t) (hq : q ≤ Nat.sqrt n / 2)
     (T : DecisionTree (BitString n) Bool) (hTd : T.depth ≤ q) :
     let r := Nat.sqrt n
@@ -854,7 +776,7 @@ theorem adaptive_tree_advantage_le {n ℓ t q : ℕ} (hn : 16 ≤ n) (hℓ : 1 �
     · rw [ite_eq_right hacc]
       refine add_nonneg ?_ ?_ <;> (split_ifs <;> norm_num)
   have hsum_yes_le : ∑ O ∈ GoodAcc, pYes O ≤ 1 := by
-    have : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
+    have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
     dsimp only [pYes, GoodAcc]
     simp_rw [← Finset.expect_sum_comm, sum_outcomeConsistent_goodAcc_eq]
     calc _ ≤ 𝔼 _M : MultiplexerTree n r ℓ, 𝔼 _c : LeafBits (2 ^ r) ℓ, (1 : ℝ) :=
@@ -886,7 +808,7 @@ theorem adaptive_tree_advantage_le {n ℓ t q : ℕ} (hn : 16 ≤ n) (hℓ : 1 �
       (fun x hx => hT'mid x (T'.queries_subset_allQueries _ hx))
       (by dsimp only [K']; nlinarith) (mem_filter.1 hmem).2.2
     rw [show 4 * K' = 64 * r * t by dsimp only [K']; ring] at hD
-    refine (yes_sub_no_consistent_le (by omega : 0 < n) hℓ _).trans (mul_le_mul_of_nonneg_right
+    refine (yes_sub_no_consistent_le hn hℓ _).trans (mul_le_mul_of_nonneg_right
       (div_le_div_of_nonneg_right (hD.trans (mul_le_mul_of_nonneg_left
         (Real.rpow_le_rpow (by positivity) (mul_le_mul_of_nonneg_left
           (Nat.cast_le.2 ((T'.card_queries_le_depth _).trans hT'd)) (by norm_num)) (by positivity))
@@ -896,7 +818,7 @@ theorem adaptive_tree_advantage_le {n ℓ t q : ℕ} (hn : 16 ≤ n) (hℓ : 1 �
     rw [← Finset.sum_sub_distrib]
     exact (Finset.sum_le_sum hperO).trans <| (Finset.mul_sum ..).symm.trans_le <|
       (mul_le_mul_of_nonneg_left hsum_yes_le (by positivity)).trans_eq (mul_one δ)
-  have hbad := prob_not_good_finalOutcome_le hℓ hr1 hrn (by omega) ht1 hq T' hT'd hT'mid
+  have hbad := prob_not_good_finalOutcome_le hℓ hr1 hrn hn ht1 hq T' hT'd hT'mid
   dsimp only [δ, K'] at hsum_diff hbad ⊢
   linarith
 

@@ -79,6 +79,8 @@ whose long paths and truncation break the bounds while its pruned tree meets the
 ## Main definitions
 
 * `Cslib.DecisionTree.truncate`: cut every path at length `k`.
+* `Cslib.DecisionTree.runPrefix`: execute at most `k` steps on an input, returning the queried
+  coordinates and residual subtree.
 
 ## Main results
 
@@ -163,35 +165,123 @@ theorem card_allQueries_truncate_lt (t : DecisionTree ι β) (k : ℕ) :
   rw [leafCount_eq_nodeCount_add_one] at h
   exact (card_allQueries_le_nodeCount _).trans_lt h
 
+/-- Execute at most `k` steps of `t` on input `x`, returning the queried coordinates and the
+residual subtree reached after those steps. -/
+@[expose] def runPrefix : ℕ → DecisionTree ι β → (ι → Bool) → Finset ι × DecisionTree ι β
+  | 0, t, _ => (∅, t)
+  | _ + 1, leaf b, _ => (∅, leaf b)
+  | k + 1, node i t₀ t₁, x =>
+    let res := runPrefix k (cond (x i) t₁ t₀) x
+    (insert i res.1, res.2)
+
+/-- Running zero steps makes no queries and leaves the tree unchanged. -/
+@[simp, scoped grind =] theorem runPrefix_zero (t : DecisionTree ι β) (x : ι → Bool) :
+    t.runPrefix 0 x = (∅, t) := rfl
+
+/-- Every variable queried in the residual subtree of `runPrefix` belongs to `t.allQueries`. -/
+theorem snd_runPrefix_allQueries_subset :
+    ∀ (k : ℕ) (t : DecisionTree ι β) (x : ι → Bool),
+      (t.runPrefix k x).2.allQueries ⊆ t.allQueries
+  | 0, _, _ => subset_rfl
+  | _ + 1, leaf _, _ => subset_rfl
+  | k + 1, node i t₀ t₁, x => by
+    simp only [runPrefix, allQueries]
+    cases x i <;> simp only [Bool.cond_false, Bool.cond_true]
+    · exact (snd_runPrefix_allQueries_subset k t₀ x).trans
+        (subset_union_left.trans (subset_insert i _))
+    · exact (snd_runPrefix_allQueries_subset k t₁ x).trans
+        (subset_union_right.trans (subset_insert i _))
+
+/-- Running `k` steps of `t` queries at most `t.depth` distinct variables. -/
+theorem card_fst_runPrefix_le_depth :
+    ∀ (k : ℕ) (t : DecisionTree ι β) (x : ι → Bool),
+      #(t.runPrefix k x).1 ≤ t.depth
+  | 0, _, _ => Nat.zero_le _
+  | _ + 1, leaf _, _ => le_rfl
+  | k + 1, node i t₀ t₁, x => by
+    simp only [runPrefix, depth_node]
+    cases x i <;> simp only [Bool.cond_false, Bool.cond_true]
+    · exact (card_insert_le _ _).trans
+        (Nat.add_le_add_right ((card_fst_runPrefix_le_depth k t₀ x).trans (le_max_left _ _)) 1)
+    · exact (card_insert_le _ _).trans
+        (Nat.add_le_add_right ((card_fst_runPrefix_le_depth k t₁ x).trans (le_max_right _ _)) 1)
+
+/-- Inputs agreeing on all variables queried in the first `k` steps yield the same prefix query set
+and residual subtree. -/
+theorem runPrefix_eq_of_forall_mem :
+    ∀ (k : ℕ) (t : DecisionTree ι β) {x y : ι → Bool},
+      (∀ i ∈ (t.runPrefix k x).1, y i = x i) → t.runPrefix k y = t.runPrefix k x
+  | 0, _, _, _, _ => rfl
+  | _ + 1, leaf _, _, _, _ => rfl
+  | k + 1, node i t₀ t₁, x, y, h => by
+    simp only [runPrefix] at h ⊢
+    rw [h i (mem_insert_self i _),
+      runPrefix_eq_of_forall_mem k (cond (x i) t₁ t₀) fun j hj => h j (mem_insert_of_mem hj)]
+
+/-- Running at least `t.depth` steps visits every variable in `t.queries x`. -/
+theorem fst_runPrefix_of_depth_le :
+    ∀ {k : ℕ} (t : DecisionTree ι β) (x : ι → Bool),
+      t.depth ≤ k → (t.runPrefix k x).1 = t.queries x
+  | k, leaf _, _, _ => by cases k <;> rfl
+  | 0, node _ _ _, _, h => by simp [depth_node] at h
+  | k + 1, node i t₀ t₁, x, h => by
+    simp only [depth_node] at h
+    simp only [runPrefix, queries_node]
+    cases x i <;> simp only [Bool.cond_false, Bool.cond_true]
+    · exact congrArg (insert i)
+        (fst_runPrefix_of_depth_le t₀ x (le_trans (le_max_left _ _) (Nat.le_of_succ_le_succ h)))
+    · exact congrArg (insert i)
+        (fst_runPrefix_of_depth_le t₁ x (le_trans (le_max_right _ _) (Nat.le_of_succ_le_succ h)))
+
+/-- One-step query update for `runPrefix`: step `k + 1` adds the root variable of the step-`k`
+residual subtree if it is a node, and leaves the query set unchanged at a leaf. -/
+theorem fst_runPrefix_succ :
+    ∀ (k : ℕ) (t : DecisionTree ι β) (x : ι → Bool),
+      (t.runPrefix (k + 1) x).1 =
+        match (t.runPrefix k x).2 with
+        | leaf _ => (t.runPrefix k x).1
+        | node i _ _ => insert i (t.runPrefix k x).1
+  | 0, leaf _, _ => rfl
+  | 0, node _ _ _, _ => rfl
+  | _ + 1, leaf _, _ => rfl
+  | k + 1, node j t₀ t₁, x => by
+    simp only [runPrefix]
+    rw [fst_runPrefix_succ k (cond (x j) t₁ t₀) x]
+    cases (runPrefix k (cond (x j) t₁ t₀) x).2 with
+    | leaf _ => rfl
+    | node i _ _ => exact insert_comm j i _
+
 /-- Fixing at most `k` queries along the path to `x` leaves a subtree of depth at most `r`. -/
 theorem exists_prefix_restriction (t : DecisionTree ι β) {k r : ℕ}
     (hd : t.depth ≤ k + r) (x : ι → Bool) :
     ∃ P ⊆ (t.truncate k).allQueries, #P ≤ k ∧ ∃ u : DecisionTree ι β, u.depth ≤ r ∧
       ∀ y, (∀ i ∈ P, y i = x i) → t.eval y = u.eval y := by
+  suffices h : (t.runPrefix k x).1 ⊆ (t.truncate k).allQueries ∧
+      #(t.runPrefix k x).1 ≤ k ∧ (t.runPrefix k x).2.depth ≤ r ∧
+      ∀ y, (∀ i ∈ (t.runPrefix k x).1, y i = x i) → t.eval y = (t.runPrefix k x).2.eval y from
+    ⟨(t.runPrefix k x).1, h.1, h.2.1, (t.runPrefix k x).2, h.2.2.1, h.2.2.2⟩
   induction k generalizing t with
-  | zero => exact ⟨∅, empty_subset _, le_rfl, t, by omega, fun _ _ => rfl⟩
+  | zero => exact ⟨empty_subset _, le_rfl, by simpa using hd, fun _ _ => rfl⟩
   | succ k ih =>
     cases t with
-    | leaf b => exact ⟨∅, empty_subset _, Nat.zero_le _, leaf b, Nat.zero_le _, fun _ _ => rfl⟩
+    | leaf b => exact ⟨empty_subset _, Nat.zero_le _, Nat.zero_le _, fun _ _ => rfl⟩
     | node i l r' =>
-      let v := cond (x i) r' l
+      simp only [runPrefix, allQueries_truncate_succ_node]
+      set v := cond (x i) r' l
       have hv : v.depth ≤ k + r := by
         rw [depth_node] at hd
-        unfold v
-        cases x i <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega
+        cases hx : x i <;> simp only [v, hx, Bool.cond_false, Bool.cond_true] <;> omega
       have hsub : (v.truncate k).allQueries ⊆
           (l.truncate k).allQueries ∪ (r'.truncate k).allQueries := by
-        unfold v
-        cases x i
+        cases hx : x i <;> simp only [v, hx, Bool.cond_false, Bool.cond_true]
         · exact subset_union_left
         · exact subset_union_right
-      obtain ⟨P, hP, hp, u, hu, he⟩ := ih v hv
-      rw [allQueries_truncate_succ_node]
-      refine ⟨insert i P, insert_subset_insert i (hP.trans hsub),
-        (card_insert_le _ _).trans (by omega), u, hu, fun y hy => ?_⟩
-      rw [eval_node, hy i (mem_insert_self _ _), ← he y (fun j hj => hy j (mem_insert_of_mem hj))]
-      unfold v
-      cases x i <;> rfl
+      obtain ⟨hP, hp, hu, he⟩ := ih v hv
+      refine ⟨insert_subset_insert i (hP.trans hsub),
+        (card_insert_le _ _).trans (by omega), hu, fun y hy => ?_⟩
+      rw [eval_node, hy i (mem_insert_self _ _),
+        ← he y (fun j hj => hy j (mem_insert_of_mem hj))]
+      cases hx : x i <;> simp [v, hx]
 
 end Prefix
 

@@ -34,18 +34,21 @@ This module formalizes Sections 3.4–3.5 and 4.1 of Chen, Chen, Cui, Pires, and
    Fact 11) characterizes all `(M, H)` producing a given outcome as independent per-edge and
    per-leaf constraints, while `posSet_child_subset_parent`, `sum_card_posSet_children_le`,
    `sum_card_posSet_root_le`, and `card_nonempty_posSet_le` formalize Fact 12.
-2. **Good outcomes imply small total dangerous set (Section 4.1, Claims 21–22, Corollaries 24–25,
-   Smoothing Lemma 26, Lemma 19):**
+2. **Dangerous-set cardinality bound for good outcomes (Section 4.1, Claims 21–22, Corollaries
+   24–25, Smoothing Lemma 26, quantitative estimate from the proof of Lemma 19):**
    Using the quadratic opposite-parity common-coordinate bound (`card_commonCoords_not_ge`, the
    quadratic part of Claims 21–22), the per-child subtree dangerous-set minimum bound
    (`card_subtreeDangerousSet_le_min`, feeding Corollary 25), and the Smoothing Lemma
-   (`smoothing_lemma`), any good outcome (`IsGoodOutcome`) on a middle-band query set `Q` has total
-   dangerous set of size at most `4 ^ (2 * ℓ - 1) * (4 * K') * (2 * |Q|) ^ (1 + 1 / (2 * ℓ))`
-   (`card_totalDangerousSet_le_of_good`).
-3. **Safe-outcome likelihood ratio (Section 3.5, Lemma 15):**
-   For any outcome `O`, avoiding the total dangerous set makes YES and NO leaf-bit likelihoods match
-   (`(1 / 2) ^ m`) whenever leaf values are consistent, and yields `Pr_yes[O] = 0` otherwise, giving
-   `Pr_yes[O] - Pr_no[O] ≤ (|D(O)| / n) * Pr_yes[O]` (`yes_sub_no_consistent_le`).
+   (`smoothing_lemma`), `card_totalDangerousSet_le_of_good` proves the explicit cardinality estimate
+   from the proof of Lemma 19: any good outcome (`IsGoodOutcome`) on a middle-band query set `Q` has
+   total dangerous set of size at most `4 ^ (2 * ℓ - 1) * (4 * K') * (2 * |Q|) ^ (1 + 1 / (2 * ℓ))`
+   (Lemma 19 itself then concludes safety of the outcome from this size bound).
+3. **Consistency-probability difference bound (Section 3.5, supporting Lemma 15):**
+   For any outcome record `O`, avoiding the total dangerous set makes YES and NO leaf-bit
+   likelihoods match (`(1 / 2) ^ m`) whenever leaf values are consistent, and yields
+   `Pr_yes[O] = 0` otherwise, giving `Pr_yes[O] - Pr_no[O] ≤ (|D(O)| / n) * Pr_yes[O]` for arbitrary
+   records (`yes_sub_no_consistent_le`). This supplies the quantitative comparison behind Lemma 15,
+   which states a multiplicative comparison for safe realized outcomes.
 
 ## Main definitions
 
@@ -61,8 +64,10 @@ This module formalizes Sections 3.4–3.5 and 4.1 of Chen, Chen, Cui, Pires, and
 
 * `Cslib.BitString.NearSqrtMono.outcomeOf_eq_iff_consistent`: Fact 11 product characterization.
 * `Cslib.BitString.NearSqrtMono.smoothing_lemma`: Lemma 26 Smoothing Lemma.
-* `Cslib.BitString.NearSqrtMono.card_totalDangerousSet_le_of_good`: Lemma 19 dangerous-set bound.
-* `Cslib.BitString.NearSqrtMono.yes_sub_no_consistent_le`: Lemma 15 safe-outcome likelihood bound.
+* `Cslib.BitString.NearSqrtMono.card_totalDangerousSet_le_of_good`: dangerous-set cardinality
+  estimate from the proof of Lemma 19.
+* `Cslib.BitString.NearSqrtMono.yes_sub_no_consistent_le`: consistency-probability difference bound
+  for arbitrary records supporting Lemma 15.
 
 ## References
 
@@ -85,14 +90,14 @@ open scoped BigOperators
   ⟨⟨k - 1, by omega⟩,
     fun i => v ⟨i.val, Nat.lt_of_lt_of_le i.isLt (by change (k - 1) + 1 ≤ k; omega)⟩⟩
 
-/-- `nodeEdge` of `Fin.snoc v a` at level `k + 1` equals `⟨⟨k, hk⟩, Fin.snoc v a⟩`. -/
+/-- `nodeEdge` at successor level `m + 1` equals `⟨⟨m, hm⟩, v⟩`. -/
 @[simp, scoped grind =]
-theorem nodeEdge_snoc {N ℓ : ℕ} {k : ℕ} (hk : k < 2 * ℓ) (v : NodeId N k) (a : Fin N) :
-    nodeEdge (Nat.succ_le_succ (Nat.zero_le k)) hk (Fin.snoc v a) =
-      (⟨⟨k, hk⟩, Fin.snoc v a⟩ : EdgeId N ℓ) := by
+theorem nodeEdge_succ {N ℓ m : ℕ} {hk1 : 1 ≤ m + 1} (hm : m + 1 ≤ 2 * ℓ)
+    (v : NodeId N (m + 1)) :
+    nodeEdge hk1 hm v = (⟨⟨m, hm⟩, v⟩ : EdgeId N ℓ) := by
   ext
   · simp [nodeEdge]
-  · exact heq_of_eq (funext fun i => rfl)
+  · exact heq_of_eq (funext fun _ => rfl)
 
 /-- Bottom-level tree edge entering leaf `u` (for `1 ≤ ℓ`). -/
 @[expose] def leafEdge {N ℓ : ℕ} (hℓ : 1 ≤ ℓ) (u : LeafId N ℓ) : EdgeId N ℓ :=
@@ -780,13 +785,6 @@ theorem sum_card_posSet_children_le {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ) (M : Mult
         exact card_filter_pointPosOfStop_children_le_two (stopInfo M x) ⟨j + 1, hj⟩ v
     _ = 2 * #P := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
 
-/-- Unfolding `nodeEdge` at successor level `m + 1`. -/
-private theorem nodeEdge_succ {N ℓ m : ℕ} (hm : m + 1 ≤ 2 * ℓ) (v : NodeId N (m + 1)) :
-    nodeEdge (Nat.succ_le_succ (Nat.zero_le m)) hm v = (⟨⟨m, hm⟩, v⟩ : EdgeId N ℓ) := by
-  ext
-  · simp [nodeEdge]
-  · exact heq_of_eq (funext fun _ => rfl)
-
 /-- `nodeEdge`-indexed form of `sum_card_posSet_children_le` for any `1 ≤ k < 2 * ℓ`. -/
 private theorem sum_card_posSet_children_nodeEdge_le {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (M : MultiplexerTree n r ℓ) (H : LeafId (2 ^ r) ℓ → BitString n → Bool)
@@ -1112,7 +1110,7 @@ private theorem card_subtreeDangerousSet_ind {n r ℓ K' : ℕ} (hℓ : 1 ≤ �
             ((4 * K' : ℕ) : ℝ) := fun a => by
       have hih := card_subtreeDangerousSet_ind hℓ M H hmid hK hgood d (k + 1) (by omega)
         (by omega) hklt (Fin.snoc v a)
-      rw [nodeEdge_snoc] at hih
+      rw [nodeEdge_succ] at hih
       have hmin := card_subtreeDangerousSet_le_min hℓ M H hmid hK hgood hk1 hklt (Fin.snoc v a)
       rw [Fin.init_snoc] at hmin
       have hpar_r : (#(subtreeDangerousSet hℓ O (k + 1) hklt (Fin.snoc v a)) : ℝ) ≤
@@ -1155,9 +1153,11 @@ private theorem card_subtreeDangerousSet_ind {n r ℓ K' : ℕ} (hℓ : 1 ≤ �
           rw [hα_next, ← h4pow]
           ring
 
-/-- **Lemma 19** ([Chen et al., Section 4.1][ChenChenCuiPiresStockwell2025]): every good outcome on
-a middle-band query set `Q` has total dangerous set of size at most
-`4 ^ (2 * ℓ - 1) * (4 * K') * (2 * |Q|) ^ (1 + 1 / (2 * ℓ))`. -/
+/-- Dangerous-set cardinality estimate from the proof of **Lemma 19**
+([Chen et al., Section 4.1][ChenChenCuiPiresStockwell2025]): every good outcome on a middle-band
+query set `Q` has total dangerous set of size at most
+`4 ^ (2 * ℓ - 1) * (4 * K') * (2 * |Q|) ^ (1 + 1 / (2 * ℓ))`. Lemma 19 itself concludes safety of
+the outcome from this cardinality bound. -/
 theorem card_totalDangerousSet_le_of_good {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
     (M : MultiplexerTree n r ℓ) (H : LeafId (2 ^ r) ℓ → BitString n → Bool)
     {Q : Finset (BitString n)} (hmid : ∀ x ∈ Q, inMiddleBand n r x) (hK : r + 1 ≤ K')
@@ -1183,7 +1183,7 @@ theorem card_totalDangerousSet_le_of_good {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
           ((4 * K' : ℕ) : ℝ) := fun a => by
     have h := card_subtreeDangerousSet_ind hℓ M H hmid hK hgood (2 * ℓ - 1) 1 (by omega) le_rfl
       (by omega) (Fin.snoc Fin.elim0 a)
-    rwa [nodeEdge_snoc, h2ℓ_cast] at h
+    rwa [nodeEdge_succ, h2ℓ_cast] at h
   have hsum_root : ∑ a : Fin (2 ^ r), (#(O.posSet ⟨⟨0, by omega⟩, Fin.snoc Fin.elim0 a⟩) : ℝ) ≤
       2 * (#Q : ℝ) := by
     exact_mod_cast sum_card_posSet_root_le hℓ M H Q
@@ -1201,7 +1201,7 @@ theorem card_totalDangerousSet_le_of_good {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
     _ ≤ (4 : ℝ) ^ (2 * ℓ - 1) * ((4 * K' : ℕ) : ℝ) * (2 * (#Q : ℝ)) ^ (1 + α) :=
         mul_le_mul_of_nonneg_left hpow_sum (by positivity)
 
-/-! ### Part 3: Safe-outcome likelihood bound (Section 3.5, Lemma 15) -/
+/-! ### Part 3: Consistency-probability difference bound (Section 3.5, supporting Lemma 15) -/
 
 /-- Exact probability that uniformly random leaf bits `c : LeafBits N ℓ` match `val` on `S`. -/
 private theorem expect_leafBits_agree_eq {N ℓ : ℕ} (S : Finset (LeafId N ℓ))
@@ -1305,9 +1305,12 @@ private theorem expect_leafConsistent_yes_no {n r ℓ : ℕ} (hn : 0 < n) (hℓ 
         Finset.expect_le_expect fun s _ => hpt s
 
 open scoped Classical in
-/-- **Lemma 15** ([Chen et al., Section 3.5][ChenChenCuiPiresStockwell2025]): for any outcome `O`,
+/-- Consistency-probability difference bound supporting **Lemma 15**
+([Chen et al., Section 3.5][ChenChenCuiPiresStockwell2025]): for any outcome record `O`,
 `Pr_yes[O] - Pr_no[O] ≤ (|totalDangerousSet O| / n) * Pr_yes[O]` (when `O.leafVal` is non-constant
-on some leaf's `posSet`, `Pr_yes[O] = 0` so the inequality holds trivially). -/
+on some leaf's `posSet`, `Pr_yes[O] = 0` so the inequality holds trivially). Whereas Lemma 15 states
+a multiplicative comparison for safe realized outcomes, this additive difference form holds for
+arbitrary records and directly bounds the total variation gap. -/
 theorem yes_sub_no_consistent_le {n r ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ)
     (O : QueryOutcome n r ℓ) :
     (𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,

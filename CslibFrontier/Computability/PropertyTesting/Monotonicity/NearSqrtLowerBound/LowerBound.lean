@@ -321,9 +321,7 @@ theorem adaptive_monotonicity_lower_fixedLevel {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
   have hKpos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.2 (Nat.succ_pos _)
   let C : ℝ := C' / (K : ℝ)
   let N₂ := Nat.ceil ((4 * (2 * ℓ + 1 : ℝ)) / ε) + 36
-  refine ⟨ε, C, max N₂ 64, hε, by positivity, fun n hn μ hcomplete hsound => ?_⟩
-  have hn64 : 64 ≤ n := (le_max_right _ _).trans hn
-  have hnN2 : N₂ ≤ n := (le_max_left _ _).trans hn
+  refine ⟨ε, C, N₂, hε, by positivity, fun n hn μ hcomplete hsound => ?_⟩
   have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
   by_contra hlt
   push Not at hlt
