@@ -317,18 +317,6 @@ private theorem computableInPolyTime_ihatTagDistinct {γ : Type} {encIn : γ ↪
 
 attribute [local fun_prop] computableInPolyTime_ihatTagDistinct
 
-private theorem computableInPolyTime_option_map {γ α β : Type}
-    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {o : γ → Option α} {g : γ → α → β}
-    (ho : ComputableInPolyTime o encIn (encOption encA))
-    (hg : ComputableInPolyTime (fun p : γ × α => g p.1 p.2) (encProd encIn encA) encB) :
-    ComputableInPolyTime (fun x => (o x).map (g x)) encIn (encOption encB) := by
-  have h' : ComputableInPolyTime (fun x => (o x).elim none fun a => some (g x a))
-      encIn (encOption encB) := by realize_ppt
-  exact h'.of_enc_eq fun x => by cases o x <;> rfl
-
-attribute [local fun_prop] computableInPolyTime_option_map
-
 private theorem exists_issueRecord_growth_bound :
     ∃ c d : ℕ, ∀ w : List Bool,
       let q := wordIhatOmufQueryDecoder.decode w
@@ -452,7 +440,7 @@ private theorem isOraclePPT_ihatOmufMultiKeyForgerWord (cfg : WordIhatConfig)
               else ((List.range pks.length).find? fun k =>
                 decide (pks.getD k [] = pkJ)).map fun k =>
                   (⟨k, tgt, w.sig⟩ : WordMultiKeyForgery))
-      postIn (encOption encWordMultiKeyForgery) := by
+      postIn (encSilentOption encWordMultiKeyForgery) := by
     refine ComputableInPolyTime.listFindSome?_with (by dsimp only [postIn]; realize_ppt) ?_
     dsimp only [postIn]
     realize_ppt
@@ -510,7 +498,7 @@ theorem isPPTOn_ihatOmufTagColliderWord (cfg : WordIhatConfig) {numKeys : ℕ �
                 decide (cfg.tag x.1.1 x.1.2 p₁.c p₁.ctxIss =
                   cfg.tag x.1.1 x.1.2 p₂.c p₂.ctxIss)).map
               fun e => (⟨e.c, e.ctxIss⟩, p₂))
-      postEnc (encOption (encProd encIhatTagPair encIhatTagPair)) := by
+      postEnc (encSilentOption (encProd encIhatTagPair encIhatTagPair)) := by
     refine ComputableInPolyTime.listFindSome?_with (by dsimp only [postEnc]; realize_ppt) ?_
     dsimp only [postEnc]
     realize_ppt

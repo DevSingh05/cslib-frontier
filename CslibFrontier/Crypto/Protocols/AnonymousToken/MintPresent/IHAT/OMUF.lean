@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.Common
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.Common
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.Scheme
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -120,18 +121,6 @@ structure IhatIssueRecord (C : IhatCarriers) (N : ℕ) where
     return ihatTagDistinct cfg.proofFreeIssue p₁ p₂ &&
       decide (cfg.mint.tag p₁.c p₁.ctxIss = cfg.mint.tag p₂.c p₂.ctxIss)
 
-private lemma list_count_map_eq_card_filter {α β : Type} [DecidableEq β]
-    (g : α → β) (xs : List α) (x : β) :
-    (xs.map g).count x = (Finset.univ.filter fun a : Fin xs.length => g xs[a] = x).card := by
-  induction xs with
-  | nil =>
-    simp only [List.map_nil, List.count_nil, List.length_nil]
-    exact (Finset.card_eq_zero.mpr (Finset.eq_empty_iff_forall_notMem.mpr fun a => a.elim0)).symm
-  | cons hd tl ih =>
-    rw [List.map_cons, List.count_cons, ih, Finset.card_filter, Finset.card_filter]
-    simp only [List.length_cons, Fin.sum_univ_succ, beq_iff_eq, Nat.add_comm]
-    rfl
-
 private lemma omufState_budgetOn_eq_card_filter [DecidableEq C.Context]
     {N : ℕ} (pks : Fin N → C.PK) (anchors : List C.PK) (ctxIss : C.Context)
     (issLog : List (IhatIssueRecord C N)) :
@@ -148,11 +137,12 @@ private lemma omufState_budgetOn_eq_card_filter [DecidableEq C.Context]
     Finset.card_eq_sum_card_fiberwise (f := fun a : Fin issLog.length => issLog[a].anchor)
       (t := Finset.univ.filter fun k : Fin N => pks k ∈ anchors)
       (fun a ha => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp ha).2.1⟩)]
-  exact Finset.sum_congr rfl fun k hk =>
-    (list_count_map_eq_card_filter _ issLog (k, ctxIss)).trans <| congrArg Finset.card <|
-      Finset.ext fun a => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq]
-        exact ⟨fun ⟨h1, h2⟩ => ⟨⟨h1 ▸ (Finset.mem_filter.mp hk).2, h2⟩, h1⟩, fun h => ⟨h.2, h.1.2⟩⟩
+  refine Finset.sum_congr rfl fun k hk => ?_
+  rw [List.count_eq_countP, List.countP_map, List.countP_eq_card_filter_getElem]
+  refine congrArg Finset.card (Finset.ext fun a => ?_)
+  simp only [Function.comp_apply, beq_iff_eq, Finset.mem_filter, Finset.mem_univ, true_and,
+    Prod.mk.injEq]
+  exact ⟨fun ⟨h1, h2⟩ => ⟨⟨h1 ▸ (Finset.mem_filter.mp hk).2, h2⟩, h1⟩, fun h => ⟨h.2, h.1.2⟩⟩
 
 /-- **Pure deterministic multishow OMUF pigeonhole core** (handles duplicate honest Anchor public
 keys `pks k₁ = pks k₂` with zero injectivity hypothesis, and both proof-bearing and proof-free
