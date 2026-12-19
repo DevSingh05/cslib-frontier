@@ -79,8 +79,7 @@ private theorem relayColumn_right_le (F : Formula n) (j : Fin (columns F)) :
 private theorem laneHeight_le_gridTop (F : Formula n) {row : ℕ}
     (bound : row < 3 * F.length) (upper : Bool) :
     (laneHeight row upper : ℝ) ≤ 60 * (F.length : ℝ) + 40 * (n : ℝ) + 37 := by
-  exact_mod_cast (show laneHeight row upper ≤ 60 * F.length + 40 * n + 37 by
-    cases upper <;> simp [laneHeight] <;> omega)
+  cast_linarith only [laneHeight_lt_of_lt bound upper]
 
 private theorem clauseArm_support_in_gridRectangle (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (upper : Bool) :
@@ -131,10 +130,10 @@ private theorem clauseSource_support_in_gridRectangle (F : Formula n) {c : Fin F
     {u : Fin 24} {r : Route} (kind : ClauseSourceRoute F c u r) :
     support r ⊆ gridRectangle F := by
   cases kind with
-  | cap _ i _ _ trace =>
+  | cap _ i _ =>
     have hi : i.val < (placedClause c.val).routes.length :=
       (placedClause_planar c.val).edgeCount.symm ▸ i.isLt
-    rw [trace, List.getD_eq_getElem _ _ hi]
+    rw [support_reverse, Graph.OrthogonalDrawing.support_sourceRoute, List.getD_eq_getElem _ _ hi]
     intro p hp
     obtain ⟨⟨xl, xu⟩, yl, yu⟩ := placedClause_band c.val (List.getElem_mem hi) hp
     simp only [gridRectangle, Set.mem_prod, Set.mem_Icc]
@@ -303,6 +302,21 @@ theorem gridDrawing_route (F : Formula n) {i : ℕ} (hi : i < (directedGraph F).
   dsimp only [gridDrawing]
   rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map, List.getElem_finRange]
   exact Classical.choose_spec (gridSource_draws_arc F (List.getElem_mem hi))
+
+/-- Equal ordered edges select the same route in the grid drawing. -/
+theorem gridDrawing_routes_eq_of_edge_eq (F : Formula n)
+    {i j : Fin (directedGraph F).edges.length}
+    (same : (directedGraph F).edges[i.val] = (directedGraph F).edges[j.val]) :
+    (gridDrawing F).routes.getD i.val [] = (gridDrawing F).routes.getD j.val [] := by
+  dsimp only [gridDrawing]
+  rw [List.getD_eq_getElem _ _ (by simp [i.isLt]), List.getD_eq_getElem _ _ (by simp [j.isLt])]
+  simp only [List.getElem_map, List.getElem_finRange]
+  let select (e : {e : ℕ × ℕ // e ∈ (directedGraph F).edges}) : Route :=
+    Classical.choose (gridSource_draws_arc F (x := e.val.1) (y := e.val.2) e.property)
+  let a : {e // e ∈ (directedGraph F).edges} := ⟨_, List.getElem_mem i.isLt⟩
+  let b : {e // e ∈ (directedGraph F).edges} := ⟨_, List.getElem_mem j.isLt⟩
+  change select a = select b
+  exact congrArg select (show a = b from Subtype.ext same)
 
 /-- Translating the drawing by `(6, 2)` puts it on a nonnegative grid with both side lengths
 linear in the clause and variable counts. -/
