@@ -11,9 +11,12 @@ public import CslibFrontier.Foundations.Combinatorics.Analytic.EGF
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Combinatorics.Enumerative.Composition
+public import Mathlib.GroupTheory.Perm.Cycle.Basic
 public import Mathlib.NumberTheory.Harmonic.Defs
+public import Mathlib.SetTheory.Cardinal.Finite
 
 import CslibFrontier.Foundations.Combinatorics.StirlingBellTouchardBernoulliAndVonStaudtClausen
+import Mathlib.GroupTheory.Perm.Cycle.Factors
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
@@ -26,33 +29,37 @@ horizontal polynomials, and exact factorial moment / expectation / variance extr
 
 Cited endpoints formalized in this module are Proposition III.2 (moments from BGFs, §III.2.1,
 pp. 158–159), the scalar bivariate subset of Theorem III.1 (union, product, sequence, and markers,
-§III.3, pp. 165–167), the labelled-product rule of Theorem III.2 (§III.4, p. 175), and the exact
-finite-`n` moment formulas of Examples III.1–III.5 and the total-summands clause of Proposition
-III.4 (§§III.1–III.3, pp. 154–160, 166–168). Coefficient, `u = 1` specialization, and horizontal-
-polynomial recurrences supply supporting API.
+§III.3, pp. 165–167), the union and labelled-product rules of Theorem III.2 (§III.4, p. 175), the
+symbolic composition BGF of Example III.5 (§III.3, Eq. (21), pp. 166–167), and the exact finite-`n`
+moment formulas of Examples III.1–III.4, Example III.6, and the total-summands mean clause of
+Proposition III.4 (§§III.1–III.3, pp. 154–160, 167–169). Coefficient, `u = 1` specialization, and
+horizontal-polynomial recurrences supply supporting API.
 
 ## Main definitions
 
 * `ParamClass`: size-graded finite combinatorial class equipped with a parameter `param`.
 * `ParamClass.horizPoly`, `ParamClass.bgf`, `ParamClass.ebgf`: horizontal polynomials, ordinary
   BGFs, and exponential BGFs.
-* `ParamClass.meanParam`, `ParamClass.varianceParam`: exact expectation and variance of `param`.
+* `ParamClass.factorialMomentParam`, `ParamClass.meanParam`, `ParamClass.varianceParam`: exact
+  `r`-th falling factorial moment, expectation, and variance of `param`.
 * `ParamClass.empty`, `ParamClass.epsilon`, `ParamClass.atom`, `ParamClass.markedAtom`,
   `ParamClass.mark`, `ParamClass.pos`, `ParamClass.sum`, `ParamClass.prod`, `ParamClass.seq`,
   `ParamClass.lprod`: marked admissible bivariate constructions.
-* `ParamClass.binaryStrings`, `ParamClass.permCycles`, `ParamClass.permCyclesCarrierEquiv`,
-  `ParamClass.compositions`: classical parameterized families.
+* `ParamClass.binaryStrings`, `ParamClass.permCycles`, `ParamClass.compositions`: classical
+  parameterized families.
 
 ## Main results
 
 * `ParamClass.horizPoly_eval_one`, `ParamClass.map_eval_one_bgf`, `ParamClass.map_eval_one_ebgf`:
   specialization at `u = 1` recovers univariate counting and EGFs.
-* `ParamClass.eval_one_iterate_derivative_horizPoly`, `ParamClass.eval_one_derivative_horizPoly`,
+* `ParamClass.eval_one_iterate_derivative_horizPoly`, `ParamClass.factorialMomentParam_eq_bgf`,
+  `ParamClass.factorialMomentParam_eq_ebgf`, `ParamClass.eval_one_derivative_horizPoly`,
   `ParamClass.eval_one_second_derivative_horizPoly`, `ParamClass.meanParam_eq_bgf`,
   `ParamClass.varianceParam_eq_bgf`: factorial-moment, mean, and variance extraction from BGFs.
 * `ParamClass.bgf_markedAtom`, `ParamClass.bgf_mark`, `ParamClass.bgf_pos`, `ParamClass.bgf_sum`,
-  `ParamClass.bgf_prod`, `ParamClass.one_sub_mul_bgf_seq`, `ParamClass.ebgf_lprod`,
-  `ParamClass.bgf_seq_atom_sum_markedAtom`: bivariate symbolic-method transfer theorems.
+  `ParamClass.bgf_prod`, `ParamClass.one_sub_mul_bgf_seq`, `ParamClass.ebgf_sum`,
+  `ParamClass.ebgf_lprod`, `ParamClass.bgf_seq_atom_sum_markedAtom`,
+  `ParamClass.bgf_seq_mark_pos_seq_atom`: bivariate symbolic-method transfer theorems.
 * `ParamClass.horizPoly_binaryStrings`, `ParamClass.meanParam_binaryStrings`,
   `ParamClass.varianceParam_binaryStrings`, `ParamClass.horizPoly_permCycles`,
   `ParamClass.meanParam_permCycles`, `ParamClass.varianceParam_permCycles`,
@@ -216,13 +223,48 @@ theorem eval_one_second_derivative_horizPoly {R : Type*} [Ring R] (C : ParamClas
     rw [Nat.succ_descFactorial_succ, Nat.descFactorial_one, Nat.cast_mul, Nat.cast_add_one,
       add_sub_cancel_right]
 
+/-- Exact `r`-th falling factorial moment
+`E_n[χ(χ - 1)⋯(χ - r + 1)] = (∑_{x ∈ C_n} χ(x)^{<u>_r}) / |C_n|` over a field `R`.
+Division is totalized to `0` when `(C.count n : R) = 0`. -/
+@[expose] def factorialMomentParam (C : ParamClass) (n r : ℕ) (R : Type*) [Field R] : R :=
+  (∑ x : C.carrier n, ((C.param n x).descFactorial r : R)) / (C.count n : R)
+
+/-- **Normalized `r`-th Factorial Moment Extraction from Ordinary BGF**
+([FlajoletSedgewick2009, Proposition III.2, §III.2.1, printed pp. 158–159]): under the explicit
+nonzero cast-cardinality guard `(C.count n : R) ≠ 0` (equivalent to nonemptiness when
+`[CharZero R]`), `E_n[χ^{<u>_r}] = ([z^n] ∂_u^r C(z, u)|_{u=1}) / ([z^n] C(z, 1))`. -/
+theorem factorialMomentParam_eq_bgf {R : Type*} [Field R] (C : ParamClass) (n r : ℕ)
+    (_hC : (C.count n : R) ≠ 0) :
+    C.factorialMomentParam n r R =
+      ((Polynomial.derivative (R := R))^[r] (PowerSeries.coeff n (C.bgf R))).eval 1 /
+        (PowerSeries.coeff n (C.bgf R)).eval 1 := by
+  rw [factorialMomentParam, coeff_bgf, eval_one_iterate_derivative_horizPoly, horizPoly_eval_one]
+
+/-- **Normalized `r`-th Factorial Moment Extraction from Exponential BGF**
+([FlajoletSedgewick2009, Proposition III.2, §III.2.1, printed pp. 158–159]): over any field `R`
+with `[Algebra ℚ R]` (hence `[CharZero R]`), under the nonzero cast-cardinality guard
+`(C.count n : R) ≠ 0`, the `(n!)⁻¹` factor cancels and
+`E_n[χ^{<u>_r}] = ([z^n] ∂_u^r Ĉ(z, u)|_{u=1}) / ([z^n] Ĉ(z, 1))`. -/
+theorem factorialMomentParam_eq_ebgf {R : Type*} [Field R] [Algebra ℚ R] (C : ParamClass)
+    (n r : ℕ) (_hC : (C.count n : R) ≠ 0) :
+    C.factorialMomentParam n r R =
+      ((Polynomial.derivative (R := R))^[r] (PowerSeries.coeff n (C.ebgf R))).eval 1 /
+        (PowerSeries.coeff n (C.ebgf R)).eval 1 := by
+  have hfac : algebraMap ℚ R ((n.factorial : ℚ)⁻¹) ≠ 0 := by
+    rw [ne_eq, map_eq_zero_iff _ (RingHom.injective (algebraMap ℚ R))]
+    exact inv_ne_zero (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero n))
+  rw [factorialMomentParam, coeff_ebgf, Polynomial.smul_eq_C_mul,
+    Polynomial.iterate_derivative_C_mul, Polynomial.eval_C_mul, Polynomial.eval_C_mul,
+    mul_div_mul_left _ _ hfac, eval_one_iterate_derivative_horizPoly, horizPoly_eval_one]
+
 /-- Exact mean (expectation) `E_n[χ] = (∑_{x ∈ C_n} χ(x)) / |C_n|` over a field `R`.
 Division is totalized to `0` when `(C.count n : R) = 0`. -/
 @[expose] def meanParam (C : ParamClass) (n : ℕ) (R : Type*) [Field R] : R :=
   (∑ x : C.carrier n, (C.param n x : R)) / (C.count n : R)
 
 /-- **Mean Extraction from BGF** ([FlajoletSedgewick2009, Proposition III.2, §III.2.1,
-printed pp. 158–159]): when `(C.count n : R) ≠ 0`, `E_n[χ] = (∂_u C_n)(1) / C_n(1)`. -/
+printed pp. 158–159]): under the explicit nonzero cast-cardinality guard `(C.count n : R) ≠ 0`
+(equivalent to nonemptiness when `[CharZero R]`), `E_n[χ] = (∂_u C_n)(1) / C_n(1)`. -/
 theorem meanParam_eq_bgf {R : Type*} [Field R] (C : ParamClass) (n : ℕ)
     (_hC : (C.count n : R) ≠ 0) :
     C.meanParam n R =
@@ -235,7 +277,8 @@ Division is totalized to `0` when `(C.count n : R) = 0`. -/
   (∑ x : C.carrier n, ((C.param n x : R) - C.meanParam n R) ^ 2) / (C.count n : R)
 
 /-- **Variance Extraction from BGF** ([FlajoletSedgewick2009, Proposition III.2, §III.2.1,
-printed pp. 158–159]): when `(C.count n : R) ≠ 0`,
+printed pp. 158–159]): under the explicit nonzero cast-cardinality guard `(C.count n : R) ≠ 0`
+(equivalent to nonemptiness when `[CharZero R]`),
 `Var_n[χ] = C_n''(1)/C_n(1) + C_n'(1)/C_n(1) - (C_n'(1)/C_n(1))²`. -/
 theorem varianceParam_eq_bgf {R : Type*} [Field R] (C : ParamClass) (n : ℕ)
     (hC : (C.count n : R) ≠ 0) :
@@ -623,6 +666,14 @@ theorem horizPoly_lprod {R : Type*} [Semiring R] (A B : ParamClass) (n : ℕ) :
   exact Finset.sum_congr rfl fun k _ => by
     rw [nsmul_eq_mul, Polynomial.C_eq_natCast, mul_assoc]
 
+/-- **Disjoint Union Exponential BGF Transfer Theorem** (union clause of
+[FlajoletSedgewick2009, Theorem III.2, §III.4, printed p. 175]):
+`(A.sum B).ebgf R = A.ebgf R + B.ebgf R`. -/
+@[simp, scoped grind =]
+theorem ebgf_sum {R : Type*} [CommRing R] [Algebra ℚ R] (A B : ParamClass) :
+    (A.sum B).ebgf R = A.ebgf R + B.ebgf R :=
+  PowerSeries.ext fun n => by simp [smul_add]
+
 /-- **Labelled Product Exponential BGF Transfer Theorem** (labelled-product clause of
 [FlajoletSedgewick2009, Theorem III.2, §III.4, printed p. 175]):
 `(A.lprod B).ebgf R = A.ebgf R * B.ebgf R`. -/
@@ -696,8 +747,19 @@ theorem one_sub_mul_bgf_binaryStrings {R : Type*} [Ring R] :
         horizPoly_binaryStrings, pow_succ', sub_self, PowerSeries.coeff_one,
         ite_eq_right (Nat.succ_ne_zero n)]
 
+private theorem bgf_binaryStrings_mul_one_sub {R : Type*} [Ring R] :
+    binaryStrings.bgf R * (1 - PowerSeries.C (1 + Polynomial.X) * PowerSeries.X) = 1 :=
+  PowerSeries.ext fun n => by
+    rw [mul_sub, mul_one, map_sub, ← mul_assoc]
+    cases n with
+    | zero => simp [PowerSeries.coeff_one]
+    | succ n =>
+      rw [PowerSeries.coeff_succ_mul_X, PowerSeries.coeff_mul_C, coeff_bgf, coeff_bgf,
+        horizPoly_binaryStrings, horizPoly_binaryStrings, pow_succ, sub_self,
+        PowerSeries.coeff_one, ite_eq_right (Nat.succ_ne_zero n)]
+
 /-- Symbolic-method agreement: `SEQ(Z + u Z)` has the same ordinary BGF as `binaryStrings`. -/
-theorem bgf_seq_atom_sum_markedAtom {R : Type*} [CommRing R] :
+theorem bgf_seq_atom_sum_markedAtom {R : Type*} [Ring R] :
     (atom.sum markedAtom).seq.bgf R = binaryStrings.bgf R := by
   have h0 : (atom.sum markedAtom).count 0 = 0 := by
     have h := horizPoly_eval_one (R := ℕ) (atom.sum markedAtom) 0
@@ -706,10 +768,10 @@ theorem bgf_seq_atom_sum_markedAtom {R : Type*} [CommRing R] :
     rw [bgf_sum, bgf_atom, bgf_markedAtom, map_add, map_one, add_mul, one_mul]
   have hseq := hB ▸ one_sub_mul_bgf_seq (R := R) h0
   calc (atom.sum markedAtom).seq.bgf R
-      = ((1 - PowerSeries.C (1 + Polynomial.X) * PowerSeries.X) * binaryStrings.bgf R) *
-          (atom.sum markedAtom).seq.bgf R := by rw [one_sub_mul_bgf_binaryStrings, one_mul]
+      = (binaryStrings.bgf R * (1 - PowerSeries.C (1 + Polynomial.X) * PowerSeries.X)) *
+          (atom.sum markedAtom).seq.bgf R := by rw [bgf_binaryStrings_mul_one_sub, one_mul]
     _ = binaryStrings.bgf R * ((1 - PowerSeries.C (1 + Polynomial.X) * PowerSeries.X) *
-          (atom.sum markedAtom).seq.bgf R) := by ring
+          (atom.sum markedAtom).seq.bgf R) := mul_assoc _ _ _
     _ = binaryStrings.bgf R := by rw [hseq, mul_one]
 
 private theorem derivative_one_add_X_pow {R : Type*} [CommSemiring R] (n : ℕ) :
@@ -763,15 +825,43 @@ theorem varianceParam_binaryStrings {R : Type*} [Field R] [NeZero (2 : R)] (n : 
     field_simp [h2, h4, h2n]
     ring
 
-/-- Permutations of `Fin n`, parameterized by the number of disjoint cycles. -/
-def permCycles : ParamClass where
+/-- Permutations of `Fin n`, parameterized by the number of disjoint cycles (including fixed
+points / 1-cycles), i.e., `Nat.card (Quotient (Equiv.Perm.SameCycle.setoid σ))`. -/
+@[expose] noncomputable def permCycles : ParamClass where
   carrier n := Equiv.Perm (Fin n)
   instFintype _ := inferInstance
-  param _ σ := StirlingBellBernoulli.stirlingCycleCount σ
+  param _ σ := Nat.card (Quotient (Equiv.Perm.SameCycle.setoid σ))
 
-/-- Equivalence identifying size-`n` elements of `permCycles` with `Equiv.Perm (Fin n)`. -/
-noncomputable def permCyclesCarrierEquiv (n : ℕ) : permCycles.carrier n ≃ Equiv.Perm (Fin n) :=
-  _root_.Equiv.refl _
+private theorem card_quotient_sameCycle_eq_stirlingCycleCount {n : ℕ} (σ : Equiv.Perm (Fin n)) :
+    Nat.card (Quotient (Equiv.Perm.SameCycle.setoid σ)) =
+      StirlingBellBernoulli.stirlingCycleCount σ := by
+  have hsame : ∀ v y : Fin n, σ.SameCycle v y ↔ ∃ t : Fin n, (σ ^ t.val) v = y := fun v y => by
+    refine ⟨fun h => ?_, fun ⟨t, ht⟩ => ⟨t.val, by simpa using ht⟩⟩
+    by_cases hv : v ∈ σ.supportFinset
+    · obtain ⟨i, hi, heq⟩ := h.exists_pow_eq_of_mem_supportFinset hv
+      exact ⟨⟨i, hi.trans_le ((Finset.card_le_univ _).trans_eq (Fintype.card_fin n))⟩, heq⟩
+    · rw [Equiv.Perm.notMem_supportFinset_iff] at hv
+      exact ⟨⟨0, v.pos⟩, by simpa using h.eq_of_left hv⟩
+  let S := Finset.univ.filter fun v : Fin n => ∀ t : Fin n, v ≤ (σ ^ t.val) v
+  have hbij : Function.Bijective
+      (fun v : S => Quotient.mk (Equiv.Perm.SameCycle.setoid σ) v.val) := by
+    refine ⟨fun ⟨v₁, hv₁⟩ ⟨v₂, hv₂⟩ heq => Subtype.ext ?_, fun q => ?_⟩
+    · have h12 : σ.SameCycle v₁ v₂ := Quotient.exact heq
+      obtain ⟨t₁, ht₁⟩ := (hsame v₁ v₂).mp h12
+      obtain ⟨t₂, ht₂⟩ := (hsame v₂ v₁).mp h12.symm
+      exact le_antisymm (ht₁ ▸ (Finset.mem_filter.mp hv₁).right t₁)
+        (ht₂ ▸ (Finset.mem_filter.mp hv₂).right t₂)
+    · refine Quotient.inductionOn q fun x => ?_
+      let orb := Finset.univ.filter (σ.SameCycle x)
+      have horb : orb.Nonempty := ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ x, .rfl⟩⟩
+      let v := orb.min' horb
+      have hxv : σ.SameCycle x v := (Finset.mem_filter.mp (Finset.min'_mem orb horb)).right
+      refine ⟨⟨v, Finset.mem_filter.mpr ⟨Finset.mem_univ v, fun t => ?_⟩⟩,
+        Quotient.sound hxv.symm⟩
+      exact Finset.min'_le orb _ (Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, hxv.trans (Equiv.Perm.SameCycle.pow_right .rfl)⟩)
+  rw [← Nat.card_eq_of_bijective _ hbij, Nat.card_eq_fintype_card, Fintype.card_coe]
+  rfl
 
 /-- Horizontal polynomial for permutation cycle counts (rising factorial / Stirling numbers of
 the first kind): `∏_{j=0}^{n-1} (u + j)`. -/
@@ -779,12 +869,14 @@ the first kind): `∏_{j=0}^{n-1} (u + j)`. -/
 theorem horizPoly_permCycles {R : Type*} [CommRing R] (n : ℕ) :
     permCycles.horizPoly n R = ∏ j ∈ Finset.range n, (Polynomial.X + Polynomial.C (j : R)) := by
   have hle : ∀ σ : Equiv.Perm (Fin n), permCycles.param n σ ≤ n := fun σ => by
-    dsimp only [permCycles, StirlingBellBernoulli.stirlingCycleCount]
-    simpa only [Finset.card_univ, Fintype.card_fin] using
-      Finset.card_le_univ (Finset.univ.filter fun v : Fin n => ∀ t : Fin n, v ≤ (σ ^ t.val) v)
+    dsimp only [permCycles]
+    exact (Nat.card_le_card_of_surjective _ Quotient.mk_surjective).trans_eq (Nat.card_fin n)
   rw [horizPoly_eq_sum_range permCycles n n hle]
-  have hcnt : ∀ k, permCycles.countWithParam n k = Nat.stirlingFirst n k :=
-    StirlingBellBernoulli.card_perm_cycleCount_eq_stirlingFirst n
+  have hcnt : ∀ k, permCycles.countWithParam n k = Nat.stirlingFirst n k := fun k => by
+    rw [← StirlingBellBernoulli.card_perm_cycleCount_eq_stirlingFirst n k]
+    dsimp only [countWithParam, permCycles]
+    exact congrArg Finset.card <| Finset.filter_congr fun σ _ => by
+      rw [card_quotient_sameCycle_eq_stirlingCycleCount]
   simp_rw [hcnt]
   rw [← (StirlingBellBernoulli.stirling_pochhammer_expansions R n).left]
   clear hle hcnt
@@ -914,6 +1006,50 @@ theorem horizPoly_compositions {R : Type*} [Semiring R] {n : ℕ} (hn : 1 ≤ n)
       exact Finset.sum_congr rfl fun k _ => by rw [Nat.succ_sub_succ]
     rw [htail, ih, pow_succ', add_mul, one_mul, mul_add]
 
+/-- Symbolic-method agreement ([FlajoletSedgewick2009, Example III.5, §III.3, Eq. (21),
+printed pp. 166–167]): `SEQ(u SEQ_{≥1}(Z))` has the same ordinary BGF as `compositions`,
+namely `(1 - z) / (1 - (1 + u) z)`. -/
+theorem bgf_seq_mark_pos_seq_atom {R : Type*} [Ring R] :
+    atom.seq.pos.mark.seq.bgf R = compositions.bgf R := by
+  have h0a : atom.count 0 = 0 := by
+    have h := horizPoly_eval_one (R := ℕ) atom 0
+    simpa [horizPoly_atom] using h.symm
+  have h0m : atom.seq.pos.mark.count 0 = 0 := by
+    have h := horizPoly_eval_one (R := ℕ) atom.seq.pos.mark 0
+    simpa [horizPoly_mark, horizPoly_pos_zero] using h.symm
+  have hS : (1 - PowerSeries.X) * atom.seq.bgf R = 1 := by
+    simpa only [bgf_atom] using one_sub_mul_bgf_seq (R := R) h0a
+  have hM : atom.seq.pos.mark.bgf R = PowerSeries.C Polynomial.X * (atom.seq.bgf R - 1) := by
+    rw [bgf_mark, bgf_pos, horizPoly_seq_zero, map_one]
+  have hrel : (1 - PowerSeries.C (1 + Polynomial.X) * PowerSeries.X) *
+      atom.seq.pos.mark.seq.bgf R = 1 - PowerSeries.X := by
+    have hfactor : (1 - PowerSeries.X) * (1 - atom.seq.pos.mark.bgf R) =
+        1 - PowerSeries.C (1 + Polynomial.X) * PowerSeries.X := by
+      rw [hM, mul_sub, mul_one, ← mul_assoc,
+        show (1 - PowerSeries.X) * PowerSeries.C (Polynomial.X : Polynomial R) =
+            PowerSeries.C Polynomial.X * (1 - PowerSeries.X) by
+          rw [sub_mul, one_mul, mul_sub, mul_one,
+            (PowerSeries.commute_X (PowerSeries.C (Polynomial.X : Polynomial R))).symm.eq],
+        mul_assoc, mul_sub, mul_one, hS, sub_sub_cancel, map_add, map_one, add_mul, one_mul]
+      abel
+    rw [← hfactor, mul_assoc, one_sub_mul_bgf_seq (R := R) h0m, mul_one]
+  have hcomp : binaryStrings.bgf R * (1 - PowerSeries.X) = compositions.bgf R :=
+    PowerSeries.ext fun n => by
+      rw [mul_sub, mul_one, map_sub]
+      cases n with
+      | zero => simp
+      | succ n =>
+        rw [PowerSeries.coeff_succ_mul_X, coeff_bgf, coeff_bgf, coeff_bgf,
+          horizPoly_binaryStrings, horizPoly_binaryStrings,
+          horizPoly_compositions (Nat.succ_pos n), Nat.succ_sub_one, pow_succ', add_mul,
+          one_mul, add_sub_cancel_left]
+  calc atom.seq.pos.mark.seq.bgf R
+      = (binaryStrings.bgf R * (1 - PowerSeries.C (1 + Polynomial.X) * PowerSeries.X)) *
+          atom.seq.pos.mark.seq.bgf R := by rw [bgf_binaryStrings_mul_one_sub, one_mul]
+    _ = binaryStrings.bgf R * ((1 - PowerSeries.C (1 + Polynomial.X) * PowerSeries.X) *
+          atom.seq.pos.mark.seq.bgf R) := mul_assoc _ _ _
+    _ = compositions.bgf R := by rw [hrel, hcomp]
+
 private theorem count_compositions_succ_ne_zero {R : Type*} [CommSemiring R] [NeZero (2 : R)]
     [NoZeroDivisors R] (m : ℕ) : (compositions.count (m + 1) : R) ≠ 0 := by
   rw [← horizPoly_eval_one, horizPoly_compositions (Nat.succ_pos m), Nat.succ_sub_one]
@@ -921,9 +1057,9 @@ private theorem count_compositions_succ_ne_zero {R : Type*} [CommSemiring R] [Ne
     Polynomial.eval_one, one_mul, one_add_one_eq_two]
   exact pow_ne_zero m (NeZero.ne 2)
 
-/-- **Mean Number of Summands in Integer Compositions** (`n ≥ 1`; total-summands clause of
-[FlajoletSedgewick2009, Proposition III.4 and Example III.5, §III.3, printed pp. 166–168]):
-`E_n[length] = (n + 1) / 2`. -/
+/-- **Mean Number of Summands in Integer Compositions** (`n ≥ 1`; total-summands mean clause of
+[FlajoletSedgewick2009, Example III.6 and Proposition III.4, §III.3, printed pp. 167–169,
+specifically p. 168]): `E_n[length] = (n + 1) / 2`. -/
 theorem meanParam_compositions {R : Type*} [Field R] [NeZero (2 : R)] {n : ℕ} (hn : 1 ≤ n) :
     compositions.meanParam n R = ((n : R) + 1) / 2 := by
   have h2 : (2 : R) ≠ 0 := NeZero.ne 2
@@ -945,9 +1081,9 @@ theorem meanParam_compositions {R : Type*} [Field R] [NeZero (2 : R)] {n : ℕ} 
     field_simp [h2, h2m]
     ring
 
-/-- **Variance of Summands in Integer Compositions** (`n ≥ 1`; total-summands variance in
-[FlajoletSedgewick2009, Example III.5 and Proposition III.4, §III.3, printed p. 168]):
-`Var_n[length] = (n - 1) / 4`. -/
+/-- **Variance of Summands in Integer Compositions** (`n ≥ 1`; exact standard deviation
+`½ √(n - 1)` in [FlajoletSedgewick2009, Example III.6, §III.3, printed pp. 167–169, specifically
+p. 168]): `Var_n[length] = (n - 1) / 4`. -/
 theorem varianceParam_compositions {R : Type*} [Field R] [NeZero (2 : R)] {n : ℕ} (hn : 1 ≤ n) :
     compositions.varianceParam n R = ((n : R) - 1) / 4 := by
   have h2 : (2 : R) ≠ 0 := NeZero.ne 2
@@ -978,6 +1114,7 @@ private example :
     empty.meanParam 0 ℚ = 0 ∧
     binaryStrings.meanParam 2 ℚ = 1 ∧
     binaryStrings.varianceParam 2 ℚ = 1 / 2 ∧
+    binaryStrings.factorialMomentParam 2 2 ℚ = 1 / 2 ∧
     (atom.sum markedAtom).horizPoly 1 ℚ = 1 + Polynomial.X := by
   let e : Bool × Bool ≃ (Fin 2 → Bool) :=
     ⟨fun p => ![p.fst, p.snd], fun f => (f 0, f 1), fun ⟨_, _⟩ => rfl,
@@ -993,7 +1130,7 @@ private example :
     simp only [e, Equiv.coe_fn_mk, Fintype.sum_bool, Finset.card_filter, Fin.sum_univ_two,
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
     norm_num
-  refine ⟨?_, ?_, hmean2, ?_, ?_⟩
+  refine ⟨?_, ?_, hmean2, ?_, ?_, ?_⟩
   · have hC : (compositions.count 0 : ℚ) ≠ 0 := by
       rw [← horizPoly_eval_one, horizPoly_compositions_zero, Polynomial.eval_one]
       norm_num
@@ -1007,6 +1144,12 @@ private example :
     rw [← Equiv.sum_comp e, Fintype.sum_prod_type]
     simp only [e, Equiv.coe_fn_mk, Fintype.sum_bool, Finset.card_filter, Fin.sum_univ_two,
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
+    norm_num
+  · have hC : (binaryStrings.count 2 : ℚ) ≠ 0 := by rw [hcard]; norm_num
+    rw [factorialMomentParam_eq_ebgf _ _ _ hC, coeff_ebgf, Polynomial.smul_eq_C_mul,
+      Polynomial.iterate_derivative_C_mul, Polynomial.eval_C_mul, Polynomial.eval_C_mul,
+      horizPoly_binaryStrings, Function.iterate_succ_apply, Function.iterate_one,
+      derivative_one_add_X_pow, Polynomial.derivative_C_mul, derivative_one_add_X_pow]
     norm_num
   · simp [horizPoly_sum, horizPoly_atom, horizPoly_markedAtom]
 

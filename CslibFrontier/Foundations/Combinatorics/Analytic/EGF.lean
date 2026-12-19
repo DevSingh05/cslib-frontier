@@ -17,6 +17,7 @@ public import Mathlib.RingTheory.PowerSeries.Log
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.Prufer
 import CslibFrontier.Foundations.Combinatorics.StirlingBellTouchardBernoulliAndVonStaudtClausen
+import CslibFrontier.Foundations.RingTheory.PowerSeries.Log
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.GroupTheory.Perm.Centralizer
 import Mathlib.RingTheory.PowerSeries.WellKnown
@@ -32,9 +33,10 @@ Labelled combinatorial classes and exponential generating functions (EGFs) follo
 Cited endpoints formalized in this module are Theorem II.1 (basic labelled admissibility, §II.2,
 pp. 103–104), the pointing clause of Theorem II.3 (§II.6.1, p. 137), Theorem II.5 (boxed product,
 §II.6.3, Eq. (60), p. 139), the unconstrained (`Ω = ℤ_{≥0}`) case of Proposition II.5 (Cayley
-trees, §II.5, pp. 127–128), and the Chapter II classical EGFs for permutations (§II.4, Eq. (36),
-p. 120), `r = 1` derangements (Example II.14, pp. 122–123), set partitions and surjections (§II.3,
-Eq. (15), pp. 107–110). Counting recurrences, ODEs, and `abel_binomial_poly` supply supporting API.
+trees, §II.5, pp. 127–128), and the Chapter II classical EGFs for permutations (Example II.2,
+pp. 98–99; §II.4, Eq. (36), p. 120), `r = 1` derangements (Example II.14, pp. 122–123), set
+partitions and surjections (§II.3, Eq. (15), pp. 107–110). Counting recurrences, ODEs, and
+`abel_binomial_poly` supply supporting API.
 
 ## Main definitions
 
@@ -767,30 +769,32 @@ theorem one_sub_mul_derivative_egf_lcyc {A : LabelledClass} (h0 : A.count 0 = 0)
 theorem egf_lcyc {A : LabelledClass} (h0 : A.count 0 = 0) :
     A.lcyc.egf R = -((log R).subst (-A.egf R)) := by
   have : HasUniqueDiv R := .of_module_rat R
-  have hcA : constantCoeff (-A.egf R) = 0 := by simp [h0]
-  have hsub : HasSubst (-A.egf R) := HasSubst.of_constantCoeff_zero' hcA
+  have hf : constantCoeff (1 - A.egf R) = 1 := by simp [h0]
+  have hlogOf : (log R).subst (-A.egf R) = logOf (1 - A.egf R) := by
+    rw [logOf_eq, show (1 - A.egf R) - 1 = -A.egf R by ring]
+  rw [hlogOf]
   refine derivative.ext ?_ ?_
   · apply (isUnit_one_sub (by simp [h0] : constantCoeff (A.egf R) = 0)).mul_left_cancel
-    rw [one_sub_mul_derivative_egf_lcyc h0, map_neg, derivative_subst hsub, map_neg]
-    have hlog := congrArg (subst (-A.egf R)) (derivative_log_mul_one_add_X (A := R))
-    rw [subst_mul hsub, subst_add hsub, subst_X hsub,
-      show (1 : PowerSeries R).subst (-A.egf R) = 1 by rw [← coe_substAlgHom hsub, map_one]] at hlog
-    linear_combination -derivative (A.egf R) * hlog
-  · rw [constantCoeff_egf, count_lcyc_zero, Nat.cast_zero, map_neg]
-    exact (neg_zero.symm).trans
-      (congrArg Neg.neg (constantCoeff_subst_eq_zero hcA _ constantCoeff_log).symm)
+    have hlog := Cslib.ForMathlib.PowerSeries.derivative_logOf hf
+    rw [map_sub, derivative_one, zero_sub] at hlog
+    rw [one_sub_mul_derivative_egf_lcyc h0, map_neg]
+    linear_combination hlog
+  · rw [constantCoeff_egf, count_lcyc_zero, Nat.cast_zero, map_neg, constantCoeff_logOf hf,
+      neg_zero]
 
 /-! ### Verified classical labelled families -/
 
 /-- Permutations of `Fin n` as a labelled combinatorial class. -/
 @[expose] def perms : LabelledClass := ⟨fun n => Equiv.Perm (Fin n), fun _ => inferInstance⟩
 
-/-- There are `n!` permutations of `Fin n`. -/
+/-- There are `n!` permutations of `Fin n`
+([FlajoletSedgewick2009, Example II.2, §II.1, printed pp. 98–99]). -/
 @[simp, scoped grind =]
 theorem count_perms (n : ℕ) : perms.count n = n.factorial :=
   Fintype.card_perm.trans (congrArg Nat.factorial (Fintype.card_fin n))
 
-/-- Fundamental EGF identity for permutations: `(1 - X) * perms.egf R = 1`. -/
+/-- Fundamental EGF identity for permutations
+([FlajoletSedgewick2009, Example II.2, §II.1, printed pp. 98–99]): `(1 - X) * perms.egf R = 1`. -/
 theorem one_sub_X_mul_egf_perms : (1 - X) * perms.egf R = 1 := by
   have hmk : perms.egf R = PowerSeries.mk 1 := PowerSeries.ext fun n => by
     rw [coeff_egf, count_perms, coeff_mk, Pi.one_apply,
@@ -1018,47 +1022,39 @@ namespace LabelledClass
 
 variable {R : Type*} [CommRing R] [Algebra ℚ R]
 
-/-- **Cayley Tree ODE**: `X * T' = T * (1 + X * T')` for `T = cayleyTrees.egf R`. -/
-theorem X_mul_derivative_egf_cayleyTrees :
+/-- Cayley tree ODE: `X * T' = T * (1 + X * T')` for `T = cayleyTrees.egf R`. -/
+private theorem X_mul_derivative_egf_cayleyTrees :
     X * derivative (cayleyTrees.egf R) =
       cayleyTrees.egf R * (1 + X * derivative (cayleyTrees.egf R)) := by
   have h1Xdt : 1 + X * derivative (cayleyTrees.egf R) =
       PowerSeries.mk fun m => algebraMap ℚ R (((m ^ m : ℕ) : ℚ) / (m.factorial : ℚ)) :=
-    PowerSeries.ext fun m => by
-      cases m with
-      | zero => simp
-      | succ m =>
+    PowerSeries.ext fun
+      | 0 => by simp
+      | m + 1 => by
         rw [map_add, coeff_one, ite_eq_right (Nat.succ_ne_zero m), zero_add, coeff_succ_X_mul,
-          coeff_derivative_egf, count_cayleyTrees (Nat.succ_pos m), Nat.succ_sub_one, coeff_mk]
-        refine congrArg (algebraMap ℚ R) ?_
-        rw [Nat.factorial_succ, pow_succ, Nat.cast_mul, Nat.cast_mul]
-        have : (m.factorial : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero m)
-        field_simp
-  refine PowerSeries.ext fun m => ?_
-  cases m with
-  | zero => simp
-  | succ n =>
-    have hlhs := congrArg (coeff (n + 1)) h1Xdt
-    simp only [map_add, coeff_one, ite_eq_right (Nat.succ_ne_zero n), zero_add, coeff_mk] at hlhs
-    rw [hlhs, h1Xdt, egf, coeff_egfSeq_mul]
-    congr 2
-    have heval := congrArg (Polynomial.evalRingHom ((n + 1 : ℕ) : ℤ)) (abel_binomial_poly n)
-    rw [map_sum, map_mul, map_pow, Polynomial.coe_evalRingHom, Polynomial.eval_C, Polynomial.eval_X,
-      ← pow_succ'] at heval
-    have hevalN : ∑ k ∈ Finset.range (n + 1),
-        (n + 1).choose (k + 1) * (k + 1) ^ k * (n - k) ^ (n - k) = (n + 1) ^ (n + 1) :=
-      Nat.cast_injective (R := ℤ) <| by
-        rw [Nat.cast_sum, Nat.cast_pow, ← heval]
-        refine Finset.sum_congr rfl fun k hk => ?_
-        have hkn : k ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-        simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_sub,
-          Polynomial.eval_X,
-          show ((n + 1 : ℕ) : ℤ) - ((k + 1 : ℕ) : ℤ) = ((n - k : ℕ) : ℤ) by omega]
-        push_cast
-        ring
-    rw [Finset.sum_range_succ', count_cayleyTrees_zero, mul_zero, zero_mul, add_zero, ← hevalN]
-    refine congrArg Nat.cast (Finset.sum_congr rfl fun k _ => ?_)
-    rw [count_cayleyTrees (Nat.succ_pos k), Nat.succ_sub_one, Nat.succ_sub_succ]
+          coeff_derivative_egf, count_cayleyTrees (Nat.succ_pos m), Nat.succ_sub_one, coeff_mk,
+          Nat.factorial_succ, pow_succ', Nat.cast_mul, Nat.cast_mul,
+          mul_div_mul_left _ _ (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero m))]
+  exact PowerSeries.ext fun
+    | 0 => by simp
+    | n + 1 => by
+      have hlhs := congrArg (coeff (n + 1)) h1Xdt
+      simp only [map_add, coeff_one, ite_eq_right (Nat.succ_ne_zero n), zero_add, coeff_mk] at hlhs
+      rw [hlhs, h1Xdt, egf, coeff_egfSeq_mul]
+      congr 2
+      refine congrArg Nat.cast (Nat.cast_injective (R := ℤ) ?_)
+      have heval := congrArg (Polynomial.evalRingHom ((n + 1 : ℕ) : ℤ)) (abel_binomial_poly n)
+      rw [map_sum, map_mul, map_pow, Polynomial.coe_evalRingHom, Polynomial.eval_C,
+        Polynomial.eval_X, ← pow_succ'] at heval
+      rw [Finset.sum_range_succ', count_cayleyTrees_zero, mul_zero, zero_mul, add_zero,
+        Nat.cast_pow, ← heval, Nat.cast_sum]
+      refine (Finset.sum_congr rfl fun k hk => ?_).symm
+      have hkn : k ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
+      simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_sub,
+        Polynomial.eval_X, count_cayleyTrees (Nat.succ_pos k), Nat.succ_sub_succ, Nat.sub_zero,
+        show ((n + 1 : ℕ) : ℤ) - ((k + 1 : ℕ) : ℤ) = ((n - k : ℕ) : ℤ) by omega]
+      push_cast
+      ring
 
 /-- **Cayley Tree Functional Equation** (unconstrained `Ω = ℤ_{≥0}` case of
 [FlajoletSedgewick2009, Proposition II.5, §II.5, Eqs. (44)–(45), printed pp. 127–128]):
@@ -1068,41 +1064,33 @@ theorem egf_cayleyTrees : cayleyTrees.egf R = X * (exp R).subst (cayleyTrees.egf
   set T : PowerSeries R := cayleyTrees.egf R
   have hcT : constantCoeff T = 0 := by simp [T]
   have hcTN : constantCoeff (-T) = 0 := by simp [hcT]
-  have hsub : HasSubst T := HasSubst.of_constantCoeff_zero' hcT
   have hsubN : HasSubst (-T) := HasSubst.of_constantCoeff_zero' hcTN
-  have hexp_inv : (exp R).subst (-T) * (exp R).subst T = 1 := by
-    have h1 := congrArg (subst T) (exp_mul_exp_neg_eq_one (A := R))
-    rw [subst_mul hsub, show evalNegHom (exp R) = (exp R).subst (-X) by
-        rw [evalNegHom, rescale_eq_subst, neg_one_smul],
-      subst_comp_subst_apply (HasSubst.of_constantCoeff_zero' (by simp)) hsub,
-      show (-X : PowerSeries R).subst T = -T by
-        rw [← coe_substAlgHom hsub, map_neg, coe_substAlgHom hsub, subst_X hsub],
-      show (1 : PowerSeries R).subst T = 1 by rw [← coe_substAlgHom hsub, map_one]] at h1
-    exact (mul_comm _ _).trans h1
+  have hce (S : PowerSeries R) (hS : constantCoeff S = 0) :
+      constantCoeff ((exp R).subst S) = 1 :=
+    (constantCoeff_subst_of_constantCoeff_zero hS _).trans (by rw [constantCoeff_exp, map_one])
+  have hexp_inv : (exp R).subst (-T) * (exp R).subst T = 1 :=
+    derivative.ext (by
+      rw [Derivation.leibniz, derivative_subst (HasSubst.of_constantCoeff_zero' hcT),
+        derivative_subst hsubN, derivative_exp, map_neg, derivative_one, smul_eq_mul, smul_eq_mul]
+      ring) (by rw [map_mul, hce _ hcTN, hce _ hcT, mul_one, map_one])
   set H : PowerSeries R := T * (exp R).subst (-T)
   have hXH : X * derivative H = H := by
     rw [show H = T * (exp R).subst (-T) from rfl, Derivation.leibniz, derivative_subst hsubN,
       derivative_exp, map_neg, smul_eq_mul, smul_eq_mul]
     linear_combination (exp R).subst (-T) * (X_mul_derivative_egf_cayleyTrees (R := R))
-  have hce : constantCoeff ((exp R).subst (-T)) = 1 :=
-    (constantCoeff_subst_of_constantCoeff_zero hcTN _).trans (by rw [constantCoeff_exp, map_one])
-  have hHX : H = X := PowerSeries.ext fun n => by
-    rcases n with _ | _ | n
-    · simp [H, hcT]
-    · rw [coeff_X, ite_eq_left rfl, coeff_mul, Finset.Nat.sum_antidiagonal_succ,
-        Finset.Nat.antidiagonal_zero, Finset.sum_singleton, coeff_zero_eq_constantCoeff, hcT,
-        zero_mul, zero_add, coeff_egf, count_cayleyTrees le_rfl, hce]
-      simp
-    · have hc := congrArg (coeff (n + 2)) hXH
+  have hHX : H = X := PowerSeries.ext fun
+    | 0 => by simp [H, hcT]
+    | 1 => by
+      simp [H, T, coeff_mul, Finset.Nat.sum_antidiagonal_succ, hce _ hcTN, count_cayleyTrees le_rfl]
+    | n + 2 => by
+      have hc := congrArg (coeff (n + 2)) hXH
       rw [coeff_succ_X_mul, coeff_derivative] at hc
       have h0 : (n + 1) • coeff (n + 2) H = 0 := by
         rw [nsmul_eq_mul]
         linear_combination hc
       rw [coeff_X, ite_eq_right (by omega)]
       exact (smul_right_inj (Nat.succ_ne_zero n)).mp (h0.trans (smul_zero _).symm)
-  calc T = T * ((exp R).subst (-T) * (exp R).subst T) := by rw [hexp_inv, mul_one]
-    _ = H * (exp R).subst T := (mul_assoc _ _ _).symm
-    _ = X * (exp R).subst T := by rw [hHX]
+  rw [← hHX, mul_assoc, hexp_inv, mul_one]
 
 /-! ### Inline structural and boundary checks -/
 
