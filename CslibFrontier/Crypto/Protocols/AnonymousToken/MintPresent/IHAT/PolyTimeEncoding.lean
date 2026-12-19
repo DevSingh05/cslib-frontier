@@ -24,9 +24,6 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.Com
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.Scheme
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Crypto.Computational.Signature.Bridge
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -1161,5 +1158,103 @@ noncomputable def ihatSecretOpeningZKWordGame (cfg : WordIhatConfig)
     ProbComp Bool := do
   let ck ← cfg.com.keyGen n
   Prod.fst <$> ((D n ck).runState (ihatSecretOpeningZKWordOracle cfg useSim n ck)).run []
+
+/-! ### 7. Negative witness for `ihatSecretOpeningZKWordGame` -/
+
+private example :
+    let cfg : WordIhatConfig :=
+      { sig :=
+          { keyGen := fun _ => pure ([], [])
+            sign := fun _ _ => pure []
+            verify := fun _ _ _ => true
+            keyGen_ppt := by realize_ppt
+            sign_ppt := by realize_ppt
+            verify_polyTime := by realize_ppt
+            verify_sign := fun _ _ _ _ _ _ _ => rfl }
+        com :=
+          { keyGen := fun _ => pure []
+            openSample := fun _ => pure []
+            eval := fun _ _ _ _ => []
+            keyGen_ppt := by realize_ppt
+            openSample_ppt := by realize_ppt
+            eval_polyTime := by realize_ppt }
+        nfKeyGen := fun _ => pure []
+        deriveNf := fun _ _ _ _ => []
+        tag := fun _ _ _ _ => []
+        proofFreeIssue := false
+        issueSys :=
+          { prove := fun _ _ _ _ => pure [true]
+            simulate := fun _ _ _ => pure [false]
+            verify := fun _ _ _ _ => true
+            prove_ppt := by realize_ppt
+            simulate_ppt := by realize_ppt
+            verify_polyTime := by realize_ppt }
+        redeemSys :=
+          { prove := fun _ _ _ _ => pure []
+            simulate := fun _ _ _ => pure []
+            verify := fun _ _ _ _ => true
+            prove_ppt := by realize_ppt
+            simulate_ppt := by realize_ppt
+            verify_polyTime := by realize_ppt }
+        nfKeyGen_ppt := by realize_ppt
+        deriveNf_polyTime := by realize_ppt
+        tag_polyTime := by realize_ppt
+        maxShowsCap_polyTime := by realize_ppt
+        maxAnchorsCap_polyTime := by realize_ppt }
+    let qCom : WordIhatZKQuery := .commit ⟨[], []⟩
+    let qPrv : WordIhatZKQuery := .prove [0] (.inl ⟨[], []⟩) (.inl ())
+    let D : ℕ → List Bool → FunctionOracleComp Unit Bool := fun _ _ => do
+      let _ ← ProbOracleComp.query ((), encIhatZKQuery qCom)
+      let rep ← ProbOracleComp.query ((), encIhatZKQuery qPrv)
+      return decide (rep = encIhatZKReplyFor qPrv (some (.inl [true])))
+    Game.advantage (ProbComp.eval (ihatSecretOpeningZKWordGame cfg D false 0))
+      (ProbComp.eval (ihatSecretOpeningZKWordGame cfg D true 0)) = 1 := by
+  intro cfg qCom qPrv D
+  have hne : encSilentOption encIhatZKProof (some (.inl [false])) ≠
+      encSilentOption encIhatZKProof (some (.inl [true])) := by
+    intro h
+    have h1 := (encSilentOption encIhatZKProof).injective h
+    cases Option.some.inj h1 |> Sum.inl.inj
+  have hcom (useSim : Bool) :
+      ProbComp.eval (ihatSecretOpeningZKWordOracle cfg useSim 0 [] ((), encIhatZKQuery qCom) []) =
+        PMF.pure (encIhatZKReplyFor qCom (0, []), [(⟨[], []⟩, [])]) := by
+    dsimp only [ihatSecretOpeningZKWordOracle]
+    rw [ihatZKQueryDecoder.decode_enc]
+    change ProbComp.eval ((encIhatZKReplyFor qCom <$>
+      secretOpeningZKOracle (cfg.toTyped 0 []).mint.com (ihatCombinedSys (cfg.toTyped 0 []))
+        ihatMkWit useSim qCom).run []) = _
+    rw [StateT.run_map]
+    simp only [StateT.run, qCom, secretOpeningZKOracle, WordIhatConfig.toTyped,
+      ihatBlindComOfWord, blindComOfWord, cfg, ProbComp.eval_map, ProbComp.eval_pure,
+      PMF.pure_map, List.length_nil, List.nil_append]
+  have hprv (useSim : Bool) :
+      ProbComp.eval (ihatSecretOpeningZKWordOracle cfg useSim 0 [] ((), encIhatZKQuery qPrv)
+          [(⟨[], []⟩, [])]) =
+        PMF.pure (encIhatZKReplyFor qPrv (some (.inl (if useSim then [false] else [true]))),
+          [(⟨[], []⟩, [])]) := by
+    dsimp only [ihatSecretOpeningZKWordOracle]
+    rw [ihatZKQueryDecoder.decode_enc]
+    change ProbComp.eval ((encIhatZKReplyFor qPrv <$>
+      secretOpeningZKOracle (cfg.toTyped 0 []).mint.com (ihatCombinedSys (cfg.toTyped 0 []))
+        ihatMkWit useSim qPrv).run [(⟨[], []⟩, [])]) = _
+    rw [StateT.run_map]
+    cases useSim <;>
+      simp only [StateT.run, qPrv, secretOpeningZKOracle, ihatCombinedSys, PresentationSystem.sum,
+        WordIhatConfig.toTyped, WordPresentationSystem.toPresentationSystem, ihatBlindComOfWord,
+        blindComOfWord, IhatIssueRel, ihatMkWit, cfg, List.mapM_cons, List.mapM_nil,
+        List.getElem?_cons_zero, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
+        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+  have hreal : ProbComp.eval (ihatSecretOpeningZKWordGame cfg D false 0) = PMF.pure true := by
+    simp only [ihatSecretOpeningZKWordGame, D, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      cfg, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.pure_map,
+      hcom, hprv, Bool.false_eq_true, ↓reduceIte, decide_true]
+  have hsim : ProbComp.eval (ihatSecretOpeningZKWordGame cfg D true 0) = PMF.pure false := by
+    simp only [ihatSecretOpeningZKWordGame, D, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      cfg, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.pure_map,
+      hcom, hprv, qPrv, ↓reduceIte, encIhatZKReplyFor, hne, decide_false]
+  simp only [hreal, hsim, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply,
+    ↓reduceIte, ENNReal.toNNReal_one]
 
 end Cslib.Crypto.AnonymousToken.MintPresent

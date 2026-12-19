@@ -65,9 +65,10 @@ All security statements here are concrete, finite-query reduction lemmas over `P
   commitment.
 * `Cslib.Crypto.AnonymousToken.MintPresent.findBindingCollision_eq_none_iff`: returning `none`
   characterizes message-binding on the listed openings.
-* `MintPresent.multiExtractFailExperiment_succProbability_eq_zero_of_sound`,
-  `MintPresent.simExtractFailExperiment_succProbability_eq_zero_of_sound`: a sound extractor has
-  extraction-failure probability `0` in both extraction games.
+* `multiExtractFailExperiment_succProbability_eq_zero_of_sound`,
+  `simExtractFailExperiment_succProbability_eq_zero_of_sound`: a sound extractor in
+  `Cslib.Crypto.AnonymousToken.MintPresent` has extraction-failure probability `0` in both
+  extraction games.
 * `Cslib.Crypto.AnonymousToken.MintPresent.blindCom_inversion_le_hiding_add_binding`: concrete
   reduction bounding blind-commitment opening inversion by hiding advantage plus binding-collision
   probability.
@@ -207,8 +208,8 @@ structure OpenedMsg (Msg Opening : Type) where
 
 /-- Computable message-level commitment collision finder: returns the first pair with *distinct
 messages* `a.msg ≠ b.msg` and equal commitment `eval a.msg a.opening = eval b.msg b.opening`.
-Unlike `Cslib.ForMathlib.List.findCollision`, pairs with equal message and distinct openings are
-skipped, so every returned witness directly wins `Commitment.Scheme.bindingExperiment`. -/
+Pairs with equal message and distinct openings are skipped, so every returned witness directly wins
+`Commitment.Scheme.bindingExperiment`. -/
 @[expose] def findBindingCollision {Msg Com Opening : Type} [DecidableEq Msg] [DecidableEq Com]
     (eval : Msg → Opening → Com) :
     List (OpenedMsg Msg Opening) → Option (Commitment.BindingCollision Msg Com Opening)

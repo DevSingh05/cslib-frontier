@@ -16,19 +16,17 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -310,10 +308,9 @@ private lemma wordSlotPrfHandler_bounds (valid : ℕ → List Bool → Bool)
   have hqlen := length_encWordMultiKeyPrfQuery_decode_le req.2
   simp only [wordSlotPrfHandler] at hres
   split_ifs at hres
-  · simp only [OracleComp.mem_supportWith_bind_iff, ProbOracleComp.support_sample,
-      ProbComp.eval_memoize, BitString.eval_sampleList] at hres
-    obtain ⟨⟨y, caches'⟩, hm, hres'⟩ := hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres'
+  · supp_cases hres with ⟨⟨y, caches'⟩, hm, rfl⟩
+    simp only [ProbOracleComp.support_sample, ProbComp.eval_memoize, BitString.eval_sampleList]
+      at hm
     obtain ⟨hreply, hcache', hgrowth⟩ := memoize_call_size_le encWordMultiKeyPrfQuery encBits
       (fun _ => BitString.uniformList (outLen n))
       (wordMultiKeyPrfQueryDecoder.decode req.2) st.caches (outLen n)
@@ -324,14 +321,11 @@ private lemma wordSlotPrfHandler_bounds (valid : ℕ → List Bool → Bool)
     refine ⟨by simpa only [encBits_apply] using hcache',
       by simpa only [encBits_apply] using hreply, ?_⟩
     enc_len [encWordMultiKeyPrfState_apply] at hgrowth ⊢
-  · simp only [OracleComp.mem_supportWith_bind_iff, OracleComp.mem_supportWith_map_iff] at hres
-    obtain ⟨y, ⟨_, _, rfl⟩, hres'⟩ := hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres'
+  · supp_cases hres
     exact ⟨hcache, List.length_take_le _ _, Nat.le_add_right _ _⟩
-  · simp only [OracleComp.mem_supportWith_bind_iff, ProbOracleComp.support_sample,
-      ProbComp.eval_memoize, BitString.eval_sampleList] at hres
-    obtain ⟨⟨k, keys'⟩, hm, hres'⟩ := hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres'
+  · supp_cases hres with ⟨⟨k, keys'⟩, hm, rfl⟩
+    simp only [ProbOracleComp.support_sample, ProbComp.eval_memoize, BitString.eval_sampleList]
+      at hm
     have hgrowth := memoize_cache_growth_le encUnary encBits
       (fun _ => BitString.uniformList n)
       (wordMultiKeyPrfQueryDecoder.decode req.2).slot st.keys n
@@ -340,7 +334,7 @@ private lemma wordSlotPrfHandler_bounds (valid : ℕ → List Bool → Bool)
       (k, keys') hm
     refine ⟨hcache, List.length_take_le _ _, ?_⟩
     enc_len [encWordMultiKeyPrfState_apply] at hgrowth ⊢
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  · supp_cases hres
     exact ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
 
 /-- `multiKeyPrfReductionWord` is uniformly strict oracle-PPT whenever `valid`, unary `outLen`,
@@ -401,30 +395,12 @@ private structure SemMultiState where
   keys : ℕ → Option (List Bool)
   caches : ℕ → List Bool → Option (List Bool)
 
-private structure SemExtState where
-  keys : ℕ → Option (List Bool)
-  caches : ℕ → List Bool → Option (List Bool)
-  ext : List Bool → Option (List Bool)
-
 private def typedToSem {w : ℕ}
     (st : MultiKeyPrfState (List Bool) (List Bool) (BitString w)) : SemMultiState :=
   ⟨fun s => st.keys.lookup s, fun s x => ((st.caches.lookup s).getD []).lookup x |>.map List.ofFn⟩
 
 private def wordToSem (st : WordMultiKeyPrfState) : SemMultiState :=
   ⟨fun s => st.keys.lookup s, fun s x => st.caches.lookup ⟨s, x⟩⟩
-
-private def typedExtToSem {w : ℕ}
-    (st : MultiKeyPrfState (List Bool) (List Bool) (BitString w) ×
-      List (List Bool × BitString w)) : SemExtState :=
-  ⟨fun s => st.1.keys.lookup s,
-    fun s x => ((st.1.caches.lookup s).getD []).lookup x |>.map List.ofFn,
-    fun x => (st.2.lookup x).map List.ofFn⟩
-
-private def wordExtToSem
-    (st : WordMultiKeyPrfState × List (List Bool × List Bool)) : SemExtState :=
-  ⟨fun s => st.1.keys.lookup s,
-    fun s x => st.1.caches.lookup ⟨s, x⟩,
-    fun x => st.2.lookup x⟩
 
 private lemma beq_of_decEq_eq {α : Type*} [b : BEq α] [LawfulBEq α] (d : DecidableEq α) :
     @instBEqOfDecidableEq α d = b := by
@@ -448,39 +424,6 @@ private lemma memoize_decEq {β : Type} (d : DecidableEq (List Bool))
       memoize f := by
   rw [beq_of_decEq_eq d]
 
-private lemma mem_of_list_lookup {α β : Type*} [BEq α] [LawfulBEq α]
-    {l : List (α × β)} {k : α} {v : β} (h : l.lookup k = some v) : (k, v) ∈ l := by
-  induction l with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    simp only [List.lookup_cons] at h
-    cases hab : (k == a) with
-    | true =>
-      rw [hab] at h
-      obtain rfl := beq_iff_eq.mp hab
-      obtain rfl := Option.some.inj h
-      exact List.mem_cons_self
-    | false =>
-      rw [hab] at h
-      exact List.mem_cons_of_mem _ (ih h)
-
-private lemma lookup_filter_bne_eq' {β : Type*} (l : List (ℕ × β)) {i slot : ℕ} (hne : i ≠ slot) :
-    (l.filter fun p => p.1 != slot).lookup i = l.lookup i := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨k, v⟩
-    by_cases hk : k = slot
-    · subst hk
-      simp only [List.filter_cons, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-        List.lookup_cons, beq_eq_false_iff_ne.mpr hne, ih]
-    · have hbne : (k != slot) = true := bne_iff_ne.mpr hk
-      simp only [List.filter_cons, hbne, ↓reduceIte, List.lookup_cons]
-      by_cases hi : i = k
-      · subst hi; simp only [beq_self_eq_true]
-      · rw [beq_eq_false_iff_ne.mpr hi]; exact ih
-
 private lemma typed_caches_update {w : ℕ}
     (caches : List (ℕ × List (List Bool × BitString w))) (slot : ℕ) (x : List Bool)
     (y : BitString w) :
@@ -497,7 +440,7 @@ private lemma typed_caches_update {w : ℕ}
     by_cases hz : z = x
     · subst hz; simp only [beq_self_eq_true, Option.map_some, Function.update_self]
     · simp only [beq_eq_false_iff_ne.mpr hz, Function.update_of_ne hz]
-  · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hs, lookup_filter_bne_eq' caches hs,
+  · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hs, lookup_filter_bne_eq caches hs,
       Function.update_of_ne hs]
 
 private lemma word_caches_update (caches : List (WordMultiKeyPrfQuery × List Bool))
@@ -517,31 +460,13 @@ private lemma word_caches_update (caches : List (WordMultiKeyPrfQuery × List Bo
   · have hne : (⟨s, z⟩ : WordMultiKeyPrfQuery) ≠ ⟨slot, x⟩ := fun h => hs (by cases h; rfl)
     simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hne, Function.update_of_ne hs]
 
-private lemma keys_lookup_update (keys : List (ℕ × List Bool)) (slot : ℕ) (k : List Bool) :
-    (fun s => ((slot, k) :: keys).lookup s) =
-      Function.update (fun s => keys.lookup s) slot (some k) := by
-  funext s
-  by_cases hs : s = slot
-  · subst hs; simp only [List.lookup_cons, beq_self_eq_true, Function.update_self]
-  · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hs, Function.update_of_ne hs]
-
-private lemma ext_lookup_update {w : ℕ} (ext : List (List Bool × BitString w))
-    (x : List Bool) (y : BitString w) :
-    (fun z => (((x, y) :: ext).lookup z).map List.ofFn) =
-      Function.update (fun z => (ext.lookup z).map List.ofFn) x (some (List.ofFn y)) := by
-  funext z
-  by_cases hz : z = x
-  · subst hz; simp only [List.lookup_cons, beq_self_eq_true, Option.map_some, Function.update_self]
-  · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hz, Function.update_of_ne hz]
-
-private lemma word_ext_lookup_update (ext : List (List Bool × List Bool))
-    (x y : List Bool) :
-    (fun z => ((x, y) :: ext).lookup z) =
-      Function.update (fun z => ext.lookup z) x (some y) := by
-  funext z
-  by_cases hz : z = x
-  · subst hz; simp only [List.lookup_cons, beq_self_eq_true, Function.update_self]
-  · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hz, Function.update_of_ne hz]
+private lemma lookup_cons_eq_update {α β : Type*} [BEq α] [LawfulBEq α] [DecidableEq α]
+    (l : List (α × β)) (k : α) (v : β) :
+    (fun x => ((k, v) :: l).lookup x) = Function.update (fun x => l.lookup x) k (some v) := by
+  funext x
+  by_cases hx : x = k
+  · subst hx; simp only [List.lookup_cons, beq_self_eq_true, Function.update_self]
+  · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hx, Function.update_of_ne hx]
 
 private noncomputable def semEvalIdeal (w : ℕ) (slot : ℕ) (x : List Bool)
     (fs : SemMultiState) : PMF (List Bool × SemMultiState) :=
@@ -596,6 +521,154 @@ private lemma memoize_uniformList_len_inv {Key : Type} [BEq Key]
     rw [heq, List.mem_cons] at he
     exact he.elim (fun h => h ▸ BitString.length_of_mem_support_uniformList hv) (hcache e)
 
+private lemma eval_run_eq_runState_unit {Q α : Type} {spec : Q → Type}
+    (O : (q : Q) → ProbComp (spec q)) (p : ProbOracleComp spec α) :
+    ProbComp.eval (p.run O) =
+      ProbComp.eval (Prod.fst <$> (p.runState (fun q () => (·, ()) <$> O q)).run ()) := by
+  induction p with
+  | pure a =>
+    simp [ProbOracleComp.run, ProbOracleComp.runState, OracleComp.interpret, PFunctor.FreeM.liftM,
+      StateT.run_pure, pmf_norm]
+  | liftBind q cont ih =>
+    cases q with
+    | inl m =>
+      simp only [ProbOracleComp.run, ProbOracleComp.runState, OracleComp.interpret,
+        OracleComp.sumHandler, PFunctor.FreeM.liftM, StateT.run_bind, StateT.run_lift,
+        ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind,
+        PMF.pure_bind]
+      exact congrArg _ (funext fun x => by
+        simpa only [ProbComp.eval_map, ProbOracleComp.run, ProbOracleComp.runState,
+          OracleComp.interpret] using ih x)
+    | inr req =>
+      simp only [ProbOracleComp.run, ProbOracleComp.runState, OracleComp.interpret,
+        OracleComp.sumHandler, PFunctor.FreeM.liftM, StateT.run_bind, ProbComp.eval_map,
+        ProbComp.eval_bind, PMF.map_bind]
+      simp only [StateT.run, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+      exact congrArg _ (funext fun r => by
+        simpa only [ProbComp.eval_map, ProbOracleComp.run, ProbOracleComp.runState,
+          OracleComp.interpret, StateT.run] using ih r)
+
+private lemma wordEvalIdeal_inv {n w : ℕ} {q : WordMultiKeyPrfQuery}
+    {st : WordMultiKeyPrfState} (hst : ∀ e ∈ st.keys, e.2.length = n)
+    {a : List Bool} {st' : WordMultiKeyPrfState}
+    (hmem : (a, st') ∈ (ProbComp.eval
+      (memoize (fun _ => BitString.sampleList w) q st.caches >>= fun (y, caches') =>
+        pure (y, { st with caches := caches' }))).support) :
+    ∀ e ∈ st'.keys, e.2.length = n := by
+  supp_cases hmem
+  exact hst
+
+private lemma wordEvalIdeal_step {w : ℕ} (q : WordMultiKeyPrfQuery) (st : WordMultiKeyPrfState) :
+    (ProbComp.eval
+      (memoize (fun _ => BitString.sampleList w) q st.caches >>= fun (y, caches') =>
+        pure (y, { st with caches := caches' }))).map (fun (a, s') => (a, wordToSem s')) =
+      semEvalIdeal w q.slot q.input (wordToSem st) := by
+  simp only [semEvalIdeal, wordToSem, ProbComp.eval_bind, memoize]
+  cases st.caches.lookup q with
+  | some y => simp [pmf_norm]
+  | none =>
+    simp only [pmf_norm, BitString.eval_sampleList, PMF.map_bind, PMF.pure_map, word_caches_update]
+
+private lemma wordEvalReal_inv {n w : ℕ} {family : List Bool → List Bool → List Bool}
+    {q : WordMultiKeyPrfQuery} {st : WordMultiKeyPrfState}
+    (hst : ∀ e ∈ st.keys, e.2.length = n) {a : List Bool} {st' : WordMultiKeyPrfState}
+    (hmem : (a, st') ∈ (ProbComp.eval
+      (memoize (fun _ => BitString.sampleList n) q.slot st.keys >>= fun (k, keys') =>
+        pure ((family k q.input).take w, { st with keys := keys' }))).support) :
+    ∀ e ∈ st'.keys, e.2.length = n := by
+  supp_cases hmem with ⟨⟨k, keys'⟩, hm, _, rfl⟩
+  simp only [ProbComp.eval_memoize, BitString.eval_sampleList] at hm
+  exact memoize_uniformList_len_inv hst hm
+
+private lemma wordEvalReal_step {n w : ℕ} {family : List Bool → List Bool → List Bool}
+    (q : WordMultiKeyPrfQuery) (st : WordMultiKeyPrfState)
+    (hst : ∀ e ∈ st.keys, e.2.length = n)
+    (hlen : ∀ k, k.length = n → (family k q.input).length = w) :
+    (ProbComp.eval
+      (memoize (fun _ => BitString.sampleList n) q.slot st.keys >>= fun (k, keys') =>
+        pure ((family k q.input).take w, { st with keys := keys' }))).map
+        (fun (a, s') => (a, wordToSem s')) =
+      semEvalReal n family q.slot q.input (wordToSem st) := by
+  simp only [semEvalReal, wordToSem, ProbComp.eval_bind, memoize]
+  cases hlu : st.keys.lookup q.slot with
+  | some k =>
+    simp [pmf_norm, List.take_of_length_le (hlen k (hst _ (List.mem_of_lookup_eq_some hlu))).le]
+  | none =>
+    simp only [pmf_norm, BitString.eval_sampleList, PMF.map_bind, PMF.pure_map,
+      lookup_cons_eq_update]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+    simp [List.take_of_length_le (hlen k (BitString.length_of_mem_support_uniformList hk)).le]
+
+private lemma typedEvalIdeal_inv {n w : ℕ} {slot : ℕ} {x : List Bool}
+    {st : MultiKeyPrfState (List Bool) (List Bool) (BitString w)}
+    (hst : ∀ e ∈ st.keys, e.2.length = n)
+    {y : BitString w} {st' : MultiKeyPrfState (List Bool) (List Bool) (BitString w)}
+    (hmem : (y, st') ∈ (ProbComp.eval (evalIdealSlot slot x st)).support) :
+    ∀ e ∈ st'.keys, e.2.length = n := by
+  simp only [evalIdealSlot, list_lookup_decEq] at hmem
+  cases hlu : ((st.caches.lookup slot).getD []).lookup x with
+  | some _ =>
+    rw [hlu] at hmem
+    supp_cases hmem
+    exact hst
+  | none =>
+    rw [hlu] at hmem
+    supp_cases hmem
+    exact hst
+
+private lemma typedEvalIdeal_step {w : ℕ} (slot : ℕ) (x : List Bool)
+    (st : MultiKeyPrfState (List Bool) (List Bool) (BitString w)) :
+    (ProbComp.eval (evalIdealSlot slot x st)).map (fun (y, s') => (List.ofFn y, typedToSem s')) =
+      semEvalIdeal w slot x (typedToSem st) := by
+  simp only [evalIdealSlot, semEvalIdeal, typedToSem, list_lookup_decEq]
+  cases ((st.caches.lookup slot).getD []).lookup x with
+  | some y => simp [pmf_norm]
+  | none =>
+    simp only [pmf_norm, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map, typed_caches_update,
+      BitString.uniformList, PMF.bind_map, Function.comp_def, Option.map_none]
+
+private lemma typedEvalReal_inv {n w : ℕ} {family : List Bool → List Bool → List Bool}
+    {slot : ℕ} {x : List Bool}
+    {st : MultiKeyPrfState (List Bool) (List Bool) (BitString w)}
+    (hst : ∀ e ∈ st.keys, e.2.length = n)
+    {y : BitString w} {st' : MultiKeyPrfState (List Bool) (List Bool) (BitString w)}
+    (hmem : (y, st') ∈ (ProbComp.eval
+      (evalRealSlot (BitString.sampleList n) (wordPrfEval family w) slot x st)).support) :
+    ∀ e ∈ st'.keys, e.2.length = n := by
+  simp only [evalRealSlot] at hmem
+  cases hlu : st.keys.lookup slot with
+  | some _ =>
+    rw [hlu] at hmem
+    supp_cases hmem
+    exact hst
+  | none =>
+    rw [hlu] at hmem
+    simp only [pmf_norm, BitString.eval_sampleList] at hmem
+    supp_cases hmem with ⟨k, hk, _, rfl⟩
+    intro e he
+    rw [List.mem_cons] at he
+    exact he.elim (fun h => h ▸ BitString.length_of_mem_support_uniformList hk) (hst e)
+
+private lemma typedEvalReal_step {n w : ℕ} {family : List Bool → List Bool → List Bool}
+    (slot : ℕ) (x : List Bool)
+    (st : MultiKeyPrfState (List Bool) (List Bool) (BitString w))
+    (hst : ∀ e ∈ st.keys, e.2.length = n)
+    (hlen : ∀ k, k.length = n → (family k x).length = w) :
+    (ProbComp.eval
+      (evalRealSlot (BitString.sampleList n) (wordPrfEval family w) slot x st)).map
+        (fun (y, s') => (List.ofFn y, typedToSem s')) =
+      semEvalReal n family slot x (typedToSem st) := by
+  simp only [evalRealSlot, semEvalReal, typedToSem]
+  cases hlu : st.keys.lookup slot with
+  | some k =>
+    simp [pmf_norm, wordPrfEval,
+      BitString.ofFn_ofList (hlen k (hst _ (List.mem_of_lookup_eq_some hlu)))]
+  | none =>
+    simp only [pmf_norm, BitString.eval_sampleList, PMF.map_bind, PMF.pure_map]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+    have hkl := BitString.length_of_mem_support_uniformList hk
+    simp [wordPrfEval, BitString.ofFn_ofList (hlen k hkl), lookup_cons_eq_update]
+
 /-- Exact `PMF` law equality between `multiKeyPrfWordGame` and `multiKeyPrfExperiment` for both
 worlds `ideal : Bool`, whenever `family` outputs `outLen n`-bit words on `n`-bit keys and valid
 queries. -/
@@ -607,55 +680,27 @@ theorem eval_multiKeyPrfWordGame_eq_typed (valid : ℕ → List Bool → Bool) (
     ProbComp.eval (multiKeyPrfWordGame valid outLen Q family P ideal n) =
       ProbComp.eval (multiKeyPrfExperiment (BitString.sampleList n)
         (wordPrfEval family (outLen n)) (P.toTyped valid outLen Q n) ideal) := by
-  let invWord (st : WordMultiKeyPrfState) : Prop := ∀ e ∈ st.keys, e.2.length = n
-  let invTyped (st : MultiKeyPrfState (List Bool) (List Bool) (BitString (outLen n))) : Prop :=
-    ∀ e ∈ st.keys, e.2.length = n
   have hword : ProbComp.eval (multiKeyPrfWordGame valid outLen Q family P ideal n) =
       (ProbOracleComp.runWith (semGameOracle valid outLen Q family ideal n) (P n [])
         ⟨fun _ => none, fun _ _ => none⟩).map Prod.fst := by
     rw [multiKeyPrfWordGame, ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith]
-    exact runWith_map_fst_of_deterministic_inv _ _ wordToSem invWord
+    exact runWith_map_fst_of_deterministic_inv _ _ wordToSem
+      (fun st => ∀ e ∈ st.keys, e.2.length = n)
       (fun req st hst a st' hmem => by
         simp only [multiKeyPrfWordOracle] at hmem
         split_ifs at hmem with hqv hi
-        · rcases (PMF.mem_support_bind_iff _ _ _).mp
-            (by simpa only [ProbComp.eval_bind] using hmem) with ⟨⟨y, caches'⟩, _, hmem'⟩
-          rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem'
-          rcases Prod.mk.inj hmem' with ⟨_, rfl⟩
-          exact hst
-        · rcases (PMF.mem_support_bind_iff _ _ _).mp
-            (by simpa only [ProbComp.eval_bind, ProbComp.eval_memoize,
-              BitString.eval_sampleList] using hmem) with ⟨⟨k, keys'⟩, hm, hmem'⟩
-          rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem'
-          rcases Prod.mk.inj hmem' with ⟨_, rfl⟩
-          exact memoize_uniformList_len_inv hst hm
-        · rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
-          rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-          exact hst)
+        · exact wordEvalIdeal_inv hst hmem
+        · exact wordEvalReal_inv hst hmem
+        · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+          exact hmem.2 ▸ hst)
       (fun req st hst => by
-        simp only [multiKeyPrfWordOracle, semGameOracle, wordToSem]
+        simp only [multiKeyPrfWordOracle, semGameOracle]
         split_ifs with hqv hi
-        · simp only [semEvalIdeal, ProbComp.eval_bind, ProbComp.eval_memoize,
-            BitString.eval_sampleList]
-          simp only [memoize]
-          cases st.caches.lookup (wordMultiKeyPrfQueryDecoder.decode req.2) with
-          | some y => simp [pmf_norm]
-          | none => simp only [pmf_norm, PMF.map_bind, PMF.pure_map, word_caches_update]
+        · exact wordEvalIdeal_step _ st
         · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
-          simp only [semEvalReal, ProbComp.eval_bind, ProbComp.eval_memoize,
-            BitString.eval_sampleList]
-          simp only [memoize]
-          cases hlu : st.keys.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot with
-          | some k =>
-            have hk : k.length = n := hst _ (mem_of_list_lookup hlu)
-            simp [pmf_norm, List.take_of_length_le (hlen k _ hk hqv.2).le]
-          | none =>
-            simp only [pmf_norm, PMF.map_bind, PMF.pure_map, keys_lookup_update]
-            refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-            have hkl := BitString.length_of_mem_support_uniformList hk
-            simp [List.take_of_length_le (hlen k _ hkl hqv.2).le]
+          exact wordEvalReal_step _ st hst fun k hk => hlen k _ hk hqv.2
         · simp [pmf_norm])
-      (P n []) ⟨[], []⟩ (by simp [invWord])
+      (P n []) ⟨[], []⟩ (by simp)
   have htyped :
       ProbComp.eval (multiKeyPrfExperiment (BitString.sampleList n)
         (wordPrfEval family (outLen n)) (P.toTyped valid outLen Q n) ideal) =
@@ -663,144 +708,76 @@ theorem eval_multiKeyPrfWordGame_eq_typed (valid : ℕ → List Bool → Bool) (
         ⟨fun _ => none, fun _ _ => none⟩).map Prod.fst := by
     simp only [multiKeyPrfExperiment, WordMultiKeyPrfDistinguisher.toTyped, ProbComp.eval_map,
       ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
-    exact runWith_map_fst_of_deterministic_inv _ _ typedToSem invTyped
+    exact runWith_map_fst_of_deterministic_inv _ _ typedToSem
+      (fun st => ∀ e ∈ st.keys, e.2.length = n)
       (fun req st hst a st' hmem => by
-        by_cases hqv : (wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n ∧
-            valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input = true
-        · have hqv' : (decide ((wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n) &&
-              valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input) = true := by
-            simp [hqv.1, hqv.2]
-          simp only [hqv', ↓reduceIte, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query] at hmem
-          cases ideal with
-          | true =>
-            simp only [↓reduceIte, evalIdealSlot, list_lookup_decEq] at hmem
-            cases hlu : ((st.caches.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot).getD
-                []).lookup (wordMultiKeyPrfQueryDecoder.decode req.2).input with
-            | some y =>
-              rw [hlu] at hmem
-              simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hmem
-              rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-              exact hst
-            | none =>
-              rw [hlu] at hmem
-              simp only [pmf_norm, PMF.map_bind, PMF.pure_map, PMF.mem_support_bind_iff,
-                PMF.mem_support_pure_iff] at hmem
-              obtain ⟨_, _, heq⟩ := hmem
-              rcases Prod.mk.inj heq with ⟨_, rfl⟩
-              exact hst
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, evalRealSlot] at hmem
-            cases hlu : st.keys.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot with
-            | some k =>
-              rw [hlu] at hmem
-              simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hmem
-              rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-              exact hst
-            | none =>
-              rw [hlu] at hmem
-              simp only [pmf_norm, BitString.eval_sampleList, PMF.map_bind, PMF.pure_map,
-                PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-              obtain ⟨k, hk, heq⟩ := hmem
-              rcases Prod.mk.inj heq with ⟨_, rfl⟩
-              intro e he
-              simp only [id_eq, List.mem_cons] at he
-              exact he.elim (fun h => h ▸ BitString.length_of_mem_support_uniformList hk) (hst e)
-        · have hqv' : (decide ((wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n) &&
-              valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input) = false := by
-            simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
-            by_cases hs : (wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n
-            · right; exact Bool.eq_false_iff.mpr fun hv => hqv ⟨hs, hv⟩
-            · left; exact hs
-          simp only [hqv', Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-            PMF.mem_support_pure_iff] at hmem
-          rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-          exact hst)
+        cases ideal <;>
+          simp only [Bool.false_eq_true, ↓reduceIte] at hmem <;>
+          split_ifs at hmem with hqv
+        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+            PMF.mem_support_map_iff] at hmem
+          obtain ⟨⟨y, s'⟩, hm, hEq⟩ := hmem
+          exact (Prod.mk.inj hEq).2 ▸ typedEvalReal_inv hst hm
+        · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+          exact hmem.2 ▸ hst
+        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+            PMF.mem_support_map_iff] at hmem
+          obtain ⟨⟨y, s'⟩, hm, hEq⟩ := hmem
+          exact (Prod.mk.inj hEq).2 ▸ typedEvalIdeal_inv hst hm
+        · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+          exact hmem.2 ▸ hst)
       (fun req st hst => by
-        dsimp only [semGameOracle, typedToSem]
-        by_cases hqv : (wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n ∧
-            valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input = true
-        · have hqv' : (decide ((wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n) &&
-              valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input) = true := by
-            simp [hqv.1, hqv.2]
-          simp only [hqv', ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-          cases ideal with
-          | true =>
-            simp only [↓reduceIte, evalIdealSlot, semEvalIdeal, list_lookup_decEq]
-            cases ((st.caches.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot).getD
-                []).lookup (wordMultiKeyPrfQueryDecoder.decode req.2).input with
-            | some y => simp [pmf_norm]
-            | none =>
-              simp only [pmf_norm, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
-                typed_caches_update, BitString.uniformList, PMF.bind_map, Function.comp_def,
-                Prod.map_apply, id_eq, Option.map_none]
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, evalRealSlot, semEvalReal]
-            cases hlu : st.keys.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot with
-            | some k =>
-              have hk : k.length = n := hst _ (mem_of_list_lookup hlu)
-              simp [pmf_norm, wordPrfEval, BitString.ofFn_ofList (hlen k _ hk hqv.2)]
-            | none =>
-              simp only [pmf_norm, BitString.eval_sampleList, PMF.map_bind, PMF.pure_map]
-              refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-              have hkl := BitString.length_of_mem_support_uniformList hk
-              simp [wordPrfEval, BitString.ofFn_ofList (hlen k _ hkl hqv.2), keys_lookup_update]
-        · have hqv' : (decide ((wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n) &&
-              valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input) = false := by
-            simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
-            by_cases hs : (wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n
-            · right; exact Bool.eq_false_iff.mpr fun hv => hqv ⟨hs, hv⟩
-            · left; exact hs
-          simp [hqv', ProbOracleComp.runWith_pure, pmf_norm])
-      (P n []) ⟨[], []⟩ (by simp [invTyped])
+        dsimp only [semGameOracle]
+        cases ideal <;>
+          simp only [Bool.false_eq_true, ↓reduceIte] <;>
+          split_ifs with hqv
+        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
+          simpa only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
+            Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq] using
+            typedEvalReal_step (family := family) (w := outLen n) _ _ st hst
+              fun k hk => hlen k _ hk hqv.2
+        · simp [ProbOracleComp.runWith_pure, pmf_norm]
+        · simpa only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
+            Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq] using
+            typedEvalIdeal_step (w := outLen n) _ _ st
+        · simp [ProbOracleComp.runWith_pure, pmf_norm])
+      (P n []) ⟨[], []⟩ (by simp)
   exact hword.trans htyped.symm
 
-private noncomputable def semSlotRealOracle (valid : ℕ → List Bool → Bool) (outLen Q : ℕ → ℕ)
-    (family : List Bool → List Bool → List Bool) (n slotStar : ℕ) (chalKey : List Bool)
-    (req : Unit × List Bool) (fs : SemMultiState) : PMF (List Bool × SemMultiState) :=
-  let q := wordMultiKeyPrfQueryDecoder.decode req.2
-  if q.slot < Q n && valid n q.input then
-    if q.slot < slotStar then semEvalIdeal (outLen n) q.slot q.input fs
-    else if q.slot = slotStar then PMF.pure (family chalKey q.input, fs)
-    else semEvalReal n family q.slot q.input fs
-  else PMF.pure ([], fs)
+private noncomputable def semIdealChal (w : ℕ) (x : List Bool)
+    (ext : List Bool → Option (List Bool)) :
+    PMF (List Bool × (List Bool → Option (List Bool))) :=
+  match ext x with
+  | some y => PMF.pure (y, ext)
+  | none => (BitString.uniformList w).bind fun y => PMF.pure (y, Function.update ext x (some y))
 
-private noncomputable def semSlotIdealOracle (valid : ℕ → List Bool → Bool) (outLen Q : ℕ → ℕ)
-    (family : List Bool → List Bool → List Bool) (n slotStar : ℕ)
-    (req : Unit × List Bool) (fs : SemExtState) : PMF (List Bool × SemExtState) :=
+private noncomputable def semSlotOracle {SemExt : Type} (valid : ℕ → List Bool → Bool)
+    (outLen Q : ℕ → ℕ) (family : List Bool → List Bool → List Bool) (n slotStar : ℕ)
+    (semChal : List Bool → SemExt → PMF (List Bool × SemExt))
+    (req : Unit × List Bool) (fs : SemMultiState × SemExt) :
+    PMF (List Bool × (SemMultiState × SemExt)) :=
   let q := wordMultiKeyPrfQueryDecoder.decode req.2
   if q.slot < Q n && valid n q.input then
     if q.slot < slotStar then
-      match fs.caches q.slot q.input with
-      | some y => PMF.pure (y, fs)
-      | none => (BitString.uniformList (outLen n)).bind fun y =>
-          PMF.pure (y, SemExtState.mk fs.keys
-            (Function.update fs.caches q.slot (Function.update (fs.caches q.slot) q.input (some y)))
-            fs.ext)
+      (semEvalIdeal (outLen n) q.slot q.input fs.1).map fun (y, s') => (y, s', fs.2)
     else if q.slot = slotStar then
-      match fs.ext q.input with
-      | some y => PMF.pure (y, fs)
-      | none => (BitString.uniformList (outLen n)).bind fun y =>
-          PMF.pure (y, SemExtState.mk fs.keys fs.caches
-            (Function.update fs.ext q.input (some y)))
+      (semChal q.input fs.2).map fun (y, e') => (y, fs.1, e')
     else
-      match fs.keys q.slot with
-      | some k => PMF.pure (family k q.input, fs)
-      | none => (BitString.uniformList n).bind fun k =>
-          PMF.pure (family k q.input,
-            SemExtState.mk (Function.update fs.keys q.slot (some k)) fs.caches fs.ext)
+      (semEvalReal n family q.slot q.input fs.1).map fun (y, s') => (y, s', fs.2)
   else PMF.pure ([], fs)
 
 private noncomputable def semSlotGame (valid : ℕ → List Bool → Bool) (outLen Q : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (P : WordMultiKeyPrfDistinguisher)
     (n slotStar : ℕ) (b : Bool) : Game :=
   if b then
-    (ProbOracleComp.runWith (semSlotIdealOracle valid outLen Q family n slotStar) (P n [])
-      ⟨fun _ => none, fun _ _ => none, fun _ => none⟩).map Prod.fst
+    (ProbOracleComp.runWith
+      (semSlotOracle valid outLen Q family n slotStar (semIdealChal (outLen n)))
+      (P n []) (⟨fun _ => none, fun _ _ => none⟩, fun _ => none)).map Prod.fst
   else
     (BitString.uniformList n).bind fun chalKey =>
-      (ProbOracleComp.runWith (semSlotRealOracle valid outLen Q family n slotStar chalKey)
-        (P n []) ⟨fun _ => none, fun _ _ => none⟩).map Prod.fst
+      (ProbOracleComp.runWith
+        (semSlotOracle valid outLen Q family n slotStar fun x () => PMF.pure (family chalKey x, ()))
+        (P n []) (⟨fun _ => none, fun _ _ => none⟩, ())).map Prod.fst
 
 private noncomputable def wordSlotProg (valid : ℕ → List Bool → Bool) (outLen Q : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (P : WordMultiKeyPrfDistinguisher)
@@ -831,6 +808,91 @@ private noncomputable def typedSlotProg (valid : ℕ → List Bool → Bool) (ou
     (typedSlotHandler outLen family n slotStar) (P.toTyped valid outLen Q n)).run ⟨[], []⟩
   return res
 
+private lemma eval_wordSlot_runState_eq_sem {Ext SemExt : Type}
+    (valid : ℕ → List Bool → Bool) (outLen Q : ℕ → ℕ)
+    (family : List Bool → List Bool → List Bool) (P : WordMultiKeyPrfDistinguisher)
+    (n slotStar : ℕ)
+    (hlen : ∀ key query, key.length = n → valid n query = true →
+      (family key query).length = outLen n)
+    (O : Unit × List Bool → StateT Ext ProbComp (List Bool))
+    (semChal : List Bool → SemExt → PMF (List Bool × SemExt))
+    (extRep : Ext → SemExt) (extInv : Ext → Prop) (ext₀ : Ext) (hext₀ : extInv ext₀)
+    (hchalInv : ∀ x ext, valid n x = true → extInv ext →
+      ∀ y ext', (y, ext') ∈ (ProbComp.eval ((O ((), x)).run ext)).support → extInv ext')
+    (hchalStep : ∀ x ext, valid n x = true → extInv ext →
+      (ProbComp.eval ((O ((), x)).run ext)).map (fun (y, e') => (y.take (outLen n), extRep e')) =
+        semChal x (extRep ext)) :
+    ProbComp.eval (Prod.fst <$>
+      ((wordSlotProg valid outLen Q family P n slotStar).runState O).run ext₀) =
+    (ProbOracleComp.runWith (semSlotOracle valid outLen Q family n slotStar semChal) (P n [])
+      (⟨fun _ => none, fun _ _ => none⟩, extRep ext₀)).map Prod.fst := by
+  have hrun :
+      ProbComp.eval (Prod.fst <$>
+        ((wordSlotProg valid outLen Q family P n slotStar).runState O).run ext₀) =
+      (ProbOracleComp.runWith
+        (fun req (s : WordMultiKeyPrfState × Ext) =>
+          ((fun ⟨⟨r, s'⟩, t'⟩ => (r, s', t')) <$>
+            (((wordSlotPrfHandler valid outLen Q family n slotStar req s.1).runState O).run
+              s.2)).eval)
+        (P n []) (⟨[], []⟩, ext₀)).map Prod.fst := by
+    simp only [wordSlotProg, ProbOracleComp.runState_map, ProbOracleComp.runState_simulateState,
+      StateT.run_map, ProbComp.eval_map, ProbOracleComp.eval_runState, PMF.map_comp,
+      Function.comp_def]
+    rfl
+  rw [hrun]
+  exact runWith_map_fst_of_deterministic_inv _ _ (Prod.map wordToSem extRep)
+    (fun s => (∀ e ∈ s.1.keys, e.2.length = n) ∧ extInv s.2)
+    (fun req ⟨st, ext⟩ ⟨hst, hext⟩ a ⟨st', ext'⟩ hmem => by
+      simp only [wordSlotPrfHandler] at hmem
+      split_ifs at hmem with hqv hlt heq
+      · simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
+          ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift, StateT.run_pure,
+          pmf_norm] at hmem
+        supp_cases hmem
+        exact ⟨hst, hext⟩
+      · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
+        simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_map,
+          ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
+          StateT.run_map, StateT.run_pure, pmf_norm] at hmem
+        supp_cases hmem with ⟨⟨y, ext₁⟩, hm, _, rfl, heq'⟩
+        exact ⟨hst, heq' ▸ hchalInv _ _ hqv.2 hext y ext₁ hm⟩
+      · simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
+          ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift, StateT.run_pure,
+          ProbComp.eval_memoize, BitString.eval_sampleList, pmf_norm] at hmem
+        supp_cases hmem with ⟨⟨k, keys'⟩, hm, _, rfl, rfl⟩
+        exact ⟨memoize_uniformList_len_inv hst hm, hext⟩
+      · simp only [ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_map,
+          ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+        rcases hmem with ⟨_, rfl, rfl⟩
+        exact ⟨hst, hext⟩)
+    (fun req ⟨st, ext⟩ ⟨hst, hext⟩ => by
+      simp only [wordSlotPrfHandler, semSlotOracle, Prod.map]
+      split_ifs with hqv hlt heq
+      · have h := congrArg (PMF.map fun (y, s') => (y, s', extRep ext))
+          (wordEvalIdeal_step (w := outLen n) (wordMultiKeyPrfQueryDecoder.decode req.2) st)
+        simpa only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
+          ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift, StateT.run_pure,
+          ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, PMF.map_bind,
+          PMF.pure_map, PMF.map_comp, Function.comp_def, ← PMF.bind_pure_comp] using h
+      · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
+        have h := congrArg (PMF.map fun (y, e') => (y, wordToSem st, e'))
+          (hchalStep _ _ hqv.2 hext)
+        simpa only [ProbOracleComp.runState_bind, ProbOracleComp.runState_map,
+          ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
+          StateT.run_map, StateT.run_pure, ProbComp.eval_map, ProbComp.eval_bind,
+          ProbComp.eval_pure, pmf_norm, PMF.map_bind, PMF.pure_map, PMF.map_comp,
+          Function.comp_def, ← PMF.bind_pure_comp] using h
+      · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
+        have h := congrArg (PMF.map fun (y, s') => (y, s', extRep ext))
+          (wordEvalReal_step (family := family) (w := outLen n)
+            (wordMultiKeyPrfQueryDecoder.decode req.2) st hst fun k hk => hlen k _ hk hqv.2)
+        simpa only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
+          ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift, StateT.run_pure,
+          ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, PMF.map_bind,
+          PMF.pure_map, PMF.map_comp, Function.comp_def, ← PMF.bind_pure_comp] using h
+      · simp [ProbOracleComp.runState_pure, StateT.run_pure, pmf_norm])
+    (P n []) (⟨[], []⟩, ext₀) ⟨by simp, hext₀⟩
+
 private lemma eval_wordSlot_eq_sem (valid : ℕ → List Bool → Bool) (outLen Q : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (P : WordMultiKeyPrfDistinguisher)
     (n slotStar : ℕ) (b : Bool)
@@ -852,165 +914,127 @@ private lemma eval_wordSlot_eq_sem (valid : ℕ → List Bool → Bool) (outLen 
       BitString.eval_sampleList]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun chalKey hchal => ?_
     have hcl := BitString.length_of_mem_support_uniformList hchal
-    have hrun :
-        ProbComp.eval ((wordSlotProg valid outLen Q family P n slotStar).run
-          fun req => pure (prfOracleOn (valid n) family chalKey req.2)) =
-        (ProbOracleComp.runWith
-          (fun req st => ProbComp.eval
-            ((wordSlotPrfHandler valid outLen Q family n slotStar req st).run
-              fun r => pure (prfOracleOn (valid n) family chalKey r.2)))
-          (P n []) ⟨[], []⟩).map Prod.fst := by
-      simp only [wordSlotProg, ProbOracleComp.run_map, ProbOracleComp.run_simulateState,
-        ProbComp.eval_map, ProbOracleComp.eval_runState]
-      rfl
-    rw [hrun]
-    exact runWith_map_fst_of_deterministic_inv _ _ wordToSem
-      (fun st => ∀ e ∈ st.keys, e.2.length = n)
-      (fun req st hst a st' hmem => by
-        simp only [wordSlotPrfHandler] at hmem
-        split_ifs at hmem with hqv hlt heq
-        · rcases (PMF.mem_support_bind_iff _ _ _).mp
-            (by simpa only [ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-              ProbOracleComp.run_pure, ProbComp.eval_bind] using hmem) with ⟨⟨y, caches'⟩, _, hmem'⟩
-          rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem'
-          rcases Prod.mk.inj hmem' with ⟨_, rfl⟩
-          exact hst
-        · simp only [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
-            ProbOracleComp.run_pure, pmf_norm, PMF.mem_support_pure_iff] at hmem
-          rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-          exact hst
-        · rcases (PMF.mem_support_bind_iff _ _ _).mp
-            (by simpa only [ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-              ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_memoize,
-              BitString.eval_sampleList] using hmem) with ⟨⟨k, keys'⟩, hm, hmem'⟩
-          rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem'
-          rcases Prod.mk.inj hmem' with ⟨_, rfl⟩
-          exact memoize_uniformList_len_inv hst hm
-        · simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
-          rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-          exact hst)
-      (fun req st hst => by
-        simp only [wordSlotPrfHandler, semSlotRealOracle, wordToSem]
-        split_ifs with hqv hlt heq
-        · simp only [semEvalIdeal, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-            ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_memoize,
-            BitString.eval_sampleList]
-          simp only [memoize]
-          cases st.caches.lookup (wordMultiKeyPrfQueryDecoder.decode req.2) with
-          | some y => simp [pmf_norm]
-          | none => simp only [pmf_norm, PMF.map_bind, PMF.pure_map, word_caches_update]
-        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
-          simp only [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
-            ProbOracleComp.run_pure, prfOracleOn, hqv.2, ↓reduceIte,
-            List.take_of_length_le (hlen chalKey _ hcl hqv.2).le, pmf_norm]
-        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
-          simp only [semEvalReal, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-            ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_memoize,
-            BitString.eval_sampleList]
-          simp only [memoize]
-          cases hlu : st.keys.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot with
-          | some k =>
-            have hk : k.length = n := hst _ (mem_of_list_lookup hlu)
-            simp [pmf_norm, List.take_of_length_le (hlen k _ hk hqv.2).le]
-          | none =>
-            simp only [pmf_norm, PMF.map_bind, PMF.pure_map, keys_lookup_update]
-            refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-            have hkl := BitString.length_of_mem_support_uniformList hk
-            simp [List.take_of_length_le (hlen k _ hkl hqv.2).le]
-        · simp [ProbOracleComp.run_pure, pmf_norm])
-      (P n []) ⟨[], []⟩ (by simp)
+    rw [eval_run_eq_runState_unit]
+    exact eval_wordSlot_runState_eq_sem valid outLen Q family P n slotStar hlen
+      (fun req () => (·, ()) <$> pure (prfOracleOn (valid n) family chalKey req.2))
+      (fun x () => PMF.pure (family chalKey x, ())) id (fun _ => True) () trivial
+      (fun _ _ _ _ _ _ _ => trivial)
+      (fun x () hx _ => by
+        simp [StateT.run, prfOracleOn, hx, List.take_of_length_le (hlen chalKey x hcl hx).le,
+          pmf_norm])
   | true =>
     simp only [↓reduceIte, semSlotGame]
-    let O := fun req : Unit × List Bool => cachedRandomFunctionOracle (valid n) (outLen n) req.2
-    have hrun :
-        ProbComp.eval (Prod.fst <$>
-          ((wordSlotProg valid outLen Q family P n slotStar).runState O).run []) =
-        (ProbOracleComp.runWith
-          (fun req (s : WordMultiKeyPrfState × List (List Bool × List Bool)) =>
-            ((fun ⟨⟨r, s'⟩, t'⟩ => (r, s', t')) <$>
-              (((wordSlotPrfHandler valid outLen Q family n slotStar req s.1).runState O).run
-                s.2)).eval)
-          (P n []) (⟨[], []⟩, [])).map Prod.fst := by
-      simp only [wordSlotProg, ProbOracleComp.runState_map, ProbOracleComp.runState_simulateState,
-        StateT.run_map, ProbComp.eval_map, ProbOracleComp.eval_runState, PMF.map_comp,
+    exact eval_wordSlot_runState_eq_sem valid outLen Q family P n slotStar hlen
+      (fun req => cachedRandomFunctionOracle (valid n) (outLen n) req.2)
+      (semIdealChal (outLen n)) (fun ext x => ext.lookup x)
+      (fun ext => ∀ e ∈ ext, e.2.length = outLen n) [] (by simp)
+      (fun x ext hx hext y ext' hm => by
+        simp only [cachedRandomFunctionOracle, cachedSamplerOracle, hx, ↓reduceIte, StateT.run,
+          ProbComp.eval_memoize, BitString.eval_sampleList] at hm
+        exact memoize_uniformList_len_inv hext hm)
+      (fun x ext hx hext => by
+        simp only [cachedRandomFunctionOracle, cachedSamplerOracle, hx, ↓reduceIte, StateT.run,
+          semIdealChal, memoize]
+        cases hlu : ext.lookup x with
+        | some y =>
+          simp [pmf_norm, List.take_of_length_le (hext _ (List.mem_of_lookup_eq_some hlu)).le]
+        | none =>
+          simp only [pmf_norm, BitString.eval_sampleList, PMF.map_bind, PMF.pure_map,
+            lookup_cons_eq_update]
+          refine Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_
+          simp [List.take_of_length_le (BitString.length_of_mem_support_uniformList hy).le])
+
+private lemma eval_typedSlot_runState_eq_sem {Ext SemExt : Type}
+    (valid : ℕ → List Bool → Bool) (outLen Q : ℕ → ℕ)
+    (family : List Bool → List Bool → List Bool) (P : WordMultiKeyPrfDistinguisher)
+    (n slotStar : ℕ)
+    (hlen : ∀ key query, key.length = n → valid n query = true →
+      (family key query).length = outLen n)
+    (O : List Bool → StateT Ext ProbComp (BitString (outLen n)))
+    (semChal : List Bool → SemExt → PMF (List Bool × SemExt))
+    (extRep : Ext → SemExt) (ext₀ : Ext)
+    (hchalStep : ∀ x ext, valid n x = true →
+      (ProbComp.eval ((O x).run ext)).map (fun (y, e') => (List.ofFn y, extRep e')) =
+        semChal x (extRep ext)) :
+    ProbComp.eval (Prod.fst <$>
+      ((typedSlotProg valid outLen Q family P n slotStar).runState O).run ext₀) =
+    (ProbOracleComp.runWith (semSlotOracle valid outLen Q family n slotStar semChal) (P n [])
+      (⟨fun _ => none, fun _ _ => none⟩, extRep ext₀)).map Prod.fst := by
+  have hrun :
+      ProbComp.eval (Prod.fst <$>
+        ((typedSlotProg valid outLen Q family P n slotStar).runState O).run ext₀) =
+      (ProbOracleComp.runWith
+        (fun (req : Unit × List Bool)
+            (s : MultiKeyPrfState (List Bool) (List Bool) (BitString (outLen n)) × Ext) =>
+          let q := wordMultiKeyPrfQueryDecoder.decode req.2
+          if q.slot < Q n && valid n q.input then
+            ((fun ⟨⟨y, s'⟩, t'⟩ => (List.ofFn y, s', t')) <$>
+              (((typedSlotHandler outLen family n slotStar ⟨q.slot, q.input⟩ s.1).runState O).run
+                s.2)).eval
+          else PMF.pure ([], s))
+        (P n []) (⟨[], []⟩, ext₀)).map Prod.fst := by
+    simp only [typedSlotProg, WordMultiKeyPrfDistinguisher.toTyped, ProbOracleComp.runState_bind,
+      ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure,
+      ProbOracleComp.runState_simulateState, ProbComp.eval_map, ProbComp.eval_bind,
+      ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate, ProbComp.eval_pure,
+      PMF.map_bind, PMF.bind_map, PMF.pure_map, Function.comp_def]
+    refine congrArg (fun O' => (ProbOracleComp.runWith O' (P n [])
+      ((⟨[], []⟩ : MultiKeyPrfState (List Bool) (List Bool) (BitString (outLen n))), ext₀)).map
+      Prod.fst) ?_
+    funext req s
+    split_ifs
+    · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, pmf_norm, PMF.map_comp,
         Function.comp_def]
       rfl
-    change ProbComp.eval (Prod.fst <$>
-      ((wordSlotProg valid outLen Q family P n slotStar).runState O).run []) = _
-    rw [hrun]
-    exact runWith_map_fst_of_deterministic_inv _ _ wordExtToSem
-      (fun s => (∀ e ∈ s.1.keys, e.2.length = n) ∧ (∀ e ∈ s.2, e.2.length = outLen n))
-      (fun req ⟨st, ext⟩ ⟨hst, hext⟩ a ⟨st', ext'⟩ hmem => by
-        simp only [wordSlotPrfHandler] at hmem
-        split_ifs at hmem with hqv hlt heq
-        · simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
-            ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift, StateT.run_pure,
-            pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-          obtain ⟨⟨y, caches'⟩, _, _, ⟨rfl, rfl⟩⟩ := hmem
-          exact ⟨hst, hext⟩
-        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
-          simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_map,
-            ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
-            StateT.run_map, StateT.run_pure] at hmem
-          simp only [O, StateT.run, cachedRandomFunctionOracle, cachedSamplerOracle, hqv.2,
-            ↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_memoize,
-            BitString.eval_sampleList, pmf_norm, PMF.mem_support_bind_iff,
-            PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-          obtain ⟨⟨y, ext₁⟩, hm, _, ⟨rfl, rfl⟩⟩ := hmem
-          exact ⟨hst, memoize_uniformList_len_inv hext hm⟩
-        · simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
-            ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift, StateT.run_pure,
-            ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_memoize, BitString.eval_sampleList,
-            pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-          obtain ⟨⟨k, keys'⟩, hm, _, ⟨rfl, rfl⟩⟩ := hmem
-          exact ⟨memoize_uniformList_len_inv hst hm, hext⟩
-        · simp only [ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_map,
-            ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-          rcases hmem with ⟨_, ⟨rfl, rfl⟩⟩
-          exact ⟨hst, hext⟩)
-      (fun req ⟨st, ext⟩ ⟨hst, hext⟩ => by
-        simp only [wordSlotPrfHandler, semSlotIdealOracle, wordExtToSem]
-        split_ifs with hqv hlt heq
-        · simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
-            ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift, StateT.run_pure,
-            ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_memoize, BitString.eval_sampleList]
-          simp only [memoize]
-          cases st.caches.lookup (wordMultiKeyPrfQueryDecoder.decode req.2) with
-          | some y => simp [pmf_norm]
-          | none => simp only [pmf_norm, PMF.map_bind, PMF.pure_map, word_caches_update]
-        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
-          simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_map,
-            ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
-            StateT.run_map, StateT.run_pure]
-          simp only [O, StateT.run, cachedRandomFunctionOracle, cachedSamplerOracle, hqv.2,
-            ↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_memoize,
-            BitString.eval_sampleList]
-          simp only [memoize]
-          cases hlu : ext.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).input with
-          | some y =>
-            have hyl : y.length = outLen n := hext _ (mem_of_list_lookup hlu)
-            simp [pmf_norm, List.take_of_length_le hyl.le]
-          | none =>
-            simp only [pmf_norm, PMF.map_bind, PMF.pure_map, word_ext_lookup_update]
-            refine Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_
-            have hyl := BitString.length_of_mem_support_uniformList hy
-            simp [List.take_of_length_le hyl.le]
-        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
-          simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
-            ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_lift, StateT.run_pure,
-            ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_memoize, BitString.eval_sampleList]
-          simp only [memoize]
-          cases hlu : st.keys.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot with
-          | some k =>
-            have hk : k.length = n := hst _ (mem_of_list_lookup hlu)
-            simp [pmf_norm, List.take_of_length_le (hlen k _ hk hqv.2).le]
-          | none =>
-            simp only [pmf_norm, PMF.map_bind, PMF.pure_map, keys_lookup_update]
-            refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-            have hkl := BitString.length_of_mem_support_uniformList hk
-            simp [List.take_of_length_le (hlen k _ hkl hqv.2).le]
-        · simp [ProbOracleComp.runState_pure, StateT.run_pure, pmf_norm])
-      (P n []) (⟨[], []⟩, []) (by simp)
+    · simp [ProbOracleComp.runWith_pure]
+  rw [hrun]
+  exact runWith_map_fst_of_deterministic_inv _ _ (Prod.map typedToSem extRep)
+    (fun s => ∀ e ∈ s.1.keys, e.2.length = n)
+    (fun req ⟨st, ext⟩ hst a ⟨st', ext'⟩ hmem => by
+      dsimp only at hmem
+      split_ifs at hmem with hqv
+      · simp only [typedSlotHandler] at hmem
+        split_ifs at hmem
+        · simp only [ProbOracleComp.runState_sample, StateT.run_lift, pmf_norm] at hmem
+          supp_cases hmem with ⟨⟨y, st₁⟩, hm, _, rfl, rfl⟩
+          exact typedEvalIdeal_inv hst hm
+        · simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+            ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure, pmf_norm] at hmem
+          supp_cases hmem
+          exact hst
+        · simp only [ProbOracleComp.runState_sample, StateT.run_lift, pmf_norm] at hmem
+          supp_cases hmem with ⟨⟨y, st₁⟩, hm, _, rfl, rfl⟩
+          exact typedEvalReal_inv hst hm
+      · supp_cases hmem
+        exact hst)
+    (fun req ⟨st, ext⟩ hst => by
+      dsimp only [semSlotOracle, Prod.map]
+      split_ifs with hqv hlt heq
+      · have h := congrArg (PMF.map fun (y, s') => (y, s', extRep ext))
+          (typedEvalIdeal_step (w := outLen n) (wordMultiKeyPrfQueryDecoder.decode req.2).slot
+            (wordMultiKeyPrfQueryDecoder.decode req.2).input st)
+        simpa only [typedSlotHandler, hlt, ↓reduceIte, ProbOracleComp.runState_sample,
+          StateT.run_lift, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+          PMF.map_bind, PMF.pure_map, PMF.map_comp, PMF.bind_bind, PMF.pure_bind,
+          Function.comp_def, ← PMF.bind_pure_comp] using h
+      · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
+        have h := congrArg (PMF.map fun (y, e') => (y, typedToSem st, e'))
+          (hchalStep _ ext hqv.2)
+        simpa only [typedSlotHandler, heq, lt_irrefl, ↓reduceIte, ProbOracleComp.runState_bind,
+          ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
+          StateT.run_pure, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm,
+          PMF.map_bind, PMF.pure_map, PMF.map_comp, Function.comp_def, ← PMF.bind_pure_comp] using h
+      · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
+        have h := congrArg (PMF.map fun (y, s') => (y, s', extRep ext))
+          (typedEvalReal_step (family := family) (w := outLen n)
+            (wordMultiKeyPrfQueryDecoder.decode req.2).slot
+            (wordMultiKeyPrfQueryDecoder.decode req.2).input st hst fun k hk => hlen k _ hk hqv.2)
+        simpa only [typedSlotHandler, hlt, heq, ↓reduceIte, ProbOracleComp.runState_sample,
+          StateT.run_lift, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+          PMF.map_bind, PMF.pure_map, PMF.map_comp, PMF.bind_bind, PMF.pure_bind,
+          Function.comp_def, ← PMF.bind_pure_comp] using h
+      · simp [pmf_norm])
+    (P n []) (⟨[], []⟩, ext₀) (by simp)
 
 private lemma eval_typedSlot_eq_sem (valid : ℕ → List Bool → Bool) (outLen Q : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (P : WordMultiKeyPrfDistinguisher)
@@ -1026,280 +1050,27 @@ private lemma eval_typedSlot_eq_sem (valid : ℕ → List Bool → Bool) (outLen
       BitString.eval_sampleList]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun chalKey hchal => ?_
     have hcl := BitString.length_of_mem_support_uniformList hchal
-    have hrun :
-        ProbComp.eval ((typedSlotProg valid outLen Q family P n slotStar).run
-          fun x => pure (wordPrfEval family (outLen n) chalKey x)) =
-        (ProbOracleComp.runWith
-          (fun (req : Unit × List Bool) st =>
-            let q := wordMultiKeyPrfQueryDecoder.decode req.2
-            if q.slot < Q n && valid n q.input then
-              (((typedSlotHandler outLen family n slotStar ⟨q.slot, q.input⟩ st).run
-                fun x => pure (wordPrfEval family (outLen n) chalKey x)).eval).map
-                fun (y, st') => (List.ofFn y, st')
-            else PMF.pure ([], st))
-          (P n []) ⟨[], []⟩).map Prod.fst := by
-      simp only [typedSlotProg, WordMultiKeyPrfDistinguisher.toTyped, ProbOracleComp.run_bind,
-        ProbOracleComp.run_pure, ProbOracleComp.run_simulateState, ProbComp.eval_bind,
-        ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate, ProbComp.eval_pure]
-      have hstep :
-          (fun (req : Unit × List Bool) st =>
-            ProbOracleComp.runWith
-              (fun qry state =>
-                (((typedSlotHandler outLen family n slotStar qry).run state).run fun x =>
-                  pure (wordPrfEval family (outLen n) chalKey x)).eval)
-              (if (decide ((wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n) &&
-                  valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input) = true then
-                List.ofFn <$> ProbOracleComp.query
-                  ⟨(wordMultiKeyPrfQueryDecoder.decode req.2).slot,
-                    (wordMultiKeyPrfQueryDecoder.decode req.2).input⟩
-              else pure []) st) =
-          (fun (req : Unit × List Bool) st =>
-            if (decide ((wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n) &&
-                valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input) = true then
-              (((typedSlotHandler outLen family n slotStar
-                ⟨(wordMultiKeyPrfQueryDecoder.decode req.2).slot,
-                  (wordMultiKeyPrfQueryDecoder.decode req.2).input⟩ st).run
-                fun x => pure (wordPrfEval family (outLen n) chalKey x)).eval).map
-                fun (y, st') => (List.ofFn y, st')
-            else PMF.pure ([], st)) := by
-        funext req st
-        split_ifs
-        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, pmf_norm]
-          rfl
-        · simp only [ProbOracleComp.runWith_pure, pmf_norm]
-      exact congrArg (fun O => (ProbOracleComp.runWith O (P n [])
-        (⟨[], []⟩ : MultiKeyPrfState (List Bool) (List Bool) (BitString (outLen n)))).map
-        Prod.fst) hstep
-    rw [hrun]
-    exact runWith_map_fst_of_deterministic_inv _ _ typedToSem
-      (fun st => ∀ e ∈ st.keys, e.2.length = n)
-      (fun req st hst a st' hmem => by
-        dsimp only at hmem
-        split_ifs at hmem with hqv
-        · simp only [typedSlotHandler] at hmem
-          split_ifs at hmem
-          · simp only [ProbOracleComp.run_sample, evalIdealSlot, list_lookup_decEq] at hmem
-            cases hlu : ((st.caches.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot).getD
-                []).lookup (wordMultiKeyPrfQueryDecoder.decode req.2).input with
-            | some _ =>
-              rw [hlu] at hmem
-              simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hmem
-              rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-              exact hst
-            | none =>
-              rw [hlu] at hmem
-              simp only [pmf_norm, PMF.map_bind, PMF.pure_map,
-                PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-              obtain ⟨_, _, heq⟩ := hmem
-              rcases Prod.mk.inj heq with ⟨_, rfl⟩
-              exact hst
-          · simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query,
-              ProbOracleComp.run_pure, pmf_norm, PMF.mem_support_pure_iff] at hmem
-            rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-            exact hst
-          · simp only [ProbOracleComp.run_sample, evalRealSlot] at hmem
-            cases hlu : st.keys.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot with
-            | some _ =>
-              rw [hlu] at hmem
-              simp only [ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hmem
-              rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-              exact hst
-            | none =>
-              rw [hlu] at hmem
-              simp only [pmf_norm, BitString.eval_sampleList, PMF.map_bind,
-                PMF.pure_map, PMF.mem_support_bind_iff,
-                PMF.mem_support_pure_iff] at hmem
-              obtain ⟨k, hk, heq⟩ := hmem
-              rcases Prod.mk.inj heq with ⟨_, rfl⟩
-              intro e he
-              rw [List.mem_cons] at he
-              exact he.elim (fun h => h ▸ BitString.length_of_mem_support_uniformList hk) (hst e)
-        · simp only [PMF.mem_support_pure_iff] at hmem
-          rcases Prod.mk.inj hmem with ⟨_, rfl⟩
-          exact hst)
-      (fun req st hst => by
-        dsimp only [semSlotRealOracle, typedToSem]
-        split_ifs with hqv hlt heq
-        · simp only [typedSlotHandler, hlt, ↓reduceIte, ProbOracleComp.run_sample, evalIdealSlot,
-            semEvalIdeal, list_lookup_decEq]
-          cases ((st.caches.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot).getD
-              []).lookup (wordMultiKeyPrfQueryDecoder.decode req.2).input with
-          | some y => simp [pmf_norm]
-          | none =>
-            simp only [pmf_norm, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
-              typed_caches_update, BitString.uniformList, PMF.bind_map, Function.comp_def,
-              Option.map_none]
-        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
-          simp only [typedSlotHandler, heq, lt_irrefl, ↓reduceIte, ProbOracleComp.run_bind,
-            ProbOracleComp.run_query, ProbOracleComp.run_pure, pmf_norm, wordPrfEval,
-            BitString.ofFn_ofList (hlen chalKey _ hcl hqv.2)]
-        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
-          simp only [typedSlotHandler, hlt, heq, ↓reduceIte, ProbOracleComp.run_sample,
-            evalRealSlot, semEvalReal]
-          cases hlu : st.keys.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot with
-          | some k =>
-            have hk : k.length = n := hst _ (mem_of_list_lookup hlu)
-            simp [pmf_norm, wordPrfEval, BitString.ofFn_ofList (hlen k _ hk hqv.2)]
-          | none =>
-            simp only [pmf_norm, BitString.eval_sampleList, PMF.map_bind, PMF.pure_map]
-            refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-            have hkl := BitString.length_of_mem_support_uniformList hk
-            simp [wordPrfEval, BitString.ofFn_ofList (hlen k _ hkl hqv.2), keys_lookup_update]
-        · simp [pmf_norm])
-      (P n []) ⟨[], []⟩ (by simp)
+    rw [eval_run_eq_runState_unit]
+    exact eval_typedSlot_runState_eq_sem valid outLen Q family P n slotStar hlen
+      (fun x () => (·, ()) <$> pure (wordPrfEval family (outLen n) chalKey x))
+      (fun x () => PMF.pure (family chalKey x, ())) id ()
+      (fun x () hx => by
+        simp [StateT.run, wordPrfEval, BitString.ofFn_ofList (hlen chalKey x hcl hx), pmf_norm])
   | true =>
     simp only [prfExperiment, ↓reduceIte, semSlotGame, memoize_decEq]
-    let O : List Bool → StateT (List (List Bool × BitString (outLen n))) ProbComp
-        (BitString (outLen n)) :=
-      memoize fun _ => ProbComp.uniform (BitString (outLen n))
-    have hrun :
-        ProbComp.eval (Prod.fst <$>
-          ((typedSlotProg valid outLen Q family P n slotStar).runState O).run []) =
-        (ProbOracleComp.runWith
-          (fun (req : Unit × List Bool)
-              (s : MultiKeyPrfState (List Bool) (List Bool) (BitString (outLen n)) ×
-                List (List Bool × BitString (outLen n))) =>
-            let q := wordMultiKeyPrfQueryDecoder.decode req.2
-            if q.slot < Q n && valid n q.input then
-              ((fun ⟨⟨y, s'⟩, t'⟩ => (List.ofFn y, s', t')) <$>
-                (((typedSlotHandler outLen family n slotStar ⟨q.slot, q.input⟩ s.1).runState
-                  O).run s.2)).eval
-            else PMF.pure ([], s))
-          (P n []) (⟨[], []⟩, [])).map Prod.fst := by
-      simp only [typedSlotProg, WordMultiKeyPrfDistinguisher.toTyped, ProbOracleComp.runState_bind,
-        ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure,
-        ProbOracleComp.runState_simulateState, ProbComp.eval_map, ProbComp.eval_bind,
-        ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate, ProbComp.eval_pure,
-        PMF.map_bind, PMF.bind_map, PMF.pure_map, Function.comp_def]
-      have hstep :
-          (fun (req : Unit × List Bool)
-              (s : MultiKeyPrfState (List Bool) (List Bool) (BitString (outLen n)) ×
-                List (List Bool × BitString (outLen n))) =>
-            ProbOracleComp.runWith
-              (fun qry (st : MultiKeyPrfState (List Bool) (List Bool) (BitString (outLen n)) ×
-                  List (List Bool × BitString (outLen n))) =>
-                PMF.map (fun x => (x.1.1, x.1.2, x.2))
-                  (ProbOracleComp.runWith (fun q state => (O q state).eval)
-                    ((typedSlotHandler outLen family n slotStar qry).run st.1) st.2))
-              (if (decide ((wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n) &&
-                  valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input) = true then
-                List.ofFn <$> ProbOracleComp.query
-                  ⟨(wordMultiKeyPrfQueryDecoder.decode req.2).slot,
-                    (wordMultiKeyPrfQueryDecoder.decode req.2).input⟩
-              else pure []) s) =
-          (fun (req : Unit × List Bool)
-              (s : MultiKeyPrfState (List Bool) (List Bool) (BitString (outLen n)) ×
-                List (List Bool × BitString (outLen n))) =>
-            if (decide ((wordMultiKeyPrfQueryDecoder.decode req.2).slot < Q n) &&
-                valid n (wordMultiKeyPrfQueryDecoder.decode req.2).input) = true then
-              PMF.map (fun x => (List.ofFn x.1.1, x.1.2, x.2))
-                (ProbOracleComp.runWith (fun q state => (O q state).eval)
-                  ((typedSlotHandler outLen family n slotStar
-                    ⟨(wordMultiKeyPrfQueryDecoder.decode req.2).slot,
-                      (wordMultiKeyPrfQueryDecoder.decode req.2).input⟩).run s.1) s.2)
-            else PMF.pure ([], s)) := by
-        funext req s
-        split_ifs
-        · simp [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, pmf_norm, PMF.map_comp,
-            Function.comp_def]
-        · simp [ProbOracleComp.runWith_pure]
-      exact congrArg (fun O' => (ProbOracleComp.runWith O' (P n [])
-        ((⟨[], []⟩ : MultiKeyPrfState (List Bool) (List Bool) (BitString (outLen n))), [])).map
-        Prod.fst) hstep
-    change ProbComp.eval (Prod.fst <$>
-      ((typedSlotProg valid outLen Q family P n slotStar).runState O).run []) = _
-    rw [hrun]
-    exact runWith_map_fst_of_deterministic_inv _ _ typedExtToSem
-      (fun s => ∀ e ∈ s.1.keys, e.2.length = n)
-      (fun req ⟨st, ext⟩ hst a ⟨st', ext'⟩ hmem => by
-        dsimp only at hmem
-        split_ifs at hmem with hqv
-        · simp only [typedSlotHandler] at hmem
-          split_ifs at hmem
-          · simp only [ProbOracleComp.runState_sample, StateT.run_lift, evalIdealSlot,
-              list_lookup_decEq] at hmem
-            cases hlu : ((st.caches.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot).getD
-                []).lookup (wordMultiKeyPrfQueryDecoder.decode req.2).input with
-            | some _ =>
-              rw [hlu] at hmem
-              simp only [pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-              rcases hmem with ⟨_, ⟨rfl, _⟩⟩
-              exact hst
-            | none =>
-              rw [hlu] at hmem
-              simp only [pmf_norm, PMF.map_bind, PMF.pure_map, PMF.mem_support_bind_iff,
-                PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-              obtain ⟨_, _, _, ⟨rfl, _⟩⟩ := hmem
-              exact hst
-          · simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
-              ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure] at hmem
-            simp only [O, StateT.run, memoize] at hmem
-            cases hlu : ext.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).input with
-            | some _ =>
-              rw [hlu] at hmem
-              simp only [pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-              rcases hmem with ⟨_, ⟨rfl, _⟩⟩
-              exact hst
-            | none =>
-              rw [hlu] at hmem
-              simp only [pmf_norm, PMF.map_bind, PMF.pure_map, PMF.mem_support_bind_iff,
-                PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-              obtain ⟨_, _, _, ⟨rfl, _⟩⟩ := hmem
-              exact hst
-          · simp only [ProbOracleComp.runState_sample, StateT.run_lift, evalRealSlot] at hmem
-            cases hlu : st.keys.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot with
-            | some _ =>
-              rw [hlu] at hmem
-              simp only [pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-              rcases hmem with ⟨_, ⟨rfl, _⟩⟩
-              exact hst
-            | none =>
-              rw [hlu] at hmem
-              simp only [BitString.eval_sampleList, pmf_norm, PMF.map_bind, PMF.pure_map,
-                PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-              obtain ⟨k, hk, _, ⟨rfl, _⟩⟩ := hmem
-              intro e he
-              rw [List.mem_cons] at he
-              exact he.elim (fun h => h ▸ BitString.length_of_mem_support_uniformList hk) (hst e)
-        · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-          rcases hmem with ⟨_, ⟨rfl, _⟩⟩
-          exact hst)
-      (fun req ⟨st, ext⟩ hst => by
-        dsimp only [semSlotIdealOracle, typedExtToSem]
-        split_ifs with hqv hlt heq
-        · simp only [typedSlotHandler, hlt, ↓reduceIte, ProbOracleComp.runState_sample,
-            StateT.run_lift, evalIdealSlot, list_lookup_decEq]
-          cases ((st.caches.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot).getD
-              []).lookup (wordMultiKeyPrfQueryDecoder.decode req.2).input with
-          | some y => simp [pmf_norm]
-          | none =>
-            simp only [pmf_norm, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
-              typed_caches_update, BitString.uniformList, PMF.bind_map, Function.comp_def,
-              Option.map_none]
-        · simp only [typedSlotHandler, heq, lt_irrefl, ↓reduceIte, ProbOracleComp.runState_bind,
-            ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
-            StateT.run_pure]
-          simp only [O, StateT.run, memoize]
-          cases ext.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).input with
-          | some y => simp [pmf_norm]
-          | none =>
-            simp only [pmf_norm, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
-              ext_lookup_update, BitString.uniformList, PMF.bind_map, Function.comp_def,
-              Option.map_none]
-        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hqv
-          simp only [typedSlotHandler, hlt, heq, ↓reduceIte, ProbOracleComp.runState_sample,
-            StateT.run_lift, evalRealSlot]
-          cases hlu : st.keys.lookup (wordMultiKeyPrfQueryDecoder.decode req.2).slot with
-          | some k =>
-            have hk : k.length = n := hst _ (mem_of_list_lookup hlu)
-            simp [pmf_norm, wordPrfEval, BitString.ofFn_ofList (hlen k _ hk hqv.2)]
-          | none =>
-            simp only [pmf_norm, BitString.eval_sampleList, PMF.map_bind, PMF.pure_map]
-            refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-            have hkl := BitString.length_of_mem_support_uniformList hk
-            simp [wordPrfEval, BitString.ofFn_ofList (hlen k _ hkl hqv.2), keys_lookup_update]
-        · simp [pmf_norm])
-      (P n []) (⟨[], []⟩, []) (by simp)
+    exact eval_typedSlot_runState_eq_sem valid outLen Q family P n slotStar hlen
+      (memoize fun _ => ProbComp.uniform (BitString (outLen n)))
+      (semIdealChal (outLen n)) (fun ext x => (ext.lookup x).map List.ofFn) []
+      (fun x ext _ => by
+        simp only [StateT.run, memoize, semIdealChal]
+        cases ext.lookup x with
+        | some y => simp [pmf_norm]
+        | none =>
+          simp only [pmf_norm, ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map,
+            BitString.uniformList, PMF.bind_map, Function.comp_def, Option.map_none]
+          refine congrArg _ (funext fun y => congrArg (fun f => PMF.pure (List.ofFn y, f)) ?_)
+          exact (congrArg (Option.map List.ofFn ∘ ·) (lookup_cons_eq_update ext x y)).trans
+            (Function.comp_update ..))
 
 private lemma eval_word_multiKeyPrfReduction_eq_uniform (valid : ℕ → List Bool → Bool)
     (outLen Q : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
@@ -1320,8 +1091,7 @@ private lemma eval_word_multiKeyPrfReduction_eq_uniform (valid : ℕ → List Bo
     simp only [Bool.false_eq_true, ↓reduceIte, prfRealGameOn, hred,
       ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
       ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun i => ?_)
+    pmf_swap with i
     by_cases hi : i.val < Q n
     · simp only [hi, ↓reduceIte]
       simpa only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind] using
@@ -1359,8 +1129,7 @@ private lemma eval_typed_multiKeyPrfReduction_eq_uniform (valid : ℕ → List B
     simp only [prfExperiment, Bool.false_eq_true, ↓reduceIte,
       ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
       ProbComp.eval_unifFin]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun i => ?_)
+    pmf_swap with i
     simpa only [prfExperiment, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind] using
       eval_typedSlot_eq_sem valid outLen Q family P n i.val false hlen
   | true =>

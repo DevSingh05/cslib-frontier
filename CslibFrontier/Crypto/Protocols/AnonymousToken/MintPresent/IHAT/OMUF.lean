@@ -673,25 +673,29 @@ theorem eval_comBinder_eq_map_transcript [DecidableEq C.Context] [DecidableEq C.
     simp only [hcol, omufEvBind, omufOpenedMsgs, ne_eq, not_true_eq_false, decide_false,
       Bool.false_and, Option.isSome_none, pmf_norm, PMF.bind_const]
 
-/-- Expresses the issuance-extraction failure probability on `ihatOmufIssueExtractAdv` as the
-probability of `omufEvIss` under `runIhatOmufTranscript`. -/
-theorem eval_issExtractAdv_true_eq (cfg : IhatConfig C) (N : ℕ)
+/-- Evaluates the issuance-extraction failure experiment on `ihatOmufIssueExtractAdv` by
+mapping `omufEvIss` over `runIhatOmufTranscript` (reducing to `PMF.pure false` in proof-free
+mode). -/
+theorem eval_issExtractAdv_eq_map_transcript (cfg : IhatConfig C) (N : ℕ)
     (issExtract : IhatIssueStmt C.Context C.Com → C.IssueProof →
       Option (IhatIssueWit C.NfKey C.Opening))
     (A : IHAT.OmufAdversary (ihatTypes C) N) :
-    (if cfg.proofFreeIssue then (0 : ℝ≥0∞)
+    (if cfg.proofFreeIssue then PMF.pure false
       else (multiExtractFailExperiment cfg.mint.issueProof issExtract
-        (ihatOmufIssueExtractAdv cfg N A)).eval true) =
-      ((runIhatOmufTranscript cfg N A).eval.map (omufEvIss cfg issExtract)) true := by
+        (ihatOmufIssueExtractAdv cfg N A)).eval) =
+      (runIhatOmufTranscript cfg N A).eval.map (omufEvIss cfg issExtract) := by
   cases hpf : cfg.proofFreeIssue with
   | true =>
-    simp only [↓reduceIte, PMF.map_apply]
-    refine (tsum_eq_zero_iff.mpr fun ⟨_, _, _⟩ => ?_).symm
-    simp only [omufEvIss, hpf, ↓reduceIte, Bool.true_eq_false]
+    simp only [↓reduceIte]
+    have hconst : omufEvIss (N := N) cfg issExtract = Function.const _ false := by
+      funext tr
+      rcases tr with ⟨_, _, _⟩
+      simp only [omufEvIss, hpf, ↓reduceIte, Function.const_apply]
+    rw [hconst, PMF.map_const]
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, multiExtractFailExperiment,
       ihatOmufIssueExtractAdv, pmf_norm]
-    refine congrArg (· true) (congrArg (PMF.map · _) (funext fun tr => ?_))
+    refine congrArg (PMF.map · _) (funext fun tr => ?_)
     rcases tr with ⟨_, _, _⟩
     simp only [omufEvIss, omufListExtractFail, hpf, Bool.false_eq_true, ↓reduceIte]
     rfl
@@ -1028,7 +1032,7 @@ theorem commitProveIHAT_omufExperiment_succProbability_le
     rw [← eval_omufExperiment_eq_map_transcript, ← eval_multiKeyEufCma_eq_map_transcript,
       ← eval_tagCollider_eq_map_transcript,
       ← eval_comBinder_eq_map_transcript cfg (n + 1) dummyCtx issExtract redExtract A,
-      ← eval_issExtractAdv_true_eq, ← eval_redExtractAdv_eq_map_transcript] at hUnion
+      ← eval_issExtractAdv_eq_map_transcript, ← eval_redExtractAdv_eq_map_transcript] at hUnion
     refine le_trans (b := Experiment.succProbability
       (Signature.multiKeyEufCmaExperiment cfg.mint.sig (n + 1)
         (ihatOmufMultiKeyForger cfg n redExtract A)) + _ + _ + _ + _) ?_
@@ -1036,7 +1040,8 @@ theorem commitProveIHAT_omufExperiment_succProbability_le
         (Signature.multiKeyEufCma_succProbability_le cfg.mint.sig n
           (ihatOmufMultiKeyForger cfg n redExtract A)) le_rfl) le_rfl) le_rfl) le_rfl)
     cases hpf : cfg.proofFreeIssue <;>
-      simp only [hpf, ↓reduceIte, Bool.false_eq_true, add_zero] at hUnion ⊢ <;>
+      simp only [hpf, ↓reduceIte, Bool.false_eq_true, PMF.pure_apply, Bool.true_eq_false,
+        add_zero] at hUnion ⊢ <;>
       ennreal_to_nnreal [Experiment.succProbability, Game.succProbability] using hUnion
 
 /-- When `proofFreeIssue = false` and `tag` is injective in its commitment argument (in particular

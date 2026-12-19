@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
@@ -515,11 +516,6 @@ private theorem computableInPolyTime_randCoinLengthPad :
     polytime
   exact hcond.ite (const 0) (unary_mul' (by polytime) (unary_mul' (by polytime) hclog))
 
-private theorem computableInPolyTime_lsbValue :
-    ComputableInPolyTime BitString.lsbValue encBits encNat := by
-  simpa only [Function.comp_def, ← BitString.lsbValue_eq_binaryValue_reverse] using
-    bitsBinaryValue.comp bitsReverse
-
 /-- `ColorCoding.anyMaskOfCard` is polynomial-time when `numSets` (`N`) and the target cardinality
 `k` are encoded in unary. -/
 theorem computableInPolyTime_anyMaskOfCard :
@@ -574,7 +570,7 @@ private theorem computableInPolyTime_randDeciderPad :
         (fun q : ((LongPathInstance × List Bool) × ℕ) × List Bool =>
           decodeColors q.1.1.1.graph.vertices.length (Nat.clog 2 (kOf q.1)) q.2)
         encRow (encList encNat) :=
-      (map computableInPolyTime_lsbValue).comp
+      (map (ComputableInPolyTime.bitsLsbValue .id')).comp
         (bitsRowsWithInput (by polytime) (hclog.comp (fst enc encBits)) (snd enc encBits))
     have hti : ComputableInPolyTime
         (fun q : ((LongPathInstance × List Bool) × ℕ) × List Bool =>
@@ -600,14 +596,14 @@ private theorem computableInPolyTime_randDeciderPad :
 end PolyTimeHelpers
 
 private theorem exists_computableInO_randCoinLength :
-    ∃ C D : ℕ, ComputableInO randCoinLength encLongPath encUnary
+    ∃ C D : ℕ, ComputableInOWithOutput randCoinLength encLongPath encUnary
       (fun x => C * 2 ^ (D * randExponent x) * ((encLongPath x).length + 1) ^ D)
       (fun x => C * 2 ^ (D * randExponent x) * ((encLongPath x).length + 1) ^ D) :=
   computableInPolyTime_randCoinLengthPad.exists_computableInO_pad
     computableInPolyTime_randExponent
 
 private theorem exists_computableInO_randDecider :
-    ∃ C D : ℕ, ComputableInO randDecider (encProd encLongPath encBits) encBool
+    ∃ C D : ℕ, ComputableInOWithOutput randDecider (encProd encLongPath encBits) encBool
       (fun p => C * 2 ^ (D * randExponent p.1) *
         ((encProd encLongPath encBits p).length + 1) ^ D)
       (fun p => C * 2 ^ (D * randExponent p.1) *
@@ -620,7 +616,7 @@ parameter `k`. -/
 theorem computableInFPTTime_randCoinLength :
     ComputableInFPTTime randCoinLength encLongPath encUnary LongPathInstance.target := by
   obtain ⟨C, D, h⟩ := exists_computableInO_randCoinLength
-  refine ComputableInO.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
+  refine ComputableInOWithOutput.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
     (h.mono_le (fun x => ?_) fun x => ?_)
   all_goals
     refine Nat.mul_le_mul_right _ (Nat.mul_le_mul_left C (Nat.pow_le_pow_right (by norm_num) ?_))
@@ -633,7 +629,7 @@ theorem computableInFPTTime_randDecider :
     ComputableInFPTTime randDecider (encProd encLongPath encBits) encBool
       (fun p => p.1.target) := by
   obtain ⟨C, D, h⟩ := exists_computableInO_randDecider
-  refine ComputableInO.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
+  refine ComputableInOWithOutput.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
     (h.mono_le (fun p => ?_) fun p => ?_)
   all_goals
     refine Nat.mul_le_mul_right _ (Nat.mul_le_mul_left C (Nat.pow_le_pow_right (by norm_num) ?_))
