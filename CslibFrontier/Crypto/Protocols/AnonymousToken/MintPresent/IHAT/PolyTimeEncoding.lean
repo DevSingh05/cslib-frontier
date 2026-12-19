@@ -900,13 +900,8 @@ theorem computableInPolyTime_findLastMatchIdxWithInput {γ α : Type}
       (htest.comp ((ComputableInPolyTime.fst _ _).prod (ComputableInPolyTime.snd _ _).fst'))
   have hmap : ComputableInPolyTime
       (fun x => ((list x).zipIdx.reverse.find? fun pair => test x pair.1).map Prod.snd)
-      encIn (encSilentOption encUnary) := by
-    have hopt : ComputableInPolyTime
-        (fun x => ((list x).zipIdx.reverse.find? fun pair => test x pair.1).elim none
-          (fun pair => some pair.2)) encIn (encSilentOption encUnary) := by
-      realize_ppt
-    exact hopt.of_enc_eq fun x => by
-      cases ((list x).zipIdx.reverse.find? fun pair => test x pair.1) <;> rfl
+      encIn (encSilentOption encUnary) :=
+    ComputableInPolyTime.optionMapWithInput hfind (ComputableInPolyTime.snd _ _).snd'
   exact hmap.of_enc_eq fun x =>
     congrArg (encSilentOption encUnary) (findLastMatchIdx?_eq_find?_reverse_zipIdx _ _)
 
