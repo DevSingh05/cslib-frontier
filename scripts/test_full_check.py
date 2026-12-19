@@ -921,6 +921,21 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("Full logs: ", out)
         self.assertEqual(len(leftover), 1)
 
+    def test_local_post_build_ignores_inherited_push_event(self):
+        from scripts.ci import run_post_build as post_build
+
+        step = next(step for step in full.STEPS if step.name == "Post-build audits")
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"}), \
+             patch.object(full, "run_logged", return_value=subprocess.CompletedProcess([], 0)) as run:
+            status, _, _ = self.run_steps((step,))
+            self.assertEqual(status, 0)
+            env = run.call_args.kwargs["env"]
+            with patch.dict(os.environ, env, clear=True):
+                selected = post_build.select_checks(None, env["BASE"])
+            self.assertEqual(len(selected), 9)
+            self.assertEqual(selected, post_build.select_checks("pull_request", env["BASE"]))
+            self.assertEqual(os.environ["GITHUB_EVENT_NAME"], "push")
+
     def test_success_removes_the_logs(self):
         status, out, leftover = self.run_steps((full.Step("only", ("true",)),))
         self.assertEqual((status, out, leftover), (0, "ok    only\n", []))

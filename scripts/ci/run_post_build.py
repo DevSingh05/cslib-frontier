@@ -470,25 +470,26 @@ def _exec_argv(command: tuple[str, ...]) -> list[str]:
 
 
 def _terminate_process_group(proc: subprocess.Popen[str]) -> None:
-    if proc.poll() is not None:
-        return
     try:
-        if os.name == "posix":
-            os.killpg(proc.pid, signal.SIGTERM)
-        else:
+        if os.name != "posix":
             proc.terminate()
-    except OSError:
-        return
-    try:
-        proc.wait(timeout=2)
-    except subprocess.TimeoutExpired:
-        try:
-            if os.name == "posix":
-                os.killpg(proc.pid, signal.SIGKILL)
-            else:
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
                 proc.kill()
-        except OSError:
-            pass
+            return
+
+        # A launcher may exit while a descendant still holds a pipe open in communicate().
+        # Probe the owned session's group even after the launcher has been reaped.
+        os.killpg(proc.pid, signal.SIGTERM)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            proc.poll()
+            os.killpg(proc.pid, 0)
+            time.sleep(0.05)
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 def _run_one(

@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -657,6 +658,27 @@ class SchedulerTests(unittest.TestCase):
         child_pid = int(pid_file.read_text(encoding="utf-8").strip())
         with self.assertRaises(ProcessLookupError):
             os.kill(child_pid, 0)
+
+    @unittest.skipUnless(os.name == "posix", "needs POSIX process groups")
+    def test_cleanup_closes_pipe_held_by_grandchild_after_leader_exits(self) -> None:
+        child = (
+            "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+            "print('ready', flush=True); time.sleep(10)"
+        )
+        launcher = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', sys.argv[1]])"
+        with subprocess.Popen([sys.executable, "-c", launcher, child], start_new_session=True,
+                              stdout=subprocess.PIPE, text=True) as proc:
+            try:
+                self.assertEqual(proc.wait(timeout=5), 0)
+                self.assertEqual(proc.stdout.readline(), "ready\n")
+                runner._terminate_process_group(proc)
+                # communicate waits for EOF even though the launcher has already exited.
+                proc.communicate(timeout=1)
+            finally:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     def test_shared_producer_feeds_dependents_and_propagates_failure(self) -> None:
         checks = (

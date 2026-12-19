@@ -479,11 +479,15 @@ def run_steps(steps: tuple[Step, ...], base: str, root: Path = ROOT,
     status = 0
     for number, step in enumerate(steps, 1):
         log = log_dir / f"{number}.log"
+        env = {**os.environ, **step.env, "BASE": base}
+        if step.name == "Post-build audits":
+            # Even inside a push or merge-group job, full_check runs every local PR gate.
+            env["GITHUB_EVENT_NAME"] = "local"
         with log.open("wb") as stream:
             result = run_logged(
                 ["bash", "-e", "-c", "\n".join(step.commands)],
                 cwd=root / step.cwd if step.cwd else root,
-                env={**os.environ, **step.env, "BASE": base},
+                env=env,
                 log=stream, progress=out if step.progress else None)
         if result.returncode:
             status = 1
