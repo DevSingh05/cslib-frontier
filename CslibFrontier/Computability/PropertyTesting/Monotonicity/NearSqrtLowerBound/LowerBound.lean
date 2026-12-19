@@ -138,9 +138,6 @@ private theorem majority_amplified_bounds {n ℓ : ℕ} (μ : RandomizedDecision
   let w : Supp → ℝ := fun t => μ.weights t.val
   have hw0 : ∀ t : Supp, 0 ≤ w t := fun t => μ.weights_nonneg t.val
   have hw1 : ∑ t : Supp, w t = 1 := Cslib.ForMathlib.Convexity.StdSimplex.sum_support_weights μ
-  have herr : ∀ (b : Bool) (h : BitString n → Bool),
-      ∑ t : Supp, w t * (if t.val.eval h = b then (1 : ℝ) else 0) =
-        μ.errorProb (fun _ => !b) h := fun b h => μ.sum_support_weights_mul_ite_eval_eq b h
   let m := ampHalf ℓ
   let K := ampTrials ℓ
   let W : (Fin K → Supp) → ℝ := fun τ => ∏ j : Fin K, w (τ j)
@@ -148,56 +145,45 @@ private theorem majority_amplified_bounds {n ℓ : ℕ} (μ : RandomizedDecision
     simp only [W]
     rw [← Fintype.prod_sum (fun (_ : Fin K) (t : Supp) => w t),
       Finset.prod_const, Finset.card_univ, Fintype.card_fin, hw1, one_pow]
-  have hKhalf : K / 2 + 1 = m + 1 := by simp only [K, ampTrials, m]; omega
+  have hKhalf : K / 2 + 1 = m + 1 := by
+    simp only [K, ampTrials, m]
+    omega
+  have hbound (b : Bool) (h : BitString n → Bool) (hb : μ.errorProb (fun _ => !b) h ≤ 1 / 3) :
+      ∑ τ : Fin K → Supp, W τ *
+        (if (majorityTree fun j => (τ j).val).eval h = b then (1 : ℝ) else 0) ≤
+        noDistConst ℓ / 4 := by
+    have hfail := odd_majority_error_le w hw0 hw1 (fun t : Supp => t.val.eval h = b)
+      ((μ.sum_support_weights_mul_ite_eval_eq b h).le.trans hb) m
+    have hiff (τ : Fin K → Supp) :
+        ((majorityTree fun j => (τ j).val).eval h = b) ↔
+          m + 1 ≤ #{j : Fin K | (τ j).val.eval h = b} := by
+      cases b
+      · simp only [eval_majorityTree, decide_eq_false_iff_not, hKhalf]
+        have hsum := card_filter_add_card_filter_not (s := (univ : Finset (Fin K)))
+          (fun j => (τ j).val.eval h = true)
+        have hfl : (univ.filter fun j : Fin K => ¬ (τ j).val.eval h = true) =
+            univ.filter fun j : Fin K => (τ j).val.eval h = false := by
+          ext j
+          cases (τ j).val.eval h <;> simp
+        rw [hfl, card_univ, Fintype.card_fin] at hsum
+        have hK : K = 2 * m + 1 := rfl
+        omega
+      · simp only [eval_majorityTree, hKhalf, decide_eq_true_eq]
+    refine (Finset.sum_congr rfl fun τ _ =>
+      congrArg (W τ * ·) (if_congr (hiff τ) rfl rfl)).trans_le
+      (hfail.trans (amp_error_le_noDistConst_div_four ℓ))
   refine ⟨fun τ => Finset.prod_nonneg fun j _ => hw0 (τ j), hW1, fun τ =>
     depth_majorityTree_le (fun j => (τ j).val) fun j =>
-      RandomizedDecisionTree.depth_le_depth (τ j).property, fun g hg => ?_, fun f hf => ?_⟩
-  · have hfail := odd_majority_error_le w hw0 hw1 (fun t : Supp => t.val.eval g = false)
-      (by simpa [Bool.not_false] using (herr false g).le.trans (hcomplete g hg)) m
-    have hiff : ∀ τ : Fin K → Supp,
-        ((majorityTree fun j => (τ j).val).eval g = false) ↔
-          m + 1 ≤ #{j : Fin K | (τ j).val.eval g = false} := fun τ => by
-      simp only [eval_majorityTree, decide_eq_false_iff_not, hKhalf]
-      have hsum : #{j : Fin K | (τ j).val.eval g = true} +
-          #{j : Fin K | (τ j).val.eval g = false} = 2 * m + 1 := by
-        have := card_filter_add_card_filter_not (s := (univ : Finset (Fin K)))
-          (fun j => (τ j).val.eval g = true)
-        have hfl : (univ.filter fun j : Fin K => ¬ (τ j).val.eval g = true) =
-            univ.filter fun j : Fin K => (τ j).val.eval g = false := by
-          ext j; cases (τ j).val.eval g <;> simp
-        rw [hfl, card_univ, Fintype.card_fin] at this
-        simpa [K, ampTrials, m] using this
-      omega
-    have hcomp :
-        (∑ τ : Fin K → Supp,
-            W τ * (if (majorityTree fun j => (τ j).val).eval g = true then (1 : ℝ) else 0)) +
-          (∑ τ : Fin K → Supp,
-            W τ * (if (majorityTree fun j => (τ j).val).eval g = false then (1 : ℝ) else 0)) =
-        1 := by
-      rw [← Finset.sum_add_distrib]
-      have hpt : ∀ τ : Fin K → Supp,
-          W τ * (if (majorityTree fun j => (τ j).val).eval g = true then (1 : ℝ) else 0) +
-            W τ * (if (majorityTree fun j => (τ j).val).eval g = false then (1 : ℝ) else 0) =
-          W τ := fun τ => by cases (majorityTree fun j => (τ j).val).eval g <;> simp
-      simp_rw [hpt]; exact hW1
-    have hle : ∑ τ : Fin K → Supp,
-        W τ * (if (majorityTree fun j => (τ j).val).eval g = false then (1 : ℝ) else 0) ≤
-        noDistConst ℓ / 4 := by
-      have heq : (∑ τ : Fin K → Supp,
-            W τ * (if (majorityTree fun j => (τ j).val).eval g = false then (1 : ℝ) else 0)) =
-          ∑ τ : Fin K → Supp, W τ *
-            (if m + 1 ≤ #{j : Fin K | (τ j).val.eval g = false} then (1 : ℝ) else 0) :=
-        Finset.sum_congr rfl fun τ _ => by rw [if_congr (hiff τ) rfl rfl]
-      rw [heq]; exact hfail.trans (amp_error_le_noDistConst_div_four ℓ)
-    linarith
-  · have hfail := odd_majority_error_le w hw0 hw1 (fun t : Supp => t.val.eval f = true)
-      (by simpa [Bool.not_true] using (herr true f).le.trans (hsound f hf)) m
-    have heq : (∑ τ : Fin K → Supp,
-          W τ * (if (majorityTree fun j => (τ j).val).eval f = true then (1 : ℝ) else 0)) =
-        ∑ τ : Fin K → Supp, W τ *
-          (if m + 1 ≤ #{j : Fin K | (τ j).val.eval f = true} then (1 : ℝ) else 0) :=
-      Finset.sum_congr rfl fun τ _ => by simp only [eval_majorityTree, hKhalf, decide_eq_true_eq]
-    rw [heq]; exact hfail.trans (amp_error_le_noDistConst_div_four ℓ)
+      RandomizedDecisionTree.depth_le_depth (τ j).property, fun g hg => ?_,
+    fun f hf => hbound true f (hsound f hf)⟩
+  have hcomp : (∑ τ : Fin K → Supp,
+        W τ * (if (majorityTree fun j => (τ j).val).eval g = true then (1 : ℝ) else 0)) +
+      (∑ τ : Fin K → Supp,
+        W τ * (if (majorityTree fun j => (τ j).val).eval g = false then (1 : ℝ) else 0)) = 1 := by
+    rw [← Finset.sum_add_distrib]
+    exact (Finset.sum_congr rfl fun τ _ => by
+      cases (majorityTree fun j => (τ j).val).eval g <;> simp).trans hW1
+  linarith [hbound false g (hcomplete g hg)]
 
 /-- Yao averaging after majority amplification: any bounded-error two-sided adaptive
 `RandomizedDecisionTree (BitString n) Bool` distinguishing monotone functions from
@@ -231,46 +217,29 @@ private theorem exists_det_tree_advantage_ge {n ℓ : ℕ} (hn : 36 ≤ n)
       ∑ τ : Fin K → Supp, W τ *
         (𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
           if (treeOf τ).eval (yesInstance M c) = true then (1 : ℝ) else 0) := by
-    have hcomm : (∑ τ : Fin K → Supp, W τ *
-          (𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
-            if (treeOf τ).eval (yesInstance M c) = true then (1 : ℝ) else 0)) =
-        𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
-          ∑ τ : Fin K → Supp, W τ *
-            (if (treeOf τ).eval (yesInstance M c) = true then (1 : ℝ) else 0) := by
-      simp_rw [Finset.mul_expect, ← Finset.expect_sum_comm]
-    rw [hcomm]
-    calc 1 - noDistConst ℓ / 4
-        = 𝔼 _M : MultiplexerTree n r ℓ, 𝔼 _c : LeafBits (2 ^ r) ℓ, (1 - noDistConst ℓ / 4) := by
-            simp
-      _ ≤ _ := Finset.expect_le_expect fun M _ => Finset.expect_le_expect fun c _ =>
-            hmono_acc (yesInstance M c) (monotone_yesInstance M c)
+    simp_rw [Finset.mul_expect, ← Finset.expect_sum_comm]
+    exact (by simp : 1 - noDistConst ℓ / 4 =
+        𝔼 _M : MultiplexerTree n r ℓ, 𝔼 _c : LeafBits (2 ^ r) ℓ, (1 - noDistConst ℓ / 4)).trans_le
+      (Finset.expect_le_expect fun M _ => Finset.expect_le_expect fun c _ =>
+        hmono_acc (yesInstance M c) (monotone_yesInstance M c))
   have hno_avg :
       (∑ τ : Fin K → Supp, W τ *
           (𝔼 M : MultiplexerTree n r ℓ, 𝔼 s : Fin n, 𝔼 b : LeafBits (2 ^ r) ℓ,
             if (treeOf τ).eval (noInstance M s b) = true then (1 : ℝ) else 0)) ≤
         1 - 3 * noDistConst ℓ / 4 := by
-    have hcomm : (∑ τ : Fin K → Supp, W τ *
-          (𝔼 M : MultiplexerTree n r ℓ, 𝔼 s : Fin n, 𝔼 b : LeafBits (2 ^ r) ℓ,
-            if (treeOf τ).eval (noInstance M s b) = true then (1 : ℝ) else 0)) =
-        𝔼 M : MultiplexerTree n r ℓ, 𝔼 s : Fin n, 𝔼 b : LeafBits (2 ^ r) ℓ,
-          ∑ τ : Fin K → Supp, W τ *
-            (if (treeOf τ).eval (noInstance M s b) = true then (1 : ℝ) else 0) := by
-      simp_rw [Finset.mul_expect, ← Finset.expect_sum_comm]
-    rw [hcomm]
-    have hpt : ∀ (M : MultiplexerTree n r ℓ) (s : Fin n) (b : LeafBits (2 ^ r) ℓ),
+    simp_rw [Finset.mul_expect, ← Finset.expect_sum_comm]
+    have hpt (M : MultiplexerTree n r ℓ) (s : Fin n) (b : LeafBits (2 ^ r) ℓ) :
         (∑ τ : Fin K → Supp, W τ *
             (if (treeOf τ).eval (noInstance M s b) = true then (1 : ℝ) else 0)) ≤
           1 + noDistConst ℓ / 4 -
             if noDistConst ℓ ≤ relDistMonotone (noInstance M s b) then (1 : ℝ) else 0 := by
-      intro M s b
       by_cases hf : noDistConst ℓ ≤ relDistMonotone (noInstance M s b)
-      · rw [ite_eq_left hf]; linarith [hfar_acc (noInstance M s b) hf]
+      · rw [ite_eq_left hf]
+        linarith [hfar_acc (noInstance M s b) hf]
       · rw [ite_eq_right hf, sub_zero]
         have hle1 : ∑ τ : Fin K → Supp, W τ *
-            (if (treeOf τ).eval (noInstance M s b) = true then (1 : ℝ) else 0) ≤ 1 := by
-          calc _ ≤ ∑ τ : Fin K → Supp, W τ := Finset.sum_le_sum fun τ _ => by
-                split_ifs <;> linarith [hW0 τ]
-            _ = 1 := hW1
+            (if (treeOf τ).eval (noInstance M s b) = true then (1 : ℝ) else 0) ≤ 1 :=
+          (Finset.sum_le_sum fun τ _ => by split_ifs <;> linarith [hW0 τ]).trans_eq hW1
         linarith [noDistConst_pos ℓ]
     have hfar := prob_far_noInstance_ge (ℓ := ℓ) hn
     dsimp only at hfar
@@ -290,14 +259,13 @@ private theorem exists_det_tree_advantage_ge {n ℓ : ℕ} (hn : 36 ≤ n)
       (𝔼 M : MultiplexerTree n r ℓ, 𝔼 s : Fin n, 𝔼 b : LeafBits (2 ^ r) ℓ,
         if (treeOf τ).eval (noInstance M s b) = true then (1 : ℝ) else 0)
   have havg : noDistConst ℓ / 2 ≤ ∑ τ : Fin K → Supp, W τ * adv τ := by
-    simp_rw [adv, mul_sub, Finset.sum_sub_distrib]; linarith
+    simp_rw [adv, mul_sub, Finset.sum_sub_distrib]
+    linarith
   let μW : StdSimplex ℝ (Fin K → Supp) := StdSimplex.ofFintype W hW0 hW1
   obtain ⟨τ, -, hτ⟩ := μW.exists_mem_support_le_sum_mul fun τ => -adv τ
-  have hτ' : noDistConst ℓ / 2 ≤ adv τ := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)] at hτ
-    simp only [μW, StdSimplex.weights_ofFintype, mul_neg, Finset.sum_neg_distrib] at hτ
-    linarith
-  exact ⟨treeOf τ, hdepth τ, hτ'⟩
+  rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)] at hτ
+  simp only [μW, StdSimplex.weights_ofFintype, mul_neg, Finset.sum_neg_distrib] at hτ
+  exact ⟨treeOf τ, hdepth τ, by linarith⟩
 
 /-! ### Part 3: Polylog-vs-polynomial dominance via `GrowthDominance` -/
 
@@ -324,116 +292,7 @@ private theorem exists_log_le_mul_rpow {C δ : ℝ} (hC : 0 < C) (hδ : 0 < δ) 
     field_simp
   linarith
 
-/-! ### Part 4: Algebraic bounds for the two advantage terms and main lower bounds -/
-
-/-- Algebraic bound on Term 1 (the dangerous-set fraction) in `adaptive_tree_advantage_le`. -/
-private theorem dangerous_set_term_le {n ℓ q : ℕ} {ε C' : ℝ} (hn : 1 ≤ n) (hℓ : 1 ≤ ℓ)
-    (hC'pos : 0 < C') (h2C'le1 : 2 * C' ≤ 1) (hC'def : C' = ε / ((4 : ℝ) ^ (2 * ℓ - 1) * 4096))
-    (hq_real : (q : ℝ) ≤
-      C' * (n : ℝ) ^ ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2)) / (Nat.log 2 n + 1 : ℝ)) :
-    let r := Nat.sqrt n
-    let t := 4 * (Nat.log 2 n + 1)
-    ((4 : ℝ) ^ (2 * ℓ - 1) * ((64 * r * t : ℕ) : ℝ) *
-      (2 * (q : ℝ)) ^ (1 + 1 / (2 * (ℓ : ℝ)))) / (n : ℝ) ≤ ε / 8 := by
-  dsimp only
-  let r := Nat.sqrt n
-  let t := 4 * (Nat.log 2 n + 1)
-  have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
-  have hr_le : (r : ℝ) ≤ (n : ℝ) ^ (1 / 2 : ℝ) := by
-    have hsq : ((r : ℕ) : ℝ) ^ (2 : ℕ) ≤ (n : ℝ) := by
-      exact_mod_cast (by simpa [sq] using Nat.sqrt_le n : r ^ 2 ≤ n)
-    have hr := Real.rpow_le_rpow (by positivity) hsq (by norm_num : (0 : ℝ) ≤ 1 / 2)
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)] at hr
-    norm_num at hr; exact hr
-  set β : ℝ := 1 + 1 / (2 * (ℓ : ℝ))
-  have hβ1 : 1 ≤ β := by
-    have : (0 : ℝ) ≤ 1 / (2 * (ℓ : ℝ)) := by positivity
-    linarith
-  have hexp_prod : ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2)) * β = 1 / 2 := by
-    dsimp only [β]
-    have hℓpos : (0 : ℝ) < (ℓ : ℝ) := by exact_mod_cast (by omega : 0 < ℓ)
-    field_simp; ring
-  have h2q_le : 2 * (q : ℝ) ≤
-      (2 * C') * ((n : ℝ) ^ ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2))) / (Nat.log 2 n + 1 : ℝ) :=
-    calc 2 * (q : ℝ)
-        ≤ 2 * (C' * (n : ℝ) ^ ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2)) / (Nat.log 2 n + 1 : ℝ)) :=
-          mul_le_mul_of_nonneg_left hq_real (by norm_num)
-      _ = (2 * C') * ((n : ℝ) ^ ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2))) / (Nat.log 2 n + 1 : ℝ) := by
-          ring
-  have hLge1 : (1 : ℝ) ≤ (Nat.log 2 n + 1 : ℝ) := by
-    have : (0 : ℝ) ≤ (Nat.log 2 n : ℝ) := Nat.cast_nonneg _
-    linarith
-  have h2q_rpow : (2 * (q : ℝ)) ^ β ≤
-      (2 * C') * (n : ℝ) ^ (1 / 2 : ℝ) / (Nat.log 2 n + 1 : ℝ) := by
-    have hC'β : (2 * C') ^ β ≤ 2 * C' := by
-      simpa [Real.rpow_one] using Real.rpow_le_rpow_of_exponent_ge (by positivity) h2C'le1 hβ1
-    have hLβ : (Nat.log 2 n + 1 : ℝ) ≤ (Nat.log 2 n + 1 : ℝ) ^ β := by
-      simpa [Real.rpow_one] using Real.rpow_le_rpow_of_exponent_le hLge1 hβ1
-    calc (2 * (q : ℝ)) ^ β
-        ≤ ((2 * C') * ((n : ℝ) ^ ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2))) /
-            (Nat.log 2 n + 1 : ℝ)) ^ β :=
-          Real.rpow_le_rpow (by positivity) h2q_le (by positivity)
-      _ = (2 * C') ^ β * (n : ℝ) ^ (1 / 2 : ℝ) / (Nat.log 2 n + 1 : ℝ) ^ β := by
-          rw [Real.div_rpow (by positivity) (by positivity),
-            Real.mul_rpow (by positivity) (by positivity),
-            ← Real.rpow_mul (by positivity), hexp_prod]
-      _ ≤ (2 * C') * (n : ℝ) ^ (1 / 2 : ℝ) / (Nat.log 2 n + 1 : ℝ) :=
-          div_le_div₀ (by positivity)
-            (mul_le_mul_of_nonneg_right hC'β (by positivity)) (by positivity) hLβ
-  have hrn_half : (r : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) ≤ (n : ℝ) :=
-    calc (r : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ)
-        ≤ (n : ℝ) ^ (1 / 2 : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) :=
-          mul_le_mul_of_nonneg_right hr_le (by positivity)
-      _ = (n : ℝ) := by rw [← Real.rpow_add hnpos]; norm_num
-  have hcast : ((64 * r * t : ℕ) : ℝ) = 256 * (r : ℝ) * (Nat.log 2 n + 1 : ℝ) := by
-    push_cast [t]; ring
-  rw [hcast]
-  calc ((4 : ℝ) ^ (2 * ℓ - 1) * (256 * (r : ℝ) * (Nat.log 2 n + 1 : ℝ)) *
-          (2 * (q : ℝ)) ^ β) / (n : ℝ)
-      ≤ ((4 : ℝ) ^ (2 * ℓ - 1) * (256 * (r : ℝ) * (Nat.log 2 n + 1 : ℝ)) *
-          ((2 * C') * (n : ℝ) ^ (1 / 2 : ℝ) / (Nat.log 2 n + 1 : ℝ))) / (n : ℝ) :=
-        div_le_div_of_nonneg_right
-          (mul_le_mul_of_nonneg_left h2q_rpow (by positivity)) (by positivity)
-    _ = (4 : ℝ) ^ (2 * ℓ - 1) * (512 * C') * ((r : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ)) := by
-        have hLpos : (Nat.log 2 n + 1 : ℝ) ≠ 0 := by positivity
-        field_simp; ring
-    _ ≤ (4 : ℝ) ^ (2 * ℓ - 1) * (512 * C') * 1 :=
-        mul_le_mul_of_nonneg_left ((div_le_one hnpos).2 hrn_half) (by positivity)
-    _ = ε / 8 := by rw [hC'def]; field_simp; ring
-
-/-- Algebraic bound on Term 2 (the bad-outcome probability) in `adaptive_tree_advantage_le`. -/
-private theorem bad_outcome_term_le {n ℓ q : ℕ} {ε : ℝ} (hn : 1 ≤ n) (hε : 0 < ε)
-    (hq : q ≤ Nat.sqrt n) (hN2 : 4 * (2 * ℓ + 1 : ℝ) / ε ≤ (n : ℝ)) :
-    let t := 4 * (Nat.log 2 n + 1)
-    (((2 * ℓ + 1) * q ^ 2 : ℕ) : ℝ) / (2 : ℝ) ^ t ≤ ε / 4 := by
-  dsimp only
-  let t := 4 * (Nat.log 2 n + 1)
-  have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
-  have hn_lt_pow : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by decide) n
-  have hn4_le : (n : ℝ) ^ 4 ≤ (2 : ℝ) ^ t := by
-    have : n ^ 4 ≤ 2 ^ t := by
-      rw [show t = (Nat.log 2 n + 1) * 4 by omega, pow_mul]
-      exact Nat.pow_le_pow_left hn_lt_pow.le 4
-    exact_mod_cast this
-  have hq2_le : (q : ℝ) ^ 2 ≤ (n : ℝ) := by
-    have : q ^ 2 ≤ n :=
-      (Nat.pow_le_pow_left hq 2).trans (by simpa [sq] using Nat.sqrt_le n)
-    exact_mod_cast this
-  have hn_ge1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have hn_le_n3 : (n : ℝ) ≤ (n : ℝ) ^ 3 :=
-    calc (n : ℝ) = (n : ℝ) ^ 1 := (pow_one _).symm
-      _ ≤ (n : ℝ) ^ 3 := pow_le_pow_right₀ hn_ge1 (by decide)
-  calc (((2 * ℓ + 1) * q ^ 2 : ℕ) : ℝ) / (2 : ℝ) ^ t
-      ≤ ((2 * ℓ + 1 : ℝ) * (n : ℝ)) / (n : ℝ) ^ 4 := by
-        push_cast
-        exact div_le_div₀ (by positivity)
-          (mul_le_mul_of_nonneg_left hq2_le (by positivity)) (by positivity) hn4_le
-    _ = (2 * ℓ + 1 : ℝ) / (n : ℝ) ^ 3 := by field_simp
-    _ ≤ (2 * ℓ + 1 : ℝ) / (n : ℝ) :=
-        div_le_div_of_nonneg_left (by positivity) hnpos hn_le_n3
-    _ ≤ ε / 4 := by
-        rw [div_le_iff₀ hnpos]
-        linarith [(div_le_iff₀ hε).1 hN2]
+/-! ### Part 4: Main adaptive and non-adaptive lower bounds -/
 
 /-- **Theorem 17** ([Chen et al., Section 4][ChenChenCuiPiresStockwell2025]): for every fixed level
 `ℓ ≥ 1`, there exist `ε, C > 0` and `N₀ : ℕ` such that for all `n ≥ N₀`, every two-sided adaptive
@@ -450,88 +309,111 @@ theorem adaptive_monotonicity_lower_fixedLevel {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
   let ε := noDistConst ℓ
   have hε : 0 < ε := noDistConst_pos ℓ
   let C' : ℝ := ε / ((4 : ℝ) ^ (2 * ℓ - 1) * 4096)
-  have hC'pos : 0 < C' := by positivity
   have hC'4 : C' ≤ 1 / 4 := by
-    have hε1 : ε ≤ 1 / 24 := by
-      unfold ε noDistConst
-      have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ (144 * ℓ) := one_le_pow₀ (by norm_num)
-      rw [div_le_div_iff₀ (by positivity) (by norm_num)]; linarith
-    have h4ge : (1 : ℝ) ≤ (4 : ℝ) ^ (2 * ℓ - 1) := one_le_pow₀ (by norm_num)
-    have : C' ≤ 1 / (24 * 4096) := by
-      unfold C'; rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-      have : 24 * ε ≤ 1 := by linarith
-      nlinarith
-    linarith
+    have hpow : (1 : ℝ) ≤ (2 : ℝ) ^ (144 * ℓ) * (4 : ℝ) ^ (2 * ℓ - 1) :=
+      one_le_mul_of_one_le_of_one_le (one_le_pow₀ (by norm_num)) (one_le_pow₀ (by norm_num))
+    have hC'eq : C' = 1 / (98304 * ((2 : ℝ) ^ (144 * ℓ) * (4 : ℝ) ^ (2 * ℓ - 1))) := by
+      dsimp only [C', ε, noDistConst]
+      ring
+    rw [hC'eq, div_le_div_iff₀ (by positivity) (by norm_num)]
+    nlinarith
   let K := ampTrials ℓ
-  have hKpos : (0 : ℝ) < (K : ℝ) := by unfold K ampTrials; positivity
+  have hKpos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.2 (Nat.succ_pos _)
   let C : ℝ := C' / (K : ℝ)
-  obtain ⟨N₁, hN₁⟩ := exists_log_le_mul_rpow (C := (1 : ℝ) / 16) (δ := (1 / 2 : ℝ))
-    (by norm_num) (by norm_num)
   let N₂ := Nat.ceil ((4 * (2 * ℓ + 1 : ℝ)) / ε) + 36
-  refine ⟨ε, C, max (max N₁ N₂) 64, hε, by positivity, fun n hn μ hcomplete hsound => ?_⟩
-  have hn36 : 36 ≤ n := by omega
+  refine ⟨ε, C, max N₂ 64, hε, by positivity, fun n hn μ hcomplete hsound => ?_⟩
   have hn64 : 64 ≤ n := (le_max_right _ _).trans hn
-  have hnN1 : N₁ ≤ n := ((le_max_left _ _).trans (le_max_left _ _)).trans hn
-  have hnN2 : N₂ ≤ n := ((le_max_right _ _).trans (le_max_left _ _)).trans hn
+  have hnN2 : N₂ ≤ n := (le_max_left _ _).trans hn
+  have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
   by_contra hlt
   push Not at hlt
-  obtain ⟨T, hTd, hadv⟩ := exists_det_tree_advantage_ge (ℓ := ℓ) hn36 μ hcomplete hsound
+  obtain ⟨T, hTd, hadv⟩ := exists_det_tree_advantage_ge (ℓ := ℓ) (by omega) μ hcomplete hsound
   let r := Nat.sqrt n
   let q := K * μ.depth
   let t := 4 * (Nat.log 2 n + 1)
-  have h8r : 8 ≤ r := Nat.le_sqrt.2 (by omega)
-  have hr_ge : (n : ℝ) ^ (1 / 2 : ℝ) < (r : ℝ) + 1 := by
-    have hsq : (n : ℝ) < ((r + 1 : ℕ) : ℝ) ^ (2 : ℕ) := by
-      exact_mod_cast (by simpa [sq] using Nat.lt_succ_sqrt n : n < (r + 1) ^ 2)
-    have hr := Real.rpow_lt_rpow (by positivity) hsq (by norm_num : (0 : ℝ) < 1 / 2)
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)] at hr
-    norm_num at hr; simpa [Nat.cast_add, Nat.cast_one] using hr
-  have htr : t ≤ r / 2 := by
-    have hlog := hN₁ n hnN1
-    have ht_real : (t : ℝ) = 4 * (Nat.log 2 n + 1 : ℝ) := by push_cast [t]; ring
-    have : 4 * t ≤ r + 1 := by
-      have : (4 * t : ℝ) ≤ (r : ℝ) + 1 := by linarith
-      exact_mod_cast this
-    omega
-  have hq_real : (q : ℝ) ≤
-      C' * (n : ℝ) ^ ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2)) / (Nat.log 2 n + 1 : ℝ) := by
-    have hq_eq : (q : ℝ) = (K : ℝ) * (μ.depth : ℝ) := by push_cast [q]; ring
-    rw [hq_eq]
-    calc (K : ℝ) * (μ.depth : ℝ)
-        ≤ (K : ℝ) * (C * (n : ℝ) ^ ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2)) /
-            (Nat.log 2 n + 1 : ℝ)) := mul_le_mul_of_nonneg_left hlt.le hKpos.le
-      _ = C' * (n : ℝ) ^ ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2)) / (Nat.log 2 n + 1 : ℝ) := by
-          unfold C; field_simp
+  let L : ℝ := Nat.log 2 n + 1
+  let α : ℝ := 1 / 2 - 1 / (4 * (ℓ : ℝ) + 2)
+  have hq_real : (q : ℝ) ≤ C' * (n : ℝ) ^ α / L :=
+    (Nat.cast_mul K μ.depth).trans_le <| (mul_le_mul_of_nonneg_left hlt.le hKpos.le).trans_eq <| by
+      dsimp only [C, L, α]
+      rw [← mul_div_assoc, ← mul_assoc, mul_div_cancel₀ _ hKpos.ne']
+  have h1log : (1 : ℝ) ≤ L := by linarith [Nat.cast_nonneg (α := ℝ) (Nat.log 2 n)]
   have hq_le_r : q ≤ r / 2 := by
-    have hn_ge1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
-    have hexp_le : (1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2) ≤ 1 / 2 := by
-      have : (0 : ℝ) < 4 * (ℓ : ℝ) + 2 := by positivity
-      linarith [div_pos one_pos this]
-    have h1log : (1 : ℝ) ≤ (Nat.log 2 n + 1 : ℝ) := by
-      have : (0 : ℝ) ≤ (Nat.log 2 n : ℝ) := Nat.cast_nonneg _
-      linarith
-    have hq4 : (q : ℝ) ≤ (n : ℝ) ^ (1 / 2 : ℝ) / 4 :=
-      calc (q : ℝ)
-          ≤ C' * (n : ℝ) ^ (1 / 2 : ℝ) / 1 :=
-            hq_real.trans (div_le_div₀ (by positivity)
-              (mul_le_mul_of_nonneg_left
-                (Real.rpow_le_rpow_of_exponent_le hn_ge1 hexp_le) hC'pos.le)
-              zero_lt_one h1log)
-        _ = C' * (n : ℝ) ^ (1 / 2 : ℝ) := div_one _
-        _ ≤ (1 / 4 : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) :=
-            mul_le_mul_of_nonneg_right hC'4 (Real.rpow_nonneg (by positivity) _)
-        _ = (n : ℝ) ^ (1 / 2 : ℝ) / 4 := by ring
+    have hr_ge : (n : ℝ) ^ (1 / 2 : ℝ) < (r : ℝ) + 1 := by
+      rw [← Real.sqrt_eq_rpow]
+      exact (Real.sqrt_lt' (by positivity)).2
+        (by exact_mod_cast (by simpa [sq] using Nat.lt_succ_sqrt n : n < (r + 1) ^ 2))
+    have h1 : (q : ℝ) ≤ C' * (n : ℝ) ^ (1 / 2 : ℝ) / 1 := hq_real.trans
+      (div_le_div₀ (by positivity) (mul_le_mul_of_nonneg_left
+        (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n))
+          (sub_le_self _ (by positivity))) (by positivity)) zero_lt_one h1log)
     have : 4 * q ≤ r + 1 := by
-      have : (4 * q : ℝ) ≤ (r : ℝ) + 1 := by linarith
-      exact_mod_cast this
+      exact_mod_cast (show (4 * q : ℝ) ≤ (r : ℝ) + 1 by
+        nlinarith [Real.rpow_nonneg hnpos.le (1 / 2 : ℝ)])
     omega
   have hub := adaptive_tree_advantage_le (n := n) (ℓ := ℓ) (t := t) (q := q)
-    (by omega) hℓ (by omega) htr hq_le_r T hTd
-  have hterm1 := dangerous_set_term_le (by omega : 1 ≤ n) hℓ hC'pos (by linarith) rfl hq_real
-  have hN2_bound : 4 * (2 * ℓ + 1 : ℝ) / ε ≤ (n : ℝ) :=
-    (Nat.le_ceil _).trans (by exact_mod_cast (by omega : Nat.ceil ((4 * (2 * ℓ + 1 : ℝ)) / ε) ≤ n))
-  have hterm2 := bad_outcome_term_le (by omega : 1 ≤ n) hε (by omega : q ≤ r) hN2_bound
-  dsimp only at hadv hub hterm1 hterm2
+    (by omega) hℓ (by omega) hq_le_r T hTd
+  have hterm1 : ((4 : ℝ) ^ (2 * ℓ - 1) * ((64 * r * t : ℕ) : ℝ) *
+      (2 * (q : ℝ)) ^ (1 + 1 / (2 * (ℓ : ℝ)))) / (n : ℝ) ≤ ε / 8 := by
+    set β : ℝ := 1 + 1 / (2 * (ℓ : ℝ))
+    have hβ1 : 1 ≤ β := le_add_of_nonneg_right (by positivity)
+    have hexp : α * β = 1 / 2 := by
+      have : (0 : ℝ) < (ℓ : ℝ) := by exact_mod_cast hℓ
+      dsimp only [α, β]
+      field_simp
+      ring
+    have h2q : (2 * (q : ℝ)) ^ β ≤ (2 * C') * (n : ℝ) ^ (1 / 2 : ℝ) / L :=
+      calc (2 * (q : ℝ)) ^ β
+          ≤ ((2 * C') * (n : ℝ) ^ α / L) ^ β := Real.rpow_le_rpow (by positivity)
+              ((mul_le_mul_of_nonneg_left hq_real (by norm_num)).trans_eq (by ring)) (by positivity)
+        _ = (2 * C') ^ β * (n : ℝ) ^ (1 / 2 : ℝ) / L ^ β := by
+            rw [Real.div_rpow (by positivity) (by positivity),
+              Real.mul_rpow (by positivity) (by positivity), ← Real.rpow_mul (by positivity), hexp]
+        _ ≤ (2 * C') * (n : ℝ) ^ (1 / 2 : ℝ) / L := div_le_div₀ (by positivity)
+            (mul_le_mul_of_nonneg_right (by simpa [Real.rpow_one] using
+              Real.rpow_le_rpow_of_exponent_ge (by positivity) (by linarith) hβ1) (by positivity))
+            (by positivity)
+            (by simpa [Real.rpow_one] using Real.rpow_le_rpow_of_exponent_le h1log hβ1)
+    have hrn_half : (r : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) ≤ (n : ℝ) := by
+      rw [← Real.sqrt_eq_rpow]
+      exact (mul_le_mul_of_nonneg_right
+        (Real.le_sqrt_of_sq_le (by exact_mod_cast (by simpa [sq] using Nat.sqrt_le n : r ^ 2 ≤ n)))
+        (Real.sqrt_nonneg _)).trans_eq (Real.mul_self_sqrt hnpos.le)
+    have h64 : ((64 * r * t : ℕ) : ℝ) = 256 * (r : ℝ) * L := by
+      push_cast [t, L]
+      ring
+    calc _ ≤ ((4 : ℝ) ^ (2 * ℓ - 1) * (256 * (r : ℝ) * L) *
+            ((2 * C') * (n : ℝ) ^ (1 / 2 : ℝ) / L)) / (n : ℝ) := by
+            rw [h64]
+            exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left h2q (by positivity))
+              (by positivity)
+      _ = (ε / 8) * ((r : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ)) := by
+            have : L ≠ 0 := by positivity
+            dsimp only [C']
+            field_simp
+            ring
+      _ ≤ ε / 8 := mul_le_of_le_one_right (by positivity) ((div_le_one hnpos).2 hrn_half)
+  have hterm2 : (((2 * ℓ + 1) * q ^ 2 : ℕ) : ℝ) / (2 : ℝ) ^ t ≤ ε / 4 := by
+    have hn4 : (n : ℝ) ^ 4 ≤ (2 : ℝ) ^ t := by
+      exact_mod_cast (show n ^ 4 ≤ 2 ^ t by
+        rw [show t = (Nat.log 2 n + 1) * 4 by omega, pow_mul]
+        exact Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by decide) n).le 4)
+    have hN2b : 4 * (2 * ℓ + 1 : ℝ) ≤ (n : ℝ) * ε := (div_le_iff₀ hε).1 <| (Nat.le_ceil _).trans
+      (show (Nat.ceil ((4 * (2 * ℓ + 1 : ℝ)) / ε) : ℝ) ≤ (n : ℝ) by
+        exact_mod_cast (by omega : Nat.ceil ((4 * (2 * ℓ + 1 : ℝ)) / ε) ≤ n))
+    calc (((2 * ℓ + 1) * q ^ 2 : ℕ) : ℝ) / (2 : ℝ) ^ t
+        ≤ ((2 * ℓ + 1 : ℝ) * (n : ℝ)) / (n : ℝ) ^ 4 := by
+          push_cast
+          exact div_le_div₀ (by positivity) (mul_le_mul_of_nonneg_left
+            (show (q : ℝ) ^ 2 ≤ (n : ℝ) by
+              exact_mod_cast (Nat.pow_le_pow_left (by omega : q ≤ r) 2).trans
+                (by simpa [sq] using Nat.sqrt_le n))
+            (by positivity)) (by positivity) hn4
+      _ = (2 * ℓ + 1 : ℝ) / (n : ℝ) ^ 3 := by field_simp
+      _ ≤ (2 * ℓ + 1 : ℝ) / (n : ℝ) := div_le_div_of_nonneg_left (by positivity) hnpos
+            (by exact_mod_cast Nat.le_self_pow (by decide : 3 ≠ 0) n)
+      _ ≤ ε / 4 := (div_le_iff₀ hnpos).2 (by linarith)
+  dsimp only at hadv hub
   linarith
 
 /-- **Theorem 1** ([Chen et al., Section 1][ChenChenCuiPiresStockwell2025]): for every `c > 0`,
