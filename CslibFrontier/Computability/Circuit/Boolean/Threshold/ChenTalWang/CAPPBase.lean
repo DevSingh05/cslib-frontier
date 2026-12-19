@@ -49,7 +49,7 @@ polynomial convolution (`dpModStep`), and good-column count summation used by bo
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ChenTalWang.eval_toWeightedThreshold`,
+* `Cslib.Circuits.Boolean.ChenTalWang.DepthTwoThrCircuit.eval_toWeightedThreshold`,
   `Cslib.Circuits.Boolean.ChenTalWang.exists_depthTwoThrCircuit_of_weightedThreshold`:
   semantic equivalence between `DepthTwoThrCircuit` and `WeightedThreshold.depthTwo`.
 * `Cslib.Circuits.Boolean.ChenTalWang.satCount_eq_sum_columns`: exact column-partition identity.
