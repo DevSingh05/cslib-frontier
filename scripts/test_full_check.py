@@ -371,6 +371,15 @@ class WorkflowParityTests(unittest.TestCase):
                 self.assertEqual(lean[name]["if"],
                                  "needs.select-checks.outputs.tooling == 'true'")
 
+    def test_cli_on_selected_changes_and_daily(self):
+        name = "Test compiled command-line tools"
+        self.assertIn("cli: ${{ steps.select.outputs.cli }}", "\n".join(job_lines(self.text, "select-checks")))
+        lean = next(s for s in self.named_by_job["lean-checks"] if s["name"] == name)
+        self.assertEqual(lean["if"], "needs.select-checks.outputs.cli == 'true'")
+        daily = (REPO / ".github/workflows/daily-lint.yml").read_text()
+        step = next(s for s in job_steps(daily, "lint") if s.get("name") == name)
+        self.assertEqual(step, {"name": name, "run": lean["run"]})
+
     def test_whole_library_reports_run_only_in_the_daily_workflow(self):
         # The three reports never gate a merge; daily-lint.yml prints them once a day
         # (test_daily_workflow_lints_main_and_reports_failures), and no event repeats them here.
@@ -1508,12 +1517,6 @@ LEAN_TEST_ALLOWLIST = {
         "RealLakeMirrorTests uses a self-contained loopback HTTP + Lake fixture without "
         "`.lake/packages` and already runs under 'Test Python tooling' when lake, curl and git "
         "are installed.",
-    "scripts/test_diff_test_sat.py":
-        "LiveSatLratDifferentialTests requires optional SAT executables (`.lake/build/bin/cdcl` "
-        "and `lrat_check`) that default `lake build` does not build.",
-    "scripts/test_diff_test_sql.py":
-        "LiveSqlEvalDifferentialTests requires optional SQL executable "
-        "(`.lake/build/bin/sql_eval`) that default `lake build` does not build.",
     "scripts/test_quick_check.py":
         "NativeLeanTests uses a self-contained dependency-free Lake fixture and already runs under "
         "'Test Python tooling' whenever the repository toolchain is installed via elan.",
@@ -1642,13 +1645,16 @@ def wired_test_modules(
             argv = argv[pos:]
             if not argv or not Path(argv[0]).name.startswith("python"):
                 continue
-            try:
-                m_idx = argv.index("-m")
-            except ValueError:
-                continue
-            if m_idx + 1 >= len(argv) or argv[m_idx + 1] != "unittest":
-                continue
-            args = argv[m_idx + 2:]
+            if argv[1:3] == ["-B", "scripts/ci/check_cli.py"]:
+                args = argv[3:]
+            else:
+                try:
+                    m_idx = argv.index("-m")
+                except ValueError:
+                    continue
+                if m_idx + 1 >= len(argv) or argv[m_idx + 1] != "unittest":
+                    continue
+                args = argv[m_idx + 2:]
             targets: list[str] = []
             if args and args[0] == "discover":
                 start_dir = step.cwd or "."

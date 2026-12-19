@@ -23,9 +23,7 @@ something the local run does not reproduce (another working directory or environ
 It separately tests the required aggregator's dependencies, publication output and failure
 semantics.
 
-`LOCAL_STEPS` run after the mirrored steps and have no CI counterpart yet: post-build
-Lean-dependent Python tooling suites not yet mirrored in `.github/workflows/lean_action_ci.yml`
-and local-only checks for failures that only a local machine can produce.
+Only the local artifact cache audit runs in `LOCAL_STEPS`, after the mirrored steps.
 """
 
 from __future__ import annotations
@@ -112,7 +110,13 @@ STEPS = (
           "python3 -B -m unittest scripts/test_parallel_defs.py",
           "python3 -B -m unittest scripts/test_check_init_imports.py",
           "python3 -B -m unittest scripts/test_frontier_lint.py",
-          "python3 -B -m unittest scripts/test_lint_style.py")),
+          "python3 -B -m unittest scripts/test_lint_style.py",
+          "python3 -B -m unittest scripts/test_lean_outputs.py",
+          "TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py")),
+    Step("Test compiled command-line tools",
+         ("lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/veripb_elab @/pb_graph",
+          "python3 -B scripts/ci/check_cli.py scripts.test_diff_test_sat.LiveSatLratDifferentialTests "
+          "scripts.test_diff_test_sql.LiveSqlEvalDifferentialTests")),
     Step("Post-build audits",
          ('python3 -B scripts/ci/run_post_build.py --base "$BASE"',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),
@@ -124,20 +128,6 @@ STEPS = (
 
 # Run after `STEPS`; not CI steps, so `scripts/test_full_check.py` keeps their names apart from CI's.
 LOCAL_STEPS = (
-    # Post-build Lean-dependent Python tooling suites not yet mirrored in
-    # `.github/workflows/lean_action_ci.yml` (kept in `LOCAL_STEPS` until draft #11267 lands or
-    # closes so this change does not collide with the workflow file).
-    Step("Test post-build lean_outputs tooling",
-         ("command -v lake",
-          "command -v lean",
-          "test -d .lake/packages",
-          "python3 -B -m unittest scripts/test_lean_outputs.py")),
-    Step("Test native tidy-usage metadata fixtures",
-         ("command -v lake",
-          "command -v lean",
-          "test -d .lake/packages",
-          "python3 -B -m unittest scripts/test_tidy_usage.py"),
-         env={"TIDY_USAGE_NATIVE": "1"}),
     # The local artifact cache restores outputs without their warnings, which `--wfail` and
     # `--iofail` then miss (#4523). CI's remote cache is published only from `main`.
     Step("Re-elaborate root-package files restored from the artifact cache",
