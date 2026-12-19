@@ -19,10 +19,10 @@ import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.PropertyTesting.Boolean.MonotonicityAndHypergrid
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
-import CslibFrontier.Probability.MajorityVote
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
