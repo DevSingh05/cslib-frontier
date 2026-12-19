@@ -30,7 +30,8 @@ This file assembles the pieces of the proof:
 * `dens_listApproxPoly_ne_le`: the explicit error bound for all parameters;
 * `eventually_exists_oneHotSum_listApprox`: the parameters of the paper. This is a named step, not
   Lemma 5.1 itself: the lemma also bounds the time to output the polynomials and to compute the
-  advice, and these running-time clauses are not formalized here.
+  advice; those running-time clauses are formalized in
+  `CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.AlgorithmicListApprox`.
 
 The proof uses `2 (⌊log₂ n⌋ + 1) + 1` layers (the paper: `2 log n + 1`), coordinates of the hash
 field of size `2^L` with `L = 3 (⌊log₂ n⌋ + 1)`, independence `2 ⌊n^(ε/200)⌋₊`, and
