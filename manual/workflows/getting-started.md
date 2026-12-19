@@ -11,18 +11,26 @@ The checked-out [`lean-toolchain`](../../lean-toolchain) selects the Lean releas
 [`lakefile.toml`](../../lakefile.toml) declares the dependencies and
 [`lake-manifest.json`](../../lake-manifest.json) records their exact revisions.
 
-**Start:** a shell with Git and `elan` available, outside an existing checkout. Run:
+## Check the join example
+
+Start outside an existing checkout. Build the module behind the
+[README example](../../README.md#use-the-library).
 
 ```bash
 git clone https://github.com/cslib-community/cslib-frontier.git
 cd cslib-frontier
-scripts/build.sh --wfail --iofail
+scripts/build.sh CslibFrontier.Computability.Streaming.Frequency --wfail --iofail
 ```
 
-**Expected result:** the requested library build exits zero under strict warning and
-I/O-error settings. It is one build, not the full integration gate. The wrapper tries cache
-restoration before Lake; a cache miss may cause compilation. If it fails, keep the first
-error and use [build troubleshooting](troubleshooting.md#diagnose-missing-or-stale-artifacts).
+The command should exit zero. Save the README's Lean example in `Join.lean` at the repository
+root and run `lake env lean Join.lean`. The proof uses
+[`joinSize_eq_sum_map_count`](../../CslibFrontier/Computability/Streaming/Frequency.lean)
+to count matches for each left key. The keys `[1, 1, 2, 2]` have `[2, 2, 1, 1]` matches, so the
+join has six rows. Change the expected count to five to see `decide` fail, then restore six.
+Keep this scratch file out of your contribution.
+
+The build wrapper tries cache restoration before Lake. A cache miss may cause compilation.
+If the build fails, keep the first error and use [build troubleshooting](troubleshooting.md#diagnose-missing-or-stale-artifacts).
 The [cache guide](../../scripts/cache/README.md) explains missing artifacts and retries.
 
 Before opening a cold checkout in a Lean editor, run:
@@ -34,18 +42,6 @@ scripts/cache/ensure.sh
 Bare `lake` does not run this helper. A recent stamp records an attempted restore, not
 proof that every artifact was found. MCP is an optional editor-assistance interface. Its commands do not invoke the bootstrap;
 run the helper before using MCP in a cold checkout.
-
-For ordinary edits, use editor/MCP diagnostics or build the affected modules and a representative
-client with `scripts/build.sh <targets> --wfail --iofail`. At a local checkpoint, use
-`scripts/check.sh --focused` to defer the unedited global axiom leaf to CI.
-If it exits with status 3, quick mode cannot plan
-the change; run focused checks for the changed files and let hosted CI supply full validation.
-This avoids an automatic full local check. The default `scripts/check.sh` still runs the full
-suite: use it only when explicitly requested or hosted coverage is unavailable. Successful CI
-covering the final revision supplies full validation without repeating it locally.
-
-The check helpers also [recover diagnostics lost by local artifact reuse](troubleshooting.md#diagnose-warnings-that-only-ci-reports).
-That audit may re-elaborate restored sources; it is not part of an ordinary targeted build.
 
 ## Read the directory names correctly
 
@@ -171,6 +167,19 @@ blocks remain contextual excerpts: open each linked full client for its complete
 and assumptions. Their identity is checked against current source by the manual checker;
 that check is not standalone elaboration. [Historical hosted validation](../history/timings.md)
 has its own dated scope and cannot validate later changes.
+
+## Validate a contribution
+
+For ordinary edits, use editor/MCP diagnostics or build the affected modules and a representative
+client with `scripts/build.sh <targets> --wfail --iofail`. For a local checkpoint, use
+`scripts/check.sh --focused` to defer the unedited global axiom leaf to CI. If you start with
+`scripts/check.sh --quick --no-full-fallback` and it exits with status 3, switch to
+`scripts/check.sh --focused`. Reserve the full `scripts/check.sh` suite for an explicit request
+or unavailable hosted coverage. Successful CI
+covering the final revision supplies full validation without repeating it locally.
+
+The check helpers also [recover diagnostics lost by local artifact reuse](troubleshooting.md#diagnose-warnings-that-only-ci-reports).
+That audit may re-elaborate restored sources; it is not part of an ordinary targeted build.
 
 ## Use cslib-frontier from your own project
 
