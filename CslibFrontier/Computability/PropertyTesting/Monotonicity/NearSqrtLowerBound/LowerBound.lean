@@ -137,7 +137,7 @@ private theorem majority_amplified_bounds {n ℓ : ℕ} (μ : RandomizedDecision
   let Supp := {t : DecisionTree (BitString n) Bool // t ∈ μ.weights.support}
   let w : Supp → ℝ := fun t => μ.weights t.val
   have hw0 : ∀ t : Supp, 0 ≤ w t := fun t => μ.weights_nonneg t.val
-  have hw1 : ∑ t : Supp, w t = 1 := μ.sum_support_weights
+  have hw1 : ∑ t : Supp, w t = 1 := Cslib.ForMathlib.Convexity.StdSimplex.sum_support_weights μ
   have herr : ∀ (b : Bool) (h : BitString n → Bool),
       ∑ t : Supp, w t * (if t.val.eval h = b then (1 : ℝ) else 0) =
         μ.errorProb (fun _ => !b) h := fun b h => μ.sum_support_weights_mul_ite_eval_eq b h

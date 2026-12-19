@@ -161,13 +161,6 @@ theorem errorProb_eq_sum [DecidableEq β] (μ : RandomizedDecisionTree ι β) (f
     μ.errorProb f x = μ.weights.sum fun t w => w * if t.eval x = f x then 0 else 1 :=
   StdSimplex.errorProb_eq_sum (fun t : DecisionTree ι β => t.eval x = f x) μ
 
-/-- The weights of a randomized decision tree sum to `1` over its finite support subtype. -/
-theorem sum_support_weights (μ : RandomizedDecisionTree ι β) :
-    ∑ t : {t // t ∈ μ.weights.support}, μ.weights t.val = 1 := by
-  rw [Finset.univ_eq_attach,
-    Finset.sum_attach (s := μ.weights.support) (f := fun t => μ.weights t)]
-  simpa [Finsupp.sum] using μ.total
-
 /-- On a Boolean randomized decision tree, the support-subtype sum of weights of trees outputting
 `b` on `x` equals the error probability against the constant function `!b`. -/
 theorem sum_support_weights_mul_ite_eval_eq (μ : RandomizedDecisionTree ι Bool)

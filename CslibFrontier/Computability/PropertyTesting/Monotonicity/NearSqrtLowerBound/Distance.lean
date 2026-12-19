@@ -386,10 +386,7 @@ private theorem both_reach_leaf_iff_forall_leafEdgeCond {n r ℓ : ℕ} (M : Mul
       simp only [← Fin.take_succ_eq_snoc j.val j.isLt u, leafEdgeCond, ↓reduceIte, iff_true]
       exact edgeActivated_and_iff M _ hxy
     · have hv1 := snoc_take_ne_of_ne u j ha
-      have hv2 : Fin.init (Fin.snoc (α := fun _ => Fin (2 ^ r))
-          (Fin.take j.val j.isLt.le u) a) = Fin.take j.val j.isLt.le u :=
-        funext fun _ => by simp [Fin.init]
-      simp only [ha, iff_false, leafEdgeCond, hv1, hv2, ↓reduceIte]
+      simp only [ha, iff_false, leafEdgeCond, hv1, Fin.init_snoc, ↓reduceIte]
       exact not_edgeActivated_and_iff M _ hxy
   simp_rw [hlevel]
   constructor
