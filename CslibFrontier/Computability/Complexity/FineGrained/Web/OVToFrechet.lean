@@ -63,7 +63,7 @@ We state unconditional algorithmic transfers and conditional lower bounds under 
 * [Bringmann2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
