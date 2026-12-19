@@ -30,7 +30,7 @@ commitment-hiding (`Hide.lean`), PRF (`PRF.lean`), and secret-opening ZK (`ZK.le
   : step-indexed invariant simulation bridge used by `ZK.lean`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.AnonymousToken.MintPresent
 
