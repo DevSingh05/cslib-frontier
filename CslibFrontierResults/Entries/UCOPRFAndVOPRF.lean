@@ -12,11 +12,12 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.HonestServerReduct
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Security
 
 /-!
-# Collected results: Concrete Gap-CDH / One-More Gap-DH bounds and UC `2HashDH` OPRF / VOPRF security
+# Collected results: Concrete Gap-CDH / One-More Gap-DH and UC `2HashDH` OPRF / VOPRF
 -/
 
 register_result "one-more-gap-dh-concrete-reduction" where
-  title := "Concrete strict oracle-PPT reduction from word-level Gap-CDH to One-More Gap Diffie–Hellman"
+  title := "Concrete strict oracle-PPT reduction from word-level Gap-CDH to One-More Gap \
+    Diffie–Hellman"
   topic := "cryptography"
   original := true
   sources := [
