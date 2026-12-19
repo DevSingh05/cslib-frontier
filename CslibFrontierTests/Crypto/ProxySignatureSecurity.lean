@@ -215,9 +215,13 @@ private theorem polynomiallyBounded_bertrandPrime :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
-/-- The concrete sequence checks parameter arithmetic only. -/
-example : ¬ decodablePrimeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
-  PrimeFieldGroups.not_discreteLog _
+/-- The additive family meets the size and order conditions but exposes every exponent. -/
+example :
+    (PolynomiallyBounded fun n => (decodablePrimeFields.encDesc (bertrandPrime n)).length) ∧
+    (∀ n, 2 ^ n ≤ decodablePrimeFields.order (bertrandPrime n)) ∧
+    ¬ decodablePrimeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
+  ⟨polynomiallyBounded_bertrandPrime, two_pow_le_order_bertrandPrime,
+    PrimeFieldGroups.not_discreteLog _⟩
 
 /-- Reduction over an abstract family, independent of the insecure additive fixture. -/
 example (G : DecodablePrimeOrderGroupFamily) (desc : ℕ → G.Desc)

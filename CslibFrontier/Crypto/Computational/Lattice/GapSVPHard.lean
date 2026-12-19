@@ -107,11 +107,9 @@ enc_structure enc : GapSVPInput where
 
 end GapSVPInput
 
-/-- **Worst-case hardness of `GapSVP_γ`** ([AnthropicLattices2026P04], Definition 1.1(b), p. 2,
-and the abstract, p. 1): no uniform strict PPT algorithm `A` decides `GapSVP_{γ κ}` with
-probability at least `2 / 3` on every full-rank integer basis of rank `n κ` and every rational
-squared threshold `d² > 0`, for infinitely many `κ`. The answer is correct when
-`GapSVP.IsCorrect (γ κ) (intLattice B) √d²` holds; outside the promise every answer is correct. -/
+/-- Unguarded solver-absence helper for monotonicity: no uniform strict PPT algorithm succeeds
+on every promised input with probability at least `2 / 3` for infinitely many parameters.
+Unlike `GapSVP.WorstCaseHard`, this helper permits arbitrary real approximation factors. -/
 @[expose] def GapSVP.NoFrequentSolver (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
   ∀ A : GapSVPInput → ProbComp Bool, IsPPTOn GapSVPInput.enc encBool A →
     ¬ ∃ᶠ κ in atTop, ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ), B.det ≠ 0 → ∀ distSq : ℚ,
@@ -129,7 +127,14 @@ theorem GapSVP.NoFrequentSolver.anti {n : ℕ → ℕ} {γ γ' : ℕ → ℝ} (h
   refine ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) ?_
   exact PMF.toOuterMeasure_mono _ fun b hb => hb.1.mono (hγ κ) (Real.sqrt_nonneg _)
 
-/-- GapSVP hardness with a well-formed promise at all sufficiently large parameters. -/
+/-- **Worst-case hardness of `GapSVP_γ`** ([AnthropicLattices2026P04], Definition 1.1(b), p. 2,
+and the abstract, p. 1): no uniform strict PPT algorithm `A` decides `GapSVP_{γ κ}` with
+probability at least `2 / 3` on every full-rank integer basis of rank `n κ` and every rational
+squared threshold `d² > 0`, for infinitely many `κ`. The answer is correct when
+`GapSVP.IsCorrect (γ κ) (intLattice B) √d²` holds; outside the promise every answer is correct.
+The eventual guard `1 ≤ γ κ` makes the YES and NO promises disjoint at all sufficiently large
+parameters. Integer bases, squared rational thresholds, and security-parameter indexing follow
+the formalization differences documented in this module. -/
 @[expose] def GapSVP.WorstCaseHard (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
   (∀ᶠ κ in atTop, 1 ≤ γ κ) ∧ GapSVP.NoFrequentSolver n γ
 

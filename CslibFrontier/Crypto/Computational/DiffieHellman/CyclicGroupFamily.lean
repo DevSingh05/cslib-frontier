@@ -87,10 +87,7 @@ The common games live in `CslibFrontier/Crypto/Computational/DiffieHellman.lean`
 The input records, distinguisher and machine requirement depend only on the public descriptors
 and carriers. Both families specialize these declarations. Their `enc_structure` invocations
 generate certificates in the respective namespaces, including a flattened CDH projection for
-prime-order reductions. The layouts, games and assumptions agree by definition. The interface
-lemma `Cslib.Crypto.PrimeOrderGroupFamily.encDDHInput_toCyclicGroupFamily` records the equal
-encoded words for the next reduction client tracked in
-[#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
+prime-order reductions. The layouts, games and assumptions agree by definition.
 
 Not covered: the `O(log q)` operation count of Exercise 16.2(a) as a count of group operations (only
 polynomial time on `encDDHInput` is proved), Exercise 16.2(b), and a family of the groups
@@ -149,12 +146,6 @@ end CyclicGroupFamily
 namespace PrimeOrderGroupFamily
 
 variable (F : PrimeOrderGroupFamily)
-
-/-- The cyclic encoding agrees by definition with the prime-order encoding, which additionally
-generates rules to recover a CDH challenge in polynomial time. -/
-theorem encDDHInput_toCyclicGroupFamily (x : F.DDHInput) :
-    F.toCyclicGroupFamily.encDDHInput x = F.encDDHInput x :=
-  rfl
 
 /-- A distinguisher over `F` is PPT for `F.toCyclicGroupFamily` exactly when it is PPT for `F`:
 the two input encodings agree. -/
