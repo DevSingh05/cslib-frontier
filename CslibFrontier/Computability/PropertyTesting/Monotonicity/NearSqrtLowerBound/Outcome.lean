@@ -126,17 +126,6 @@ theorem nodeEdge_snoc {N ℓ : ℕ} {k : ℕ} (hk : k < 2 * ℓ) (v : NodeId N k
 @[expose] def leafEdge {N ℓ : ℕ} (hℓ : 1 ≤ ℓ) (u : LeafId N ℓ) : EdgeId N ℓ :=
   nodeEdge (by omega) le_rfl u
 
-/-- `leafEdge` is injective on leaves `u : LeafId N ℓ`. -/
-theorem leafEdge_injective {N ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
-    Function.Injective (leafEdge (N := N) hℓ) := fun u v h => by
-  have h2 : (fun i : Fin ((2 * ℓ - 1) + 1) =>
-        u ⟨i.val, Nat.lt_of_lt_of_le i.isLt (by omega)⟩) =
-      (fun i : Fin ((2 * ℓ - 1) + 1) =>
-        v ⟨i.val, Nat.lt_of_lt_of_le i.isLt (by omega)⟩) :=
-    eq_of_heq (Sigma.mk.inj_iff.1 h).2
-  funext i
-  exact congrFun h2 ⟨i.val, by omega⟩
-
 /-- Stronger-oracle stopping information along a single query's unique activation path
 ([Chen et al., Section 3.4][ChenChenCuiPiresStockwell2025]). -/
 inductive StopInfo (N ℓ : ℕ) where
@@ -173,7 +162,7 @@ inductive StopInfo (N ℓ : ℕ) where
   stopWalk M x (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0
 
 /-- The multiplexer outcome determined purely by `StopInfo`. -/
-@[expose] def outcomeOfStop {N ℓ : ℕ} : StopInfo N ℓ → MultiplexerOutcome N ℓ
+private def outcomeOfStop {N ℓ : ℕ} : StopInfo N ℓ → MultiplexerOutcome N ℓ
   | .leaf u => .leaf u
   | .zero j _ => if targetBit j.val then .zeroStar else .oneStar
   | .multi j _ _ _ => if targetBit j.val then .oneStar else .zeroStar
@@ -194,8 +183,7 @@ private theorem outcomeOfStop_stopWalk {n r ℓ : ℕ} (M : MultiplexerTree n r 
       · rw [dite_eq_right h1, dite_eq_right h1]; rfl
 
 /-- `stopInfo M x` determines `multiplexerMap M x` via `outcomeOfStop`. -/
-@[simp, scoped grind =]
-theorem outcomeOfStop_stopInfo {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
+private theorem outcomeOfStop_stopInfo {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
     outcomeOfStop (stopInfo M x) = multiplexerMap M x :=
   outcomeOfStop_stopWalk M x (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0
 
@@ -236,8 +224,8 @@ theorem outcomeOfStop_stopInfo {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x 
 
 /-- Prefix uniqueness invariant for `stopWalk`: every ancestor level `j < k` uniquely activates
 `u ⟨j, hj⟩`, yielding activation for prefix edges and non-activation for off-path siblings. -/
-theorem edgeActivated_of_unique_prefix {n r ℓ k : ℕ} {M : MultiplexerTree n r ℓ} {x : BitString n}
-    {u : NodeId (2 ^ r) k}
+private theorem edgeActivated_of_unique_prefix {n r ℓ k : ℕ} {M : MultiplexerTree n r ℓ}
+    {x : BitString n} {u : NodeId (2 ^ r) k}
     (huniq : ∀ (j : Fin (2 * ℓ)) (hj : j.val < k),
       activatedChildren M j (prefixOf u j.val hj.le) x = {u ⟨j.val, hj⟩}) :
     (∀ (j : Fin (2 * ℓ)) (hj : j.val < k) (v : NodeId (2 ^ r) (j.val + 1)),
@@ -260,7 +248,7 @@ theorem edgeActivated_of_unique_prefix {n r ℓ k : ℕ} {M : MultiplexerTree n 
 
 /-- Soundness invariant of `stopWalk`: given unique activation along prefix `u`, every edge in
 `pointPosOfStop` is activated and every edge in `pointNegOfStop` is not activated. -/
-theorem stopWalk_sound {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
+private theorem stopWalk_sound {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
     ∀ (rem k : ℕ) (hk : k + rem = 2 * ℓ) (u : NodeId (2 ^ r) k),
       (∀ (j : Fin (2 * ℓ)) (hj : j.val < k),
         activatedChildren M j (prefixOf u j.val hj.le) x = {u ⟨j.val, hj⟩}) →
@@ -351,7 +339,7 @@ theorem pointPos_neg_sound {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : Bi
   stopWalk_sound M x (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0 fun _ hj => absurd hj (by omega)
 
 /-- Stepping `stopWalk` when `act` has a unique element `a`. -/
-theorem stopWalk_unique_step {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n)
+private theorem stopWalk_unique_step {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n)
     {rem k : ℕ} (hk : k + (rem + 1) = 2 * ℓ) (u : NodeId (2 ^ r) k) (a : Fin (2 ^ r))
     (hact : activatedChildren M ⟨k, by omega⟩ u x = {a}) :
     stopWalk M x (rem + 1) k hk u = stopWalk M x rem (k + 1) (by omega) (Fin.snoc u a) := by
@@ -365,7 +353,7 @@ theorem stopWalk_unique_step {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : 
 
 /-- Stepping `stopWalk` when `a₁ < a₂` are the two smallest activated children of `u`: the walk
 terminates immediately with `.multi ⟨k, _⟩ u a₁ a₂`. -/
-theorem stopWalk_multi_step {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n)
+private theorem stopWalk_multi_step {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n)
     {rem k : ℕ} (hk : k + (rem + 1) = 2 * ℓ) (u : NodeId (2 ^ r) k) {a₁ a₂ : Fin (2 ^ r)}
     (ha12 : a₁ < a₂)
     (ha₁ : a₁ ∈ activatedChildren M ⟨k, by omega⟩ u x)
@@ -400,7 +388,7 @@ theorem stopWalk_multi_step {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : B
 
 /-- Shared step lemma: if `M` activates `Fin.snoc u a` and deactivates every other sibling of `u`,
 then `activatedChildren M j u x = {a}`. -/
-theorem activatedChildren_eq_singleton_of_sound {n r ℓ : ℕ} {M : MultiplexerTree n r ℓ}
+private theorem activatedChildren_eq_singleton_of_sound {n r ℓ : ℕ} {M : MultiplexerTree n r ℓ}
     {x : BitString n} {j : Fin (2 * ℓ)} {u : NodeId (2 ^ r) j.val} {a : Fin (2 ^ r)}
     (hpos : edgeActivated M ⟨j, Fin.snoc u a⟩ x)
     (hneg : ∀ b, b ≠ a → ¬ edgeActivated M ⟨j, Fin.snoc u b⟩ x) :
@@ -411,7 +399,7 @@ theorem activatedChildren_eq_singleton_of_sound {n r ℓ : ℕ} {M : Multiplexer
 
 /-- Completeness invariant of `stopWalk`: any tree `M` satisfying the positive/negative edge
 constraints of a valid stopping record `s` reproduces `s`. -/
-theorem stopWalk_eq_of_consistent {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
+private theorem stopWalk_eq_of_consistent {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
     (x : BitString n) (s : StopInfo (2 ^ r) ℓ)
     (hpos : ∀ e, pointPosOfStop s e → edgeActivated M e x)
     (hneg : ∀ e, pointNegOfStop s e → ¬ edgeActivated M e x)
@@ -524,7 +512,7 @@ private theorem stopWalk_multi_lt {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) 
 /-- Single-point characterization of `stopInfo`: `M` produces the exact same `stopInfo` on `x`
 as `M₀` iff `M` activates every edge in `pointPos M₀ x` and deactivates every edge in
 `pointNeg M₀ x`. -/
-theorem stopInfo_eq_iff {n r ℓ : ℕ} (M M₀ : MultiplexerTree n r ℓ) (x : BitString n) :
+private theorem stopInfo_eq_iff {n r ℓ : ℕ} (M M₀ : MultiplexerTree n r ℓ) (x : BitString n) :
     stopInfo M x = stopInfo M₀ x ↔
       (∀ e, pointPos M₀ x e → edgeActivated M e x) ∧
       (∀ e, pointNeg M₀ x e → ¬ edgeActivated M e x) := by
@@ -775,7 +763,7 @@ private theorem card_filter_pointPosOfStop_children_le_two {N ℓ : ℕ} (s : St
 open scoped Classical in
 /-- Each single query's stopping record `s` puts positive constraints on at most `2 * ℓ + 1` edges
 (at most one edge per level, plus one extra witness edge at a `.multi` stopping level). -/
-theorem card_filter_pointPosOfStop_le {N ℓ : ℕ} (s : StopInfo N ℓ) :
+private theorem card_filter_pointPosOfStop_le {N ℓ : ℕ} (s : StopInfo N ℓ) :
     #{e : EdgeId N ℓ | pointPosOfStop s e} ≤ 2 * ℓ + 1 := by
   have hsplit : #{e : EdgeId N ℓ | pointPosOfStop s e} =
       ∑ j : Fin (2 * ℓ), #{v : NodeId N (j.val + 1) | pointPosOfStop s ⟨j, v⟩} := by
@@ -852,7 +840,7 @@ theorem posSet_child_subset_parent {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ) (M : Multi
 
 /-- Every leaf `u` in the subtree rooted at `(k + 1, v)` has its leaf-edge `posSet` contained in
 the `posSet` of the edge entering `(k + 1, v)`. -/
-theorem posSet_leafEdge_subset_of_nodePrefix {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ)
+private theorem posSet_leafEdge_subset_of_nodePrefix {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (M : MultiplexerTree n r ℓ) (H : LeafId (2 ^ r) ℓ → BitString n → Bool)
     (Q : Finset (BitString n)) {k : ℕ} (hk : k < 2 * ℓ) (v : NodeId (2 ^ r) (k + 1))
     {u : LeafId (2 ^ r) ℓ} (hu : nodePrefix u (k + 1) hk = v) :
@@ -910,7 +898,7 @@ theorem sum_card_posSet_children_le {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ) (M : Mult
     _ = 2 * #P := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
 
 /-- `nodeEdge`-indexed form of `sum_card_posSet_children_le` for any `1 ≤ k < 2 * ℓ`. -/
-theorem sum_card_posSet_children_nodeEdge_le {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ)
+private theorem sum_card_posSet_children_nodeEdge_le {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (M : MultiplexerTree n r ℓ) (H : LeafId (2 ^ r) ℓ → BitString n → Bool)
     (Q : Finset (BitString n)) {k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < 2 * ℓ) (v : NodeId (2 ^ r) k) :
     ∑ a : Fin (2 ^ r), #((outcomeOf hℓ M H Q).posSet ⟨⟨k, hk2⟩, Fin.snoc v a⟩) ≤
@@ -1237,7 +1225,7 @@ theorem smoothing_lemma {ι : Type*} (s : Finset ι) (p : ι → ℝ) {α β : �
     linarith
 
 /-- Recursive decomposition of `subtreeDangerousSet` across the `2 ^ r` children of `(k, v)`. -/
-theorem card_subtreeDangerousSet_le_sum_children {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ)
+private theorem card_subtreeDangerousSet_le_sum_children {n r ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (O : QueryOutcome n r ℓ) {k : ℕ} (hk : k < 2 * ℓ) (v : NodeId (2 ^ r) k) :
     #(subtreeDangerousSet hℓ O k hk.le v) ≤
       ∑ a : Fin (2 ^ r), #(subtreeDangerousSet hℓ O (k + 1) hk (Fin.snoc v a)) := by
@@ -1252,7 +1240,7 @@ theorem card_subtreeDangerousSet_le_sum_children {n r ℓ : ℕ} (hℓ : 1 ≤ �
   exact (card_le_card hsub).trans card_biUnion_le
 
 /-- Base case (`k = 2 * ℓ - 1`) of the inductive subtree dangerous-set bound (Section 4.1). -/
-theorem card_subtreeDangerousSet_bottom {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
+private theorem card_subtreeDangerousSet_bottom {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
     (M : MultiplexerTree n r ℓ) (H : LeafId (2 ^ r) ℓ → BitString n → Bool)
     {Q : Finset (BitString n)} (hmid : ∀ x ∈ Q, inMiddleBand n r x) (hK : r + 1 ≤ K')
     (hgood : IsGoodOutcome hℓ K' (outcomeOf hℓ M H Q)) (v : NodeId (2 ^ r) (2 * ℓ - 1)) :
@@ -1298,7 +1286,7 @@ theorem card_subtreeDangerousSet_bottom {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
     _ = 4 * (#(O.posSet e) : ℝ) ^ (1 + 1 / (2 : ℝ)) * ((4 * K' : ℕ) : ℝ) := by norm_num
 
 /-- Inductive subtree bound (eq. (2) of Section 4.1) from level `k = 2 * ℓ - 1` down to `1`. -/
-theorem card_subtreeDangerousSet_ind {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
+private theorem card_subtreeDangerousSet_ind {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
     (M : MultiplexerTree n r ℓ) (H : LeafId (2 ^ r) ℓ → BitString n → Bool)
     {Q : Finset (BitString n)} (hmid : ∀ x ∈ Q, inMiddleBand n r x) (hK : r + 1 ≤ K')
     (hgood : IsGoodOutcome hℓ K' (outcomeOf hℓ M H Q)) :
@@ -1443,7 +1431,7 @@ theorem card_totalDangerousSet_le_of_good {n r ℓ K' : ℕ} (hℓ : 1 ≤ ℓ)
 /-! ### Part 3: Safe-outcome likelihood bound (Section 3.5, Lemma 15) -/
 
 /-- Exact probability that uniformly random leaf bits `c : LeafBits N ℓ` match `val` on `S`. -/
-theorem expect_leafBits_agree_eq {N ℓ : ℕ} (S : Finset (LeafId N ℓ))
+private theorem expect_leafBits_agree_eq {N ℓ : ℕ} (S : Finset (LeafId N ℓ))
     (val : LeafId N ℓ → Bool) :
     (𝔼 c : LeafBits N ℓ, if ∀ u ∈ S, c u = val u then (1 : ℝ) else 0) = (1 / 2 : ℝ) ^ #S := by
   have hind : ∀ c : LeafBits N ℓ,
@@ -1468,7 +1456,7 @@ theorem expect_leafBits_agree_eq {N ℓ : ℕ} (S : Finset (LeafId N ℓ))
 open scoped Classical in
 /-- Exact leaf-bit likelihood under `yesLeafFn` and lower bound under `noLeafFn` when `O.leafVal`
 is constant on each leaf's `posSet`. -/
-theorem expect_leafConsistent_yes_no {n r ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ)
+private theorem expect_leafConsistent_yes_no {n r ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ)
     (O : QueryOutcome n r ℓ)
     (hconst : ∀ u : LeafId (2 ^ r) ℓ, ∀ x ∈ O.posSet (leafEdge hℓ u),
       ∀ y ∈ O.posSet (leafEdge hℓ u), O.leafVal u x = O.leafVal u y) :

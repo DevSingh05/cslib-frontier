@@ -8,15 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Computability.PCP.LocalTest
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
-public import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Distance
-public import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Indistinguishability
 public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.DecisionTree.Composition
 import CslibFrontier.Computability.PCP.LocalTest.DecisionTree
+import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Distance
+import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Indistinguishability
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -29,43 +30,24 @@ import Mathlib.Tactic.Ring
 This module closes the proof of Chen, Chen, Cui, Pires, and Stockwell
 [ChenChenCuiPiresStockwell2025] (STOC 2026 Best Paper), combining the constant-distance NO
 distribution (`Distance.lean`) with the closed-form adaptive indistinguishability bound
-(`Indistinguishability.lean`) via majority amplification and Yao averaging:
+(`Indistinguishability.lean`) via majority amplification (`DecisionTree.seqFin`), Yao averaging
+(`StdSimplex.exists_mem_support_le_sum_mul`), and asymptotic growth dominance
+(`Real.eventually_mul_log_add_le_rpow`):
 
-1. **Sequential decision-tree composition and majority amplification (`dtBind`, `majorityTree`,
-   `majority_error_le`):**
-   Repeating any bounded-error randomized decision tree `2 * m + 1` times and taking majority vote
-   produces a deterministic decision tree of depth at most `(2 * m + 1) * d` per coin sequence with
-   two-sided error at most `(2 / 3) * (8 / 9) ^ m`.
-2. **Yao averaging (`exists_det_tree_advantage_ge`):**
-   For `n ≥ 36` and any level `ℓ : ℕ`, choosing `ampHalf ℓ = 6 * (144 * ℓ + 6)` drives two-sided
-   error below `noDistConst ℓ / 4`, yielding a single deterministic tree `T` of depth at most
-   `ampTrials ℓ * μ.depth` with distinguishing advantage at least `noDistConst ℓ / 2` between
-   `D_yes` and `D_no`.
-3. **Fixed-level adaptive lower bound (`adaptive_monotonicity_lower_fixedLevel`, Theorem 17):**
+1. **Fixed-level adaptive lower bound (`adaptive_monotonicity_lower_fixedLevel`, Theorem 17):**
    For every `ℓ ≥ 1`, there exist constants `ε, C > 0` and `N₀ : ℕ` such that every two-sided
    adaptive `RandomizedDecisionTree (BitString n) Bool` distinguishing monotone functions from
    `ε`-far functions satisfies
    `C * n ^ (1 / 2 - 1 / (4 * ℓ + 2)) / (Nat.log 2 n + 1) ≤ μ.depth`.
-4. **Main adaptive `Ω(n ^ (1 / 2 - c))` lower bound (`adaptive_monotonicity_nearSqrt_lower`,
+2. **Main adaptive `Ω(n ^ (1 / 2 - c))` lower bound (`adaptive_monotonicity_nearSqrt_lower`,
    Theorem 1) and non-adaptive `PCP.LocalTest` corollary
    (`nonadaptive_localTest_monotonicity_nearSqrt_lower`):**
    For every `c > 0`, choosing `ℓ = ⌈1 / (2 * c)⌉₊ + 1` yields `ε > 0` and `N₀` such that every
    two-sided adaptive monotonicity tester (and every non-adaptive `PCP.LocalTest`) makes at least
    `n ^ (1 / 2 - c)` queries for all `n ≥ N₀`.
 
-## Main definitions
-
-* `Cslib.BitString.NearSqrtMono.dtBind`: sequential composition of deterministic decision trees.
-* `Cslib.BitString.NearSqrtMono.majorityTree`: sequential majority vote over `K` decision trees.
-* `Cslib.BitString.NearSqrtMono.ampHalf`, `ampTrials`: explicit amplification parameters for level
-  `ℓ`.
-
 ## Main results
 
-* `Cslib.BitString.NearSqrtMono.majority_error_le`: `(2 / 3) * (8 / 9) ^ m` error bound for
-  `2 * m + 1` independent trials.
-* `Cslib.BitString.NearSqrtMono.exists_det_tree_advantage_ge`: Yao averaging extraction of a
-  deterministic tree with advantage `≥ noDistConst ℓ / 2`.
 * `Cslib.BitString.NearSqrtMono.adaptive_monotonicity_lower_fixedLevel`: **Theorem 17** of
   [ChenChenCuiPiresStockwell2025].
 * `Cslib.BitString.NearSqrtMono.adaptive_monotonicity_nearSqrt_lower`: **Theorem 1** of
@@ -86,110 +68,32 @@ namespace Cslib.BitString.NearSqrtMono
 open Finset Function Convexity
 open scoped BigOperators
 
-/-! ### Part 1: Sequential decision-tree composition and majority vote -/
+/-! ### Part 1: Majority vote tree via `DecisionTree.seqFin` -/
 
-/-- Sequentially compose a deterministic decision tree `t` with a continuation `k` on its output. -/
-@[expose] def dtBind {ι α β : Type*} :
-    DecisionTree ι α → (α → DecisionTree ι β) → DecisionTree ι β
-  | .leaf a, k => k a
-  | .node x t₀ t₁, k => .node x (dtBind t₀ k) (dtBind t₁ k)
-
-/-- Evaluating `dtBind t k` runs `t` and feeds its output to `k`. -/
-@[simp, scoped grind =]
-theorem eval_dtBind {ι α β : Type*} (t : DecisionTree ι α) (k : α → DecisionTree ι β)
-    (f : ι → Bool) :
-    (dtBind t k).eval f = (k (t.eval f)).eval f := by
-  induction t with
-  | leaf a => rfl
-  | node x t₀ t₁ ih₀ ih₁ =>
-    simp only [dtBind, DecisionTree.eval_node]
-    cases f x <;> simp [ih₀, ih₁]
-
-/-- Depth bound for sequential composition: if every continuation has depth at most `d`, then
-`(dtBind t k).depth ≤ t.depth + d`. -/
-theorem depth_dtBind_le {ι α β : Type*} (t : DecisionTree ι α) (k : α → DecisionTree ι β) {d : ℕ}
-    (hk : ∀ a, (k a).depth ≤ d) :
-    (dtBind t k).depth ≤ t.depth + d := by
-  induction t with
-  | leaf a => simpa [dtBind] using hk a
-  | node x t₀ t₁ ih₀ ih₁ =>
-    simp only [dtBind, DecisionTree.depth_node]
-    have hmax : max (dtBind t₀ k).depth (dtBind t₁ k).depth ≤ max t₀.depth t₁.depth + d :=
-      max_le (ih₀.trans (Nat.add_le_add_right (le_max_left _ _) d))
-        (ih₁.trans (Nat.add_le_add_right (le_max_right _ _) d))
-    omega
-
-/-- Auxiliary sequential runner counting `true` outputs of a list of Boolean decision trees and
-testing whether the total reaches `thresh`. -/
-@[expose] def countTrueTree {ι : Type*} :
-    List (DecisionTree ι Bool) → ℕ → ℕ → DecisionTree ι Bool
-  | [], thresh, acc => .leaf (decide (thresh ≤ acc))
-  | t :: rest, thresh, acc =>
-    dtBind t fun b => countTrueTree rest thresh (acc + if b then 1 else 0)
-
-/-- Evaluation of `countTrueTree` checks whether `acc` plus the count of `true` outputs reaches
-`thresh`. -/
-@[simp, scoped grind =]
-theorem eval_countTrueTree {ι : Type*} (ts : List (DecisionTree ι Bool)) (thresh acc : ℕ)
-    (f : ι → Bool) :
-    (countTrueTree ts thresh acc).eval f =
-      decide (thresh ≤ acc + (ts.filter fun t => t.eval f).length) := by
-  induction ts generalizing acc with
-  | nil => simp [countTrueTree]
-  | cons t rest ih =>
-    simp only [countTrueTree, eval_dtBind, ih, List.filter_cons]
-    cases h : t.eval f <;> simp [Nat.add_assoc, Nat.add_comm]
-
-/-- Depth of `countTrueTree` is at most the sum of component depths. -/
-theorem depth_countTrueTree_le {ι : Type*} (ts : List (DecisionTree ι Bool)) (thresh acc : ℕ) :
-    (countTrueTree ts thresh acc).depth ≤ (ts.map DecisionTree.depth).sum := by
-  induction ts generalizing acc with
-  | nil => simp [countTrueTree]
-  | cons t rest ih =>
-    simp only [countTrueTree, List.map_cons, List.sum_cons]
-    exact depth_dtBind_le t _ fun b => ih (acc + if b then 1 else 0)
-
-/-- Deterministic majority decision tree running `K` trees sequentially and accepting iff at least
-`K / 2 + 1` of them output `true`. -/
-@[expose] def majorityTree {ι : Type*} {K : ℕ} (ts : Fin K → DecisionTree ι Bool) :
+/-- Deterministic majority decision tree running `K` trees sequentially via `DecisionTree.seqFin`
+and accepting iff at least `K / 2 + 1` of them output `true`. -/
+private def majorityTree {ι : Type*} {K : ℕ} (ts : Fin K → DecisionTree ι Bool) :
     DecisionTree ι Bool :=
-  countTrueTree (List.ofFn ts) (K / 2 + 1) 0
+  (DecisionTree.seqFin ts).map fun bs => decide (K / 2 + 1 ≤ #{j : Fin K | bs j = true})
 
 /-- Evaluation of `majorityTree ts` returns `decide (K / 2 + 1 ≤ #{j | (ts j).eval f = true})`. -/
-theorem eval_majorityTree {ι : Type*} {K : ℕ} (ts : Fin K → DecisionTree ι Bool) (f : ι → Bool) :
+private theorem eval_majorityTree {ι : Type*} {K : ℕ} (ts : Fin K → DecisionTree ι Bool)
+    (f : ι → Bool) :
     (majorityTree ts).eval f = decide (K / 2 + 1 ≤ #{j : Fin K | (ts j).eval f = true}) := by
-  simp only [majorityTree, eval_countTrueTree, Nat.zero_add]
-  have hlen : ((List.ofFn ts).filter fun t => t.eval f).length =
-      #{j : Fin K | (ts j).eval f = true} := by
-    have hnd : ((List.finRange K).filter fun j => (ts j).eval f).Nodup :=
-      (List.nodup_finRange K).filter _
-    have hset : ((List.finRange K).filter fun j => (ts j).eval f).toFinset =
-        univ.filter fun j : Fin K => (ts j).eval f = true := by
-      ext j; simp
-    rw [List.ofFn_eq_map, List.filter_map, List.length_map]
-    change ((List.finRange K).filter fun j => (ts j).eval f).length = _
-    rw [← hset, List.toFinset_card_of_nodup hnd]
-  rw [hlen]
+  simp [majorityTree]
 
 /-- If every component tree has depth at most `d`, then `(majorityTree ts).depth ≤ K * d`. -/
-theorem depth_majorityTree_le {ι : Type*} {K d : ℕ} (ts : Fin K → DecisionTree ι Bool)
+private theorem depth_majorityTree_le {ι : Type*} {K d : ℕ} (ts : Fin K → DecisionTree ι Bool)
     (hd : ∀ j : Fin K, (ts j).depth ≤ d) :
     (majorityTree ts).depth ≤ K * d := by
-  refine (depth_countTrueTree_le (List.ofFn ts) (K / 2 + 1) 0).trans ?_
-  have hle : ∀ x ∈ (List.ofFn ts).map DecisionTree.depth, x ≤ d := by
-    intro x hx
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hx
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.1 ht
-    exact hd j
-  have hsum := List.sum_le_length_nsmul ((List.ofFn ts).map DecisionTree.depth) d hle
-  simpa [List.length_map, List.length_ofFn, smul_eq_mul] using hsum
+  simpa [majorityTree] using DecisionTree.depth_seqFin_le ts hd
 
 /-! ### Part 2: Exponential Markov majority amplification and Yao averaging -/
 
-/-- **General odd-trial majority amplification**: if a single trial errs (`P a`) with probability
+/-- General odd-trial majority amplification: if a single trial errs (`P a`) with probability
 at most `1 / 3`, then across `2 * m + 1` independent trials at least `m + 1` trials err with
 probability at most `(2 / 3) * (8 / 9) ^ m`. -/
-theorem majority_error_le {α : Type*} [Fintype α] (w : α → ℝ) (hw0 : ∀ a, 0 ≤ w a)
+private theorem majority_error_le {α : Type*} [Fintype α] (w : α → ℝ) (hw0 : ∀ a, 0 ≤ w a)
     (hw1 : ∑ a : α, w a = 1) (P : α → Prop) [DecidablePred P]
     (hp : ∑ a : α, w a * (if P a then (1 : ℝ) else 0) ≤ 1 / 3) (m : ℕ) :
     ∑ τ : Fin (2 * m + 1) → α, (∏ j : Fin (2 * m + 1), w (τ j)) *
@@ -242,13 +146,13 @@ theorem majority_error_le {α : Type*} [Fintype α] (w : α → ℝ) (hw0 : ∀ 
 
 /-- Explicit half-amplification parameter `m = 6 * (144 * ℓ + 6)` sufficient to drive two-sided
 error below `noDistConst ℓ / 4`. -/
-@[expose] def ampHalf (ℓ : ℕ) : ℕ := 6 * (144 * ℓ + 6)
+private def ampHalf (ℓ : ℕ) : ℕ := 6 * (144 * ℓ + 6)
 
 /-- Number of independent majority trials `2 * ampHalf ℓ + 1`. -/
-@[expose] def ampTrials (ℓ : ℕ) : ℕ := 2 * ampHalf ℓ + 1
+private def ampTrials (ℓ : ℕ) : ℕ := 2 * ampHalf ℓ + 1
 
 /-- At `m = ampHalf ℓ`, the amplified error is at most `noDistConst ℓ / 4`. -/
-theorem amp_error_le_noDistConst_div_four (ℓ : ℕ) :
+private theorem amp_error_le_noDistConst_div_four (ℓ : ℕ) :
     (2 / 3 : ℝ) * (8 / 9 : ℝ) ^ (ampHalf ℓ) ≤ noDistConst ℓ / 4 := by
   have h89 : (8 / 9 : ℝ) ^ 6 ≤ 1 / 2 := by norm_num
   have hpow : (8 / 9 : ℝ) ^ (ampHalf ℓ) ≤ (1 / 2 : ℝ) ^ (144 * ℓ + 6) := by
@@ -263,29 +167,12 @@ theorem amp_error_le_noDistConst_div_four (ℓ : ℕ) :
         norm_num
         ring
 
-/-- Finite averaging lemma: if `W` is a probability distribution on a finite type `α` and
-`c ≤ ∑ a, W a * f a`, then some `a : α` satisfies `c ≤ f a`. -/
-theorem exists_ge_of_weighted_sum_ge {α : Type*} [Fintype α] {W f : α → ℝ} {c : ℝ}
-    (hW0 : ∀ a, 0 ≤ W a) (hW1 : ∑ a : α, W a = 1) (havg : c ≤ ∑ a : α, W a * f a) :
-    ∃ a : α, c ≤ f a := by
-  by_contra! hlt
-  have hpos : ∃ a : α, 0 < W a := by
-    by_contra! hall
-    have h0 : ∑ a : α, W a = 0 := Finset.sum_eq_zero fun a _ => le_antisymm (hall a) (hW0 a)
-    linarith
-  obtain ⟨a₀, ha₀⟩ := hpos
-  have hstrict : ∑ a : α, W a * f a < ∑ a : α, W a * c :=
-    Finset.sum_lt_sum (fun a _ => mul_le_mul_of_nonneg_left (hlt a).le (hW0 a))
-      ⟨a₀, mem_univ _, mul_lt_mul_of_pos_left (hlt a₀) ha₀⟩
-  rw [← Finset.sum_mul, hW1, one_mul] at hstrict
-  linarith
-
 /-- Majority amplification of a two-sided `RandomizedDecisionTree (BitString n) Bool` over
 `ampTrials ℓ` independent draws: produces a product distribution over deterministic trees of depth
 at most `ampTrials ℓ * μ.depth` accepting every monotone function with probability at least
 `1 - noDistConst ℓ / 4` and accepting every `noDistConst ℓ`-far function with probability at most
 `noDistConst ℓ / 4`. -/
-theorem majority_amplified_bounds {n ℓ : ℕ} (μ : RandomizedDecisionTree (BitString n) Bool)
+private theorem majority_amplified_bounds {n ℓ : ℕ} (μ : RandomizedDecisionTree (BitString n) Bool)
     (hcomplete : ∀ g : BitString n → Bool, Monotone g → μ.errorProb (fun _ => true) g ≤ 1 / 3)
     (hsound : ∀ f : BitString n → Bool, noDistConst ℓ ≤ relDistMonotone f →
       μ.errorProb (fun _ => false) f ≤ 1 / 3) :
@@ -371,12 +258,12 @@ theorem majority_amplified_bounds {n ℓ : ℕ} (μ : RandomizedDecisionTree (Bi
       Finset.sum_congr rfl fun τ _ => by simp only [eval_majorityTree, hKhalf, decide_eq_true_eq]
     rw [heq]; exact hfail.trans (amp_error_le_noDistConst_div_four ℓ)
 
-/-- **Yao averaging after majority amplification**: any bounded-error two-sided adaptive
+/-- Yao averaging after majority amplification: any bounded-error two-sided adaptive
 `RandomizedDecisionTree (BitString n) Bool` distinguishing monotone functions from
 `noDistConst ℓ`-far functions yields a single deterministic `DecisionTree (BitString n) Bool` of
 depth at most `ampTrials ℓ * μ.depth` achieving distinguishing advantage at least
 `noDistConst ℓ / 2` between `D_yes` and `D_no`. -/
-theorem exists_det_tree_advantage_ge {n ℓ : ℕ} (hn : 36 ≤ n)
+private theorem exists_det_tree_advantage_ge {n ℓ : ℕ} (hn : 36 ≤ n)
     (μ : RandomizedDecisionTree (BitString n) Bool)
     (hcomplete : ∀ g : BitString n → Bool, Monotone g → μ.errorProb (fun _ => true) g ≤ 1 / 3)
     (hsound : ∀ f : BitString n → Bool, noDistConst ℓ ≤ relDistMonotone f →
@@ -456,106 +343,50 @@ theorem exists_det_tree_advantage_ge {n ℓ : ℕ} (hn : 36 ≤ n)
               if noDistConst ℓ ≤ relDistMonotone (noInstance M s b) then (1 : ℝ) else 0 := by
             simp_rw [Finset.expect_sub_distrib, Fintype.expect_const]
       _ ≤ 1 - 3 * noDistConst ℓ / 4 := by linarith
-  have havg : noDistConst ℓ / 2 ≤ ∑ τ : Fin K → Supp, W τ *
-      ((𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
-          if (treeOf τ).eval (yesInstance M c) = true then (1 : ℝ) else 0) -
-        (𝔼 M : MultiplexerTree n r ℓ, 𝔼 s : Fin n, 𝔼 b : LeafBits (2 ^ r) ℓ,
-          if (treeOf τ).eval (noInstance M s b) = true then (1 : ℝ) else 0)) := by
-    simp_rw [mul_sub, Finset.sum_sub_distrib]; linarith
-  obtain ⟨τ, hτ⟩ := exists_ge_of_weighted_sum_ge hW0 hW1 havg
-  exact ⟨treeOf τ, hdepth τ, hτ⟩
+  let adv (τ : Fin K → Supp) : ℝ :=
+    (𝔼 M : MultiplexerTree n r ℓ, 𝔼 c : LeafBits (2 ^ r) ℓ,
+        if (treeOf τ).eval (yesInstance M c) = true then (1 : ℝ) else 0) -
+      (𝔼 M : MultiplexerTree n r ℓ, 𝔼 s : Fin n, 𝔼 b : LeafBits (2 ^ r) ℓ,
+        if (treeOf τ).eval (noInstance M s b) = true then (1 : ℝ) else 0)
+  have havg : noDistConst ℓ / 2 ≤ ∑ τ : Fin K → Supp, W τ * adv τ := by
+    simp_rw [adv, mul_sub, Finset.sum_sub_distrib]; linarith
+  let μW : StdSimplex ℝ (Fin K → Supp) := StdSimplex.ofFintype W hW0 hW1
+  obtain ⟨τ, -, hτ⟩ := μW.exists_mem_support_le_sum_mul fun τ => -adv τ
+  have hτ' : noDistConst ℓ / 2 ≤ adv τ := by
+    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)] at hτ
+    simp only [μW, StdSimplex.weights_ofFintype, mul_neg, Finset.sum_neg_distrib] at hτ
+    linarith
+  exact ⟨treeOf τ, hdepth τ, hτ'⟩
 
-/-! ### Part 3: Elementary polylog-vs-polynomial dominance lemmas -/
-
-/-- Elementary `ℕ` exponential dominance: `B * (s + 1) ≤ 2 ^ s` for all `s ≥ 2 * B + 2`. -/
-theorem mul_succ_le_two_pow {B s : ℕ} (hs : 2 * B + 2 ≤ s) : B * (s + 1) ≤ 2 ^ s := by
-  have hbase : ∀ b : ℕ, b * (2 * b + 3) ≤ 2 ^ (2 * b + 2) := fun b => by
-    induction b with
-    | zero => simp
-    | succ b ih =>
-      have h4 : 2 ^ (2 * (b + 1) + 2) = 4 * 2 ^ (2 * b + 2) := by
-        rw [show 2 * (b + 1) + 2 = (2 * b + 2) + 2 by omega, pow_add]; ring
-      rw [h4]
-      rcases eq_or_ne b 0 with rfl | hb
-      · norm_num
-      · have hb1 : 1 ≤ b := by omega
-        nlinarith
-  obtain ⟨d, rfl⟩ : ∃ d, s = (2 * B + 2) + d := ⟨s - (2 * B + 2), by omega⟩
-  induction d with
-  | zero => simpa using hbase B
-  | succ d ih =>
-    calc B * (2 * B + 2 + (d + 1) + 1)
-        ≤ 2 * (B * (2 * B + 2 + d + 1)) := by nlinarith
-      _ ≤ 2 * 2 ^ (2 * B + 2 + d) := Nat.mul_le_mul_left 2 (ih (by omega))
-      _ = 2 ^ (2 * B + 2 + (d + 1)) := by
-          rw [show 2 * B + 2 + (d + 1) = (2 * B + 2 + d) + 1 by omega, pow_succ']
-
-/-- Elementary `ℕ` polynomial-vs-exponential dominance: for all `A` and `p ≥ 1`, eventually
-`A * (m + 1) ^ p ≤ 2 ^ m`. -/
-theorem exists_mul_pow_le_two_pow (A : ℕ) {p : ℕ} (hp : 1 ≤ p) :
-    ∃ M : ℕ, ∀ m ≥ M, A * (m + 1) ^ p ≤ 2 ^ m := by
-  let B := A + 2 * p + 1
-  refine ⟨2 * p * (2 * B + 2), fun m hm => ?_⟩
-  set s := m / (2 * p)
-  have hs : 2 * B + 2 ≤ s := (Nat.le_div_iff_mul_le (by omega)).2 (by rw [mul_comm]; exact hm)
-  have hBs : B * (s + 1) ≤ 2 ^ s := mul_succ_le_two_pow hs
-  have hm_lt : m + 1 ≤ 2 * p * (s + 1) := by
-    have hlt := Nat.lt_div_mul_add (a := m) (b := 2 * p) (by omega)
-    dsimp only [s] at hlt ⊢
-    calc m + 1 ≤ m / (2 * p) * (2 * p) + 2 * p := hlt
-      _ = 2 * p * (m / (2 * p) + 1) := by ring
-  have hm_le : m + 1 ≤ 2 ^ s :=
-    hm_lt.trans ((Nat.mul_le_mul_right (s + 1) (by omega : 2 * p ≤ B)).trans hBs)
-  have hA_le : A ≤ (2 ^ s) ^ p := by
-    have h1 : A ≤ 2 ^ s :=
-      (calc A ≤ B * 1 := by dsimp only [B]; omega
-        _ ≤ B * (s + 1) := Nat.mul_le_mul_left B (by omega)).trans hBs
-    exact h1.trans (Nat.le_self_pow (by omega) (2 ^ s))
-  calc A * (m + 1) ^ p
-      ≤ (2 ^ s) ^ p * (2 ^ s) ^ p := Nat.mul_le_mul hA_le (Nat.pow_le_pow_left hm_le p)
-    _ = 2 ^ (2 * p * s) := by rw [← pow_mul, ← pow_add, show s * p + s * p = 2 * p * s by ring]
-    _ ≤ 2 ^ m := Nat.pow_le_pow_right Nat.two_pos (Nat.mul_div_le m (2 * p))
+/-! ### Part 3: Polylog-vs-polynomial dominance via `GrowthDominance` -/
 
 /-- For any positive real `C` and `δ`, eventually `(Nat.log 2 n + 1 : ℝ) ≤ C * n ^ δ`. -/
-theorem exists_log_le_mul_rpow {C δ : ℝ} (hC : 0 < C) (hδ : 0 < δ) :
+private theorem exists_log_le_mul_rpow {C δ : ℝ} (hC : 0 < C) (hδ : 0 < δ) :
     ∃ N : ℕ, ∀ n ≥ N, (Nat.log 2 n + 1 : ℝ) ≤ C * (n : ℝ) ^ δ := by
-  let p : ℕ := Nat.ceil (1 / δ) + 1
-  have hp1 : 1 ≤ p := by omega
-  have hp_pos : (0 : ℝ) < (p : ℝ) := by positivity
-  have hinv_le : (1 : ℝ) / (p : ℝ) ≤ δ := by
-    rw [div_le_iff₀ hp_pos]
-    have hc : 1 / δ ≤ (Nat.ceil (1 / δ) : ℝ) := Nat.le_ceil _
-    have h1 : 1 / δ ≤ (p : ℝ) := hc.trans (by push_cast [p]; linarith)
-    linarith [(div_le_iff₀ hδ).1 h1]
-  let A : ℕ := Nat.ceil (C⁻¹ ^ p) + 1
-  obtain ⟨M, hM⟩ := exists_mul_pow_le_two_pow A hp1
-  refine ⟨max 2 (2 ^ M), fun n hn => ?_⟩
-  have hn1 : 1 ≤ n := by omega
-  have hm_ge : M ≤ Nat.log 2 n :=
-    (Nat.le_log_iff_pow_le (by decide) (by omega)).2 ((le_max_right _ _).trans hn)
-  have hpow_nat : A * (Nat.log 2 n + 1) ^ p ≤ n :=
-    (hM (Nat.log 2 n) hm_ge).trans (Nat.pow_log_le_self 2 (by omega))
-  have hpow_real : (A : ℝ) * ((Nat.log 2 n + 1 : ℕ) : ℝ) ^ p ≤ (n : ℝ) := by
-    exact_mod_cast hpow_nat
-  have hCinv : C⁻¹ ^ p ≤ (A : ℝ) := (Nat.le_ceil _).trans (by push_cast [A]; linarith)
-  have hbase : ((Nat.log 2 n + 1 : ℝ) / C) ^ p ≤ (n : ℝ) := by
-    rw [div_eq_mul_inv, mul_pow, mul_comm]
-    calc C⁻¹ ^ p * (Nat.log 2 n + 1 : ℝ) ^ p
-        ≤ (A : ℝ) * (Nat.log 2 n + 1 : ℝ) ^ p := mul_le_mul_of_nonneg_right hCinv (by positivity)
-      _ ≤ (n : ℝ) := by simpa [Nat.cast_add, Nat.cast_one] using hpow_real
-  have hroot : (Nat.log 2 n + 1 : ℝ) / C ≤ (n : ℝ) ^ ((1 : ℝ) / (p : ℝ)) := by
-    have hr := Real.rpow_le_rpow (by positivity) hbase (by positivity : (0 : ℝ) ≤ 1 / (p : ℝ))
-    rw [← Real.rpow_natCast ((Nat.log 2 n + 1 : ℝ) / C) p, ← Real.rpow_mul (by positivity),
-      mul_one_div_cancel hp_pos.ne', Real.rpow_one] at hr
-    exact hr
-  have hrpow : (n : ℝ) ^ ((1 : ℝ) / (p : ℝ)) ≤ (n : ℝ) ^ δ :=
-    Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn1) hinv_le
-  linarith [(div_le_iff₀ hC).1 (hroot.trans hrpow)]
+  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
+  obtain ⟨X, hX⟩ := Filter.eventually_atTop.1
+    (Real.eventually_mul_log_add_le_rpow (C * Real.log 2)⁻¹ C⁻¹ hδ)
+  refine ⟨max 1 (Nat.ceil X), fun n hn => ?_⟩
+  have hn1 : 1 ≤ n := (le_max_left _ _).trans hn
+  have hXn : X ≤ (n : ℝ) := (Nat.le_ceil X).trans (by exact_mod_cast (le_max_right _ _).trans hn)
+  have hbound := hX (n : ℝ) hXn
+  have hnatlog : (Nat.log 2 n : ℝ) * Real.log 2 ≤ Real.log (n : ℝ) := by
+    have hpow : (2 : ℝ) ^ Nat.log 2 n ≤ (n : ℝ) := by
+      exact_mod_cast Nat.pow_log_le_self 2 (by omega)
+    simpa [Real.log_pow] using Real.log_le_log (by positivity) hpow
+  have hdiv : (Nat.log 2 n : ℝ) ≤ Real.log (n : ℝ) / Real.log 2 :=
+    (le_div_iff₀ hlog2).2 hnatlog
+  have hmul : C * ((C * Real.log 2)⁻¹ * Real.log (n : ℝ) + C⁻¹) ≤ C * (n : ℝ) ^ δ :=
+    mul_le_mul_of_nonneg_left hbound hC.le
+  have hsimp : C * ((C * Real.log 2)⁻¹ * Real.log (n : ℝ) + C⁻¹) =
+      Real.log (n : ℝ) / Real.log 2 + 1 := by
+    field_simp
+  linarith
 
 /-! ### Part 4: Algebraic bounds for the two advantage terms and main lower bounds -/
 
 /-- Algebraic bound on Term 1 (the dangerous-set fraction) in `adaptive_tree_advantage_le`. -/
-theorem dangerous_set_term_le {n ℓ q : ℕ} {ε C' : ℝ} (hn : 1 ≤ n) (hℓ : 1 ≤ ℓ)
+private theorem dangerous_set_term_le {n ℓ q : ℕ} {ε C' : ℝ} (hn : 1 ≤ n) (hℓ : 1 ≤ ℓ)
     (hC'pos : 0 < C') (h2C'le1 : 2 * C' ≤ 1) (hC'def : C' = ε / ((4 : ℝ) ^ (2 * ℓ - 1) * 4096))
     (hq_real : (q : ℝ) ≤
       C' * (n : ℝ) ^ ((1 / 2 : ℝ) - 1 / (4 * (ℓ : ℝ) + 2)) / (Nat.log 2 n + 1 : ℝ)) :
@@ -630,7 +461,7 @@ theorem dangerous_set_term_le {n ℓ q : ℕ} {ε C' : ℝ} (hn : 1 ≤ n) (hℓ
     _ = ε / 8 := by rw [hC'def]; field_simp; ring
 
 /-- Algebraic bound on Term 2 (the bad-outcome probability) in `adaptive_tree_advantage_le`. -/
-theorem bad_outcome_term_le {n ℓ q : ℕ} {ε : ℝ} (hn : 1 ≤ n) (hε : 0 < ε)
+private theorem bad_outcome_term_le {n ℓ q : ℕ} {ε : ℝ} (hn : 1 ≤ n) (hε : 0 < ε)
     (hq : q ≤ Nat.sqrt n) (hN2 : 4 * (2 * ℓ + 1 : ℝ) / ε ≤ (n : ℝ)) :
     let t := 4 * (Nat.log 2 n + 1)
     (((2 * ℓ + 1) * q ^ 2 : ℕ) : ℝ) / (2 : ℝ) ^ t ≤ ε / 4 := by
