@@ -39,6 +39,7 @@ import CslibFrontierResults.Entries.FactoringPPP
 import CslibFrontierResults.Entries.SergeevORComplement
 import CslibFrontierResults.Entries.HistreeRangeAvoidance
 import CslibFrontierResults.Entries.QRACApplications
+import CslibFrontierResults.Entries.C2SPChaCha8Rand
 import CslibFrontierResults.Entries.NumericalDiff
 import CslibFrontierResults.Entries.SymRes
 import CslibFrontierResults.Entries.TermMatching
@@ -400,6 +401,7 @@ import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole
 import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.CodeDependenceSystems
+import CslibFrontierResults.Entries.UCOPRFAndVOPRF
 import CslibFrontierResults.Entries.MultiStructuralGames
 import CslibFrontierResults.Entries.ArithmeticCircuitLowerBounds
 import CslibFrontierResults.Entries.ChargePump
@@ -579,6 +581,7 @@ import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.DigitalGoods
 import CslibFrontierResults.Entries.BRRY
 import CslibFrontierResults.Entries.KinserSubspaceInequality
+import CslibFrontierResults.Entries.DualLPNAndVOLECompression
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.BaurStrassen
 import CslibFrontierResults.Entries.AdaptiveHybridsDistinguisher
@@ -597,6 +600,7 @@ import CslibFrontierResults.Entries.PushdownStoreLanguage
 import CslibFrontierResults.Entries.OracleQMABarriersAndSeparations
 import CslibFrontierResults.Entries.BarringtonAperiodic
 import CslibFrontierResults.Entries.BoppanaPippengerFischer
+import CslibFrontierResults.Entries.UCSignatureAndAuthChannel
 import CslibFrontierResults.Entries.CeqPRobustness
 import CslibFrontierResults.Entries.HardTruthTable
 import CslibFrontierResults.Entries.SparseObstruction
