@@ -97,6 +97,10 @@ register_result "c2sp-chacha8rand-refill-and-forward-security" where
     advantage_chacha8RandRefillBytes_eq prove zero-loss single-iteration advantage transfer; \
     advantage_chacha8RandForward_le_sum and advantage_chacha8RandMultiBlock_le_sum reduce \
     t-iteration forward security and multi-block PRG security for arbitrary finite-type PMF-kernel \
-    distinguishers to t single-key raw-stream games. Does not claim unconditional cryptanalysis \
-    of 8-round ChaCha8 pseudorandomness and does not model the deferred-erasure 33-byte \
-    state-compression mode (Design rationale, line 51)."
+    distinguishers to t single-key raw-stream games. The public refill, forward-security, and \
+    multi-block theorems are parameterized over an arbitrary finite rawStream generator \
+    (PRG.Generator ChaCha8RandKey ChaCha8RandRawStream / FixedBytes 32 → FixedBytes 1024), while \
+    the concrete 8-round ChaCha8 instantiation (testChaCha8RawBlock) lives only in the private \
+    test-vector witness; this does not claim unconditional cryptanalysis of 8-round ChaCha8 \
+    pseudorandomness and does not model the deferred-erasure 33-byte state-compression mode \
+    (Design rationale, line 51)."

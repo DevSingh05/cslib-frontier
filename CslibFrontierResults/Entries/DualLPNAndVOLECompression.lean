@@ -62,12 +62,7 @@ register_result "vole-linear-compression-and-slicing" where
     shared-key slicing independence for VOLE correlations"
   topic := "cryptography"
   original := true
-  sources := [
-    { paper := BoyleCouteauGilboaIshaiKohlScholl2019,
-      theorem := "Section 5.1, Figure 3 (linear compression of regular sparse VOLE correlations; \
-        background)",
-      locator := "CRYPTO 2019 full version (HAL hal-03373123v1), §5.1, pp. 24–25" }
-  ]
+  sources := []
   theorems := [
     Cslib.Crypto.Protocols.VOLE.VOLECorrelation.Valid.compress,
     Cslib.Crypto.Protocols.VOLE.silentVole_compress_valid,

@@ -6512,7 +6512,7 @@ The chapter locator (Chapter 3, small subgraphs and the threshold `n ^ (-1 / m(H
 Stanislaw Jarecki, Aggelos Kiayias and Hugo Krawczyk.
 "Round-Optimal Password-Protected Secret Sharing and T-PAKE in the Password-Only Model."
 *Advances in Cryptology -- ASIACRYPT 2014*, LNCS 8874, 233–253, Springer, 2014; IACR Cryptology ePrint Archive, Report 2014/650 (bibliography key `JareckiKiayiasKrawczyk2014`). https://doi.org/10.1007/978-3-662-45608-8_13 ; https://eprint.iacr.org/2014/650 . Bibliographic metadata as in `references.bib`; the full PDF was not inspected locally in this pass, so no internal theorem, section, or page locators are asserted.
-Cited as background context for `2HashDH` OPRF/VOPRF and one-more gap Diffie–Hellman in [OneMoreGapDH.lean](../CslibFrontier/Crypto/Computational/DiffieHellman/OneMoreGapDH.lean) and [UCVOPRF/Security.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCVOPRF/Security.lean) (registered as library-original results in `CslibFrontierResults/Entries/UCOPRFAndVOPRF.lean`).
+Cited as background context for `2HashDH` OPRF/VOPRF and one-more gap Diffie–Hellman in [OneMoreGapDH.lean](../CslibFrontier/Crypto/Computational/DiffieHellman/OneMoreGapDH.lean), [UCOPRF/HonestServerReduction.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/HonestServerReduction.lean), and [UCVOPRF/Security.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCVOPRF/Security.lean) (registered as library-original results in `CslibFrontierResults/Entries/UCOPRFAndVOPRF.lean` and `CslibFrontierResults/Entries/UCVOPRF.lean`).
 
 <a id="jeandelvanier2020"></a>
 ## jeandelvanier2020
