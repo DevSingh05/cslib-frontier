@@ -1747,4 +1747,93 @@ theorem exists_ihatUnlinkQueryBound (cfg : WordIhatConfig) {A : WordIhatUnlinkAd
 
 end LengthBounds
 
+/-! ### 8. Negative witness for `ihatUnlinkWordGame` -/
+
+private example :
+    let cfg : WordIhatConfig :=
+      { sig :=
+          { keyGen := fun _ => pure ([], [])
+            sign := fun _ _ => pure []
+            verify := fun _ _ _ => true
+            keyGen_ppt := by realize_ppt
+            sign_ppt := by realize_ppt
+            verify_polyTime := by realize_ppt
+            verify_sign := fun _ _ _ _ _ _ _ => rfl }
+        com :=
+          { keyGen := fun _ => pure []
+            openSample := fun _ => pure []
+            eval := fun _ _ _ _ => []
+            keyGen_ppt := by realize_ppt
+            openSample_ppt := by realize_ppt
+            eval_polyTime := by realize_ppt }
+        nfKeyGen := fun _ => pure []
+        deriveNf := fun _ _ _ idx => [decide (idx = 0)]
+        tag := fun _ _ _ _ => []
+        proofFreeIssue := false
+        issueSys :=
+          { prove := fun _ _ _ _ => pure []
+            simulate := fun _ _ _ => pure []
+            verify := fun _ _ _ _ => true
+            prove_ppt := by realize_ppt
+            simulate_ppt := by realize_ppt
+            verify_polyTime := by realize_ppt }
+        redeemSys :=
+          { prove := fun _ _ _ _ => pure []
+            simulate := fun _ _ _ => pure []
+            verify := fun _ _ _ _ => true
+            prove_ppt := by realize_ppt
+            simulate_ppt := by realize_ppt
+            verify_polyTime := by realize_ppt }
+        nfKeyGen_ppt := by realize_ppt
+        deriveNf_polyTime := by realize_ppt
+        tag_polyTime := by realize_ppt
+        maxShowsCap_polyTime := by realize_ppt
+        maxAnchorsCap_polyTime := by realize_ppt }
+    let q0 : IHAT.UnlinkQuery wordIhatTypes := .issueStart [] []
+    let q1 : IHAT.UnlinkQuery wordIhatTypes := .issueFinish 0 []
+    let q2 : IHAT.UnlinkQuery wordIhatTypes := .challenge 0 0 [[]] [] [] 0 1 2
+    let A : WordIhatUnlinkAdversary := fun _ _ => do
+      let _ ← ProbOracleComp.query ((), encIhatUnlinkQuery q0)
+      let _ ← ProbOracleComp.query ((), encIhatUnlinkQuery q1)
+      let rep ← ProbOracleComp.query ((), encIhatUnlinkQuery q2)
+      return decide (rep = encIhatUnlinkReplyFor q2 (some ⟨[true], []⟩))
+    Game.advantage (ProbComp.eval (ihatUnlinkWordGame cfg A false 0))
+      (ProbComp.eval (ihatUnlinkWordGame cfg A true 0)) = 1 := by
+  intro cfg q0 q1 q2 A
+  have hne : encSilentOption encIhatRedeemRequest (some ⟨[false], []⟩) ≠
+      encSilentOption encIhatRedeemRequest (some ⟨[true], []⟩) := by
+    intro h
+    have h1 := Option.some.inj ((encSilentOption encIhatRedeemRequest).injective h)
+    have h2 := congrArg (fun r => r.nf) h1
+    simp only [List.cons.injEq, Bool.false_eq_true, false_and] at h2
+  have hdec (q : IHAT.UnlinkQuery wordIhatTypes) :
+      (let q' := ihatUnlinkQueryDecoder.decode (encIhatUnlinkQuery q)
+       encIhatUnlinkReplyFor q' <$> ProbOracleComp.query q') =
+        encIhatUnlinkReplyFor q <$> ProbOracleComp.query q := by
+    dsimp only
+    rw [ihatUnlinkQueryDecoder.decode_enc]
+  have heval (b : Bool) :
+      ProbComp.eval (ihatUnlinkWordGame cfg A b 0) = PMF.pure (!b) := by
+    simp only [ihatUnlinkWordGame, IHAT.unlinkExperiment, WordIhatUnlinkAdversary.toTyped, A,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+      hdec, ProbOracleComp.runState_bind, ProbOracleComp.runState_map,
+      ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_map,
+      StateT.run_pure, cfg, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
+      PMF.pure_bind]
+    cases b <;>
+      simp only [StateT.run, q0, q1, q2, commitProveIHAT, WordIhatConfig.toTyped,
+        WordPresentationSystem.toPresentationSystem, WordSignatureScheme.toScheme,
+        ihatBlindComOfWord, blindComOfWord, IHAT.unlinkOracle, IHAT.challengeAdmissible,
+        IHAT.validAnchorSet, IHAT.preservesChallengePattern, IhatConfig.withinCaps, withinCap,
+        List.findLastMatchIdx?, List.length_nil, List.nil_append,
+        List.getElem?_cons_zero, List.set_cons_zero, List.isEmpty_cons, List.nodup_cons,
+        List.not_mem_nil, not_false_eq_true, List.nodup_nil, List.mem_singleton, List.all_nil,
+        List.foldl_cons, List.foldl_nil, and_self, Bool.not_false, Bool.not_true,
+        Bool.false_eq_true, Bool.and_self, Bool.and_true, decide_true, ↓reduceIte,
+        show decide (0 < 2) = true from rfl, show decide (1 < 2) = true from rfl,
+        show ¬ ((1 : ℕ) = 0) by decide, decide_false, encIhatUnlinkReplyFor,
+        hne, pmf_norm]
+  simp only [heval false, heval true, Bool.not_false, Bool.not_true, Game.advantage_pure_false,
+    Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+
 end Cslib.Crypto.AnonymousToken.MintPresent

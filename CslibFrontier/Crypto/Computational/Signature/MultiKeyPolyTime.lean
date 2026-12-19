@@ -17,11 +17,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -257,39 +255,38 @@ private theorem getD_ofFn {α : Type} {k : ℕ} (f : Fin k → α) (i : ℕ) (hi
     (List.ofFn f).getD i d = f ⟨i, hi⟩ := by
   simp [List.getD_eq_getElem?_getD, hi]
 
+private theorem fin_eq_succAbove_of_lt {m : ℕ} (guess : Fin (m + 1)) {i : ℕ}
+    (hlt : i < guess.val) (hi : i < m + 1) :
+    (⟨i, hi⟩ : Fin (m + 1)) = guess.succAbove ⟨i, by omega⟩ := by
+  ext; simp [Fin.succAbove, Fin.lt_def, hlt]
+
+private theorem fin_eq_succAbove_of_gt {m : ℕ} (guess : Fin (m + 1)) {i : ℕ}
+    (hgt : guess.val < i) (hi : i < m + 1) :
+    (⟨i, hi⟩ : Fin (m + 1)) = guess.succAbove ⟨i - 1, by omega⟩ := by
+  ext
+  simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc,
+    ite_eq_right (by omega : ¬ i - 1 < guess.val), Fin.val_succ]
+  omega
+
 private theorem take_append_cons_drop_ofFn {α : Type} {m : ℕ}
     (guess : Fin (m + 1)) (x : α) (f : Fin m → α) :
     (List.ofFn f).take guess.val ++ x :: (List.ofFn f).drop guess.val =
       List.ofFn (guess.insertNth x f) := by
   have hle : guess.val ≤ m := Nat.lt_succ_iff.mp guess.isLt
   refine List.ext_getElem (by simp [Nat.min_eq_left hle]; omega) fun i hi₁ hi₂ => ?_
-  simp only [List.getElem_ofFn]
   have him : i < m + 1 := by simpa only [List.length_ofFn] using hi₂
+  simp only [List.getElem_ofFn]
   by_cases hlt : i < guess.val
-  · have htl : i < ((List.ofFn f).take guess.val).length := by simp [Nat.min_eq_left hle, hlt]
-    rw [List.getElem_append_left htl, List.getElem_take, List.getElem_ofFn]
-    have hbelow : (⟨i, him⟩ : Fin (m + 1)) = guess.succAbove ⟨i, by omega⟩ := by
-      ext
-      simp [Fin.succAbove, Fin.lt_def, hlt]
-    rw [hbelow, Fin.insertNth_apply_succAbove]
-  · have hge : ((List.ofFn f).take guess.val).length ≤ i := by
-      simp only [List.length_take, List.length_ofFn, Nat.min_eq_left hle]
-      omega
-    rw [List.getElem_append_right hge]
+  · rw [List.getElem_append_left (by simp [Nat.min_eq_left hle, hlt]), List.getElem_take,
+      List.getElem_ofFn, fin_eq_succAbove_of_lt guess hlt him, Fin.insertNth_apply_succAbove]
+  · rw [List.getElem_append_right (by simp [Nat.min_eq_left hle]; omega)]
     simp only [List.length_take, List.length_ofFn, Nat.min_eq_left hle]
     by_cases heq : i = guess.val
     · subst heq
-      simp only [Nat.sub_self, List.getElem_cons_zero]
-      exact (Fin.insertNth_apply_same (α := fun _ => α) guess x f).symm
+      simp
     · have hsub : i - guess.val = (i - 1 - guess.val) + 1 := by omega
-      simp only [hsub, List.getElem_cons_succ, List.getElem_drop, List.getElem_ofFn]
-      have habove : (⟨i, him⟩ : Fin (m + 1)) = guess.succAbove ⟨i - 1, by omega⟩ := by
-        ext
-        simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc]
-        rw [ite_eq_right (by omega), Fin.val_succ]
-        dsimp only
-        omega
-      rw [habove, Fin.insertNth_apply_succAbove]
+      simp only [hsub, List.getElem_cons_succ, List.getElem_drop, List.getElem_ofFn,
+        fin_eq_succAbove_of_gt guess (by omega) him, Fin.insertNth_apply_succAbove]
       exact congrArg f (Fin.ext (by dsimp only; omega))
 
 private noncomputable def wordSlotGame (S : WordSignatureScheme) (A : WordMultiKeyForger)
@@ -355,20 +352,14 @@ private theorem runWith_wordSlotSignHandler_eq (S : WordSignatureScheme)
       simp only [Prod.map_apply, id_eq, List.take_of_length_le (hsig q.msg sig hmem)]
     · simp only [heq, ↓reduceIte]
       by_cases hbelow : q.slot < guess.val
-      · have hfin : (⟨q.slot, hlt⟩ : Fin (m + 1)) = guess.succAbove ⟨q.slot, by omega⟩ := by
-          ext; simp [Fin.succAbove, Fin.lt_def, hbelow]
-        simp only [hfin, hbelow, ↓reduceIte, slotSignHandler, Fin.insertNth_apply_succAbove,
-          WordSignatureScheme.toScheme_sign, ProbOracleComp.runWith_sample,
-          getD_ofFn otherKeys q.slot (by omega), pmf_norm, PMF.map_comp, Function.comp_def]
-      · have hfin : (⟨q.slot, hlt⟩ : Fin (m + 1)) = guess.succAbove ⟨q.slot - 1, by omega⟩ := by
-          ext
-          simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc]
-          rw [ite_eq_right (by omega), Fin.val_succ]
-          dsimp only
-          omega
-        simp only [hfin, hbelow, ↓reduceIte, slotSignHandler, Fin.insertNth_apply_succAbove,
-          WordSignatureScheme.toScheme_sign, ProbOracleComp.runWith_sample,
-          getD_ofFn otherKeys (q.slot - 1) (by omega), pmf_norm, PMF.map_comp, Function.comp_def]
+      · simp only [fin_eq_succAbove_of_lt guess hbelow hlt, hbelow, ↓reduceIte, slotSignHandler,
+          Fin.insertNth_apply_succAbove, WordSignatureScheme.toScheme_sign,
+          ProbOracleComp.runWith_sample, getD_ofFn otherKeys q.slot (by omega), pmf_norm,
+          PMF.map_comp, Function.comp_def]
+      · simp only [fin_eq_succAbove_of_gt guess (by omega) hlt, hbelow, ↓reduceIte, slotSignHandler,
+          Fin.insertNth_apply_succAbove, WordSignatureScheme.toScheme_sign,
+          ProbOracleComp.runWith_sample, getD_ofFn otherKeys (q.slot - 1) (by omega), pmf_norm,
+          PMF.map_comp, Function.comp_def]
   · simp only [hlt, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
 
 private theorem eval_word_singleKey_eq_uniform (S : WordSignatureScheme)
@@ -396,12 +387,8 @@ private theorem eval_word_singleKey_eq_uniform (S : WordSignatureScheme)
         List.ofFn ((⟨i.val, hi⟩ : Fin (m + 1)).insertNth pk fun j => (otherKeys j).1) := by
       rw [List.map_ofFn]
       exact take_append_cons_drop_ofFn ⟨i.val, hi⟩ pk (fun j => (otherKeys j).1)
-    rw [hpks]
-    have hsim := runWith_wordSlotSignHandler_eq S sk (hsigBound (pk, sk) hkeys)
-      ⟨i.val, hi⟩ otherKeys
-      (A n (encList encBits (List.ofFn ((⟨i.val, hi⟩ : Fin (m + 1)).insertNth pk
-        fun j => (otherKeys j).1))))
-    rw [← hsim, PMF.bind_map]
+    rw [hpks, ← runWith_wordSlotSignHandler_eq S sk (hsigBound (pk, sk) hkeys) ⟨i.val, hi⟩
+      otherKeys, PMF.bind_map]
     simp only [WordMultiKeyForger.toTyped, ProbOracleComp.runLog, ProbOracleComp.eval_runState,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_pure, ProbOracleComp.runWith_simulate, ProbComp.eval_map,
@@ -409,31 +396,24 @@ private theorem eval_word_singleKey_eq_uniform (S : WordSignatureScheme)
     have hstep :
         (fun (req : Unit × List Bool) (log : List (List Bool × List Bool)) =>
           ProbOracleComp.runWith
-            (fun q l => ProbOracleComp.runWith
-              (fun msg l' => (ProbComp.eval (S.sign sk msg)).bind fun r =>
-                PMF.pure (r, l' ++ [(msg, r)]))
+            (fun q l => ProbOracleComp.runWith (fun msg l' => (ProbComp.eval (S.sign sk msg)).bind
+              fun r => PMF.pure (r, l' ++ [(msg, r)]))
               (slotSignHandler (S.toScheme n) ⟨i.val, hi⟩ otherKeys q) l)
             (if h : (wordMultiKeySignQueryDecoder.decode req.2).slot < m + 1 then
-              ProbOracleComp.query
-                ⟨⟨(wordMultiKeySignQueryDecoder.decode req.2).slot, h⟩,
-                  (wordMultiKeySignQueryDecoder.decode req.2).msg⟩
+              ProbOracleComp.query ⟨⟨_, h⟩, (wordMultiKeySignQueryDecoder.decode req.2).msg⟩
             else pure []) log) =
-        (fun req log =>
-          ProbOracleComp.runWith
-            (fun msg l' => (ProbComp.eval (S.sign sk msg)).bind fun r =>
-              PMF.pure (r, l' ++ [(msg, r)]))
+        (fun (req : Unit × List Bool) (log : List (List Bool × List Bool)) =>
+          ProbOracleComp.runWith (fun msg l' => (ProbComp.eval (S.sign sk msg)).bind
+            fun r => PMF.pure (r, l' ++ [(msg, r)]))
             (if h : (wordMultiKeySignQueryDecoder.decode req.2).slot < m + 1 then
               slotSignHandler (S.toScheme n) ⟨i.val, hi⟩ otherKeys
-                ⟨⟨(wordMultiKeySignQueryDecoder.decode req.2).slot, h⟩,
-                  (wordMultiKeySignQueryDecoder.decode req.2).msg⟩
+                ⟨⟨_, h⟩, (wordMultiKeySignQueryDecoder.decode req.2).msg⟩
             else pure []) log) := by
-      funext req log
-      split_ifs <;> simp [ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
+      funext req log; split_ifs <;> simp [ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
     rw [hstep]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨out, log⟩ _ => ?_
     simp only [freshMessage, List.contains_eq_mem]
-    cases S.verify pk out.msg out.sig <;> by_cases hm : out.msg ∈ log.map Prod.fst <;>
-      simp [hm]
+    cases S.verify pk out.msg out.sig <;> by_cases hm : out.msg ∈ log.map Prod.fst <;> simp [hm]
   · have hi' : ¬ i.val < count n := by omega
     simp only [hi, hi', ↓reduceIte, ↓reduceDIte, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,

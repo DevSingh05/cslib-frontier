@@ -799,66 +799,75 @@ private theorem find?_range_pks_eq_finRange {m : ℕ} (pks : Fin (m + 1) → Lis
     funext fun k => by rw [getD_ofFn pks k.val k.isLt]
   simp only [Function.comp_def, hpred]
 
-private theorem eval_singleKey_ihatOmufMultiKeyForgerWord_toTyped_eq
-    (cfg : WordIhatConfig) (sigBound : ℕ → ℕ → ℕ) (ext : WordIhatExtractors)
-    (A : WordIhatOmufAdversary) {n m : ℕ}
+private lemma findSome?_eq_map {α β γ : Type} (g : β → γ) {f₁ : α → Option γ} {f₂ : α → Option β}
+    (h : ∀ a, f₁ a = (f₂ a).map g) (xs : List α) :
+    xs.findSome? f₁ = (xs.findSome? f₂).map g := by
+  induction xs with
+  | nil => rfl
+  | cons a xs ih =>
+    simp only [List.findSome?_cons, h a]
+    cases f₂ a <;> simp [ih]
+
+private theorem slotSignHandler_support_length_le (S : WordSignatureScheme)
+    (sigBound : ℕ → ℕ → ℕ) {n m : ℕ} {pk sk : List Bool} {guess : Fin (m + 1)}
+    {otherKeys : Fin m → List Bool × List Bool}
+    (hkeys : (pk, sk) ∈ (ProbComp.eval (S.keyGen n)).support)
+    (hother : otherKeys ∈ (ProbComp.eval (OracleComp.replicateFin m (S.keyGen n))).support)
+    (hsigBound : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ msg sig,
+      sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support → sig.length ≤ sigBound n msg.length)
+    {q : Signature.MultiKeySignQuery (m + 1) (List Bool)}
+    {log : List (List Bool × List Bool)} {sig : List Bool} {log' : List (List Bool × List Bool)}
+    (hmem : (sig, log') ∈ (ProbOracleComp.runWith
+      (fun msg l => ProbComp.eval ((fun r => (r, l ++ [(msg, r)])) <$> S.sign sk msg))
+      (Signature.slotSignHandler (S.toScheme n) guess otherKeys q) log).support) :
+    sig.length ≤ sigBound n q.msg.length := by
+  dsimp only [Signature.slotSignHandler] at hmem
+  by_cases hslot : q.slot = guess
+  · rw [hslot, Fin.insertNth_apply_same] at hmem
+    simp only [ProbOracleComp.runWith_query, ProbComp.eval_map, PMF.mem_support_map_iff,
+      Prod.mk.injEq] at hmem
+    obtain ⟨r, hr, rfl, _⟩ := hmem
+    exact hsigBound (pk, sk) hkeys q.msg r hr
+  · obtain ⟨j, hj⟩ := Fin.exists_succAbove_eq hslot
+    rw [← hj, Fin.insertNth_apply_succAbove] at hmem
+    simp only [WordSignatureScheme.toScheme_sign, ProbOracleComp.runWith_sample,
+      PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
+    obtain ⟨r, hr, rfl, _⟩ := hmem
+    exact hsigBound (otherKeys j) ((ProbComp.mem_support_replicateFin_iff _ _ _).mp hother j)
+      q.msg r hr
+
+private theorem eval_ihatOmufSignHandlerWord_simulate_eq
+    (cfg : WordIhatConfig) (sigBound : ℕ → ℕ → ℕ) (A : WordIhatOmufAdversary)
+    {n m : ℕ} {pk sk : List Bool} {guess : Fin (m + 1)}
+    {otherKeys : Fin m → List Bool × List Bool} (ck : List Bool)
+    (hkeys : (pk, sk) ∈ (ProbComp.eval (cfg.sig.keyGen n)).support)
+    (hother : otherKeys ∈ (ProbComp.eval (OracleComp.replicateFin m (cfg.sig.keyGen n))).support)
     (hsigBound : ∀ keys ∈ (ProbComp.eval (cfg.sig.keyGen n)).support, ∀ msg sig,
       sig ∈ (ProbComp.eval (cfg.sig.sign keys.2 msg)).support →
         sig.length ≤ sigBound n msg.length) :
-    ProbComp.eval ((cfg.sig.toScheme n).eufCmaExperiment
-        (singleKeyOfMultiKeyForger (cfg.sig.toScheme n) m
-          ((ihatOmufMultiKeyForgerWord cfg sigBound ext A).toTyped n m))) =
-      (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
-        ProbComp.eval ((cfg.toTyped n ck).mint.sig.eufCmaExperiment
-          (ihatOmufSingleKeyForger (cfg.toTyped n ck) (m + 1) (ext.redExtract n ck)
-            (A.toTyped n ck (m + 1)))) := by
-  dsimp only [ihatOmufSingleKeyForger]
-  simp only [Signature.Scheme.eufCmaExperiment, forgeExperiment,
-    singleKeyOfMultiKeyForger, WordIhatConfig.toTyped_mint_sig,
-    WordSignatureScheme.toScheme_keyGen, WordSignatureScheme.toScheme_sign,
-    WordSignatureScheme.toScheme_verify,
-    show ∀ sk : List Bool, Signer.ofSign cfg.sig.sign sk = fun _ msg => some (cfg.sig.sign sk msg)
-      from fun _ => rfl,
-    ProbOracleComp.runLogWith_some, ProbOracleComp.runLog,
-    ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, ProbOracleComp.runState_pure,
-    StateT.run_bind, StateT.run_lift, StateT.run_pure, pmf_norm]
-  rw [PMF.bind_comm (ProbComp.eval (cfg.com.keyGen n))]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  rw [PMF.bind_comm (ProbComp.eval (cfg.com.keyGen n))]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun guess _ => ?_
-  rw [PMF.bind_comm (ProbComp.eval (cfg.com.keyGen n))]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun otherKeys hother => ?_
-  have hotherSupp (j : Fin m) : otherKeys j ∈ (ProbComp.eval (cfg.sig.keyGen n)).support :=
-    (ProbComp.mem_support_replicateFin_iff _ _ _).mp hother j
-  let pks : Fin (m + 1) → List Bool := guess.insertNth pk fun j => (otherKeys j).1
+    let pks : Fin (m + 1) → List Bool := guess.insertNth pk fun j => (otherKeys j).1
+    ProbComp.eval ((ProbOracleComp.simulate
+        (Signature.slotSignHandler (cfg.sig.toScheme n) guess otherKeys)
+        (ProbOracleComp.simulate
+          (fun req : Unit × List Bool =>
+            let q := wordMultiKeySignQueryDecoder.decode req.2
+            if h : q.slot < m + 1 then ProbOracleComp.query ⟨⟨q.slot, h⟩, q.msg⟩ else pure [])
+          ((OracleComp.interpret
+            (OracleComp.sumHandler
+              (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+              (ihatOmufSignHandlerWord cfg sigBound n ck (m + 1)))
+            (A n (encProd encBits (encList encBits) (ck, List.ofFn pks)))).run []))).runState
+          (fun msg l => (fun r => (r, l ++ [(msg, r)])) <$> cfg.sig.sign sk msg) |>.run []) =
+      (ProbComp.eval ((ProbOracleComp.simulate
+        (Signature.slotSignHandler (cfg.sig.toScheme n) guess otherKeys)
+        ((ProbOracleComp.simulateState (ihatOmufSignHandler (cfg.toTyped n ck) (m + 1))
+          (A.toTyped n ck (m + 1) pks)).run [])).runState
+          (fun msg l => (fun r => (r, l ++ [(msg, r)])) <$> cfg.sig.sign sk msg) |>.run [])).map
+        fun ⟨⟨out, log⟩, l⟩ => ((out, log.map toWordIssueRecord), l) := by
+  intro pks
   let typedSignO (msg : List Bool) (l : List (List Bool × List Bool)) :=
     ProbComp.eval ((fun r => (r, l ++ [(msg, r)])) <$> cfg.sig.sign sk msg)
-  have hsignStep (q : Signature.MultiKeySignQuery (m + 1) (List Bool))
-      (log : List (List Bool × List Bool)) (sig : List Bool) (log' : List (List Bool × List Bool))
-      (hmem : (sig, log') ∈ (ProbOracleComp.runWith typedSignO
-        (Signature.slotSignHandler (cfg.sig.toScheme n) guess otherKeys q) log).support) :
-      sig.length ≤ sigBound n q.msg.length := by
-    dsimp only [Signature.slotSignHandler] at hmem
-    by_cases hslot : q.slot = guess
-    · rw [hslot, Fin.insertNth_apply_same] at hmem
-      simp only [ProbOracleComp.runWith_query, typedSignO, ProbComp.eval_map,
-        PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-      obtain ⟨r, hr, rfl, _⟩ := hmem
-      exact hsigBound (pk, sk) hkeys q.msg r hr
-    · obtain ⟨j, hj⟩ := Fin.exists_succAbove_eq hslot
-      rw [← hj, Fin.insertNth_apply_succAbove] at hmem
-      simp only [WordSignatureScheme.toScheme_sign, ProbOracleComp.runWith_sample,
-        PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-      obtain ⟨r, hr, rfl, _⟩ := hmem
-      exact hsigBound (otherKeys j) (hotherSupp j) q.msg r hr
-  simp only [WordMultiKeyForger.toTyped, ihatOmufMultiKeyForgerWord, ihatOmufMultiKeyForger,
-    (Decoder.list Decoder.bits).decode_enc, List.length_ofFn,
-    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure,
-    ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, ProbOracleComp.runState_pure,
-    StateT.run_bind, StateT.run_lift, StateT.run_pure, pmf_norm]
-  refine congrArg (ProbComp.eval (cfg.com.keyGen n)).bind (funext fun ck => ?_)
-  let slotO (mq : Signature.MultiKeySignQuery (m + 1) (List Bool))
-      (l : List (List Bool × List Bool)) :=
+  let slotO (mq : Signature.MultiKeySignQuery (m + 1) (List Bool)) l :=
     ProbOracleComp.runWith typedSignO
       (Signature.slotSignHandler (cfg.sig.toScheme n) guess otherKeys mq) l
   let lhsO (req : Unit × List Bool)
@@ -876,14 +885,13 @@ private theorem eval_singleKey_ihatOmufMultiKeyForgerWord_toTyped_eq
        if h : q.anchor < m + 1 then
          (fun (x : Option (List Bool) × List (IhatIssueRecord wordIhatCarriers (m + 1))) =>
            (encSilentOption encBits x.1, x.2)) <$>
-           (ihatOmufSignHandler (cfg.toTyped n ck) (m + 1) ⟨⟨q.anchor, h⟩, q.req, q.ctxIss⟩).run
-             st.1
+           (ihatOmufSignHandler (cfg.toTyped n ck) (m + 1)
+             ⟨⟨q.anchor, h⟩, q.req, q.ctxIss⟩).run st.1
        else pure (encSilentOption encBits none, st.1)) st.2).map
       fun ⟨⟨rep, log'⟩, l'⟩ => (rep, (log', l'))
   have hsim := ProbOracleComp.runWith_map_state
     (fun st : List (IhatIssueRecord wordIhatCarriers (m + 1)) × List (List Bool × List Bool) =>
-      (st.1.map toWordIssueRecord, st.2))
-    (oracle := rhsO) (oracle' := lhsO)
+      (st.1.map toWordIssueRecord, st.2)) (oracle := rhsO) (oracle' := lhsO)
     (fun req ⟨log, signLog⟩ => by
       dsimp only [rhsO, lhsO, ihatOmufSignHandlerWord]
       set q := wordIhatOmufQueryDecoder.decode req.2
@@ -902,228 +910,124 @@ private theorem eval_singleKey_ihatOmufMultiKeyForgerWord_toTyped_eq
             PMF.map_comp, PMF.pure_map, Function.comp_def]
           refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨sig, l'⟩ hmem => ?_
           have hlen :=
-            hsignStep ⟨⟨q.anchor, hlt⟩, cfg.tag n ck q.req.c q.ctxIss⟩ signLog sig l' hmem
+            slotSignHandler_support_length_le cfg.sig sigBound hkeys hother hsigBound hmem
           simp only [Function.comp_apply, Prod.map_apply, id_eq, List.take_of_length_le hlen,
             List.map_cons, toWordIssueRecord]
       · simp only [hlt, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_pure, pmf_norm,
           PMF.pure_map])
     (A n (encProd encBits (encList encBits) (ck, List.ofFn pks))) ([], [])
-  have hlhs_eq :
-      ProbComp.eval ((ProbOracleComp.simulate
-        (Signature.slotSignHandler (cfg.sig.toScheme n) guess otherKeys)
-        (ProbOracleComp.simulate
-          (fun req : Unit × List Bool =>
-            let q := wordMultiKeySignQueryDecoder.decode req.2
-            if h : q.slot < m + 1 then ProbOracleComp.query ⟨⟨q.slot, h⟩, q.msg⟩ else pure [])
-          ((OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-              (ihatOmufSignHandlerWord cfg sigBound n ck (m + 1)))
-            (A n (encProd encBits (encList encBits) (ck, List.ofFn pks)))).run []))).runState
-          (fun msg l => (fun r => (r, l ++ [(msg, r)])) <$> cfg.sig.sign sk msg) |>.run []) =
-      (ProbOracleComp.runWith lhsO
-        (A n (encProd encBits (encList encBits) (ck, List.ofFn pks))) ([], [])).map
-        fun ⟨out, log, l⟩ => ((out, log), l) := by
-    rw [ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate,
-      ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_run_interpret]
-    have hinner :
-        (fun (wreq : Unit × List Bool) (l : List (List Bool × List Bool)) =>
-          ProbOracleComp.runWith slotO
-            (let mq := wordMultiKeySignQueryDecoder.decode wreq.2
-             if h : mq.slot < m + 1 then ProbOracleComp.query ⟨⟨mq.slot, h⟩, mq.msg⟩ else pure [])
-            l) =
-        (fun wreq l =>
-          let mq := wordMultiKeySignQueryDecoder.decode wreq.2
-          if h : mq.slot < m + 1 then slotO ⟨⟨mq.slot, h⟩, mq.msg⟩ l else PMF.pure ([], l)) := by
-      funext wreq l
-      dsimp only
+  calc
+    _ = (ProbOracleComp.runWith lhsO
+          (A n (encProd encBits (encList encBits) (ck, List.ofFn pks))) ([], [])).map
+          (fun ⟨out, log, l⟩ => ((out, log), l)) := by
+      rw [ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate,
+        ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_run_interpret]
+      congr 2
+      funext req st
+      refine congrArg (fun f => (ProbOracleComp.runWith f _ _).map _)
+        (funext fun wreq => funext fun l => ?_)
+      dsimp only [slotO, typedSignO]
       split_ifs <;> simp [ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-    congr 2
-    funext req st
-    exact congrArg (fun f => (ProbOracleComp.runWith f _ _).map _) hinner
-  have hrhs_eq :
-      ProbComp.eval ((ProbOracleComp.simulate
-        (Signature.slotSignHandler (cfg.sig.toScheme n) guess otherKeys)
-        ((ProbOracleComp.simulateState (ihatOmufSignHandler (cfg.toTyped n ck) (m + 1))
-          (A.toTyped n ck (m + 1) pks)).run [])).runState
-          (fun msg l => (fun r => (r, l ++ [(msg, r)])) <$> cfg.sig.sign sk msg) |>.run []) =
-      (ProbOracleComp.runWith rhsO
-        (A n (encProd encBits (encList encBits) (ck, List.ofFn pks))) ([], [])).map
-        fun ⟨out, log, l⟩ => ((out, log), l) := by
-    rw [ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate,
-      ProbOracleComp.simulateState, ProbOracleComp.runWith_run_interpret,
-      WordIhatOmufAdversary.toTyped, ProbOracleComp.runWith_simulate]
-    have hstep :
-        (fun (req : Unit × List Bool)
-            (st : List (IhatIssueRecord wordIhatCarriers (m + 1)) × List (List Bool × List Bool)) =>
-          ProbOracleComp.runWith
-            (fun q state =>
-              (ProbOracleComp.runWith slotO
-                ((ihatOmufSignHandler (cfg.toTyped n ck) (m + 1) q).run state.1) state.2).map
-                fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-            (let q := wordIhatOmufQueryDecoder.decode req.2
-             if h : q.anchor < m + 1 then
-               encSilentOption encBits <$> ProbOracleComp.query ⟨⟨q.anchor, h⟩, q.req, q.ctxIss⟩
-             else pure (encSilentOption encBits none)) st) = rhsO := by
+    _ = ((ProbOracleComp.runWith rhsO
+          (A n (encProd encBits (encList encBits) (ck, List.ofFn pks))) ([], [])).map
+          (fun ⟨out, log, l⟩ => ((out, log), l))).map
+          (fun ⟨⟨out, log⟩, l⟩ => ((out, log.map toWordIssueRecord), l)) := by
+      rw [show (([] : List WordIhatIssueRecord), ([] : List (List Bool × List Bool))) =
+          (([] : List (IhatIssueRecord wordIhatCarriers (m + 1))).map toWordIssueRecord, [])
+          from rfl, ← hsim, PMF.map_comp, PMF.map_comp]
+      rfl
+    _ = _ := by
+      congr 1
+      symm
+      rw [ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate,
+        ProbOracleComp.simulateState, ProbOracleComp.runWith_run_interpret,
+        WordIhatOmufAdversary.toTyped, ProbOracleComp.runWith_simulate]
+      congr 2
       funext req ⟨log, signLog⟩
-      dsimp only [rhsO]
+      dsimp only [rhsO, slotO, typedSignO]
       split_ifs <;> simp [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
         ProbOracleComp.runWith_pure, PMF.map_comp, Function.comp_def]
-    rw [hstep]
-  simp only [pks] at hlhs_eq hrhs_eq hsim ⊢
-  rw [show ProbComp.eval ((ProbOracleComp.simulate
-      (Signature.slotSignHandler (cfg.sig.toScheme n) guess otherKeys) _).runState _ |>.run []) = _
-    from hlhs_eq,
-    show ProbComp.eval ((ProbOracleComp.simulate
-      (Signature.slotSignHandler (cfg.sig.toScheme n) guess otherKeys) _).runState _ |>.run []) = _
-    from hrhs_eq]
-  rw [show (([] : List WordIhatIssueRecord), ([] : List (List Bool × List Bool))) =
-      (([] : List (IhatIssueRecord wordIhatCarriers (m + 1))).map toWordIssueRecord, []) from rfl,
-    ← hsim, PMF.map_comp, PMF.bind_map, PMF.bind_map]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨out, log, signLog⟩ _ => ?_
-  have hfound :
-      ((out.redemptions.findSome? fun r =>
-        let stmt := IhatRedeemStmt.ofParams (out.redeemParams r.chal) r.req.nf
-        (ext.redExtract n ck stmt r.req.proof).elim none fun w =>
-          if !checkIhatRedeemRel (C := wordIhatCarriers) (cfg.maxShowsCap n) (cfg.maxAnchorsCap n)
-                (cfg.deriveNf n) (ihatBlindComOfWord cfg.com n ck)
-                (cfg.tag n ck) (cfg.sig.toScheme n) stmt w then none
-          else out.anchors[w.anchorIdx]?.elim none fun pkJ =>
-            let tgt := cfg.tag n ck
-              (cfg.com.eval n ck (encIhatComMsg ⟨w.nfKey, out.ctxIss⟩) w.r) out.ctxIss
-            let alreadySigned := (log.map toWordIssueRecord).any fun e =>
-              decide ((List.ofFn pks).getD e.anchor [] = pkJ ∧ cfg.tag n ck e.c e.ctxIss = tgt)
-            if alreadySigned then none
-            else ((List.range (m + 1)).find? fun k => decide ((List.ofFn pks).getD k [] = pkJ)).map
-              fun k => (⟨k, tgt, w.sig⟩ : WordMultiKeyForgery)).getD ⟨0, [], []⟩) =
-      (let f := (out.redemptions.findSome? fun r =>
-        let stmt := IhatRedeemStmt.ofParams (out.redeemParams r.chal) r.req.nf
-        match ext.redExtract n ck stmt r.req.proof with
-        | none => none
-        | some w =>
-          if !checkIhatRedeemRel (cfg.toTyped n ck).maxShowsCap (cfg.toTyped n ck).maxAnchorsCap
-                (cfg.toTyped n ck).deriveNf (cfg.toTyped n ck).mint.com
-                (cfg.toTyped n ck).mint.tag (cfg.toTyped n ck).mint.sig stmt w then none
-          else match out.anchors[w.anchorIdx]? with
-          | none => none
-          | some pkJ =>
-            let tgt := (cfg.toTyped n ck).mint.tag
-              ((cfg.toTyped n ck).mint.com.eval ⟨w.nfKey, out.ctxIss⟩ w.r) out.ctxIss
-            let alreadySigned := log.any fun e =>
-              decide (pks e.anchor = pkJ ∧ (cfg.toTyped n ck).mint.tag e.c e.ctxIss = tgt)
-            if alreadySigned then none
-            else ((List.finRange (m + 1)).find? fun k => decide (pks k = pkJ)).map
-              fun k => (⟨k, tgt, w.sig⟩ : Signature.MultiKeyForgery (m + 1) (List Bool) (List Bool))
-        ).getD ⟨0, default, default⟩
-       ⟨f.slot.val, f.msg, f.sig⟩) := by
-    have hopt :
-        (out.redemptions.findSome? fun r =>
-          let stmt := IhatRedeemStmt.ofParams (out.redeemParams r.chal) r.req.nf
-          (ext.redExtract n ck stmt r.req.proof).elim none fun w =>
-            if !checkIhatRedeemRel (C := wordIhatCarriers) (cfg.maxShowsCap n)
-                  (cfg.maxAnchorsCap n) (cfg.deriveNf n) (ihatBlindComOfWord cfg.com n ck)
-                  (cfg.tag n ck) (cfg.sig.toScheme n) stmt w then none
-            else out.anchors[w.anchorIdx]?.elim none fun pkJ =>
-              let tgt := cfg.tag n ck
-                (cfg.com.eval n ck (encIhatComMsg ⟨w.nfKey, out.ctxIss⟩) w.r) out.ctxIss
-              let alreadySigned := (log.map toWordIssueRecord).any fun e =>
-                decide ((List.ofFn pks).getD e.anchor [] = pkJ ∧ cfg.tag n ck e.c e.ctxIss = tgt)
-              if alreadySigned then none
-              else ((List.range (m + 1)).find? fun k =>
-                decide ((List.ofFn pks).getD k [] = pkJ)).map
-                fun k => (⟨k, tgt, w.sig⟩ : WordMultiKeyForgery)) =
-        (out.redemptions.findSome? fun r =>
-          let stmt := IhatRedeemStmt.ofParams (out.redeemParams r.chal) r.req.nf
-          match ext.redExtract n ck stmt r.req.proof with
-          | none => none
-          | some w =>
-            if !checkIhatRedeemRel (cfg.toTyped n ck).maxShowsCap (cfg.toTyped n ck).maxAnchorsCap
-                  (cfg.toTyped n ck).deriveNf (cfg.toTyped n ck).mint.com
-                  (cfg.toTyped n ck).mint.tag (cfg.toTyped n ck).mint.sig stmt w then none
-            else match out.anchors[w.anchorIdx]? with
-            | none => none
-            | some pkJ =>
-              let tgt := (cfg.toTyped n ck).mint.tag
-                ((cfg.toTyped n ck).mint.com.eval ⟨w.nfKey, out.ctxIss⟩ w.r) out.ctxIss
-              let alreadySigned := log.any fun e =>
-                decide (pks e.anchor = pkJ ∧ (cfg.toTyped n ck).mint.tag e.c e.ctxIss = tgt)
-              if alreadySigned then none
-              else ((List.finRange (m + 1)).find? fun k => decide (pks k = pkJ)).map
-                fun k => (⟨k, tgt, w.sig⟩ :
-                  Signature.MultiKeyForgery (m + 1) (List Bool) (List Bool))).map
-          fun f => ⟨f.slot.val, f.msg, f.sig⟩ := by
-      have hmap : ∀ {α β γ : Type} (g : β → γ) (f : α → Option β) (xs : List α),
-          (xs.findSome? f).map g = xs.findSome? fun a => (f a).map g := by
-        intro α β γ g f xs
-        induction xs with
-        | nil => rfl
-        | cons a xs ih =>
-          simp only [List.findSome?_cons]
-          cases f a <;> simp [ih]
-      rw [hmap]
-      congr 1
-      funext r
-      dsimp only
-      cases ext.redExtract n ck (IhatRedeemStmt.ofParams (out.redeemParams r.chal) r.req.nf)
-          r.req.proof with
-      | none => rfl
-      | some w =>
-        dsimp only [Option.elim]
-        rw [WordIhatConfig.toTyped_maxShowsCap, WordIhatConfig.toTyped_maxAnchorsCap,
-          WordIhatConfig.toTyped_deriveNf, WordIhatConfig.toTyped_mint_com,
-          WordIhatConfig.toTyped_mint_tag, WordIhatConfig.toTyped_mint_sig]
-        split_ifs with hchk
-        · rfl
-        · cases out.anchors[w.anchorIdx]? with
-          | none => rfl
-          | some pkJ =>
-            dsimp only [Option.elim]
-            have hany :
-                ((log.map toWordIssueRecord).any fun e =>
-                  decide ((List.ofFn pks).getD e.anchor [] = pkJ ∧
-                    cfg.tag n ck e.c e.ctxIss =
-                      cfg.tag n ck (cfg.com.eval n ck (encIhatComMsg ⟨w.nfKey, out.ctxIss⟩) w.r)
-                        out.ctxIss)) =
-                (log.any fun e =>
-                  decide (pks e.anchor = pkJ ∧
-                    cfg.tag n ck e.c e.ctxIss =
-                      cfg.tag n ck
-                        ((ihatBlindComOfWord cfg.com n ck).eval ⟨w.nfKey, out.ctxIss⟩ w.r)
-                        out.ctxIss)) := by
-              rw [List.any_map]
-              congr 1
-              funext e
-              simp only [Function.comp_apply, toWordIssueRecord, ihatBlindComOfWord, blindComOfWord,
-                getD_ofFn pks e.anchor.val e.anchor.isLt, Fin.eta]
-              exact decide_eq_decide.mpr Iff.rfl
-            rw [hany]
-            split_ifs with hs
-            · rfl
-            · rw [find?_range_pks_eq_finRange pks pkJ, Option.map_map, Option.map_map]
-              rfl
-    rw [hopt]
-    cases (out.redemptions.findSome? fun r => _) <;> rfl
-  have hmsg := congrArg WordMultiKeyForgery.msg hfound
-  have hsig := congrArg WordMultiKeyForgery.sig hfound
-  dsimp only [pks] at hmsg hsig
-  simp only [Function.comp_apply]
-  rw [hmsg, hsig]
-  refine congrArg
-    (fun x : Option (Signature.MultiKeyForgery (m + 1) (List Bool) (List Bool)) =>
-      PMF.pure (cfg.sig.verify pk (x.getD ⟨0, default, default⟩).msg
-        (x.getD ⟨0, default, default⟩).sig &&
-      freshMessage (x.getD ⟨0, default, default⟩).msg
-        (x.getD ⟨0, default, default⟩).sig signLog)) ?_
-  congr 1
-  funext r
-  cases ext.redExtract n ck (IhatRedeemStmt.ofParams (out.redeemParams r.chal) r.req.nf)
-      r.req.proof with
-  | none => rfl
-  | some w =>
-    dsimp only
-    split_ifs
-    · rfl
-    · cases out.anchors[w.anchorIdx]? <;> rfl
+
+private theorem eval_singleKey_ihatOmufMultiKeyForgerWord_toTyped_eq
+    (cfg : WordIhatConfig) (sigBound : ℕ → ℕ → ℕ) (ext : WordIhatExtractors)
+    (A : WordIhatOmufAdversary) {n m : ℕ}
+    (hsigBound : ∀ keys ∈ (ProbComp.eval (cfg.sig.keyGen n)).support, ∀ msg sig,
+      sig ∈ (ProbComp.eval (cfg.sig.sign keys.2 msg)).support →
+        sig.length ≤ sigBound n msg.length) :
+    ProbComp.eval ((cfg.sig.toScheme n).eufCmaExperiment
+        (singleKeyOfMultiKeyForger (cfg.sig.toScheme n) m
+          ((ihatOmufMultiKeyForgerWord cfg sigBound ext A).toTyped n m))) =
+      (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
+        ProbComp.eval ((cfg.toTyped n ck).mint.sig.eufCmaExperiment
+          (ihatOmufSingleKeyForger (cfg.toTyped n ck) (m + 1) (ext.redExtract n ck)
+            (A.toTyped n ck (m + 1)))) := by
+  dsimp only [ihatOmufSingleKeyForger]
+  simp only [Signature.Scheme.eufCmaExperiment, forgeExperiment, singleKeyOfMultiKeyForger,
+    WordIhatConfig.toTyped_mint_sig, WordSignatureScheme.toScheme_keyGen,
+    WordSignatureScheme.toScheme_sign, WordSignatureScheme.toScheme_verify,
+    show ∀ sk : List Bool, Signer.ofSign cfg.sig.sign sk = fun _ msg => some (cfg.sig.sign sk msg)
+      from fun _ => rfl, ProbOracleComp.runLogWith_some, ProbOracleComp.runLog,
+    ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, ProbOracleComp.runState_pure,
+    StateT.run_bind, StateT.run_lift, StateT.run_pure, pmf_norm]
+  rw [PMF.bind_comm (ProbComp.eval (cfg.com.keyGen n))]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
+  rw [PMF.bind_comm (ProbComp.eval (cfg.com.keyGen n))]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun guess _ => ?_
+  rw [PMF.bind_comm (ProbComp.eval (cfg.com.keyGen n))]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun otherKeys hother => ?_
+  let pks : Fin (m + 1) → List Bool := guess.insertNth pk fun j => (otherKeys j).1
+  simp only [WordMultiKeyForger.toTyped, ihatOmufMultiKeyForgerWord, ihatOmufMultiKeyForger,
+    (Decoder.list Decoder.bits).decode_enc, List.length_ofFn,
+    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure,
+    ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, ProbOracleComp.runState_pure,
+    StateT.run_bind, StateT.run_lift, StateT.run_pure, pmf_norm]
+  refine congrArg (ProbComp.eval (cfg.com.keyGen n)).bind (funext fun ck => ?_)
+  rw [eval_ihatOmufSignHandlerWord_simulate_eq cfg sigBound A ck hkeys hother hsigBound,
+    PMF.bind_map]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨out, log⟩, signLog⟩ _ => ?_
+  suffices hopt : ∀ (o₁ : Option WordMultiKeyForgery)
+      (o₂ : Option (Signature.MultiKeyForgery (m + 1) (List Bool) (List Bool))),
+      o₁ = o₂.map (fun f => ⟨f.slot.val, f.msg, f.sig⟩) →
+      PMF.pure (cfg.sig.verify pk (o₁.getD ⟨0, [], []⟩).msg (o₁.getD ⟨0, [], []⟩).sig &&
+        freshMessage (o₁.getD ⟨0, [], []⟩).msg (o₁.getD ⟨0, [], []⟩).sig signLog) =
+      PMF.pure (cfg.sig.verify pk (o₂.getD ⟨0, default, default⟩).msg
+          (o₂.getD ⟨0, default, default⟩).sig &&
+        freshMessage (o₂.getD ⟨0, default, default⟩).msg
+          (o₂.getD ⟨0, default, default⟩).sig signLog) by
+    refine hopt _ _ (findSome?_eq_map _ (fun r => ?_) out.redemptions)
+    cases ext.redExtract n ck (IhatRedeemStmt.ofParams (out.redeemParams r.chal) r.req.nf)
+        r.req.proof with
+    | none => rfl
+    | some w =>
+      dsimp only [Option.elim]
+      rw [WordIhatConfig.toTyped_maxShowsCap, WordIhatConfig.toTyped_maxAnchorsCap,
+        WordIhatConfig.toTyped_deriveNf, WordIhatConfig.toTyped_mint_com,
+        WordIhatConfig.toTyped_mint_tag, WordIhatConfig.toTyped_mint_sig]
+      split_ifs with hchk
+      · rfl
+      · cases out.anchors[w.anchorIdx]? with
+        | none => rfl
+        | some pkJ =>
+          dsimp only [Option.elim]
+          have hany : (log.map toWordIssueRecord).any (fun e =>
+              decide ((List.ofFn pks).getD e.anchor [] = pkJ ∧ cfg.tag n ck e.c e.ctxIss =
+                cfg.tag n ck (cfg.com.eval n ck (encIhatComMsg ⟨w.nfKey, out.ctxIss⟩) w.r)
+                  out.ctxIss)) =
+            log.any (fun e => decide (pks e.anchor = pkJ ∧ cfg.tag n ck e.c e.ctxIss =
+              cfg.tag n ck ((ihatBlindComOfWord cfg.com n ck).eval ⟨w.nfKey, out.ctxIss⟩ w.r)
+                out.ctxIss)) := by
+            rw [List.any_map]
+            congr 1
+            funext e
+            simp only [Function.comp_apply, toWordIssueRecord, ihatBlindComOfWord, blindComOfWord,
+              getD_ofFn pks e.anchor.val e.anchor.isLt, Fin.eta]
+            exact decide_eq_decide.mpr Iff.rfl
+          rw [hany]
+          split_ifs with hs
+          · rfl
+          · rw [find?_range_pks_eq_finRange pks pkJ, Option.map_map, Option.map_map]
+            rfl
+  rintro _ (_ | f) rfl <;> rfl
 
 /-- Exact dyadic-scaled success-probability equality between `ihatOmufSingleKeyForger` (averaged
 over `ck ← cfg.com.keyGen n`) and `ihatOmufSingleKeyForgerWord` (in `cfg.sig.eufCmaGame`),
@@ -1500,5 +1404,116 @@ theorem ihatTagCollisionIndist_of_collisionResistantFor (cfg : WordIhatConfig)
         · simp only [hd, Bool.false_and, Bool.true_eq_false, ↓reduceIte, zero_le]
       · simp only [ht, decide_false, Bool.and_false, Bool.true_eq_false, ↓reduceIte, zero_le]
   exact negligible_of_le hneg hle
+
+/-! ### 7. Negative witnesses for word-level IHAT-OMUF games -/
+
+private def omufNegWitnessConfig : WordIhatConfig where
+  sig :=
+    { keyGen := fun _ => pure ([], [])
+      sign := fun _ _ => pure []
+      verify := fun _ _ _ => true
+      keyGen_ppt := by realize_ppt
+      sign_ppt := by realize_ppt
+      verify_polyTime := by realize_ppt
+      verify_sign := fun _ _ _ _ _ _ _ => rfl }
+  com :=
+    { keyGen := fun _ => pure []
+      openSample := fun _ => pure []
+      eval := fun _ _ _ _ => []
+      keyGen_ppt := by realize_ppt
+      openSample_ppt := by realize_ppt
+      eval_polyTime := by realize_ppt }
+  nfKeyGen := fun _ => pure []
+  deriveNf := fun _ _ _ _ => []
+  tag := fun _ _ _ _ => []
+  proofFreeIssue := false
+  issueSys :=
+    { prove := fun _ _ _ _ => pure []
+      simulate := fun _ _ _ => pure []
+      verify := fun _ _ _ _ => true
+      prove_ppt := by realize_ppt
+      simulate_ppt := by realize_ppt
+      verify_polyTime := by realize_ppt }
+  redeemSys :=
+    { prove := fun _ _ _ _ => pure []
+      simulate := fun _ _ _ => pure []
+      verify := fun _ _ _ _ => true
+      prove_ppt := by realize_ppt
+      simulate_ppt := by realize_ppt
+      verify_polyTime := by realize_ppt }
+  nfKeyGen_ppt := by realize_ppt
+  deriveNf_polyTime := by realize_ppt
+  tag_polyTime := by realize_ppt
+  maxShowsCap_polyTime := by realize_ppt
+  maxAnchorsCap_polyTime := by realize_ppt
+
+private example :
+    let A : WordIhatOmufAdversary := fun _ _ =>
+      pure ⟨[[]], [], [], 1, [⟨⟨[], []⟩, []⟩]⟩
+    Game.succProbability (ProbComp.eval (ihatOmufWordGame omufNegWitnessConfig (fun _ => 1) A 0)) =
+      1 := by
+  intro A
+  have hev : ProbComp.eval (ihatOmufWordGame omufNegWitnessConfig (fun _ => 1) A 0) =
+      PMF.pure true := by
+    simp only [ihatOmufWordGame, IHAT.omufExperiment, WordIhatOmufAdversary.toTyped, A,
+      omufNegWitnessConfig, WordIhatConfig.toTyped, commitProveIHAT,
+      WordPresentationSystem.toPresentationSystem, WordSignatureScheme.toScheme,
+      OracleComp.replicateFin_succ, OracleComp.replicateFin_zero,
+      ProbOracleComp.simulate_pure, ProbOracleComp.runState_pure, StateT.run_pure, pmf_norm,
+      IHAT.omufAccept, IHAT.validAnchorSet, IHAT.allHonestAnchors,
+      IHAT.OmufOutput.redeemParams, IHAT.OmufState.budgetOn, IHAT.OmufState.issuedCount,
+      IhatConfig.withinCaps, IhatRedeemStmt.ofParams, withinCap,
+      List.isEmpty_cons, List.nodup_cons, List.not_mem_nil, not_false_eq_true, List.nodup_nil,
+      List.all_cons, List.all_nil, List.finRange_succ, List.finRange_zero, List.any_cons,
+      List.mapM_cons, List.mapM_nil, List.length_cons, List.length_nil, List.count_nil,
+      List.map_nil, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Fin.cons_zero,
+      decide_true, Bool.not_false, Bool.true_and, Bool.and_true, Bool.true_or, ↓reduceIte]
+    rfl
+  simp only [hev, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+
+private example :
+    let B : ℕ → List Bool →
+        ProbComp (Option (IhatTagPair (List Bool) (List Bool) ×
+          IhatTagPair (List Bool) (List Bool))) :=
+      fun _ _ => pure (some (⟨[], []⟩, ⟨[true], []⟩))
+    Game.succProbability (ProbComp.eval (ihatTagCollisionWordGame omufNegWitnessConfig B 0)) =
+      1 := by
+  intro B
+  have hev : ProbComp.eval (ihatTagCollisionWordGame omufNegWitnessConfig B 0) = PMF.pure true := by
+    simp only [ihatTagCollisionWordGame, ihatTagCollisionExperiment, B, omufNegWitnessConfig,
+      WordIhatConfig.toTyped, ihatTagDistinct, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind, Bool.false_eq_true, ↓reduceIte, ne_eq, reduceCtorEq, not_false_eq_true,
+      decide_true, Bool.and_self]
+  simp only [hev, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+
+private example :
+    let B : ℕ → List Bool → ProbComp (List (IhatIssueStmt (List Bool) (List Bool) × List Bool)) :=
+      fun _ _ => pure [(⟨[], []⟩, [])]
+    Game.succProbability (ProbComp.eval (ihatIssueMultiExtractWordGame omufNegWitnessConfig
+      (fun _ _ _ _ => none) B 0)) = 1 := by
+  intro B
+  have hev : ProbComp.eval (ihatIssueMultiExtractWordGame omufNegWitnessConfig
+      (fun _ _ _ _ => none) B 0) = PMF.pure true := by
+    simp only [ihatIssueMultiExtractWordGame, multiExtractFailExperiment, B, omufNegWitnessConfig,
+      WordIhatConfig.toTyped, WordPresentationSystem.toPresentationSystem,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      List.any_cons, Bool.true_and, Bool.true_or]
+  simp only [hev, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+
+private example :
+    let B : ℕ → List Bool →
+        ProbComp (List (IhatRedeemStmt (List Bool) (List Bool) (List Bool) (List Bool) ×
+          List Bool)) :=
+      fun _ _ => pure [(⟨[], [], [], [], 0, []⟩, [])]
+    Game.succProbability (ProbComp.eval (ihatRedeemMultiExtractWordGame omufNegWitnessConfig
+      (fun _ _ _ _ => none) B 0)) = 1 := by
+  intro B
+  have hev : ProbComp.eval (ihatRedeemMultiExtractWordGame omufNegWitnessConfig
+      (fun _ _ _ _ => none) B 0) = PMF.pure true := by
+    simp only [ihatRedeemMultiExtractWordGame, multiExtractFailExperiment, B, omufNegWitnessConfig,
+      WordIhatConfig.toTyped, WordPresentationSystem.toPresentationSystem,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      List.any_cons, Bool.true_and, Bool.true_or]
+  simp only [hev, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 end Cslib.Crypto.AnonymousToken.MintPresent

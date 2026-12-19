@@ -373,6 +373,7 @@ lemma IhatUnlink.stateT_pmf_bind {σ α β : Type} (x : StateT σ PMF α)
     (x >>= f) s = (x s).bind fun p => f p.1 p.2 := rfl
 
 /-- Application rule for `StateT.lift` in `StateT σ PMF`. -/
+-- game-spelling: exempt[raw-statet-lift] (internal StateT σ PMF helper across IHAT hops)
 lemma IhatUnlink.stateT_pmf_lift {σ α : Type} (m : PMF α) (s : σ) :
     (StateT.lift m : StateT σ PMF α) s = m.map (·, s) := by
   change (m.bind fun a => PMF.pure (a, s)) = _
@@ -824,6 +825,9 @@ theorem ihatUnlinkPrfDist_queriesSatisfy [DecidableEq C.Context]
 /-- Hidden-bit guessing game wrapper for a Boolean-indexed family of games. -/
 @[expose] noncomputable def IhatUnlink.bitGame (g : Bool → Game) : Game :=
   (PMF.uniformOfFintype Bool).bind fun b => (g b).map fun guess => guess == b
+
+private example : IhatUnlink.bitGame (fun b => PMF.pure b) = PMF.pure true := by
+  simp only [IhatUnlink.bitGame, PMF.pure_map, beq_self_eq_true, PMF.bind_const]
 
 /-- Rewrites the `ProbComp.unifFin 1` coin flip in `IHAT-UNLINK` reductions as `bitGame`. -/
 lemma IhatUnlink.eval_coinFlip_eq_bitGame (g : Bool → Game) :
