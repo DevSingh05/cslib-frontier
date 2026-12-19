@@ -48,12 +48,13 @@ repeat it locally merely to satisfy a second reporting requirement. Run local fu
 (`scripts/check.sh`) only when explicitly requested or hosted coverage is unavailable; changes
 to validation machinery also need direct checks of the changed behavior. The required `ci-checks` always
 checks source validation. A PR confined to allowlisted prose
-can skip the Lean job. Merge groups still run it. The HTTP origin suite runs on main and on
-PR or queue changes outside the known Lean, bibliography and prose paths, and `lean-checks` skips
-its Lean-fixture Python tooling unit tests on PR and merge-group diffs confined to library, test and
-result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `references.bib`,
-`prose_path` and `manual/` Markdown (`main` pushes and manual runs always run them, and
-`source-checks` always runs the non-Lean Python unit tests). Set the repository
+can skip the Lean job. Merge groups still run it. The HTTP origin suite skips PR and merge-group
+diffs confined to library, test and results Lean modules, `references.bib`, known prose, website
+files or manual Markdown. Post-build tooling tests also run for the registry
+implementation. The five CLI binaries and their live tests run on those PR and queue changes,
+direct SAT, SQL, and proof-tool library edits, daily on main, manual runs and local full checks.
+A skipped CLI test fails that step. Ordinary pushes rely on the daily run for indirect changes.
+The source job always runs the non-Lean Python tests. Set the repository
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
 `source-checks` (and local `scripts/check.sh`) runs these source-only ratchets against the base
 (in addition to `scripts/check_encoding_readability.py --base REF`):

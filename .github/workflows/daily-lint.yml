@@ -89,11 +89,12 @@ jobs:
           set -e
           lake lint
           lake lint -- CslibFrontierResults.Registry
-      - name: Test compiled command-line tools
+      - name: Test command-line tools
         run: |
           set -e
-          lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/veripb_elab @/pb_graph
-          python3 -B scripts/ci/check_cli.py scripts.test_diff_test_sat.LiveSatLratDifferentialTests scripts.test_diff_test_sql.LiveSqlEvalDifferentialTests
+          lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/pb_graph @/veripb_elab
+          for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done
+          python3 -B -m scripts.ci.check_cli -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py
       # Report-only: each step needs the build, runs even when `lake lint` failed, and never fails
       # the job, so it never opens the issue below.
       - name: "Security premise report"

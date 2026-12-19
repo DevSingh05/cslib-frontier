@@ -82,14 +82,9 @@ def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
     lean_unaffected = all(prose_path(path) or web_only_path(path) for path in paths)
     origin_unaffected = all(
         prose_path(path) or web_only_path(path) or path == "references.bib"
-        or LEAN_SOURCE.fullmatch(path)
+        or manual_markdown_path(path) or LEAN_SOURCE.fullmatch(path)
         for path in paths)
-    tooling_unaffected = all(
-        prose_path(path) or web_only_path(path) or path == "references.bib"
-        or manual_markdown_path(path)
-        or (path != "CslibFrontierResults/Registry.lean"
-            and LEAN_SOURCE.fullmatch(path) is not None)
-        for path in paths)
+    tooling_unaffected = origin_unaffected and "CslibFrontierResults/Registry.lean" not in paths
     return (event != "pull_request" or not lean_unaffected,
             not origin_unaffected,
             not tooling_unaffected)
@@ -98,7 +93,7 @@ def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
 def check_cli(event: str, paths: list[str], tooling: bool) -> bool:
     """Link on tooling/pin changes and edits in the CLIs' source areas. Daily lint covers
     indirect dependencies on main, without linking five native executables on every push."""
-    if event == "push":
+    if event == "push" and os.getenv("FORCE_FULL_CI") not in {"1", "true"}:
         return False
     return tooling or any(path.startswith((
         "CslibFrontier/Algorithms/Lean/CDCL/", "CslibFrontier/Logics/Propositional/",
