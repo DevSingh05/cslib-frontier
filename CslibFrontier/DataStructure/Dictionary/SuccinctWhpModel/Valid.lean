@@ -16,11 +16,14 @@ import Mathlib.Tactic.Ring
 # Pure Deamortized WHP Succinct Dynamic Dictionary: Invariants and Query Correctness
 
 This module defines the fast-mode and whole-dictionary representation invariants
-(`OvermarsBucketInv`, `ValidFastState`, `ValidWhpState`) and proves initialization validity
-(`whpInitPure_spec`) and exact lookup correctness (`fastFindLoc_spec`, `fastQuery_spec`).
+(`OvermarsBucketInv`, `CoreFastInv`, `ValidFastState`, `ValidWhpState`) and proves
+initialization validity (`whpInitPure_spec`) and exact lookup correctness (`fastFindLoc_spec`,
+`fastQuery_spec`).
 
 ## Main definitions
 
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.CoreFastInv`: common invariant retained during
+  bucket and epoch updates.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.OvermarsBucketInv`, `ValidFastState`,
   `ValidWhpState`: pure representation invariants across `.small`, `.fast`, and `.fallback` modes.
 
@@ -143,8 +146,9 @@ theorem BufMapRel.empty_of_not (M tag : ℕ) (bktCnt : ℕ → ℕ) (locSt rKeyO
         (fun loc => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc) = true)
         (fs.overmarsCursor b) omMap)
 
-/-- Complete deterministic invariant of `FastState` valid for **every** static seed `θ`. -/
-structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
+/-- Core fast-state invariant (all fields of `ValidFastState` except `overmars_valid` and
+`stage_valid`), shared across intermediate pre-`overmarsStep` and pre-`epochTick` states. -/
+structure CoreFastInv (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
     (fs : FastState) (dict : State U) : Prop where
   hth : whpThreshold c ≤ n_max
   curEp_or : fs.curEp = 0 ∨ fs.curEp = 1
@@ -202,7 +206,6 @@ structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
       SliceMapRel (fs.fpAt c U n_max θ (fs.bktSalt b) b)
         (fun loc => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc) = true)
         (fs.bktCount b) liveMap
-  overmars_valid : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs b
   rKey_buf_inj : ∀ b₁ < numBucketsWhp n_max, ∀ l₁ < fs.bktCount b₁,
     ∀ b₂ < numBucketsWhp n_max, ∀ l₂ < fs.bktCount b₂,
       2 ≤ fs.locState b₁ l₁ → 2 ≤ fs.locState b₂ l₂ →
@@ -232,6 +235,12 @@ structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
       ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) (fun _ => none) ∧
       (fs.buf fs.oldEp).nodeAlloc = 1 ∧
       (fs.buf fs.oldEp).itemAlloc = 0
+
+/-- Complete deterministic invariant of `FastState` valid for **every** static seed `θ`. -/
+structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
+    (fs : FastState) (dict : State U) : Prop
+    extends toCore : CoreFastInv c U V n_max θ fs dict where
+  overmars_valid : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs b
   stage_valid : ValidEpochStage c U n_max θ fs
 
 /-- Combined representation invariant for `WhpDictState` across all `n_max`. -/
