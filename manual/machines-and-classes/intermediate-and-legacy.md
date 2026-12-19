@@ -1,5 +1,8 @@
 # Intermediate interfaces and other Turing formalisms
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 [Chapter index](index.md) · [Native resource contracts](native-and-resources.md)
 
 The library uses several mathematical execution interfaces between an algorithm and the native transition table. Their abstract steps are specification steps. Finite control, time, and tape space are obtained through a separate compilation/resource theorem. This distinction is essential when a configuration contains a Lean natural number, list, or arbitrary state type. [cslib-frontier][complexitylib]

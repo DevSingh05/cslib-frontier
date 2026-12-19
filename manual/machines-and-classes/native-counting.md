@@ -1,5 +1,8 @@
 # Native exact counting and the SAT endpoints
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 The snapshot contains an unconditional native-machine theorem for exact fixed-width CNF counting, followed by the declarations `not_ETH`, `not_SETH`, and `satExponent_eq_zero`. These endpoints exercise the library's encodings, compositional cost calculus, algebraic algorithms, and statement-presentation machinery together. This chapter describes the actual contracts and their source correspondence. It is not an independent audit of every mathematical argument in their implementation. [cslib-frontier][complexitylib]
 
 Several links below point to the snapshot's curated formal abstract and bridge for this endpoint. The abstracts were retired on 2026-11-08; the current statements are those of [CountingNativeEndpoint.lean](../../CslibFrontier/Computability/Complexity/FineGrained/CountingNativeEndpoint.lean) and [CountingNativeModelCount.lean](../../CslibFrontier/Computability/Complexity/FineGrained/CountingNativeModelCount.lean), which the bridge applied.

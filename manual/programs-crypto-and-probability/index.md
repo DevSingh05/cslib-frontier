@@ -1,6 +1,8 @@
 # Probabilistic programs, cryptographic games, and privacy models
 
-> **Frozen in November 2026.** This chapter is not kept current. The Lean source, its docstrings and the API documentation are authoritative. The [assumptions inventory](assumptions.md) is still maintained.
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+> The [assumptions inventory](assumptions.md) is still maintained.
 
 cslib-frontier distinguishes an algorithm's syntax, its probability law, and its realization by a resource-bounded machine. The distinction is visible in the types: `OracleComp` and `ProbComp` are programs; `PMF` is an exact distribution; `IsPPTOn` and `IsOraclePPTOn` assert realization by one finite-control classical fair-coin machine. Security then quantifies over algorithms carrying the relevant realization certificate. Some finite cryptographic interfaces deliberately stay at the distributional or query-bounded level [cslib-frontier][complexitylib].
 

@@ -1,5 +1,8 @@
 # Finite-model logic and native complexity
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 The descriptive-complexity development uses Mathlib first-order syntax and semantics, then adds finite encodings, interpretations and scoped relation operators. The main bridges concern **data complexity**: a sentence is fixed while its finite input structure varies. The number of variables and nesting depth of that sentence may affect the polynomial or logspace constants. [cslib-frontier][complexitylib]
 
 ## Structures, encodings and formulas

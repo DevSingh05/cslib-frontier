@@ -1,5 +1,8 @@
 # 3SUM and Exact Triangle native pipelines
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 Part of the [representative algorithm endpoints](algorithm-endpoints.md); the conventions and limitations stated there apply to this page.
 
 ## Canonical 3SUM pipeline and parameter migration

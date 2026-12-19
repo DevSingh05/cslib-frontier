@@ -1,5 +1,8 @@
 # Metacomplexity and general lower-bound methods
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 Metacomplexity treats a function's representation or truth table as input and asks about the cost of computing that function. cslib-frontier separates total tables, partial tables, sample constraints and promise gaps. Its general lower-bound interfaces then connect concrete circuits to covers, approximation schemes and cryptographic distinguishers. [cslib-frontier][complexitylib]
 
 This chapter points to declarations and modules; it does not restate proofs. The headline metacomplexity results are registered in the [results inventory](../../results/README.md) under the topics `meta-complexity` and `Kolmogorov complexity`. Each entry lists its theorems, its source locator and its exact scope, and the IDs are given below. Most of these results are conditional implications, and an entry's scope note says which hypotheses it keeps.

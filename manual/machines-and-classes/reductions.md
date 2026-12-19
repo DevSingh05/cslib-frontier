@@ -1,5 +1,8 @@
 # Reductions and information access
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 Reduction interfaces determine which computation may translate instances and how answers from the target problem may be used. cslib-frontier separates these choices: total many-one maps, invertible or length-increasing maps, nonadaptive truth tables, adaptive function-oracle programs, and parameter-sensitive resource-transfer rules. Their encodings and query conventions are part of their semantics. This page surveys interfaces rather than enumerating reductions between individual problems. [cslib-frontier][complexitylib]
 
 ## Many-one maps and strengthened interfaces

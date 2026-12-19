@@ -1,5 +1,8 @@
 # Circuits and formulas
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 The circuit architecture separates syntax from meaning. Upstream CSLib supplies a signature of operation symbols and arities, an interpretation of those symbols on a carrier, and a straight-line program indexed by its number of gates. A new line can refer only to inputs or earlier gates. A circuit adds a finite list of designated output wires. Topological validity is therefore part of the type, while gate meaning is a parameter. The central definition is [Circuit](https://github.com/leanprover/cslib/blob/254e30e6d4299c51323aaeaf5f51a4763b375d4a/Cslib/Computability/Circuit/Basic.lean#L46); `Program`, `Line` and `Wire` live in the same pinned upstream circuit directory. [cslib][cslib]
 
 ```mermaid

@@ -1,5 +1,10 @@
 # Shortest paths, traversals, Euler circuits and arborescences
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+> For 2-SAT, see the [Lean solver](../../CslibFrontier/Algorithms/Lean/TwoSAT.lean) and
+> the [linear Word-RAM time bound](../../CslibFrontier/Algorithms/WordRAM/TwoSAT.lean).
+
 Part of the [representative algorithm endpoints](algorithm-endpoints.md); the conventions and limitations stated there apply to this page.
 
 ## Shortest paths and priority queues

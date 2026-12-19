@@ -1,5 +1,8 @@
 # Protocol models, ideal oracles, and privacy
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 The general [public-coin interactive-reduction model](interactive-reductions.md), including sumcheck/GKR and efficient straight-line extraction/honest-verifier simulation, has a separate account.
 
 ## FAEST v3 challenge decomposition

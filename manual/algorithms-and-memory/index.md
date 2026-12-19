@@ -1,6 +1,7 @@
 # Algorithms, memory, and data structures
 
-> **Frozen in November 2026.** This chapter is not kept current. The Lean source, its docstrings and the API documentation are authoritative.
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
 
 This part of cslib-frontier contains several machine models and a separate family of specification and resource interfaces. Unbounded natural RAM, generic partial-operation RAM, exact algebraic RAM, bounded Word-RAM and randomized Word-RAM do not have interchangeable costs. State-transition clients, memory oracles, online strategies and streaming sketches add useful models of interaction but are not automatically machine implementations [cslib-frontier][complexitylib].
 

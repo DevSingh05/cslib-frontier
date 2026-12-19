@@ -1,5 +1,8 @@
 # Major endpoints and quantitative boundaries
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 [Chapter index](index.md) · [Native contracts](native-and-resources.md) · [Verifier models](verifiers-counting-interaction.md)
 
 The table selects substantial results demonstrating how the models connect. It is not a count of every theorem. Each result below is a declaration at the fixed snapshot; statement inspection is distinct from rechecking its entire proof or compiling it in this research pass. [cslib-frontier][complexitylib]

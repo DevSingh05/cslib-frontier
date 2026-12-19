@@ -1,5 +1,8 @@
 # Programs, probability laws, and native realization
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 ## Typed free programs
 
 [OracleSpec](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Languages/Probabilistic/Basic.lean#L54) assigns a reply type to each request. [OracleComp](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Languages/Probabilistic/Basic.lean#L57) is `PFunctor.FreeM` over that signature. A node issues one request and chooses its continuation from the reply; a leaf returns a value. This is well-founded adaptive interaction. It is not an unbounded looping language. A general signature may have infinitely many replies, so well-foundedness should not be paraphrased as a single uniform finite depth for every generic program [cslib-frontier][complexitylib].

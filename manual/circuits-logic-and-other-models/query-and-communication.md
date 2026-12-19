@@ -1,5 +1,8 @@
 # Query and communication complexity
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 Information-access models isolate the amount of input that an algorithm must inspect or exchange. They deliberately make local computation free. cslib-frontier represents the procedures themselves, states correctness predicates, then minimizes a specific cost. The distinction between structural worst-case cost, input-specific cost and expected cost is explicit. [cslib-frontier][complexitylib]
 
 ## Deterministic and randomized queries

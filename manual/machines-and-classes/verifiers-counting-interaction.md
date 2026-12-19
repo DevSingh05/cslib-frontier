@@ -1,5 +1,8 @@
 # Verifiers, counting, and interaction
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 The [Chapter 7 draft coverage audit](../../results/arora-barak-2007.md#chapter-7-randomized-computation) records the seeded-verifier and expected-time model boundaries, the weak-gap amplification gap, and the distinction between expander hitting and occupation-time concentration. It also identifies defects in the literal draft statements before treating them as formalization targets.
 
 [Chapter index](index.md) · [Endpoint map](endpoints-and-hierarchies.md)

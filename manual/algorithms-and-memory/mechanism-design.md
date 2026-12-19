@@ -1,5 +1,8 @@
 # Mechanism design
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 The modules under `CslibFrontier/GameTheory/Mechanism/` formalize sealed-bid mechanisms with
 quasilinear utilities, following Roughgarden's CS364A lecture notes (2013), Lectures 2–5 and 7.
 They are mathematical models of incentives: allocation and payment rules are arbitrary real

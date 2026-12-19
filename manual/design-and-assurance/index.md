@@ -1,6 +1,7 @@
 # Design and assurance
 
-> **Frozen in November 2026.** This chapter is not kept current. The Lean source, its docstrings and the API documentation are authoritative.
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
 
 cslib-frontier combines several mathematical models through explicit interpretation and resource theorems. Its characteristic engineering choice is to make ordinary functional or oracle programs the client interface, then discharge their cost through reusable certificates for concrete machines. No single notion of computation subsumes every circuit, probabilistic, logical or memory model in the library. The model sections document those distinctions; this section explains how the interfaces are organized and checked.
 

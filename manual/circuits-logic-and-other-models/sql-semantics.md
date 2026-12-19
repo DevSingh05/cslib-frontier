@@ -1,5 +1,8 @@
 # SQL query semantics
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 `CslibFrontier/Languages/SQL/` gives an executable semantics for a fragment of SQL, so that a query
 rewrite can be proved correct and an implementation can be checked against the rows a query
 denotes. The development is tracked in [#5282](https://github.com/cslib-community/cslib-frontier/issues/5282),

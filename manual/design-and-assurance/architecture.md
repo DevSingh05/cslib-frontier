@@ -1,5 +1,8 @@
 # Architecture and design decisions
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 ## Programs, semantics and implementation witnesses
 
 The machine layer extends CSLib's configurations and actions rather than introducing unrelated deterministic and nondeterministic machines. The parametric choice interface recovers `MultiTapeTM` and `MultiTapeNTM` step-exactly. Additional interpretations preserve the distinctions between fair probabilistic choice, counted branch multiplicity and alternating acceptance. The [machine survey](../machines-and-classes/index.md) explains these definitions and their bridges.

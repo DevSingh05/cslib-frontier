@@ -1,6 +1,7 @@
 # Model map
 
-> **Frozen in November 2026.** This page is not kept current. The Lean source, its docstrings and the API documentation are authoritative.
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
 
 This map contains **265 curated entries** from the November 2 survey across four areas, with subsequent additions identified by their linked chapters. Entries include models, behavior-changing variants, resource predicates and semantic interfaces; they are not asserted to be mathematically independent models. Follow each entry to the chapter explaining its semantics, resources, declarations, results and limitations. The optional [index script](data/coverage.py) exports these table rows; it does not discover models or reconstruct semantic judgments.
 

@@ -1,5 +1,8 @@
 # Native machines and resource contracts
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 [Chapter index](index.md) · [Model map](../model-map.md)
 
 The deterministic and probabilistic iterate-while constructions share

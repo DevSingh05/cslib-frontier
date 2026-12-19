@@ -1,5 +1,8 @@
 # Online and streaming models
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 ## Deterministic online strategies
 
 [CslibFrontier/DataStructure/Online/Basic.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/DataStructure/Online/Basic.lean) gives a `Problem` with state, requests, admissible initial states/transitions and a common step cost. `DetStrategy` has hidden memory and responds to the current request; it cannot inspect future requests through its interface. Competitive predicates compare its accumulated cost against every admissible offline schedule, either from the same initial state or arbitrary valid initial states. The basic coefficients are natural multiplicative/additive bounds; paging also has explicit rational-ratio impossibility theorems [cslib-frontier][complexitylib].

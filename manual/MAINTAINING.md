@@ -29,9 +29,8 @@ groups.
   ahead), [README.md](README.md), [BUILD.md](BUILD.md),
   [COMMANDS.md](COMMANDS.md), this page and the [Agent Operator's Manual](AGENT_OPERATORS.md).
 - The reference chapters are frozen: the [reference index](index.md), the
-  [model map](model-map.md) and the other pages of the five chapter directories. PRs do not
-  update or review them. The Lean source, its docstrings and the API documentation are
-  authoritative.
+  [model map](model-map.md) and the other pages of the five chapter directories. Their archive
+  notices direct readers to the current API. Leave the historical text and links unchanged.
 
 A change to a theorem, model, encoding or API explains itself in its docstrings and PR
 description. The rest of this page applies to procedure pages and registries.
@@ -78,10 +77,12 @@ with the untracked book products.
    title, author and year). Pass `--report` for a Markdown alignment and citation-coverage report,
    or `--export-json FILE` to emit the unified bibliography JSON joining BibTeX metadata, edition
    and locator notes, matched `sources.md` prose notes and citing module and result counts.
-   In a frozen page `check_operator_manual.py` checks the
-   page's own markup and its links to other frozen pages, but not its links to Lean source or
-   to maintained pages, and `--fix-anchors` leaves frozen pages alone. Links from maintained
-   pages into frozen ones are checked.
+   The manual checker divides local links encountered (`local_links_seen`) into
+   `local_links_checked` and `local_links_exempt`. Links from frozen chapters to targets outside
+   the archive are exempt from destination and anchor enforcement. The checker still enforces
+   repository containment, checks links into and within the archive, and leaves frozen pages
+   alone during `--fix-anchors`. The missing-path counts include repeated links and exclude
+   stale anchors. A missing path fails the check unless its link is exempt.
    Both are required in CI and run before Lean work in full and quick `scripts/check.sh` modes.
    They need only Python, without publishing tools or regenerated research data. Inserting unrelated
    lines above an excerpt is allowed. Changing, removing or duplicating its text needs attention.

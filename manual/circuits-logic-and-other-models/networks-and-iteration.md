@@ -1,5 +1,8 @@
 # Networks and finite dynamics
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 The frontier development studies how local constraints or local weights interact with a graph layout. It supports lower bounds by exposing separators and algorithms by organizing contractions. Several neighboring types deliberately use different acceptance semantics. [cslib-frontier][complexitylib]
 
 ## Expander certificates and cut rank

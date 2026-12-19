@@ -1,5 +1,8 @@
 # Search relations and promises
 
+> **November 2026 archive.** Examples and source links may be out of date.
+> Check the [current API](https://www.cslib.io/cslib-frontier/search.html) before using them.
+
 [Chapter index](index.md) · [Verifier models](verifiers-counting-interaction.md)
 
 A decision language, a search relation and a promise problem impose different obligations. cslib-frontier makes those obligations explicit while reusing the native polynomial-time machine interface. This avoids treating finite failure to find an answer as a solution to an unrestricted total-search task. [cslib-frontier][complexitylib]
