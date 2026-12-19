@@ -14,7 +14,6 @@ import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Majority votes over independent weighted trials
@@ -39,7 +38,7 @@ the even-trial bound `(8 / 9) ^ r` for `2 * r` trials with at most `r` good outc
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.4][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
