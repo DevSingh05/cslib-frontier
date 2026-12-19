@@ -55,9 +55,9 @@ three Commit-and-Prove IHAT security theorems (`OMUF`, `ChallengeBinding`, and `
   `.toFixedNfTyped` (`IhatConfig (wordIhatCarriersOf (BitString (nfLen n)))`), and separates
   polynomial-time straight-line extractors (`WordIhatExtractors`) so extraction-failure
   reductions remain syntactically extractor-independent.
-* **Reusable polynomial-time helpers**: certifies `List.filterMap`, `List.findSome?`,
-  `List.findLastMatchIdx?`, `withinCap`, `IHAT.validAnchorSet`, `checkIhatRedeemRel`,
-  `findBindingCollision`, and `decide (xs.Perm ys)` on bit-string lists.
+* **Reusable polynomial-time helpers**: certifies `List.findLastMatchIdx?`, `withinCap`,
+  `IHAT.validAnchorSet`, `checkIhatRedeemRel`, `findBindingCollision`, and `decide (xs.Perm ys)`
+  on bit-string lists.
 
 ## Main definitions
 
@@ -80,9 +80,7 @@ three Commit-and-Prove IHAT security theorems (`OMUF`, `ChallengeBinding`, and `
 
 ## Main results
 
-* `Cslib.Crypto.AnonymousToken.MintPresent.computableInPolyTime_filterMapWithInput`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.computableInPolyTime_findSomeWithInput`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.computableInPolyTime_findLastMatchIdxWithInput`,
+* `Cslib.Crypto.AnonymousToken.MintPresent.computableInPolyTime_findLastMatchIdxWithInput`,
   `Cslib.Crypto.AnonymousToken.MintPresent.computableInPolyTime_findBindingCollision`,
   `Cslib.Crypto.AnonymousToken.MintPresent.computableInPolyTime_checkIhatRedeemRel`,
   `Cslib.Crypto.AnonymousToken.MintPresent.computableInPolyTime_decide_perm_bits`: reusable
@@ -872,31 +870,6 @@ end Config
 
 section PolyTimeHelpers
 
-private theorem findSome?_eq_head?_filterMap {α β : Type} (f : α → Option β) (xs : List α) :
-    xs.findSome? f = (xs.filterMap f).head? := by
-  induction xs with
-  | nil => rfl
-  | cons a xs ih =>
-    cases hfa : f a with
-    | none => simp only [List.findSome?_cons, List.filterMap_cons, hfa, ih]
-    | some b => simp only [List.findSome?_cons, List.filterMap_cons, hfa, List.head?_cons]
-
-/-- `List.findSome?` with an input-dependent partial map is polynomial-time computable on framed
-lists. -/
-theorem computableInPolyTime_findSomeWithInput {γ α β : Type}
-    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {list : γ → List α} {f : γ → α → Option β}
-    (hlist : ComputableInPolyTime list encIn (encList encA))
-    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2)
-      (encProd encIn encA) (encSilentOption encB)) :
-    ComputableInPolyTime (fun x => (list x).findSome? (f x)) encIn (encSilentOption encB) := by
-  have hfm := computableInPolyTime_filterMapWithInput hlist hf
-  have hhead : ComputableInPolyTime (fun x => ((list x).filterMap (f x))[0]?)
-      encIn (encSilentOption encB) :=
-    ComputableInPolyTime.getElem? hfm (.const 0)
-  exact hhead.of_enc_eq fun x => by
-    rw [findSome?_eq_head?_filterMap, List.head?_eq_getElem?]
-
 private theorem findLastMatchIdx?_eq_find?_reverse_zipIdx {α : Type} (p : α → Bool) (xs : List α) :
     List.findLastMatchIdx? p xs = (xs.zipIdx.reverse.find? fun pair => p pair.1).map Prod.snd := by
   induction xs using List.reverseRecOn with
@@ -1004,16 +977,6 @@ private theorem findSome?_congr_mem {α β : Type} {f g : α → Option β} {xs 
     | none => exact ih fun x hx => h x (List.mem_cons_of_mem a hx)
     | some _ => rfl
 
-private theorem option_map_findSome? {α β γ : Type} (g : β → γ) (f : α → Option β) (xs : List α) :
-    (xs.findSome? f).map g = xs.findSome? fun a => (f a).map g := by
-  induction xs with
-  | nil => rfl
-  | cons a xs ih =>
-    simp only [List.findSome?_cons]
-    cases f a with
-    | none => exact ih
-    | some _ => rfl
-
 private theorem findBindingCollision_eq_zipIdx_findSome? {Msg Com Opening : Type}
     [DecidableEq Msg] [DecidableEq Com]
     (eval : Msg → Opening → Com) (xs : List (OpenedMsg Msg Opening)) :
@@ -1078,12 +1041,13 @@ theorem computableInPolyTime_findBindingCollision (Com : WordOpeningCommitment)
             Com.eval (n x) (ck x) (encIhatComMsg b.msg) b.opening = cx)).elim none fun b =>
           some (cx, (encIhatComMsg a.msg, a.opening), (encIhatComMsg b.msg, b.opening)))
       encIn (encSilentOption encTuple) := by
-    refine computableInPolyTime_findSomeWithInput hzip ?_
+    refine ComputableInPolyTime.listFindSome?_with hzip ?_
     realize_ppt
   refine hsearch.of_enc_eq fun x => congrArg (encSilentOption encTuple) ?_
-  rw [findBindingCollision_eq_zipIdx_findSome?, option_map_findSome?]
-  refine findSome?_congr_mem fun ⟨a, i⟩ _ => ?_
-  dsimp only [ihatBlindComOfWord, blindComOfWord]
+  rw [findBindingCollision_eq_zipIdx_findSome?, List.map_findSome?]
+  congr 1
+  funext ⟨a, i⟩
+  dsimp only [Function.comp_apply, ihatBlindComOfWord, blindComOfWord]
   rw [Option.map_map,
     show ∀ {α β : Type} (f : α → β) (o : Option α),
       o.map f = o.elim none (fun y => some (f y)) from fun _ o => by cases o <;> rfl]

@@ -355,7 +355,7 @@ theorem ihatOmufSingleKeyForger_queryBound [DecidableEq C.Nullifier] [DecidableE
 /-- Explicit `Commitment.Scheme.bindingExperiment` reduction for `IHAT-OMUF`. -/
 @[expose] def ihatOmufComBinder [DecidableEq C.Context] [DecidableEq C.NfKey]
     [DecidableEq C.Com]
-    (cfg : IhatConfig C) (N : ℕ) (dummyCtx : C.Context)
+    (cfg : IhatConfig C) (N : ℕ)
     (issExtract : IhatIssueStmt C.Context C.Com → C.IssueProof →
       Option (IhatIssueWit C.NfKey C.Opening))
     (redExtract : IhatRedeemStmt C.PK C.Context C.Challenge C.Nullifier →
@@ -377,7 +377,7 @@ theorem ihatOmufSingleKeyForger_queryBound [DecidableEq C.Nullifier] [DecidableE
   | none =>
     let k₀ ← cfg.nfKeyGen
     let r₀ ← cfg.mint.com.openSample
-    let m₀ : IhatComMsg C.NfKey C.Context := ⟨k₀, dummyCtx⟩
+    let m₀ : IhatComMsg C.NfKey C.Context := ⟨k₀, out.ctxIss⟩
     return ⟨cfg.mint.com.eval m₀ r₀, m₀, r₀, m₀, r₀⟩
 
 /-- Extractor-independent issuance-proof extraction-failure adversary for `IHAT-OMUF`. -/
@@ -649,14 +649,14 @@ private lemma eval_tagCollider_eq_map_transcript [DecidableEq C.Context]
 /-- Evaluates the commitment-binding experiment on `ihatOmufComBinder` by mapping `omufEvBind`
 over `runIhatOmufTranscript`. -/
 theorem eval_comBinder_eq_map_transcript [DecidableEq C.Context] [DecidableEq C.NfKey]
-    [DecidableEq C.Com] (cfg : IhatConfig C) (N : ℕ) (dummyCtx : C.Context)
+    [DecidableEq C.Com] (cfg : IhatConfig C) (N : ℕ)
     (issExtract : IhatIssueStmt C.Context C.Com → C.IssueProof →
       Option (IhatIssueWit C.NfKey C.Opening))
     (redExtract : IhatRedeemStmt C.PK C.Context C.Challenge C.Nullifier →
       C.RedeemProof → Option (IhatRedeemWit C.NfKey C.Opening C.Sig))
     (A : IHAT.OmufAdversary (ihatTypes C) N) :
     (cfg.mint.com.toCommitmentScheme.bindingExperiment
-        (ihatOmufComBinder cfg N dummyCtx issExtract redExtract A)).eval =
+        (ihatOmufComBinder cfg N issExtract redExtract A)).eval =
       (runIhatOmufTranscript cfg N A).eval.map (omufEvBind cfg issExtract redExtract) := by
   simp only [Commitment.Scheme.bindingExperiment, Commitment.Scheme.isBindingCollision,
     BlindCom.toCommitmentScheme, ihatOmufComBinder, pmf_norm, PMF.map]
@@ -714,7 +714,7 @@ theorem eval_redExtractAdv_eq_map_transcript (cfg : IhatConfig C) (N : ℕ)
 
 /-- Unpacks `mapM (verifyRedeem ...)` on an OMUF redemption list into the extracted nullifier list
 and per-redemption `redeemSys.verify` validity. -/
-theorem omufAccept_redemptions_spec (cfg : IhatConfig C)
+private theorem omufAccept_redemptions_spec (cfg : IhatConfig C)
     (out : IHAT.OmufOutput (ihatTypes C)) :
     ∀ (rs : List (IHAT.OmufRedemption (ihatTypes C))) {nfs : List C.Nullifier},
       rs.mapM (fun r => (commitProveIHAT cfg).verifyRedeem (out.redeemParams r.chal) r.req) =
@@ -851,7 +851,7 @@ private lemma omufNoTagColl_of_evTag_false [DecidableEq C.Context] [DecidableEq 
 
 /-- When `omufListExtractFail sys extract pairs = false`, every verifying pair `(s, p) ∈ pairs`
 extracts a valid witness `w` satisfying `sys.rel s w`. -/
-theorem extract_of_listExtractFail_false {S W P : Type}
+private theorem extract_of_listExtractFail_false {S W P : Type}
     {sys : PresentationSystem S W P} {extract : S → P → Option W} {pairs : List (S × P)}
     (hfail : omufListExtractFail sys extract pairs = false)
     {s : S} {p : P} (hmem : (s, p) ∈ pairs) (hver : sys.verify s p = true) :
@@ -986,7 +986,7 @@ and handling `N = 0` and duplicate Anchor public keys without extra hypotheses. 
 theorem commitProveIHAT_omufExperiment_succProbability_le
     [DecidableEq C.Context] [DecidableEq C.NfKey] [DecidableEq C.Nullifier]
     [DecidableEq C.Com] [DecidableEq C.Target] [Inhabited C.Target] [Inhabited C.Sig]
-    (cfg : IhatConfig C) (N : ℕ) (dummyCtx : C.Context)
+    (cfg : IhatConfig C) (N : ℕ)
     (issExtract : IhatIssueStmt C.Context C.Com → C.IssueProof →
       Option (IhatIssueWit C.NfKey C.Opening))
     (redExtract : IhatRedeemStmt C.PK C.Context C.Challenge C.Nullifier →
@@ -999,7 +999,7 @@ theorem commitProveIHAT_omufExperiment_succProbability_le
         (ihatTagCollisionExperiment cfg (ihatOmufTagCollider cfg N redExtract A)) +
       Experiment.succProbability
         (cfg.mint.com.toCommitmentScheme.bindingExperiment
-          (ihatOmufComBinder cfg N dummyCtx issExtract redExtract A)) +
+          (ihatOmufComBinder cfg N issExtract redExtract A)) +
       (if cfg.proofFreeIssue then 0 else Experiment.succProbability
         (multiExtractFailExperiment cfg.mint.issueProof issExtract
           (ihatOmufIssueExtractAdv cfg N A))) +
@@ -1031,7 +1031,7 @@ theorem commitProveIHAT_omufExperiment_succProbability_le
       Matrix.cons_val_two, Matrix.cons_val, Matrix.head_cons, Matrix.tail_cons] at hUnion
     rw [← eval_omufExperiment_eq_map_transcript, ← eval_multiKeyEufCma_eq_map_transcript,
       ← eval_tagCollider_eq_map_transcript,
-      ← eval_comBinder_eq_map_transcript cfg (n + 1) dummyCtx issExtract redExtract A,
+      ← eval_comBinder_eq_map_transcript cfg (n + 1) issExtract redExtract A,
       ← eval_issExtractAdv_eq_map_transcript, ← eval_redExtractAdv_eq_map_transcript] at hUnion
     refine le_trans (b := Experiment.succProbability
       (Signature.multiKeyEufCmaExperiment cfg.mint.sig (n + 1)
@@ -1125,7 +1125,7 @@ private example :
           (ihatOmufSingleKeyForger cfgPF 2 redExt A)).succProbability +
         (ihatTagCollisionExperiment cfgPF (ihatOmufTagCollider cfgPF 2 redExt A)).succProbability +
         (cfgPF.mint.com.toCommitmentScheme.bindingExperiment
-          (ihatOmufComBinder cfgPF 2 false issExt redExt A)).succProbability +
+          (ihatOmufComBinder cfgPF 2 issExt redExt A)).succProbability +
         0 + (multiExtractFailExperiment cfgPF.redeemSys redExt
           (ihatOmufRedeemExtractAdv cfgPF 2 A)).succProbability := by
   intro C mkCfg cfgPB cfgPF A redExt issExt
@@ -1133,7 +1133,7 @@ private example :
     NNReal.eq ?_, fun pk => ihatOmufSingleKeyForger_queryBound cfgPF 2 redExt A
       (fun _ => (ProbOracleComp.IsQueryBounded.query _).bind_pure) pk,
     NNReal.eq ?_, NNReal.eq ?_,
-    commitProveIHAT_omufExperiment_succProbability_le cfgPF 2 false issExt redExt A⟩
+    commitProveIHAT_omufExperiment_succProbability_le cfgPF 2 issExt redExt A⟩
   · have hne : ({ c := true, ctxIss := false } : IhatTagPair Bool Bool) ≠
         { c := true, ctxIss := true } := fun h => Bool.false_ne_true (congrArg IhatTagPair.ctxIss h)
     simp only [ihatTagCollisionExperiment, ihatTagDistinct, cfgPF, mkCfg,
