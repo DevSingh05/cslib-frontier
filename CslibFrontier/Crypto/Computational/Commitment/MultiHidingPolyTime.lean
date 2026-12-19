@@ -503,29 +503,9 @@ private theorem runWith_runCoins_eq_interpret {k : ℕ} {Control σ : Type}
   funext req
   simp [ProbOracleComp.query, OracleComp.interpret_query]
 
-private theorem runWith_liftBind_inl {Query σ α : Type} {spec : Query → Type}
-    (O : (q : Query) → StateT σ PMF (spec q)) (m : ℕ)
-    (cont : Fin (m + 1) → ProbOracleComp spec α) (s : σ) :
-    ProbOracleComp.runWith O (.liftBind (.inl m) cont) s =
-      (ProbComp.eval (ProbComp.unifFin m)).bind fun x =>
-        ProbOracleComp.runWith O (cont x) s := by
-  simp only [ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret, PFunctor.FreeM.liftM,
-    StateT.run_bind, StateT.run_lift, PMF.monad_bind_eq_bind,
-    PMF.bind_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, ProbComp.eval_unifFin]
-  rfl
-
-private theorem runWith_liftBind_inr {Query σ α : Type} {spec : Query → Type}
-    (O : (q : Query) → StateT σ PMF (spec q)) (q : Query)
-    (cont : spec q → ProbOracleComp spec α) (s : σ) :
-    ProbOracleComp.runWith O (.liftBind (.inr q) cont) s =
-      (O q s).bind fun r => ProbOracleComp.runWith O (cont r.1) r.2 := by
-  simp only [ProbOracleComp.runWith_eq_run_interpret]
-  rfl
-
-private theorem eval_pauseAtSlot_eq_runWith_hybrid {K : Type}
-    (T : Scheme K (List Bool) (List Bool) (List Bool)) (key : K) (defaultMsg : List Bool)
-    (prog : ProbOracleComp (fun _ : MessagePair (List Bool) => List Bool) Bool)
-    (b : Bool) :
+private theorem eval_pauseAtSlot_eq_runWith_hybrid {K Msg Com Opening : Type}
+    (T : Scheme K Msg Com Opening) (key : K) (defaultMsg : Msg)
+    (prog : ProbOracleComp (fun _ : MessagePair Msg => Com) Bool) (b : Bool) :
     ∀ (idx slot : ℕ), idx ≤ slot →
       ProbComp.eval (do
         let (p, cont) ← pauseAtSlot T key defaultMsg prog (slot - idx)
@@ -534,7 +514,7 @@ private theorem eval_pauseAtSlot_eq_runWith_hybrid {K : Type}
         | .done res => pure res
         | .paused resume => resume c) =
       (ProbOracleComp.runWith
-        (fun (p : MessagePair (List Bool)) (i : ℕ) =>
+        (fun (p : MessagePair Msg) (i : ℕ) =>
           (ProbComp.eval (T.commitment key
             (if i < (if b then slot + 1 else slot) then p.msg₁ else p.msg₀))).map (·, i + 1))
         prog idx).map Prod.fst := by
@@ -547,7 +527,8 @@ private theorem eval_pauseAtSlot_eq_runWith_hybrid {K : Type}
     intro idx slot hle
     cases q with
     | inl m =>
-      simp only [pauseAtSlot, bind_assoc, ProbComp.eval_bind, runWith_liftBind_inl, PMF.map_bind]
+      simp only [pauseAtSlot, bind_assoc, ProbComp.eval_bind,
+        ProbOracleComp.runWith_liftBind_inl, PMF.map_bind]
       exact congrArg _ (funext fun x => by
         simpa only [ProbComp.eval_bind] using ih x idx slot hle)
     | inr p =>
@@ -555,22 +536,24 @@ private theorem eval_pauseAtSlot_eq_runWith_hybrid {K : Type}
       · have hsub : slot - idx = (slot - (idx + 1)) + 1 := by omega
         have hcut : idx < (if b then slot + 1 else slot) := by
           cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
-        simp only [hsub, pauseAtSlot, bind_assoc, ProbComp.eval_bind, runWith_liftBind_inr,
-          hcut, ↓reduceIte, PMF.bind_map, PMF.map_bind, Function.comp_def]
+        simp only [hsub, pauseAtSlot, bind_assoc, ProbComp.eval_bind,
+          ProbOracleComp.runWith_liftBind_inr, hcut, ↓reduceIte, PMF.bind_map, PMF.map_bind,
+          Function.comp_def]
         exact congrArg _ (funext fun c => by
           simpa only [ProbComp.eval_bind] using ih c (idx + 1) slot (by omega))
       · have heq : idx = slot := by omega
         subst heq
         have hsel : (if idx < (if b then idx + 1 else idx) then p.msg₁ else p.msg₀) =
             p.select b := by cases b <;> simp
-        simp only [Nat.sub_self, pauseAtSlot, pure_bind, ProbComp.eval_bind, runWith_liftBind_inr,
-          hsel, PMF.bind_map, PMF.map_bind, Function.comp_def]
+        simp only [Nat.sub_self, pauseAtSlot, pure_bind, ProbComp.eval_bind,
+          ProbOracleComp.runWith_liftBind_inr, hsel, PMF.bind_map, PMF.map_bind,
+          Function.comp_def]
         refine congrArg _ (funext fun c => ?_)
-        have htail : ∀ (q' : ProbOracleComp (fun _ : MessagePair (List Bool) => List Bool) Bool)
+        have htail : ∀ (q' : ProbOracleComp (fun _ : MessagePair Msg => Com) Bool)
             (j : ℕ), idx < j →
             ProbComp.eval (ProbOracleComp.run q' fun r => T.commitment key r.msg₀) =
               (ProbOracleComp.runWith
-                (fun (r : MessagePair (List Bool)) (i : ℕ) =>
+                (fun (r : MessagePair Msg) (i : ℕ) =>
                   (ProbComp.eval (T.commitment key
                     (if i < (if b then idx + 1 else idx) then r.msg₁ else r.msg₀))).map
                     (·, i + 1)) q' j).map Prod.fst := by
@@ -582,15 +565,44 @@ private theorem eval_pauseAtSlot_eq_runWith_hybrid {K : Type}
             cases qq with
             | inl m =>
               simpa only [ProbOracleComp.run, OracleComp.interpret, PFunctor.FreeM.liftM,
-                ProbComp.eval_bind, runWith_liftBind_inl, PMF.map_bind] using
+                ProbComp.eval_bind, ProbOracleComp.runWith_liftBind_inl, PMF.map_bind] using
                 congrArg _ (funext fun x => ihq x j hj)
             | inr r =>
               have hnc : ¬ j < (if b then idx + 1 else idx) := by cases b <;> simp <;> omega
               simpa only [ProbOracleComp.run, OracleComp.interpret, PFunctor.FreeM.liftM,
-                ProbComp.eval_bind, runWith_liftBind_inr, hnc, ↓reduceIte, PMF.bind_map,
-                PMF.map_bind, Function.comp_def] using
+                ProbComp.eval_bind, ProbOracleComp.runWith_liftBind_inr, hnc, ↓reduceIte,
+                PMF.bind_map, PMF.map_bind, Function.comp_def] using
                 congrArg _ (funext fun z => ihq z (j + 1) (by omega))
         exact htail (cont c) (idx + 1) (Nat.lt_succ_self idx)
+
+/-- Evaluates `T.hidingExperiment (slotHidingReduction T defaultMsg (q + 1) P) b` by sampling a
+key `key ← T.keyGen` and uniform slot `slot : Fin (q + 1)` and running `P key` against the
+`slot`-indexed hybrid commitment oracle (`msg₁` below `if b then slot + 1 else slot`, else
+`msg₀`). -/
+theorem eval_hidingExperiment_slotHidingReduction_succ {K Msg Com Opening : Type}
+    (T : Scheme K Msg Com Opening) (defaultMsg : Msg) (q : ℕ)
+    (P : K → ProbOracleComp (fun _ : MessagePair Msg => Com) Bool) (b : Bool) :
+    ProbComp.eval (T.hidingExperiment (slotHidingReduction T defaultMsg (q + 1) P) b) =
+      (ProbComp.eval T.keyGen).bind fun key =>
+        (ProbComp.eval (ProbComp.unifFin q)).bind fun slot =>
+          (ProbOracleComp.runWith
+            (fun (p : MessagePair Msg) (i : ℕ) =>
+              (ProbComp.eval (T.commitment key
+                (if i < (if b then slot.val + 1 else slot.val) then p.msg₁ else p.msg₀))).map
+                (·, i + 1))
+            (P key) 0).map Prod.fst := by
+  simp only [Scheme.hidingExperiment, lrExperiment, slotHidingReduction_choose_succ,
+    ↓reduceIte, pmf_norm]
+  refine congrArg _ (funext fun key => congrArg _ (funext fun slot => ?_))
+  have hp := eval_pauseAtSlot_eq_runWith_hybrid T key defaultMsg (P key) b 0 slot.val
+    (Nat.zero_le _)
+  simp only [Nat.sub_zero, pmf_norm] at hp
+  have hguess : ∀ cont c,
+      (slotHidingReduction T defaultMsg (q + 1) P).guess cont c =
+      match cont with | .done res => pure res | .paused resume => resume c := by
+    intro cont c
+    cases cont <;> simp only [slotHidingReduction_guess_done, slotHidingReduction_guess_paused]
+  simpa only [hguess] using hp
 
 private noncomputable def multiCommitSlotGame {Key : Type} (S : CommitmentScheme Key)
     (keyGen : ℕ → ProbComp Key)
@@ -611,23 +623,12 @@ private theorem eval_typed_slotHiding_eq_uniform {Key : Type} (S : CommitmentSch
           (P.toTyped S n)) b) =
       (PMF.uniformOfFintype (Fin (q + 1))).bind fun i =>
         multiCommitSlotGame S keyGen commit P n b i.val := by
-  simp only [Scheme.hidingExperiment, lrExperiment, slotHidingReduction_choose_succ,
-    ↓reduceIte, pmf_norm, ProbComp.eval_unifFin, multiCommitSlotGame]
+  rw [eval_hidingExperiment_slotHidingReduction_succ]
+  simp only [typedCommitmentScheme, ProbComp.eval_unifFin, multiCommitSlotGame]
   pmf_swap with i
   refine congrArg _ (funext fun key => ?_)
-  have hp := eval_pauseAtSlot_eq_runWith_hybrid (typedCommitmentScheme S keyGen commit n)
-    key defaultMsg (P.toTyped S n key) b 0 i.val (Nat.zero_le _)
-  simp only [Nat.sub_zero, pmf_norm] at hp
-  have hguess : ∀ cont c,
-      (slotHidingReduction (typedCommitmentScheme S keyGen commit n) defaultMsg (q + 1)
-        (P.toTyped S n)).guess cont c =
-      match cont with | .done res => pure res | .paused resume => resume c := by
-    intro cont c
-    cases cont <;> simp [slotHidingReduction_guess_done, slotHidingReduction_guess_paused]
-  simp only [hguess]
-  rw [hp]
   simp only [WordMultiCommitAdversary.toTyped, ProbOracleComp.runWith_simulate,
-    Scheme.commitment, typedCommitmentScheme, ProbComp.eval_map]
+    Scheme.commitment, ProbComp.eval_map]
   congr 2
   funext req j
   simp only [ProbOracleComp.runWith_query, hybridWordStep]

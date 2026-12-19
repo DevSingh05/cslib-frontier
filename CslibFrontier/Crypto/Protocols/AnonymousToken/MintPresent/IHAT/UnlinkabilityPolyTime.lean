@@ -12,9 +12,10 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.Unl
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.UnlinkabilityPolyTime.PRF
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.UnlinkabilityPolyTime.ZK
 import CslibFrontier.Crypto.Game.HiddenBit
-import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.UnlinkabilityPolyTime.HybridBridge
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.Unlinkability
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Polynomial-time `IHAT-UNLINK` reduction witnesses for Commit-and-Prove IHAT
@@ -142,221 +143,98 @@ theorem advantage_ihatUnlinkWordGame_le
           (ihatUnlinkPrfDistWord valid nfLen Q family cfg dummyMsg A) n))
         (ProbComp.eval (prfIdealGameOn valid nfLen
           (ihatUnlinkPrfDistWord valid nfLen Q family cfg dummyMsg A) n)) : ℝ) := by
-  have hbit := Game.advantage_eq_two_mul_guessingAdvantage_uniform_bool_beq
-    (fun b => ProbComp.eval (ihatUnlinkWordGame cfg A b n))
-  change Game.advantage _ _ =
-      2 * Game.advantage
-        ((PMF.uniformOfFintype Bool).bind fun b =>
-          (ProbComp.eval (ihatUnlinkWordGame cfg A b n)).map (· == b))
-        (PMF.uniformOfFintype Bool) at hbit
-  let d₀ : PMF Bool :=
-    (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
-      ProbComp.eval (secretOpeningZKExperiment (cfg.toFixedNfTyped nfLen n ck).mint.com
-        (ihatCombinedSys (cfg.toFixedNfTyped nfLen n ck)) ihatMkWit
-        (ihatUnlinkZKDist (cfg.toFixedNfTyped nfLen n ck) (A.toFixedNfTyped nfLen n ck)) false)
-  let d₁ : PMF Bool :=
-    (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
-      ProbComp.eval (secretOpeningZKExperiment (cfg.toFixedNfTyped nfLen n ck).mint.com
-        (ihatCombinedSys (cfg.toFixedNfTyped nfLen n ck)) ihatMkWit
-        (ihatUnlinkZKDist (cfg.toFixedNfTyped nfLen n ck) (A.toFixedNfTyped nfLen n ck)) true)
-  let d₂ : PMF Bool :=
-    (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
-      ProbComp.eval (Commitment.multiCommitExperiment
-        (cfg.toFixedNfTyped nfLen n ck).mint.com.toCommitmentScheme
-        (fun _ => ihatUnlinkHideProg (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n)
-          (A.toFixedNfTyped nfLen n ck)) true)
-  let d₃ : PMF Bool :=
-    (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
-      ProbComp.eval (PRF.multiKeyPrfExperiment (cfg.toFixedNfTyped nfLen n ck).nfKeyGen
-        (cfg.toFixedNfTyped nfLen n ck).deriveEval
-        (ihatUnlinkPrfProg (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n) (Q n)
-          (A.toFixedNfTyped nfLen n ck)) true)
+  let d₀ := ProbComp.eval (ihatSecretOpeningZKWordGame cfg
+    (ihatUnlinkZKDistWord cfg Q zkBound A) false n)
+  let d₁ := ProbComp.eval (ihatSecretOpeningZKWordGame cfg
+    (ihatUnlinkZKDistWord cfg Q zkBound A) true n)
+  let d₂ := ProbComp.eval (Commitment.multiCommitWordGame cfg.com.toCommitmentScheme
+    (ihatWordKeyGen cfg.com) (ihatWordCommit cfg.com)
+    (ihatUnlinkHideProgWord cfg comBound dummyMsg A) true n)
+  let d₃ := ProbComp.eval (PRF.multiKeyPrfWordGame valid nfLen Q family
+    (ihatUnlinkPrfProgWord cfg nfLen Q dummyMsg A) true n)
   have hd₀_bit :
       ((PMF.uniformOfFintype Bool).bind fun b =>
         (ProbComp.eval (ihatUnlinkWordGame cfg A b n)).map (· == b)) = d₀ := by
-    have hfix (b : Bool) :
-        ProbComp.eval (ihatUnlinkWordGame cfg A b n) =
-          (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
-            ProbComp.eval (IHAT.unlinkExperiment
-              (commitProveIHAT (cfg.toFixedNfTyped nfLen n ck))
-              (A.toFixedNfTyped nfLen n ck) b) :=
-      eval_ihatUnlinkWordGame_eq_fixedNf cfg nfLen A b n (fun k _ ctx idx _ => hlen k ctx idx)
+    have hfix (b : Bool) := eval_ihatUnlinkWordGame_eq_fixedNf cfg nfLen A b n
+      (fun k _ ctx idx _ => hlen k ctx idx)
+    dsimp only [d₀]
+    rw [eval_ihatSecretOpeningZKWordGame_ihatUnlinkZKDistWord_eq cfg nfLen Q zkBound A false n
+      hlen hQ hzkCom hzkIssP hzkIssS hzkRedP hzkRedS]
     simp_rw [hfix, PMF.map_bind]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun ck => ?_)
+    pmf_swap with ck
     exact (IhatUnlink.eval_zkDist_false (cfg.toFixedNfTyped nfLen n ck)
       (A.toFixedNfTyped nfLen n ck)).symm
   have hd₃_unif : d₃ = PMF.uniformOfFintype Bool := by
-    have hck : ∀ ck ∈ (ProbComp.eval (cfg.com.keyGen n)).support,
-        ProbComp.eval (PRF.multiKeyPrfExperiment (cfg.toFixedNfTyped nfLen n ck).nfKeyGen
-          (cfg.toFixedNfTyped nfLen n ck).deriveEval
-          (ihatUnlinkPrfProg (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n) (Q n)
-            (A.toFixedNfTyped nfLen n ck)) true) = PMF.uniformOfFintype Bool := fun ck hck =>
+    dsimp only [d₃]
+    rw [eval_multiKeyPrfWordGame_ihatUnlinkPrfProgWord_eq cfg valid nfLen Q family dummyMsg A true
+      n hkey hlen hfamLen hvalid_arg hderive]
+    exact (Probability.PMF.bind_congr_on_support _ _ _ fun ck hck =>
       IhatUnlink.eval_prfIdeal_eq_uniform_bool (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n)
-        (A.toFixedNfTyped nfLen n ck) ((A.toFixedNfTyped_isQueryBounded nfLen (hQ ck hck)))
-    exact (Probability.PMF.bind_congr_on_support _ _ _ hck).trans (PMF.bind_const _ _)
-  have hzk0 :
-      d₀ = ProbComp.eval (ihatSecretOpeningZKWordGame cfg
-        (ihatUnlinkZKDistWord cfg Q zkBound A) false n) :=
-    (eval_ihatSecretOpeningZKWordGame_ihatUnlinkZKDistWord_eq cfg nfLen Q zkBound A false n
-      hlen hQ hzkCom hzkIssP hzkIssS hzkRedP hzkRedS).symm
-  have hzk1 :
-      d₁ = ProbComp.eval (ihatSecretOpeningZKWordGame cfg
-        (ihatUnlinkZKDistWord cfg Q zkBound A) true n) :=
-    (eval_ihatSecretOpeningZKWordGame_ihatUnlinkZKDistWord_eq cfg nfLen Q zkBound A true n
-      hlen hQ hzkCom hzkIssP hzkIssS hzkRedP hzkRedS).symm
-  have hhide0 :
-      d₁ = ProbComp.eval (Commitment.multiCommitWordGame cfg.com.toCommitmentScheme
-        (ihatWordKeyGen cfg.com) (ihatWordCommit cfg.com)
-        (ihatUnlinkHideProgWord cfg comBound dummyMsg A) false n) := by
-    have hstep : d₁ = (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
-        ProbComp.eval (Commitment.multiCommitExperiment
-          (cfg.toFixedNfTyped nfLen n ck).mint.com.toCommitmentScheme
-          (fun _ => ihatUnlinkHideProg (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n)
-            (A.toFixedNfTyped nfLen n ck)) false) :=
-      congrArg (PMF.bind _) (funext fun ck =>
-        IhatUnlink.eval_zkDist_true (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n)
-          (A.toFixedNfTyped nfLen n ck))
-    exact hstep.trans (eval_multiCommitWordGame_ihatUnlinkHideProgWord_eq cfg nfLen comBound
-      dummyMsg A false n hlen hcomMono hcomB).symm
-  have hhide1 :
-      d₂ = ProbComp.eval (Commitment.multiCommitWordGame cfg.com.toCommitmentScheme
-        (ihatWordKeyGen cfg.com) (ihatWordCommit cfg.com)
-        (ihatUnlinkHideProgWord cfg comBound dummyMsg A) true n) :=
-    (eval_multiCommitWordGame_ihatUnlinkHideProgWord_eq cfg nfLen comBound
-      dummyMsg A true n hlen hcomMono hcomB).symm
-  have hprf0 :
-      d₂ = ProbComp.eval (PRF.multiKeyPrfWordGame valid nfLen Q family
-        (ihatUnlinkPrfProgWord cfg nfLen Q dummyMsg A) false n) := by
-    have hstep : d₂ = (ProbComp.eval (cfg.com.keyGen n)).bind fun ck =>
-        ProbComp.eval (PRF.multiKeyPrfExperiment (cfg.toFixedNfTyped nfLen n ck).nfKeyGen
-          (cfg.toFixedNfTyped nfLen n ck).deriveEval
-          (ihatUnlinkPrfProg (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n) (Q n)
-            (A.toFixedNfTyped nfLen n ck)) false) :=
-      Probability.PMF.bind_congr_on_support _ _ _ fun ck hck =>
-        IhatUnlink.eval_hideProg_true_eq_prfReal (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n)
-          (A.toFixedNfTyped nfLen n ck) (A.toFixedNfTyped_isQueryBounded nfLen (hQ ck hck))
-    exact hstep.trans (eval_multiKeyPrfWordGame_ihatUnlinkPrfProgWord_eq cfg valid nfLen Q family
-      dummyMsg A false n hkey hlen hfamLen hvalid_arg hderive).symm
-  have hprf1 :
-      d₃ = ProbComp.eval (PRF.multiKeyPrfWordGame valid nfLen Q family
-        (ihatUnlinkPrfProgWord cfg nfLen Q dummyMsg A) true n) :=
-    (eval_multiKeyPrfWordGame_ihatUnlinkPrfProgWord_eq cfg valid nfLen Q family
-      dummyMsg A true n hkey hlen hfamLen hvalid_arg hderive).symm
-  have hhop2 :
-      (Game.advantage d₁ d₂ : ℝ) =
-        ((dyadicSize (Q n) : ℕ) : ℝ) * (Game.advantage
-          (cfg.com.toCommitmentScheme.hidingGame cfg.com.keyDist
-            (ihatUnlinkHideDistWord cfg Q k Control machine c d) false n)
-          (cfg.com.toCommitmentScheme.hidingGame cfg.com.keyDist
-            (ihatUnlinkHideDistWord cfg Q k Control machine c d) true n) : ℝ) := by
-    let T := Commitment.typedCommitmentScheme cfg.com.toCommitmentScheme
-      (ihatWordKeyGen cfg.com) (ihatWordCommit cfg.com) n
-    let P := (ihatUnlinkHideProgWord cfg comBound dummyMsg A).toTyped
-      cfg.com.toCommitmentScheme n
-    have hgame (b : Bool) :
-        ProbComp.eval (Commitment.multiCommitWordGame cfg.com.toCommitmentScheme
-          (ihatWordKeyGen cfg.com) (ihatWordCommit cfg.com)
-          (ihatUnlinkHideProgWord cfg comBound dummyMsg A) b n) =
-        ProbComp.eval (Commitment.multiCommitExperiment T P b) := by
-      cases b <;>
-        simp only [T, P, Commitment.multiCommitWordGame, Commitment.multiCommitExperiment,
-          Commitment.typedCommitmentScheme, Commitment.WordMultiCommitAdversary.toTyped,
-          Commitment.Scheme.commitment, ProbOracleComp.run_simulate, ProbOracleComp.run_query,
-          MessagePair.select_false, MessagePair.select_true, Bool.false_eq_true, ↓reduceIte]
-    have hQt : ∀ key ∈ (ProbComp.eval T.keyGen).support, (P key).IsQueryBounded (Q n) := by
-      intro key hkeyT
-      have hck : key.2 ∈ (ProbComp.eval (cfg.com.keyGen n)).support := by
-        simp only [T, Commitment.typedCommitmentScheme, ihatWordKeyGen, ProbComp.eval_map,
-          PMF.mem_support_map_iff] at hkeyT
-        obtain ⟨ck, hck, rfl⟩ := hkeyT
-        exact hck
-      exact ProbOracleComp.IsQueryBounded.simulate
-        (fun req : Unit × List Bool =>
-          ProbOracleComp.IsQueryBounded.query
-            (spec := fun _ : MessagePair (List Bool) => List Bool)
-            ⟨Cslib.Encoding.undelimit req.2, Cslib.Encoding.dropDelimited req.2⟩)
-        (isQueryBounded_ihatUnlinkHideProgWord cfg comBound dummyMsg A (hQ key.2 hck))
-    have hbase :
-        (Game.advantage d₁ d₂ : ℝ) =
-          ((Q n : ℕ) : ℝ) * (Game.advantage
-            (ProbComp.eval (T.hidingExperiment (Commitment.slotHidingReduction T [] (Q n) P) false))
-            (ProbComp.eval (T.hidingExperiment (Commitment.slotHidingReduction T [] (Q n) P) true))
-              : ℝ) := by
-      rw [hhide0, hhide1, hgame false, hgame true]
-      exact_mod_cast Commitment.adaptiveMultiCommit_hiding_eq T [] P hQt
-    rw [hbase,
-      ← eval_hidingExperiment_ihatUnlinkHideDist_eq_typed cfg nfLen comBound dummyMsg Q A false n
-        hlen hcomMono hcomB,
-      ← eval_hidingExperiment_ihatUnlinkHideDist_eq_typed cfg nfLen comBound dummyMsg Q A true n
-        hlen hcomMono hcomB]
-    exact advantage_hidingGame_ihatUnlinkHideDistWord_eq cfg nfLen comBound dummyMsg Q A
-      k Control machine c d hreal n hlen hcomMono hcomB
-  have hhop3 :
-      (Game.advantage d₂ d₃ : ℝ) =
-        ((dyadicSize (Q n) : ℕ) : ℝ) * (Game.advantage
-          (ProbComp.eval (prfRealGameOn valid family
-            (ihatUnlinkPrfDistWord valid nfLen Q family cfg dummyMsg A) n))
-          (ProbComp.eval (prfIdealGameOn valid nfLen
-            (ihatUnlinkPrfDistWord valid nfLen Q family cfg dummyMsg A) n)) : ℝ) := by
-    let P := (ihatUnlinkPrfProgWord cfg nfLen Q dummyMsg A).toTyped valid nfLen Q n
-    have hbase :
-        (Game.advantage d₂ d₃ : ℝ) =
-          ((Q n : ℕ) : ℝ) * (Game.advantage
-            (ProbComp.eval (PRF.prfExperiment (BitString.sampleList n)
-              (PRF.wordPrfEval family (nfLen n))
-              (PRF.multiKeyPrfReduction (BitString.sampleList n)
-                (PRF.wordPrfEval family (nfLen n)) (Q n) P) false))
-            (ProbComp.eval (PRF.prfExperiment (BitString.sampleList n)
-              (PRF.wordPrfEval family (nfLen n))
-              (PRF.multiKeyPrfReduction (BitString.sampleList n)
-                (PRF.wordPrfEval family (nfLen n)) (Q n) P) true)) : ℝ) := by
-      rw [hprf0, hprf1,
-        PRF.eval_multiKeyPrfWordGame_eq_typed valid nfLen Q family
-          (ihatUnlinkPrfProgWord cfg nfLen Q dummyMsg A) false n hfamLen,
-        PRF.eval_multiKeyPrfWordGame_eq_typed valid nfLen Q family
-          (ihatUnlinkPrfProgWord cfg nfLen Q dummyMsg A) true n hfamLen]
-      exact_mod_cast PRF.multiKeyPrf_advantage_eq (BitString.sampleList n)
-        (PRF.wordPrfEval family (nfLen n)) (Q n) P
-        ((ihatUnlinkPrfProgWord cfg nfLen Q dummyMsg A).toTyped_queriesSatisfy_slot
-          valid nfLen Q n)
-    rw [hbase,
-      ← eval_prfExperiment_ihatUnlinkPrfDist_eq_typed cfg valid nfLen Q family dummyMsg A false n
-        hkey hlen hvalid_arg hderive,
-      ← eval_prfExperiment_ihatUnlinkPrfDist_eq_typed cfg valid nfLen Q family dummyMsg A true n
-        hkey hlen hvalid_arg hderive]
-    exact advantage_prfGameOn_ihatUnlinkPrfDistWord_eq cfg valid nfLen Q family dummyMsg A n
-      hkey hlen hfamLen hvalid_arg hderive
-  have htri : (Game.advantage d₀ d₃ : ℝ) ≤
+        (A.toFixedNfTyped nfLen n ck) (A.toFixedNfTyped_isQueryBounded nfLen (hQ ck hck))).trans
+      (PMF.bind_const _ _)
+  have hhide0 : d₁ = ProbComp.eval (Commitment.multiCommitWordGame cfg.com.toCommitmentScheme
+      (ihatWordKeyGen cfg.com) (ihatWordCommit cfg.com)
+      (ihatUnlinkHideProgWord cfg comBound dummyMsg A) false n) :=
+    (eval_ihatSecretOpeningZKWordGame_ihatUnlinkZKDistWord_eq cfg nfLen Q zkBound A true n hlen hQ
+      hzkCom hzkIssP hzkIssS hzkRedP hzkRedS).trans <|
+    (congrArg (PMF.bind _) (funext fun ck => IhatUnlink.eval_zkDist_true
+      (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n) (A.toFixedNfTyped nfLen n ck))).trans
+      (eval_multiCommitWordGame_ihatUnlinkHideProgWord_eq cfg nfLen comBound dummyMsg A false n
+        hlen hcomMono hcomB).symm
+  have hprf0 : d₂ = ProbComp.eval (PRF.multiKeyPrfWordGame valid nfLen Q family
+      (ihatUnlinkPrfProgWord cfg nfLen Q dummyMsg A) false n) :=
+    (eval_multiCommitWordGame_ihatUnlinkHideProgWord_eq cfg nfLen comBound dummyMsg A true n hlen
+      hcomMono hcomB).trans <|
+    (Probability.PMF.bind_congr_on_support _ _ _ fun ck hck =>
+      IhatUnlink.eval_hideProg_true_eq_prfReal (cfg.toFixedNfTyped nfLen n ck) (dummyMsg n)
+        (A.toFixedNfTyped nfLen n ck) (A.toFixedNfTyped_isQueryBounded nfLen (hQ ck hck))).trans
+      (eval_multiKeyPrfWordGame_ihatUnlinkPrfProgWord_eq cfg valid nfLen Q family dummyMsg A false
+        n hkey hlen hfamLen hvalid_arg hderive).symm
+  have hhop2 : (Game.advantage d₁ d₂ : ℝ) = ((dyadicSize (Q n) : ℕ) : ℝ) * (Game.advantage
+      (cfg.com.toCommitmentScheme.hidingGame cfg.com.keyDist
+        (ihatUnlinkHideDistWord cfg Q k Control machine c d) false n)
+      (cfg.com.toCommitmentScheme.hidingGame cfg.com.keyDist
+        (ihatUnlinkHideDistWord cfg Q k Control machine c d) true n) : ℝ) := by
+    dsimp only [d₂]
+    rw [hhide0]
+    simpa only [ihatUnlinkHideDistWord, eval_ihatWordKeyGen] using
+      Commitment.advantage_multiCommitWordGame_eq cfg.com.toCommitmentScheme
+      (ihatWordKeyGen cfg.com) (ihatWordCommit cfg.com)
+      (fun m key msg => by
+        simp only [ihatWordCommit, Unlinkability.WordOpeningCommitment.toCommitmentScheme,
+          ProbComp.eval_map, (Decoder.unary.pair Decoder.bits).decode_enc])
+      (fun _ _ => trivial) Q (ihatUnlinkHideProgWord cfg comBound dummyMsg A)
+      k Control machine c d hreal n fun key hkey' => by
+        simp only [ihatWordKeyGen, ProbComp.eval_map, PMF.mem_support_map_iff] at hkey'
+        obtain ⟨ck, hck, rfl⟩ := hkey'
+        exact isQueryBounded_ihatUnlinkHideProgWord cfg comBound dummyMsg A (key := (n, ck))
+          (hQ ck hck)
+  have hhop3 : (Game.advantage d₂ d₃ : ℝ) = ((dyadicSize (Q n) : ℕ) : ℝ) * (Game.advantage
+      (ProbComp.eval (prfRealGameOn valid family
+        (ihatUnlinkPrfDistWord valid nfLen Q family cfg dummyMsg A) n))
+      (ProbComp.eval (prfIdealGameOn valid nfLen
+        (ihatUnlinkPrfDistWord valid nfLen Q family cfg dummyMsg A) n)) : ℝ) := by
+    dsimp only [d₃]
+    rw [hprf0]
+    exact PRF.advantage_multiKeyPrfWordGame_eq valid nfLen Q family
+      (ihatUnlinkPrfProgWord cfg nfLen Q dummyMsg A) n hfamLen
+  have hbit := Game.advantage_eq_two_mul_guessingAdvantage_uniform_bool_beq
+    (fun b => ProbComp.eval (ihatUnlinkWordGame cfg A b n))
+  have htri : Game.advantage d₀ d₃ ≤
+      Game.advantage d₀ d₁ + Game.advantage d₁ d₂ + Game.advantage d₂ d₃ := by
+    game_trans [d₁, d₂] using [le_rfl, le_rfl, le_rfl]
+  have htriR : (Game.advantage d₀ d₃ : ℝ) ≤
       (Game.advantage d₀ d₁ : ℝ) + (Game.advantage d₁ d₂ : ℝ) + (Game.advantage d₂ d₃ : ℝ) := by
-    have h1 : Game.advantage d₀ d₃ ≤ Game.advantage d₀ d₁ + Game.advantage d₁ d₃ :=
-      Game.advantage_triangle d₀ d₁ d₃
-    have h2 : Game.advantage d₁ d₃ ≤ Game.advantage d₁ d₂ + Game.advantage d₂ d₃ :=
-      Game.advantage_triangle d₁ d₂ d₃
-    have h3 : Game.advantage d₀ d₃ ≤
-        Game.advantage d₀ d₁ + Game.advantage d₁ d₂ + Game.advantage d₂ d₃ := by
-      calc Game.advantage d₀ d₃ ≤ Game.advantage d₀ d₁ + Game.advantage d₁ d₃ := h1
-        _ ≤ Game.advantage d₀ d₁ + (Game.advantage d₁ d₂ + Game.advantage d₂ d₃) :=
-          add_le_add_right h2 _
-        _ = Game.advantage d₀ d₁ + Game.advantage d₁ d₂ + Game.advantage d₂ d₃ :=
-          (add_assoc _ _ _).symm
-    exact_mod_cast h3
-  have hbitR :
-      (Game.advantage
-        (ProbComp.eval (ihatUnlinkWordGame cfg A false n))
-        (ProbComp.eval (ihatUnlinkWordGame cfg A true n)) : ℝ) =
-      2 * (Game.advantage d₀ d₃ : ℝ) := by
-    rw [hbit, hd₀_bit, ← hd₃_unif]
+    exact_mod_cast htri
+  have hbitR : (Game.advantage (ProbComp.eval (ihatUnlinkWordGame cfg A false n))
+      (ProbComp.eval (ihatUnlinkWordGame cfg A true n)) : ℝ) = 2 * (Game.advantage d₀ d₃ : ℝ) := by
+    rw [show Game.advantage (ProbComp.eval (ihatUnlinkWordGame cfg A false n))
+        (ProbComp.eval (ihatUnlinkWordGame cfg A true n)) = 2 * Game.advantage d₀ d₃ by
+      rw [← hd₀_bit, hd₃_unif]
+      exact hbit]
     exact_mod_cast rfl
   rw [hbitR]
-  rw [hhop2, hhop3] at htri
-  have hzk : (Game.advantage d₀ d₁ : ℝ) =
-      (Game.advantage
-        (ProbComp.eval (ihatSecretOpeningZKWordGame cfg
-          (ihatUnlinkZKDistWord cfg Q zkBound A) false n))
-        (ProbComp.eval (ihatSecretOpeningZKWordGame cfg
-          (ihatUnlinkZKDistWord cfg Q zkBound A) true n)) : ℝ) := by
-    rw [hzk0, hzk1]
+  rw [hhop2, hhop3] at htriR
   linarith
 
 /-- Asymptotic word-level `IHAT-UNLINK` security headline: if the combined issuance/redemption

@@ -355,7 +355,8 @@ lemma IhatUnlink.chalAdm_of_eq_true [DecidableEq C.Context] {st : IhatUnlinkSimS
   rcases h with ⟨⟨⟨⟨⟨⟨⟨hctx, hval⟩, ⟨hp0, hp1⟩⟩, hs0⟩, hs1⟩, hn0⟩, hn1⟩, hpat⟩
   exact ⟨hctx, hval, hp0, hp1, hs0, hs1, hn0, hn1, hpat⟩
 
-private lemma belowCap_of_lt_of_withinCap {cap : Option ℕ} {i m : ℕ}
+/-- An index strictly below a cap-satisfying bound `m` lies strictly below the optional cap. -/
+lemma IhatUnlink.belowCap_of_lt_of_withinCap {cap : Option ℕ} {i m : ℕ}
     (hm : withinCap cap m = true) (hlt : i < m) : belowCap cap i := by
   cases cap with
   | none => trivial
@@ -584,7 +585,8 @@ lemma IhatUnlink.ihatUnlinkSimStep_stateT_preserve {τ : Type} [DecidableEq C.Co
 
 /-! ### Query-bound and domain-restriction certificates -/
 
-private lemma ihatUnlinkSimStep_isQueryBounded {Query' : Type} {spec' : Query' → Type}
+/-- Uniform per-query cost bound for `ihatUnlinkSimStep` given per-hook query bounds `k₁..k₅`. -/
+lemma IhatUnlink.ihatUnlinkSimStep_isQueryBounded {Query' : Type} {spec' : Query' → Type}
     [DecidableEq C.Context] (cfg : IhatConfig C) (b : Bool)
     {sampleKey : ProbOracleComp spec' C.NfKey}
     {doCommit : IhatComMsg C.NfKey C.Context → ProbOracleComp spec' (ℕ × C.Com)}
@@ -652,7 +654,8 @@ theorem ihatUnlinkZKDist_queryBound [DecidableEq C.Context]
     (ihatUnlinkZKDist cfg A).IsQueryBounded (2 * Q) := by
   refine ProbOracleComp.isCostBounded_sample_bind fun coin => ?_
   refine (ProbOracleComp.simulateState_isQueryBounded _ (k := 2) (fun q st =>
-    ihatUnlinkSimStep_isQueryBounded cfg _ (k₁ := 0) (k₂ := 1) (k₃ := 1) (k₄ := 0) (k₅ := 1)
+    IhatUnlink.ihatUnlinkSimStep_isQueryBounded cfg _ (k₁ := 0) (k₂ := 1) (k₃ := 1) (k₄ := 0)
+      (k₅ := 1)
       (ProbOracleComp.IsQueryBounded.sample _)
       (fun _ => ProbOracleComp.IsQueryBounded.query _)
       (fun _ _ => (ProbOracleComp.IsQueryBounded.query _).bind_zero_right fun pf? => by
@@ -678,7 +681,8 @@ theorem ihatUnlinkHideProg_queryBound [DecidableEq C.Context]
   refine ProbOracleComp.isCostBounded_sample_bind fun coin => ?_
   rw [← Nat.one_mul Q]
   refine (ProbOracleComp.simulateState_isQueryBounded _ (k := 1) (fun q st =>
-    ihatUnlinkSimStep_isQueryBounded cfg _ (k₁ := 0) (k₂ := 1) (k₃ := 0) (k₄ := 0) (k₅ := 0)
+    IhatUnlink.ihatUnlinkSimStep_isQueryBounded cfg _ (k₁ := 0) (k₂ := 1) (k₃ := 0) (k₄ := 0)
+      (k₅ := 0)
       (ProbOracleComp.IsQueryBounded.sample _)
       (fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
         (ProbOracleComp.IsQueryBounded.query _))
@@ -695,7 +699,8 @@ private lemma ihatUnlinkPrfProg_queryBound [DecidableEq C.Context]
   refine ProbOracleComp.isCostBounded_sample_bind fun coin => ?_
   rw [← Nat.one_mul Q]
   refine (ProbOracleComp.simulateState_isQueryBounded _ (k := 1) (fun q st =>
-    ihatUnlinkSimStep_isQueryBounded cfg _ (k₁ := 0) (k₂ := 0) (k₃ := 0) (k₄ := 1) (k₅ := 0)
+    IhatUnlink.ihatUnlinkSimStep_isQueryBounded cfg _ (k₁ := 0) (k₂ := 0) (k₃ := 0) (k₄ := 1)
+      (k₅ := 0)
       (.pure _ 0)
       (fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
         (ProbOracleComp.IsQueryBounded.sample _))
@@ -760,7 +765,7 @@ private lemma ihatUnlinkSimStep_queriesSatisfy_derive {Query' : Type} {spec' : Q
           cases List.findLastMatchIdx? _ anchors with
           | none => exact hret _
           | some idx =>
-            have hbc := belowCap_of_lt_of_withinCap
+            have hbc := IhatUnlink.belowCap_of_lt_of_withinCap
               (Bool.and_eq_true _ _ |>.mp hg.withinCaps).1 hg.showIndex_lt
             exact (hd _ _ _ hbc).bind fun _ => (hr _ _ _).bind fun pf? => by
               cases pf? <;> exact hret _
@@ -782,7 +787,8 @@ private lemma ihatUnlinkSimStep_queriesSatisfy_derive {Query' : Type} {spec' : Q
           cases List.findLastMatchIdx? _ anchors with
           | none => exact hret _
           | some idx =>
-            have hbc := belowCap_of_lt_of_withinCap (Bool.and_eq_true _ _ |>.mp hcaps).1 hlt
+            have hbc :=
+              IhatUnlink.belowCap_of_lt_of_withinCap (Bool.and_eq_true _ _ |>.mp hcaps).1 hlt
             exact (hd _ _ _ hbc).bind fun _ => (hr _ _ _).bind fun pf? => by
               cases pf? <;> exact hret _
     · exact hret _

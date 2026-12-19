@@ -22,6 +22,8 @@ from the current state. This lets a reduction built with `simulate` be analysed 
 
 * `Cslib.ProbOracleComp.support_simulate_subset`: substitution cannot add possible results.
 * `Cslib.ProbOracleComp.runWith_simulate`: a stateful run of a substituted program.
+* `Cslib.ProbOracleComp.runWith_liftBind_inl`, `Cslib.ProbOracleComp.runWith_liftBind_inr`:
+  one-step `runWith` equations for coin sampling and external oracle queries.
 -/
 
 public section
@@ -57,5 +59,25 @@ theorem runWith_simulate (oracle : (q : Query) → StateT State PMF (spec q))
     rw [runWith_sample, ProbComp.eval_unifFin]
     rfl
   | inr q => rfl
+
+/-- One-step `runWith` evaluation on a coin-sampling node `.liftBind (.inl m) cont`. -/
+theorem runWith_liftBind_inl {Query σ α : Type} {spec : Query → Type}
+    (O : (q : Query) → StateT σ PMF (spec q)) (m : ℕ)
+    (cont : Fin (m + 1) → ProbOracleComp spec α) (s : σ) :
+    runWith O (.liftBind (.inl m) cont) s =
+      (ProbComp.eval (ProbComp.unifFin m)).bind fun x =>
+        runWith O (cont x) s := by
+  change ((ProbComp.unifOracle m).bind fun a => PMF.pure (a, s)).bind
+    (fun p => runWith O (cont p.1) p.2) = _
+  simp only [PMF.bind_bind, PMF.pure_bind, ProbComp.eval_unifFin, ProbComp.unifOracle]
+
+/-- One-step `runWith` evaluation on an external query node `.liftBind (.inr q) cont`. -/
+theorem runWith_liftBind_inr {Query σ α : Type} {spec : Query → Type}
+    (O : (q : Query) → StateT σ PMF (spec q)) (q : Query)
+    (cont : spec q → ProbOracleComp spec α) (s : σ) :
+    runWith O (.liftBind (.inr q) cont) s =
+      (O q s).bind fun r => runWith O (cont r.1) r.2 := by
+  simp only [runWith_eq_run_interpret]
+  rfl
 
 end Cslib.ProbOracleComp

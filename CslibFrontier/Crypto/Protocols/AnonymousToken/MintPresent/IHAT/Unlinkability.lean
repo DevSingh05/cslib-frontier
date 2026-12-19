@@ -890,7 +890,10 @@ private lemma relateLazyToEager_step [DecidableEq C.Context]
     exact relateLazyToEager_challenge cfg dummyMsg b st tid0 tid1 anchors ctxRed chal
       showIndex0 showIndex1 maxShows
 
-private lemma eval_hideProg_true_eq_prfReal [DecidableEq C.Context] [DecidableEq C.Com]
+/-- Hybrid bridge equating the `b = true` multi-commitment game on `ihatUnlinkHideProg` with the
+real (`ideal = false`) multi-key PRF game on `ihatUnlinkPrfProg` for any `Q`-query-bounded
+adversary `A`. -/
+theorem IhatUnlink.eval_hideProg_true_eq_prfReal [DecidableEq C.Context] [DecidableEq C.Com]
     [Fintype C.Nullifier] [Nonempty C.Nullifier]
     (cfg : IhatConfig C) (dummyMsg : IhatComMsg C.NfKey C.Context)
     (A : IHAT.UnlinkAdversary (ihatTypes C)) {Q : ℕ} (hQ : A.IsQueryBounded Q) :
@@ -1519,7 +1522,10 @@ private lemma swapCache_step [DecidableEq C.Context]
     exact swapCache_challenge_step cfg dummyMsg ic hic tid0 tid1 anchors ctxRed chal
       showIndex0 showIndex1 maxShows
 
-private lemma eval_prfIdeal_eq_uniform_bool [DecidableEq C.Context]
+/-- Hybrid bridge showing that the ideal (`ideal = true`) multi-key PRF game on `ihatUnlinkPrfProg`
+outputs a uniform random bit independent of the hidden challenge bit for any `Q`-query-bounded
+adversary `A`. -/
+theorem IhatUnlink.eval_prfIdeal_eq_uniform_bool [DecidableEq C.Context]
     [Fintype C.Nullifier] [Nonempty C.Nullifier]
     (cfg : IhatConfig C) (dummyMsg : IhatComMsg C.NfKey C.Context)
     (A : IHAT.UnlinkAdversary (ihatTypes C)) {Q : ℕ} (hQ : A.IsQueryBounded Q) :
@@ -1587,7 +1593,7 @@ theorem commitProveIHAT_unlinkExperiment_advantage_le
     (fun b => (IHAT.unlinkExperiment (commitProveIHAT cfg) A b).eval)
   change Experiment.advantage _ _ = 2 * Game.advantage (bitGame _) (PMF.uniformOfFintype Bool)
     at hbit
-  rw [hbit, ← eval_zkDist_false cfg A, ← eval_prfIdeal_eq_uniform_bool cfg dummyMsg A hQ]
+  rw [hbit, ← eval_zkDist_false cfg A, ← IhatUnlink.eval_prfIdeal_eq_uniform_bool cfg dummyMsg A hQ]
   have hhide := Commitment.adaptiveMultiCommit_hiding_eq cfg.mint.com.toCommitmentScheme dummyMsg
     (fun _ => ihatUnlinkHideProg cfg dummyMsg A)
     (fun _ _ => ihatUnlinkHideProg_queryBound cfg dummyMsg A hQ)
@@ -1627,7 +1633,7 @@ theorem commitProveIHAT_unlinkExperiment_advantage_le
             (ihatUnlinkHideDist cfg dummyMsg Q A) false)
           (cfg.mint.com.toCommitmentScheme.hidingExperiment
             (ihatUnlinkHideDist cfg dummyMsg Q A) true) := by
-      rw [← eval_hideProg_true_eq_prfReal cfg dummyMsg A hQ]; exact le_of_eq hhide
+      rw [← IhatUnlink.eval_hideProg_true_eq_prfReal cfg dummyMsg A hQ]; exact le_of_eq hhide
     game_trans using [h1, h2, le_of_eq hprf]
     exact le_rfl
   calc _ ≤ 2 * (_ + _ + _) := mul_le_mul_of_nonneg_left hsum (zero_le (a := (2 : ℝ≥0)))

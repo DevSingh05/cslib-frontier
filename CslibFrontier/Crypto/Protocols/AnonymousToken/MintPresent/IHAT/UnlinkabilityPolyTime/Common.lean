@@ -9,18 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.PolyTimeEncoding
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.Unlinkability.Hops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -65,8 +59,8 @@ Provides the shared word-level infrastructure for certifying all three `IHAT-UNL
 * `Cslib.Crypto.AnonymousToken.MintPresent.eval_ihatUnlinkWordGame_eq_fixedNf`: exact `PMF` law
   transfer from `ihatUnlinkWordGame` to `cfg.toFixedNfTyped` and `A.toFixedNfTyped`.
 * `Cslib.Crypto.AnonymousToken.MintPresent.isOraclePPTOn_ihatUnlinkSimStepWord`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ihatUnlinkSimStepWord_state_growth`: shared strict
-  oracle-PPT and additive state-growth certificates for all three `IHAT-UNLINK` word handlers.
+  `Cslib.Crypto.AnonymousToken.MintPresent.isOraclePPTOn_ihatUnlinkGameLoopWord`: shared strict
+  oracle-PPT step and game-loop certificates for all three `IHAT-UNLINK` word handlers.
 * `Cslib.Crypto.AnonymousToken.MintPresent.exists_ihatComLengthBound`,
   `Cslib.Crypto.AnonymousToken.MintPresent.exists_ihatZKReplyBound`,
   `Cslib.Crypto.AnonymousToken.MintPresent.exists_ihatUnlinkQueryBound`: uniform polynomial-time
@@ -138,6 +132,76 @@ def ihatUnlinkWordGame (cfg : WordIhatConfig) (A : WordIhatUnlinkAdversary) (b :
   let ck ← cfg.com.keyGen n
   IHAT.unlinkExperiment (commitProveIHAT (cfg.toTyped n ck)) (A.toTyped n ck) b
 
+/-- Transport `IhatUnlinkSimState` from `wordIhatCarriers` (`Nullifier := List Bool`) to
+`wordIhatCarriersOf (BitString nfWidth)` (none of the state fields mention `Nullifier`). -/
+def ihatSimStateToFixedNf (nfWidth : ℕ) (st : IhatUnlinkSimState wordIhatCarriers) :
+    IhatUnlinkSimState (wordIhatCarriersOf (BitString nfWidth)) where
+  pending := st.pending.map fun o => o.map fun p => ⟨p.cid, p.pk, p.ctxIss, p.nfKey, p.c⟩
+  tokens := st.tokens.map fun t => ⟨t.cid, t.pk, t.ctxIss, t.nfKey, t.c, t.sig⟩
+  normQueries := st.normQueries.map fun r => ⟨r.tid, r.ctxRed, r.showIndex⟩
+  chalQueries := st.chalQueries.map fun r =>
+    ⟨r.tid0, r.tid1, r.ctxRed, r.showIndex0, r.showIndex1⟩
+
+/-- Challenge-collision check is preserved by `ihatSimStateToFixedNf`. -/
+theorem ihatSimStateToFixedNf_collides (nfWidth : ℕ)
+    (qs : List (IHAT.UnlinkChalRecord wordIhatTypes)) (tid : ℕ) (ctxRed : List Bool)
+    (showIndex : ℕ) :
+    IHAT.collidesWithChallenge
+      (T := ihatTypes (wordIhatCarriersOf (BitString nfWidth)))
+      (qs.map fun r => ⟨r.tid0, r.tid1, r.ctxRed, r.showIndex0, r.showIndex1⟩)
+      tid ctxRed showIndex =
+    IHAT.collidesWithChallenge qs tid ctxRed showIndex := by
+  induction qs with
+  | nil => rfl
+  | cons hd tl ih =>
+    simp only [List.map_cons, IHAT.collidesWithChallenge, List.any_cons]
+    exact congrArg (_ || ·) ih
+
+/-- Challenge-pattern preservation check is invariant under `ihatSimStateToFixedNf`. -/
+theorem ihatSimStateToFixedNf_pattern (nfWidth : ℕ)
+    (qs : List (IHAT.UnlinkChalRecord wordIhatTypes)) (tid0 tid1 : ℕ) (ctxRed : List Bool)
+    (showIndex0 showIndex1 : ℕ) :
+    IHAT.preservesChallengePattern
+      (T := ihatTypes (wordIhatCarriersOf (BitString nfWidth)))
+      (qs.map fun r => ⟨r.tid0, r.tid1, r.ctxRed, r.showIndex0, r.showIndex1⟩)
+      tid0 tid1 ctxRed showIndex0 showIndex1 =
+    IHAT.preservesChallengePattern qs tid0 tid1 ctxRed showIndex0 showIndex1 := by
+  induction qs with
+  | nil => rfl
+  | cons hd tl ih =>
+    simp only [List.map_cons, IHAT.preservesChallengePattern, List.all_cons]
+    exact congrArg (_ && ·) ih
+
+/-- Normal-redemption log membership is invariant under `ihatSimStateToFixedNf`. -/
+theorem ihatSimStateToFixedNf_mem_norm (nfWidth : ℕ)
+    (qs : List (IHAT.UnlinkNormRecord wordIhatTypes)) (tid : ℕ) (ctxRed : List Bool)
+    (showIndex : ℕ) :
+    (⟨tid, ctxRed, showIndex⟩ :
+        IHAT.UnlinkNormRecord (ihatTypes (wordIhatCarriersOf (BitString nfWidth)))) ∈
+      (qs.map fun r => ⟨r.tid, r.ctxRed, r.showIndex⟩) ↔
+    (⟨tid, ctxRed, showIndex⟩ : IHAT.UnlinkNormRecord wordIhatTypes) ∈ qs := by
+  constructor
+  · intro h
+    obtain ⟨r, hr, heq⟩ := List.mem_map.mp h
+    cases r
+    cases heq
+    exact hr
+  · intro h
+    exact List.mem_map.mpr ⟨⟨tid, ctxRed, showIndex⟩, h, rfl⟩
+
+/-- Challenge admissibility predicate `IhatUnlink.chalAdmBool` is invariant under
+`ihatSimStateToFixedNf`. -/
+theorem ihatSimStateToFixedNf_chalAdmBool (nfWidth : ℕ) (s : IhatUnlinkSimState wordIhatCarriers)
+    (ht0 ht1 : IhatSimToken wordIhatCarriers) (tid0 tid1 : ℕ) (anchors : List (List Bool))
+    (ctxRed : List Bool) (show0 show1 maxShows : ℕ) :
+    IhatUnlink.chalAdmBool (ihatSimStateToFixedNf nfWidth s)
+      ⟨ht0.cid, ht0.pk, ht0.ctxIss, ht0.nfKey, ht0.c, ht0.sig⟩
+      ⟨ht1.cid, ht1.pk, ht1.ctxIss, ht1.nfKey, ht1.c, ht1.sig⟩
+      tid0 tid1 anchors ctxRed show0 show1 maxShows =
+    IhatUnlink.chalAdmBool s ht0 ht1 tid0 tid1 anchors ctxRed show0 show1 maxShows := by
+  simp only [IhatUnlink.chalAdmBool, ihatSimStateToFixedNf, ihatSimStateToFixedNf_pattern,
+    ihatSimStateToFixedNf_mem_norm]
+
 /-- Lift a word-level `IHAT.UnlinkState` to the fixed-nullifier carrier (none of the state fields
 mention `Nullifier`). -/
 private def unlinkStateToFixedNf (nfWidth : ℕ) (st : IHAT.UnlinkState wordIhatTypes) :
@@ -148,74 +212,147 @@ private def unlinkStateToFixedNf (nfWidth : ℕ) (st : IHAT.UnlinkState wordIhat
   chalQueries := st.chalQueries.map fun r =>
     ⟨r.tid0, r.tid1, r.ctxRed, r.showIndex0, r.showIndex1⟩
 
-private lemma unlinkStateToFixedNf_collides (nfWidth : ℕ)
-    (qs : List (IHAT.UnlinkChalRecord wordIhatTypes)) (tid : ℕ) (ctxRed : List Bool)
-    (showIndex : ℕ) :
-    IHAT.collidesWithChallenge
-      (T := ihatTypes (wordIhatCarriersOf (BitString nfWidth)))
-      (qs.map fun r => ⟨r.tid0, r.tid1, r.ctxRed, r.showIndex0, r.showIndex1⟩)
-      tid ctxRed showIndex =
-    IHAT.collidesWithChallenge qs tid ctxRed showIndex := by
-  induction qs with
-  | nil => rfl
-  | cons r rs ih =>
-    simp only [IHAT.collidesWithChallenge, List.map_cons, List.any_cons]
-    exact congrArg (_ || ·) ih
+private lemma unlinkOracle_nfKey_inv (cfg : WordIhatConfig) (b : Bool) (n : ℕ) (ck : List Bool)
+    (req : Unit × List Bool) (st : IHAT.UnlinkState wordIhatTypes)
+    (hpInv : ∀ p, some p ∈ st.pending → p.pending.nfKey ∈ (ProbComp.eval (cfg.nfKeyGen n)).support)
+    (htInv : ∀ ht ∈ st.tokens, ht.token.nfKey ∈ (ProbComp.eval (cfg.nfKeyGen n)).support)
+    (a : List Bool) (st' : IHAT.UnlinkState wordIhatTypes)
+    (hmem : (a, st') ∈
+      (ProbOracleComp.runWith
+        (fun q s => ProbComp.eval (IHAT.unlinkOracle (commitProveIHAT (cfg.toTyped n ck)) b q s))
+        (encIhatUnlinkReplyFor (ihatUnlinkQueryDecoder.decode req.2) <$>
+          ProbOracleComp.query (ihatUnlinkQueryDecoder.decode req.2)) st).support) :
+    (∀ p, some p ∈ st'.pending → p.pending.nfKey ∈ (ProbComp.eval (cfg.nfKeyGen n)).support) ∧
+      (∀ ht ∈ st'.tokens, ht.token.nfKey ∈ (ProbComp.eval (cfg.nfKeyGen n)).support) := by
+  simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+    PMF.mem_support_map_iff] at hmem
+  cases hq : ihatUnlinkQueryDecoder.decode req.2 with
+  | issueStart pk ctxIss =>
+    rw [hq] at hmem
+    obtain ⟨⟨_, _⟩, hstep, _, rfl⟩ := hmem
+    simp only [IHAT.unlinkOracle, commitProveIHAT, WordIhatConfig.toTyped, pmf_norm] at hstep
+    supp_cases hstep with ⟨k, hk, _, _, _, _, _, rfl⟩
+    refine ⟨fun p hp => ?_, htInv⟩
+    rcases List.mem_append.mp hp with hp | hp
+    · exact hpInv p hp
+    · simp only [List.mem_singleton, Option.some.injEq] at hp
+      exact hp ▸ hk
+  | issueFinish pid resp =>
+    rw [hq] at hmem
+    obtain ⟨⟨_, _⟩, hstep, _, rfl⟩ := hmem
+    simp only [IHAT.unlinkOracle] at hstep
+    cases hget : st.pending[pid]? with
+    | none =>
+      simp only [hget, pmf_norm] at hstep
+      supp_cases hstep
+      exact ⟨hpInv, htInv⟩
+    | some o => cases o with
+      | none =>
+        simp only [hget, pmf_norm] at hstep
+        supp_cases hstep
+        exact ⟨hpInv, htInv⟩
+      | some p =>
+        have hsetInv : ∀ q, some q ∈ st.pending.set pid none →
+            q.pending.nfKey ∈ (ProbComp.eval (cfg.nfKeyGen n)).support := by
+          intro q hqMem
+          obtain ⟨i, hi, hiq⟩ := List.mem_iff_getElem.mp hqMem
+          by_cases hip : i = pid
+          · subst hip
+            rw [List.getElem_set_self] at hiq
+            exact nomatch hiq
+          · rw [List.getElem_set_ne (Ne.symm hip)] at hiq
+            exact hpInv q (hiq ▸ List.getElem_mem _)
+        simp only [hget, commitProveIHAT, WordIhatConfig.toTyped, pmf_norm] at hstep
+        cases hv : (cfg.sig.toScheme n).verify p.pk (cfg.tag n ck p.pending.c p.ctxIss) resp
+        · simp only [hv, Bool.false_eq_true, ↓reduceIte, pmf_norm] at hstep
+          supp_cases hstep
+          exact ⟨hsetInv, htInv⟩
+        · simp only [hv, ↓reduceIte, pmf_norm] at hstep
+          supp_cases hstep
+          refine ⟨hsetInv, fun ht hht => ?_⟩
+          rcases List.mem_append.mp hht with hht | hht
+          · exact htInv ht hht
+          · simp only [List.mem_singleton] at hht
+            exact hht ▸ hpInv p (List.mem_of_getElem? hget)
+  | redeem tid anchors ctxRed chal showIndex maxShows =>
+    rw [hq] at hmem
+    obtain ⟨⟨_, _⟩, hstep, _, rfl⟩ := hmem
+    simp only [IHAT.unlinkOracle] at hstep
+    cases htok : st.tokens[tid]? with
+    | none =>
+      simp only [htok, pmf_norm] at hstep
+      supp_cases hstep
+      exact ⟨hpInv, htInv⟩
+    | some ht =>
+      simp only [htok] at hstep
+      split at hstep
+      · simp only [pmf_norm] at hstep
+        supp_cases hstep
+        exact ⟨hpInv, htInv⟩
+      · simp only [pmf_norm] at hstep
+        supp_cases hstep with ⟨rreq?, _, hpost⟩
+        cases rreq? with
+        | none =>
+          simp only [pmf_norm] at hpost
+          supp_cases hpost
+          exact ⟨hpInv, htInv⟩
+        | some _ =>
+          simp only [pmf_norm] at hpost
+          supp_cases hpost
+          exact ⟨hpInv, htInv⟩
+  | challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
+    rw [hq] at hmem
+    obtain ⟨⟨_, _⟩, hstep, _, rfl⟩ := hmem
+    simp only [IHAT.unlinkOracle] at hstep
+    cases h0 : st.tokens[tid0]? with
+    | none =>
+      simp only [h0, pmf_norm] at hstep
+      supp_cases hstep
+      exact ⟨hpInv, htInv⟩
+    | some ht0 => cases h1 : st.tokens[tid1]? with
+      | none =>
+        simp only [h0, h1, pmf_norm] at hstep
+        supp_cases hstep
+        exact ⟨hpInv, htInv⟩
+      | some ht1 =>
+        simp only [h0, h1] at hstep
+        split at hstep
+        · simp only [pmf_norm] at hstep
+          supp_cases hstep
+          exact ⟨hpInv, htInv⟩
+        · simp only [pmf_norm] at hstep
+          supp_cases hstep with ⟨_, _, _, rfl⟩
+          exact ⟨hpInv, htInv⟩
 
-private lemma unlinkStateToFixedNf_pattern (nfWidth : ℕ)
-    (qs : List (IHAT.UnlinkChalRecord wordIhatTypes)) (tid0 tid1 : ℕ) (ctxRed : List Bool)
-    (showIndex0 showIndex1 : ℕ) :
-    IHAT.preservesChallengePattern
-      (T := ihatTypes (wordIhatCarriersOf (BitString nfWidth)))
-      (qs.map fun r => ⟨r.tid0, r.tid1, r.ctxRed, r.showIndex0, r.showIndex1⟩)
-      tid0 tid1 ctxRed showIndex0 showIndex1 =
-    IHAT.preservesChallengePattern qs tid0 tid1 ctxRed showIndex0 showIndex1 := by
-  induction qs with
-  | nil => rfl
-  | cons r rs ih =>
-    simp only [IHAT.preservesChallengePattern, List.map_cons, List.all_cons]
-    exact congrArg (_ && ·) ih
-
-private lemma unlinkStateToFixedNf_mem_norm (nfWidth : ℕ)
-    (ns : List (IHAT.UnlinkNormRecord wordIhatTypes)) (tid : ℕ) (ctxRed : List Bool)
-    (showIndex : ℕ) :
-    ((⟨tid, ctxRed, showIndex⟩ :
-        IHAT.UnlinkNormRecord (ihatTypes (wordIhatCarriersOf (BitString nfWidth)))) ∈
-      ns.map fun r => ⟨r.tid, r.ctxRed, r.showIndex⟩) ↔
-    ((⟨tid, ctxRed, showIndex⟩ : IHAT.UnlinkNormRecord wordIhatTypes) ∈ ns) := by
-  constructor
-  · intro h
-    obtain ⟨r, hr, heq⟩ := List.mem_map.mp h
-    cases r
-    cases heq
-    exact hr
-  · intro h
-    exact List.mem_map.mpr ⟨⟨tid, ctxRed, showIndex⟩, h, rfl⟩
-
-private lemma belowCap_of_withinCap_lt {cap : Option ℕ} {i m : ℕ}
-    (hm : withinCap cap m = true) (hlt : i < m) : belowCap cap i := by
-  cases cap with
-  | none => trivial
-  | some c =>
-    simp only [withinCap, decide_eq_true_eq] at hm
-    exact Nat.lt_of_lt_of_le hlt hm
-
-private lemma runWith_map_fst_of_det_inv {Q S₁ S₂ α : Type} {spec : Q → Type}
-    (O₁ : (q : Q) → StateT S₁ PMF (spec q))
-    (O₂ : (q : Q) → StateT S₂ PMF (spec q))
-    (rep : S₁ → S₂) (inv : S₁ → Prop)
-    (hinv : ∀ q s, inv s → ∀ a s', (a, s') ∈ (O₁ q s).support → inv s')
-    (hstep : ∀ q s, inv s → (O₁ q s).map (fun (a, s') => (a, rep s')) = O₂ q (rep s))
-    (P : ProbOracleComp spec α) (s₀ : S₁) (hs₀ : inv s₀) :
-    (ProbOracleComp.runWith O₁ P s₀).map Prod.fst =
-      (ProbOracleComp.runWith O₂ P (rep s₀)).map Prod.fst := by
-  have hsim := ProbOracleComp.runWith_map_fst_simulation_of_invariant
-    O₁ O₂ (fun s => PMF.pure (rep s)) inv hinv
-    (fun q s hs => by
-      simp only [PMF.pure_bind, PMF.pure_map]
-      exact hstep q s hs)
-    P s₀ hs₀
-  simpa only [PMF.pure_bind] using hsim
+private lemma commitProveIHAT_redeemReq_fixedNf_map (cfg : WordIhatConfig) (nfLen : ℕ → ℕ)
+    (n : ℕ) (ck : List Bool) (tok : IhatToken (List Bool) (List Bool) (List Bool))
+    (params : IHAT.RedeemParams wordIhatTypes) (showIndex : ℕ)
+    (hlen : ∀ ctxRed idx, belowCap (cfg.maxShowsCap n) idx →
+      (cfg.deriveNf n tok.nfKey ctxRed idx).length = nfLen n) :
+    (ProbComp.eval ((commitProveIHAT (cfg.toFixedNfTyped nfLen n ck)).redeemReq tok
+        ⟨params.anchors, params.ctxIss, params.ctxRed, params.chal, params.maxShows⟩
+        showIndex)).map (fun r => r.map fun rr =>
+          (⟨List.ofFn rr.nf, rr.proof⟩ : IhatRedeemRequest (List Bool) (List Bool))) =
+      ProbComp.eval ((commitProveIHAT (cfg.toTyped n ck)).redeemReq tok params showIndex) := by
+  simp only [commitProveIHAT, WordIhatConfig.toTyped, WordIhatConfig.toFixedNfTyped,
+    IhatConfig.withinCaps, WordPresentationSystem.toPresentationSystem, pmf_norm]
+  by_cases hguard : (IHAT.validAnchorSet params.anchors &&
+      (withinCap (cfg.maxShowsCap n) params.maxShows &&
+        withinCap (cfg.maxAnchorsCap n) params.anchors.length) &&
+      decide (showIndex < params.maxShows)) = true
+  · simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    have hcap : withinCap (cfg.maxShowsCap n) params.maxShows = true ∧
+        showIndex < params.maxShows := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hguard
+      exact ⟨hguard.1.2.1, hguard.2⟩
+    have hnfLen :=
+      hlen params.ctxRed showIndex (IhatUnlink.belowCap_of_lt_of_withinCap hcap.1 hcap.2)
+    cases List.findLastMatchIdx? _ params.anchors with
+    | none => simp only [pmf_norm, Option.map_none]
+    | some idx =>
+      simp only [IhatRedeemStmt.ofParams, BitString.ofFn_ofList hnfLen, pmf_norm, Option.map_some]
+  · simp only [Bool.not_eq_true] at hguard
+    simp only [hguard, Bool.not_false, ↓reduceIte, pmf_norm, Option.map_none]
 
 /-- Exact `PMF` law equality bridging `ihatUnlinkWordGame` (`cfg.toTyped`, `A.toTyped`) to the
 fixed-width nullifier slice (`cfg.toFixedNfTyped nfLen`, `A.toFixedNfTyped nfLen`) whenever every
@@ -236,240 +373,96 @@ theorem eval_ihatUnlinkWordGame_eq_fixedNf (cfg : WordIhatConfig) (nfLen : ℕ �
   let inv (st : IHAT.UnlinkState wordIhatTypes) : Prop :=
     (∀ p, some p ∈ st.pending → p.pending.nfKey ∈ (ProbComp.eval (cfg.nfKeyGen n)).support) ∧
     (∀ ht ∈ st.tokens, ht.token.nfKey ∈ (ProbComp.eval (cfg.nfKeyGen n)).support)
-  refine runWith_map_fst_of_det_inv _ _ (unlinkStateToFixedNf (nfLen n)) inv ?_ ?_
-    (A n ck) ⟨[], [], [], []⟩ ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩
-  · intro req st ⟨hpInv, htInv⟩ a st' hmem
-    simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      PMF.mem_support_map_iff] at hmem
-    cases hq : ihatUnlinkQueryDecoder.decode req.2 with
-    | issueStart pk ctxIss =>
-      rw [hq] at hmem
-      obtain ⟨⟨r, st''⟩, hstep, _, rfl⟩ := hmem
-      simp only [IHAT.unlinkOracle, commitProveIHAT, WordIhatConfig.toTyped, pmf_norm] at hstep
-      supp_cases hstep with ⟨k, hk, r, _, pf, _, _, rfl⟩
-      refine ⟨fun p hp => ?_, htInv⟩
-      rcases List.mem_append.mp hp with hp | hp
-      · exact hpInv p hp
-      · simp only [List.mem_singleton, Option.some.injEq] at hp
-        subst hp
-        exact hk
-    | issueFinish pid resp =>
-      rw [hq] at hmem
-      obtain ⟨⟨r, st''⟩, hstep, _, rfl⟩ := hmem
-      simp only [IHAT.unlinkOracle] at hstep
-      cases hget : st.pending[pid]? with
+  refine ProbOracleComp.runWith_map_fst_of_invariant _ _ (unlinkStateToFixedNf (nfLen n)) inv
+    (fun req st ⟨hp, ht⟩ a st' hm => unlinkOracle_nfKey_inv cfg b n ck req st hp ht a st' hm)
+    ?_ (A n ck) ⟨[], [], [], []⟩ ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+  intro req st ⟨_, htInv⟩
+  simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+  cases hq : ihatUnlinkQueryDecoder.decode req.2 with
+  | issueStart pk ctxIss =>
+    simp only [ihatUnlinkQueryToFixedNf, encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor,
+      IHAT.unlinkOracle, commitProveIHAT, WordIhatConfig.toTyped, WordIhatConfig.toFixedNfTyped,
+      WordPresentationSystem.toPresentationSystem, unlinkStateToFixedNf, List.length_map,
+      List.map_append, List.map_singleton, Option.map_some, pmf_norm, Prod.map_apply, id_eq]
+  | issueFinish pid resp =>
+    simp only [ihatUnlinkQueryToFixedNf, IHAT.unlinkOracle, unlinkStateToFixedNf,
+      List.getElem?_map, pmf_norm]
+    rcases st.pending[pid]? with _ | _ | p <;>
+      simp only [Option.map_none, Option.map_some, pmf_norm, Prod.map_apply, id_eq,
+        encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor]
+    simp only [commitProveIHAT, WordIhatConfig.toTyped, WordIhatConfig.toFixedNfTyped]
+    by_cases hv :
+        (cfg.sig.toScheme n).verify p.pk (cfg.tag n ck p.pending.c p.ctxIss) resp = true <;>
+      simp only [hv, Bool.false_eq_true, ↓reduceIte, pmf_norm, Prod.map_apply, id_eq,
+        encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, List.map_set, Option.map_none,
+        List.length_map, List.map_append, List.map_singleton]
+  | redeem tid anchors ctxRed chal showIndex maxShows =>
+    simp only [ihatUnlinkQueryToFixedNf, IHAT.unlinkOracle, unlinkStateToFixedNf,
+      List.getElem?_map, ihatSimStateToFixedNf_collides, pmf_norm]
+    cases htok : st.tokens[tid]? with
+    | none =>
+      simp only [Option.map_none, pmf_norm, Prod.map_apply, id_eq, encIhatUnlinkReplyFor,
+        encIhatUnlinkFixedNfReplyFor]
+    | some ht =>
+      simp only [Option.map_some]
+      split
+      · simp only [pmf_norm, Prod.map_apply, id_eq, encIhatUnlinkReplyFor,
+          encIhatUnlinkFixedNfReplyFor, Option.map_none]
+      · simp only [pmf_norm]
+        rw [← commitProveIHAT_redeemReq_fixedNf_map cfg nfLen n ck ht.token
+          ⟨anchors, ht.ctxIss, ctxRed, chal, maxShows⟩ showIndex
+          (hlen _ (htInv ht (List.mem_of_getElem? htok)))]
+        simp only [pmf_norm]
+        refine congrArg (PMF.bind _) (funext fun rreq? => ?_)
+        cases rreq? <;>
+          simp only [Option.map_none, Option.map_some, pmf_norm, Prod.map_apply, id_eq,
+            encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, List.map_cons]
+  | challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
+    simp only [ihatUnlinkQueryToFixedNf, IHAT.unlinkOracle, pmf_norm]
+    rw [show (unlinkStateToFixedNf (nfLen n) st).tokens[tid0]? =
+        st.tokens[tid0]?.map fun t => ⟨t.pk, t.ctxIss, t.token⟩ by
+      simp only [unlinkStateToFixedNf, List.getElem?_map]]
+    cases h0 : st.tokens[tid0]? with
+    | none =>
+      simp only [Option.map_none, pmf_norm, Prod.map_apply, id_eq, encIhatUnlinkReplyFor,
+        encIhatUnlinkFixedNfReplyFor]
+    | some ht0 =>
+      rw [show (unlinkStateToFixedNf (nfLen n) st).tokens[tid1]? =
+          st.tokens[tid1]?.map fun t => ⟨t.pk, t.ctxIss, t.token⟩ by
+        simp only [unlinkStateToFixedNf, List.getElem?_map]]
+      cases h1 : st.tokens[tid1]? with
       | none =>
-        simp only [hget, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-        exact hstep.2 ▸ ⟨hpInv, htInv⟩
-      | some o => cases o with
-        | none =>
-          simp only [hget, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-          exact hstep.2 ▸ ⟨hpInv, htInv⟩
-        | some p =>
-          have hpMem : some p ∈ st.pending := List.mem_of_getElem? hget
-          have hsetInv : ∀ q, some q ∈ st.pending.set pid none →
-              q.pending.nfKey ∈ (ProbComp.eval (cfg.nfKeyGen n)).support := by
-            intro q hqMem
-            obtain ⟨i, hi, hiq⟩ := List.mem_iff_getElem.mp hqMem
-            by_cases hip : i = pid
-            · subst hip
-              rw [List.getElem_set_self] at hiq
-              exact nomatch hiq
-            · rw [List.getElem_set_ne (Ne.symm hip)] at hiq
-              exact hpInv q (hiq ▸ List.getElem_mem _)
-          simp only [hget, commitProveIHAT, WordIhatConfig.toTyped, pmf_norm] at hstep
-          cases hv : (cfg.sig.toScheme n).verify p.pk (cfg.tag n ck p.pending.c p.ctxIss) resp
-          · simp only [hv, Bool.false_eq_true, ↓reduceIte, pmf_norm,
-              PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-            exact hstep.2 ▸ ⟨hsetInv, htInv⟩
-          · simp only [hv, ↓reduceIte, pmf_norm,
-              PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-            dsimp only [id_eq]
-            rw [hstep.2]
-            refine ⟨hsetInv, fun ht hht => ?_⟩
-            rcases List.mem_append.mp hht with hht | hht
-            · exact htInv ht hht
-            · simp only [List.mem_singleton] at hht
-              subst hht
-              exact hpInv p hpMem
-    | redeem tid anchors ctxRed chal showIndex maxShows =>
-      rw [hq] at hmem
-      obtain ⟨⟨r, st''⟩, hstep, _, rfl⟩ := hmem
-      simp only [IHAT.unlinkOracle] at hstep
-      cases htok : st.tokens[tid]? with
-      | none =>
-        simp only [htok, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-        exact hstep.2 ▸ ⟨hpInv, htInv⟩
-      | some ht =>
-        simp only [htok] at hstep
-        split at hstep
-        · simp only [pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-          exact hstep.2 ▸ ⟨hpInv, htInv⟩
-        · simp only [pmf_norm] at hstep
-          supp_cases hstep with ⟨rreq?, _, hpost⟩
-          cases rreq? with
-          | none =>
-            simp only [pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpost
-            exact hpost.2 ▸ ⟨hpInv, htInv⟩
-          | some rreq =>
-            simp only [pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hpost
-            exact hpost.2 ▸ ⟨hpInv, htInv⟩
-    | challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
-      rw [hq] at hmem
-      obtain ⟨⟨r, st''⟩, hstep, _, rfl⟩ := hmem
-      simp only [IHAT.unlinkOracle] at hstep
-      cases h0 : st.tokens[tid0]? with
-      | none =>
-        simp only [h0, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-        exact hstep.2 ▸ ⟨hpInv, htInv⟩
-      | some ht0 => cases h1 : st.tokens[tid1]? with
-        | none =>
-          simp only [h0, h1, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-          exact hstep.2 ▸ ⟨hpInv, htInv⟩
-        | some ht1 =>
-          simp only [h0, h1] at hstep
-          split at hstep
-          · simp only [pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-            exact hstep.2 ▸ ⟨hpInv, htInv⟩
-          · simp only [pmf_norm] at hstep
-            supp_cases hstep with ⟨rreq?, _, _, rfl⟩
-            exact ⟨hpInv, htInv⟩
-  · intro req st ⟨hpInv, htInv⟩
-    simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-    cases hq : ihatUnlinkQueryDecoder.decode req.2 with
-    | issueStart pk ctxIss =>
-      simp only [ihatUnlinkQueryToFixedNf, encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor,
-        IHAT.unlinkOracle, commitProveIHAT, WordIhatConfig.toTyped, WordIhatConfig.toFixedNfTyped,
-        WordPresentationSystem.toPresentationSystem, unlinkStateToFixedNf, List.length_map,
-        List.map_append, List.map_singleton, Option.map_some, pmf_norm, Prod.map_apply, id_eq]
-    | issueFinish pid resp =>
-      simp only [ihatUnlinkQueryToFixedNf, IHAT.unlinkOracle, unlinkStateToFixedNf,
-        List.getElem?_map, pmf_norm]
-      cases hget : st.pending[pid]? with
-      | none =>
-        simp only [Option.map_none, pmf_norm, Prod.map_apply, id_eq,
+        simp only [Option.map_some, Option.map_none, pmf_norm, Prod.map_apply, id_eq,
           encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor]
-      | some o => cases o with
-        | none =>
-          simp only [Option.map_some, Option.map_none, pmf_norm,
-            Prod.map_apply, id_eq, encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor]
-        | some p =>
-          simp only [Option.map_some, commitProveIHAT, WordIhatConfig.toTyped,
-            WordIhatConfig.toFixedNfTyped, pmf_norm]
-          by_cases hv : (cfg.sig.toScheme n).verify p.pk (cfg.tag n ck p.pending.c p.ctxIss) resp =
-              true
-          · simp only [hv, ↓reduceIte, pmf_norm, Prod.map_apply, id_eq, encIhatUnlinkReplyFor,
-              encIhatUnlinkFixedNfReplyFor, List.map_set, Option.map_none, List.length_map,
-              List.map_append, List.map_singleton]
-          · simp only [Bool.not_eq_true] at hv
-            simp only [hv, Bool.false_eq_true, ↓reduceIte, pmf_norm, Prod.map_apply, id_eq,
-              encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, List.map_set, Option.map_none]
-    | redeem tid anchors ctxRed chal showIndex maxShows =>
-      simp only [ihatUnlinkQueryToFixedNf, IHAT.unlinkOracle, unlinkStateToFixedNf,
-        List.getElem?_map, unlinkStateToFixedNf_collides, pmf_norm]
-      cases htok : st.tokens[tid]? with
-      | none =>
-        simp only [Option.map_none, pmf_norm, Prod.map_apply, id_eq,
-          encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor]
-      | some ht =>
-        simp only [Option.map_some]
-        split
-        · simp only [pmf_norm, Prod.map_apply, id_eq,
+      | some ht1 =>
+        have hadmEq : IHAT.challengeAdmissible (unlinkStateToFixedNf (nfLen n) st)
+              ⟨ht0.pk, ht0.ctxIss, ht0.token⟩ ⟨ht1.pk, ht1.ctxIss, ht1.token⟩
+              tid0 tid1 anchors ctxRed showIndex0 showIndex1 maxShows =
+            IHAT.challengeAdmissible st ht0 ht1
+              tid0 tid1 anchors ctxRed showIndex0 showIndex1 maxShows := by
+          simp only [IHAT.challengeAdmissible, unlinkStateToFixedNf,
+            ihatSimStateToFixedNf_pattern, ihatSimStateToFixedNf_mem_norm]
+        simp only [Option.map_some, hadmEq]
+        cases IHAT.challengeAdmissible st ht0 ht1
+            tid0 tid1 anchors ctxRed showIndex0 showIndex1 maxShows with
+        | false =>
+          simp only [Bool.not_false, ↓reduceIte, pmf_norm, Prod.map_apply, id_eq,
             encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, Option.map_none]
-        · simp only [commitProveIHAT, WordIhatConfig.toTyped, WordIhatConfig.toFixedNfTyped,
-            IhatConfig.withinCaps, WordPresentationSystem.toPresentationSystem, pmf_norm]
-          by_cases hguard : (IHAT.validAnchorSet anchors &&
-              (withinCap (cfg.maxShowsCap n) maxShows &&
-                withinCap (cfg.maxAnchorsCap n) anchors.length) &&
-              decide (showIndex < maxShows)) = true
-          · simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-            have hcap : withinCap (cfg.maxShowsCap n) maxShows = true ∧ showIndex < maxShows := by
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hguard
-              exact ⟨hguard.1.2.1, hguard.2⟩
-            have hnfLen : (cfg.deriveNf n ht.token.nfKey ctxRed showIndex).length = nfLen n :=
-              hlen ht.token.nfKey (htInv ht (List.mem_of_getElem? htok)) ctxRed showIndex
-                (belowCap_of_withinCap_lt hcap.1 hcap.2)
-            cases List.findLastMatchIdx? _ anchors with
-            | none =>
-              simp only [pmf_norm, Prod.map_apply, id_eq, encIhatUnlinkReplyFor,
-                encIhatUnlinkFixedNfReplyFor, Option.map_none]
-            | some idx =>
-              simp only [IhatRedeemStmt.ofParams, BitString.ofFn_ofList hnfLen, pmf_norm,
-                Prod.map_apply, id_eq, encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor,
-                Option.map_some, List.map_cons]
-          · simp only [Bool.not_eq_true] at hguard
-            simp only [hguard, Bool.not_false, ↓reduceIte, pmf_norm, Prod.map_apply, id_eq,
-              encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, Option.map_none]
-    | challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
-      simp only [ihatUnlinkQueryToFixedNf, IHAT.unlinkOracle, pmf_norm]
-      have hget0 : (unlinkStateToFixedNf (nfLen n) st).tokens[tid0]? =
-          st.tokens[tid0]?.map fun t => ⟨t.pk, t.ctxIss, t.token⟩ := by
-        simp only [unlinkStateToFixedNf, List.getElem?_map]
-      have hget1 : (unlinkStateToFixedNf (nfLen n) st).tokens[tid1]? =
-          st.tokens[tid1]?.map fun t => ⟨t.pk, t.ctxIss, t.token⟩ := by
-        simp only [unlinkStateToFixedNf, List.getElem?_map]
-      rw [hget0]
-      cases h0 : st.tokens[tid0]? with
-      | none =>
-        simp only [Option.map_none, pmf_norm, Prod.map_apply, id_eq,
-          encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, Option.map_none]
-      | some ht0 =>
-        rw [hget1]
-        cases h1 : st.tokens[tid1]? with
-        | none =>
-          simp only [Option.map_some, Option.map_none, pmf_norm,
-            Prod.map_apply, id_eq, encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor]
-        | some ht1 =>
-          have hadmEq :
-              IHAT.challengeAdmissible (unlinkStateToFixedNf (nfLen n) st)
-                ⟨ht0.pk, ht0.ctxIss, ht0.token⟩ ⟨ht1.pk, ht1.ctxIss, ht1.token⟩
-                tid0 tid1 anchors ctxRed showIndex0 showIndex1 maxShows =
-              IHAT.challengeAdmissible st ht0 ht1
-                tid0 tid1 anchors ctxRed showIndex0 showIndex1 maxShows := by
-            simp only [IHAT.challengeAdmissible, unlinkStateToFixedNf,
-              unlinkStateToFixedNf_pattern, unlinkStateToFixedNf_mem_norm]
-          simp only [Option.map_some, hadmEq]
-          cases hadm : IHAT.challengeAdmissible st ht0 ht1
-              tid0 tid1 anchors ctxRed showIndex0 showIndex1 maxShows with
-          | false =>
-            simp only [Bool.not_false, ↓reduceIte, pmf_norm, Prod.map_apply, id_eq,
-              encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, Option.map_none]
-          | true =>
-            simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-            have hshow : (if b then showIndex1 else showIndex0) < maxShows := by
-              simp only [IHAT.challengeAdmissible, Bool.and_eq_true, decide_eq_true_eq] at hadm
-              cases b <;> [exact hadm.1.1.1.1.2; exact hadm.1.1.1.2]
-            have htokMem : (if b then ht1.token else ht0.token).nfKey ∈
-                (ProbComp.eval (cfg.nfKeyGen n)).support := by
-              cases b
-              · exact htInv ht0 (List.mem_of_getElem? h0)
-              · exact htInv ht1 (List.mem_of_getElem? h1)
-            simp only [commitProveIHAT, WordIhatConfig.toTyped, WordIhatConfig.toFixedNfTyped,
-              IhatConfig.withinCaps, WordPresentationSystem.toPresentationSystem,
-              unlinkStateToFixedNf, pmf_norm]
-            by_cases hguard : (IHAT.validAnchorSet anchors &&
-                (withinCap (cfg.maxShowsCap n) maxShows &&
-                  withinCap (cfg.maxAnchorsCap n) anchors.length) &&
-                decide ((if b then showIndex1 else showIndex0) < maxShows)) = true
-            · simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-              have hcap : withinCap (cfg.maxShowsCap n) maxShows = true := by
-                simp only [Bool.and_eq_true] at hguard
-                exact hguard.1.2.1
-              have hnfLen : (cfg.deriveNf n (if b then ht1.token else ht0.token).nfKey ctxRed
-                  (if b then showIndex1 else showIndex0)).length = nfLen n :=
-                hlen _ htokMem ctxRed _ (belowCap_of_withinCap_lt hcap hshow)
-              cases List.findLastMatchIdx? _ anchors with
-              | none =>
-                simp only [pmf_norm, Prod.map_apply, id_eq, encIhatUnlinkReplyFor,
-                  encIhatUnlinkFixedNfReplyFor, Option.map_none, List.map_cons]
-              | some idx =>
-                simp only [IhatRedeemStmt.ofParams, BitString.ofFn_ofList hnfLen, pmf_norm,
-                  Prod.map_apply, id_eq, encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor,
-                  Option.map_some, List.map_cons]
-            · simp only [Bool.not_eq_true] at hguard
-              simp only [hguard, Bool.not_false, ↓reduceIte, pmf_norm, Prod.map_apply, id_eq,
-                encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, Option.map_none,
-                List.map_cons]
+        | true =>
+          simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pmf_norm]
+          cases b
+          · simp only [Bool.false_eq_true, ↓reduceIte]
+            rw [← commitProveIHAT_redeemReq_fixedNf_map cfg nfLen n ck ht0.token
+              ⟨anchors, ht0.ctxIss, ctxRed, chal, maxShows⟩ showIndex0
+              (hlen _ (htInv ht0 (List.mem_of_getElem? h0)))]
+            simp only [unlinkStateToFixedNf, pmf_norm, Prod.map_apply, id_eq,
+              encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, List.map_cons]
+          · simp only [↓reduceIte]
+            rw [← commitProveIHAT_redeemReq_fixedNf_map cfg nfLen n ck ht1.token
+              ⟨anchors, ht0.ctxIss, ctxRed, chal, maxShows⟩ showIndex1
+              (hlen _ (htInv ht1 (List.mem_of_getElem? h1)))]
+            simp only [unlinkStateToFixedNf, pmf_norm, Prod.map_apply, id_eq,
+              encIhatUnlinkReplyFor, encIhatUnlinkFixedNfReplyFor, List.map_cons]
 
 end FixedNfAdapter
 
@@ -508,48 +501,54 @@ abbrev encIhatUnlinkSimState : IhatUnlinkSimState wordIhatCarriers ↪ List Bool
       (encProd (encList encIhatUnlinkNormRecord)
         (encProd (encList encIhatUnlinkChalRecord) (encList encIhatSimToken))))
 
+@[local fun_prop]
+private theorem encIhatUnlinkSimState_toTuple_polyTime :
+    ComputableInPolyTime ihatUnlinkSimStateEquiv encIhatUnlinkSimState
+      (encProd (encList (encSilentOption encIhatUnlinkSimPending))
+        (encProd (encList encIhatUnlinkNormRecord)
+          (encProd (encList encIhatUnlinkChalRecord) (encList encIhatSimToken)))) :=
+  ComputableInPolyTime.of_eq fun _ => rfl
+
 /-- Polynomial-time projection `IhatUnlinkSimState.pending`. -/
 @[fun_prop]
 theorem encIhatUnlinkSimState_pending_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → IhatUnlinkSimState wordIhatCarriers}
     (hf : ComputableInPolyTime f encIn encIhatUnlinkSimState) :
     ComputableInPolyTime (fun x => (f x).pending) encIn
-      (encList (encSilentOption encIhatUnlinkSimPending)) :=
-  (ComputableInPolyTime.fst _ _).comp
-    ((ComputableInPolyTime.of_eq (f := ihatUnlinkSimStateEquiv)
-      (encIn := encIhatUnlinkSimState) fun _ => rfl).comp hf)
+      (encList (encSilentOption encIhatUnlinkSimPending)) := by
+  have : ComputableInPolyTime (fun x => (ihatUnlinkSimStateEquiv (f x)).1) encIn
+      (encList (encSilentOption encIhatUnlinkSimPending)) := by realize_ppt
+  exact this
 
 /-- Polynomial-time projection `IhatUnlinkSimState.normQueries`. -/
 @[fun_prop]
 theorem encIhatUnlinkSimState_normQueries_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → IhatUnlinkSimState wordIhatCarriers}
     (hf : ComputableInPolyTime f encIn encIhatUnlinkSimState) :
-    ComputableInPolyTime (fun x => (f x).normQueries) encIn (encList encIhatUnlinkNormRecord) :=
-  ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)).comp
-    ((ComputableInPolyTime.of_eq (f := ihatUnlinkSimStateEquiv)
-      (encIn := encIhatUnlinkSimState) fun _ => rfl).comp hf)
+    ComputableInPolyTime (fun x => (f x).normQueries) encIn (encList encIhatUnlinkNormRecord) := by
+  have : ComputableInPolyTime (fun x => (ihatUnlinkSimStateEquiv (f x)).2.1) encIn
+      (encList encIhatUnlinkNormRecord) := by realize_ppt
+  exact this
 
 /-- Polynomial-time projection `IhatUnlinkSimState.chalQueries`. -/
 @[fun_prop]
 theorem encIhatUnlinkSimState_chalQueries_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → IhatUnlinkSimState wordIhatCarriers}
     (hf : ComputableInPolyTime f encIn encIhatUnlinkSimState) :
-    ComputableInPolyTime (fun x => (f x).chalQueries) encIn (encList encIhatUnlinkChalRecord) :=
-  ((ComputableInPolyTime.fst _ _).comp
-    ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))).comp
-    ((ComputableInPolyTime.of_eq (f := ihatUnlinkSimStateEquiv)
-      (encIn := encIhatUnlinkSimState) fun _ => rfl).comp hf)
+    ComputableInPolyTime (fun x => (f x).chalQueries) encIn (encList encIhatUnlinkChalRecord) := by
+  have : ComputableInPolyTime (fun x => (ihatUnlinkSimStateEquiv (f x)).2.2.1) encIn
+      (encList encIhatUnlinkChalRecord) := by realize_ppt
+  exact this
 
 /-- Polynomial-time projection `IhatUnlinkSimState.tokens`. -/
 @[fun_prop]
 theorem encIhatUnlinkSimState_tokens_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → IhatUnlinkSimState wordIhatCarriers}
     (hf : ComputableInPolyTime f encIn encIhatUnlinkSimState) :
-    ComputableInPolyTime (fun x => (f x).tokens) encIn (encList encIhatSimToken) :=
-  ((ComputableInPolyTime.snd _ _).comp
-    ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))).comp
-    ((ComputableInPolyTime.of_eq (f := ihatUnlinkSimStateEquiv)
-      (encIn := encIhatUnlinkSimState) fun _ => rfl).comp hf)
+    ComputableInPolyTime (fun x => (f x).tokens) encIn (encList encIhatSimToken) := by
+  have : ComputableInPolyTime (fun x => (ihatUnlinkSimStateEquiv (f x)).2.2.2) encIn
+      (encList encIhatSimToken) := by realize_ppt
+  exact this
 
 /-- Polynomial-time constructor `IhatUnlinkSimState.mk`. -/
 @[fun_prop]
@@ -563,14 +562,17 @@ theorem encIhatUnlinkSimState_mk_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hn : ComputableInPolyTime normQueries encIn (encList encIhatUnlinkNormRecord))
     (hc : ComputableInPolyTime chalQueries encIn (encList encIhatUnlinkChalRecord)) :
     ComputableInPolyTime (fun x => (⟨pending x, tokens x, normQueries x, chalQueries x⟩ :
-        IhatUnlinkSimState wordIhatCarriers)) encIn encIhatUnlinkSimState :=
-  (ComputableInPolyTime.of_eq (f := ihatUnlinkSimStateEquiv.symm)
-    (encOut := encIhatUnlinkSimState) fun t => by rcases t with ⟨_, _, _, _⟩; rfl).comp
-    (hp.prod (hn.prod (hc.prod ht)))
+        IhatUnlinkSimState wordIhatCarriers)) encIn encIhatUnlinkSimState := by
+  have htup : ComputableInPolyTime (fun x => (pending x, normQueries x, chalQueries x, tokens x))
+      encIn (encProd (encList (encSilentOption encIhatUnlinkSimPending))
+        (encProd (encList encIhatUnlinkNormRecord)
+          (encProd (encList encIhatUnlinkChalRecord) (encList encIhatSimToken)))) := by realize_ppt
+  exact (ComputableInPolyTime.of_eq (f := ihatUnlinkSimStateEquiv.symm)
+    (encOut := encIhatUnlinkSimState) fun t => by rcases t with ⟨_, _, _, _⟩; rfl).comp htup
 
 /-- Exact encoded-length bound when `.issueFinish` consumes `st.pending[pid]? = some (some pend)`
 and appends the finalized token with signature `resp` to `st.tokens`: all `pend` fields cancel. -/
-theorem length_encIhatUnlinkSimState_issueFinish_le
+private theorem length_encIhatUnlinkSimState_issueFinish_le
     (st : IhatUnlinkSimState wordIhatCarriers) (pid : ℕ)
     (pend : IhatUnlinkSimPending wordIhatCarriers) (resp : List Bool)
     (hget : st.pending[pid]? = some (some pend)) :
@@ -597,7 +599,7 @@ theorem length_encIhatUnlinkSimState_issueFinish_le
 
 /-- Consuming `st.pending[pid]? = some (some pend)` without appending a token never increases the
 encoded state size. -/
-theorem length_encIhatUnlinkSimState_issueFinish_reject_le
+private theorem length_encIhatUnlinkSimState_issueFinish_reject_le
     (st : IhatUnlinkSimState wordIhatCarriers) (pid : ℕ)
     (pend : IhatUnlinkSimPending wordIhatCarriers)
     (hget : st.pending[pid]? = some (some pend)) :
@@ -655,7 +657,6 @@ theorem computableInPolyTime_preservesChallengePattern {γ : Type} {encIn : γ �
 theorem computableInPolyTime_withinCaps (cfg : WordIhatConfig) {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {ck : γ → List Bool} {params : γ → IHAT.RedeemParams wordIhatTypes}
     (hn : ComputableInPolyTime n encIn encUnary)
-    (_hck : ComputableInPolyTime ck encIn encBits)
     (hparams : ComputableInPolyTime params encIn encIhatRedeemParams) :
     ComputableInPolyTime (fun x => (cfg.toTyped (n x) (ck x)).withinCaps (params x))
       encIn encBool := by
@@ -796,45 +797,36 @@ private theorem isOraclePPTOn_ihatUnlinkSimStep_issueStart {Caller : Type}
           { p.1.2.2 with
             pending := p.1.2.2.pending ++ [some ⟨cidc.1, p.2.1, p.2.2, nfKey, cidc.2⟩] })) := by
   dsimp only [encUnlinkOut, encUnlinkCall, encHandlerCall, encUnlinkIS]
-  refine IsOraclePPTOn.bind_with (middle := encBits) ?_ ?_
-  · exact hsk.preprocess (by fun_prop)
-  refine IsOraclePPTOn.bind_with (middle := encProd encNat encBits) ?_ ?_
-  · have hprep : ComputableInPolyTime
-        (fun p : ((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-            List Bool × List Bool) × List Bool => (p.1.1.1, (⟨p.2, p.1.2.2⟩ :
-              IhatComMsg (List Bool) (List Bool))))
-        (encProd (encProd (encProd callerEnc (encProd (encProd (encFinEnum Unit) encBits)
-          encIhatUnlinkSimState)) (encProd encBits encBits)) encBits)
-        (encProd callerEnc encIhatComMsg) := by fun_prop
-    exact hdc.preprocess hprep
-  refine IsOraclePPTOn.bind_with (middle := encBits) ?_ ?_
-  · have hprep : ComputableInPolyTime
-        (fun p : (((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-            List Bool × List Bool) × List Bool) × (ℕ × List Bool) =>
-          (p.1.1.1.1, p.2.1, (⟨p.1.1.2.2, p.2.2⟩ : IhatIssueStmt (List Bool) (List Bool))))
-        (encProd (encProd (encProd (encProd callerEnc (encProd (encProd (encFinEnum Unit) encBits)
-          encIhatUnlinkSimState)) (encProd encBits encBits)) encBits) (encProd encNat encBits))
-        (encProd callerEnc (encProd encNat encIhatIssueStmt)) := by fun_prop
-    exact hdi.preprocess hprep
+  let e0 := encProd (encProd callerEnc (encProd (encProd (encFinEnum Unit) encBits)
+    encIhatUnlinkSimState)) (encProd encBits encBits)
+  refine IsOraclePPTOn.bind_with (middle := encBits) (hsk.preprocess (by realize_ppt)) ?_
+  refine IsOraclePPTOn.bind_with (middle := encProd encNat encBits)
+    (hdc.preprocess (by realize_ppt : ComputableInPolyTime
+      (fun p : ((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
+          List Bool × List Bool) × List Bool => (p.1.1.1, (⟨p.2, p.1.2.2⟩ :
+            IhatComMsg (List Bool) (List Bool))))
+      (encProd e0 encBits) (encProd callerEnc encIhatComMsg))) ?_
+  refine IsOraclePPTOn.bind_with (middle := encBits)
+    (hdi.preprocess (by realize_ppt : ComputableInPolyTime
+      (fun p : (((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
+          List Bool × List Bool) × List Bool) × (ℕ × List Bool) =>
+        (p.1.1.1.1, p.2.1, (⟨p.1.1.2.2, p.2.2⟩ : IhatIssueStmt (List Bool) (List Bool))))
+      (encProd (encProd e0 encBits) (encProd encNat encBits))
+      (encProd callerEnc (encProd encNat encIhatIssueStmt)))) ?_
   refine ComputableInPolyTime.isOraclePPTOn ?_
+  let e3 := encProd (encProd (encProd e0 encBits) (encProd encNat encBits)) encBits
   have hpid : ComputableInPolyTime
       (fun x : ((((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
           List Bool × List Bool) × List Bool) × (ℕ × List Bool)) × List Bool =>
-        x.1.1.1.1.2.2.pending.length)
-      (encProd (encProd (encProd (encProd
-        (encProd callerEnc (encProd (encProd (encFinEnum Unit) encBits) encIhatUnlinkSimState))
-        (encProd encBits encBits)) encBits) (encProd encNat encBits)) encBits) encNat :=
+        x.1.1.1.1.2.2.pending.length) e3 encNat :=
     ComputableInPolyTime.unary_to_binary.comp
-      ((ComputableInPolyTime.length_list _).comp (by fun_prop))
+      ((ComputableInPolyTime.length_list _).comp (by realize_ppt : ComputableInPolyTime _ e3 _))
   have hrep : ComputableInPolyTime
       (fun x : ((((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
           List Bool × List Bool) × List Bool) × (ℕ × List Bool)) × List Bool =>
-        encProd encNat encIhatIssueRequest
-          (x.1.1.1.1.2.2.pending.length, ⟨x.1.2.2, x.2⟩))
-      (encProd (encProd (encProd (encProd
-        (encProd callerEnc (encProd (encProd (encFinEnum Unit) encBits) encIhatUnlinkSimState))
-        (encProd encBits encBits)) encBits) (encProd encNat encBits)) encBits) encBits :=
-    computableInPolyTime_encProd_issueReply (hpid.prod (by fun_prop))
+        encProd encNat encIhatIssueRequest (x.1.1.1.1.2.2.pending.length, ⟨x.1.2.2, x.2⟩))
+      e3 encBits :=
+    computableInPolyTime_encProd_issueReply (hpid.prod (by realize_ppt))
   realize_ppt
 
 private theorem isOraclePPTOn_ihatUnlinkSimStep_issueFinish {Caller : Type}
@@ -860,30 +852,97 @@ private theorem isOraclePPTOn_ihatUnlinkSimStep_issueFinish {Caller : Type}
                       [⟨pend.cid, pend.pk, pend.ctxIss, pend.nfKey, pend.c, p.2.2⟩] })
               else pure (encSilentOption encNat none, { p.1.2.2 with pending := pending' })) := by
   dsimp only [encUnlinkOut, encUnlinkCall, encHandlerCall, encUnlinkIF]
-  refine IsOraclePPTOn.optionElim (payload := encSilentOption encIhatUnlinkSimPending) ?_ ?_ ?_
-  · fun_prop
-  · realize_ppt
-  refine IsOraclePPTOn.optionElim (payload := encIhatUnlinkSimPending) ?_ ?_ ?_
-  · fun_prop
-  · realize_ppt
-  refine IsOraclePPTOn.cond ?_ ?_ ?_
-  · fun_prop
-  · refine ComputableInPolyTime.isOraclePPTOn ?_
-    have htid : ComputableInPolyTime
-        (fun x : (((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-            ℕ × List Bool) × Option (IhatUnlinkSimPending wordIhatCarriers)) ×
-            IhatUnlinkSimPending wordIhatCarriers =>
-          encSilentOption encNat (some x.1.1.1.2.2.tokens.length))
-        (encProd (encProd (encProd
-            (encProd callerEnc (encProd (encProd (encFinEnum Unit) encBits) encIhatUnlinkSimState))
-            (encProd encNat encBits)) (encSilentOption encIhatUnlinkSimPending))
-          encIhatUnlinkSimPending) encBits :=
-      computableInPolyTime_encSilentOption_encNat
-        (ComputableInPolyTime.optionSome encNat |>.comp
-          (ComputableInPolyTime.unary_to_binary.comp
-            ((ComputableInPolyTime.length_list _).comp (by fun_prop))))
-    realize_ppt
-  · realize_ppt
+  refine IsOraclePPTOn.optionElim (payload := encSilentOption encIhatUnlinkSimPending)
+    (by realize_ppt) (by realize_ppt) ?_
+  refine IsOraclePPTOn.optionElim (payload := encIhatUnlinkSimPending)
+    (by realize_ppt) (by realize_ppt) ?_
+  refine IsOraclePPTOn.cond (by realize_ppt) ?_ (by realize_ppt)
+  refine ComputableInPolyTime.isOraclePPTOn ?_
+  let eFin := encProd (encProd (encProd
+      (encProd callerEnc (encProd (encProd (encFinEnum Unit) encBits) encIhatUnlinkSimState))
+      (encProd encNat encBits)) (encSilentOption encIhatUnlinkSimPending)) encIhatUnlinkSimPending
+  have htid : ComputableInPolyTime
+      (fun x : (((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
+          ℕ × List Bool) × Option (IhatUnlinkSimPending wordIhatCarriers)) ×
+          IhatUnlinkSimPending wordIhatCarriers =>
+        encSilentOption encNat (some x.1.1.1.2.2.tokens.length)) eFin encBits :=
+    computableInPolyTime_encSilentOption_encNat
+      ((ComputableInPolyTime.optionSome encNat).comp
+        (ComputableInPolyTime.unary_to_binary.comp
+          ((ComputableInPolyTime.length_list _).comp
+            (by realize_ppt : ComputableInPolyTime _ eFin _))))
+  realize_ppt
+
+private theorem isOraclePPTOn_ihatUnlinkSimStep_proveRedeem {γ Caller : Type}
+    {encIn : γ ↪ List Bool} {callerEnc : Caller ↪ List Bool} (cfg : WordIhatConfig)
+    {caller : γ → Caller} {n : Caller → ℕ} {ck : Caller → List Bool}
+    {tid showIdx : γ → ℕ} {ht : γ → IhatSimToken wordIhatCarriers}
+    {params : γ → IHAT.RedeemParams wordIhatTypes}
+    {stFail stSucc : γ → IhatUnlinkSimState wordIhatCarriers}
+    {doDerive : Caller → ℕ → List Bool → IhatDeriveArg (List Bool) →
+      FunctionOracleComp Unit (List Bool)}
+    {doRedeemProve : Caller → ℕ →
+      IhatRedeemStmt (List Bool) (List Bool) (List Bool) (List Bool) →
+      IhatRedeemAux wordIhatCarriers → FunctionOracleComp Unit (Option (List Bool))}
+    (hcaller : ComputableInPolyTime caller encIn callerEnc)
+    (hn : ComputableInPolyTime n callerEnc encUnary)
+    (hck : ComputableInPolyTime ck callerEnc encBits)
+    (htid : ComputableInPolyTime tid encIn encNat)
+    (hshow : ComputableInPolyTime showIdx encIn encNat)
+    (hht : ComputableInPolyTime ht encIn encIhatSimToken)
+    (hparams : ComputableInPolyTime params encIn encIhatRedeemParams)
+    (hstFail : ComputableInPolyTime stFail encIn encIhatUnlinkSimState)
+    (hstSucc : ComputableInPolyTime stSucc encIn encIhatUnlinkSimState)
+    (hdd : IsOraclePPTOn (encProd callerEnc (encProd encNat (encProd encBits encIhatDeriveArg)))
+      encBits (fun p => doDerive p.1 p.2.1 p.2.2.1 p.2.2.2))
+    (hdr : IsOraclePPTOn
+      (encProd callerEnc (encProd encNat (encProd encIhatRedeemStmt encIhatRedeemAux)))
+      (encSilentOption encBits) (fun p => doRedeemProve p.1 p.2.1 p.2.2.1 p.2.2.2)) :
+    IsOraclePPTOn encIn encUnlinkOut
+      (fun x =>
+        let tgt := cfg.tag (n (caller x)) (ck (caller x)) (ht x).c (ht x).ctxIss
+        (List.findLastMatchIdx? (fun pk => cfg.sig.verify pk tgt (ht x).sig)
+            (params x).anchors).elim
+          (pure (encSilentOption encIhatRedeemRequest none, stFail x))
+          fun idx => do
+            let nf ← doDerive (caller x) (tid x) (ht x).nfKey ⟨(params x).ctxRed, showIdx x⟩
+            let pf? ← doRedeemProve (caller x) (ht x).cid
+              (IhatRedeemStmt.ofParams (params x) nf) ⟨idx, showIdx x, (ht x).sig⟩
+            pure (pf?.elim
+              (encSilentOption encIhatRedeemRequest none, stFail x)
+              fun pf => (encSilentOption encIhatRedeemRequest (some ⟨nf, pf⟩), stSucc x))) := by
+  dsimp only [encUnlinkOut]
+  have hn' : ComputableInPolyTime (fun x => n (caller x)) encIn encUnary := hn.comp hcaller
+  have hck' : ComputableInPolyTime (fun x => ck (caller x)) encIn encBits := hck.comp hcaller
+  have hfind : ComputableInPolyTime
+      (fun x => List.findLastMatchIdx?
+        (fun pk => cfg.sig.verify pk (cfg.tag (n (caller x)) (ck (caller x)) (ht x).c
+          (ht x).ctxIss) (ht x).sig) (params x).anchors)
+      encIn (encSilentOption encUnary) :=
+    computableInPolyTime_findLastMatchIdxWithInput (by realize_ppt) (by realize_ppt)
+  refine IsOraclePPTOn.optionElim hfind (by realize_ppt) ?_
+  refine IsOraclePPTOn.bind_with (middle := encBits)
+    (hdd.preprocess (by realize_ppt : ComputableInPolyTime
+      (fun p : γ × ℕ => (caller p.1, tid p.1, (ht p.1).nfKey,
+        (⟨(params p.1).ctxRed, showIdx p.1⟩ : IhatDeriveArg (List Bool))))
+      (encProd encIn encUnary)
+      (encProd callerEnc (encProd encNat (encProd encBits encIhatDeriveArg))))) ?_
+  have hidxBin : ComputableInPolyTime (fun x : (γ × ℕ) × List Bool => x.1.2)
+      (encProd (encProd encIn encUnary) encBits) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
+  refine IsOraclePPTOn.bind_with (middle := encSilentOption encBits)
+    (hdr.preprocess (by realize_ppt : ComputableInPolyTime
+      (fun x : (γ × ℕ) × List Bool => (caller x.1.1, (ht x.1.1).cid,
+        IhatRedeemStmt.ofParams (params x.1.1) x.2,
+        (⟨x.1.2, showIdx x.1.1, (ht x.1.1).sig⟩ : IhatRedeemAux wordIhatCarriers)))
+      (encProd (encProd encIn encUnary) encBits)
+      (encProd callerEnc (encProd encNat (encProd encIhatRedeemStmt encIhatRedeemAux))))) ?_
+  refine ComputableInPolyTime.isOraclePPTOn ?_
+  refine ComputableInPolyTime.optionElimWithInput (encB := encBits) (by realize_ppt)
+    (by realize_ppt) ?_
+  refine ComputableInPolyTime.prod ?_ (by realize_ppt)
+  exact computableInPolyTime_encSilentOption_redeemReq
+    ((ComputableInPolyTime.optionSome encIhatRedeemRequest).comp (by realize_ppt))
 
 private theorem isOraclePPTOn_ihatUnlinkSimStep_redeem {Caller : Type}
     {callerEnc : Caller ↪ List Bool} (cfg : WordIhatConfig)
@@ -912,8 +971,7 @@ private theorem isOraclePPTOn_ihatUnlinkSimStep_redeem {Caller : Type}
               let params : IHAT.RedeemParams wordIhatTypes :=
                 ⟨p.2.2.1, ht.ctxIss, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2.2⟩
               if !(IHAT.validAnchorSet p.2.2.1 &&
-                  (withinCap (cfg.maxShowsCap (n p.1.1)) p.2.2.2.2.2.2 &&
-                    withinCap (cfg.maxAnchorsCap (n p.1.1)) p.2.2.1.length) &&
+                  (cfg.toTyped (n p.1.1) (ck p.1.1)).withinCaps params &&
                   decide (p.2.2.2.2.2.1 < p.2.2.2.2.2.2)) then
                 pure (encSilentOption encIhatRedeemRequest none, p.1.2.2)
               else
@@ -931,94 +989,19 @@ private theorem isOraclePPTOn_ihatUnlinkSimStep_redeem {Caller : Type}
                           normQueries := ⟨p.2.1, p.2.2.2.1, p.2.2.2.2.2.1⟩ ::
                             p.1.2.2.normQueries }))) := by
   dsimp only [encUnlinkOut, encUnlinkCall, encHandlerCall, encUnlinkRed]
-  refine IsOraclePPTOn.optionElim (payload := encIhatSimToken) ?_ ?_ ?_
-  · realize_ppt
-  · realize_ppt
-  refine IsOraclePPTOn.cond ?_ ?_ ?_
-  · realize_ppt
-  · realize_ppt
-  refine IsOraclePPTOn.cond ?_ ?_ ?_
-  · have hlenBin : ComputableInPolyTime
-        (fun x : ((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-            ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ) ×
-            IhatSimToken wordIhatCarriers => x.1.2.2.1.length)
-        (encProd (encProd (encUnlinkCall callerEnc) encUnlinkRed) encIhatSimToken) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp
-        ((ComputableInPolyTime.length_list encBits).comp (by
-          dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed]; realize_ppt))
-    have hc1 := computableInPolyTime_withinCap
-      (encIn := encProd (encProd (encUnlinkCall callerEnc) encUnlinkRed) encIhatSimToken)
-      (cap := fun x : ((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-          ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ) ×
-          IhatSimToken wordIhatCarriers => cfg.maxShowsCap (n x.1.1.1))
-      (val := fun x => x.1.2.2.2.2.2.2)
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed]; realize_ppt)
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed]; realize_ppt)
-    have hc2 := computableInPolyTime_withinCap
-      (cap := fun x : ((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-          ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ) ×
-          IhatSimToken wordIhatCarriers => cfg.maxAnchorsCap (n x.1.1.1))
-      (val := fun x => x.1.2.2.1.length)
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed]; realize_ppt)
-      hlenBin
-    dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed] at hc1 hc2
-    realize_ppt
-  · realize_ppt
-  have hfind : ComputableInPolyTime
-      (fun p : ((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-          ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ) ×
-          IhatSimToken wordIhatCarriers =>
-        List.findLastMatchIdx?
-          (fun pk => cfg.sig.verify pk
-            (cfg.tag (n p.1.1.1) (ck p.1.1.1) p.2.c p.2.ctxIss) p.2.sig)
-          p.1.2.2.1)
-      (encProd (encProd (encUnlinkCall callerEnc) encUnlinkRed) encIhatSimToken)
-      (encSilentOption encUnary) :=
-    computableInPolyTime_findLastMatchIdxWithInput
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed]; realize_ppt)
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed]; realize_ppt)
-  dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed] at hfind
-  refine IsOraclePPTOn.optionElim hfind (by realize_ppt) ?_
-  refine IsOraclePPTOn.bind_with (middle := encBits) ?_ ?_
-  · have hprep : ComputableInPolyTime
-        (fun p : (((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-            ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ) ×
-            IhatSimToken wordIhatCarriers) × ℕ =>
-          (p.1.1.1.1, p.1.1.2.1, p.1.2.nfKey,
-            (⟨p.1.1.2.2.2.1, p.1.1.2.2.2.2.2.1⟩ : IhatDeriveArg (List Bool))))
-        (encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkRed) encIhatSimToken)
-          encUnary)
-        (encProd callerEnc (encProd encNat (encProd encBits encIhatDeriveArg))) := by
-      dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed]; realize_ppt
-    exact hdd.preprocess hprep
-  have hidxBin : ComputableInPolyTime
-      (fun x : ((((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-          ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ) ×
-          IhatSimToken wordIhatCarriers) × ℕ) × List Bool => x.1.2)
-      (encProd (encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkRed) encIhatSimToken)
-        encUnary) encBits) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by
-      dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed]; realize_ppt)
-  refine IsOraclePPTOn.bind_with (middle := encSilentOption encBits) ?_ ?_
-  · have hprep : ComputableInPolyTime
-        (fun x : ((((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-            ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ) ×
-            IhatSimToken wordIhatCarriers) × ℕ) × List Bool =>
-          (x.1.1.1.1.1, x.1.1.2.cid,
-            IhatRedeemStmt.ofParams (⟨x.1.1.1.2.2.1, x.1.1.2.ctxIss, x.1.1.1.2.2.2.1,
-              x.1.1.1.2.2.2.2.1, x.1.1.1.2.2.2.2.2.2⟩ : IHAT.RedeemParams wordIhatTypes) x.2,
-            (⟨x.1.2, x.1.1.1.2.2.2.2.2.1, x.1.1.2.sig⟩ : IhatRedeemAux wordIhatCarriers)))
-        (encProd (encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkRed)
-          encIhatSimToken) encUnary) encBits)
-        (encProd callerEnc (encProd encNat (encProd encIhatRedeemStmt encIhatRedeemAux))) := by
-      dsimp only [encUnlinkCall, encHandlerCall, encUnlinkRed] at hidxBin ⊢; realize_ppt
-    exact hdr.preprocess hprep
-  refine ComputableInPolyTime.isOraclePPTOn ?_
-  refine ComputableInPolyTime.optionElimWithInput (encB := encBits) (by realize_ppt)
-    (by realize_ppt) ?_
-  refine ComputableInPolyTime.prod ?_ (by realize_ppt)
-  exact computableInPolyTime_encSilentOption_redeemReq
-    ((ComputableInPolyTime.optionSome encIhatRedeemRequest).comp (by realize_ppt))
+  refine IsOraclePPTOn.optionElim (payload := encIhatSimToken) (by realize_ppt) (by realize_ppt) ?_
+  refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
+  refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
+  exact isOraclePPTOn_ihatUnlinkSimStep_proveRedeem cfg
+    (encIn := encProd (encProd (encUnlinkCall callerEnc) encUnlinkRed) encIhatSimToken)
+    (caller := fun x => x.1.1.1) (tid := fun x => x.1.2.1) (showIdx := fun x => x.1.2.2.2.2.2.1)
+    (ht := Prod.snd)
+    (params := fun x => ⟨x.1.2.2.1, x.2.ctxIss, x.1.2.2.2.1, x.1.2.2.2.2.1, x.1.2.2.2.2.2.2⟩)
+    (stFail := fun x => x.1.1.2.2)
+    (stSucc := fun x => { x.1.1.2.2 with
+      normQueries := ⟨x.1.2.1, x.1.2.2.2.1, x.1.2.2.2.2.2.1⟩ :: x.1.1.2.2.normQueries })
+    (by realize_ppt) hn hck (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) hdd hdr
 
 private theorem isOraclePPTOn_ihatUnlinkSimStep_challenge {Caller : Type}
     {callerEnc : Caller ↪ List Bool} (cfg : WordIhatConfig)
@@ -1053,8 +1036,7 @@ private theorem isOraclePPTOn_ihatUnlinkSimStep_challenge {Caller : Type}
                       p.2.2.2.2.2.2.2.1⟩ :: p.1.2.2.chalQueries }
                   let params : IHAT.RedeemParams wordIhatTypes :=
                     ⟨p.2.2.2.1, ht0.ctxIss, p.2.2.2.2.1, p.2.2.2.2.2.1, p.2.2.2.2.2.2.2.2⟩
-                  if !(withinCap (cfg.maxShowsCap (n p.1.1)) p.2.2.2.2.2.2.2.2 &&
-                      withinCap (cfg.maxAnchorsCap (n p.1.1)) p.2.2.2.1.length) then
+                  if !(cfg.toTyped (n p.1.1) (ck p.1.1)).withinCaps params then
                     pure (encSilentOption encIhatRedeemRequest none, st')
                   else
                     let tid := if b p.1.1 then p.2.2.1 else p.2.1
@@ -1074,112 +1056,28 @@ private theorem isOraclePPTOn_ihatUnlinkSimStep_challenge {Caller : Type}
                           fun pf => (encSilentOption encIhatRedeemRequest (some ⟨nf, pf⟩),
                             st'))) := by
   dsimp only [encUnlinkOut, encUnlinkCall, encHandlerCall, encUnlinkChal]
-  refine IsOraclePPTOn.optionElim (payload := encIhatSimToken) ?_ ?_ ?_
-  · realize_ppt
-  · realize_ppt
-  refine IsOraclePPTOn.optionElim (payload := encIhatSimToken) ?_ ?_ ?_
-  · realize_ppt
-  · realize_ppt
-  refine IsOraclePPTOn.cond ?_ ?_ ?_
-  · realize_ppt
-  · realize_ppt
-  refine IsOraclePPTOn.cond ?_ ?_ ?_
-  · have hlenBin : ComputableInPolyTime
-        (fun x : (((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-            ℕ × ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ × ℕ) ×
-            IhatSimToken wordIhatCarriers) × IhatSimToken wordIhatCarriers =>
-          x.1.1.2.2.2.1.length)
-        (encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkChal) encIhatSimToken)
-          encIhatSimToken) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp
-        ((ComputableInPolyTime.length_list encBits).comp (by
-          dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal]; realize_ppt))
-    have hc1 := computableInPolyTime_withinCap
-      (encIn := encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkChal)
-        encIhatSimToken) encIhatSimToken)
-      (cap := fun x : (((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-          ℕ × ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ × ℕ) ×
-          IhatSimToken wordIhatCarriers) × IhatSimToken wordIhatCarriers =>
-        cfg.maxShowsCap (n x.1.1.1.1))
-      (val := fun x => x.1.1.2.2.2.2.2.2.2.2)
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal]; realize_ppt)
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal]; realize_ppt)
-    have hc2 := computableInPolyTime_withinCap
-      (cap := fun x : (((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-          ℕ × ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ × ℕ) ×
-          IhatSimToken wordIhatCarriers) × IhatSimToken wordIhatCarriers =>
-        cfg.maxAnchorsCap (n x.1.1.1.1))
-      (val := fun x => x.1.1.2.2.2.1.length)
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal]; realize_ppt)
-      hlenBin
-    dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal] at hc1 hc2
-    realize_ppt
-  · realize_ppt
-  have hfind : ComputableInPolyTime
-      (fun p : (((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-          ℕ × ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ × ℕ) ×
-          IhatSimToken wordIhatCarriers) × IhatSimToken wordIhatCarriers =>
-        let ht := if b p.1.1.1.1 then p.2 else p.1.2
-        List.findLastMatchIdx?
-          (fun pk => cfg.sig.verify pk
-            (cfg.tag (n p.1.1.1.1) (ck p.1.1.1.1) ht.c ht.ctxIss) ht.sig)
-          p.1.1.2.2.2.1)
-      (encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkChal) encIhatSimToken)
-        encIhatSimToken) (encSilentOption encUnary) :=
-    computableInPolyTime_findLastMatchIdxWithInput
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal]; realize_ppt)
-      (by dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal]; realize_ppt)
-  dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal] at hfind
-  refine IsOraclePPTOn.optionElim hfind (by realize_ppt) ?_
-  refine IsOraclePPTOn.bind_with (middle := encBits) ?_ ?_
-  · have hprep : ComputableInPolyTime
-        (fun p : ((((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-            ℕ × ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ × ℕ) ×
-            IhatSimToken wordIhatCarriers) × IhatSimToken wordIhatCarriers) × ℕ =>
-          let tid := if b p.1.1.1.1.1 then p.1.1.1.2.2.1 else p.1.1.1.2.1
-          let ht := if b p.1.1.1.1.1 then p.1.2 else p.1.1.2
-          let showIdx :=
-            if b p.1.1.1.1.1 then p.1.1.1.2.2.2.2.2.2.2.1 else p.1.1.1.2.2.2.2.2.2.1
-          (p.1.1.1.1.1, tid, ht.nfKey,
-            (⟨p.1.1.1.2.2.2.2.1, showIdx⟩ : IhatDeriveArg (List Bool))))
-        (encProd (encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkChal)
-          encIhatSimToken) encIhatSimToken) encUnary)
-        (encProd callerEnc (encProd encNat (encProd encBits encIhatDeriveArg))) := by
-      dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal]; realize_ppt
-    exact hdd.preprocess hprep
-  have hidxBin : ComputableInPolyTime
-      (fun x : (((((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-          ℕ × ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ × ℕ) ×
-          IhatSimToken wordIhatCarriers) × IhatSimToken wordIhatCarriers) × ℕ) × List Bool =>
-        x.1.2)
-      (encProd (encProd (encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkChal)
-        encIhatSimToken) encIhatSimToken) encUnary) encBits) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by
-      dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal]; realize_ppt)
-  refine IsOraclePPTOn.bind_with (middle := encSilentOption encBits) ?_ ?_
-  · have hprep : ComputableInPolyTime
-        (fun x : (((((Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers) ×
-            ℕ × ℕ × List (List Bool) × List Bool × List Bool × ℕ × ℕ × ℕ) ×
-            IhatSimToken wordIhatCarriers) × IhatSimToken wordIhatCarriers) × ℕ) × List Bool =>
-          let ht := if b x.1.1.1.1.1.1 then x.1.1.2 else x.1.1.1.2
-          let showIdx :=
-            if b x.1.1.1.1.1.1 then x.1.1.1.1.2.2.2.2.2.2.2.1 else x.1.1.1.1.2.2.2.2.2.2.1
-          (x.1.1.1.1.1.1, ht.cid,
-            IhatRedeemStmt.ofParams (⟨x.1.1.1.1.2.2.2.1, x.1.1.1.2.ctxIss, x.1.1.1.1.2.2.2.2.1,
-              x.1.1.1.1.2.2.2.2.2.1, x.1.1.1.1.2.2.2.2.2.2.2.2⟩ :
-                IHAT.RedeemParams wordIhatTypes) x.2,
-            (⟨x.1.2, showIdx, ht.sig⟩ : IhatRedeemAux wordIhatCarriers)))
-        (encProd (encProd (encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkChal)
-          encIhatSimToken) encIhatSimToken) encUnary) encBits)
-        (encProd callerEnc (encProd encNat (encProd encIhatRedeemStmt encIhatRedeemAux))) := by
-      dsimp only [encUnlinkCall, encHandlerCall, encUnlinkChal] at hidxBin ⊢; realize_ppt
-    exact hdr.preprocess hprep
-  refine ComputableInPolyTime.isOraclePPTOn ?_
-  refine ComputableInPolyTime.optionElimWithInput (encB := encBits) (by realize_ppt)
-    (by realize_ppt) ?_
-  refine ComputableInPolyTime.prod ?_ (by realize_ppt)
-  exact computableInPolyTime_encSilentOption_redeemReq
-    ((ComputableInPolyTime.optionSome encIhatRedeemRequest).comp (by realize_ppt))
+  refine IsOraclePPTOn.optionElim (payload := encIhatSimToken) (by realize_ppt) (by realize_ppt) ?_
+  refine IsOraclePPTOn.optionElim (payload := encIhatSimToken) (by realize_ppt) (by realize_ppt) ?_
+  refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
+  refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
+  exact isOraclePPTOn_ihatUnlinkSimStep_proveRedeem cfg
+    (encIn := encProd (encProd (encProd (encUnlinkCall callerEnc) encUnlinkChal) encIhatSimToken)
+      encIhatSimToken)
+    (caller := fun x => x.1.1.1.1)
+    (tid := fun x => if b x.1.1.1.1 then x.1.1.2.2.1 else x.1.1.2.1)
+    (showIdx := fun x =>
+      if b x.1.1.1.1 then x.1.1.2.2.2.2.2.2.2.1 else x.1.1.2.2.2.2.2.2.1)
+    (ht := fun x => if b x.1.1.1.1 then x.2 else x.1.2)
+    (params := fun x =>
+      ⟨x.1.1.2.2.2.1, x.1.2.ctxIss, x.1.1.2.2.2.2.1, x.1.1.2.2.2.2.2.1, x.1.1.2.2.2.2.2.2.2.2⟩)
+    (stFail := fun x => { x.1.1.1.2.2 with
+      chalQueries := ⟨x.1.1.2.1, x.1.1.2.2.1, x.1.1.2.2.2.2.1, x.1.1.2.2.2.2.2.2.1,
+        x.1.1.2.2.2.2.2.2.2.1⟩ :: x.1.1.1.2.2.chalQueries })
+    (stSucc := fun x => { x.1.1.1.2.2 with
+      chalQueries := ⟨x.1.1.2.1, x.1.1.2.2.1, x.1.1.2.2.2.2.1, x.1.1.2.2.2.2.2.2.1,
+        x.1.1.2.2.2.2.2.2.2.1⟩ :: x.1.1.1.2.2.chalQueries })
+    (by realize_ppt) hn hck (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) hdd hdr
 
 /-- Shared uniform strict oracle-PPT certificate for `ihatUnlinkSimStepWord` parameterized by any
 caller encoding `callerEnc` and five strict oracle-PPT hook families (`sampleKey`, `doCommit`,
@@ -1216,32 +1114,31 @@ theorem isOraclePPTOn_ihatUnlinkSimStepWord {Caller : Type} {callerEnc : Caller 
         (sampleKey p.1) (doCommit p.1) (doIssueProve p.1) (doDerive p.1) (doRedeemProve p.1)
         p.2.1 p.2.2) := by
   let encSumQ := encSum encUnlinkIS (encSum encUnlinkIF (encSum encUnlinkRed encUnlinkChal))
+  have hqDec : ComputableInPolyTime
+      (fun p : Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers =>
+        ihatUnlinkQueryDecoder.decode p.2.1.2)
+      (encUnlinkCall callerEnc) encIhatUnlinkQuery := by realize_ppt
   have hqSum : ComputableInPolyTime
       (fun p : Caller × (Unit × List Bool) × IhatUnlinkSimState wordIhatCarriers =>
         ihatUnlinkQueryEquivSum (ihatUnlinkQueryDecoder.decode p.2.1.2))
       (encUnlinkCall callerEnc) encSumQ :=
     (ComputableInPolyTime.of_eq (f := ihatUnlinkQueryEquivSum)
-      (encIn := encIhatUnlinkQuery) (encOut := encSumQ) fun _ => rfl).comp
-      (ihatUnlinkQueryDecoder.computableInPolyTime.comp
-        ((ComputableInPolyTime.snd _ _).comp
-          ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))))
-  have hIS := isOraclePPTOn_ihatUnlinkSimStep_issueStart hsk hdc hdi
-  have hIF := isOraclePPTOn_ihatUnlinkSimStep_issueFinish cfg hn hck
-  have hRed := isOraclePPTOn_ihatUnlinkSimStep_redeem cfg hn hck hdd hdr
-  have hChal := isOraclePPTOn_ihatUnlinkSimStep_challenge cfg hn hck hb hdd hdr
-  have hRedChal := IsOraclePPTOn.sumElimSnd hRed hChal
-  have hRest := IsOraclePPTOn.sumElimSnd hIF hRedChal
-  have hcomb := IsOraclePPTOn.sumElim hqSum hIS hRest
+      (encIn := encIhatUnlinkQuery) (encOut := encSumQ) fun _ => rfl).comp hqDec
+  have hcomb := IsOraclePPTOn.sumElim hqSum
+    (isOraclePPTOn_ihatUnlinkSimStep_issueStart hsk hdc hdi)
+    (IsOraclePPTOn.sumElimSnd (isOraclePPTOn_ihatUnlinkSimStep_issueFinish cfg hn hck)
+      (IsOraclePPTOn.sumElimSnd (isOraclePPTOn_ihatUnlinkSimStep_redeem cfg hn hck hdd hdr)
+        (isOraclePPTOn_ihatUnlinkSimStep_challenge cfg hn hck hb hdd hdr)))
   refine hcomb.of_eq fun p => ?_
   dsimp only [ihatUnlinkSimStepWord]
-  cases hq : ihatUnlinkQueryDecoder.decode p.2.1.2 with
+  cases ihatUnlinkQueryDecoder.decode p.2.1.2 with
   | issueStart pk ctxIss =>
     simp only [ihatUnlinkQueryEquivSum, Equiv.coe_fn_mk, Sum.elim_inl,
       ihatUnlinkSimStep, encIhatUnlinkReplyFor, map_bind]
     rfl
   | issueFinish pid resp =>
-    simp only [ihatUnlinkQueryEquivSum, Equiv.coe_fn_mk, Sum.elim_inr,
-      Sum.elim_inl, ihatUnlinkSimStep, encIhatUnlinkReplyFor, WordIhatConfig.toTyped,
+    simp only [ihatUnlinkQueryEquivSum, Equiv.coe_fn_mk, Sum.elim_inr, Sum.elim_inl,
+      ihatUnlinkSimStep, encIhatUnlinkReplyFor, WordIhatConfig.toTyped,
       WordSignatureScheme.toScheme]
     cases p.2.2.pending[pid]? with
     | none => simp only [Option.elim_none, map_pure]
@@ -1255,9 +1152,9 @@ theorem isOraclePPTOn_ihatUnlinkSimStepWord {Caller : Type} {callerEnc : Caller 
         · simp only [Bool.not_eq_true] at hv
           simp only [hv, Bool.false_eq_true, ↓reduceIte, map_pure]
   | redeem tid anchors ctxRed chal showIndex maxShows =>
-    simp only [ihatUnlinkQueryEquivSum, Equiv.coe_fn_mk, Sum.elim_inr,
-      Sum.elim_inl, ihatUnlinkSimStep, encIhatUnlinkReplyFor, IhatConfig.withinCaps,
-      WordIhatConfig.toTyped, WordSignatureScheme.toScheme]
+    simp only [ihatUnlinkQueryEquivSum, Equiv.coe_fn_mk, Sum.elim_inr, Sum.elim_inl,
+      ihatUnlinkSimStep, encIhatUnlinkReplyFor, IhatConfig.withinCaps, WordIhatConfig.toTyped,
+      WordSignatureScheme.toScheme]
     cases p.2.2.tokens[tid]? with
     | none => simp only [Option.elim_none, map_pure]
     | some ht =>
@@ -1281,9 +1178,9 @@ theorem isOraclePPTOn_ihatUnlinkSimStepWord {Caller : Type} {callerEnc : Caller 
         · simp only [Bool.not_eq_true] at hok
           simp only [hok, Bool.not_false, ↓reduceIte, map_pure]
   | challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
-    simp only [ihatUnlinkQueryEquivSum, Equiv.coe_fn_mk, Sum.elim_inr,
-      ihatUnlinkSimStep, encIhatUnlinkReplyFor, IhatConfig.withinCaps,
-      WordIhatConfig.toTyped, WordSignatureScheme.toScheme]
+    simp only [ihatUnlinkQueryEquivSum, Equiv.coe_fn_mk, Sum.elim_inr, ihatUnlinkSimStep,
+      encIhatUnlinkReplyFor, IhatConfig.withinCaps, WordIhatConfig.toTyped,
+      WordSignatureScheme.toScheme]
     cases p.2.2.tokens[tid0]? with
     | none => simp only [Option.elim_none, map_pure]
     | some ht0 => cases p.2.2.tokens[tid1]? with
@@ -1298,10 +1195,9 @@ theorem isOraclePPTOn_ihatUnlinkSimStepWord {Caller : Type} {callerEnc : Caller 
               withinCap (cfg.maxAnchorsCap (n p.1)) anchors.length) = true
           · simp only [hcaps, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             cases List.findLastMatchIdx? (fun pk =>
-                cfg.sig.verify pk
-                  (cfg.tag (n p.1) (ck p.1) (if b p.1 then ht1 else ht0).c
-                    (if b p.1 then ht1 else ht0).ctxIss)
-                  (if b p.1 then ht1 else ht0).sig) anchors with
+                cfg.sig.verify pk (cfg.tag (n p.1) (ck p.1) (if b p.1 then ht1 else ht0).c
+                  (if b p.1 then ht1 else ht0).ctxIss) (if b p.1 then ht1 else ht0).sig)
+                anchors with
             | none => simp only [Option.elim_none, map_pure]
             | some idx =>
               simp only [Option.elim_some, map_bind]
@@ -1312,17 +1208,20 @@ theorem isOraclePPTOn_ihatUnlinkSimStepWord {Caller : Type} {callerEnc : Caller 
         · simp only [Bool.not_eq_true] at hadm
           simp only [hadm, Bool.not_false, ↓reduceIte, map_pure]
 
-/-- Shared polynomial bound on decoded `IHAT.UnlinkQuery` fields in terms of raw query word length.
--/
-theorem exists_ihatUnlinkQuery_decode_bound :
-    ∃ c d : ℕ, ∀ w : List Bool,
-      (encIhatUnlinkQuery (ihatUnlinkQueryDecoder.decode w)).length ≤ c * (w.length + 1) ^ d := by
-  obtain ⟨c, d, h⟩ := ihatUnlinkQueryDecoder.computableInPolyTime.polyBounded_length.exists_le
-  exact ⟨c, d, fun w => by simpa only [encBits_apply] using h w⟩
+/-- Decoding a raw `IHAT.UnlinkQuery` word and measuring its re-encoded length is polynomial-time
+computable in unary. -/
+@[fun_prop]
+theorem computableInPolyTime_ihatUnlinkQuery_decode_length {γ : Type} {encIn : γ ↪ List Bool}
+    {f : γ → List Bool} (hf : ComputableInPolyTime f encIn encBits) :
+    ComputableInPolyTime
+      (fun x => (encIhatUnlinkQuery (ihatUnlinkQueryDecoder.decode (f x))).length)
+      encIn encUnary :=
+  ComputableInPolyTime.length_bits_comp
+    (ihatUnlinkQueryDecoder.computableInPolyTime.comp hf).encoding_comp
 
 /-- Shared additive encoded-state growth bound for `ihatUnlinkSimStepWord`, requiring only upper
 bounds on the `nfKey`, `cid`, and `c` values emitted during `.issueStart`. -/
-theorem ihatUnlinkSimStepWord_state_growth (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool)
+private theorem ihatUnlinkSimStepWord_state_growth (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool)
     (b : Bool)
     {sampleKey : FunctionOracleComp Unit (List Bool)}
     {doCommit : IhatComMsg (List Bool) (List Bool) → FunctionOracleComp Unit (ℕ × List Bool)}
@@ -1342,204 +1241,102 @@ theorem ihatUnlinkSimStepWord_state_growth (cfg : WordIhatConfig) (n : ℕ) (ck 
     (encIhatUnlinkSimState res.2).length ≤
       (encIhatUnlinkSimState st).length + 8 * qCap + 8 * nfCap + 8 * cidCap + 4 * comCap + 48 := by
   rw [ihatUnlinkSimStepWord] at hres
+  have hpure_le : ∀ {α} {r a : α} {st' : IhatUnlinkSimState wordIhatCarriers},
+      (r, st') ∈ (pure (a, st) : FunctionOracleComp Unit _).support →
+      (encIhatUnlinkSimState st').length ≤
+        (encIhatUnlinkSimState st).length + 8 * qCap + 8 * nfCap + 8 * cidCap + 4 * comCap +
+          48 := fun {_ _ _ _} hm => by
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hm)
+    omega
   cases hq : ihatUnlinkQueryDecoder.decode req.2 with
   | issueStart pk ctxIss =>
     rw [hq] at hres hqCap
-    simp only [OracleComp.mem_supportWith_map_iff, ihatUnlinkSimStep,
-      OracleComp.mem_supportWith_bind_iff] at hres
-    obtain ⟨⟨r, st'⟩, ⟨nfKey, hnf, ⟨cid, c⟩, hcidc, pf, _, hpure⟩, hpair⟩ := hres
-    cases hpair
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpure)
+    simp only [ihatUnlinkSimStep] at hres
+    supp_cases hres with ⟨⟨_, _⟩, ⟨nfKey, hnf, ⟨cid, c⟩, hcidc, _, _, hpure⟩, rfl⟩
+    obtain ⟨_, rfl⟩ := Prod.mk.inj hpure
     have hnfL := hsk nfKey hnf
     obtain ⟨hcidL, hcL⟩ := hdc ⟨nfKey, ctxIss⟩ (cid, c) hcidc
-    dsimp only at hcidL hcL
     have happ :
         (encList (encSilentOption encIhatUnlinkSimPending)
           (st.pending ++ [some ⟨cid, pk, ctxIss, nfKey, c⟩])).length =
         (encList (encSilentOption encIhatUnlinkSimPending) st.pending).length +
-          (2 * (encSilentOption encIhatUnlinkSimPending (some ⟨cid, pk, ctxIss, nfKey, c⟩)).length +
-            1) := by
+          (2 * (encSilentOption encIhatUnlinkSimPending (some ⟨cid, pk, ctxIss, nfKey, c⟩)).length
+            + 1) := by
       simp only [Cslib.Encoding.length_encList, List.map_append, List.sum_append,
         List.map_singleton, List.sum_singleton, List.length_append, List.length_singleton]
       omega
-    dsimp only
+    dsimp only at hcidL hcL ⊢
     enc_len [encIhatUnlinkQuery, encOfEquiv_apply, ihatUnlinkQueryEquivSum, Equiv.coe_fn_mk,
       encIhatUnlinkSimState, ihatUnlinkSimStateEquiv, encIhatUnlinkSimPending_apply,
       encSilentOption_some] at hqCap happ ⊢
   | issueFinish pid resp =>
     rw [hq] at hres hqCap
-    simp only [OracleComp.mem_supportWith_map_iff] at hres
-    obtain ⟨⟨r, st'⟩, hstep, hpair⟩ := hres
-    cases hpair
+    supp_cases hres with ⟨⟨r, st'⟩, hstep, rfl⟩
     simp only [ihatUnlinkSimStep] at hstep
-    cases hget : st.pending[pid]? with
-    | none =>
-      rw [hget] at hstep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-      dsimp only; omega
-    | some o => cases o with
-      | none =>
-        rw [hget] at hstep
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-        dsimp only; omega
-      | some pend =>
-        rw [hget] at hstep
-        dsimp only at hstep
-        split at hstep
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-          have hfin := length_encIhatUnlinkSimState_issueFinish_le st pid pend resp hget
-          have hresp : resp.length ≤ qCap := by
-            enc_len [encIhatUnlinkQuery, encOfEquiv_apply, ihatUnlinkQueryEquivSum,
-              Equiv.coe_fn_mk] at hqCap
-          dsimp only; omega
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-          exact (length_encIhatUnlinkSimState_issueFinish_reject_le st pid pend hget).trans
-            (by omega)
+    rcases hget : st.pending[pid]? with _ | _ | pend <;> simp only [hget] at hstep
+    · exact hpure_le hstep
+    · exact hpure_le hstep
+    · split at hstep
+      · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
+        have hfin := length_encIhatUnlinkSimState_issueFinish_le st pid pend resp hget
+        have hresp : resp.length ≤ qCap := by
+          enc_len [encIhatUnlinkQuery, encOfEquiv_apply, ihatUnlinkQueryEquivSum,
+            Equiv.coe_fn_mk] at hqCap
+        dsimp only
+        omega
+      · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
+        exact (length_encIhatUnlinkSimState_issueFinish_reject_le st pid pend hget).trans (by omega)
   | redeem tid anchors ctxRed chal showIndex maxShows =>
     rw [hq] at hres hqCap
-    simp only [OracleComp.mem_supportWith_map_iff] at hres
-    obtain ⟨⟨r, st'⟩, hstep, hpair⟩ := hres
-    cases hpair
+    supp_cases hres with ⟨⟨r, st'⟩, hstep, rfl⟩
     simp only [ihatUnlinkSimStep] at hstep
-    cases htok : st.tokens[tid]? with
-    | none =>
-      rw [htok] at hstep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-      dsimp only; omega
-    | some ht =>
-      rw [htok] at hstep
-      dsimp only at hstep
-      split at hstep
-      · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-        dsimp only; omega
+    rcases htok : st.tokens[tid]? with _ | ht <;> simp only [htok] at hstep
+    · exact hpure_le hstep
+    · split at hstep
+      · exact hpure_le hstep
       · split at hstep
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-          dsimp only; omega
-        · cases hidx : List.findLastMatchIdx? _ anchors with
-          | none =>
-            rw [hidx] at hstep
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-            dsimp only; omega
-          | some idx =>
-            rw [hidx] at hstep
-            simp only [OracleComp.mem_supportWith_bind_iff] at hstep
-            obtain ⟨nf, _, pf?, _, hpost⟩ := hstep
-            cases pf? with
-            | none =>
-              obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpost)
-              dsimp only; omega
-            | some pf =>
-              obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpost)
+        · exact hpure_le hstep
+        · rcases hidx : List.findLastMatchIdx? _ anchors with _ | idx <;> rw [hidx] at hstep
+          · exact hpure_le hstep
+          · supp_cases hstep with ⟨_, _, pf?, _, hpost⟩
+            rcases pf? with _ | pf
+            · exact hpure_le hpost
+            · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpost)
               dsimp only
               enc_len [encIhatUnlinkQuery, encOfEquiv_apply, ihatUnlinkQueryEquivSum,
                 Equiv.coe_fn_mk, encIhatUnlinkSimState, ihatUnlinkSimStateEquiv,
                 encIhatUnlinkNormRecord_apply] at hqCap ⊢
   | challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
     rw [hq] at hres hqCap
-    simp only [OracleComp.mem_supportWith_map_iff] at hres
-    obtain ⟨⟨r, st'⟩, hstep, hpair⟩ := hres
-    cases hpair
+    supp_cases hres with ⟨⟨r, st'⟩, hstep, rfl⟩
     simp only [ihatUnlinkSimStep] at hstep
-    cases h0 : st.tokens[tid0]? with
-    | none =>
-      rw [h0] at hstep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-      dsimp only; omega
-    | some ht0 => cases h1 : st.tokens[tid1]? with
-      | none =>
-        rw [h0, h1] at hstep
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-        dsimp only; omega
-      | some ht1 =>
-        rw [h0, h1] at hstep
-        dsimp only at hstep
-        have hchalGrow :
-            (encIhatUnlinkSimState { st with
-              chalQueries := ⟨tid0, tid1, ctxRed, showIndex0, showIndex1⟩ ::
-                st.chalQueries }).length ≤
-              (encIhatUnlinkSimState st).length + 8 * qCap + 48 := by
-          enc_len [encIhatUnlinkQuery, encOfEquiv_apply, ihatUnlinkQueryEquivSum,
+    rcases h0 : st.tokens[tid0]? with _ | ht0 <;> simp only [h0] at hstep
+    · exact hpure_le hstep
+    · rcases h1 : st.tokens[tid1]? with _ | ht1 <;> simp only [h1] at hstep
+      · exact hpure_le hstep
+      · let stC := { st with chalQueries :=
+          ⟨tid0, tid1, ctxRed, showIndex0, showIndex1⟩ :: st.chalQueries }
+        have hchalPure : ∀ {α} {r a : α} {st' : IhatUnlinkSimState wordIhatCarriers},
+            (r, st') ∈ (pure (a, stC) : FunctionOracleComp Unit _).support →
+            (encIhatUnlinkSimState st').length ≤
+              (encIhatUnlinkSimState st).length + 8 * qCap + 8 * nfCap + 8 * cidCap + 4 * comCap +
+                48 := fun {_ _ _ _} hm => by
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hm)
+          enc_len [stC, encIhatUnlinkQuery, encOfEquiv_apply, ihatUnlinkQueryEquivSum,
             Equiv.coe_fn_mk, encIhatUnlinkSimState, ihatUnlinkSimStateEquiv,
             encIhatUnlinkChalRecord_apply] at hqCap ⊢
         split at hstep
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-          dsimp only; omega
+        · exact hpure_le hstep
         · split at hstep
-          · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-            dsimp only; omega
-          · cases hidx : List.findLastMatchIdx? _ anchors with
-            | none =>
-              rw [hidx] at hstep
-              obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hstep)
-              dsimp only; omega
-            | some idx =>
-              rw [hidx] at hstep
-              simp only [OracleComp.mem_supportWith_bind_iff] at hstep
-              obtain ⟨nf, _, pf?, _, hpost⟩ := hstep
-              cases pf? <;>
-                · obtain ⟨_, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hpost)
-                  dsimp only; omega
-
-/-- Transport `IhatUnlinkSimState` from `wordIhatCarriers` (`Nullifier := List Bool`) to
-`wordIhatCarriersOf (BitString nfWidth)` (none of the state fields mention `Nullifier`). -/
-def ihatSimStateToFixedNf (nfWidth : ℕ) (st : IhatUnlinkSimState wordIhatCarriers) :
-    IhatUnlinkSimState (wordIhatCarriersOf (BitString nfWidth)) where
-  pending := st.pending.map fun o => o.map fun p => ⟨p.cid, p.pk, p.ctxIss, p.nfKey, p.c⟩
-  tokens := st.tokens.map fun t => ⟨t.cid, t.pk, t.ctxIss, t.nfKey, t.c, t.sig⟩
-  normQueries := st.normQueries.map fun r => ⟨r.tid, r.ctxRed, r.showIndex⟩
-  chalQueries := st.chalQueries.map fun r =>
-    ⟨r.tid0, r.tid1, r.ctxRed, r.showIndex0, r.showIndex1⟩
-
-/-- Challenge-collision check is preserved by `ihatSimStateToFixedNf`. -/
-theorem ihatSimStateToFixedNf_collides (nfWidth : ℕ)
-    (qs : List (IHAT.UnlinkChalRecord wordIhatTypes)) (tid : ℕ) (ctxRed : List Bool)
-    (showIndex : ℕ) :
-    IHAT.collidesWithChallenge
-      (T := ihatTypes (wordIhatCarriersOf (BitString nfWidth)))
-      (qs.map fun r => ⟨r.tid0, r.tid1, r.ctxRed, r.showIndex0, r.showIndex1⟩)
-      tid ctxRed showIndex =
-    IHAT.collidesWithChallenge qs tid ctxRed showIndex := by
-  induction qs with
-  | nil => rfl
-  | cons hd tl ih =>
-    simp only [List.map_cons, IHAT.collidesWithChallenge, List.any_cons]
-    exact congrArg (_ || ·) ih
-
-/-- Challenge-pattern preservation check is invariant under `ihatSimStateToFixedNf`. -/
-theorem ihatSimStateToFixedNf_pattern (nfWidth : ℕ)
-    (qs : List (IHAT.UnlinkChalRecord wordIhatTypes)) (tid0 tid1 : ℕ) (ctxRed : List Bool)
-    (showIndex0 showIndex1 : ℕ) :
-    IHAT.preservesChallengePattern
-      (T := ihatTypes (wordIhatCarriersOf (BitString nfWidth)))
-      (qs.map fun r => ⟨r.tid0, r.tid1, r.ctxRed, r.showIndex0, r.showIndex1⟩)
-      tid0 tid1 ctxRed showIndex0 showIndex1 =
-    IHAT.preservesChallengePattern qs tid0 tid1 ctxRed showIndex0 showIndex1 := by
-  induction qs with
-  | nil => rfl
-  | cons hd tl ih =>
-    simp only [List.map_cons, IHAT.preservesChallengePattern, List.all_cons]
-    exact congrArg (_ && ·) ih
-
-/-- Normal-redemption log membership is invariant under `ihatSimStateToFixedNf`. -/
-theorem ihatSimStateToFixedNf_mem_norm (nfWidth : ℕ)
-    (qs : List (IHAT.UnlinkNormRecord wordIhatTypes)) (tid : ℕ) (ctxRed : List Bool)
-    (showIndex : ℕ) :
-    (⟨tid, ctxRed, showIndex⟩ :
-        IHAT.UnlinkNormRecord (ihatTypes (wordIhatCarriersOf (BitString nfWidth)))) ∈
-      (qs.map fun r => ⟨r.tid, r.ctxRed, r.showIndex⟩) ↔
-    (⟨tid, ctxRed, showIndex⟩ : IHAT.UnlinkNormRecord wordIhatTypes) ∈ qs := by
-  constructor
-  · intro h
-    obtain ⟨r, hr, heq⟩ := List.mem_map.mp h
-    rcases r with ⟨t, c, s⟩
-    cases heq
-    exact hr
-  · intro h
-    exact List.mem_map.mpr ⟨⟨tid, ctxRed, showIndex⟩, h, rfl⟩
+          · exact hchalPure hstep
+          · rcases hidx : List.findLastMatchIdx? _ anchors with _ | idx <;> rw [hidx] at hstep
+            · exact hchalPure hstep
+            · supp_cases hstep with ⟨_, _, pf?, _, hpost⟩
+              cases pf? <;> exact hchalPure hpost
 
 /-- Wrapper around `ihatUnlinkSimStepWord_state_growth` when `hdc` only needs to hold for
 commitment messages bounded by `2 * nfCap + 1 + qCap`. -/
-theorem ihatUnlinkSimStepWord_state_growth_of_bounded_commit (cfg : WordIhatConfig) (n : ℕ)
+private theorem ihatUnlinkSimStepWord_state_growth_of_bounded_commit (cfg : WordIhatConfig) (n : ℕ)
     (ck : List Bool) (b : Bool)
     {sampleKey : FunctionOracleComp Unit (List Bool)}
     {doCommit : IhatComMsg (List Bool) (List Bool) → FunctionOracleComp Unit (ℕ × List Bool)}
@@ -1577,24 +1374,129 @@ theorem ihatUnlinkSimStepWord_state_growth_of_bounded_commit (cfg : WordIhatConf
     cases hq : ihatUnlinkQueryDecoder.decode req.2 with
     | issueStart pk ctxIss =>
       rw [hq] at hres hqCap
-      simp only [OracleComp.mem_supportWith_map_iff, ihatUnlinkSimStep,
-        OracleComp.mem_supportWith_bind_iff] at hres ⊢
-      obtain ⟨p, ⟨nfKey, hnf, cidc, hcidc, pf, hpf, hpure⟩, hpair⟩ := hres
+      simp only [ihatUnlinkSimStep] at hres ⊢
+      supp_cases hres with ⟨p, ⟨nfKey, hnf, cidc, hcidc, pf, hpf, hpure⟩, rfl⟩
       have hnfL := hsk nfKey hnf
       have hctxL : ctxIss.length ≤ qCap := by
         enc_len [encIhatUnlinkQuery, encOfEquiv_apply, ihatUnlinkQueryEquivSum,
           Equiv.coe_fn_mk] at hqCap
       have hmLen : (encIhatComMsg ⟨nfKey, ctxIss⟩).length ≤ M := by
         enc_len [encIhatComMsg_apply, M]
-      refine ⟨p, ⟨nfKey, hnf, cidc, ?_, pf, hpf, hpure⟩, hpair⟩
-      simpa only [doCommit', hmLen, ↓reduceIte] using hcidc
-    | issueFinish pid resp =>
-      rw [hq] at hres; exact hres
-    | redeem tid anchors ctxRed chal showIndex maxShows =>
-      rw [hq] at hres; exact hres
+      refine OracleComp.mem_supportWith_map_iff.mpr ⟨p, ?_, rfl⟩
+      exact OracleComp.mem_supportWith_bind_iff.mpr ⟨nfKey, hnf,
+        OracleComp.mem_supportWith_bind_iff.mpr ⟨cidc,
+          by simpa only [doCommit', hmLen, ↓reduceIte] using hcidc,
+          OracleComp.mem_supportWith_bind_iff.mpr ⟨pf, hpf, hpure⟩⟩⟩
+    | issueFinish pid resp => rw [hq] at hres; exact hres
+    | redeem tid anchors ctxRed chal showIndex maxShows => rw [hq] at hres; exact hres
     | challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
       rw [hq] at hres; exact hres
   exact ihatUnlinkSimStepWord_state_growth cfg n ck b req st hqCap hsk hdc' hres'
+
+/-- Shared uniform strict oracle-PPT certificate for an `IHAT-UNLINK` word game loop: sample a
+random bit `b ← ProbComp.uniform Bool`, interpret `A n ck` under `ihatUnlinkSimStepWord`, and
+return `decide (res.1 = b)`. -/
+theorem isOraclePPTOn_ihatUnlinkGameLoopWord (cfg : WordIhatConfig)
+    {sampleKey : (ℕ × List Bool) × Bool → FunctionOracleComp Unit (List Bool)}
+    {doCommit : (ℕ × List Bool) × Bool → IhatComMsg (List Bool) (List Bool) →
+      FunctionOracleComp Unit (ℕ × List Bool)}
+    {doIssueProve : (ℕ × List Bool) × Bool → ℕ → IhatIssueStmt (List Bool) (List Bool) →
+      FunctionOracleComp Unit (List Bool)}
+    {doDerive : (ℕ × List Bool) × Bool → ℕ → List Bool → IhatDeriveArg (List Bool) →
+      FunctionOracleComp Unit (List Bool)}
+    {doRedeemProve : (ℕ × List Bool) × Bool → ℕ →
+      IhatRedeemStmt (List Bool) (List Bool) (List Bool) (List Bool) →
+      IhatRedeemAux wordIhatCarriers → FunctionOracleComp Unit (Option (List Bool))}
+    (hskPpt : IsOraclePPTOn (encProd (encProd encUnary encBits) encBool) encBits sampleKey)
+    (hdcPpt : IsOraclePPTOn (encProd (encProd (encProd encUnary encBits) encBool) encIhatComMsg)
+      (encProd encNat encBits) (fun p => doCommit p.1 p.2))
+    (hdiPpt : IsOraclePPTOn
+      (encProd (encProd (encProd encUnary encBits) encBool) (encProd encNat encIhatIssueStmt))
+      encBits (fun p => doIssueProve p.1 p.2.1 p.2.2))
+    (hddPpt : IsOraclePPTOn
+      (encProd (encProd (encProd encUnary encBits) encBool)
+        (encProd encNat (encProd encBits encIhatDeriveArg)))
+      encBits (fun p => doDerive p.1 p.2.1 p.2.2.1 p.2.2.2))
+    (hdrPpt : IsOraclePPTOn
+      (encProd (encProd (encProd encUnary encBits) encBool)
+        (encProd encNat (encProd encIhatRedeemStmt encIhatRedeemAux)))
+      (encSilentOption encBits) (fun p => doRedeemProve p.1 p.2.1 p.2.2.1 p.2.2.2))
+    {nfCap cidCap comCap : ((ℕ × List Bool) × Bool) → List Bool → ℕ}
+    (hnfPoly : ComputableInPolyTime (fun p : ((ℕ × List Bool) × Bool) × List Bool => nfCap p.1 p.2)
+      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encUnary)
+    (hcidPoly : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool) × Bool) × List Bool => cidCap p.1 p.2)
+      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encUnary)
+    (hcomPoly : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool) × Bool) × List Bool => comCap p.1 p.2)
+      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encUnary)
+    (hsk : ∀ c w, ∀ nfKey ∈ (sampleKey c).support, nfKey.length ≤ nfCap c w)
+    (hdc : ∀ c w m,
+      (encIhatComMsg m).length ≤
+        2 * nfCap c w + 1 + (encIhatUnlinkQuery (ihatUnlinkQueryDecoder.decode w)).length →
+      ∀ cidc ∈ (doCommit c m).support,
+        (encNat cidc.1).length ≤ cidCap c w ∧ cidc.2.length ≤ comCap c w)
+    {A : WordIhatUnlinkAdversary} (hA : IsOraclePPT encBool A) :
+    IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBool
+      (fun p => do
+        let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
+        let res ←
+          (OracleComp.interpret
+            (OracleComp.sumHandler
+              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+              (ihatUnlinkSimStepWord cfg p.1 p.2 b
+                (sampleKey (p, b)) (doCommit (p, b)) (doIssueProve (p, b))
+                (doDerive (p, b)) (doRedeemProve (p, b))))
+            (A p.1 p.2)).run ⟨[], [], [], []⟩
+        return decide (res.1 = b)) := by
+  let encP := encProd encUnary encBits
+  let encC := encProd encP encBool
+  have hhand := isOraclePPTOn_ihatUnlinkSimStepWord cfg
+    (callerEnc := encC) (n := fun c => c.1.1) (ck := fun c => c.1.2) (b := fun c => c.2)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) hskPpt hdcPpt hdiPpt hddPpt hdrPpt
+  let growth (c : (ℕ × List Bool) × Bool) (w : List Bool) : ℕ :=
+    8 * (encIhatUnlinkQuery (ihatUnlinkQueryDecoder.decode w)).length +
+      8 * nfCap c w + 8 * cidCap c w + 4 * comCap c w + 48
+  have hgrowthPoly : PolyBounded
+      (fun pair : ((ℕ × List Bool) × Bool) × List Bool => (encProd encC encBits pair).length)
+      (fun ⟨a, w⟩ => growth a w) :=
+    (by dsimp only [growth]; fun_prop : ComputableInPolyTime
+      (fun pair : ((ℕ × List Bool) × Bool) × List Bool => growth pair.1 pair.2)
+      (encProd encC encBits) encUnary).polyBounded
+  have hsim : IsOraclePPTOn encC (encProd encBool encIhatUnlinkSimState)
+      (fun c => (OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+          (ihatUnlinkSimStepWord cfg c.1.1 c.1.2 c.2
+            (sampleKey c) (doCommit c) (doIssueProve c) (doDerive c) (doRedeemProve c)))
+        (A c.1.1 c.1.2)).run ⟨[], [], [], []⟩) := by
+    refine hA.on.run_interpret_preprocess_open_of_bounded_growth
+      (input := encC) (prepare := Prod.fst) (growth := growth) (by realize_ppt)
+      (hhand.of_eq fun ⟨_, _, _⟩ => rfl)
+      (ComputableInPolyTime.const (⟨[], [], [], []⟩ : IhatUnlinkSimState wordIhatCarriers))
+      (fun _ _ => True) (fun _ => trivial) hgrowthPoly ?_
+    intro c req st _ res hres
+    refine ⟨trivial, le_trans
+      (ihatUnlinkSimStepWord_state_growth_of_bounded_commit cfg c.1.1 c.1.2 c.2 req st
+        (le_refl _) (hsk c req.2) (hdc c req.2) hres)
+      (by dsimp only [growth]; omega)⟩
+  have hcont : IsOraclePPTOn (Operation := Unit) encC encBool
+      (fun c => do
+        let res ←
+          (OracleComp.interpret
+            (OracleComp.sumHandler
+              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+              (ihatUnlinkSimStepWord cfg c.1.1 c.1.2 c.2
+                (sampleKey c) (doCommit c) (doIssueProve c) (doDerive c) (doRedeemProve c)))
+            (A c.1.1 c.1.2)).run ⟨[], [], [], []⟩
+        return decide (res.1 = c.2)) :=
+    IsOraclePPTOn.bind_with (middle := encProd encBool encIhatUnlinkSimState) hsim
+      (by realize_ppt : ComputableInPolyTime
+        (fun p : ((ℕ × List Bool) × Bool) × Bool × IhatUnlinkSimState wordIhatCarriers =>
+          decide (p.2.1 = p.1.2))
+        (encProd encC (encProd encBool encIhatUnlinkSimState)) encBool).isOraclePPTOn
+  exact IsOraclePPTOn.bind_with (middle := encBool)
+    (isPPTOn_uniform_bool encP).isOraclePPTOn hcont
 
 end SharedSimStep
 
@@ -1673,21 +1575,21 @@ theorem exists_ihatZKReplyBound (cfg : WordIhatConfig) :
   let witPad (n : ℕ) : ℕ := 2 * (cnf * (n + 1) ^ dnf) + 2 * (co * (n + 1) ^ do_) + 8
   let zkBound (n L : ℕ) : ℕ :=
     comB n L + (issB n (L + witPad n) + 2) + (redB n (2 * L + witPad n) + 2)
-  have hpoly : ComputableInPolyTime (fun p : ℕ × ℕ => zkBound p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-    dsimp only [zkBound, witPad]; fun_prop
-  refine ⟨zkBound, hpoly, fun n L₁ L₂ hL => ?_, fun n ck m r hr => ?_,
-    fun n ck cid stmt nfKey r pf hnf hr hpf => ?_, fun n ck cid stmt pf hpf => ?_,
-    fun n ck cid stmt aux nfKey r pf hnf hr hpf => ?_, fun n ck cid stmt aux pf hpf => ?_⟩
-  · have h1 := hcomMono n L₁ L₂ hL
-    have h2 := hissMono n (L₁ + witPad n) (L₂ + witPad n) (by omega)
-    have h3 := hredMono n (2 * L₁ + witPad n) (2 * L₂ + witPad n) (by omega)
-    dsimp only [zkBound]; omega
+  refine ⟨zkBound, by dsimp only [zkBound, witPad]; fun_prop, fun n L₁ L₂ hL => ?_,
+    fun n ck m r hr => ?_, fun n ck cid stmt nfKey r pf hnf hr hpf => ?_,
+    fun n ck cid stmt pf hpf => ?_, fun n ck cid stmt aux nfKey r pf hnf hr hpf => ?_,
+    fun n ck cid stmt aux pf hpf => ?_⟩
+  · have := hcomMono n L₁ L₂ hL
+    have := hissMono n (L₁ + witPad n) (L₂ + witPad n) (by omega)
+    have := hredMono n (2 * L₁ + witPad n) (2 * L₂ + witPad n) (by omega)
+    dsimp only [zkBound]
+    omega
   · have hq : ck.length + (encIhatComMsg m).length ≤
         ck.length + (encIhatZKQuery (.commit m)).length := by
       enc_len [encIhatZKQuery, encOfEquiv_apply, ihatZKQueryEquivSum, Equiv.coe_fn_mk]
-    exact (hcomB n ck (encIhatComMsg m) r hr).trans ((hcomMono n _ _ hq).trans (by
-      dsimp only [zkBound]; omega))
+    have := (hcomB n ck (encIhatComMsg m) r hr).trans (hcomMono n _ _ hq)
+    dsimp only [zkBound]
+    omega
   · have hnfL := hnfLen n nfKey hnf
     have hrL := hopenLen n r hr
     simp only [encUnary_apply, List.length_replicate, encBits_apply] at hnfL hrL
@@ -1695,15 +1597,17 @@ theorem exists_ihatZKReplyBound (cfg : WordIhatConfig) :
         ck.length + (encIhatZKQuery (.prove [cid] (.inl stmt) (.inl ()))).length + witPad n := by
       enc_len [encIhatZKQuery, encOfEquiv_apply, ihatZKQueryEquivSum, Equiv.coe_fn_mk,
         encIhatZKStmt, encIhatIssueWit_apply, witPad]
-    have hp := (hissP n ck (encIhatIssueStmt stmt) (encIhatIssueWit ⟨nfKey, r⟩) pf hpf).trans
+    have := (hissP n ck (encIhatIssueStmt stmt) (encIhatIssueWit ⟨nfKey, r⟩) pf hpf).trans
       (hissMono n _ _ harg)
-    dsimp only [zkBound]; omega
+    dsimp only [zkBound]
+    omega
   · have harg : ck.length + (encIhatIssueStmt stmt).length ≤
         ck.length + (encIhatZKQuery (.prove [cid] (.inl stmt) (.inl ()))).length + witPad n := by
       enc_len [encIhatZKQuery, encOfEquiv_apply, ihatZKQueryEquivSum, Equiv.coe_fn_mk,
         encIhatZKStmt]
-    have hp := (hissS n ck (encIhatIssueStmt stmt) pf hpf).trans (hissMono n _ _ harg)
-    dsimp only [zkBound]; omega
+    have := (hissS n ck (encIhatIssueStmt stmt) pf hpf).trans (hissMono n _ _ harg)
+    dsimp only [zkBound]
+    omega
   · have hnfL := hnfLen n nfKey hnf
     have hrL := hopenLen n r hr
     simp only [encUnary_apply, List.length_replicate, encBits_apply] at hnfL hrL
@@ -1713,17 +1617,19 @@ theorem exists_ihatZKReplyBound (cfg : WordIhatConfig) :
           witPad n := by
       enc_len [encIhatZKQuery, encOfEquiv_apply, ihatZKQueryEquivSum, Equiv.coe_fn_mk,
         encIhatZKStmt, encIhatZKAux, encIhatRedeemWit_apply, encIhatRedeemAux_apply, witPad]
-    have hp := (hredP n ck (encIhatRedeemStmt stmt)
+    have := (hredP n ck (encIhatRedeemStmt stmt)
       (encIhatRedeemWit ⟨aux.anchorIdx, nfKey, r, aux.showIndex, aux.sig⟩) pf hpf).trans
       (hredMono n _ _ harg)
-    dsimp only [zkBound]; omega
+    dsimp only [zkBound]
+    omega
   · have harg : ck.length + (encIhatRedeemStmt stmt).length ≤
         2 * (ck.length + (encIhatZKQuery (.prove [cid] (.inr stmt) (.inr aux))).length) +
           witPad n := by
       enc_len [encIhatZKQuery, encOfEquiv_apply, ihatZKQueryEquivSum, Equiv.coe_fn_mk,
         encIhatZKStmt]
-    have hp := (hredS n ck (encIhatRedeemStmt stmt) pf hpf).trans (hredMono n _ _ harg)
-    dsimp only [zkBound]; omega
+    have := (hredS n ck (encIhatRedeemStmt stmt) pf hpf).trans (hredMono n _ _ harg)
+    dsimp only [zkBound]
+    omega
 
 /-- Derive a unary polynomial-time query bound `Q n` covering `(A n ck).IsQueryBounded (Q n)` for
 every supported commitment key `ck ∈ (cfg.com.keyGen n).eval.support` from `hA : IsOraclePPT`. -/
