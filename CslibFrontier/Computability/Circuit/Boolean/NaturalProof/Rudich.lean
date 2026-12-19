@@ -52,7 +52,8 @@ Rudich's demi-bit / no-`NP/poly`-natural-proofs conjecture (`∀ C, IsNatural (N
   was not verified offline and exact source-to-Lean alignment (including `NP/poly` vs `NP/qpoly`
   quantifiers) is tracked in issue `#1774`.
 
-Every consequence below explicitly assumes `RudichConjecture` and is NOT unconditional:
+The two implications have different hypotheses. The first derives `RudichConjecture` from a
+generator assumption. The second uses `RudichConjecture` to obtain conditional barriers.
 
 1. **Super-bit PRG foundation (`Cslib.Circuits.Boolean.Rudich`, `rudichConjecture_of_nondetPRG`):**
    - `Rudich.IsNondetCircuitTest`, `Rudich.oneSidedAdvantage`, `Rudich.SecureOneSided`, and
@@ -73,11 +74,6 @@ Every consequence below explicitly assumes `RudichConjecture` and is NOT uncondi
      `Cslib.MCSP.SolvesOnAverage` (`ZeroErrorAverageCase.lean`), no zero-error average-case decider
      for `MCSP[s]` with unknown fraction at most `1 / 3` at any super-polynomial threshold
      `s n ≤ 2 ^ n / (5 * n)` has its certified-hard language in `NP/poly`.
-
-Proof-complexity and structural consequences (`coNP ⊄ NP/poly`, `MCSP ∉ coNP/poly`, and worst-case /
-dense average-case `ttCNF` lower bounds for uniform and non-uniform proof systems) are proved in
-`CslibFrontier.Logics.Propositional.ExtendedFrege.TruthTable` and
-`CslibFrontier.Logics.Propositional.ExtendedFrege.RudichConsequences`.
 
 ## Main definitions
 
