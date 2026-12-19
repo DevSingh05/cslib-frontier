@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Sigma
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.ExpectPi
 
 /-!
 # Multilevel Talagrand Functions (`arXiv:2511.04558`)
@@ -163,7 +163,7 @@ structure MultiplexerTree (n r ℓ : ℕ) where
   deriving DecidableEq
 
 /-- Equivalence between `MultiplexerTree n r ℓ` and raw edge-label assignments. -/
-@[expose] def multiplexerTreeEquiv (n r ℓ : ℕ) :
+def multiplexerTreeEquiv (n r ℓ : ℕ) :
     MultiplexerTree n r ℓ ≃ (EdgeId (2 ^ r) ℓ → Fin r → Fin n) where
   toFun M := M.label
   invFun f := ⟨f⟩
@@ -173,13 +173,13 @@ structure MultiplexerTree (n r ℓ : ℕ) where
 /-- Applying `multiplexerTreeEquiv` projects the `label` field. -/
 @[simp, scoped grind =]
 theorem multiplexerTreeEquiv_apply {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) :
-    multiplexerTreeEquiv n r ℓ M = M.label :=
+    multiplexerTreeEquiv n r ℓ M = M.label := by
   rfl
 
 /-- Applying `(multiplexerTreeEquiv n r ℓ).symm` wraps a raw edge-label assignment. -/
 @[simp, scoped grind =]
 theorem multiplexerTreeEquiv_symm_apply {n r ℓ : ℕ} (f : EdgeId (2 ^ r) ℓ → Fin r → Fin n) :
-    (multiplexerTreeEquiv n r ℓ).symm f = ⟨f⟩ :=
+    (multiplexerTreeEquiv n r ℓ).symm f = ⟨f⟩ := by
   rfl
 
 instance instFintypeMultiplexerTree (n r ℓ : ℕ) : Fintype (MultiplexerTree n r ℓ) :=
@@ -188,16 +188,6 @@ instance instFintypeMultiplexerTree (n r ℓ : ℕ) : Fintype (MultiplexerTree n
 instance instNonemptyMultiplexerTree {n r ℓ : ℕ} [Nonempty (Fin n)] :
     Nonempty (MultiplexerTree n r ℓ) :=
   ⟨⟨fun _ _ => Classical.arbitrary (Fin n)⟩⟩
-
-/-- Uniform expectation of a product over all coordinates of a finite function space factors into
-the product of coordinatewise expectations. -/
-theorem expect_prod_pi {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α]
-    (f : ι → α → ℝ) :
-    (𝔼 u : ι → α, ∏ i : ι, f i (u i)) = ∏ i : ι, 𝔼 a : α, f i a := by
-  simp only [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Nat.cast_pow,
-    Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ]
-  congr 1
-  exact (Fintype.prod_sum f).symm
 
 /-- Uniform expectation of a product of per-edge functions over `MultiplexerTree n r ℓ` factors
 across all tree edges `e : EdgeId (2 ^ r) ℓ`. -/
@@ -209,7 +199,7 @@ theorem expect_prod_multiplexerTree {n r ℓ : ℕ}
       (fun M => ∏ e : EdgeId (2 ^ r) ℓ, f e (M.label e))
       (fun L => ∏ e : EdgeId (2 ^ r) ℓ, f e (L e))
       (fun _ => rfl)]
-  exact expect_prod_pi f
+  exact (Fintype.prod_expect f).symm
 
 /-! ### Edge activation and multiplexer map `Γ_M` -/
 
@@ -430,11 +420,8 @@ private theorem multiplexerWalk_step_mono_false {N ℓ : ℕ}
       · simp [hy0]
       · have hy1 : #ay = 1 := by omega
         have heq : ay = ax := Finset.eq_of_subset_of_card_le hsub (by omega)
+        subst heq
         rw [dite_eq_right hy0, dite_eq_left hy1]
-        have hmin : ay.min' (Finset.card_pos.1 (by omega)) =
-            ax.min' (Finset.card_pos.1 (by omega)) :=
-          Finset.card_le_one.1 hx1.le _ (heq ▸ Finset.min'_mem _ _) _ (Finset.min'_mem _ _)
-        rw [hmin]
         exact hrec _
     · rw [dite_eq_right hx0, dite_eq_right hx1]
       simp
@@ -464,11 +451,8 @@ private theorem multiplexerWalk_step_mono_true {N ℓ : ℕ}
       rw [dite_eq_right hy0]
       by_cases hy1 : #ay = 1
       · have heq : ax = ay := Finset.eq_of_subset_of_card_le hsub (by omega)
+        subst heq
         rw [dite_eq_left hy1]
-        have hmin : ay.min' (Finset.card_pos.1 (by omega)) =
-            ax.min' (Finset.card_pos.1 (by omega)) :=
-          Finset.card_le_one.1 hy1.le _ (Finset.min'_mem _ _) _ (heq ▸ Finset.min'_mem _ _)
-        rw [hmin]
         exact hrec _
       · rw [dite_eq_right hy1]
         simp
@@ -645,5 +629,27 @@ theorem monotone_multilevelTalagrand_of_monotone {n r ℓ : ℕ} (M : Multiplexe
 theorem monotone_yesInstance {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
     (c : LeafBits (2 ^ r) ℓ) : Monotone (yesInstance M c) :=
   monotone_multilevelTalagrand_of_monotone M fun _ => monotone_const
+
+/-! ### Concrete executable sanity checks -/
+
+private def sampleTree : MultiplexerTree 4 1 1 where
+  label e _ :=
+    if e.1.val = 0 then
+      if e.2 (Fin.last e.1.val) = 0 then 0 else 2
+    else
+      if e.2 (Fin.last e.1.val) = 0 then 3 else 0
+
+private example :
+    multiplexerMap sampleTree ![false, false, false, false] = .zeroStar ∧
+    multiplexerMap sampleTree ![true, false, true, false] = .oneStar ∧
+    multiplexerMap sampleTree ![true, false, false, false] = .leaf ![0, 0] := by
+  decide
+
+private example :
+    (![true, false, false, false] : BitString 4) ≤ ![true, true, false, false] ∧
+    noInstance sampleTree 1 (fun _ => true) ![true, false, false, false] = true ∧
+    noInstance sampleTree 1 (fun _ => true) ![true, true, false, false] = false := by
+  refine ⟨fun i => ?_, by decide, by decide⟩
+  rcases i with ⟨_ | _ | _ | _ | _, hi⟩ <;> simp_all
 
 end Cslib.BitString.NearSqrtMono

@@ -14,7 +14,11 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Computability.PropertyTesting.Boolean.MonotonicityAndHypergrid
 import CslibFrontier.Computability.PropertyTesting.Monotonicity.LowerBound
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.ExpectPi
+import CslibFrontier.Foundations.Probability.CoordinateExpectation
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -39,14 +43,14 @@ at least `noDistConst ℓ`, where `noDistConst ℓ = 1 / (24 * 2 ^ (144 * ℓ)) 
    (`Boolean.MonotonicityAndHypergrid`), every direction `s : Fin n` has at least `2 ^ n / 6`
    lower endpoints `x` with `x s = false` whose entire `s`-edge `(x, update x s true)` lies inside
    the middle band `[n / 2 - √n, n / 2 + √n]`.
-2. **Exact tree-product factorization (`prob_both_reach_leaf_eq`):**
+2. **Exact tree-product factorization (`prob_both_reach_leaf_ge`):**
    For any `x ≤ x*` and any leaf `u`, `multiplexerMap M x = .leaf u ∧ multiplexerMap M x* = .leaf u`
    is equivalent to independent per-edge conditions across all `e : EdgeId (2 ^ r) ℓ`. Applying
    `expect_prod_multiplexerTree` factors the joint unique-activation probability across all `2 * ℓ`
    levels.
-3. **Single-level unique activation lower bound (`single_level_both_unique_ge`):**
-   Using elementary `Real.exp` bounds (`exp (-2 t) ≤ 1 - t` for `0 ≤ t ≤ 1 / 2` and
-   `(1 + t) ^ k ≤ exp (k t)`), for `n ≥ 36` (`r ≥ 6`) each level's joint unique-activation
+3. **Single-level unique activation lower bound (`single_level_prob_ge`):**
+   Using elementary `Real.exp` bounds (`Real.neg_sub_sq_le_log_one_sub` and
+   `Real.one_add_pow_le_exp`), for `n ≥ 36` (`r ≥ 6`) each level's joint unique-activation
    probability for a middle-band `s`-edge `(x, x*)` is at least `(1 / 2 ^ 72) / 2 ^ r`.
 4. **Expectation and reverse Markov (`expect_relDistMonotone_noInstance_ge`,
    `prob_far_noInstance_ge`):**
@@ -65,7 +69,6 @@ at least `noDistConst ℓ`, where `noDistConst ℓ = 1 / (24 * 2 ^ (144 * ℓ)) 
 
 ## Main results
 
-* `Cslib.BitString.NearSqrtMono.noDistConst_pos`: `0 < noDistConst ℓ`.
 * `Cslib.BitString.NearSqrtMono.card_middleBandEdgeLower_ge`: at least `2 ^ n / 6` edges in
   direction `s` lie inside the middle band for all `n ≥ 16`.
 * `Cslib.BitString.NearSqrtMono.expect_relDistMonotone_noInstance_ge`: expected distance to
@@ -106,7 +109,7 @@ scoped grind_pattern noDistConst_pos => noDistConst ℓ
 
 /-- Lower endpoints `x : BitString n` of edges in direction `s` whose both endpoints `x` and
 `update x s true` lie inside the middle band `[n / 2 - r, n / 2 + r]`. -/
-@[expose] def middleBandEdgeLower (n r : ℕ) (s : Fin n) : Finset (BitString n) :=
+def middleBandEdgeLower (n r : ℕ) (s : Fin n) : Finset (BitString n) :=
   univ.filter fun x => x s = false ∧ n / 2 - r ≤ weight x ∧ weight x + 1 ≤ n / 2 + r
 
 /-- Membership characterization for `middleBandEdgeLower`. -/
@@ -186,45 +189,17 @@ theorem card_middleBandEdgeLower_ge {n : ℕ} (hn : 16 ≤ n) (s : Fin n) :
   refine hrel.trans ?_
   exact div_le_div_of_nonneg_right (by exact_mod_cast hdist_le) (by positivity)
 
-/-- Relative distance to monotone is always at most `1`. -/
-private theorem relDistMonotone_le_one {n : ℕ} (f : BitString n → Bool) :
-    relDistMonotone f ≤ 1 := by
-  rw [relDistMonotone_eq, Fintype.card_fin, div_le_one (by positivity)]
-  have h1 : distMonotone f ≤ hammingDist f (fun _ => false) := distMonotone_le monotone_const
-  have h2 : hammingDist f (fun _ => false) ≤ 2 ^ n := by
-    calc hammingDist f (fun _ => false)
-        ≤ #(univ : Finset (BitString n)) := Finset.card_filter_le _ _
-      _ = 2 ^ n := by simp [Fintype.card_bool, Fintype.card_fin]
-  exact_mod_cast h1.trans h2
-
 /-! ### Elementary exponential inequalities -/
-
-private theorem exp_neg_two_mul_le_one_sub {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1 / 2) :
-    Real.exp (-(2 * t)) ≤ 1 - t := by
-  have hprod : (1 : ℝ) ≤ (1 - t) * (1 + 2 * t) := by nlinarith
-  have hexp : 1 + 2 * t ≤ Real.exp (2 * t) := by linarith [Real.add_one_le_exp (2 * t)]
-  have hmul : (1 : ℝ) ≤ (1 - t) * Real.exp (2 * t) :=
-    hprod.trans (mul_le_mul_of_nonneg_left hexp (by linarith))
-  have hpos : 0 < Real.exp (-(2 * t)) := Real.exp_pos _
-  calc Real.exp (-(2 * t))
-      = 1 * Real.exp (-(2 * t)) := (one_mul _).symm
-    _ ≤ (1 - t) * Real.exp (2 * t) * Real.exp (-(2 * t)) :=
-        mul_le_mul_of_nonneg_right hmul hpos.le
-    _ = 1 - t := by rw [mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, mul_one]
 
 private theorem exp_neg_two_mul_le_pow_one_sub {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1 / 2) (k : ℕ) :
     Real.exp (-(2 * (k : ℝ) * t)) ≤ (1 - t) ^ k := by
-  have h := pow_le_pow_left₀ (Real.exp_pos _).le (exp_neg_two_mul_le_one_sub ht0 ht1) k
+  have hbase : Real.exp (-(2 * t)) ≤ 1 - t :=
+    (Real.exp_le_exp.2 (by nlinarith [Real.neg_sub_sq_le_log_one_sub ht1])).trans_eq
+      (Real.exp_log (by linarith))
+  have h := pow_le_pow_left₀ (Real.exp_pos _).le hbase k
   rw [← Real.exp_natCast_mul] at h
   convert h using 2
   ring
-
-private theorem pow_one_add_le_exp {t : ℝ} (ht0 : 0 ≤ t) (k : ℕ) :
-    (1 + t) ^ k ≤ Real.exp ((k : ℝ) * t) := by
-  have hbase : 1 + t ≤ Real.exp t := by linarith [Real.add_one_le_exp t]
-  have h := pow_le_pow_left₀ (by linarith : (0 : ℝ) ≤ 1 + t) hbase k
-  rw [← Real.exp_natCast_mul] at h
-  exact h
 
 private theorem exp_three_lt_twenty_one : Real.exp 3 < 21 := by
   have he : Real.exp 1 < 2.72 := lt_trans Real.exp_one_lt_d9 (by norm_num)
@@ -252,25 +227,17 @@ private theorem inv_two_pow_72_le_exp_neg_48 : (1 : ℝ) / (2 : ℝ) ^ 72 ≤ Re
 
 /-! ### Single-edge and single-level unique activation probabilities -/
 
-private theorem expect_indicator_forall_eq {n r : ℕ} (hn : 0 < n) (b : Bool) (x : BitString n) :
+private theorem expect_indicator_forall_eq {n r : ℕ} (b : Bool) (x : BitString n) :
     (𝔼 v : Fin r → Fin n, if ∀ m : Fin r, x (v m) = b then (1 : ℝ) else 0) =
       ((#{i : Fin n | x i = b} : ℝ) / (n : ℝ)) ^ r := by
-  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  have hind : ∀ v : Fin r → Fin n,
+  have hprod : ∀ v : Fin r → Fin n,
       (if ∀ m : Fin r, x (v m) = b then (1 : ℝ) else 0) =
-        ∏ m : Fin r, if x (v m) = b then (1 : ℝ) else 0 := fun v => by
-    by_cases h : ∀ m : Fin r, x (v m) = b
-    · rw [ite_eq_left h]
-      exact (Finset.prod_eq_one fun m _ => ite_eq_left (h m)).symm
-    · rw [ite_eq_right h]
-      push Not at h
-      obtain ⟨m, hm⟩ := h
-      exact (Finset.prod_eq_zero (mem_univ m) (ite_eq_right hm)).symm
-  simp_rw [hind]
-  rw [expect_prod_pi (f := fun _ a => if x a = b then (1 : ℝ) else 0),
+        ∏ m : Fin r, if x (v m) = b then (1 : ℝ) else 0 :=
+    fun _ => by convert (Fintype.prod_boole (M₀ := ℝ)).symm
+  rw [Finset.expect_congr rfl fun v _ => hprod v,
+    ← Fintype.prod_expect (fun (_ : Fin r) (a : Fin n) => if x a = b then (1 : ℝ) else 0),
     Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-  congr 1
-  rw [Fintype.expect_eq_sum_div_card, Finset.sum_boole, Fintype.card_fin]
+  simp [Fintype.expect_eq_sum_div_card, Finset.sum_boole]
 
 private theorem div_pow_eq_two_mul_div_pow (c n : ℝ) (r : ℕ) :
     (c / n) ^ r = (2 * c / n) ^ r / (2 : ℝ) ^ r := by
@@ -293,30 +260,21 @@ private theorem lower_factor_ge_exp_neg_six {n c_lo : ℕ} (hn : 36 ≤ n)
   rw [div_pow_eq_two_mul_div_pow]
   refine div_le_div_of_nonneg_right ?_ h2r_pos.le
   by_cases hge : (n : ℝ) ≤ 2 * (c_lo : ℝ)
-  · have h1 : (1 : ℝ) ≤ 2 * (c_lo : ℝ) / (n : ℝ) := (one_le_div hn_pos).2 hge
-    exact (Real.exp_le_one_iff.2 (by norm_num)).trans (one_le_pow₀ h1)
+  · exact (Real.exp_le_one_iff.2 (by norm_num)).trans (one_le_pow₀ ((one_le_div hn_pos).2 hge))
   · push Not at hge
     set t : ℝ := 1 - 2 * (c_lo : ℝ) / (n : ℝ)
-    have ht0 : 0 ≤ t := by
-      dsimp only [t]
-      have : 2 * (c_lo : ℝ) / (n : ℝ) ≤ 1 := (div_le_one hn_pos).2 hge.le
-      linarith
-    have hnum : n ≤ 2 * c_lo + 2 * r + 1 := by omega
-    have hcast : (n : ℝ) ≤ 2 * (c_lo : ℝ) + 2 * (r : ℝ) + 1 := by exact_mod_cast hnum
+    have ht0 : 0 ≤ t := sub_nonneg.2 ((div_le_one hn_pos).2 hge.le)
+    have hcast : (n : ℝ) ≤ 2 * (c_lo : ℝ) + 2 * (r : ℝ) + 1 := by
+      exact_mod_cast (by omega : n ≤ 2 * c_lo + 2 * r + 1)
     have hr6r : (6 : ℝ) ≤ (r : ℝ) := by exact_mod_cast hr6
     have ht_le : t ≤ 3 / (r : ℝ) := by
       have hsub : t = ((n : ℝ) - 2 * (c_lo : ℝ)) / (n : ℝ) := by dsimp only [t]; field_simp
       rw [hsub, div_le_div_iff₀ hn_pos hr_pos]
       nlinarith
     have ht_half : t ≤ 1 / 2 := ht_le.trans (by rw [div_le_div_iff₀ hr_pos (by norm_num)]; linarith)
-    have hbase : 2 * (c_lo : ℝ) / (n : ℝ) = 1 - t := by dsimp only [t]; ring
-    rw [hbase]
-    calc Real.exp (-6)
-        ≤ Real.exp (-(2 * (r : ℝ) * t)) := by
-          apply Real.exp_le_exp.2
-          have : (r : ℝ) * t ≤ 3 := (le_div_iff₀' hr_pos).1 ht_le
-          linarith
-      _ ≤ (1 - t) ^ r := exp_neg_two_mul_le_pow_one_sub ht0 ht_half r
+    have hrt : (r : ℝ) * t ≤ 3 := (le_div_iff₀' hr_pos).1 ht_le
+    rw [show 2 * (c_lo : ℝ) / (n : ℝ) = 1 - t by dsimp only [t]; ring]
+    exact (Real.exp_le_exp.2 (by linarith)).trans (exp_neg_two_mul_le_pow_one_sub ht0 ht_half r)
 
 private theorem upper_factor_ge_exp_neg_42 {n c_hi : ℕ} (hn : 36 ≤ n)
     (hhi : c_hi ≤ n / 2 + Nat.sqrt n + 1) :
@@ -327,33 +285,28 @@ private theorem upper_factor_ge_exp_neg_42 {n c_hi : ℕ} (hn : 36 ≤ n)
   have hhi_le : ((c_hi : ℝ) / (n : ℝ)) ^ r ≤ Real.exp 3 / (2 : ℝ) ^ r := by
     rw [div_pow_eq_two_mul_div_pow]
     refine div_le_div_of_nonneg_right ?_ h2r_pos.le
-    have hnum : 2 * c_hi ≤ n + 2 * r + 2 := by omega
-    have hcast : 2 * (c_hi : ℝ) ≤ (n : ℝ) + 2 * (r : ℝ) + 2 := by exact_mod_cast hnum
+    have hcast : 2 * (c_hi : ℝ) ≤ (n : ℝ) + 2 * (r : ℝ) + 2 := by
+      exact_mod_cast (by omega : 2 * c_hi ≤ n + 2 * r + 2)
     have hfrac : 2 * (c_hi : ℝ) / (n : ℝ) ≤ 1 + 3 / (r : ℝ) := by
       rw [div_le_iff₀ hn_pos]
-      have h1 : (1 + 3 / (r : ℝ)) * (n : ℝ) = (n : ℝ) + 3 * (n : ℝ) / (r : ℝ) := by ring
-      rw [h1]
-      have h2 : 3 * (r : ℝ) ≤ 3 * (n : ℝ) / (r : ℝ) := by rw [le_div_iff₀ hr_pos]; nlinarith
-      linarith
-    have hexp := pow_one_add_le_exp (t := 3 / (r : ℝ)) (by positivity) r
-    have hrt : (r : ℝ) * (3 / (r : ℝ)) = 3 := by field_simp
-    exact (pow_le_pow_left₀ (by positivity) hfrac r).trans (by rwa [hrt] at hexp)
+      have : 3 * (r : ℝ) ≤ 3 * (n : ℝ) / (r : ℝ) := by rw [le_div_iff₀ hr_pos]; nlinarith
+      linarith [show (1 + 3 / (r : ℝ)) * (n : ℝ) = (n : ℝ) + 3 * (n : ℝ) / (r : ℝ) by ring]
+    have hexp := Real.one_add_pow_le_exp (x := 3 / (r : ℝ)) (by positivity) r
+    exact (pow_le_pow_left₀ (by positivity) hfrac r).trans
+      (by rwa [show (r : ℝ) * (3 / (r : ℝ)) = 3 by field_simp] at hexp)
   set p : ℝ := ((c_hi : ℝ) / (n : ℝ)) ^ r
-  have hp0 : 0 ≤ p := by positivity
   have h2r64 : (64 : ℝ) ≤ (2 : ℝ) ^ r := by
     exact_mod_cast Nat.pow_le_pow_right (by decide : 0 < 2) hr6
   have hp_half : p ≤ 1 / 2 := by
-    have he3 := exp_three_lt_twenty_one
-    have hdiv : Real.exp 3 / (2 : ℝ) ^ r ≤ 21 / 64 := by
+    have : Real.exp 3 / (2 : ℝ) ^ r ≤ 21 / 64 := by
       rw [div_le_div_iff₀ h2r_pos (by norm_num)]
-      nlinarith
+      nlinarith [exp_three_lt_twenty_one]
     linarith
-  have harg : -42 ≤ -(2 * ((2 ^ r - 1 : ℕ) : ℝ) * p) := by
-    have hsub : ((2 ^ r - 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ r := by exact_mod_cast Nat.sub_le (2 ^ r) 1
-    have hmul : ((2 ^ r - 1 : ℕ) : ℝ) * p ≤ Real.exp 3 :=
-      (mul_le_mul hsub hhi_le hp0 h2r_pos.le).trans_eq (by field_simp)
-    linarith [exp_three_lt_twenty_one]
-  exact (Real.exp_le_exp.2 harg).trans (exp_neg_two_mul_le_pow_one_sub hp0 hp_half (2 ^ r - 1))
+  have hsub : ((2 ^ r - 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ r := by exact_mod_cast Nat.sub_le (2 ^ r) 1
+  have hmul : ((2 ^ r - 1 : ℕ) : ℝ) * p ≤ Real.exp 3 :=
+    (mul_le_mul hsub hhi_le (by positivity) h2r_pos.le).trans_eq (by field_simp)
+  exact (Real.exp_le_exp.2 (by linarith [exp_three_lt_twenty_one])).trans
+    (exp_neg_two_mul_le_pow_one_sub (by positivity) hp_half (2 ^ r - 1))
 
 /-- Unified single-level unique activation bound for middle-band counts `c_lo, c_hi`. -/
 private theorem single_level_prob_ge {n c_lo c_hi : ℕ} (hn : 36 ≤ n)
@@ -399,105 +352,56 @@ private theorem snoc_nodePrefix_ne_of_ne {N ℓ : ℕ} (u : LeafId N ℓ) (j : F
   simp only [Fin.snoc_last, nodePrefix_apply] at hl
   exact hne hl
 
-private theorem leafEdgeCond_at_sibling {n r ℓ : ℕ} {u : LeafId (2 ^ r) ℓ} {x y : BitString n}
-    {j : Fin (2 * ℓ)} {a : Fin (2 ^ r)} {v : Fin r → Fin n} (hne : a ≠ u j)
-    (hc : leafEdgeCond u x y ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩ v) :
-    ¬ ∀ m : Fin r, (if targetBit j.val then y else x) (v m) = targetBit j.val := by
-  have hv1 := snoc_nodePrefix_ne_of_ne u j hne
-  have hv2 : Fin.init (Fin.snoc (α := fun _ => Fin (2 ^ r)) (nodePrefix u j.val j.isLt.le) a) =
-      nodePrefix u j.val j.isLt.le := funext fun i => by simp [Fin.init]
-  simpa only [leafEdgeCond, hv1, hv2, ↓reduceIte] using hc
+private theorem edgeActivated_and_iff {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
+    (e : EdgeId (2 ^ r) ℓ) {x y : BitString n} (hxy : x ≤ y) :
+    (edgeActivated M e x ∧ edgeActivated M e y) ↔
+      edgeActivated M e (if targetBit e.1.val then x else y) := by
+  cases htb : targetBit e.1.val with
+  | true => simpa using edgeActivated_mono_of_targetBit_true M htb hxy
+  | false => simpa using edgeActivated_anti_of_targetBit_false M htb hxy
+
+private theorem not_edgeActivated_and_iff {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
+    (e : EdgeId (2 ^ r) ℓ) {x y : BitString n} (hxy : x ≤ y) :
+    (¬ edgeActivated M e x ∧ ¬ edgeActivated M e y) ↔
+      ¬ edgeActivated M e (if targetBit e.1.val then y else x) := by
+  cases htb : targetBit e.1.val with
+  | true => simpa using fun hny hx => hny (edgeActivated_mono_of_targetBit_true M htb hxy hx)
+  | false => simpa using fun hnx hy => hnx (edgeActivated_anti_of_targetBit_false M htb hxy hy)
 
 private theorem both_reach_leaf_iff_forall_leafEdgeCond {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
     (u : LeafId (2 ^ r) ℓ) {x y : BitString n} (hxy : x ≤ y) :
     (multiplexerMap M x = .leaf u ∧ multiplexerMap M y = .leaf u) ↔
       ∀ e : EdgeId (2 ^ r) ℓ, leafEdgeCond u x y e (M.label e) := by
-  rw [multiplexerMap_eq_leaf_iff, multiplexerMap_eq_leaf_iff]
+  rw [multiplexerMap_eq_leaf_iff, multiplexerMap_eq_leaf_iff, ← forall_and]
+  have hlevel : ∀ j : Fin (2 * ℓ),
+      (activatedChildren M j (nodePrefix u j.val j.isLt.le) x = {u j} ∧
+        activatedChildren M j (nodePrefix u j.val j.isLt.le) y = {u j}) ↔
+        ∀ a : Fin (2 ^ r),
+          leafEdgeCond u x y ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩
+            (M.label ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩) := fun j => by
+    simp only [Finset.ext_iff, mem_activatedChildren, mem_singleton, ← forall_and]
+    refine forall_congr' fun a => ?_
+    by_cases ha : a = u j
+    · subst ha
+      simp only [snoc_nodePrefix u j.val j.isLt, leafEdgeCond, ↓reduceIte, iff_true]
+      exact edgeActivated_and_iff M _ hxy
+    · have hv1 := snoc_nodePrefix_ne_of_ne u j ha
+      have hv2 : Fin.init (Fin.snoc (α := fun _ => Fin (2 ^ r))
+          (nodePrefix u j.val j.isLt.le) a) = nodePrefix u j.val j.isLt.le :=
+        funext fun _ => by simp [Fin.init]
+      simp only [ha, iff_false, leafEdgeCond, hv1, hv2, ↓reduceIte]
+      exact not_edgeActivated_and_iff M _ hxy
+  simp_rw [hlevel]
   constructor
-  · rintro ⟨hx, hy⟩ ⟨j, v⟩
-    unfold leafEdgeCond
-    dsimp only
-    by_cases hv1 : v = nodePrefix u (j.val + 1) j.isLt
-    · rw [ite_eq_left hv1]
-      have hxj : edgeActivated M ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) (u j)⟩ x :=
-        mem_activatedChildren.1 (by rw [hx j]; exact mem_singleton_self _)
-      have hyj : edgeActivated M ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) (u j)⟩ y :=
-        mem_activatedChildren.1 (by rw [hy j]; exact mem_singleton_self _)
-      have heq : Fin.snoc (nodePrefix u j.val j.isLt.le) (u j) = nodePrefix u (j.val + 1) j.isLt :=
-        snoc_nodePrefix u j.val j.isLt
-      cases htb : targetBit j.val
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [hv1, ← heq]
-        simpa [edgeActivated, htb] using hyj
-      · simp only [↓reduceIte]
-        rw [hv1, ← heq]
-        simpa [edgeActivated, htb] using hxj
-    · rw [ite_eq_right hv1]
-      by_cases hv2 : Fin.init v = nodePrefix u j.val j.isLt.le
-      · rw [ite_eq_left hv2]
-        have hsnoc : Fin.snoc (nodePrefix u j.val j.isLt.le) (v (Fin.last j.val)) = v := by
-          rw [← hv2, Fin.snoc_init_self]
-        have hne : v (Fin.last j.val) ≠ u j := fun ha =>
-          hv1 (by rw [← hsnoc, ha, snoc_nodePrefix u j.val j.isLt])
-        have hnx : ¬ edgeActivated M ⟨j, v⟩ x := fun hact => by
-          have hm : v (Fin.last j.val) ∈ activatedChildren M j (nodePrefix u j.val j.isLt.le) x :=
-            mem_activatedChildren.2 (by rwa [hsnoc])
-          rw [hx j, mem_singleton] at hm
-          exact hne hm
-        have hny : ¬ edgeActivated M ⟨j, v⟩ y := fun hact => by
-          have hm : v (Fin.last j.val) ∈ activatedChildren M j (nodePrefix u j.val j.isLt.le) y :=
-            mem_activatedChildren.2 (by rwa [hsnoc])
-          rw [hy j, mem_singleton] at hm
-          exact hne hm
-        cases htb : targetBit j.val
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          simpa [edgeActivated, htb] using hnx
-        · simp only [↓reduceIte]
-          simpa [edgeActivated, htb] using hny
-      · rw [ite_eq_right hv2]
-        trivial
-  · intro hall
-    constructor <;> intro j <;> ext a <;> simp only [mem_activatedChildren, mem_singleton]
-    · constructor
-      · intro hact
-        by_contra hne
-        have hc := leafEdgeCond_at_sibling hne (hall ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩)
-        cases htb : targetBit j.val
-        · simp only [htb, Bool.false_eq_true, ↓reduceIte] at hc
-          exact hc (by simpa [edgeActivated, htb] using hact)
-        · simp only [htb, ↓reduceIte] at hc
-          exact hc (by simpa [edgeActivated, htb] using
-            edgeActivated_mono_of_targetBit_true M htb hxy hact)
-      · rintro rfl
-        have hc := hall ⟨j, nodePrefix u (j.val + 1) j.isLt⟩
-        simp only [leafEdgeCond, ↓reduceIte] at hc
-        rw [snoc_nodePrefix u j.val j.isLt]
-        cases htb : targetBit j.val
-        · simp only [htb, Bool.false_eq_true, ↓reduceIte] at hc
-          exact edgeActivated_anti_of_targetBit_false M htb hxy
-            (by simpa [edgeActivated, htb] using hc)
-        · simp only [htb, ↓reduceIte] at hc
-          simpa [edgeActivated, htb] using hc
-    · constructor
-      · intro hact
-        by_contra hne
-        have hc := leafEdgeCond_at_sibling hne (hall ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩)
-        cases htb : targetBit j.val
-        · simp only [htb, Bool.false_eq_true, ↓reduceIte] at hc
-          exact hc (by simpa [edgeActivated, htb] using
-            edgeActivated_anti_of_targetBit_false M htb hxy hact)
-        · simp only [htb, ↓reduceIte] at hc
-          exact hc (by simpa [edgeActivated, htb] using hact)
-      · rintro rfl
-        have hc := hall ⟨j, nodePrefix u (j.val + 1) j.isLt⟩
-        simp only [leafEdgeCond, ↓reduceIte] at hc
-        rw [snoc_nodePrefix u j.val j.isLt]
-        cases htb : targetBit j.val
-        · simp only [htb, Bool.false_eq_true, ↓reduceIte] at hc
-          simpa [edgeActivated, htb] using hc
-        · simp only [htb, ↓reduceIte] at hc
-          exact edgeActivated_mono_of_targetBit_true M htb hxy
-            (by simpa [edgeActivated, htb] using hc)
+  · rintro hall ⟨j, v⟩
+    by_cases hv2 : Fin.init v = nodePrefix u j.val j.isLt.le
+    · have hsnoc : Fin.snoc (nodePrefix u j.val j.isLt.le) (v (Fin.last j.val)) = v := by
+        rw [← hv2, Fin.snoc_init_self]
+      simpa only [hsnoc] using hall j (v (Fin.last j.val))
+    · have hv1 : v ≠ nodePrefix u (j.val + 1) j.isLt :=
+        fun h => hv2 (by rw [h]; funext i; rfl)
+      simp [leafEdgeCond, hv1, hv2]
+  · exact fun hall j a => hall ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩
 
 /-- Level-`j` product factor in `expect_prod_multiplexerTree` for `leafEdgeCond`. -/
 private theorem prod_level_leafEdgeCond_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s : Fin n)
@@ -511,54 +415,38 @@ private theorem prod_level_leafEdgeCond_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s : Fi
   dsimp only
   let r := Nat.sqrt n
   let y := update x s true
-  have hn_pos : 0 < n := by omega
-  have : Nonempty (Fin n) := ⟨⟨0, hn_pos⟩⟩
+  have : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
   obtain ⟨hxs, hlo, hhi⟩ := mem_middleBandEdgeLower.1 hx
   have hwy : weight y = weight x + 1 := weight_update_true hxs
-  let eSnoc : NodeId (2 ^ r) j.val × Fin (2 ^ r) ≃ NodeId (2 ^ r) (j.val + 1) :=
-    ⟨fun p => Fin.snoc p.1 p.2, fun v => (Fin.init v, v (Fin.last j.val)),
-      fun ⟨p, a⟩ => Prod.ext (by simp) (by simp),
-      fun v => Fin.snoc_init_self v⟩
-  rw [← Fintype.prod_equiv eSnoc
-      (fun p => 𝔼 w : Fin r → Fin n, if leafEdgeCond u x y ⟨j, eSnoc p⟩ w then (1 : ℝ) else 0)
+  rw [← Fintype.prod_equiv (Fin.snocEquiv (fun _ : Fin (j.val + 1) => Fin (2 ^ r)))
+      (fun p =>
+        𝔼 w : Fin r → Fin n, if leafEdgeCond u x y ⟨j, Fin.snoc p.2 p.1⟩ w then (1 : ℝ) else 0)
       (fun v => 𝔼 w : Fin r → Fin n, if leafEdgeCond u x y ⟨j, v⟩ w then (1 : ℝ) else 0)
       (fun _ => rfl),
-    Fintype.prod_prod_type]
-  rw [Finset.prod_eq_single (nodePrefix u j.val j.isLt.le)]
+    Fintype.prod_prod_type, Finset.prod_comm,
+    Finset.prod_eq_single (nodePrefix u j.val j.isLt.le)]
   · rw [← Finset.mul_prod_erase univ _ (mem_univ (u j))]
     have hmain :
         (𝔼 w : Fin r → Fin n,
-          if leafEdgeCond u x y ⟨j, eSnoc (nodePrefix u j.val j.isLt.le, u j)⟩ w then (1 : ℝ)
+          if leafEdgeCond u x y ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) (u j)⟩ w then (1 : ℝ)
           else 0) =
         ((#{i : Fin n | (if targetBit j.val then x else y) i = targetBit j.val} : ℝ) / n) ^ r := by
-      have heq : eSnoc (nodePrefix u j.val j.isLt.le, u j) = nodePrefix u (j.val + 1) j.isLt :=
-        snoc_nodePrefix u j.val j.isLt
-      simp only [leafEdgeCond, heq, ↓reduceIte]
-      exact expect_indicator_forall_eq hn_pos (targetBit j.val)
-        (if targetBit j.val then x else y)
+      simp only [leafEdgeCond, snoc_nodePrefix u j.val j.isLt, ↓reduceIte]
+      exact expect_indicator_forall_eq (targetBit j.val) (if targetBit j.val then x else y)
     have hother : ∀ a ∈ univ.erase (u j),
         (𝔼 w : Fin r → Fin n,
-          if leafEdgeCond u x y ⟨j, eSnoc (nodePrefix u j.val j.isLt.le, a)⟩ w then (1 : ℝ)
+          if leafEdgeCond u x y ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩ w then (1 : ℝ)
           else 0) =
         1 - ((#{i : Fin n | (if targetBit j.val then y else x) i = targetBit j.val} : ℝ) / n) ^
           r := fun a ha => by
-      have hne : a ≠ u j := (mem_erase.1 ha).1
-      have hv1 : eSnoc (nodePrefix u j.val j.isLt.le, a) ≠ nodePrefix u (j.val + 1) j.isLt := by
-        intro heq
-        have hl := congrFun heq (Fin.last j.val)
-        simp only [eSnoc, Equiv.coe_fn_mk, Fin.snoc_last, nodePrefix_apply] at hl
-        exact hne hl
-      have hv2 : Fin.init (eSnoc (nodePrefix u j.val j.isLt.le, a)) =
-          nodePrefix u j.val j.isLt.le := by simp [eSnoc]
-      simp only [leafEdgeCond, hv1, hv2, ↓reduceIte]
-      have hcomp : ∀ w : Fin r → Fin n,
-          (if ¬ ∀ m : Fin r, (if targetBit j.val then y else x) (w m) = targetBit j.val
-            then (1 : ℝ) else 0) =
-          1 - (if ∀ m : Fin r, (if targetBit j.val then y else x) (w m) = targetBit j.val
-            then (1 : ℝ) else 0) := fun w => by split_ifs <;> norm_num
-      rw [Finset.expect_congr rfl fun w _ => hcomp w, Finset.expect_sub_distrib,
-        Fintype.expect_const]
-      rw [expect_indicator_forall_eq hn_pos (targetBit j.val) (if targetBit j.val then y else x)]
+      simp only [leafEdgeCond, snoc_nodePrefix_ne_of_ne u j (mem_erase.1 ha).1,
+        Fin.init_snoc, ↓reduceIte]
+      rw [Finset.expect_congr rfl fun w _ =>
+          show (if ¬ ∀ m : Fin r, (if targetBit j.val then y else x) (w m) = targetBit j.val
+              then (1 : ℝ) else 0) =
+            1 - if ∀ m : Fin r, (if targetBit j.val then y else x) (w m) = targetBit j.val
+              then (1 : ℝ) else 0 by split_ifs <;> norm_num,
+        Finset.expect_sub_distrib, Fintype.expect_const, expect_indicator_forall_eq]
     rw [hmain, Finset.prod_congr rfl hother, Finset.prod_const, card_erase_of_mem (mem_univ _),
       card_univ, Fintype.card_fin]
     cases htb : targetBit j.val
@@ -571,15 +459,10 @@ private theorem prod_level_leafEdgeCond_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s : Fi
       exact single_level_prob_ge hn (by omega) (by omega)
   · intro p _ hp
     refine Finset.prod_eq_one fun a _ => ?_
-    have hv2 : Fin.init (eSnoc (p, a)) ≠ nodePrefix u j.val j.isLt.le := by
-      simpa [eSnoc, Fin.init_snoc] using hp
-    have hv1 : eSnoc (p, a) ≠ nodePrefix u (j.val + 1) j.isLt := fun heq => hv2 (by
-      rw [heq]
-      funext i
-      rfl)
-    simp [leafEdgeCond, hv1, hv2]
-  · intro hmem
-    exact absurd (mem_univ _) hmem
+    have hv1 : Fin.snoc (α := fun _ => Fin (2 ^ r)) p a ≠ nodePrefix u (j.val + 1) j.isLt :=
+      fun heq => hp (funext fun i => by simpa [Fin.snoc_castSucc] using congrFun heq i.castSucc)
+    simp [leafEdgeCond, hv1, hp]
+  · exact fun hmem => absurd (mem_univ _) hmem
 
 /-- For any middle-band `s`-edge `(x, update x s true)` and any fixed leaf `u`, the probability
 over `M ~ MultiplexerTree n (Nat.sqrt n) ℓ` that both endpoints reach leaf `u` is at least
@@ -595,26 +478,13 @@ theorem prob_both_reach_leaf_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s : Fin n)
   dsimp only
   let r := Nat.sqrt n
   let y := update x s true
-  have hxy : x ≤ y := by
-    intro i
-    by_cases hi : i = s
-    · subst hi; simp [y]
+  have hxy : x ≤ y := fun i => by
+    rcases eq_or_ne i s with rfl | hi
+    · simp [y]
     · simp [y, hi]
-  have hind : ∀ M : MultiplexerTree n r ℓ,
-      (if multiplexerMap M x = .leaf u ∧ multiplexerMap M y = .leaf u then (1 : ℝ) else 0) =
-        ∏ e : EdgeId (2 ^ r) ℓ, if leafEdgeCond u x y e (M.label e) then (1 : ℝ) else 0 :=
-    fun M => by
-      by_cases h : multiplexerMap M x = .leaf u ∧ multiplexerMap M y = .leaf u
-      · rw [ite_eq_left h]
-        have hall := (both_reach_leaf_iff_forall_leafEdgeCond M u hxy).1 h
-        exact (Finset.prod_eq_one fun e _ => ite_eq_left (hall e)).symm
-      · rw [ite_eq_right h]
-        have hnot : ¬ ∀ e : EdgeId (2 ^ r) ℓ, leafEdgeCond u x y e (M.label e) :=
-          mt (both_reach_leaf_iff_forall_leafEdgeCond M u hxy).2 h
-        push Not at hnot
-        obtain ⟨e, he⟩ := hnot
-        exact (Finset.prod_eq_zero (mem_univ e) (ite_eq_right he)).symm
-  rw [Finset.expect_congr rfl fun M _ => hind M,
+  rw [Finset.expect_congr rfl fun M _ =>
+      (if_congr (both_reach_leaf_iff_forall_leafEdgeCond M u hxy) rfl rfl).trans
+        (Fintype.prod_boole (M₀ := ℝ)).symm,
     expect_prod_multiplexerTree (f := fun e v => if leafEdgeCond u x y e v then (1 : ℝ) else 0),
     Fintype.prod_sigma]
   calc ((1 / (2 : ℝ) ^ 72) / (2 : ℝ) ^ r) ^ (2 * ℓ)
@@ -654,19 +524,8 @@ private theorem prob_violatedEdge_noInstance_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s
         multilevelTalagrand_of_inMiddleBand M _ hxm,
         multilevelTalagrand_of_inMiddleBand M _ hym, hmx, hmy, noLeafFn_apply, y, update_self]
       cases b u <;> simp
-    have hcongr : (𝔼 b : LeafBits (2 ^ r) ℓ,
-        if x ∈ violatedEdges (noInstance M s b) s then (1 : ℝ) else 0) =
-        𝔼 b : LeafBits (2 ^ r) ℓ, if b u = true then (1 : ℝ) else 0 :=
-      Finset.expect_congr rfl fun b _ => by simp only [heq b]
-    rw [hcongr]
-    let eEval : LeafBits (2 ^ r) ℓ ≃ Bool × ({w : LeafId (2 ^ r) ℓ // w ≠ u} → Bool) :=
-      ⟨fun b => (b u, fun w => b w.val),
-        fun p w => if hw : w = u then p.1 else p.2 ⟨w, hw⟩,
-        fun b => funext fun w => by by_cases hw : w = u <;> simp [hw],
-        fun ⟨c, g⟩ => Prod.ext (by simp) (funext fun ⟨w, hw⟩ => by simp [hw])⟩
-    rw [Fintype.expect_equiv eEval (fun b => if b u = true then (1 : ℝ) else 0)
-        (fun p => if p.1 = true then (1 : ℝ) else 0) (fun _ => rfl),
-      Fintype.expect_comp_fst (f := fun c : Bool => if c = true then (1 : ℝ) else 0),
+    rw [Finset.expect_congr rfl fun b _ => if_congr (heq b) rfl rfl,
+      Finset.expect_pi_eval u (fun c : Bool => if c = true then (1 : ℝ) else 0),
       Fintype.expect_bool]
     norm_num
   have hM_bound : ∀ M : MultiplexerTree n r ℓ,
@@ -674,55 +533,26 @@ private theorem prob_violatedEdge_noInstance_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s
         if multiplexerMap M x = .leaf u ∧ multiplexerMap M y = .leaf u then (1 : ℝ) else 0) ≤
         𝔼 b : LeafBits (2 ^ r) ℓ,
           if x ∈ violatedEdges (noInstance M s b) s then (1 : ℝ) else 0 := fun M => by
-    cases hgx : multiplexerMap M x with
-    | zeroStar =>
-      have h0 : ∑ u : LeafId (2 ^ r) ℓ,
-          (if MultiplexerOutcome.zeroStar = .leaf u ∧ multiplexerMap M y = .leaf u
-            then (1 : ℝ) else 0) = 0 := Finset.sum_eq_zero fun u _ => by simp
-      rw [h0, mul_zero]
+    by_cases hreach : ∃ u₀, multiplexerMap M x = .leaf u₀ ∧ multiplexerMap M y = .leaf u₀
+    · obtain ⟨u₀, hgx, hgy⟩ := hreach
+      rw [Finset.sum_eq_single u₀ (fun u _ hne => by simp [hgx, hne.symm])
+        (fun h => absurd (mem_univ _) h)]
+      simp [hgx, hgy, hleaf_b M u₀ hgx hgy]
+    · push Not at hreach
+      rw [Finset.sum_eq_zero fun u _ => ite_eq_right (fun h => hreach u h.1 h.2), mul_zero]
       exact Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num
-    | oneStar =>
-      have h0 : ∑ u : LeafId (2 ^ r) ℓ,
-          (if MultiplexerOutcome.oneStar = .leaf u ∧ multiplexerMap M y = .leaf u
-            then (1 : ℝ) else 0) = 0 := Finset.sum_eq_zero fun u _ => by simp
-      rw [h0, mul_zero]
-      exact Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num
-    | leaf u₀ =>
-      rw [Finset.sum_eq_single u₀]
-      · by_cases hgy : multiplexerMap M y = .leaf u₀
-        · simp only [hgy, and_self, ↓reduceIte, mul_one, hleaf_b M u₀ hgx hgy, le_rfl]
-        · simp only [hgy, and_false, ↓reduceIte, mul_zero]
-          exact Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num
-      · intro u _ hne
-        simp [hne.symm]
-      · intro hmem
-        exact absurd (mem_univ _) hmem
-  have hsum_leaf :
-      (1 : ℝ) / (2 : ℝ) ^ (144 * ℓ) ≤
-        ∑ u : LeafId (2 ^ r) ℓ, 𝔼 M : MultiplexerTree n r ℓ,
-          if multiplexerMap M x = .leaf u ∧ multiplexerMap M y = .leaf u then (1 : ℝ) else 0 := by
-    have hcard : (Fintype.card (LeafId (2 ^ r) ℓ) : ℝ) = ((2 : ℝ) ^ r) ^ (2 * ℓ) := by
-      simp [Fintype.card_fin]
-    have hpow : (2 : ℝ) ^ (144 * ℓ) = ((2 : ℝ) ^ 72) ^ (2 * ℓ) := by
-      rw [← pow_mul]
-      congr 1
-      omega
-    calc (1 : ℝ) / (2 : ℝ) ^ (144 * ℓ)
-        = ((2 : ℝ) ^ r) ^ (2 * ℓ) * ((1 / (2 : ℝ) ^ 72) / (2 : ℝ) ^ r) ^ (2 * ℓ) := by
-          rw [hpow, div_pow, div_pow, one_pow]
-          have h2r : (2 : ℝ) ^ r ≠ 0 := by positivity
-          have h72 : ((2 : ℝ) ^ 72) ^ (2 * ℓ) ≠ 0 := by positivity
-          field_simp
-      _ = ∑ _u : LeafId (2 ^ r) ℓ, ((1 / (2 : ℝ) ^ 72) / (2 : ℝ) ^ r) ^ (2 * ℓ) := by
-          rw [Finset.sum_const, card_univ, nsmul_eq_mul, hcard]
-      _ ≤ ∑ u : LeafId (2 ^ r) ℓ, 𝔼 M : MultiplexerTree n r ℓ,
-            if multiplexerMap M x = .leaf u ∧ multiplexerMap M y = .leaf u then (1 : ℝ) else 0 :=
-          Finset.sum_le_sum fun u _ => prob_both_reach_leaf_ge hn s hx u
   calc (1 / 2 : ℝ) / (2 : ℝ) ^ (144 * ℓ)
-      = (1 / 2 : ℝ) * ((1 : ℝ) / (2 : ℝ) ^ (144 * ℓ)) := by ring
+      = (1 / 2 : ℝ) * ∑ _u : LeafId (2 ^ r) ℓ, ((1 / (2 : ℝ) ^ 72) / (2 : ℝ) ^ r) ^ (2 * ℓ) := by
+        rw [Finset.sum_const, card_univ, nsmul_eq_mul,
+          show (Fintype.card (LeafId (2 ^ r) ℓ) : ℝ) = ((2 : ℝ) ^ r) ^ (2 * ℓ) by
+            simp [Fintype.card_fin],
+          show (2 : ℝ) ^ (144 * ℓ) = ((2 : ℝ) ^ 72) ^ (2 * ℓ) by rw [← pow_mul]; congr 1; omega,
+          div_pow, div_pow, one_pow]
+        field_simp
     _ ≤ (1 / 2 : ℝ) * ∑ u : LeafId (2 ^ r) ℓ, 𝔼 M : MultiplexerTree n r ℓ,
           if multiplexerMap M x = .leaf u ∧ multiplexerMap M y = .leaf u then (1 : ℝ) else 0 :=
-        mul_le_mul_of_nonneg_left hsum_leaf (by norm_num)
+        mul_le_mul_of_nonneg_left
+          (Finset.sum_le_sum fun u _ => prob_both_reach_leaf_ge hn s hx u) (by norm_num)
     _ = 𝔼 M : MultiplexerTree n r ℓ, (1 / 2 : ℝ) * ∑ u : LeafId (2 ^ r) ℓ,
           if multiplexerMap M x = .leaf u ∧ multiplexerMap M y = .leaf u then (1 : ℝ) else 0 := by
         rw [← Finset.expect_sum_comm, ← Finset.mul_expect]
@@ -744,25 +574,16 @@ theorem expect_relDistMonotone_noInstance_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s : 
       (∑ x ∈ middleBandEdgeLower n r s,
           if x ∈ violatedEdges (noInstance M s b) s then (1 : ℝ) else 0) / (2 : ℝ) ^ n ≤
         relDistMonotone (noInstance M s b) := fun M b => by
-    rw [relDistMonotone_eq, Fintype.card_fin]
-    refine div_le_div_of_nonneg_right ?_ h2n_pos.le
-    have hsum : (∑ x ∈ middleBandEdgeLower n r s,
-          if x ∈ violatedEdges (noInstance M s b) s then (1 : ℝ) else 0) =
-        (#((middleBandEdgeLower n r s).filter fun x =>
-          x ∈ violatedEdges (noInstance M s b) s) : ℝ) := by
-      rw [Finset.sum_boole]
-    rw [hsum]
-    have hcard : #((middleBandEdgeLower n r s).filter fun x =>
-          x ∈ violatedEdges (noInstance M s b) s) ≤ distMonotone (noInstance M s b) :=
-      (Finset.card_le_card fun x hx => (mem_filter.1 hx).2).trans
-        (card_violatedEdges_le_distMonotone (noInstance M s b) s)
-    exact_mod_cast hcard
-  have hmid := card_middleBandEdgeLower_ge (by omega : 16 ≤ n) s
+    rw [relDistMonotone_eq, Fintype.card_fin, Finset.sum_boole]
+    exact div_le_div_of_nonneg_right
+      (Nat.cast_le.2 ((Finset.card_le_card fun x hx => (mem_filter.1 hx).2).trans
+        (card_violatedEdges_le_distMonotone (noInstance M s b) s))) h2n_pos.le
   calc 2 * noDistConst ℓ
       = (1 / 6 : ℝ) * ((1 / 2 : ℝ) / (2 : ℝ) ^ (144 * ℓ)) := by unfold noDistConst; ring
     _ ≤ ((#(middleBandEdgeLower n r s) : ℝ) / (2 : ℝ) ^ n) *
           ((1 / 2 : ℝ) / (2 : ℝ) ^ (144 * ℓ)) :=
-        mul_le_mul_of_nonneg_right hmid (by positivity)
+        mul_le_mul_of_nonneg_right (card_middleBandEdgeLower_ge (by omega : 16 ≤ n) s)
+          (by positivity)
     _ = (∑ _x ∈ middleBandEdgeLower n r s, (1 / 2 : ℝ) / (2 : ℝ) ^ (144 * ℓ)) / (2 : ℝ) ^ n := by
         rw [Finset.sum_const, nsmul_eq_mul, div_mul_eq_mul_div]
     _ ≤ (∑ x ∈ middleBandEdgeLower n r s,
@@ -830,5 +651,11 @@ theorem prob_far_noInstance_ge {n ℓ : ℕ} (hn : 36 ≤ n) :
   have : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
   rw [Finset.expect_comm]
   exact Finset.le_expect univ_nonempty fun s _ => prob_far_noInstance_fixedSecret_ge hn s
+
+/-! ### Concrete sanity check -/
+
+private example : noDistConst 0 = 1 / 24 := by
+  unfold noDistConst
+  norm_num
 
 end Cslib.BitString.NearSqrtMono
