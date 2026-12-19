@@ -436,7 +436,6 @@ jobs:
           steps.lake-volume.outputs.hit != 'true' &&
           !(steps.packages-cache.outcome == 'success' &&
             steps.packages-cache.outputs.cache-hit == 'true')
-        continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
       # The source-check runner has no Lean installation and skips these real build tests.

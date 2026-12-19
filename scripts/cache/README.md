@@ -117,14 +117,14 @@ instead of allowing a downloader to race compilation; ordinary cache misses and 
 timeouts remain optional. The helpers never remove Git locks; forced termination can still
 leave one behind.
 
-Lean CI and API docs call this helper with `--lean-action`, preserving the Mathlib URL
+Lean CI, daily lint and API docs call this helper with `--lean-action`, preserving the Mathlib URL
 handling that lean-action had: unset `MATHLIB_CACHE_GET_URL` selects
 `https://cache.mathlib.org/mathlib4`, an empty value selects the Mathlib client's default, and an
 explicit URL is retained. Local `get.sh` and the Guide workflow use the same retries while retaining
 their existing client-default/environment behavior. API docs also use the existing missing-only
 cslib-frontier restore before generation. The Guide workflow restores Lean CI's `.lake` entries from
-the Actions cache and then uses the same missing-only restore. Cache failures remain optional;
-installation and validation failures remain strict.
+the Actions cache and then uses the same missing-only restore. The helpers absorb ordinary
+misses. These workflows stop on a failed helper, including an unconfirmed shutdown (125).
 
 Lean CI skips this helper when the `.lake/packages` restore was an exact hit
 ([#12389](https://github.com/cslib-community/cslib-frontier/issues/12389)). That entry already

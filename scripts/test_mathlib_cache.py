@@ -152,11 +152,12 @@ class MathlibCacheTests(unittest.TestCase):
         self.assertTrue(all(result.returncode == 124 for result in calls))
 
     def test_cancellation_and_unsafe_shutdown_never_start_another_attempt(self):
-        for error in (KeyboardInterrupt(), cache.UnsafeShutdown("shutdown unconfirmed")):
+        for error, status in ((KeyboardInterrupt(), 124), (cache.UnsafeShutdown("shutdown unconfirmed"), 125)):
             with (self.subTest(error=type(error).__name__),
+                  patch.dict(os.environ, {}, clear=True),
+                  patch.object(sys, "argv", ["get_mathlib.py"]),
                   patch.object(cache, "run", side_effect=error) as attempt):
-                with self.assertRaises(type(error)):
-                    self.restore()
+                self.assertEqual(cache.main(), status)
                 attempt.assert_called_once()
 
     def test_start_errors_are_optional_and_bounded(self):
@@ -256,35 +257,30 @@ class MathlibCacheTests(unittest.TestCase):
 
 
 class WorkflowWiringTests(unittest.TestCase):
-    def test_only_optional_cache_step_is_relaxed_and_validation_remains(self):
-        for name in ("lean_action_ci.yml", "docs.yml", "daily-lint.yml"):
+    def test_cache_helpers_handle_misses_but_propagate_unconfirmed_shutdown(self):
+        for name in ("lean_action_ci.yml", "docs.yml", "daily-lint.yml", "guide.yml"):
             with self.subTest(workflow=name):
                 text = (REPO / ".github/workflows" / name).read_text()
-                install = "      - uses: ./.github/actions/install-lean\n"
-                self.assertIn(install, text)
-                self.assertNotIn("continue-on-error", text.split(install, 1)[1].split("      - ", 1)[0])
-                self.assertLess(text.index(install),
-                                text.index("      - name: Restore Mathlib cache with retries"))
-                # A release outage must not fail CI: elan comes only from install-lean.
                 self.assertNotIn("leanprover/lean-action", text)
-                step = text.split("      - name: Restore Mathlib cache with retries\n", 1)[1].split("      - ", 1)[0]
-                self.assertIn("continue-on-error: true", step)
-                self.assertIn("timeout-minutes: 10", step)
-                self.assertIn("python3 -B scripts/cache/get_mathlib.py --lean-action", step)
+                steps = text.split("\n      - ")
+                start, = [i for i, step in enumerate(steps) if "uses: ./.github/actions/install-lean" in step]
+                install, mathlib, frontier = steps[start:start + 3]
+                for step in (install, mathlib):
+                    self.assertNotIn("continue-on-error", step)
+                self.assertIn("timeout-minutes: 10", mathlib)
+                flag = "" if name == "guide.yml" else " --lean-action"
+                self.assertIn(f"        run: python3 -B scripts/cache/get_mathlib.py{flag}", mathlib.splitlines())
+                if name != "lean_action_ci.yml":  # Lean CI has a separate remote-cache status gate.
+                    self.assertIn("        run: scripts/cache/get-missing.sh", frontier.splitlines())
+                    self.assertNotIn("continue-on-error", frontier)
         # Lean CI skips the download only after an exact packages hit (#12389).
-        lean_ci = (REPO / ".github/workflows/lean_action_ci.yml").read_text()
-        step = lean_ci.split("      - name: Restore Mathlib cache with retries\n", 1)[1].split("      - ", 1)[0]
+        ci = (REPO / ".github/workflows/lean_action_ci.yml").read_text()
+        step = ci.split("      - name: Restore Mathlib cache with retries\n", 1)[1].split("      - ", 1)[0]
         self.assertIn("!(steps.packages-cache.outcome == 'success' &&", step)
         self.assertIn("steps.packages-cache.outputs.cache-hit == 'true')", step)
-        self.assertLess(lean_ci.index("id: packages-cache"),
-                        lean_ci.index("      - name: Restore Mathlib cache with retries"))
-        # The packages save reads this step's `restored` output (scripts/test_full_check.py).
+        self.assertLess(ci.index("id: packages-cache"), ci.index("id: mathlib-cache"))
         self.assertIn("id: mathlib-cache", step)
-        ci = "\n".join(
-            line.split("#", 1)[0]
-            for line in (REPO / ".github/workflows/lean_action_ci.yml").read_text().splitlines()
-            if not line.lstrip().startswith("#")
-        )
+        ci = "\n".join(line.split("#", 1)[0] for line in ci.splitlines())
         for command in (
             "lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests",
             "lake lint",
