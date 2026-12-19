@@ -67,7 +67,9 @@ class SelectionTests(unittest.TestCase):
                 tooling = select_checks.classify(event, [path])[2]
                 self.assertTrue(select_checks.check_cli(event, [path], tooling), path)
         self.assertFalse(select_checks.check_cli("pull_request", ["README.md"], False))
-        self.assertFalse(select_checks.check_cli("push", [], True))
+        for value, expected in (("", False), ("1", True), ("true", True)):
+            with self.subTest(force=value), patch.dict(os.environ, FORCE_FULL_CI=value):
+                self.assertEqual(select_checks.check_cli("push", [], True), expected)
         self.assertTrue(select_checks.check_cli("workflow_dispatch", [], True))
 
     def test_web_only_paths(self):
