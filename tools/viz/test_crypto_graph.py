@@ -174,6 +174,7 @@ register_result "toy-rfc9497-oprf" where
   theorems := [
     Cslib.Crypto.ToyOPRF.rfc9497_secure
   ]
+  scope := "Synthetic registry entry for component mapping."
 """,
     )
 
@@ -578,11 +579,13 @@ import CslibFrontier.Crypto.Protocols.ZeroProto.Spec
 register_result "late-theorem-entry" where
   title := "Late theorem mapping check"
   topic := "cryptography"
+  original := true
   theorems := [
     Unrelated.t1, Unrelated.t2, Unrelated.t3, Unrelated.t4,
     Unrelated.t5, Unrelated.t6, Unrelated.t7,
     Cslib.Crypto.ZeroProto.proves_ddh_conclusion
   ]
+  scope := "The matching theorem is eighth in the result list."
 """,
             )
 

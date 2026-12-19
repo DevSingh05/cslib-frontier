@@ -323,11 +323,31 @@ class VizParsersHardeningTests(unittest.TestCase):
         self.assertLess(_measure_ms(repo_meta._strip_md_links, "[a](x" * 3200 + " )"), MAX_16K_MS)
         self.assertLess(_measure_ms(repo_meta._find_bracket_keys, "[A" + "1" * 16384 + "!"), MAX_16K_MS)
         self.assertLess(_measure_ms(repo_meta.clean_tex, r"\url{" * 3200), MAX_16K_MS)
-        self.assertLess(_measure_ms(repo_meta._parse_ident_list, "/- " * 5000), MAX_16K_MS)
         self.assertLess(
             _measure_ms(lambda s: repo_meta._extract_signature_at([s], 0), "x" * 16384 + " theorem f : True := trivial"),
             MAX_16K_MS,
         )
+
+    def test_registry_scanner_handles_unclosed_nested_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            entries = repo / "CslibFrontierResults" / "Entries.lean"
+            entries.parent.mkdir()
+            entries.write_text(
+                'register_result "broken" where\n'
+                '  title := "Broken"\n'
+                '  topic := "algorithms"\n'
+                '  original := true\n'
+                '  theorems := [Example, ' + "/- " * 5000 + ']\n'
+                '  scope := "Still in a comment."\n',
+                encoding="utf-8",
+            )
+
+            def scan_malformed(root):
+                with self.assertRaisesRegex(ValueError, "Unterminated comment"):
+                    repo_meta.scan_registry_sources(root)
+
+            self.assertLess(_measure_ms(scan_malformed, repo), MAX_16K_MS)
 
 
 class GraphQLAndHttpHardeningTests(unittest.TestCase):
