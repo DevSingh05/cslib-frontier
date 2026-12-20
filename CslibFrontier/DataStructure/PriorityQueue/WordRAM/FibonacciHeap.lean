@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.BasicOps
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Cut
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Consolidate
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.Decode
 
 /-!
@@ -18,18 +17,11 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.Decode
 
 This file assembles the standalone static-array Word-RAM Fibonacci heap
 [Fredman and Tarjan][FredmanTarjan1987] [Cormen et al., Chapter 19][CLRS2009] over
-`Cslib.WordRAM.Basis.exact` (and lifted to `Basis.standard`) for both:
+`Cslib.WordRAM.Basis.exact` (and lifted to `Basis.standard`) for the fixed-vertex priority queue
+`Cslib.DataStructure.PriorityQueue.indexedMinPQSpec` (used by graph algorithms such as Dijkstra's
+algorithm), in `9 * n + 1` words at `[base, base + 9 * n + 1)`.
 
-* the fixed-vertex priority queue `Cslib.DataStructure.PriorityQueue.indexedMinPQSpec` (used by
-  graph
-  algorithms such as Dijkstra's algorithm), in `9 * n + 1` words at `[base, base + 9 * n + 1)`; and
-* the relational key–value priority queue with handles
-  `Cslib.DataStructure.PriorityQueue.minPQSpec` (where
-  `insert u v` allocates and returns a handle `h : Fin n_max`), in `11 * n_max + 1` words at
-  `[base, base + 11 * n_max + 1)` under the `FibonacciHeap.MinPQ` namespace (`MinPQ.impl`,
-  `MinPQ.dynamicProgram`, `MinPQ.certificate`, `MinPQ.amortized`).
-
-Over capacity `n` (`n_max`) with concrete integer potential
+Over capacity `n` with concrete integer potential
 `potential x = 80 * (numRoots + 2 * numMarked)` (`initPotential = 0`,
 [Fredman and Tarjan][FredmanTarjan1987], Section 2, p. 604 (the potential defined before Theorem 1);
 [Cormen et al.][CLRS2009], Section 19.1, eq. (19.1)):
@@ -37,10 +29,10 @@ Over capacity `n` (`n_max`) with concrete integer potential
 * `initFresh` initializes an empty heap on zeroed memory in `O(1)` instructions;
 * `initClear` initializes an empty heap on arbitrary dirty `w`-bit memory in `O(n + 1)`
   instructions;
-* `isEmpty` and `getKey` / `get` run in `O(1)` worst-case time;
+* `isEmpty` and `getKey` run in `O(1)` worst-case time;
 * `insert` and `decreaseKey` (with cascading cuts) run in `O(1)` amortized time;
 * `extractMin` (with degree-table consolidation) runs in `O(log |s| + 1)` amortized time where
-  `|s|` is the current number of stored elements (`(IndexedMinPQ.dom s).card` or `MinPQ.size s`).
+  `|s|` is the current number of stored elements (`(IndexedMinPQ.dom s).card`).
 
 ## Main definitions
 
@@ -48,10 +40,6 @@ Over capacity `n` (`n_max`) with concrete integer potential
   over `Basis.exact` for `indexedMinPQSpec`.
 * `Cslib.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.pkg`, `pkgStd`: `PQPackage` bundles over
   `Basis.exact` and `Basis.standard` for plug-and-play graph algorithms (such as Dijkstra).
-* `Cslib.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.impl`,
-  `MinPQ.dynamicProgram`, `MinPQ.certificate`, `MinPQ.run_client_exact_fresh`,
-  `MinPQ.run_client_exact_reusable`: `StateTransitionImpl` and flat-program implementations of the
-  key–value Fibonacci heap with handles (`Cslib.DataStructure.PriorityQueue.minPQSpec`).
 
 ## Main results
 

@@ -8127,7 +8127,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.CoNP
 public import CslibFrontier.Crypto.Protocols.IoT.EDHOCSpec
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleLayout
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Ops
 public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinComponents
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuits.ScaleCascade
@@ -8482,7 +8481,6 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledTwo
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.ClaimVerifier
 public import CslibFrontier.Computability.Complexity.Fagin.Ordered.Problems
 public import CslibFrontier.Logics.Propositional.CSP.CNFTemplate
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ
 public import CslibFrontier.Foundations.Analysis.Lattice.Covolume
 public import CslibFrontier.GameTheory.Strategic.Universality.Realize
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction
@@ -8723,7 +8721,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.ACC0.EvalTable
 public import CslibFrontier.Foundations.Algebra.LargeChar
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Paths
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Linear
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Program
 public import CslibFrontier.Computability.Complexity.Fagin.Layout
 public import CslibFrontier.Computability.WordRAM.AddressSpace
 public import CslibFrontier.Computability.Circuit.Arithmetic.DivisionElimination
@@ -13280,7 +13277,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.LinearEquationalCalcu
 public import CslibFrontier.Computability.Circuit.Rational.Affine
 public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild.Internal
 public import CslibFrontier.Crypto.Protocols.AdaptorSig
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Client
 public import CslibFrontier.Crypto.Computational.ElGamal.OneWay
 public import CslibFrontier.Crypto.Protocols.MPC.CleveComputational
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding

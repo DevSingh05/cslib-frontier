@@ -30,9 +30,9 @@ operation costs `O(1)` memory units, amortized, but `extractMin`, which costs `O
 queue of `m` entries.
 
 The module adapts Renfei Zhou's native formalization of the same structure
-(`WordRAM/FibonacciHeap`, its `MinPQ.lean`) to the memory level: his value array, handle stack and
-bump pointer become the slot record, and his allocator model `AllocState`/`stepAlloc` is reused
-unchanged.
+(the now-retired hand-stepped `WordRAM/FibonacciHeap/MinPQ` stack) to the memory level: his value
+array, handle stack and bump pointer become the slot record, and his allocator model
+`AllocState`/`stepAlloc` is reused unchanged.
 
 ## Main definitions
 
