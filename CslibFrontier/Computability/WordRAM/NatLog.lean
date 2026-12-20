@@ -110,7 +110,7 @@ and every register other than `rem` and `idx` are unchanged. `Cslib.WordRAM.Exac
 the exact-basis counterpart. -/
 theorem shiftLoop_exec {r w n : ℕ} {one rem idx : Fin r} (hor : one ≠ rem) (hoi : one ≠ idx)
     (hri : rem ≠ idx) {x : Data r} (hone : x.regs one = 1) (hrem : x.regs rem = n)
-    (hidx : x.regs idx = 0) (hn_fit : Fits w n) (hlg_fit : Fits w (Nat.log 2 n)) :
+    (hidx : x.regs idx = 0) (hn_fit : Fits w n) :
     ∃ y, ExecWithin (B := .standard) w
         (.loop (.lt one rem) ram[rem ← rem >>> one; idx ← idx + one]) x y
         (4 * Nat.log 2 n + 2) ∧
@@ -126,8 +126,8 @@ theorem shiftLoop_exec {r w n : ℕ} {one rem idx : Fin r} (hor : one ≠ rem) (
     change Code.loop (.lt one rem)
       (.seq (.op ((Op.bin .shiftRight 0 0 2).rename f)) (.op ((Op.bin .add 1 1 2).rename f))) = _
     simp only [Op.rename_bin, f, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-  have hexec := ((ExactLog.log2Loop_exec (w := w) n (acc := 0) (x := x.comap f)
-    hrem hidx hone hn_fit (by simpa only [zero_add] using hlg_fit)).mapSimulates
+  have hexec := ((ExactLog.log2Loop_exec (w := w) n (acc := 0) (x := x.comap f) hrem hidx hone
+    hn_fit (by rw [zero_add]; exact hn_fit.of_le (Nat.log_le_self 2 n))).mapSimulates
     .exactStandard).rename hf
   rw [hcode, ExactLog.log2LoopData, Data.extend_set hf, Data.extend_set hf, Data.extend_comap hf]
     at hexec

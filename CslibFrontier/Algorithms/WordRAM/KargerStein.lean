@@ -1810,15 +1810,14 @@ structure KSAmpInv (sb n R i : ℕ) (W : Fin n → Fin n → ℕ) (mem₀ : ℕ 
 
 private theorem ksLogLoop_exec {w n : ℕ} {x : Data 24}
     (hone : x.regs one = 1) (hrem : x.regs rem = n) (hidx : x.regs idx = 0)
-    (hnOrig : x.regs nOrig = n)
-    (hn_fit : Fits w n) (hlg_fit : Fits w (Nat.log 2 n)) :
+    (hnOrig : x.regs nOrig = n) (hn_fit : Fits w n) :
     ∃ y : Data 24, ExecWithin w ksLogLoop x y (4 * Nat.log 2 n + 2) ∧
       y.mem = x.mem ∧
       y.regs one = 1 ∧
       y.regs nOrig = n ∧
       y.regs idx = Nat.log 2 n := by
   obtain ⟨y, he, hm, hidx', hframe⟩ := NatLog.shiftLoop_exec (one := one) (rem := rem)
-    (idx := idx) (by decide) (by decide) (by decide) hone hrem hidx hn_fit hlg_fit
+    (idx := idx) (by decide) (by decide) (by decide) hone hrem hidx hn_fit
   exact ⟨y, he, hm, by regs_frame, by regs_frame, hidx'⟩
 
 private theorem fastCutHighProbSetup_exec {w n : ℕ} {W : Fin n → Fin n → ℕ}
@@ -1839,12 +1838,11 @@ private theorem fastCutHighProbSetup_exec {w n : ℕ} {W : Fin n → Fin n → �
   have := Nat.le_mul_of_pos_right (Nat.log 2 n + 15) (by omega : 0 < Nat.log 2 n + 2)
   have := Nat.le_mul_of_pos_left (Nat.log 2 n + 2) (by omega : 0 < Nat.log 2 n + 15)
   have hn_fit : Fits w n := by fits
-  have hlg_fit : Fits w (Nat.log 2 n) := by dsimp only [fastCutTrials] at hhp_fit; fits
   have hhp_eq : (Nat.log 2 n + 15) * (Nat.log 2 n + 2) = fastCutTrials n := rfl
   have hm1 : (Data.init (r := 24) (n :: flattenMatrix W)).mem 1 = n := rfl
   wram_exec * [fastCutHighProbSetup, hm1]
   wram_call (ksLogLoop_exec (by wram_simp) (by wram_simp) (by wram_simp)
-    (by wram_simp) hn_fit hlg_fit)
+    (by wram_simp) hn_fit)
     with s₅ ⟨hm5, _, hn5, hidx5⟩
   dsimp only [fastCutTrials] at hhp_fit
   wram_exec * [hn5, hidx5, hhp_eq]
