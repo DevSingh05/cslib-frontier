@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Elementary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -87,7 +86,7 @@ theorem zeroScan_runs {pl d₁ d₂ J D b Ws m ahead t N : ℕ} {setup step : St
     {x y : List ℕ → ℕ → ℤ} {st₀ : List ℕ}
     (hd₁ : DigitProc P w W G pl d₁ Ok x J D b) (hd₂ : DigitProc P w W G pl d₂ Ok y J D b)
     (hD : 3 ≤ D) {g : List ℕ} (hg : Ok g) (hx : IsSignedStream (x g)) (hy : IsSignedStream (y g))
-    (hR : Room W G pl J g) (hG : ∀ j ≤ J, width (write g pl j) ≤ G)
+    (hR : Room W G pl J g)
     (hInvL : ∀ st, Inv st → st.length ≤ 8 ∧ ∀ v ∈ st, v ≤ 1023)
     (hWs : ∀ st, Inv st → width st ≤ Ws)
     (hInv : ∀ i c₁ c₂ st, c₁ ≤ 12 → c₂ ≤ 12 → Inv st → Inv (f i c₁ c₂ st))
@@ -102,7 +101,7 @@ theorem zeroScan_runs {pl d₁ d₂ J D b Ws m ahead t N : ℕ} {setup step : St
       (write g pl t, t :: 0 :: 0 :: 0 :: scanFold f (fun i => code (x g i))
         (fun i => code (y g i)) 0 (t + ahead) st₀) := by
   have hscan := scanLoop_runs (Inv := Inv) (Ws := Ws) (f := f) (step := step) hd₁ hd₂ hD hg hx hy
-    hG (fun a c₁ c₂ r st hst ha hc₁ hc₂ hr => by
+    (fun j hj => (hR j hj [] (by simp) (by simp)).1) (fun a c₁ c₂ r st hst ha hc₁ hc₂ hr => by
       have := hInvL st hst
       exact (hR 0 (by omega) _ (by simp; omega) (by
         simp only [List.forall_mem_cons]
@@ -115,6 +114,39 @@ theorem zeroScan_runs {pl d₁ d₂ J D b Ws m ahead t N : ℕ} {setup step : St
     0 (t + ahead))
   exact .seq (zeroInit_runs hR ht hm) (.seq hsetup (.seq hscan
     (scanExit_runs hR ht (by omega) fun v hv => by have := hF.2 v hv; omega)))
+
+/-- `zeroScan_runs` for a state of six registers below `512`, the state of the maximum, the
+minimum and the shift and clip: the update and the step are stated on the six entries. -/
+theorem zeroScan_runs_six {pl d₁ d₂ J D b m ahead t N : ℕ} {setup step : Stmt}
+    {f : ℕ → ℕ → ℕ → List ℕ → List ℕ} {Ok : List ℕ → Prop} {x y : List ℕ → ℕ → ℤ}
+    {st₀ : List ℕ}
+    (hd₁ : DigitProc P w W G pl d₁ Ok x J D b) (hd₂ : DigitProc P w W G pl d₂ Ok y J D b)
+    (hD : 3 ≤ D) {g : List ℕ} (hg : Ok g) (hx : IsSignedStream (x g)) (hy : IsSignedStream (y g))
+    (hR : Room W G pl J g)
+    (hInv : ∀ i c₁ c₂ s₀ s₁ s₂ s₃ s₄ s₅, c₁ ≤ 12 → c₂ ≤ 12 →
+      (∀ v ∈ [s₀, s₁, s₂, s₃, s₄, s₅], v ≤ 511) → (f i c₁ c₂ [s₀, s₁, s₂, s₃, s₄, s₅]).length = 6 ∧
+        ∀ v ∈ f i c₁ c₂ [s₀, s₁, s₂, s₃, s₄, s₅], v ≤ 511)
+    (hstep : ∀ i c₁ c₂ r s₀ s₁ s₂ s₃ s₄ s₅ n, i < J → (∀ v ∈ [s₀, s₁, s₂, s₃, s₄, s₅], v ≤ 511) →
+      c₁ ≤ 12 → c₂ ≤ 12 → r ≤ J →
+      P.Runs w W G step (write g pl i, 0 :: c₁ :: c₂ :: r :: [s₀, s₁, s₂, s₃, s₄, s₅]) n
+        (write g pl i, 0 :: c₁ :: c₂ :: r :: f i c₁ c₂ [s₀, s₁, s₂, s₃, s₄, s₅]))
+    (hm : m ≤ 7)
+    (hsetup : P.Runs w W G setup (write g pl 0, 0 :: 0 :: 0 :: (t + ahead) :: write [] m 0) N
+      (write g pl 0, 0 :: 0 :: 0 :: (t + ahead) :: st₀))
+    (hst₀ : st₀.length = 6 ∧ ∀ v ∈ st₀, v ≤ 511) (ht : t + ahead ≤ J)
+    (hN : D * (t + ahead) + b + 127 ≤ N) :
+    P.Runs w W G (zeroScan pl m ahead setup d₁ d₂ step) (write g pl t, []) N
+      (write g pl t, t :: 0 :: 0 :: 0 :: scanFold f (fun i => code (x g i))
+        (fun i => code (y g i)) 0 (t + ahead) st₀) :=
+  zeroScan_runs (Inv := fun st => st.length = 6 ∧ ∀ v ∈ st, v ≤ 511) (Ws := 114) hd₁ hd₂ hD hg hx
+    hy hR (fun _ hst => ⟨by omega, fun v hv => by have := hst.2 v hv; omega⟩)
+    (fun _ hst => (width_le_of_bound (k := 6) (M := 9) hst.1.le fun v hv => by
+      have := hst.2 v hv; omega).trans (by omega))
+    (fun i c₁ c₂ st h₁ h₂ ⟨hl, hb⟩ => match st, hl, hb with
+      | [_, _, _, _, _, _], _, hb => hInv i c₁ c₂ _ _ _ _ _ _ h₁ h₂ hb)
+    (fun i c₁ c₂ r st n hi ⟨hl, hb⟩ h₁ h₂ hr => match st, hl, hb with
+      | [_, _, _, _, _, _], _, hb => hstep i c₁ c₂ r _ _ _ _ _ _ n hi hb h₁ h₂ hr)
+    hm hsetup hst₀ ht hN
 
 /-! ### The comparison automaton on codes -/
 
@@ -200,7 +232,7 @@ theorem cmpBody_runs {p pl d₁ d₂ J D b M : ℕ} {Ok : List ℕ → Prop} {x 
   have hrun := zeroScan_runs (Inv := fun st => ∃ s, st = [s] ∧ s ≤ 26) (Ws := 11) (f := cmpF)
     (setup := .assign 4 (.const 13)) (step := .assign 4 (cmpExpr (.reg 4) (.reg 1) (.reg 2)))
     (m := 0) (ahead := 1) (t := K) (st₀ := [13]) (N := D * K + (b + D + 24)) hd₁ hd₂ hD hg
-    (hx g hg) (hy g hg) hR (hG g hg)
+    (hx g hg) (hy g hg) hR
     (fun st ⟨s, hs, hs'⟩ => by subst hs; exact ⟨by simp, by simp; omega⟩)
     (fun st ⟨s, hs, hs'⟩ => by
       subst hs
@@ -245,7 +277,7 @@ comparison state and the prefixes modulo `512`. -/
     (.const 256)) (.const 16)
 
 theorem eval_selExpr {isMax : Bool} {r : List ℕ} {s a c : Expr} {p I₁ I₂ : ℤ}
-    (hp : -13 ≤ p ∧ p ≤ 13) (hs : s.eval r = (p + 13).toNat) (ha : a.eval r = (I₁ % 512).toNat)
+    (hs : s.eval r = (p + 13).toNat) (ha : a.eval r = (I₁ % 512).toNat)
     (hc : c.eval r = (I₂ % 512).toNat) :
     (selExpr isMax s a c).eval r = (((if (if isMax then 0 ≤ p else p ≤ 0) then I₁ else I₂) / 16)
       % 16).toNat := by
@@ -319,9 +351,8 @@ theorem selBody_digitProc {p pl d₁ d₂ J J' D b M : ℕ} (isMax : Bool) {Ok :
   intro g hg t ht _ rfl
   rw [hp]
   have hR : Room W G pl J g := room_of_le hW hM (hG g hg)
-  have hrun := zeroScan_runs (Inv := fun st => st.length = 6 ∧ ∀ v ∈ st, v ≤ 511) (Ws := 114)
-    (f := selF) (m := 5) (ahead := 5) (t := t) (st₀ := [13, 13, 0, 0, 0, 0])
-    (N := D * t + (b + 5 * D + 127))
+  have hrun := zeroScan_runs_six (f := selF) (m := 5) (ahead := 5) (t := t)
+    (st₀ := [13, 13, 0, 0, 0, 0]) (N := D * t + (b + 5 * D + 127))
     (setup := .seq (.assign 4 (.const 13)) (.assign 5 (.const 13)))
     (step := .seq (.assign 5 (.reg 4)) <| .seq (.assign 4 (cmpExpr (.reg 4) (.reg 1) (.reg 2))) <|
       .seq (.assign 8 (.reg 6)) <|
@@ -329,41 +360,21 @@ theorem selBody_digitProc {p pl d₁ d₂ J J' D b M : ℕ} (isMax : Bool) {Ok :
         (.const 512))) <| .seq (.assign 9 (.reg 7))
       (.assign 7 (.mod (.add (.add (.mul (.const 2) (.reg 7)) (.reg 2)) (.const 506))
         (.const 512))))
-    hd₁ hd₂ hD hg (hx g hg) (hy g hg) hR (hG g hg)
-    (fun st hst => ⟨by omega, fun v hv => by have := hst.2 v hv; omega⟩)
-    (fun st hst => (width_le_of_bound (k := 6) (M := 9) hst.1.le fun v hv => by
-      have := hst.2 v hv; omega).trans (by omega))
-    (fun _ c₁ c₂ st _ _ hst => by
-      refine ⟨rfl, ?_⟩
-      have := cmpCode_le (st.getD 0 0) c₁ c₂
-      have h0 : st.getD 0 0 ≤ 511 := by
-        rcases st with _ | ⟨a, st⟩
-        · simp
-        · exact hst.2 a (by simp)
-      have h2 : st.getD 2 0 ≤ 511 := by
-        rw [List.getD_eq_getElem?_getD]
-        rcases h : st[2]? with _ | a
-        · simp
-        · exact hst.2 a (List.mem_of_getElem? h)
-      have h3 : st.getD 3 0 ≤ 511 := by
-        rw [List.getD_eq_getElem?_getD]
-        rcases h : st[3]? with _ | a
-        · simp
-        · exact hst.2 a (List.mem_of_getElem? h)
-      simp only [selF]
-      bound_entries)
-    (fun i c₁ c₂ r st n hi hst hc₁ hc₂ hr => by
-      obtain ⟨hl, hb⟩ := hst
-      match st, hl with
-      | [s₀, s₁, s₂, s₃, s₄, s₅], _ =>
-        simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
-          and_true] at hb
-        have := cmpCode_le s₀ c₁ c₂
-        refine runs_of_end_eq (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
-          (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.assign ?_ ?_)))))) ?_
-        all_goals try simp only [write, List.headD, List.tail_cons, Expr.eval,
-          List.getD_cons_zero, List.getD_cons_succ, eval_cmpExpr, selF]
-        all_goals exact hR i hi.le _ (by simp) (by bound_entries))
+    hd₁ hd₂ hD hg (hx g hg) (hy g hg) hR
+    (fun _ c₁ c₂ s₀ _ _ _ _ _ _ _ hb => by
+      have := cmpCode_le s₀ c₁ c₂
+      simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+        and_true] at hb
+      exact ⟨rfl, by simp only [selF, List.getD_cons_zero, List.getD_cons_succ]; bound_entries⟩)
+    (fun i c₁ c₂ r s₀ _ _ _ _ _ n hi hb hc₁ hc₂ hr => by
+      simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+        and_true] at hb
+      have := cmpCode_le s₀ c₁ c₂
+      refine runs_of_end_eq (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
+        (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.assign ?_ ?_)))))) ?_
+      all_goals try simp only [write, List.headD, List.tail_cons, Expr.eval,
+        List.getD_cons_zero, List.getD_cons_succ, eval_cmpExpr, selF]
+      all_goals exact hR i hi.le _ (by simp) (by bound_entries))
     (by norm_num)
     (by
       refine runs_of_end_eq (.seq (.assign ?_ ?_) (.assign ?_ ?_)) ?_
@@ -372,29 +383,20 @@ theorem selBody_digitProc {p pl d₁ d₂ J J' D b M : ℕ} (isMax : Bool) {Ok :
     ⟨rfl, by bound_entries⟩ (by omega)
     (by have : D * (t + 5) = D * t + 5 * D := by ring
         omega)
-  have hst : scanFold selF (fun i => code (x g i)) (fun i => code (y g i)) 0 (t + 5)
-      [13, 13, 0, 0, 0, 0] = [(cmpPrefix (x g) (y g) (t + 4) + 13).toNat,
-        (cmpPrefix (x g) (y g) (t + 3) + 13).toNat, (intPrefix (x g) (t + 4) % 512).toNat,
-        (intPrefix (y g) (t + 4) % 512).toNat, (intPrefix (x g) (t + 3) % 512).toNat,
-        (intPrefix (y g) (t + 3) % 512).toNat] := by
-    rw [scanFold_selF (hx g hg) (hy g hg), show t + 5 - 1 = t + 3 + 1 by omega,
-      show t + 5 = t + 4 + 1 by omega]
-    simp only [cmpAt_succ, pre512_succ]
-  rw [hst] at hrun
+  set S := [(cmpPrefix (x g) (y g) (t + 4) + 13).toNat, (cmpPrefix (x g) (y g) (t + 3) + 13).toNat,
+    (intPrefix (x g) (t + 4) % 512).toNat, (intPrefix (y g) (t + 4) % 512).toNat,
+    (intPrefix (x g) (t + 3) % 512).toNat, (intPrefix (y g) (t + 3) % 512).toNat] with hS
+  rw [scanFold_selF (hx g hg) (hy g hg), show t + 5 - 1 = t + 3 + 1 by omega,
+    show t + 5 = t + 4 + 1 by omega] at hrun
+  simp only [cmpAt_succ, pre512_succ, ← hS] at hrun
   have hs₀ := cmpAt_mem (x g) (y g) (t + 4 + 1)
   have hs₁ := cmpAt_mem (x g) (y g) (t + 3 + 1)
   rw [cmpAt_succ] at hs₀ hs₁
   have e₁ := eval_selExpr (isMax := isMax) (s := .reg 4) (a := .reg 6) (c := .reg 7)
-    (r := t :: 0 :: 0 :: 0 :: [(cmpPrefix (x g) (y g) (t + 4) + 13).toNat,
-        (cmpPrefix (x g) (y g) (t + 3) + 13).toNat, (intPrefix (x g) (t + 4) % 512).toNat,
-        (intPrefix (y g) (t + 4) % 512).toNat, (intPrefix (x g) (t + 3) % 512).toNat,
-        (intPrefix (y g) (t + 3) % 512).toNat]) hs₀ rfl rfl rfl
+    (r := t :: 0 :: 0 :: 0 :: S) rfl rfl rfl
   rw [← selApprox_emod] at e₁
   have e₂ := fun v => eval_selExpr (isMax := isMax) (s := .reg 5) (a := .reg 8) (c := .reg 9)
-    (r := write (t :: 0 :: 0 :: 0 :: [(cmpPrefix (x g) (y g) (t + 4) + 13).toNat,
-        (cmpPrefix (x g) (y g) (t + 3) + 13).toNat, (intPrefix (x g) (t + 4) % 512).toNat,
-        (intPrefix (y g) (t + 4) % 512).toNat, (intPrefix (x g) (t + 3) % 512).toNat,
-        (intPrefix (y g) (t + 3) % 512).toNat]) 1 v) hs₁ rfl rfl rfl
+    (r := write (t :: 0 :: 0 :: 0 :: S) 1 v) rfl rfl rfl
   have hdig : IsSignedDigit (diffDigit (selApprox isMax (x g) (y g)) t) := by
     have h₁ := abs_le.1 (hvx g hg)
     have h₂ := abs_le.1 (hvy g hg)
@@ -408,10 +410,12 @@ theorem selBody_digitProc {p pl d₁ d₂ J J' D b M : ℕ} (isMax : Bool) {Ok :
     refine hR t (by omega) _ (Nat.le_of_ble_eq_true rfl) ?_
     try simp only [e₂]
     try simp only [write, List.headD, List.tail_cons, e₁]
+    simp only [hS]
     bound_entries
   · refine hR t (by omega) _ (Nat.le_of_ble_eq_true rfl) ?_
     simp only [e₂]
-    simp only [write, List.headD, List.tail_cons, e₁, eval_decodeExpr, List.forall_mem_cons]
+    simp only [write, List.headD, List.tail_cons, e₁, eval_decodeExpr]
+    simp only [hS, List.forall_mem_cons]
     exact ⟨(decodeCode_lt _ _ _).le.trans (by omega), by omega, by omega, by omega, by omega,
       by omega, by omega, by omega, by omega, by omega, by simp⟩
   · rw [getD_write_self, code_diffDigit hdig]
@@ -480,7 +484,7 @@ theorem eval_pow16Expr (r : List ℕ) (e : Expr) : (pow16Expr e).eval r = 2 ^ e.
       (.sub (.sub (.const 13) sm) (.sub (.const 12) sm))) (.div a (.const 16)))
 
 theorem eval_clipExpr {r : List ℕ} {sp sm a q : Expr} {p₁ p₂ I : ℤ} {Q : ℕ}
-    (hp₁ : -13 ≤ p₁ ∧ p₁ ≤ 13) (hp₂ : -13 ≤ p₂ ∧ p₂ ≤ 13) (h : ¬ (1 ≤ p₁ ∧ p₂ ≤ -1))
+    (h : ¬ (1 ≤ p₁ ∧ p₂ ≤ -1))
     (hsp : sp.eval r = (p₁ + 13).toNat) (hsm : sm.eval r = (p₂ + 13).toNat)
     (ha : a.eval r = (I % 256).toNat) (hq : q.eval r = Q % 16) :
     (clipExpr sp sm a q).eval r = if 1 ≤ p₁ then Q % 16 else if p₂ ≤ -1 then (16 - Q % 16) % 16
@@ -600,48 +604,27 @@ theorem clipBody_digitProc {p pl d v J J' D b M : ℕ} {Ok : List ℕ → Prop} 
   intro g hg t ht _ rfl
   rw [hp]
   have hR : Room W G pl J g := room_of_le hW hM (hG g hg)
-  have hrun := zeroScan_runs (Inv := fun st => st.length = 6 ∧ ∀ v ∈ st, v ≤ 511) (Ws := 114)
-    (f := clipF v) (m := 5) (ahead := v + 5) (t := t) (st₀ := [13, 13, 13, 13, 0, 0])
-    (N := D * t + (b + (v + 5) * D + 127)) (setup := clipSetup) (step := clipStep pl v)
-    hd hd hD hg (hx g hg) (hx g hg) hR (hG g hg)
-    (fun st hst => ⟨by omega, fun v hv => by have := hst.2 v hv; omega⟩)
-    (fun st hst => (width_le_of_bound (k := 6) (M := 9) hst.1.le fun v hv => by
-      have := hst.2 v hv; omega).trans (by omega))
-    (fun _ c₁ _ st _ _ hst => by
-      refine ⟨rfl, ?_⟩
-      have := cmpCode_le (st.getD 0 0) c₁ (6 + eqInd 0 0)
-      have h0 : st.getD 0 0 ≤ 511 := by
-        rcases st with _ | ⟨a, st⟩
-        · simp
-        · exact hst.2 a (by simp)
-      have h1 : st.getD 1 0 ≤ 511 := by
-        rw [List.getD_eq_getElem?_getD]
-        rcases h : st[1]? with _ | a
-        · simp
-        · exact hst.2 a (List.mem_of_getElem? h)
-      simp only [clipF, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
-        and_true]
-      exact ⟨(cmpCode_le _ _ _).trans (by omega), (cmpCode_le _ _ _).trans (by omega), h0, h1,
-        by omega, by
-          rw [List.getD_eq_getElem?_getD]
-          rcases h : st[4]? with _ | a
-          · simp
-          · exact hst.2 a (List.mem_of_getElem? h)⟩)
-    (fun i c₁ c₂ r st n hi hst hc₁ hc₂ hr => by
-      obtain ⟨hl, hb⟩ := hst
-      match st, hl with
-      | [s₀, s₁, s₂, s₃, s₄, s₅], _ =>
-        simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
-          and_true] at hb
-        have := cmpCode_le s₀ c₁ (6 + eqInd i v)
-        have := cmpCode_le s₁ c₁ (6 - eqInd i v)
-        have hgi : (write g pl i).getD pl 0 = i := getD_write_self _ _ _
-        refine runs_of_end_eq (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
-          (.seq (.load ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
-          (.seq (.assign ?_ ?_) (.assign ?_ ?_)))))))) ?_
-        all_goals try simp only [write, List.headD, List.tail_cons, Expr.eval, hgi,
-          List.getD_cons_zero, List.getD_cons_succ, eval_cmpExpr, eval_eqExpr, clipF]
-        all_goals exact hR i hi.le _ (by simp) (by bound_entries))
+  have hrun := zeroScan_runs_six (f := clipF v) (m := 5) (ahead := v + 5) (t := t)
+    (st₀ := [13, 13, 13, 13, 0, 0]) (N := D * t + (b + (v + 5) * D + 127)) (setup := clipSetup)
+    (step := clipStep pl v) hd hd hD hg (hx g hg) (hx g hg) hR
+    (fun i c₁ _ s₀ s₁ _ _ _ _ _ _ hb => by
+      have := cmpCode_le s₀ c₁ (6 + eqInd i v)
+      have := cmpCode_le s₁ c₁ (6 - eqInd i v)
+      simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+        and_true] at hb
+      exact ⟨rfl, by simp only [clipF, List.getD_cons_zero, List.getD_cons_succ]; bound_entries⟩)
+    (fun i c₁ c₂ r s₀ s₁ _ _ _ _ n hi hb hc₁ hc₂ hr => by
+      simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+        and_true] at hb
+      have := cmpCode_le s₀ c₁ (6 + eqInd i v)
+      have := cmpCode_le s₁ c₁ (6 - eqInd i v)
+      have hgi : (write g pl i).getD pl 0 = i := getD_write_self _ _ _
+      refine runs_of_end_eq (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
+        (.seq (.load ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
+        (.seq (.assign ?_ ?_) (.assign ?_ ?_)))))))) ?_
+      all_goals try simp only [write, List.headD, List.tail_cons, Expr.eval, hgi,
+        List.getD_cons_zero, List.getD_cons_succ, eval_cmpExpr, eval_eqExpr, clipF]
+      all_goals exact hR i hi.le _ (by simp) (by bound_entries))
     (by norm_num)
     (by
       refine runs_of_end_eq (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_) (.seq (.assign ?_ ?_)
@@ -651,42 +634,23 @@ theorem clipBody_digitProc {p pl d v J J' D b M : ℕ} {Ok : List ℕ → Prop} 
     ⟨rfl, by bound_entries⟩ (by omega)
     (by have : D * (t + (v + 5)) = D * t + (v + 5) * D := by ring
         omega)
-  have hst : scanFold (clipF v) (fun i => code (x g i)) (fun i => code (x g i)) 0 (t + (v + 5))
-      [13, 13, 13, 13, 0, 0] = (t :: 0 :: 0 :: 0 ::
-      [(cmpPrefix (x g) (unitAt v 1) (t + v + 4) + 13).toNat,
-        (cmpPrefix (x g) (unitAt v (-1)) (t + v + 4) + 13).toNat,
-        (cmpPrefix (x g) (unitAt v 1) (t + v + 3) + 13).toNat,
-        (cmpPrefix (x g) (unitAt v (-1)) (t + v + 3) + 13).toNat,
-        (intPrefix (x g) (t + v + 4) % 256).toNat,
-        (intPrefix (x g) (t + v + 3) % 256).toNat]).drop 4 := by
-    rw [scanFold_clipF (hx g hg) v, show t + (v + 5) - 1 = t + v + 3 + 1 by omega,
-      show t + (v + 5) = t + v + 4 + 1 by omega]
-    simp only [cmpAt_succ, pre256_succ, List.drop_succ_cons, List.drop_zero]
-  rw [hst] at hrun
-  simp only [List.drop_succ_cons, List.drop_zero] at hrun
-  have hu₁ := unitAt_isSignedStream v (s := 1) (by norm_num)
-  have hu₂ := unitAt_isSignedStream v (s := -1) (by norm_num)
+  set S := [(cmpPrefix (x g) (unitAt v 1) (t + v + 4) + 13).toNat,
+    (cmpPrefix (x g) (unitAt v (-1)) (t + v + 4) + 13).toNat,
+    (cmpPrefix (x g) (unitAt v 1) (t + v + 3) + 13).toNat,
+    (cmpPrefix (x g) (unitAt v (-1)) (t + v + 3) + 13).toNat,
+    (intPrefix (x g) (t + v + 4) % 256).toNat, (intPrefix (x g) (t + v + 3) % 256).toNat] with hS
+  rw [scanFold_clipF (hx g hg) v, show t + (v + 5) - 1 = t + v + 3 + 1 by omega,
+    show t + (v + 5) = t + v + 4 + 1 by omega] at hrun
+  simp only [cmpAt_succ, pre256_succ, ← hS] at hrun
   have hm := fun K => cmpAt_mem (x g) (unitAt v 1) (K + 1)
   have hm' := fun K => cmpAt_mem (x g) (unitAt v (-1)) (K + 1)
   simp only [cmpAt_succ] at hm hm'
-  have e₁ := eval_clipExpr (r := t :: 0 :: 0 :: 0 ::
-      [(cmpPrefix (x g) (unitAt v 1) (t + v + 4) + 13).toNat,
-        (cmpPrefix (x g) (unitAt v (-1)) (t + v + 4) + 13).toNat,
-        (cmpPrefix (x g) (unitAt v 1) (t + v + 3) + 13).toNat,
-        (cmpPrefix (x g) (unitAt v (-1)) (t + v + 3) + 13).toNat,
-        (intPrefix (x g) (t + v + 4) % 256).toNat, (intPrefix (x g) (t + v + 3) % 256).toNat])
-    (sp := .reg 4) (sm := .reg 5) (a := .reg 8)
-    (q := pow16Expr (.reg 0)) (Q := 2 ^ t) (hm _) (hm' _) (not_clip_both (hx g hg) (by omega))
+  have e₁ := eval_clipExpr (r := t :: 0 :: 0 :: 0 :: S) (sp := .reg 4) (sm := .reg 5) (a := .reg 8)
+    (q := pow16Expr (.reg 0)) (Q := 2 ^ t) (not_clip_both (hx g hg) (by omega))
     rfl rfl rfl (eval_pow16Expr _ _)
   rw [← shiftClipApprox_emod (hx g hg)] at e₁
-  have e₂ := fun u => eval_clipExpr (r := write (t :: 0 :: 0 :: 0 ::
-      [(cmpPrefix (x g) (unitAt v 1) (t + v + 4) + 13).toNat,
-        (cmpPrefix (x g) (unitAt v (-1)) (t + v + 4) + 13).toNat,
-        (cmpPrefix (x g) (unitAt v 1) (t + v + 3) + 13).toNat,
-        (cmpPrefix (x g) (unitAt v (-1)) (t + v + 3) + 13).toNat,
-        (intPrefix (x g) (t + v + 4) % 256).toNat, (intPrefix (x g) (t + v + 3) % 256).toNat]) 1 u)
-    (sp := .reg 6) (sm := .reg 7)
-    (a := .reg 9) (q := pow16Expr (.sub (.reg 0) (.const 1))) (Q := 2 ^ (t - 1)) (hm _) (hm' _)
+  have e₂ := fun u => eval_clipExpr (r := write (t :: 0 :: 0 :: 0 :: S) 1 u) (sp := .reg 6)
+    (sm := .reg 7) (a := .reg 9) (q := pow16Expr (.sub (.reg 0) (.const 1))) (Q := 2 ^ (t - 1))
     (not_clip_both (hx g hg) (by omega)) rfl rfl rfl (eval_pow16Expr _ _)
   have hdig : IsSignedDigit (diffDigit (shiftClipApprox v (x g)) t) :=
     diffDigit_isSignedStream (abs_shiftClipVal_le_one v _)
@@ -704,6 +668,7 @@ theorem clipBody_digitProc {p pl d v J J' D b M : ℕ} {Ok : List ℕ → Prop} 
     refine hR t (by omega) _ (Nat.le_of_ble_eq_true rfl) ?_
     try simp only [e₂]
     try simp only [write, List.headD, List.tail_cons, e₁]
+    simp only [hS]
     have := Nat.mod_lt (2 ^ t) (by norm_num : 16 > 0)
     have := Nat.mod_lt (2 ^ (t - 1)) (by norm_num : 16 > 0)
     have := Int.emod_nonneg (shiftClipApprox v (x g) t) (by norm_num : (16 : ℤ) ≠ 0)
@@ -711,7 +676,8 @@ theorem clipBody_digitProc {p pl d v J J' D b M : ℕ} {Ok : List ℕ → Prop} 
     bound_entries
   · refine hR t (by omega) _ (Nat.le_of_ble_eq_true rfl) ?_
     simp only [e₂]
-    simp only [write, List.headD, List.tail_cons, e₁, eval_decodeExpr, List.forall_mem_cons]
+    simp only [write, List.headD, List.tail_cons, e₁, eval_decodeExpr]
+    simp only [hS, List.forall_mem_cons]
     have := Nat.mod_lt (2 ^ (t - 1)) (by norm_num : 16 > 0)
     have := Int.emod_nonneg (shiftClipApprox v (x g) t) (by norm_num : (16 : ℤ) ≠ 0)
     have := Int.emod_lt_of_pos (shiftClipApprox v (x g) t) (by norm_num : (0 : ℤ) < 16)
@@ -724,4 +690,3 @@ theorem clipBody_digitProc {p pl d v J J' D b M : ℕ} {Ok : List ℕ → Prop} 
       rw [shiftClipApprox_emod (hx g hg), show t - 1 + v + 4 = t + v + 3 by omega]
 
 end Turing.CounterProgram.WithCalls.Digits
-

@@ -96,9 +96,6 @@ theorem getD_write_self (r : List ℕ) (i v : ℕ) : (write r i v).getD i 0 = v 
 theorem getElem?_write_self_getD (r : List ℕ) (i v : ℕ) : (write r i v)[i]?.getD 0 = v := by
   rw [← List.getD_eq_getElem?_getD, getD_write_self]
 
-theorem width_le_self (a : ℕ) : (encNat a).length ≤ a :=
-  length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
-
 /-- Registers with values below `2 ^ b` have width at most `2 * b + 1` each. -/
 theorem width_le_of_lt_two_pow {r : List ℕ} {b : ℕ} (h : ∀ v ∈ r, v < 2 ^ b) :
     width r ≤ r.length * (2 * b + 1) := by
@@ -278,7 +275,7 @@ theorem scanLoop_runs {pl d₁ d₂ J D b Ws : ℕ} {step : Stmt}
     have hc₁ := code_le (hx j)
     have hc₂ := code_le (hy j)
     have hw₀ : width (0 :: 0 :: 0 :: (n + 1) :: st) ≤ 2 * (n + 1) + 4 + Ws := by
-      have h₁ := width_le_self (n + 1)
+      have h₁ := MultiTapeTM.length_encNat_le_self (n + 1)
       have := hWs st hst
       simp only [encNat_apply] at h₁
       simp only [width_cons, encNat_apply, Nat.zero_bits, List.length_nil]
@@ -288,7 +285,7 @@ theorem scanLoop_runs {pl d₁ d₂ J D b Ws : ℕ} {step : Stmt}
     have hwn : width (0 :: 0 :: 0 :: (n + 1) :: st) + 1 + (D * j + b) ≤ N := by omega
     have hwn' : width (0 :: code (x g j) :: 0 :: (n + 1) :: st) + 1 + (D * j + b) ≤ N := by
       have h₁ := length_encNat_le_of_lt_two_pow (p := 4) (a := code (x g j)) (by omega)
-      have h₂ := width_le_self (n + 1)
+      have h₂ := MultiTapeTM.length_encNat_le_self (n + 1)
       have := hWs st hst
       simp only [encNat_apply] at h₁ h₂
       simp only [width_cons, encNat_apply, Nat.zero_bits, List.length_nil]
@@ -400,7 +397,7 @@ theorem fits_of_le {M J : ℕ} (hW : 12 * (2 * M + 1) ≤ W) (hM : J + 1024 ≤ 
   ⟨hg, (width_le_of_bound hl fun v hv => by have := hr v hv; omega).trans hW⟩
 
 /-- Prove the bounds `∀ v ∈ r, …` on the registers of an explicit list by `omega`. -/
-macro (name := boundEntries) "bound_entries" : tactic =>
+scoped macro (name := boundEntries) "bound_entries" : tactic =>
   `(tactic| (simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, IsEmpty.forall_iff] <;> omega))
 
