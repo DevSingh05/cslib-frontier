@@ -186,35 +186,22 @@ private theorem editDist_flatMap_wrap_hit (d : ℕ) {As Bs : List (List (Fin 12)
     (hhit : editDist Costs.unit As[i] (Bs[i]'(hlen ▸ hi)) ≤ vecLen d - 1) :
     editDist Costs.unit (As.flatMap (wrapBlock d)) (Bs.flatMap (wrapBlock d)) + 1 ≤
       As.length * vecLen d := by
-  have h1 := editDist_flatten_le_sum_zipWith Costs.unit
-    (xs := As.map (wrapBlock d)) (ys := Bs.map (wrapBlock d)) (by simp [hlen])
-  rw [List.sum_zipWith_eq_sum_range (editDist Costs.unit) [] []] at h1
-  simp only [List.length_map, hlen, min_self, ← List.flatMap_def] at h1
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_range.mpr (hlen ▸ hi))] at h1
-  have hi_le : editDist Costs.unit ((As.map (wrapBlock d)).getD i [])
-      ((Bs.map (wrapBlock d)).getD i []) ≤ vecLen d - 1 := by
-    have hiA : i < (As.map (wrapBlock d)).length := by simp [hi]
-    have hiB : i < (Bs.map (wrapBlock d)).length := by simp [hlen ▸ hi]
-    rw [List.getD_eq_getElem _ _ hiA, List.getD_eq_getElem _ _ hiB,
-      List.getElem_map, List.getElem_map]
-    exact (editDist_wrap_wrap d _ _).trans hhit
-  have hrest : ∑ k ∈ (Finset.range Bs.length).erase i,
-      editDist Costs.unit ((As.map (wrapBlock d)).getD k [])
-        ((Bs.map (wrapBlock d)).getD k []) ≤ (Bs.length - 1) * vecLen d := by
-    refine (Finset.sum_le_card_nsmul _ _ (vecLen d) fun k hk => ?_).trans_eq ?_
-    · have hkA : k < As.length := hlen ▸ Finset.mem_range.mp (Finset.mem_of_mem_erase hk)
-      have hkAm : k < (As.map (wrapBlock d)).length := by simp [hkA]
-      have hkBm : k < (Bs.map (wrapBlock d)).length := by simp [hlen ▸ hkA]
-      rw [List.getD_eq_getElem _ _ hkAm, List.getD_eq_getElem _ _ hkBm,
-        List.getElem_map, List.getElem_map]
-      have hle := (editDist_wrap_wrap d As[k] (Bs[k]'(hlen ▸ hkA))).trans
-        (editDist_unit_le_max_length _ _)
-      rw [hA _ (List.getElem_mem _), hB _ (List.getElem_mem _), max_self] at hle
-      exact hle
-    · simp [Finset.card_erase_of_mem (Finset.mem_range.mpr (hlen ▸ hi))]
+  have h1 := (editDist_flatten_le_sum_zipWith Costs.unit
+    (xs := As.map (wrapBlock d)) (ys := Bs.map (wrapBlock d)) (by simp [hlen])).trans_eq
+    (by rw [List.zipWith_map, List.sum_zipWith_eq_sum_range _ [] [], ← hlen, min_self])
+  rw [← List.flatMap_def, ← List.flatMap_def,
+    ← Finset.add_sum_erase _ _ (Finset.mem_range.mpr hi)] at h1
+  rw [show As.length * vecLen d = ∑ _ ∈ Finset.range As.length, vecLen d by simp,
+    ← Finset.add_sum_erase _ _ (Finset.mem_range.mpr hi)]
+  have hi_le := (editDist_wrap_wrap d As[i] (Bs[i]'(hlen ▸ hi))).trans hhit
+  rw [← List.getD_eq_getElem _ [] hi, ← List.getD_eq_getElem _ [] (hlen ▸ hi)] at hi_le
+  have hrest := Finset.sum_le_sum (s := (Finset.range As.length).erase i) fun k hk =>
+    have hkA := Finset.mem_range.mp (Finset.mem_of_mem_erase hk)
+    (List.getD_eq_getElem _ [] hkA).symm ▸ (List.getD_eq_getElem _ [] (hlen ▸ hkA)).symm ▸
+      ((editDist_wrap_wrap d As[k] (Bs[k]'(hlen ▸ hkA))).trans
+        (editDist_unit_le_max_length _ _)).trans_eq
+        (by rw [hA _ (List.getElem_mem _), hB _ (List.getElem_mem _), max_self])
   have hpos : 1 ≤ vecLen d := Nat.le_add_left 1 (11 * d + 6)
-  have hmul : As.length * vecLen d = (Bs.length - 1) * vecLen d + vecLen d := by
-    rw [hlen, ← Nat.add_one_mul, Nat.sub_add_cancel (by omega)]
   omega
 
 private theorem editDist_del_pads (d k : ℕ) :
@@ -223,77 +210,55 @@ private theorem editDist_del_pads (d k : ℕ) :
     smul_eq_mul, padBlock_length]
   ring
 
-private theorem editDist_midX_le {p : OVInstance} {i j : ℕ} (hi : i < p.left.length)
-    (hj : j < p.right.length) (horth : OV.Orthogonal p.left[i] p.right[j]) :
-    let d := OV.dim p
-    let P := p.left.length + p.right.length - 2
-    let s := (p.right.length - 1 - j) + i
-    editDist Costs.unit
-      ((List.replicate (P - s) (padBlock d)).flatten ++
-        p.left.flatMap (fun a => wrapBlock d (nvgA d a)) ++
-        (List.replicate s (padBlock d)).flatten)
-      ((rightBlocks p).flatMap (wrapBlock d)) + 1 ≤
-      3 * P * vecLen d + p.left.length * vecLen d := by
-  intro d P s
-  set Bs := rightBlocks p
-  have hBs_len : Bs.length = P + p.left.length :=
-    rightBlocks_length (List.ne_nil_of_length_pos (by omega)) (List.ne_nil_of_length_pos (by omega))
-  set B₁ := Bs.take (P - s)
-  set B₂ := (Bs.drop (P - s)).take p.left.length
-  set B₃ := Bs.drop (P - s + p.left.length)
-  have hB₂_len : B₂.length = p.left.length := by simp [B₂, hBs_len]; omega
-  have h1 := (show B₁.length = P - s by simp [B₁, hBs_len]; omega) ▸
-    editDist_flatMap_pad_le d B₁ fun _ h => mem_rightBlocks_length (List.mem_of_mem_take h)
-  have h3 := (show B₃.length = s by simp [B₃, hBs_len]; omega) ▸
-    editDist_flatMap_pad_le d B₃ fun _ h => mem_rightBlocks_length (List.mem_of_mem_drop h)
-  have h2 := editDist_flatMap_wrap_hit d (As := p.left.map (nvgA d)) (Bs := B₂) (by simp [hB₂_len])
-    (fun _ h => by obtain ⟨u, _, rfl⟩ := List.mem_map.mp h; exact nvgA_length d u)
-    (fun _ h => mem_rightBlocks_length (List.mem_of_mem_drop (List.mem_of_mem_take h)))
-    (i := i) (by simp [hi]) (by
-      have hhit : B₂[i]'(hB₂_len.symm ▸ hi) = nvgB d p.right[j] := by
-        simp only [B₂, List.getElem_take, List.getElem_drop, Bs, rightBlocks,
-          show P - s + i = (p.left.length - 1) + j by omega, List.append_assoc]
-        rw [List.getElem_append_right (by simp), List.getElem_append_left (by simp [hj])]
-        simp [d]
-      simpa only [List.getElem_map, hhit] using editDist_nvg_le_of_orthogonal (d := d) horth)
-  simp only [List.length_map, List.flatMap_map] at h2
-  rw [show Bs = B₁ ++ B₂ ++ B₃ by
-    simp only [B₁, B₂, B₃, List.append_assoc, ← List.drop_drop, List.take_append_drop],
-    List.flatMap_append, List.flatMap_append]
-  have h3P : 3 * (P - s) * vecLen d + 3 * s * vecLen d = 3 * P * vecLen d := by
-    rw [← Nat.add_mul, ← Nat.mul_add, Nat.sub_add_cancel (by omega)]
-  exact (Nat.add_le_add_right ((editDist_append_le Costs.unit _ _ _ _).trans
-    (Nat.add_le_add_right (editDist_append_le Costs.unit _ _ _ _) _)) 1).trans (by omega)
-
 private theorem ovToEditDist_completeness {p : OVInstance} (hp : p ∈ OV) :
     editDist Costs.unit (ovToEditDist p).fst (ovToEditDist p).snd ≤ (ovToEditDist p).target := by
   obtain ⟨_, ha, _, hb, horth⟩ := hp
-  have hne : (p.left.isEmpty || p.right.isEmpty) = false := by
-    simp [List.ne_nil_of_mem ha, List.ne_nil_of_mem hb]
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hb
-  simp only [ovToEditDist, hne, Bool.false_eq_true, ↓reduceIte]
+  simp only [ovToEditDist, show (p.left.isEmpty || p.right.isEmpty) = false by
+    simp [List.ne_nil_of_mem ha, List.ne_nil_of_mem hb], Bool.false_eq_true, ↓reduceIte]
   set d := OV.dim p
   set P := p.left.length + p.right.length - 2
   set s := (p.right.length - 1 - j) + i
+  set Bs := rightBlocks p
+  have hBs_len : Bs.length = P + p.left.length :=
+    rightBlocks_length (List.ne_nil_of_mem ha) (List.ne_nil_of_mem hb)
+  set B₁ := Bs.take (P - s)
+  set B₂ := (Bs.drop (P - s)).take p.left.length
+  set B₃ := Bs.drop (P - s + p.left.length)
+  have hB₂_len : B₂.length = p.left.length := by
+    rw [List.length_take, List.length_drop, hBs_len, Nat.min_eq_left (by omega)]
+  have h1 := (show B₁.length = P - s from List.length_take.trans (by omega)) ▸
+    editDist_flatMap_pad_le d B₁ fun _ h => mem_rightBlocks_length (List.mem_of_mem_take h)
+  have h3 := (show B₃.length = s from (List.length_drop).trans (by omega)) ▸
+    editDist_flatMap_pad_le d B₃ fun _ h => mem_rightBlocks_length (List.mem_of_mem_drop h)
+  have hhit : B₂[i]'(hB₂_len.symm ▸ hi) = nvgB d p.right[j] := by
+    simp only [B₂, List.getElem_take, List.getElem_drop, Bs, rightBlocks,
+      show P - s + i = (p.left.length - 1) + j by omega, List.append_assoc]
+    rw [List.getElem_append_right (by simp), List.getElem_append_left (by simp [hj])]
+    simp [d]
+  have h2 := editDist_flatMap_wrap_hit d (As := p.left.map (nvgA d)) (Bs := B₂) (by simp [hB₂_len])
+    (fun _ h => (List.mem_map.mp h).elim fun u hu => hu.2 ▸ nvgA_length d u)
+    (fun _ h => mem_rightBlocks_length (List.mem_of_mem_drop (List.mem_of_mem_take h)))
+    (i := i) (by simp [hi])
+    (by simpa only [List.getElem_map, hhit] using editDist_nvg_le_of_orthogonal (d := d) horth)
   set padS := (List.replicate s (padBlock d)).flatten
   set padR := (List.replicate (P - s) (padBlock d)).flatten
+  change editDist Costs.unit _ (Bs.flatMap (wrapBlock d) ++ _) ≤ _
   rw [show (List.replicate P (padBlock d)).flatten = padS ++ padR by
-    rw [← List.flatten_append, ← List.replicate_add, Nat.add_sub_of_le (by omega)]]
-  set midX := padR ++ p.left.flatMap (fun a => wrapBlock d (nvgA d a)) ++ padS
-  set rB := (rightBlocks p).flatMap (wrapBlock d)
-  have hmid : editDist Costs.unit midX rB + 1 ≤ 3 * P * vecLen d + p.left.length * vecLen d :=
-    editDist_midX_le hi hj horth
-  rw [show (padS ++ padR) ++ _ ++ (padS ++ padR) ++ List.replicate (vecLen d) 5 =
-      padS ++ midX ++ padR ++ List.replicate (vecLen d) 5 by simp only [midX, List.append_assoc]]
-  refine (editDist_append_le Costs.unit (padS ++ midX ++ padR) _ rB _).trans ?_
-  have h2 := editDist_append_le Costs.unit (padS ++ midX) padR rB []
-  have h3 := editDist_append_le Costs.unit padS midX [] rB
-  simp only [editDist_unit_self, List.append_nil, List.nil_append, padS, padR,
-    editDist_del_pads] at h2 h3 ⊢
-  have hsum : 4 * s * vecLen d + 4 * (P - s) * vecLen d +
-      (3 * P * vecLen d + p.left.length * vecLen d) = (7 * P + p.left.length) * vecLen d := by
-    nlinarith [Nat.add_sub_of_le (show s ≤ P by omega)]
+      rw [← List.flatten_append, ← List.replicate_add, Nat.add_sub_of_le (by omega)],
+    show Bs = B₁ ++ B₂ ++ B₃ by simp [B₁, B₂, B₃, ← List.drop_drop],
+    List.flatMap_append, List.flatMap_append]
+  let w := wrapBlock d
+  have hxs := editDist_flatten_le_sum_zipWith Costs.unit
+    (xs := [padS, padR, p.left.flatMap (w ∘ nvgA d), padS, padR, List.replicate (vecLen d) 5])
+    (ys := [[], B₁.flatMap w, B₂.flatMap w, B₃.flatMap w, [], List.replicate (vecLen d) 5]) rfl
+  have hP : (s + (P - s)) * vecLen d = P * vecLen d :=
+    congrArg (· * vecLen d) (Nat.add_sub_of_le (by omega))
+  simp only [List.flatten_cons, List.flatten_nil, List.zipWith_cons_cons, List.zipWith_nil_left,
+    List.sum_cons, List.sum_nil, List.append_nil, List.nil_append, editDist_unit_self, padS, padR,
+    w, Function.comp_def, editDist_del_pads, List.length_map, List.flatMap_map, Nat.add_mul,
+    Nat.mul_assoc, ← List.append_assoc] at hxs h1 h2 h3 hP ⊢
   omega
 
 /-! ### 2. Soundness and exact equivalence -/
@@ -328,65 +293,60 @@ private theorem not_mem_triple {a b c : Fin 12} {m : ℕ} {B : List (Fin 12)}
   · exact hB h
   · exact hb rfl
 
+private abbrev wrapInner (d : ℕ) (B : List (Fin 12)) : List (Fin 12) :=
+  List.replicate (vecLen d) 10 ++ B ++ List.replicate (vecLen d) 11
+
 private theorem not_mem_wrapBlock {d : ℕ} {B : List (Fin 12)} {c : Fin 12}
     (h5 : c ≠ 5) (h10 : c ≠ 10) (h11 : c ≠ 11) (hB : c ∉ B) : c ∉ wrapBlock d B := by
-  simp only [wrapBlock, List.append_assoc, List.mem_append, List.mem_replicate]
-  rintro (⟨_, rfl⟩ | ⟨_, rfl⟩ | h | ⟨_, rfl⟩)
-  · exact h5 rfl
-  · exact h10 rfl
-  · exact hB h
-  · exact h11 rfl
+  rw [show wrapBlock d B = List.replicate (vecLen d) 5 ++ wrapInner d B by
+    simp only [wrapBlock, wrapInner, List.append_assoc], List.mem_append]
+  rintro (h | h)
+  · exact h5 (List.eq_of_mem_replicate h)
+  · exact not_mem_triple h10 h11 hB h
 
 private theorem script_wrapInner_lower {p : OVInstance} (hno : p ∉ OV) {a : List Bool}
     (ha : a ∈ p.left) {t : EditScript (Fin 12)} {l r : List (Fin 12)}
-    (hsrc : t.src = List.replicate (vecLen (OV.dim p)) 10 ++ nvgA (OV.dim p) a ++
-      List.replicate (vecLen (OV.dim p)) 11)
+    (hsrc : t.src = wrapInner (OV.dim p) (nvgA (OV.dim p) a))
     (htgt : l ++ t.tgt ++ r =
       (rightBlocks p).flatMap (wrapBlock (OV.dim p)) ++ List.replicate (vecLen (OV.dim p)) 5) :
     vecLen (OV.dim p) ≤ t.cost Costs.unit + t.tgt.count 5 := by
   set d := OV.dim p
   by_cases h5 : vecLen d ≤ t.tgt.count 5
   · omega
-  set Ws := (rightBlocks p).map fun B =>
-    List.replicate (vecLen d) (10 : Fin 12) ++ B ++ List.replicate (vecLen d) 11
-  rw [show (rightBlocks p).flatMap (wrapBlock d) = Ws.flatMap (List.replicate (vecLen d) 5 ++ ·) by
-    rw [List.flatMap_map]
-    exact List.flatMap_congr fun _ _ => by simp [wrapBlock, List.append_assoc]] at htgt
-  have hno5 : ∀ W ∈ Ws, (5 : Fin 12) ∉ W := fun W hW => by
-    obtain ⟨B, hB, rfl⟩ := List.mem_map.mp hW
-    exact not_mem_triple (by decide) (by decide) fun h => (rightBlock_no_outer hB h).1 rfl
   have hfilt : editDist Costs.unit t.src (t.tgt.filter (· ≠ 5)) ≤ t.cost Costs.unit := by
     have hsrc5 : t.src.filter (· ≠ 5) = t.src := List.filter_eq_self.mpr fun c hc =>
       decide_eq_true fun h => not_mem_triple (by decide) (by decide)
         (fun h' => (nvgA_no_outer d a h').1 rfl) (hsrc ▸ h ▸ hc)
     simpa only [hsrc5] using
       (editDist_unit_filter_le (· ≠ 5) t.src t.tgt).trans (editDist_le_cost Costs.unit t)
-  have hneed (c : Fin 12) (hc : c = 10 ∨ c = 11) (hnot : c ∉ t.tgt.filter (· ≠ 5)) :
-      vecLen d ≤ t.cost Costs.unit + t.tgt.count 5 := by
-    have hsub := (List.count_eq_zero.mpr hnot ▸ count_sub_le_editDist_unit c t.src _).trans hfilt
-    rcases hc with rfl | rfl <;>
-      (simp only [hsrc, List.count_append, List.count_replicate_self] at hsub; omega)
-  rcases ForMathlib.List.infix_sep_flatMap (5 : Fin 12) (vecLen d) Ws hno5 htgt (by omega) with
-    hnil | ⟨W, hW, _, _, hZ'⟩
-  · exact hneed 10 (Or.inl rfl) (by rw [hnil]; simp)
-  obtain ⟨B, hB, rfl⟩ := List.mem_map.mp hW
+  have hneed {c : Fin 12} (hm : vecLen d ≤ t.src.count c) (hnot : c ∉ t.tgt.filter (· ≠ 5)) :=
+    (hm.trans ((Nat.sub_zero _ ▸ List.count_eq_zero.mpr hnot ▸
+      count_sub_le_editDist_unit c t.src _).trans hfilt)).trans (Nat.le_add_right _ (t.tgt.count 5))
   by_cases h10 : (10 : Fin 12) ∉ t.tgt.filter (· ≠ 5)
-  · exact hneed 10 (Or.inl rfl) h10
+  · exact hneed (by simp [hsrc]) h10
   by_cases h11 : (11 : Fin 12) ∉ t.tgt.filter (· ≠ 5)
-  · exact hneed 11 (Or.inr rfl) h11
-  have hB_eq := ForMathlib.List.filter_infix_of_both_guards (10 : Fin 12) 11 (vecLen d) (by decide)
-    (fun h => (rightBlock_no_outer hB h).2.2.1 rfl)
-    (fun h => (rightBlock_no_outer hB h).2.2.2 rfl) hZ' (not_not.mp h10) (not_not.mp h11)
-  have hA_eq := ForMathlib.List.filter_eq_of_replicate_wrap (l := []) (r := [])
-    (fun h => (nvgA_no_outer d a h).2.2.1 rfl) (fun h => (nvgA_no_outer d a h).2.2.2 rfl)
-    (by simpa only [List.nil_append, List.append_nil] using hsrc) (by simp) (by simp)
+  · exact hneed (by simp [hsrc, ← Nat.add_assoc]) h11
+  rw [show (rightBlocks p).flatMap (wrapBlock d) =
+      ((rightBlocks p).map (wrapInner d)).flatMap (List.replicate (vecLen d) 5 ++ ·) by
+    rw [List.flatMap_map]
+    exact List.flatMap_congr fun _ _ => by simp [wrapBlock, wrapInner, List.append_assoc]] at htgt
+  obtain ⟨W, hW, _, _, hZ'⟩ := (ForMathlib.List.infix_sep_flatMap (5 : Fin 12) (vecLen d) _
+    (fun _ hW => (List.mem_map.mp hW).elim fun _ h => h.2 ▸
+      not_mem_triple (by decide) (by decide) fun hm => (rightBlock_no_outer h.1 hm).1 rfl)
+    htgt (by omega)).resolve_left fun h => h10 (h ▸ List.not_mem_nil)
+  obtain ⟨B, hB, rfl⟩ := List.mem_map.mp hW
   have hle := (editDist_unit_filter_le (fun c : Fin 12 => decide (c ≠ 10 ∧ c ≠ 11))
     t.src (t.tgt.filter (· ≠ 5))).trans hfilt
-  rw [hA_eq, hB_eq] at hle
+  rw [ForMathlib.List.filter_eq_of_replicate_wrap (l := []) (r := [])
+      (fun h => (nvgA_no_outer d a h).2.2.1 rfl) (fun h => (nvgA_no_outer d a h).2.2.2 rfl)
+      (by simpa only [List.nil_append, List.append_nil] using hsrc) (by simp) (by simp),
+    ForMathlib.List.filter_infix_of_both_guards (10 : Fin 12) 11 (vecLen d) (by decide)
+      (fun h => (rightBlock_no_outer hB h).2.2.1 rfl)
+      (fun h => (rightBlock_no_outer hB h).2.2.2 rfl) hZ' (not_not.mp h10) (not_not.mp h11)] at hle
   rcases mem_rightBlocks_cases hB with rfl | ⟨v, hv, rfl⟩
-  · exact Nat.le_trans (editDist_nvg_dummy d a).ge (hle.trans (Nat.le_add_right _ _))
-  · exact Nat.le_trans (editDist_nvg_ge_of_not_orthogonal (OV.length_le_dim_of_mem_left ha)
-      fun horth => hno ⟨a, ha, v, hv, horth⟩) (hle.trans (Nat.le_add_right _ _))
+  · exact (editDist_nvg_dummy d a).ge.trans (hle.trans (Nat.le_add_right _ _))
+  · exact (editDist_nvg_ge_of_not_orthogonal (OV.length_le_dim_of_mem_left ha)
+      fun horth => hno ⟨a, ha, v, hv, horth⟩).trans (hle.trans (Nat.le_add_right _ _))
 
 private theorem rep_count_le_cost {c : Fin 12} {m : ℕ} {s : EditScript (Fin 12)}
     (h : s.src = List.replicate m c) : m ≤ s.cost Costs.unit + s.tgt.count c := by
@@ -457,22 +417,20 @@ private theorem ovToEditDist_soundness {p : OVInstance} (hno : p ∉ OV) :
   have hne : (p.left.isEmpty || p.right.isEmpty) = false := by simp [hl, hr]
   rw [← cost_optScript Costs.unit]
   set s := optScript Costs.unit (ovToEditDist p).fst (ovToEditDist p).snd
-  have hsrc : s.src = (ovToEditDist p).fst := src_optScript ..
-  have htgt : s.tgt = (ovToEditDist p).snd := tgt_optScript ..
+  have ⟨hsrc, htgt⟩ : s.src = (ovToEditDist p).fst ∧ s.tgt = (ovToEditDist p).snd :=
+    ⟨src_optScript .., tgt_optScript ..⟩
   simp only [ovToEditDist, hne, Bool.false_eq_true, ↓reduceIte] at hsrc htgt ⊢
   set d := OV.dim p
   set P := p.left.length + p.right.length - 2
   set Y := (rightBlocks p).flatMap (wrapBlock d) ++ List.replicate (vecLen d) 5
-  have hY9 : (9 : Fin 12) ∉ Y := by
-    rw [List.mem_append, List.mem_flatMap, List.mem_replicate]
-    rintro (⟨_, hB, h⟩ | ⟨_, h⟩)
-    · exact not_mem_wrapBlock (by decide) (by decide) (by decide)
-        (fun hm => (rightBlock_no_outer hB hm).2.1 rfl) h
-    · exact absurd h (by decide)
+  have hY9 : (9 : Fin 12) ∉ Y := fun h => (List.mem_append.mp h).elim
+    (fun h => (List.mem_flatMap.mp h).elim fun _ hB => not_mem_wrapBlock (by decide) (by decide)
+      (by decide) (fun hm => (rightBlock_no_outer hB.1 hm).2.1 rfl) hB.2)
+    (fun h => absurd (List.eq_of_mem_replicate h) (by decide))
   have hY5 : Y.count 5 = (P + p.left.length + 1) * vecLen d := by
     rw [List.count_append, count_five_flatMap_wrapBlock d _ fun _ hB h =>
-      (rightBlock_no_outer hB h).1 rfl, rightBlocks_length hl hr, List.count_replicate_self]
-    ring
+      (rightBlock_no_outer hB h).1 rfl, rightBlocks_length hl hr, List.count_replicate_self,
+      Nat.add_one_mul]
   obtain ⟨s₁₂₃, s₄, -, hs₁₂₃, hs₄, ht4, hc4⟩ := s.exists_split_src Costs.unit hsrc
   obtain ⟨s₁₂, s₃, -, hs₁₂, hs₃, ht3, hc3⟩ := s₁₂₃.exists_split_src Costs.unit hs₁₂₃
   obtain ⟨s₁, s₂, -, hs₁, hs₂, ht2, hc2⟩ := s₁₂.exists_split_src Costs.unit hs₁₂
@@ -482,11 +440,9 @@ private theorem ovToEditDist_soundness {p : OVInstance} (hno : p ∉ OV) :
   have h2 := script_leftBlocks_lower hno p.left (fun _ h => h) hs₂ (l := s₁.tgt)
     (r := s₃.tgt ++ s₄.tgt) (by simpa only [List.append_assoc, Y, d] using hY_eq.symm)
   have h4 := rep_count_le_cost hs₄
-  have hcnt : Y.count 5 = s₁.tgt.count 5 + s₂.tgt.count 5 + s₃.tgt.count 5 + s₄.tgt.count 5 := by
-    simp [hY_eq, List.count_append, Nat.add_assoc]
-  have hpos : 1 ≤ (7 * P + p.left.length) * vecLen d :=
-    Nat.mul_pos (by have := List.length_pos_of_ne_nil hl; omega) (by simp [vecLen])
-  simp only [d, Nat.add_mul, Nat.mul_assoc, one_mul] at hY5 h1 h2 h3 h4 hpos ⊢
+  have hpos : 0 < p.left.length * vecLen (OV.dim p) :=
+    Nat.mul_pos (List.length_pos_of_ne_nil hl) (by simp [vecLen])
+  simp only [d, hY_eq, List.count_append, Nat.add_mul, Nat.mul_assoc, one_mul] at hY5 h1 h2 h3 h4 ⊢
   omega
 
 /-- **Exact equivalence (`OV → Edit Distance`).** For every `OV` instance `p`,
