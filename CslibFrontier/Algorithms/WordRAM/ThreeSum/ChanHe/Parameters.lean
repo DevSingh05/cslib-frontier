@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs
-public import CslibFrontier.Algorithms.WordRAM.NatLog
-public import CslibFrontier.Algorithms.WordRAM.NatClog
-public import CslibFrontier.Algorithms.WordRAM.NatSqrt
+public import CslibFrontier.Computability.WordRAM.NatLog
+public import CslibFrontier.Computability.WordRAM.NatClog
+public import CslibFrontier.Computability.WordRAM.NatSqrt
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall

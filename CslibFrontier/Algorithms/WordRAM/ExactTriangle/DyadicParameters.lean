@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice
-public import CslibFrontier.Algorithms.WordRAM.NatLog
+public import CslibFrontier.Computability.WordRAM.NatLog
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Computability.WordRAM.Power
 import CslibFrontier.Computability.WordRAM.Admission

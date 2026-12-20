@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.WordRAM.NatClog
+public import CslibFrontier.Computability.WordRAM.NatClog
 public import CslibFrontier.Computability.WordRAM.MemoryWindow.Normalization
 public import CslibFrontier.Computability.WordRAM.Power
-public import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Power.Rename
-import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.Width
 
 /-!
 # Dynamic virtual-width memory-window adapters
@@ -79,7 +77,6 @@ public section
 
 namespace Cslib.WordRAM.MemoryWindow
 
-open Cslib.Algorithms.WordRAM
 
 /-- Virtual source width `widthCoeff * ⌈log₂ S⌉` computed from a runtime scalar size `S`. -/
 @[expose] def dynamicWidth (widthCoeff S : ℕ) : ℕ :=

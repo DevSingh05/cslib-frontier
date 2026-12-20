@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Notation
-public import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 public import Mathlib.Data.Nat.Log
@@ -38,9 +37,7 @@ at most `⌈log₂ (n + 1)⌉` probes.
 
 @[expose] public section
 
-namespace Cslib.Algorithms.WordRAM.NatNthRoot
-
-open Cslib.WordRAM
+namespace Cslib.WordRAM.NatNthRoot
 
 namespace CapPow
 
@@ -227,4 +224,4 @@ theorem exec_rename {r w : ℕ} (f : Fin 10 → Fin r) (hf : f.Injective) (x : D
   obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) hk hkfit hfit)
   exact ⟨y, hy, hpost⟩
 
-end Cslib.Algorithms.WordRAM.NatNthRoot
+end Cslib.WordRAM.NatNthRoot

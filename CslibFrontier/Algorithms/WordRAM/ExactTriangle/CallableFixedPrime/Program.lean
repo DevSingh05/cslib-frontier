@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Program
-public import CslibFrontier.Algorithms.WordRAM.NatClog
+public import CslibFrontier.Computability.WordRAM.NatClog
 public import CslibFrontier.Computability.WordRAM.CopySum
 public import CslibFrontier.Computability.WordRAM.MemoryWindow
 public import CslibFrontier.Computability.WordRAM.Power

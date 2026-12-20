@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Algorithms.WordRAM.NatLog
+import CslibFrontier.Computability.WordRAM.NatLog
 import CslibFrontier.Tactic.WramOmega
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Karger.Graph

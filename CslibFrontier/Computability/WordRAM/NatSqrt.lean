@@ -25,9 +25,7 @@ public import Mathlib.Data.Nat.Sqrt
 
 @[expose] public section
 
-namespace Cslib.Algorithms.WordRAM.NatSqrt
-
-open Cslib.WordRAM
+namespace Cslib.WordRAM.NatSqrt
 
 /-- Input integer, preserved. -/
 abbrev arg : Fin 6 := 0
@@ -82,4 +80,4 @@ theorem exec_rename {r w : ℕ} (f : Fin 6 → Fin r) (hf : f.Injective) (x : Da
   obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) hfit)
   exact ⟨y, hy, hpost⟩
 
-end Cslib.Algorithms.WordRAM.NatSqrt
+end Cslib.WordRAM.NatSqrt

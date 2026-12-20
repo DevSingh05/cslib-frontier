@@ -7,8 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Algorithms.WordRAM.NatLog
-import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.NatLog
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Computability.WordRAM.Notation
 public import Mathlib.Data.Nat.Log
@@ -27,9 +26,7 @@ public import Mathlib.Data.Nat.Log
 
 @[expose] public section
 
-namespace Cslib.Algorithms.WordRAM.NatClog
-
-open Cslib.WordRAM
+namespace Cslib.WordRAM.NatClog
 
 /-- Quotient, initially the input. -/
 abbrev arg : Fin 4 := 0
@@ -62,8 +59,7 @@ theorem exec {w : ℕ} (x : Data 4) (h2 : Fits w 2) (hn : Fits w (x.regs arg + 1
   intro y hgt harg ho ht hsum hm
   unfold body
   dsimp only [NatLog.arg, NatLog.result, NatLog.one, NatLog.two, arg, result, one, two] at *
-  have hclog := Nat.clog_of_two_le (b := 2) (by decide) (by omega : 2 ≤ y.regs 0)
-  rw [show y.regs 0 + 2 - 1 = y.regs 0 + 1 by omega] at hclog
+  have hclog := Nat.clog_of_one_lt (b := 2) (by decide) hgt
   wram_exec [ho, ht]
   wram_simp [ho, ht, hm]
   exact ⟨by omega, hclog⟩
@@ -78,4 +74,4 @@ theorem exec_rename {r w : ℕ} (f : Fin 4 → Fin r) (hf : f.Injective) (x : Da
   obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) h2 hn hout)
   exact ⟨y, hy, hpost⟩
 
-end Cslib.Algorithms.WordRAM.NatClog
+end Cslib.WordRAM.NatClog

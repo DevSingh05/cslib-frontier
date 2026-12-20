@@ -8,7 +8,7 @@ Supplement to [AGENTS.md](../../../AGENTS.md), [policy/taste.md](../../../policy
 
 | Category | Modules | Key APIs / Endpoints |
 |---|---|---|
-| Integer arithmetic | [NatLog.lean](NatLog.lean), [NatClog.lean](NatClog.lean), [NatSqrt.lean](NatSqrt.lean), [NatGcd.lean](NatGcd.lean), [NatNthRoot.lean](NatNthRoot.lean), [LinearSieve.lean](LinearSieve.lean) | Word-bounded `Nat.log`, `Nat.clog`, `Nat.sqrt`, GCD, and sieve routines |
+| Integer arithmetic | [NatLog.lean](../../Computability/WordRAM/NatLog.lean), [NatClog.lean](../../Computability/WordRAM/NatClog.lean), [NatSqrt.lean](../../Computability/WordRAM/NatSqrt.lean), [NatGcd.lean](../../Computability/WordRAM/NatGcd.lean), [NatNthRoot.lean](../../Computability/WordRAM/NatNthRoot.lean), [LinearSieve.lean](LinearSieve.lean) | Word-bounded `Nat.log`, `Nat.clog`, `Nat.sqrt`, GCD, and sieve routines |
 | Sorting & search | [MergeSort.lean](MergeSort.lean), [RadixSort.lean](RadixSort.lean), [CountingSort.lean](CountingSort.lean), [BinarySearch.lean](BinarySearch.lean), [Quickselect.lean](Quickselect.lean) | `mergeSortPerm`, `countingSortProg`, `realizes_countingSortProg`, `bisectCode`, `lowerBoundProgram` |
 | Graphs & flows | [CSR.lean](CSR.lean), [DFS.lean](DFS.lean), [ResidualBfs.lean](ResidualBfs.lean), [EdmondsKarp.lean](EdmondsKarp.lean), [Kruskal.lean](Kruskal.lean), [Dijkstra/LogLinear.lean](Dijkstra/LogLinear.lean), [Dijkstra/Fibonacci.lean](Dijkstra/Fibonacci.lean) | `CSR.encode`, DFS/BFS/Edmonds–Karp, Kruskal over `DataStructure/DisjointSet/`, Dijkstra over `PriorityQueue/` |
 | Strings & clauses | [ClauseCode.lean](ClauseCode.lean), [KMP.lean](KMP.lean), [ZFunction.lean](ZFunction.lean), [Manacher.lean](Manacher.lean), [SuffixArray.lean](SuffixArray.lean), [AhoCorasick.lean](AhoCorasick.lean) | `ClauseCode.{encodeClause,litCode}`, linear-time string/automaton routines |
@@ -29,6 +29,6 @@ Supplement to [AGENTS.md](../../../AGENTS.md), [policy/taste.md](../../../policy
   barrels or <100 LOC single-aspect shells) and >2,500 LOC monoliths; split along mathematical
   vs. machine-realization seams.
 - **Shared leaves & import discipline:** Keep shared building blocks (such as
-  [NatSqrt.lean](NatSqrt.lean), [NatClog.lean](NatClog.lean), and [ClauseCode.lean](ClauseCode.lean);
+  [NatSqrt.lean](../../Computability/WordRAM/NatSqrt.lean), [NatClog.lean](../../Computability/WordRAM/NatClog.lean), and [ClauseCode.lean](ClauseCode.lean);
   check live fan-out with [check_hub_impact.py](../../../scripts/check_hub_impact.py)) lean, keep
   `public import`s minimal, demote proof-only imports to plain `import`, and avoid `import all`.
