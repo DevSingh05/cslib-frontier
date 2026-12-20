@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Elementary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.EarlyWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
 /-!
 # The reciprocal as a digit procedure
@@ -233,7 +234,7 @@ theorem recipBody_digitProc_of_clip {r h pl ck d J JR D D' b' M : ℕ} {bC : ℕ
   rw [← hm₀] at hw₂
   have hm₁' : m₁ < 128 := by rw [hm₁]; omega
   have hm₀' : m₀ < 128 := by rw [hm₀]; omega
-  have hlt := width_le_self t
+  have hlt := MultiTapeTM.length_encNat_le_self t
   have hb₁ := hbud t ht
   have hb₂ : D * (t - 1 + 4) + bC (t - 1) + 28 ≤ D * (t + 4) + bC t + 28 := by
     have := Nat.mul_le_mul_left D (show t - 1 + 4 ≤ t + 4 by omega)

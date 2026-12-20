@@ -182,7 +182,7 @@ theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
     {x y : List ℕ → ℕ → ℤ} {g : List ℕ} (hg : Ok g)
     (hdx : DigitProc P w W G pl dx Ok x J D b) (hdy : DigitProc P w W G pl dy Ok y J D b)
     (hx : IsSignedStream (x g)) (hy : IsSignedStream (y g)) (hD : 8 ≤ D)
-    (hR : RoomB W G pl J B g) (ht : t + 16 ≤ J) (hJB : J < 2 ^ B) (h13 : 13 ≤ 2 ^ B)
+    (hR : RoomB W G pl J B g) (ht : t + 16 ≤ J) (hJB : J < 2 ^ B)
     (hkB : 2 ^ k < 2 ^ B) (hMB : 2 ^ (bandMargin k + 4) < 2 ^ B)
     {f : Frame} (hr0 : f.r0 = 0) (hc1 : f.c1 = 0) (hc2 : f.c2 = 0) (hT : f.T = 0)
     (hkk : f.kk = k + 1) (haux : f.aux ≤ 64) (hf : ∀ v ∈ f.regs, v < 2 ^ B)
@@ -280,7 +280,7 @@ theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
   have hloop := bandLoop_runs_band (f := { f with
       m := bs, e := 0, be := be, T := 0, A := a', h := hn, M := 2 ^ (hn + 4), r0 := 0, E := E,
       P := 1 }) (a := a') (k := k) (t := t) hg hdx hdy hx hy hR hc1 hc2 rfl rfl rfl rfl rfl rfl ht
-    hJB h13 hMB (by frame_bound) hA
+    hJB (by frame_bound) hA
     (bandNeed_of hD hc2 rfl hhn' (by simp only; omega) (by simp only; omega) rfl
       (by simp only; omega) (by simp only; omega))
   refine .seq hsetup (.seq (runs_of_start_eq hloop (by simp)) (runs_assign_eq (hF _ ?_)
@@ -404,7 +404,7 @@ theorem bandsLoop_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
       have hsucc := bandFoldMod_succ_toNat (x g) (y g) t i hi
       rw [← hk] at hsucc
       rcases i with _ | i
-      · have hb := bandBody_runs (k := k) hg hdx hdy hx hy hD hR ht hJB (by omega)
+      · have hb := bandBody_runs (k := k) hg hdx hdy hx hy hD hR ht hJB
           (hkB k (by omega)) (hMB k (by omega)) hr0 hc1 hc2 hT (by omega) haux hf
           (by rw [hA, Nat.zero_div]; positivity)
         refine runs_of_end_eq hb ?_
@@ -414,7 +414,7 @@ theorem bandsLoop_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
         simp [bandFoldMod]
       · have hk1 : maxBand t - (i + 1) = k + 1 := by omega
         have hb := bandBody_runs (k := k) (f := fr (i + 1)) hg hdx hdy hx hy hD hR ht hJB
-          (by omega) (hkB k (by omega)) (hMB k (by omega)) rfl rfl rfl rfl
+          (hkB k (by omega)) (hMB k (by omega)) rfl rfl rfl rfl
           (by simp only [fr, bandFrame]; omega) (by simpa [fr, bandFrame] using haux)
           (hfr i (by omega)) (by
             simp only [fr, bandFrame]

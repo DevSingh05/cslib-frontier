@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Product
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Reciprocal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
 /-!
 # The early word of the reciprocal as digit procedures
@@ -486,7 +487,7 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
       obtain ⟨q, hq, rfl⟩ := hst
       have := hlen q (K + 5) (by omega)
       have := hlen M0 (K + 6) (by rw [hM0']; exact Nat.pow_lt_pow_right (by norm_num) (by omega))
-      have := width_le_self j
+      have := MultiTapeTM.length_encNat_le_self j
       have h00 : (encNat 0).length = 0 := by simp [encNat_apply]
       simp only [hornerSt, width_cons, width_nil, h00]
       omega)
