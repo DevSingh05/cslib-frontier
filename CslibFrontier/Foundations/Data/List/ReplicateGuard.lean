@@ -18,20 +18,22 @@ concatenations.
 
 ## Main results
 
-* `List.min_le_count_of_append_eq_replicate_prefix`,
-  `List.min_le_count_of_append_eq_replicate_suffix`: lower bounds on symbol multiplicity in a
-  prefix or suffix aligned with a `List.replicate m c` block.
-* `List.not_mem_of_append_eq_replicate_prefix`: once a prefix covers `List.replicate m c` and
-  `c ∉ rest`, the remaining suffix is `c`-free.
-* `List.filter_eq_of_replicate_wrap`, `List.filter_infix_of_both_guards`: filtering out distinct
-  guard symbols `g₁, g₂` from a factor spanning `B` recovers `B`.
-* `List.infix_sep_flatMap`: an infix with fewer than `m` copies of a fresh separator `c` inside a
-  `c^m`-separated `flatMap` projects to either `[]` or an infix of a single block.
+* `Cslib.ForMathlib.List.min_le_count_of_append_eq_replicate_prefix`,
+  `Cslib.ForMathlib.List.min_le_count_of_append_eq_replicate_suffix`: lower bounds on symbol
+  multiplicity in a prefix or suffix aligned with a `List.replicate m c` block.
+* `Cslib.ForMathlib.List.not_mem_of_append_eq_replicate_prefix`: once a prefix covers
+  `List.replicate m c` and `c ∉ rest`, the remaining suffix is `c`-free.
+* `Cslib.ForMathlib.List.filter_eq_of_replicate_wrap`,
+  `Cslib.ForMathlib.List.filter_infix_of_both_guards`: filtering out distinct guard symbols
+  `g₁, g₂` from a factor spanning `B` recovers `B`.
+* `Cslib.ForMathlib.List.infix_sep_flatMap`: an infix with fewer than `m` copies of a fresh
+  separator `c` inside a `c^m`-separated `flatMap` projects to either `[]` or an infix of a single
+  block.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 variable {α : Type*}
 
@@ -216,4 +218,4 @@ theorem infix_sep_flatMap [DecidableEq α] (c : α) (m : ℕ) (Bs : List (List �
         exact ⟨l.filter (· ≠ c),
           (r.take (m + B.length + m - (l.length + Z.length))).filter (· ≠ c), hf⟩
 
-end List
+end Cslib.ForMathlib.List

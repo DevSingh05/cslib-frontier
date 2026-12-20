@@ -366,16 +366,16 @@ private theorem script_wrapInner_lower {p : OVInstance} (hno : p ∉ OV) {a : Li
       have hsub := (List.count_eq_zero.mpr hnot ▸ count_sub_le_editDist_unit c t.src _).trans hfilt
       rcases hc with rfl | rfl <;>
         (simp only [hsrc, List.count_append, List.count_replicate_self] at hsub; omega)
-    rcases List.infix_sep_flatMap (5 : Fin 12) (vecLen d) Ws hno5 htgt (by omega) with
+    rcases ForMathlib.List.infix_sep_flatMap (5 : Fin 12) (vecLen d) Ws hno5 htgt (by omega) with
       hnil | ⟨W, hW, _, _, hZ'⟩
     · exact hneed 10 (Or.inl rfl) (by rw [hnil]; simp)
     · obtain ⟨B, hB, rfl⟩ := List.mem_map.mp hW
       by_cases h10 : (10 : Fin 12) ∈ t.tgt.filter (· ≠ 5)
       · by_cases h11 : (11 : Fin 12) ∈ t.tgt.filter (· ≠ 5)
-        · have hB_eq := List.filter_infix_of_both_guards (10 : Fin 12) 11 (vecLen d) (by decide)
-            (fun h => (rightBlock_no_outer hB h).2.2.1 rfl)
+        · have hB_eq := ForMathlib.List.filter_infix_of_both_guards (10 : Fin 12) 11 (vecLen d)
+            (by decide) (fun h => (rightBlock_no_outer hB h).2.2.1 rfl)
             (fun h => (rightBlock_no_outer hB h).2.2.2 rfl) hZ' h10 h11
-          have hA_eq := List.filter_eq_of_replicate_wrap (l := []) (r := [])
+          have hA_eq := ForMathlib.List.filter_eq_of_replicate_wrap (l := []) (r := [])
             (fun h => (nvgA_no_outer d a h).2.2.1 rfl) (fun h => (nvgA_no_outer d a h).2.2.2 rfl)
             (by simpa only [List.nil_append, List.append_nil] using hsrc) (by simp) (by simp)
           have hle := (editDist_unit_filter_le (fun c : Fin 12 => decide (c ≠ 10 ∧ c ≠ 11))

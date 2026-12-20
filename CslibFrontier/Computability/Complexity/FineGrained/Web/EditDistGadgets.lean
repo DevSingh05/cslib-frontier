@@ -435,11 +435,11 @@ private theorem nvg_middle_lower {d : ℕ} {u v : List Bool}
     rcases vgB_mem_vals _ h with rfl | rfl | rfl | rfl <;> decide
   by_cases hp : d + 1 ≤ s₁.tgt.length
   · have h7t : s₂a.tgt.count 7 = 0 := List.count_eq_zero.mpr <|
-      List.not_mem_of_append_eq_replicate_prefix
+      ForMathlib.List.not_mem_of_append_eq_replicate_prefix
         (by simpa only [nvgMid, List.append_assoc] using hs_tgt)
         hp fun h => (List.mem_append.mp h).elim (fun hv => (hB78 _ hv).1 rfl)
           (fun h8 => absurd (List.eq_of_mem_replicate h8) (by decide))
-    have h7s := List.min_le_count_of_append_eq_replicate_prefix
+    have h7s := ForMathlib.List.min_le_count_of_append_eq_replicate_prefix
       (by simpa only [nvgMid, List.append_assoc] using hs₂_src)
     have hc2a := (count_sub_le_editDist_unit (7 : Fin 12) s₂a.src s₂a.tgt).trans
       (editDist_le_cost Costs.unit s₂a)
@@ -448,22 +448,22 @@ private theorem nvg_middle_lower {d : ℕ} {u v : List Bool}
     · have h8r := congrArg List.reverse hs₂_src
       simp only [nvgMid, List.reverse_append, List.reverse_replicate] at h8r
       have h8s : s₂a.src.count 8 = 0 := List.count_eq_zero.mpr fun hmem =>
-        List.not_mem_of_append_eq_replicate_prefix h8r
+        ForMathlib.List.not_mem_of_append_eq_replicate_prefix h8r
           (by simpa only [List.length_reverse] using hq)
           (fun h => (List.mem_append.mp h).elim
             (fun hu => (hA78 _ (List.mem_reverse.mp hu)).2 rfl)
             (fun h7 => absurd (List.eq_of_mem_replicate h7) (by decide)))
           (List.mem_reverse.mpr hmem)
-      have h8t := List.min_le_count_of_append_eq_replicate_suffix hs_tgt
+      have h8t := ForMathlib.List.min_le_count_of_append_eq_replicate_suffix hs_tgt
       have hc2a := (count_sub_le_editDist_unit (8 : Fin 12) s₂a.tgt s₂a.src).trans
         ((editDist_unit_comm s₂a.tgt s₂a.src).le.trans (editDist_le_cost Costs.unit s₂a))
       omega
-    · have hfiltA := List.filter_eq_of_replicate_wrap (l := []) (fun h => (hA78 _ h).1 rfl)
-        (fun h => (hA78 _ h).2 rfl) (by simpa only [nvgMid, List.nil_append] using hs₂_src)
-        (by simp) (by omega)
-      have hfiltB := List.filter_eq_of_replicate_wrap (r := []) (fun h => (hB78 _ h).1 rfl)
-        (fun h => (hB78 _ h).2 rfl) (by simpa only [nvgMid, List.append_nil] using hs_tgt)
-        (by omega) (by simp)
+    · have hfiltA := ForMathlib.List.filter_eq_of_replicate_wrap (l := [])
+        (fun h => (hA78 _ h).1 rfl) (fun h => (hA78 _ h).2 rfl)
+        (by simpa only [nvgMid, List.nil_append] using hs₂_src) (by simp) (by omega)
+      have hfiltB := ForMathlib.List.filter_eq_of_replicate_wrap (r := [])
+        (fun h => (hB78 _ h).1 rfl) (fun h => (hB78 _ h).2 rfl)
+        (by simpa only [nvgMid, List.append_nil] using hs_tgt) (by omega) (by simp)
       have hvg := editDist_vg_ge_of_not_orthogonal (by simp) hno
       have hle := (editDist_unit_filter_le (fun c : Fin 12 => decide (c ≠ 7 ∧ c ≠ 8))
         s₂a.src s₂a.tgt).trans (editDist_le_cost Costs.unit s₂a)
