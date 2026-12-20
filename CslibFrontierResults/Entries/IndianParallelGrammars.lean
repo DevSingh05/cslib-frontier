@@ -60,8 +60,8 @@ register_result "indian-parallel-languages-are-edt0l" where
   ]
   theorems := [
     Cslib.Language.IsIndianParallel.isET0L,
-    ContextFreeGrammar.language_toET0L,
-    ContextFreeGrammar.ipTable_deterministic
+    Cslib.Language.language_indianParallelET0L,
+    Cslib.Language.indianParallelET0L_deterministic
   ]
   review := .recorded
   scope := "Follows the Handbook construction: for each production p = A → w, the table h_p \

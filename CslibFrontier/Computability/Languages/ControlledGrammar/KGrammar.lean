@@ -21,15 +21,15 @@ parallel, each by some production (not necessarily the same one).
 
 ## Main definitions
 
-* `ContextFreeGrammar.KRewrites`: rewriting exactly `n` nonterminal occurrences in parallel.
-* `ContextFreeGrammar.KProduces`, `ContextFreeGrammar.kLanguage`: the derivation step and the
+* `Cslib.Language.KRewrites`: rewriting exactly `n` nonterminal occurrences in parallel.
+* `Cslib.Language.KProduces`, `Cslib.Language.kLanguage`: the derivation step and the
   language `L_k(G)` of a `k`-grammar.
-* `ContextFreeGrammar.g12`: the grammar `G₁₂` of Example 2.12.
+* `Cslib.Language.g12`: the grammar `G₁₂` of Example 2.12.
 
 ## Main results
 
-* `ContextFreeGrammar.kLanguage_one`: a `1`-grammar generates its context-free language.
-* `ContextFreeGrammar.kLanguage_g12_three`: as a `3`-grammar, `G₁₂` generates
+* `Cslib.Language.kLanguage_one`: a `1`-grammar generates its context-free language.
+* `Cslib.Language.kLanguage_g12_three`: as a `3`-grammar, `G₁₂` generates
   `{aⁿbⁿcⁿ | n ≥ 1}` (Example 2.12).
 * `Cslib.Language.not_isContextFree_kLanguage_g12_three`:
   `{aⁿbⁿcⁿ | n ≥ 1}` is not context-free, so neither is `L₃(G₁₂)`.
@@ -37,9 +37,7 @@ parallel, each by some production (not necessarily the same one).
 
 public section
 
-open Cslib.Language
-
-namespace ContextFreeGrammar
+namespace Cslib.Language
 
 variable {T : Type*}
 
@@ -47,7 +45,7 @@ section KGrammar
 
 variable (g : ContextFreeGrammar T)
 
-/-- `g.KRewrites n u v`: `v` arises from `u` by rewriting exactly `n` occurrences of nonterminals
+/-- `KRewrites g n u v`: `v` arises from `u` by rewriting exactly `n` occurrences of nonterminals
 in parallel, each by some production of `g`. -/
 inductive KRewrites : ℕ → List (Symbol T g.NT) → List (Symbol T g.NT) → Prop
   | nil : KRewrites 0 [] []
@@ -60,23 +58,23 @@ inductive KRewrites : ℕ → List (Symbol T g.NT) → List (Symbol T g.NT) → 
 single production, and otherwise exactly `k` nonterminal occurrences are rewritten in parallel. -/
 @[expose] def KProduces (k : ℕ) (u v : List (Symbol T g.NT)) : Prop :=
   (u = [.nonterminal g.initial] ∧ ∃ r ∈ g.rules, r.input = g.initial ∧ v = r.output) ∨
-    g.KRewrites k u v
+    KRewrites g k u v
 
 /-- The language `L_k(G)` of `g` as a `k`-grammar. -/
 @[expose] def kLanguage (k : ℕ) : Language T :=
-  {w | Relation.ReflTransGen (g.KProduces k) [.nonterminal g.initial] (w.map .terminal)}
+  {w | Relation.ReflTransGen (KProduces g k) [.nonterminal g.initial] (w.map .terminal)}
 
 variable {g}
 
 namespace KRewrites
 
 /-- Rewriting zero positions leaves the sentential form intact. -/
-theorem refl : ∀ u : List (Symbol T g.NT), g.KRewrites 0 u u
+theorem refl : ∀ u : List (Symbol T g.NT), KRewrites g 0 u u
   | [] => .nil
   | s :: u => .cons s (refl u)
 
 /-- Any parallel rewrite at zero positions leaves the sentential form intact. -/
-theorem eq_of_eq_zero {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewrites n u v)
+theorem eq_of_eq_zero {n : ℕ} {u v : List (Symbol T g.NT)} (h : KRewrites g n u v)
     (hn : n = 0) : u = v := by
   induction h with
   | nil => rfl
@@ -84,7 +82,7 @@ theorem eq_of_eq_zero {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewrites n 
   | rule _ _ _ => omega
 
 /-- A parallel rewrite can change at most the number of nonterminal occurrences. -/
-theorem le_nonterminalCount {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewrites n u v) :
+theorem le_nonterminalCount {n : ℕ} {u v : List (Symbol T g.NT)} (h : KRewrites g n u v) :
     n ≤ nonterminalCount u := by
   induction h with
   | nil => exact le_rfl
@@ -95,14 +93,14 @@ theorem le_nonterminalCount {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewri
   | rule _ _ ih => rw [nonterminalCount_cons_nonterminal]; omega
 
 /-- An untouched prefix can be prepended to a parallel rewrite. -/
-theorem append_left {n : ℕ} {u v : List (Symbol T g.NT)} (h : g.KRewrites n u v) :
-    ∀ t : List (Symbol T g.NT), g.KRewrites n (t ++ u) (t ++ v)
+theorem append_left {n : ℕ} {u v : List (Symbol T g.NT)} (h : KRewrites g n u v) :
+    ∀ t : List (Symbol T g.NT), KRewrites g n (t ++ u) (t ++ v)
   | [] => h
   | s :: t => .cons s (append_left h t)
 
 private theorem of_replicate_terminal {n : ℕ} {a : T} {u v : List (Symbol T g.NT)} (m : ℕ)
-    (h : g.KRewrites n (List.replicate m (.terminal a) ++ u) v) :
-    ∃ v', v = List.replicate m (.terminal a) ++ v' ∧ g.KRewrites n u v' := by
+    (h : KRewrites g n (List.replicate m (.terminal a) ++ u) v) :
+    ∃ v', v = List.replicate m (.terminal a) ++ v' ∧ KRewrites g n u v' := by
   induction m generalizing v with
   | zero => exact ⟨v, rfl, h⟩
   | succ m ih =>
@@ -113,10 +111,10 @@ private theorem of_replicate_terminal {n : ℕ} {a : T} {u v : List (Symbol T g.
       exact ⟨v', rfl, h'⟩
 
 private theorem of_nonterminal_cons {n : ℕ} {A : g.NT} {u v : List (Symbol T g.NT)}
-    (h : g.KRewrites n (.nonterminal A :: u) v) :
-    (∃ v', v = .nonterminal A :: v' ∧ g.KRewrites n u v') ∨
+    (h : KRewrites g n (.nonterminal A :: u) v) :
+    (∃ v', v = .nonterminal A :: v' ∧ KRewrites g n u v') ∨
       ∃ r ∈ g.rules, ∃ m v', r.input = A ∧ n = m + 1 ∧ v = r.output ++ v' ∧
-        g.KRewrites m u v' := by
+        KRewrites g m u v' := by
   cases h with
   | cons _ h => exact .inl ⟨_, rfl, h⟩
   | rule hr h => exact .inr ⟨_, hr, _, _, rfl, rfl, rfl, h⟩
@@ -124,7 +122,7 @@ private theorem of_nonterminal_cons {n : ℕ} {A : g.NT} {u v : List (Symbol T g
 end KRewrites
 
 private theorem produces_of_kRewrites {n : ℕ} {u v : List (Symbol T g.NT)}
-    (h : g.KRewrites n u v) : n = 1 → g.Produces u v := by
+    (h : KRewrites g n u v) : n = 1 → g.Produces u v := by
     induction h with
     | nil => intro hn; omega
     | cons s _ ih =>
@@ -138,7 +136,7 @@ private theorem produces_of_kRewrites {n : ℕ} {u v : List (Symbol T g.NT)}
 
 /-- With `k = 1`, rewriting one nonterminal occurrence is an ordinary context-free step. -/
 theorem kRewrites_one_iff {u v : List (Symbol T g.NT)} :
-    g.KRewrites 1 u v ↔ g.Produces u v := by
+    KRewrites g 1 u v ↔ g.Produces u v := by
   constructor
   · exact fun h => produces_of_kRewrites h rfl
   · rintro ⟨r, hr, hrw⟩
@@ -148,7 +146,7 @@ theorem kRewrites_one_iff {u v : List (Symbol T g.NT)} :
 
 /-- A step of a 1-grammar is an ordinary context-free step. -/
 theorem kProduces_one_iff {u v : List (Symbol T g.NT)} :
-    g.KProduces 1 u v ↔ g.Produces u v := by
+    KProduces g 1 u v ↔ g.Produces u v := by
   rw [KProduces, kRewrites_one_iff]
   constructor
   · rintro (⟨rfl, r, hr, hin, rfl⟩ | h)
@@ -159,11 +157,11 @@ theorem kProduces_one_iff {u v : List (Symbol T g.NT)} :
   · exact .inr
 
 /-- A `1`-grammar generates exactly its context-free language. -/
-theorem kLanguage_one : g.kLanguage 1 = g.language := by
+theorem kLanguage_one : kLanguage g 1 = g.language := by
   ext w
-  have hrel : g.KProduces 1 = g.Produces :=
+  have hrel : KProduces g 1 = g.Produces :=
     funext fun _ => funext fun _ => propext kProduces_one_iff
-  change Relation.ReflTransGen (g.KProduces 1) _ _ ↔ Relation.ReflTransGen g.Produces _ _
+  change Relation.ReflTransGen (KProduces g 1) _ _ ↔ Relation.ReflTransGen g.Produces _ _
   rw [hrel]
 
 end KGrammar
@@ -243,7 +241,7 @@ private def Reach (a b c : T) (w : List (Symbol T (g12 a b c).NT)) : Prop :=
     (0 < nonterminalCount w ∧ nonterminalCount w < 3 ∧ .nonterminal G12NT.S ∉ w)
 
 private theorem reach_step {u v : List (Symbol T (g12 a b c).NT)} (hu : Reach a b c u)
-    (h : (g12 a b c).KProduces 3 u v) : Reach a b c v := by
+    (h : KProduces (g12 a b c) 3 u v) : Reach a b c v := by
   rcases h with ⟨rfl, r, hr, hin, rfl⟩ | h
   · exact .inr (.inl ⟨0, by rw [g12_rule_S hr hin]; rfl⟩)
   rcases hu with rfl | ⟨n, rfl⟩ | ⟨n, rfl⟩ | ⟨-, hlt, -⟩
@@ -280,14 +278,14 @@ private theorem reach_step {u v : List (Symbol T (g12 a b c).NT)} (hu : Reach a 
     omega
 
 private theorem reach_of_derives {w : List (Symbol T (g12 a b c).NT)}
-    (h : Relation.ReflTransGen ((g12 a b c).KProduces 3) [.nonterminal G12NT.S] w) :
+    (h : Relation.ReflTransGen (KProduces (g12 a b c) 3) [.nonterminal G12NT.S] w) :
     Reach a b c w := by
   induction h with
   | refl => exact .inl rfl
   | tail _ hstep ih => exact reach_step ih hstep
 
 private theorem derives_form (n : ℕ) :
-    Relation.ReflTransGen ((g12 a b c).KProduces 3) [.nonterminal G12NT.S] (form a b c n) := by
+    Relation.ReflTransGen (KProduces (g12 a b c) 3) [.nonterminal G12NT.S] (form a b c n) := by
   induction n with
   | zero => exact .single (.inl ⟨rfl, ⟨.S, [.nonterminal .A, .nonterminal .B, .nonterminal .C]⟩,
       by rw [g12_rules]; simp, rfl, rfl⟩)
@@ -305,7 +303,7 @@ private theorem derives_form (n : ℕ) :
     convert h using 1 <;> simp [form, List.replicate_succ']
 
 private theorem derives_word (n : ℕ) :
-    Relation.ReflTransGen ((g12 a b c).KProduces 3) [.nonterminal G12NT.S]
+    Relation.ReflTransGen (KProduces (g12 a b c) 3) [.nonterminal G12NT.S]
       ((List.replicate (n + 1) a ++ List.replicate (n + 1) b ++
         List.replicate (n + 1) c).map .terminal) := by
   refine (derives_form n).tail (.inr ?_)
@@ -323,7 +321,7 @@ private theorem derives_word (n : ℕ) :
 /-- **Example 2.12** [DassowPaunSalomaa1997]: as a `3`-grammar, `G₁₂` generates
 `{aⁿbⁿcⁿ | n ≥ 1}`. -/
 theorem kLanguage_g12_three :
-    (g12 a b c).kLanguage 3 = {w | ∃ n, w = List.replicate (n + 1) a ++
+    kLanguage (g12 a b c) 3 = {w | ∃ n, w = List.replicate (n + 1) a ++
       List.replicate (n + 1) b ++ List.replicate (n + 1) c} := by
   ext w
   constructor
@@ -340,17 +338,11 @@ theorem kLanguage_g12_three :
 
 end Example
 
-end ContextFreeGrammar
-
-namespace Cslib.Language
-
-variable {T : Type*}
-
 /-- **Example 2.12** [DassowPaunSalomaa1997]: if the middle letter differs from both outer
 letters, the language of `G₁₂` as a `3`-grammar is not context-free. -/
 theorem not_isContextFree_kLanguage_g12_three [DecidableEq T] {a b c : T} (hab : a ≠ b)
-    (hbc : b ≠ c) : ¬ ((ContextFreeGrammar.g12 a b c).kLanguage 3).IsContextFree := by
-  rw [ContextFreeGrammar.kLanguage_g12_three]
+    (hbc : b ≠ c) : ¬ (kLanguage (g12 a b c) 3).IsContextFree := by
+  rw [kLanguage_g12_three]
   exact not_isContextFree_anbncn hab hbc
 
 end Cslib.Language

@@ -21,20 +21,22 @@ table `h_p` with `h_p(A) = w` and `h_p(x) = x` for every other symbol `x`. A ste
 
 This module carries out that construction with the repository's `ET0LSystem`. The working
 alphabet consists of the start symbol and every symbol occurring in a production, and one extra
-identity table makes `numTables` positive. Every table is deterministic (`ipTable_deterministic`),
-so the system is an EDT0L system. Only membership in the larger `ET0L` family is exported as a
-language-class statement, since no separate EDT0L family is defined here.
+identity table makes `numTables` positive. Every table of the constructed system is deterministic
+(`indianParallelET0L_deterministic`), so the system is an EDT0L system. Only membership in the
+larger `ET0L` family is exported as a language-class statement, since no separate EDT0L family is
+defined here.
 
 ## Main definitions
 
-* `ContextFreeGrammar.ipAlphabet`, `ContextFreeGrammar.ipTable`: the alphabet and the table `h_p`.
-* `ContextFreeGrammar.toET0L`: the `ET0LSystem` simulating Indian parallel derivations of `G`.
+* `Cslib.Language.indianParallelET0L`: the `ET0LSystem` simulating Indian parallel derivations
+  of `G`.
 
 ## Main results
 
-* `ContextFreeGrammar.language_toET0L`: `G.toET0L.language = G.indianParallelLanguage`.
+* `Cslib.Language.language_indianParallelET0L`: the system generates `G.indianParallelLanguage`.
+* `Cslib.Language.indianParallelET0L_deterministic`: every table of the system has exactly one
+  rule per symbol of its alphabet.
 * `Cslib.Language.IsIndianParallel.isET0L`: every Indian parallel language is ET0L.
-* `ContextFreeGrammar.ipTable_deterministic`: every table has exactly one rule per symbol.
 
 ## References
 
@@ -44,6 +46,9 @@ language-class statement, since no separate EDT0L family is defined here.
 
 public section
 
+/-! The construction's helpers are private and stay in `ContextFreeGrammar` for dot notation; the
+exported system and its theorems live in `Cslib.Language`. -/
+
 namespace ContextFreeGrammar
 
 open Cslib Cslib.Language
@@ -52,14 +57,14 @@ variable {T : Type*} (g : ContextFreeGrammar T)
 
 open Classical in
 /-- The working alphabet: the start symbol and every symbol occurring in a production. -/
-noncomputable def ipAlphabet : Finset (Symbol T g.NT) :=
+private noncomputable def ipAlphabet : Finset (Symbol T g.NT) :=
   insert (.nonterminal g.initial)
     (g.rules.biUnion fun r => insert (.nonterminal r.input) r.output.toFinset)
 
 open Classical in
 /-- The deterministic table `h_p` of a production `p = A → w`: `A ↦ w`, every other symbol of
 the working alphabet is copied. -/
-noncomputable def ipTable (p : ContextFreeRule T g.NT) : Finset (ET0LRule T g.NT) :=
+private noncomputable def ipTable (p : ContextFreeRule T g.NT) : Finset (ET0LRule T g.NT) :=
   g.ipAlphabet.image fun s => if s = .nonterminal p.input then ⟨s, p.output⟩ else ⟨s, [s]⟩
 
 /-- The identity pseudo-production `S → S`, used for the extra identity table. -/
@@ -76,7 +81,7 @@ private noncomputable def ipSubst (p : ContextFreeRule T g.NT) (s : Symbol T g.N
   if s = .nonterminal p.input then p.output else [s]
 
 /-- The symbols of a production occur in the working alphabet. -/
-theorem mem_ipAlphabet_of_mem_rules {r : ContextFreeRule T g.NT} (hr : r ∈ g.rules) :
+private theorem mem_ipAlphabet_of_mem_rules {r : ContextFreeRule T g.NT} (hr : r ∈ g.rules) :
     Symbol.nonterminal r.input ∈ g.ipAlphabet ∧ ∀ s ∈ r.output, s ∈ g.ipAlphabet := by
   classical
   refine ⟨?_, fun s hs => ?_⟩ <;>
@@ -98,7 +103,7 @@ private theorem ipRuleAt_output_mem (j : ℕ) : ∀ s ∈ (g.ipRuleAt j).output,
 
 /-- The `ET0LSystem` simulating the Indian parallel derivations of `g`: one table `h_p` for
 each production `p`, plus one identity table. -/
-noncomputable def toET0L : ET0LSystem T where
+noncomputable def _root_.Cslib.Language.indianParallelET0L : ET0LSystem T where
   NT := g.NT
   alphabet := g.ipAlphabet
   initial := [.nonterminal g.initial]
@@ -136,8 +141,8 @@ private theorem ipTable_mem_iff {p : ContextFreeRule T g.NT} {r : ET0LRule T g.N
     unfold ipSubst at ho
     split_ifs at ho ⊢ <;> simp_all
 
-/-- **Determinism** of every table: each symbol of the alphabet has exactly one rule. -/
-theorem ipTable_deterministic (p : ContextFreeRule T g.NT) {s : Symbol T g.NT}
+/-- Each symbol of the alphabet has exactly one rule in `h_p`. -/
+private theorem ipTable_deterministic (p : ContextFreeRule T g.NT) {s : Symbol T g.NT}
     (hs : s ∈ g.ipAlphabet) : ∃! r, r ∈ g.ipTable p ∧ r.input = s := by
   refine ⟨⟨s, g.ipSubst p s⟩, ⟨g.ipTable_mem_iff.mpr ⟨hs, rfl⟩, rfl⟩, ?_⟩
   rintro ⟨s', o⟩ ⟨hr, rfl⟩
@@ -193,7 +198,7 @@ private theorem replaceAll_iff_eq_flatMap_ipSubst {p : ContextFreeRule T g.NT}
 
 private theorem toET0L_derives_of_indianParallelDerives {x : List (Symbol T g.NT)}
     (h : g.IndianParallelDerives [.nonterminal g.initial] x) :
-    g.toET0L.Derives [.nonterminal g.initial] x ∧ ∀ s ∈ x, s ∈ g.ipAlphabet := by
+    (indianParallelET0L g).Derives [.nonterminal g.initial] x ∧ ∀ s ∈ x, s ∈ g.ipAlphabet := by
   induction h with
   | refl =>
     classical
@@ -222,7 +227,7 @@ private theorem toET0L_derives_of_indianParallelDerives {x : List (Symbol T g.NT
         exact hy t ht
 
 private theorem indianParallelDerives_of_toET0L_derives {x : List (Symbol T g.NT)}
-    (h : g.toET0L.Derives [.nonterminal g.initial] x) :
+    (h : (indianParallelET0L g).Derives [.nonterminal g.initial] x) :
     g.IndianParallelDerives [.nonterminal g.initial] x := by
   classical
   induction h with
@@ -240,17 +245,27 @@ private theorem indianParallelDerives_of_toET0L_derives {x : List (Symbol T g.NT
 
 /-- **The `ET0L` system `h_p` simulates `g`** ([Dassow, Păun, and Salomaa, proof of Theorem 2.9
 iii)][DassowPaunSalomaa1997]): `L(G') = L(G)`. -/
-theorem language_toET0L : g.toET0L.language = g.indianParallelLanguage := by
+theorem _root_.Cslib.Language.language_indianParallelET0L :
+    (indianParallelET0L g).language = g.indianParallelLanguage := by
   ext w
   exact ⟨indianParallelDerives_of_toET0L_derives g,
     fun h => (toET0L_derives_of_indianParallelDerives g h).1⟩
 
-end ContextFreeGrammar
+/-- **The simulating system is deterministic** ([Dassow, Păun, and Salomaa, proof of
+Theorem 2.9 iii)][DassowPaunSalomaa1997]): every table of `indianParallelET0L g` has exactly one
+rule for each symbol of its alphabet, so it is an EDT0L system. -/
+theorem _root_.Cslib.Language.indianParallelET0L_deterministic
+    (j : Fin (indianParallelET0L g).numTables) {s : Symbol T (indianParallelET0L g).NT}
+    (hs : s ∈ (indianParallelET0L g).alphabet) :
+    ∃! r, r ∈ (indianParallelET0L g).tables j ∧ r.input = s :=
+  g.ipTable_deterministic (g.ipRuleAt j) hs
 
 /-- **Every Indian parallel language is an ET0L language** ([Dassow, Păun, and Salomaa,
 Theorem 2.9 iii)][DassowPaunSalomaa1997], with deterministic tables, see
-`ContextFreeGrammar.ipTable_deterministic`). -/
-theorem Cslib.Language.IsIndianParallel.isET0L {T : Type*} {L : Language T}
-    (h : Cslib.Language.IsIndianParallel L) : Cslib.Language.IsET0L L := by
+`indianParallelET0L_deterministic`). -/
+theorem _root_.Cslib.Language.IsIndianParallel.isET0L {L : Language T}
+    (h : IsIndianParallel L) : IsET0L L := by
   obtain ⟨g, rfl⟩ := h
-  exact ⟨g.toET0L, g.language_toET0L⟩
+  exact ⟨indianParallelET0L g, language_indianParallelET0L g⟩
+
+end ContextFreeGrammar

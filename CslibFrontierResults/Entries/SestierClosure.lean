@@ -64,7 +64,6 @@ register_result "kunze-and-grammatical-categories-vs-sestier-closure" where
   corollaries := [
     Cslib.Language.grammaticalCategory_idem,
     Cslib.Language.exists_eq_grammaticalCategory_iff,
-    Cslib.Language.grammaticalCategory_subset_kunzeCategory,
     Cslib.Language.Dominates.trans
   ]
   review := .recorded

@@ -78,9 +78,13 @@ variable {α : Type*}
 
 variable {L : Language α}
 
+/-- Membership in `c(L, X)`. -/
+@[simp]
 theorem mem_contexts {X : Set (List α)} {c : WordContext α} :
     c ∈ contexts L X ↔ ∀ x ∈ X, c.adjoin x ∈ L := Iff.rfl
 
+/-- Membership in `s(L, Y)`. -/
+@[simp]
 theorem mem_strings {Y : Set (WordContext α)} {x : List α} :
     x ∈ strings L Y ↔ ∀ c ∈ Y, c.adjoin x ∈ L := Iff.rfl
 
@@ -97,9 +101,11 @@ theorem contexts_anti (L : Language α) : Antitone (contexts L) :=
 theorem strings_anti (L : Language α) : Antitone (strings L) :=
   fun _ _ hXY _ hx c hc => hx c (hXY hc)
 
+/-- Every string of `X` is accepted by all contexts accepting `X`: `X ⊆ s(c(X))`. -/
 theorem subset_strings_contexts (X : Set (List α)) : X ⊆ strings L (contexts L X) :=
   subset_contexts_iff.mp le_rfl
 
+/-- Every context of `Y` accepts all strings accepted by `Y`: `Y ⊆ c(s(Y))`. -/
 theorem subset_contexts_strings (Y : Set (WordContext α)) : Y ⊆ contexts L (strings L Y) :=
   subset_contexts_iff.mpr le_rfl
 
@@ -113,6 +119,7 @@ theorem galoisConnection_contexts_strings (L : Language α) :
 @[expose] def sestierClosure (L : Language α) : ClosureOperator (Set (List α)) :=
   (galoisConnection_contexts_strings L).closureOperator
 
+/-- Unfolding the Sestier closure: `φ(X) = s(L, c(L, X))`. -/
 theorem sestierClosure_apply (X : Set (List α)) :
     sestierClosure L X = strings L (contexts L X) := rfl
 
@@ -203,10 +210,6 @@ theorem grammaticalCategory_subset_sestierClosure (X : Set (List α)) :
   refine mem_sestierClosure_iff.mpr ?_
   exact (contexts_anti L (Set.singleton_subset_iff.mpr hx)).trans
     (dominates_iff_contexts_subset.mp hxy)
-
-theorem grammaticalCategory_subset_kunzeCategory (X : Set (List α)) :
-    grammaticalCategory L X ⊆ kunzeCategory L X :=
-  kunzeCategory_eq_sestierClosure (L := L) X ▸ grammaticalCategory_subset_sestierClosure X
 
 theorem subset_grammaticalCategory (X : Set (List α)) : X ⊆ grammaticalCategory L X :=
   Set.subset_union_left

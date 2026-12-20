@@ -557,12 +557,7 @@ private lemma mem_copyGrammar_rules {Γ : Finset T} {r : ContextFreeRule T Bool}
     r ∈ (copyGrammar Γ).rules ↔ r = ⟨false, [.nonterminal true, .nonterminal true]⟩ ∨
       (∃ c ∈ Γ, r = ⟨true, [.terminal c, .nonterminal true]⟩) ∨
       ∃ c ∈ Γ, r = ⟨true, [.terminal c]⟩ := by
-  simp only [copyGrammar, Finset.mem_insert, Finset.mem_union, Finset.mem_image]
-  constructor
-  · rintro (h | ⟨c, hc, rfl⟩ | ⟨c, hc, rfl⟩)
-    exacts [Or.inl h, Or.inr (Or.inl ⟨c, hc, rfl⟩), Or.inr (Or.inr ⟨c, hc, rfl⟩)]
-  · rintro (h | ⟨c, hc, rfl⟩ | ⟨c, hc, rfl⟩)
-    exacts [Or.inl h, Or.inr (Or.inl ⟨c, hc, rfl⟩), Or.inr (Or.inr ⟨c, hc, rfl⟩)]
+  simp only [copyGrammar, Finset.mem_insert, Finset.mem_union, Finset.mem_image, eq_comm]
 
 private lemma flatMap_map_terminal [DecidableEq (Symbol T Bool)] (u : List T) (n : Bool)
     (w : List (Symbol T Bool)) :

@@ -16,6 +16,7 @@ import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
 import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
 import Mathlib.Data.List.PeriodicityLemma
 import Mathlib.Data.Set.Finite.List
+import Mathlib.NumberTheory.FrobeniusNumber
 
 /-!
 # Lyndon's theorems on commuting words, conjugates, and primitive words
@@ -267,54 +268,20 @@ private theorem exists_finset_subset_closure_eq (S : Set ℕ) :
     ∃ T : Finset ℕ, (T : Set ℕ) ⊆ S ∧
       AddSubmonoid.closure (T : Set ℕ) = AddSubmonoid.closure S := by
   classical
-  by_cases hS : ∃ p ∈ S, 0 < p
-  swap
-  · push Not at hS
-    refine ⟨∅, by simp, ?_⟩
-    rw [Finset.coe_empty, AddSubmonoid.closure_empty, eq_comm, eq_bot_iff,
-      AddSubmonoid.closure_le]
-    intro x hx
-    simp [Nat.le_zero.mp (hS x hx)]
-  obtain ⟨p, hpS, hp⟩ := hS
-  have hsub : ∀ m ∈ AddSubmonoid.closure S, ∃ t : Finset ℕ, (t : Set ℕ) ⊆ S ∧
-      m ∈ AddSubmonoid.closure (t : Set ℕ) := by
-    intro m hm
-    obtain ⟨f, t, hts, -, rfl⟩ := AddSubmonoid.mem_closure_iff_exists_finset_subset.mp hm
-    exact ⟨t, hts, AddSubmonoid.sum_mem _ fun a ha =>
+  obtain ⟨G, hG⟩ := AddSubmonoid.isAddFG_iff.mp (Nat.addSubmonoid_fg (AddSubmonoid.closure S))
+  have hmem (g : ℕ) (hg : g ∈ G) :
+      ∃ t : Finset ℕ, (t : Set ℕ) ⊆ S ∧ g ∈ AddSubmonoid.closure (t : Set ℕ) := by
+    obtain ⟨f, t, hts, -, hf⟩ := AddSubmonoid.mem_closure_iff_exists_finset_subset.mp
+      (hG ▸ AddSubmonoid.subset_closure hg)
+    exact ⟨t, hts, hf ▸ AddSubmonoid.sum_mem _ fun a ha =>
       AddSubmonoid.nsmul_mem _ (AddSubmonoid.subset_closure ha) _⟩
-  have hres : ∀ r : ℕ, ∃ t : Finset ℕ, (t : Set ℕ) ⊆ S ∧
-      ((∃ m ∈ AddSubmonoid.closure S, m % p = r) →
-        ∃ m ∈ AddSubmonoid.closure (t : Set ℕ), m % p = r ∧
-          ∀ m' ∈ AddSubmonoid.closure S, m' % p = r → m ≤ m') := by
-    intro r
-    by_cases hr : ∃ m, m ∈ AddSubmonoid.closure S ∧ m % p = r
-    · obtain ⟨hmM, hmr⟩ := Nat.find_spec hr
-      obtain ⟨t, hts, hmt⟩ := hsub _ hmM
-      exact ⟨t, hts, fun _ => ⟨_, hmt, hmr, fun m' hm' hm'r => Nat.find_min' hr ⟨hm', hm'r⟩⟩⟩
-    · exact ⟨∅, by simp, fun ⟨m, hm, hmr⟩ => absurd ⟨m, hm, hmr⟩ hr⟩
-  choose t ht hgood using hres
-  have hTS : ((insert p ((Finset.range p).biUnion t) : Finset ℕ) : Set ℕ) ⊆ S := by
-    intro x hx
-    simp only [Finset.coe_insert, Finset.coe_biUnion, Finset.coe_range, Set.mem_insert_iff,
-      Set.mem_iUnion, Set.mem_Iio, Finset.mem_coe] at hx
-    rcases hx with rfl | ⟨r, -, hx⟩
-    exacts [hpS, ht r hx]
-  refine ⟨_, hTS, le_antisymm (AddSubmonoid.closure_mono hTS) ?_⟩
-  rw [AddSubmonoid.closure_le]
-  intro s hs
-  have hsM : s ∈ AddSubmonoid.closure S := AddSubmonoid.subset_closure hs
-  obtain ⟨m, hmt, hmr, hmin⟩ := hgood (s % p) ⟨s, hsM, rfl⟩
-  have hms : m ≤ s := hmin s hsM rfl
-  obtain ⟨k, hk⟩ : p ∣ s - m :=
-    Nat.dvd_of_mod_eq_zero (Nat.sub_mod_eq_zero_of_mod_eq hmr.symm)
-  have hs_eq : s = m + k • p := by rw [smul_eq_mul, Nat.mul_comm, ← hk]; omega
-  rw [hs_eq]
-  refine AddSubmonoid.add_mem _ ?_ (AddSubmonoid.nsmul_mem _ (AddSubmonoid.subset_closure ?_) _)
-  · refine AddSubmonoid.closure_mono (fun x hx => ?_) hmt
-    simp only [Finset.coe_insert, Finset.coe_biUnion, Finset.coe_range, Set.mem_insert_iff,
-      Set.mem_iUnion, Set.mem_Iio, Finset.mem_coe]
-    exact Or.inr ⟨s % p, Nat.mod_lt _ hp, hx⟩
-  · simp
+  choose! t ht hgt using hmem
+  have hTS : ((G.biUnion t : Finset ℕ) : Set ℕ) ⊆ S := by
+    simpa [Set.iUnion_subset_iff] using ht
+  refine ⟨G.biUnion t, hTS, le_antisymm (AddSubmonoid.closure_mono hTS) ?_⟩
+  rw [← hG, AddSubmonoid.closure_le]
+  exact fun g hg => AddSubmonoid.closure_mono
+    (Finset.coe_subset.mpr (Finset.subset_biUnion_of_mem t hg)) (hgt g hg)
 
 /-- Membership in the star of a unary language: `aⁿ ∈ K*` iff `n` is a sum of exponents of
 words of `K`. -/
@@ -424,12 +391,13 @@ private theorem hasPeriod_iff_notMem_bad {n : ℕ} {x : List α} :
     · simpa [List.getElem?_take, List.getElem?_drop] using hne
     · simp [List.append_assoc]
 
-/-- **Theorem 2.5, "if" half** [MateescuSalomaa1997Intro]: over a finite alphabet, if `w ≠ ε`
-is primitive then `w*` is star-free. We use the Handbook's expression
+/-- **Theorem 2.5, "if" half** [MateescuSalomaa1997Intro]: over a finite alphabet, if `w` is
+primitive (hence `w ≠ ε`) then `w*` is star-free. We use the Handbook's expression
 `w* = {ε} ∪ (wΣ* ∩ Σ*w ∩ SUBWOK)`, with the "subwords OK" condition replaced by "every factor of
 length `|w| + 1` begins and ends with the same letter" (the word has period `|w|`). -/
-theorem isStarFree_kstar_of_isPrimitive [Finite α] {w : List α} (hw : w ≠ [])
-    (hp : IsPrimitive w) : IsStarFree ({w} : _root_.Language α)∗ := by
+theorem isStarFree_kstar_of_isPrimitive [Finite α] {w : List α} (hp : IsPrimitive w) :
+    IsStarFree ({w} : _root_.Language α)∗ := by
+  have hw : w ≠ [] := fun h => by simpa using hp [] 2 (by simp [h])
   have hn0 : 0 < w.length := List.length_pos_iff.mpr hw
   have hbad : IsStarFree (badWindows w.length : _root_.Language α) :=
     IsStarFree.of_finite ((List.finite_length_eq α (w.length + 1)).subset fun _ hy => hy.1)
@@ -490,6 +458,6 @@ theorem isStarFree_kstar_of_isPrimitive [Finite α] {w : List α} (hw : w ≠ []
 language `w*` is star-free iff `w` is primitive. -/
 theorem isStarFree_kstar_iff_isPrimitive [Finite α] {w : List α} (hw : w ≠ []) :
     IsStarFree ({w} : _root_.Language α)∗ ↔ IsPrimitive w :=
-  ⟨isPrimitive_of_isStarFree_kstar hw, isStarFree_kstar_of_isPrimitive hw⟩
+  ⟨isPrimitive_of_isStarFree_kstar hw, isStarFree_kstar_of_isPrimitive⟩
 
 end Cslib.Language

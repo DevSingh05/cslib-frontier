@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Languages.Splicing.Basic
 public import Mathlib.Computability.DFA
 import CslibFrontier.Computability.Languages.RegularLanguage
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Set.Finite.Basic
 
 /-!
 # Simple H systems
@@ -233,6 +231,15 @@ private theorem language_unaryStar [DecidableEq α] (a : α) :
         (spliceStep_spliceClosure_le _ _) le_rfl
         (subset_spliceClosure _ _ (by simp [SimpleHSystem.axiomLanguage])) ⟨n, rfl⟩
 
+/-- Every finite language is in `SH` (no markers). -/
+theorem isSimpleH_of_finite {L : _root_.Language α} (hL : (L : Set (List α)).Finite) :
+    IsSimpleH L := by
+  refine ⟨⟨Set.Finite.toFinset hL, ∅⟩, ?_⟩
+  simp only [SimpleHSystem.language, Finset.coe_empty, markerRules, Set.image_empty,
+    spliceClosure_empty_rules]
+  ext w
+  exact hL.mem_toFinset
+
 /-- **Lemma 4.3** [HeadPaunPixton1997]: a language `L ⊆ a*` is in `SH` iff it is finite or
 equal to `a*` up to the empty word (that is, `a⁺` or `a*`). -/
 theorem isSimpleH_unary_iff {a : α} {L : _root_.Language α} (hL : L ≤ unaryStar a) :
@@ -268,11 +275,7 @@ theorem isSimpleH_unary_iff {a : α} {L : _root_.Language α} (hL : L ≤ unaryS
       rcases n with _ | n
       exacts [absurd hv hnil, ⟨n, rfl⟩]
   · rintro (hfin | rfl | rfl)
-    · refine ⟨⟨Set.Finite.toFinset hfin, ∅⟩, ?_⟩
-      simp only [SimpleHSystem.language, Finset.coe_empty, markerRules, Set.image_empty,
-        spliceClosure_empty_rules]
-      ext w
-      exact hfin.mem_toFinset
+    · exact isSimpleH_of_finite hfin
     · exact ⟨_, language_unaryPlus a⟩
     · exact ⟨_, language_unaryStar a⟩
 
@@ -419,12 +422,8 @@ private theorem language_wordPlus {w₁ w₂ : List α} {a : α} (h₁ : a ∉ w
       subset_spliceClosure _ _ (by simp [SimpleHSystem.axiomLanguage])
     rintro _ ⟨n, rfl⟩
     induction n with
-    | zero =>
-      have h := mk (p := 0) (q := 0) h2 (by omega) (by omega)
-      exact h
-    | succ n ih =>
-      have h := mk (p := n) (q := 1) ih (by omega) (by omega)
-      exact h
+    | zero => exact mk (p := 0) (q := 0) h2 (by omega) (by omega)
+    | succ n ih => exact mk (p := n) (q := 1) ih (by omega) (by omega)
 
 private theorem mem_of_mem_wordPlus {w v : List α} {b : α} (hv : v ∈ wordPlus w) (hb : b ∈ v) :
     b ∈ w := by
@@ -482,28 +481,16 @@ theorem isSimpleH_wordPlus_iff [DecidableEq α] {w : List α} (hw : w ≠ []) :
     have h₂ : a ∉ w₂ := List.count_eq_zero.mp (by omega)
     exact ⟨_, language_wordPlus h₁ h₂⟩
 
-/-- Every finite language is in `SH` (no markers). -/
-theorem isSimpleH_of_finite {L : _root_.Language α} (hL : (L : Set (List α)).Finite) :
-    IsSimpleH L := by
-  refine ⟨⟨Set.Finite.toFinset hL, ∅⟩, ?_⟩
-  simp only [SimpleHSystem.language, Finset.coe_empty, markerRules, Set.image_empty,
-    spliceClosure_empty_rules]
-  ext w
-  exact hL.mem_toFinset
-
 /-- **`SH` is not closed under Kleene `+`** (the witness in the proof of Theorem 4.1
 [HeadPaunPixton1997]): `{aabb}` is in `SH`, but `(aabb)⁺` is not. -/
-theorem not_isSimpleH_wordPlus_aabb {a b : α} (hab : a ≠ b) :
+theorem not_isSimpleH_wordPlus_aabb (a b : α) :
     IsSimpleH ({[a, a, b, b]} : _root_.Language α) ∧ ¬ IsSimpleH (wordPlus [a, a, b, b]) := by
   classical
   refine ⟨isSimpleH_of_finite (Set.finite_singleton _), ?_⟩
   rw [isSimpleH_wordPlus_iff (by simp)]
   rintro ⟨c, hc⟩
-  by_cases hca : c = a
-  · subst hca; simp [Ne.symm hab] at hc
-  · by_cases hcb : c = b
-    · subst hcb; simp [hab] at hc
-    · simp [Ne.symm hca, Ne.symm hcb] at hc
+  simp only [List.count_cons, List.count_nil, beq_iff_eq] at hc
+  split_ifs at hc <;> omega
 
 /-! ### Further non-closure witnesses (Theorem 4.1) -/
 
@@ -647,7 +634,10 @@ theorem not_isSimpleH_union_witness {a b : α} (hab : a ≠ b) :
 /-- **`SH` is not closed under concatenation** (the witness in the proof of Theorem 4.1
 [HeadPaunPixton1997]): `a⁺b` and `b⁺a` are in `SH`, but `a⁺b · b⁺a` is not. -/
 theorem not_isSimpleH_mul_witness {a b : α} (hab : a ≠ b) :
-    ¬ IsSimpleH (unaryPlusApp a [b] * unaryPlusApp b [a]) := by
+    IsSimpleH (unaryPlusApp a [b]) ∧ IsSimpleH (unaryPlusApp b [a]) ∧
+      ¬ IsSimpleH (unaryPlusApp a [b] * unaryPlusApp b [a]) := by
+  refine ⟨isSimpleH_unaryPlusApp (by simpa using hab),
+    isSimpleH_unaryPlusApp (by simpa using hab.symm), ?_⟩
   have hmem : ∀ {w : List α}, w ∈ unaryPlusApp a [b] * unaryPlusApp b [a] →
       4 ≤ w.length ∧ ∀ c ∈ w, c = a ∨ c = b := by
     intro w hw
@@ -756,19 +746,15 @@ theorem not_isSimpleH_map_witness [DecidableEq α] {a b c d : α} (hab : a ≠ b
       · exact Or.inl (closed_at hab hac had hx hy)
       · exact Or.inr (closed_at hcd hac.symm hbc.symm (hx.elim Or.inr Or.inl)
           (hy.elim Or.inr Or.inl))
-    · rintro w (hw | hw)
-      · rw [← language_unaryPlusApp (by simpa using hab)] at hw
-        exact spliceClosure_mono (markerRules_mono (by simp))
-          (fun v hv => by
-            simp only [SimpleHSystem.axiomLanguage, Finset.mem_singleton, Set.mem_ofPred_eq]
-              at hv
-            simp [SimpleHSystem.axiomLanguage, hv]) hw
-      · rw [← language_unaryPlusApp (by simpa using hcd)] at hw
-        exact spliceClosure_mono (markerRules_mono (by simp))
-          (fun v hv => by
-            simp only [SimpleHSystem.axiomLanguage, Finset.mem_singleton, Set.mem_ofPred_eq]
-              at hv
-            simp [SimpleHSystem.axiomLanguage, hv]) hw
+    · have mono {p q : α} (hpq : p ≠ q) (hp : p = a ∨ p = c)
+          (hax : [p, p, q] = [a, a, b] ∨ [p, p, q] = [c, c, d]) :
+          unaryPlusApp p [q] ≤ (⟨{[a, a, b], [c, c, d]}, {a, c}⟩ : SimpleHSystem α).language := by
+        rw [← language_unaryPlusApp (by simpa using hpq)]
+        refine spliceClosure_mono (markerRules_mono (by simpa using hp)) fun v hv => ?_
+        simp only [SimpleHSystem.axiomLanguage, Finset.mem_singleton, Set.mem_ofPred_eq] at hv
+        simpa [SimpleHSystem.axiomLanguage, hv] using hax
+      rintro w (hw | hw)
+      exacts [mono hab (.inl rfl) (.inl rfl) hw, mono hcd (.inr rfl) (.inr rfl) hw]
   · rw [map_add, map_unaryPlusApp, map_unaryPlusApp]
     simp only [List.map_cons, List.map_nil, hac, had, hbc, hbd, hcd.symm, ite_true, ite_false]
     exact (not_isSimpleH_union_witness hab).2.2
@@ -805,9 +791,11 @@ private theorem prefix_bound {a : α} (γ : SimpleHSystem α)
     (hγ : γ.language = singleOccurrence a) :
     ∀ w ∈ γ.language, ∃ x ∈ γ.axioms, ∃ u v x₂, a ∉ u ∧ w = u ++ a :: v ∧ x = u ++ a :: x₂ := by
   have hsub : ∀ w ∈ γ.language, w ∈ singleOccurrence a := fun w hw => hγ ▸ hw
-  -- No marker other than `a` occurs in the language.
-  have hm : ∀ m ∈ γ.markers, m ≠ a → ∀ w ∈ γ.language, m ∉ w := by
-    intro m hm hma w hw hmw
+  -- Every marker is `a`: any other marker would splice `ma` and `am` into `m`.
+  have hm : ∀ m ∈ γ.markers, m = a := by
+    intro m hm
+    by_contra hma
+    replace hma : m ≠ a := hma
     have hma' : [m, a] ∈ γ.language := hγ ▸ ⟨[m], [], by simp [hma.symm], by simp, rfl⟩
     have ham : [a, m] ∈ γ.language := hγ ▸ ⟨[], [m], by simp, by simp [hma.symm], rfl⟩
     have h : [m] ∈ γ.language := spliceStep_spliceClosure_le _ _
@@ -838,15 +826,16 @@ private theorem prefix_bound {a : α} (γ : SimpleHSystem α)
       obtain ⟨-, -, rfl⟩ := (List.append_cons_inj_of_notMem hu hv).mp huv.symm
       obtain ⟨rfl, -, -⟩ := (List.append_cons_inj_of_notMem hux hv).mp hx
       exact ⟨hzl, _, hex, ux, y₂, x₂', hux, rfl, rfl⟩
-    · exact absurd (by simp : m ∈ y₁ ++ m :: y₂) (hm m hmM hma _ hyl)
+    · exact absurd (hm m hmM) hma
 
 /-- **`SH` is not closed under inverse morphisms** (the witness in the proof of Theorem 4.1
 [HeadPaunPixton1997]): `{a}` is in `SH`, but its inverse image under the morphism erasing every
 other letter, the set of words with exactly one `a`, is not (for `a ≠ b`). The Handbook writes
 this inverse image as `b⁺ab⁺`; over `{a, b}` it is `b*ab*`. -/
 theorem not_isSimpleH_inverse_witness [DecidableEq α] {a b : α} (hab : a ≠ b) :
-    IsSimpleH ({[a]} : Set (List α)) ∧
-      ¬ IsSimpleH {w : List α | w.flatMap (fun x => if x = a then [a] else []) = [a]} := by
+    IsSimpleH ({[a]} : _root_.Language α) ∧
+      ¬ IsSimpleH ({w | w.flatMap (fun x => if x = a then [a] else []) = [a]} :
+        _root_.Language α) := by
   refine ⟨isSimpleH_of_finite (Set.finite_singleton _), ?_⟩
   rintro ⟨γ, hγ⟩
   have hγ' : γ.language = singleOccurrence a := by

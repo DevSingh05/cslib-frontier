@@ -24,14 +24,14 @@ register_result "k-grammars-three-grammar-generates-anbncn" where
       locator := "Section 2.3, pp. 126–127" }
   ]
   theorems := [
-    ContextFreeGrammar.kLanguage_g12_three,
-    ContextFreeGrammar.kLanguage_one,
+    Cslib.Language.kLanguage_g12_three,
+    Cslib.Language.kLanguage_one,
     Cslib.Language.not_isContextFree_kLanguage_g12_three
   ]
   corollaries := [
-    ContextFreeGrammar.kRewrites_one_iff,
-    ContextFreeGrammar.kProduces_one_iff,
-    ContextFreeGrammar.KRewrites.le_nonterminalCount,
+    Cslib.Language.kRewrites_one_iff,
+    Cslib.Language.kProduces_one_iff,
+    Cslib.Language.KRewrites.le_nonterminalCount,
     Cslib.Language.not_isContextFree_anbncn
   ]
   review := .recorded
