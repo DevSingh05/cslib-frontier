@@ -14,14 +14,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Diam
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
@@ -958,23 +951,6 @@ theorem exists_computableInO_toDiameter : ∃ D, ComputableInOWithOutput toDiame
         (Nat.le_add_left D₂ D₁))
     omega
 
-/-- The encoded length of an instance of `N` vectors of dimension `d` is `O(N d)`. -/
-theorem length_encOV_le (p : OVInstance) :
-    (encOV p).length + 1 ≤ 4 * (p.left.length + p.right.length) * (OV.dim p + 1) + 2 := by
-  have hl (l : List (List Bool)) (hd : ∀ v ∈ l, v.length ≤ OV.dim p) :
-      (encList encBits l).length ≤ l.length * (2 * OV.dim p + 1) := by
-    rw [length_encList]
-    calc (l.map fun a => 2 * (encBits a).length + 1).sum
-        ≤ (l.map fun _ => 2 * OV.dim p + 1).sum :=
-          List.sum_le_sum fun a ha => by
-            have := hd a ha
-            enc_len
-      _ = l.length * (2 * OV.dim p + 1) := by simp
-  have h₁ := hl p.left fun v hv => le_listMax (f := List.length) (List.mem_append_left _ hv)
-  have h₂ := hl p.right fun v hv => le_listMax (f := List.length) (List.mem_append_right _ hv)
-  rw [encOV_apply, encOVFields, length_encProd]
-  nlinarith
-
 end OV
 
 open OV
@@ -1127,38 +1103,10 @@ theorem not_decidableInTimeO_diameter_size_of_OVH (hOVH : OVH) {ε : ℝ} (hε :
     {S : Set Graph} (hS₂ : ∀ G : Graph, G.induced.ediam ≤ 2 → G ∈ S)
     (hS₃ : ∀ G : Graph, G.induced.ediam = 3 → G ∉ S) :
     ¬DecidableInTimeO S encGraph fun G =>
-      ((G.vertices.length + G.edges.length : ℕ) : ℝ) ^ (2 - ε) + (encGraph G).length := by
-  intro hS
-  refine not_decidableInTimeO_diameter_of_OVH hOVH (lt_min hε one_pos) hS₂ hS₃
-    (hS.mono 2 (fun G => ?_) (fun G => Real.rpow_nonneg (Nat.cast_nonneg _) _))
-  have hle : ((G.vertices.length + G.edges.length : ℕ) : ℝ) ≤ (encGraph G).length := by
-    exact_mod_cast G.length_vertices_add_length_edges_le_encGraph
-  have hL : (1 : ℝ) ≤ (encGraph G).length := by
-    have : 0 < (encGraph G).length := by enc_len [encGraph_apply]
-    exact_mod_cast this
-  have hpos : (0 : ℝ) ≤ ((encGraph G).length : ℝ) ^ (2 - min ε 1) :=
-    Real.rpow_nonneg (Nat.cast_nonneg _) _
-  -- the size term
-  have hA : ((G.vertices.length + G.edges.length : ℕ) : ℝ) ^ (2 - ε) ≤
-      ((encGraph G).length : ℝ) ^ (2 - min ε 1) + 1 := by
-    rcases Nat.eq_zero_or_pos (G.vertices.length + G.edges.length) with h0 | h0
-    · rw [h0, Nat.cast_zero]
-      have h₁ : (0 : ℝ) ^ (2 - ε) ≤ 1 := by
-        by_cases h2 : 2 - ε = 0 <;> simp [h2, Real.zero_rpow]
-      linarith
-    · have h1 : (1 : ℝ) ≤ ((G.vertices.length + G.edges.length : ℕ) : ℝ) := by exact_mod_cast h0
-      have h₁ : ((G.vertices.length + G.edges.length : ℕ) : ℝ) ^ (2 - ε) ≤
-          ((encGraph G).length : ℝ) ^ (2 - min ε 1) :=
-        (Real.rpow_le_rpow_of_exponent_le h1 (by linarith [min_le_left ε 1])).trans
-          (Real.rpow_le_rpow (by linarith) hle (by linarith [min_le_right ε 1]))
-      linarith
-  -- the length term
-  have hB : ((encGraph G).length : ℝ) ≤ ((encGraph G).length : ℝ) ^ (2 - min ε 1) := by
-    have h := Real.rpow_le_rpow_of_exponent_le hL
-      (show (1 : ℝ) ≤ 2 - min ε 1 by linarith [min_le_right ε 1])
-    rwa [Real.rpow_one] at h
-  simp only [Nat.cast_ofNat]
-  linarith
+      ((G.vertices.length + G.edges.length : ℕ) : ℝ) ^ (2 - ε) + (encGraph G).length :=
+  DecidableInTimeO.not_decidableInTimeO_size_of_length
+    Graph.length_vertices_add_length_edges_le_encGraph
+    (fun hε' => not_decidableInTimeO_diameter_of_OVH hOVH hε' hS₂ hS₃) hε
 
 /-- **Diameter at most two is not decidable in subquadratic time under the orthogonal vectors
 hypothesis**, for graphs encoded in length `L`. -/

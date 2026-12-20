@@ -1319,15 +1319,6 @@ theorem BigOLe.listMax_of_mem_le {ι α : Type*} {L : ι → List α} {f : α �
     (fun q => listMax f (L q)) ≼ W :=
   ⟨c, fun q => listMax_le (hmem q)⟩
 
-/-- Left-folding `max` with initial value `m` over `l` equals `max m (listMax f l)`. -/
-theorem foldl_max_eq_listMax {α : Type*} (l : List α) (f : α → ℕ) (m : ℕ) :
-    l.foldl (fun acc a => max acc (f a)) m = max m (listMax f l) := by
-  induction l generalizing m with
-  | nil => simp [listMax]
-  | cons a rest ih =>
-    simp only [List.foldl_cons, ih, listMax]
-    exact Nat.max_assoc m (f a) (listMax f rest)
-
 private theorem BigOLe.listMax_succ_of_mem_le {ι α : Type*} {L : ι → List α} {f : α → ℕ}
     {W : ι → ℕ} {c : ℕ} (hmem : ∀ q, ∀ a ∈ L q, f a ≤ c * (W q + 1)) :
     (fun q => listMax f (L q) + 1) ≼ W :=

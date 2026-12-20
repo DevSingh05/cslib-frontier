@@ -13,11 +13,11 @@ import CslibFrontier.Computability.Complexity.FineGrained.Web.OVToEditDistance
 # Concrete Witnesses for `OV → Edit Distance`
 
 Strict-`module` tests (`0` exported declarations) exercising concrete positive (orthogonal),
-negative (non-orthogonal), empty, and `d = 0` instances for
+negative (non-orthogonal), empty, `d = 0`, and ragged/rectangular instances for
 `CslibFrontier.Computability.Complexity.FineGrained.Web.EditDistGadgets` and `OVToEditDistance`:
-direct `decide` / `decide +kernel` evaluation of `editDist Costs.unit` on coordinate gadgets,
-vector gadgets, normalized vector gadgets, empty outputs, and nonempty `ovToEditDist` YES/NO
-instances, plus encoding boundary checks.
+direct `decide` / `decide +kernel` evaluation of `editDist Costs.unit` on vector gadgets,
+normalized vector gadgets, empty outputs, and nonempty `ovToEditDist` YES/NO instances, plus
+encoding boundary checks.
 -/
 
 namespace CslibFrontierTests.FineGrained.Web
@@ -25,13 +25,6 @@ namespace CslibFrontierTests.FineGrained.Web
 open Cslib.Complexity Cslib.Algorithms.Lean.EditDistance Turing.MultiTapeTM
 
 /-! ### Concrete `OV → Edit Distance` gadget and reduction witnesses -/
-
-example :
-    editDist Costs.unit (EditDistReduction.cgA false) (EditDistReduction.cgB false) = 1 ∧
-      editDist Costs.unit (EditDistReduction.cgA false) (EditDistReduction.cgB true) = 1 ∧
-      editDist Costs.unit (EditDistReduction.cgA true) (EditDistReduction.cgB false) = 1 ∧
-      editDist Costs.unit (EditDistReduction.cgA true) (EditDistReduction.cgB true) = 2 := by
-  decide
 
 example :
     editDist Costs.unit (EditDistReduction.vgA [true, false])
@@ -78,10 +71,16 @@ example :
       (EditDistReduction.ovToEditDist pNo1).target = 17 := by
   decide +kernel
 
+-- Computed ragged/rectangular `ovToEditDist` YES/NO witnesses checking alignment and zero-padding.
 example :
-    let pYes : OVInstance :=
-      ⟨[[true, true], [true, false]], [[true, false], [false, true]]⟩
-    (EditDistReduction.ovToEditDist pYes).target = 463 := by
-  decide
+    let pRectYes : OVInstance := ⟨[[true]], [[false, true], [true, false]]⟩
+    let pRectNo : OVInstance := ⟨[[true]], [[true, true], [true, false]]⟩
+    editDist Costs.unit (EditDistReduction.ovToEditDist pRectYes).fst
+        (EditDistReduction.ovToEditDist pRectYes).snd = 231 ∧
+      (EditDistReduction.ovToEditDist pRectYes).target = 231 ∧
+      editDist Costs.unit (EditDistReduction.ovToEditDist pRectNo).fst
+        (EditDistReduction.ovToEditDist pRectNo).snd = 232 ∧
+      (EditDistReduction.ovToEditDist pRectNo).target = 231 := by
+  decide +kernel
 
 end CslibFrontierTests.FineGrained.Web

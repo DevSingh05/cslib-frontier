@@ -2072,6 +2072,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingScaleBo
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Computability.Complexity.Classes.Selective.LeftCut
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Sloppy
+public import CslibFrontier.Foundations.Data.List.ReplicateGuard
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Generator
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Search
 public import CslibFrontier.Computability.MCSP.FormulaLowerBound.Hastad

@@ -350,6 +350,17 @@ vector. -/
 def OV.dim (p : OVInstance) : ℕ :=
   listMax List.length (p.left ++ p.right)
 
+/-- The encoded length of an instance of `N` vectors of dimension `d` is `O(N d)`. -/
+theorem OV.length_encOV_le (p : OVInstance) :
+    (encOV p).length + 1 ≤ 4 * (p.left.length + p.right.length) * (OV.dim p + 1) + 2 := by
+  have hl (l : List (List Bool)) (hd : ∀ v ∈ l, v.length ≤ OV.dim p) :
+      (encList encBits l).length ≤ l.length * (2 * OV.dim p + 1) :=
+    length_encList_le encBits l fun v hv => by simpa only [encBits_apply] using hd v hv
+  have h₁ := hl p.left fun v hv => le_listMax (f := List.length) (List.mem_append_left _ hv)
+  have h₂ := hl p.right fun v hv => le_listMax (f := List.length) (List.mem_append_right _ hv)
+  rw [encOV_apply, encOVFields, length_encProd]
+  nlinarith
+
 /-- **The orthogonal vectors hypothesis**, in its moderate-dimension form: for every `ε > 0`, the
 orthogonal vectors problem is not decidable within time `N ^ (2 - ε)` times any polynomial in the
 dimension `d`, on instances of `N` vectors. The low-dimension form, for dimension `c log N` with a

@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 import CslibFrontier.Algorithms.Lean.EditDistance.PatternMatching
+import CslibFrontier.Foundations.Data.List.ReplicateGuard
 import Mathlib.Tactic.Ring
 
 /-!
@@ -28,11 +29,9 @@ Vectors to unit-cost Levenshtein Edit Distance reduction
 [Backurs and Indyk][BackursIndyk2015] (not a verbatim formalization of their alphabet-reduction
 or exact gadget parameters; see `#3037` and `#18763`):
 
-1. **Guard-block list helpers**: `filter_eq_of_replicate_wrap`, `filter_infix_of_both_guards`,
-   `infix_sep_flatMap`.
-2. **Decision problem and binary encoding**: `EditDistInstance`, `EditDistFin12`, and
+1. **Decision problem and binary encoding**: `EditDistInstance`, `EditDistFin12`, and
    `encEditDistFin12` over `Fin 12`.
-3. **Coordinate, vector, and normalized gadgets over `Fin 12`**: `cgA`, `cgB`, `vgA`, `vgB`,
+2. **Coordinate, vector, and normalized gadgets over `Fin 12`**: `cgA`, `cgB`, `vgA`, `vgB`,
    `nvgA`, `nvgB`, `dummyB`, `padBlock`, `wrapBlock`, together with exact completeness and
    soundness thresholds separating orthogonal (`≤ 11 * d + 6`) from non-orthogonal (`≥ 11 * d + 7`)
    vector pairs.
@@ -50,191 +49,7 @@ namespace Cslib.Complexity
 open Cslib.Algorithms.Lean.EditDistance Turing.MultiTapeTM
 open scoped List
 
-/-! ### 1. Guard-block list helpers -/
-
-section GuardHelpers
-
-variable {α : Type*}
-
-private theorem min_le_count_of_append_eq_replicate_prefix [DecidableEq α] {m : ℕ} {c : α}
-    {a b rest : List α} (h : a ++ b = List.replicate m c ++ rest) :
-    min m a.length ≤ a.count c := by
-  set k := min m a.length
-  have ht := congrArg (List.take k) h
-  rw [List.take_append_of_le_length (Nat.min_le_right _ _),
-    List.take_append_of_le_length (by rw [List.length_replicate]; exact Nat.min_le_left _ _),
-    List.take_replicate, Nat.min_eq_left (Nat.min_le_left _ _)] at ht
-  have hc := (List.take_sublist k a).count_le c
-  rwa [ht, List.count_replicate_self] at hc
-
-private theorem min_le_count_of_append_eq_replicate_suffix [DecidableEq α] {m : ℕ} {c : α}
-    {a b rest : List α} (h : a ++ b = rest ++ List.replicate m c) :
-    min m b.length ≤ b.count c := by
-  have hr := congrArg List.reverse h
-  simp only [List.reverse_append, List.reverse_replicate] at hr
-  simpa only [List.length_reverse, List.count_reverse] using
-    min_le_count_of_append_eq_replicate_prefix hr
-
-private theorem not_mem_of_append_eq_replicate_prefix {m : ℕ} {c : α} {a b rest : List α}
-    (h : a ++ b = List.replicate m c ++ rest) (hm : m ≤ a.length) (hrest : c ∉ rest) :
-    c ∉ b := fun hmem => by
-  have hd := congrArg (List.drop a.length) h
-  rw [List.drop_left, List.drop_append,
-    List.drop_eq_nil_of_le (List.length_replicate.symm ▸ hm), List.nil_append] at hd
-  exact hrest (List.mem_of_mem_drop (hd ▸ hmem))
-
-/-- Filtering out guard symbols `g₁, g₂` from the middle factor `Z` recovers `B` whenever the
-outer factors `l, r` lie inside the respective guard blocks of length `m`. -/
-theorem filter_eq_of_replicate_wrap [DecidableEq α] {g₁ g₂ : α} {m : ℕ} {B l Z r : List α}
-    (hB1 : g₁ ∉ B) (hB2 : g₂ ∉ B)
-    (heq : l ++ Z ++ r = List.replicate m g₁ ++ B ++ List.replicate m g₂)
-    (hl : l.length ≤ m) (hr : r.length ≤ m) :
-    Z.filter (fun c => decide (c ≠ g₁ ∧ c ≠ g₂)) = B := by
-  have hl_rep : l = List.replicate l.length g₁ := by
-    have hL : (l ++ Z ++ r).take l.length = l := by rw [List.append_assoc, List.take_left]
-    have hR : (List.replicate m g₁ ++ B ++ List.replicate m g₂).take l.length =
-        List.replicate l.length g₁ := by
-      rw [List.append_assoc,
-        List.take_append_of_le_length (by rw [List.length_replicate]; exact hl),
-        List.take_replicate, Nat.min_eq_left hl]
-    exact hL.symm.trans ((congrArg (List.take l.length) heq).trans hR)
-  have hr_rep : r = List.replicate r.length g₂ := by
-    have hlen := congrArg List.length heq
-    simp only [List.length_append, List.length_replicate] at hlen
-    have hL : (l ++ Z ++ r).drop (l.length + Z.length) = r := by
-      rw [← List.length_append, List.drop_left]
-    have hR : (List.replicate m g₁ ++ B ++ List.replicate m g₂).drop (l.length + Z.length) =
-        List.replicate r.length g₂ := by
-      rw [List.drop_append,
-        List.drop_eq_nil_of_le (by rw [List.length_append, List.length_replicate]; omega),
-        List.nil_append, List.length_append, List.length_replicate, List.drop_replicate]
-      congr 1
-      omega
-    exact hL.symm.trans ((congrArg (List.drop (l.length + Z.length)) heq).trans hR)
-  set P : α → Bool := fun c => decide (c ≠ g₁ ∧ c ≠ g₂)
-  have hPg1 : P g₁ = false := by simp [P]
-  have hPg2 : P g₂ = false := by simp [P]
-  have hBf : B.filter P = B := List.filter_eq_self.mpr fun x hx => by
-    simp only [P, decide_eq_true_eq]
-    exact ⟨fun h => hB1 (h ▸ hx), fun h => hB2 (h ▸ hx)⟩
-  have hf := congrArg (List.filter P) heq
-  rw [List.filter_append, List.filter_append, hl_rep, hr_rep] at hf
-  simpa only [List.filter_append, List.filter_replicate, hPg1, hPg2, Bool.false_eq_true,
-    ↓reduceIte, List.nil_append, List.append_nil, hBf] using hf
-
-/-- If an infix `Z` of `g₁^m ++ B ++ g₂^m` contains both distinct guards `g₁, g₂` (neither in `B`),
-filtering out `g₁, g₂` from `Z` recovers `B`. -/
-theorem filter_infix_of_both_guards [DecidableEq α] (g₁ g₂ : α) (m : ℕ) (hg : g₁ ≠ g₂)
-    {B l Z r : List α} (hB1 : g₁ ∉ B) (hB2 : g₂ ∉ B)
-    (heq : l ++ Z ++ r = List.replicate m g₁ ++ B ++ List.replicate m g₂)
-    (h1 : g₁ ∈ Z) (h2 : g₂ ∈ Z) :
-    Z.filter (fun c => decide (c ≠ g₁ ∧ c ≠ g₂)) = B := by
-  have hl_lt : l.length < m := by
-    by_contra hge
-    push Not at hge
-    have hL : (l ++ Z ++ r).drop m = l.drop m ++ Z ++ r := by
-      rw [List.append_assoc, List.drop_append, Nat.sub_eq_zero_of_le hge, List.drop_zero,
-        List.append_assoc]
-    have hR : (List.replicate m g₁ ++ B ++ List.replicate m g₂).drop m =
-        B ++ List.replicate m g₂ := by
-      rw [List.append_assoc, List.drop_left' List.length_replicate]
-    have hmem : g₁ ∈ B ++ List.replicate m g₂ := by
-      rw [← hR, ← heq, hL]
-      exact List.mem_append_left r (List.mem_append_right _ h1)
-    rcases List.mem_append.mp hmem with h | h
-    · exact hB1 h
-    · exact hg (List.eq_of_mem_replicate h)
-  have hlr_gt : m + B.length < l.length + Z.length := by
-    by_contra hle
-    push Not at hle
-    have hL : (l ++ Z ++ r).take (m + B.length) =
-        l ++ Z ++ r.take (m + B.length - (l.length + Z.length)) := by
-      rw [List.take_append, List.length_append,
-        List.take_of_length_le (by rw [List.length_append]; omega)]
-    have hR : (List.replicate m g₁ ++ B ++ List.replicate m g₂).take (m + B.length) =
-        List.replicate m g₁ ++ B := by
-      have hlen : (List.replicate m g₁ ++ B).length = m + B.length := by
-        rw [List.length_append, List.length_replicate]
-      rw [← hlen, List.take_left]
-    have hmem : g₂ ∈ List.replicate m g₁ ++ B := by
-      rw [← hR, ← heq, hL]
-      exact List.mem_append_left _ (List.mem_append_right l h2)
-    rcases List.mem_append.mp hmem with h | h
-    · exact hg (List.eq_of_mem_replicate h).symm
-    · exact hB2 h
-  have hlen := congrArg List.length heq
-  simp only [List.length_append, List.length_replicate] at hlen
-  exact filter_eq_of_replicate_wrap hB1 hB2 heq hl_lt.le (by omega)
-
-/-- An infix `Z` with fewer than `m` occurrences of separator `c` inside a `c^m`-separated flatMap
-either contains no non-`c` symbols or projects (after dropping `c`) to an infix of a single block
-`B ∈ Bs`. -/
-theorem infix_sep_flatMap [DecidableEq α] (c : α) (m : ℕ) (Bs : List (List α))
-    (hBs : ∀ B ∈ Bs, c ∉ B) {l Z r : List α}
-    (heq : l ++ Z ++ r = Bs.flatMap (fun B => List.replicate m c ++ B) ++ List.replicate m c)
-    (hcnt : Z.count c < m) :
-    Z.filter (· ≠ c) = [] ∨ ∃ B ∈ Bs, ∃ l' r', l' ++ Z.filter (· ≠ c) ++ r' = B := by
-  induction Bs generalizing l r with
-  | nil =>
-    left
-    rw [List.flatMap_nil, List.nil_append] at heq
-    exact List.filter_eq_nil_iff.mpr fun x hx => by
-      have hm : x ∈ List.replicate m c := heq ▸ List.mem_append_left r (List.mem_append_right l hx)
-      simp [List.eq_of_mem_replicate hm]
-  | cons B Bs ih =>
-    rw [List.flatMap_cons, List.append_assoc (List.replicate m c ++ B)] at heq
-    set rest := Bs.flatMap (fun B => List.replicate m c ++ B) ++ List.replicate m c
-    have hdropR : (List.replicate m c ++ B ++ rest).drop (m + B.length) = rest := by
-      rw [show m + B.length = (List.replicate m c ++ B).length by simp, List.drop_left]
-    by_cases hge : m + B.length ≤ l.length
-    · refine (ih (fun B' h => hBs B' (List.mem_cons_of_mem B h))
-        (l := l.drop (m + B.length)) (r := r) ?_).imp_right fun ⟨B', hB', h⟩ =>
-          ⟨B', List.mem_cons_of_mem B hB', h⟩
-      have hL : (l ++ Z ++ r).drop (m + B.length) = l.drop (m + B.length) ++ Z ++ r := by
-        rw [List.append_assoc, List.drop_append, Nat.sub_eq_zero_of_le hge, List.drop_zero,
-          List.append_assoc]
-      exact hL.symm.trans ((congrArg (List.drop _) heq).trans hdropR)
-    · obtain ⟨rest', hrest'⟩ : ∃ r', rest = List.replicate m c ++ r' := by
-        cases Bs with
-        | nil => exact ⟨[], by simp [rest]⟩
-        | cons B' Bs' =>
-        exact ⟨B' ++ Bs'.flatMap (fun B => List.replicate m c ++ B) ++ List.replicate m c,
-          by simp [rest, List.append_assoc]⟩
-      by_cases hcross : m + B.length + m ≤ l.length + Z.length
-      · exfalso
-        have hL : (l ++ Z ++ r).drop (m + B.length) = Z.drop (m + B.length - l.length) ++ r := by
-          rw [List.append_assoc, List.drop_append, List.drop_eq_nil_of_le (by omega),
-            List.nil_append, List.drop_append,
-            show m + B.length - l.length - Z.length = 0 by omega, List.drop_zero]
-        have hmc := min_le_count_of_append_eq_replicate_prefix
-          (hL.symm.trans ((congrArg (List.drop _) heq).trans (hdropR.trans hrest')))
-        have hdrop_cnt := (List.drop_sublist (m + B.length - l.length) Z).count_le c
-        rw [List.length_drop] at hmc
-        omega
-      · right
-        refine ⟨B, List.mem_cons_self, ?_⟩
-        have hL : (l ++ Z ++ r).take (m + B.length + m) =
-            l ++ Z ++ r.take (m + B.length + m - (l.length + Z.length)) := by
-          rw [List.take_append, List.length_append,
-            List.take_of_length_le (by rw [List.length_append]; omega)]
-        have hpre : (List.replicate m c ++ B ++ rest).take (m + B.length + m) =
-            List.replicate m c ++ B ++ List.replicate m c := by
-          rw [hrest', ← List.append_assoc (List.replicate m c ++ B),
-            ← show (List.replicate m c ++ B ++ List.replicate m c).length = m + B.length + m by
-              simp only [List.length_append, List.length_replicate],
-            List.take_left]
-        have hf := congrArg (List.filter (· ≠ c))
-          (hL.symm.trans ((congrArg (List.take _) heq).trans hpre))
-        have hBf : B.filter (· ≠ c) = B := List.filter_eq_self.mpr fun x hx =>
-          decide_eq_true fun h => hBs B List.mem_cons_self (h ▸ hx)
-        simp only [List.filter_append, List.filter_replicate, ne_eq, not_true_eq_false,
-          decide_false, Bool.false_eq_true, ↓reduceIte, List.nil_append, List.append_nil, hBf] at hf
-        exact ⟨l.filter (· ≠ c),
-          (r.take (m + B.length + m - (l.length + Z.length))).filter (· ≠ c), hf⟩
-
-end GuardHelpers
-
-/-! ### 2. Decision problem `EditDistFin12` and binary encoding `encEditDistFin12` -/
+/-! ### 1. Decision problem `EditDistFin12` and binary encoding `encEditDistFin12` -/
 
 /-- An instance of the edit distance threshold decision problem over alphabet `α`. -/
 @[ext]
@@ -620,10 +435,11 @@ private theorem nvg_middle_lower {d : ℕ} {u v : List Bool}
     rcases vgB_mem_vals _ h with rfl | rfl | rfl | rfl <;> decide
   by_cases hp : d + 1 ≤ s₁.tgt.length
   · have h7t : s₂a.tgt.count 7 = 0 := List.count_eq_zero.mpr <|
-      not_mem_of_append_eq_replicate_prefix (by simpa only [nvgMid, List.append_assoc] using hs_tgt)
+      List.not_mem_of_append_eq_replicate_prefix
+        (by simpa only [nvgMid, List.append_assoc] using hs_tgt)
         hp fun h => (List.mem_append.mp h).elim (fun hv => (hB78 _ hv).1 rfl)
           (fun h8 => absurd (List.eq_of_mem_replicate h8) (by decide))
-    have h7s := min_le_count_of_append_eq_replicate_prefix
+    have h7s := List.min_le_count_of_append_eq_replicate_prefix
       (by simpa only [nvgMid, List.append_assoc] using hs₂_src)
     have hc2a := (count_sub_le_editDist_unit (7 : Fin 12) s₂a.src s₂a.tgt).trans
       (editDist_le_cost Costs.unit s₂a)
@@ -632,19 +448,20 @@ private theorem nvg_middle_lower {d : ℕ} {u v : List Bool}
     · have h8r := congrArg List.reverse hs₂_src
       simp only [nvgMid, List.reverse_append, List.reverse_replicate] at h8r
       have h8s : s₂a.src.count 8 = 0 := List.count_eq_zero.mpr fun hmem =>
-        not_mem_of_append_eq_replicate_prefix h8r (by simpa only [List.length_reverse] using hq)
+        List.not_mem_of_append_eq_replicate_prefix h8r
+          (by simpa only [List.length_reverse] using hq)
           (fun h => (List.mem_append.mp h).elim
             (fun hu => (hA78 _ (List.mem_reverse.mp hu)).2 rfl)
             (fun h7 => absurd (List.eq_of_mem_replicate h7) (by decide)))
           (List.mem_reverse.mpr hmem)
-      have h8t := min_le_count_of_append_eq_replicate_suffix hs_tgt
+      have h8t := List.min_le_count_of_append_eq_replicate_suffix hs_tgt
       have hc2a := (count_sub_le_editDist_unit (8 : Fin 12) s₂a.tgt s₂a.src).trans
         ((editDist_unit_comm s₂a.tgt s₂a.src).le.trans (editDist_le_cost Costs.unit s₂a))
       omega
-    · have hfiltA := filter_eq_of_replicate_wrap (l := []) (fun h => (hA78 _ h).1 rfl)
+    · have hfiltA := List.filter_eq_of_replicate_wrap (l := []) (fun h => (hA78 _ h).1 rfl)
         (fun h => (hA78 _ h).2 rfl) (by simpa only [nvgMid, List.nil_append] using hs₂_src)
         (by simp) (by omega)
-      have hfiltB := filter_eq_of_replicate_wrap (r := []) (fun h => (hB78 _ h).1 rfl)
+      have hfiltB := List.filter_eq_of_replicate_wrap (r := []) (fun h => (hB78 _ h).1 rfl)
         (fun h => (hB78 _ h).2 rfl) (by simpa only [nvgMid, List.append_nil] using hs_tgt)
         (by omega) (by simp)
       have hvg := editDist_vg_ge_of_not_orthogonal (by simp) hno

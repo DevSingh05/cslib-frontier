@@ -376,11 +376,22 @@ theorem editDist_append_le (x₁ x₂ y₁ y₂ : List α) :
     src_optScript, tgt_optScript, cost_optScript]
     using editDist_le_cost C (optScript C x₁ y₁ ++ optScript C x₂ y₂)
 
-private theorem src_eq_filterMap (s : EditScript α) :
-    s.src = s.filterMap (fun o => o.src.head?) := by
-  induction s with
-  | nil => simp
-  | cons o s ih => cases o <;> simp [List.filterMap_cons, EditOp.src, ih]
+private theorem EditScript.exists_split_flatMap {proj : EditOp α → List α}
+    (hproj : ∀ o, (proj o).length ≤ 1)
+    (s : EditScript α) {u v : List α} (h : s.flatMap proj = u ++ v) :
+    ∃ s₁ s₂ : EditScript α,
+      s₁ ++ s₂ = s ∧ s₁.flatMap proj = u ∧ s₂.flatMap proj = v := by
+  have hfm (t : EditScript α) : t.flatMap proj = t.filterMap fun o => (proj o).head? := by
+    induction t with
+    | nil => simp
+    | cons o t ih =>
+      rcases hpo : proj o with _ | ⟨x, _ | ⟨y, ys⟩⟩
+      · simp [hpo, ih]
+      · simp [hpo, ih]
+      · exact absurd (hproj o) (by simp [hpo])
+  rw [hfm] at h
+  obtain ⟨s₁, s₂, hs₁₂, hu, hv⟩ := List.filterMap_eq_append_iff.mp h
+  exact ⟨s₁, s₂, hs₁₂.symm, (hfm s₁).trans hu, (hfm s₂).trans hv⟩
 
 /-- Splitting an edit script at a chosen source boundary `s.src = u ++ v` produces two scripts
 whose sources are `u` and `v`, whose targets concatenate to `s.tgt`, and whose costs sum to
@@ -389,19 +400,10 @@ theorem EditScript.exists_split_src (s : EditScript α) {u v : List α} (hsrc : 
     ∃ s₁ s₂ : EditScript α,
       s₁ ++ s₂ = s ∧ s₁.src = u ∧ s₂.src = v ∧
       s₁.tgt ++ s₂.tgt = s.tgt ∧ s₁.cost C + s₂.cost C = s.cost C := by
-  have hs : s.filterMap (fun o => o.src.head?) = u ++ v := by
-    rw [← src_eq_filterMap, hsrc]
-  obtain ⟨s₁, s₂, hs₁₂, hu, hv⟩ := List.filterMap_eq_append_iff.mp hs
-  rw [← src_eq_filterMap] at hu hv
-  refine ⟨s₁, s₂, hs₁₂.symm, hu, hv, ?_, ?_⟩
-  · rw [← EditScript.tgt_append, hs₁₂]
-  · rw [← EditScript.cost_append, hs₁₂]
-
-private theorem tgt_eq_filterMap (s : EditScript α) :
-    s.tgt = s.filterMap (fun o => o.tgt.head?) := by
-  induction s with
-  | nil => simp
-  | cons o s ih => cases o <;> simp [List.filterMap_cons, EditOp.tgt, ih]
+  obtain ⟨s₁, s₂, hs₁₂, hu, hv⟩ :=
+    s.exists_split_flatMap (fun o => by cases o <;> simp [EditOp.src]) hsrc
+  exact ⟨s₁, s₂, hs₁₂, hu, hv, hs₁₂ ▸ (EditScript.tgt_append s₁ s₂).symm,
+    hs₁₂ ▸ (EditScript.cost_append C s₁ s₂).symm⟩
 
 /-- Splitting an edit script at a chosen target boundary `s.tgt = u ++ v` produces two scripts
 whose targets are `u` and `v`, whose sources concatenate to `s.src`, and whose costs sum to
@@ -410,13 +412,10 @@ theorem EditScript.exists_split_tgt (s : EditScript α) {u v : List α} (htgt : 
     ∃ s₁ s₂ : EditScript α,
       s₁ ++ s₂ = s ∧ s₁.tgt = u ∧ s₂.tgt = v ∧
       s₁.src ++ s₂.src = s.src ∧ s₁.cost C + s₂.cost C = s.cost C := by
-  have hs : s.filterMap (fun o => o.tgt.head?) = u ++ v := by
-    rw [← tgt_eq_filterMap, htgt]
-  obtain ⟨s₁, s₂, hs₁₂, hu, hv⟩ := List.filterMap_eq_append_iff.mp hs
-  rw [← tgt_eq_filterMap] at hu hv
-  refine ⟨s₁, s₂, hs₁₂.symm, hu, hv, ?_, ?_⟩
-  · rw [← EditScript.src_append, hs₁₂]
-  · rw [← EditScript.cost_append, hs₁₂]
+  obtain ⟨s₁, s₂, hs₁₂, hu, hv⟩ :=
+    s.exists_split_flatMap (fun o => by cases o <;> simp [EditOp.tgt]) htgt
+  exact ⟨s₁, s₂, hs₁₂, hu, hv, hs₁₂ ▸ (EditScript.src_append s₁ s₂).symm,
+    hs₁₂ ▸ (EditScript.cost_append C s₁ s₂).symm⟩
 
 /-- Edit distance between flattened block lists is at most the sum of pairwise block distances. -/
 theorem editDist_flatten_le_sum_zipWith :

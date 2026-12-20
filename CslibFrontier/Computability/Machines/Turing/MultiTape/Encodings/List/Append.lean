@@ -19,6 +19,8 @@ Exact bit-length formulas for appending to a framed list encoding (`Cslib.Encodi
 
 * `Turing.MultiTapeTM.length_encList_append_singleton`: appending a single element `x` adds
   `2 * (enc x).length + 1` bits to `(encList enc l).length`.
+* `Turing.MultiTapeTM.encList_replicate`: encoding `List.replicate k x` repeats the framed token
+  `delimit (enc x)` `k` times.
 * `Turing.MultiTapeTM.encList_flatten_replicate`: encoding a flattened replicate repeats the
   encoded block.
 * `Turing.MultiTapeTM.encList_flatMap`: `encList` commutes with `List.flatMap`.
@@ -37,6 +39,14 @@ theorem length_encList_append_singleton {α : Type*} (enc : α ↪ List Bool) (l
     (encList enc (l ++ [x])).length = (encList enc l).length + (2 * (enc x).length + 1) := by
   simp only [encList_append, encList_cons, encList_nil, List.append_nil, List.length_append,
     length_delimit]
+
+/-- Encoding `List.replicate k x` repeats the framed token `delimit (enc x)` `k` times. -/
+theorem encList_replicate {α : Type*} (enc : α ↪ List Bool) (k : ℕ) (x : α) :
+    encList enc (List.replicate k x) = (List.replicate k (delimit (enc x))).flatten := by
+  induction k with
+  | zero => simp [encList_nil]
+  | succ k ih =>
+    rw [List.replicate_succ, encList_cons, ih, List.replicate_succ, List.flatten_cons]
 
 /-- Encoding a flattened list of `k` copies of `w` repeats the encoding of `w` `k` times. -/
 theorem encList_flatten_replicate {α : Type*} (enc : α ↪ List Bool) (k : ℕ) (w : List α) :

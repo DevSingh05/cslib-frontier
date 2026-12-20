@@ -309,36 +309,6 @@ private theorem exists_split_src_three {α : Type*} [DecidableEq α]
   refine ⟨s₁, s₂, s₃, h1, h2, h3, ?_, by omega⟩
   rw [List.append_assoc, ht2, ht1]
 
-private theorem editDist_unit_replicate_le {α : Type*} [DecidableEq α] (g : α) :
-    ∀ k : List α, editDist Costs.unit (List.replicate k.length g) k ≤ k.length
-  | [] => by simp
-  | c :: k => by
-    rw [List.length_cons, List.replicate_succ]
-    have h1 := editDist_cons_cons_le (Costs.unit (α := α)) g c (List.replicate k.length g) k
-    have ih := editDist_unit_replicate_le g k
-    simp only [Costs.unit_sub] at h1
-    split_ifs at h1 <;> omega
-
-private theorem editDist_unit_replicate_le_of_length_le {α : Type*} [DecidableEq α]
-    (g : α) (M : ℕ) (u : List α) (hu : u.length ≤ M) :
-    editDist Costs.unit (List.replicate M g) u ≤ M := by
-  have hsplit : List.replicate M g =
-      List.replicate (M - u.length) g ++ List.replicate u.length g := by
-    rw [← List.replicate_add]
-    congr 1
-    omega
-  rw [hsplit]
-  have h1 : editDist Costs.unit
-      (List.replicate (M - u.length) g ++ List.replicate u.length g) ([] ++ u) ≤
-      editDist Costs.unit (List.replicate (M - u.length) g) [] +
-        editDist Costs.unit (List.replicate u.length g) u :=
-    editDist_append_le Costs.unit _ _ _ _
-  have hdel : editDist Costs.unit (List.replicate (M - u.length) g) [] = M - u.length := by
-    simp [editDist_nil_right]
-  have hrep := editDist_unit_replicate_le g u
-  simp only [List.nil_append, hdel] at h1
-  omega
-
 private theorem replicate_cost_le_of_fresh {α : Type*} [DecidableEq α] {g : α} {M : ℕ}
     {s : EditScript α} (hsrc : EditScript.src s = List.replicate M g)
     (hfresh : g ∉ EditScript.tgt s) : M ≤ EditScript.cost Costs.unit s := by
@@ -362,8 +332,10 @@ theorem editDist_unit_guard_pad_eq_patternDist {α : Type*} [DecidableEq α]
       have := congrArg List.length ht
       simp only [List.length_append] at this
       omega
-    have hleft_ub := editDist_unit_replicate_le_of_length_le g M u (by omega)
-    have hright_ub := editDist_unit_replicate_le_of_length_le g M w (by omega)
+    have hleft_ub : editDist Costs.unit (List.replicate M g) u ≤ M :=
+      (editDist_unit_le_max_length _ _).trans (by simp [show u.length ≤ M by omega])
+    have hright_ub : editDist Costs.unit (List.replicate M g) w ≤ M :=
+      (editDist_unit_le_max_length _ _).trans (by simp [show w.length ≤ M by omega])
     have hrhs_eq : editDist Costs.unit (List.replicate M g ++ p ++ List.replicate M g) t =
         editDist Costs.unit (List.replicate M g ++ p ++ List.replicate M g) (u ++ x ++ w) :=
       congrArg _ ht.symm
