@@ -103,12 +103,13 @@ theorem exec_rename {r w : ℕ} (f : Fin 4 → Fin r) (hf : f.Injective) (x : Da
   obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) h2 hn hout)
   exact ⟨y, hy, hpost⟩
 
-/-- Halving by right shifts on any three distinct registers: from `rem = n ≥ 1` and `idx = 0`,
+/-- Halving by right shifts on any three distinct registers: from `rem = n` and `idx = 0`,
 `while one < rem do [rem ← rem >>> one; idx ← idx + one]` leaves `idx = Nat.log 2 n` within
-`4 * Nat.log 2 n + 2` instructions. Memory and every register other than `rem` and `idx` are
-unchanged. `Cslib.WordRAM.ExactLog.log2Loop` is the exact-basis counterpart. -/
+`4 * Nat.log 2 n + 2` instructions (including `n = 0`, where the loop exits immediately). Memory
+and every register other than `rem` and `idx` are unchanged. `Cslib.WordRAM.ExactLog.log2Loop` is
+the exact-basis counterpart. -/
 theorem shiftLoop_exec {r w n : ℕ} {one rem idx : Fin r} (hor : one ≠ rem) (hoi : one ≠ idx)
-    (hri : rem ≠ idx) {x : Data r} (_hn : 1 ≤ n) (hone : x.regs one = 1) (hrem : x.regs rem = n)
+    (hri : rem ≠ idx) {x : Data r} (hone : x.regs one = 1) (hrem : x.regs rem = n)
     (hidx : x.regs idx = 0) (hn_fit : Fits w n) (hlg_fit : Fits w (Nat.log 2 n)) :
     ∃ y, ExecWithin (B := .standard) w
         (.loop (.lt one rem) ram[rem ← rem >>> one; idx ← idx + one]) x y

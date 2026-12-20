@@ -77,7 +77,6 @@ public section
 
 namespace Cslib.WordRAM.MemoryWindow
 
-
 /-- Virtual source width `widthCoeff * ⌈log₂ S⌉` computed from a runtime scalar size `S`. -/
 @[expose] def dynamicWidth (widthCoeff S : ℕ) : ℕ :=
   widthCoeff * Nat.clog 2 S

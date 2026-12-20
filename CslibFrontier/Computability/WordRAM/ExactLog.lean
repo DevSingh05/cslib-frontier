@@ -24,7 +24,7 @@ Whereas `Cslib.WordRAM.NatLog` and `Cslib.WordRAM.NatClog` are `Code .standard 4
 division by `2` (`>>> 1`) and carry exact closed-form `Exec` step counts
 (`4 * Nat.log 2 rem + 2` and `5 * Nat.clog 2 rem + 2`) together with explicit final-state
 formulas (`log2LoopData` and `clog2LoopData`) for embedding via `Code.rename`. Both loops share
-the generic exact-basis halving specification `halvingLoop_exec`, which also backs
+a private exact-basis halving-loop specification, and `log2Loop_exec` also backs
 `Cslib.WordRAM.NatLog.shiftLoop_exec` via `Basis.Simulates.exactStandard`.
 
 ## Main definitions
@@ -42,8 +42,6 @@ the generic exact-basis halving specification `halvingLoop_exec`, which also bac
 
 * `Cslib.WordRAM.ExactLog.exec_exactBin`: single-instruction execution of `.exactBin`.
 * `Cslib.WordRAM.ExactLog.maxCode_exec`: 3-instruction execution of `maxCode`.
-* `Cslib.WordRAM.ExactLog.halvingLoop_exec`: shared exact-basis specification for three-register
-  halving loops `while 1 < reg 0 do body`.
 * `Cslib.WordRAM.ExactLog.log2Loop_exec`: exact `4 * Nat.log 2 rem + 2`-instruction
   execution of `log2Loop`.
 * `Cslib.WordRAM.ExactLog.clog2Loop_exec`: exact `5 * Nat.clog 2 rem + 2`-instruction
@@ -83,9 +81,8 @@ instructions, transforms `(reg 0, reg 1)` to `(step rem, acc + 1)` while preserv
 and memory, preserves `P` on `rem`, and decrements `f` by `1` (with `f r = 0` for `r ≤ 1` and
 `step r ≠ 0` for `1 < r`), then the loop executes deterministically in `(T + 2) * f rem + 2`
 instructions and leaves `(if rem = 0 then 0 else 1, acc + f rem)` in `(reg 0, reg 1)`. -/
-theorem halvingLoop_exec {w T : ℕ} (body : Code .exact 3) (step f : ℕ → ℕ) (P : ℕ → Prop)
+private theorem halvingLoop_exec {w T : ℕ} (body : Code .exact 3) (step f : ℕ → ℕ) (P : ℕ → Prop)
     (hf0 : ∀ r ≤ 1, f r = 0)
-    (hstep_lt : ∀ r, 1 < r → step r < r)
     (hstep_pos : ∀ r, 1 < r → step r ≠ 0)
     (hf_step : ∀ r, 1 < r → f r = f (step r) + 1)
     (hP_step : ∀ r, 1 < r → P r → P (step r))
@@ -99,30 +96,31 @@ theorem halvingLoop_exec {w T : ℕ} (body : Code .exact 3) (step f : ℕ → �
     Exec w (.loop (.lt 2 0) body) x
       ((x.set 0 (if rem = 0 then 0 else 1)).set 1 (acc + f rem))
       ((T + 2) * f rem + 2) := by
-  induction rem using Nat.strong_induction_on generalizing acc x with
-  | _ rem ih =>
-    by_cases hlt : 1 < rem
-    · have hf := hf_step rem hlt
-      have hb := hbody hlt hrem hacc hone hP (by fits)
-      have hl := ih (step rem) (hstep_lt rem hlt) (acc := acc + 1)
-        (x := (x.set 0 (step rem)).set 1 (acc + 1)) rfl rfl hone
-        (hP_step rem hlt hP) (by fits)
-      have hstate : (((x.set 0 (step rem)).set 1 (acc + 1)).set 0
-          (if step rem = 0 then 0 else 1)).set 1 (acc + 1 + f (step rem)) =
-          (x.set 0 (if rem = 0 then 0 else 1)).set 1 (acc + f rem) := by
-        ext i : 2
-        · match i with
-          | 0 | 2 => wram_simp [show rem ≠ 0 by omega, hstep_pos rem hlt]
-          | 1 => wram_simp [hf]; omega
-        · rfl
-      have hcost : T + ((T + 2) * f (step rem) + 2) + 2 = (T + 2) * f rem + 2 := by
-        rw [hf, Nat.mul_succ]; omega
-      rw [← hstate, ← hcost]
-      exact Exec.loop_iter (by simp only [Cond.holds_lt, hrem, hone, hlt]) hb hl
-    · have hf0' : f rem = 0 := hf0 rem (by omega)
-      have h0 : (if rem = 0 then 0 else 1) = x.regs 0 := by split_ifs <;> omega
-      rw [h0, hf0', add_zero, ← hacc, Data.set_eq_self, Data.set_eq_self, mul_zero, zero_add]
-      exact Exec.loop_exit (by simp only [Cond.holds_lt, hrem, hone]; exact hlt)
+  induction hk : f rem generalizing rem acc x with
+  | zero =>
+    have hle : ¬ 1 < rem := fun hlt => Nat.succ_ne_zero _ ((hf_step rem hlt).symm.trans hk)
+    have h0 : (if rem = 0 then 0 else 1) = x.regs 0 := by split_ifs <;> omega
+    rw [h0, add_zero, ← hacc, Data.set_eq_self, Data.set_eq_self, mul_zero, zero_add]
+    exact Exec.loop_exit (by simp only [Cond.holds_lt, hrem, hone]; exact hle)
+  | succ k ih =>
+    have hlt : 1 < rem := Nat.lt_of_not_ge fun h => Nat.succ_ne_zero k (hk.symm.trans (hf0 _ h))
+    have hf : f (step rem) = k := Nat.succ.inj ((hf_step rem hlt).symm.trans hk)
+    have hb := hbody hlt hrem hacc hone hP (by fits)
+    have hl := ih (step rem) (acc := acc + 1)
+      (x := (x.set 0 (step rem)).set 1 (acc + 1)) rfl rfl hone
+      (hP_step rem hlt hP) (by fits) hf
+    have hstate : (((x.set 0 (step rem)).set 1 (acc + 1)).set 0
+        (if step rem = 0 then 0 else 1)).set 1 (acc + 1 + k) =
+        (x.set 0 (if rem = 0 then 0 else 1)).set 1 (acc + (k + 1)) := by
+      ext i : 2
+      · match i with
+        | 0 | 2 => wram_simp [show rem ≠ 0 by omega, hstep_pos rem hlt]
+        | 1 => wram_simp; omega
+      · rfl
+    have hcost : T + ((T + 2) * k + 2) + 2 = (T + 2) * (k + 1) + 2 := by
+      rw [Nat.mul_succ]; omega
+    rw [← hstate, ← hcost]
+    exact Exec.loop_iter (by simp only [Cond.holds_lt, hrem, hone, hlt]) hb hl
 
 /-- One iteration of the floor-`log₂` loop on `Data 3` (`reg 0 = rem`, `reg 1 = acc`,
 `reg 2 = 1`): shifts `rem` right by `1` (`rem / 2`) and increments `acc`. -/
@@ -146,7 +144,7 @@ theorem log2Loop_exec {w : ℕ} (rem : ℕ) {acc : ℕ} {x : Data 3}
     (hfit_rem : Fits w rem) (hfit_acc : Fits w (acc + Nat.log 2 rem)) :
     Exec w log2Loop x (log2LoopData rem acc x) (4 * Nat.log 2 rem + 2) :=
   halvingLoop_exec log2Body (· / 2) (Nat.log 2) (Fits w)
-    (fun _ h => Nat.log_of_lt (by omega)) (fun _ _ => by omega) (fun _ _ => by omega)
+    (fun _ h => Nat.log_of_lt (by omega)) (fun _ _ => by omega)
     (fun _ h => Nat.log_of_one_lt_of_le (by decide) h) (fun _ _ _ => by fits)
     (fun {r _ _} _ hr ha h1 _ _ => WP.Exact.exec <| by
       wram_exec [log2Body, hr, ha, h1, Nat.shiftRight_eq_div_pow, pow_one,
@@ -176,7 +174,7 @@ theorem clog2Loop_exec {w : ℕ} (rem : ℕ) {acc : ℕ} {x : Data 3}
     (hfit_rem1 : Fits w (rem + 1)) (hfit_acc : Fits w (acc + Nat.clog 2 rem)) :
     Exec w clog2Loop x (clog2LoopData rem acc x) (5 * Nat.clog 2 rem + 2) :=
   halvingLoop_exec clog2Body (fun r => (r + 1) / 2) (Nat.clog 2) (fun r => Fits w (r + 1))
-    (fun _ h => Nat.clog_of_right_le_one h 2) (fun _ _ => by omega) (fun _ _ => by omega)
+    (fun _ h => Nat.clog_of_right_le_one h 2) (fun _ _ => by omega)
     (fun _ h => Nat.clog_of_one_lt (by decide) h) (fun _ _ _ => by fits)
     (fun {r _ _} _ hr ha h1 _ _ => WP.Exact.exec <| by
       wram_exec [clog2Body, hr, ha, h1, Nat.shiftRight_eq_div_pow, pow_one,

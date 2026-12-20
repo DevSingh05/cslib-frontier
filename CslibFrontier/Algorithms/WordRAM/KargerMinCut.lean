@@ -791,7 +791,7 @@ def logStep : Code .standard 22 := ram[
   idx ← idx + one
 ]
 
-/-- Loop computing `idx = Nat.log 2 n` from `rem = n` (`n ≥ 1`), `idx = 0`, `one = 1`. -/
+/-- Loop computing `idx = Nat.log 2 n` from `rem = n`, `idx = 0`, `one = 1`. -/
 def logLoop : Code .standard 22 := ram[
   while one < rem do [ ⟪logStep⟫ ]
 ]
@@ -829,7 +829,9 @@ def highProbProgram : Program .standard 22 :=
 def highProbTime (n : ℕ) : ℕ :=
   33 * n ^ 4 * (Nat.log 2 n + 2)
 
-theorem logLoop_exec {w n : ℕ} {x : Data 22} (hn : 1 ≤ n)
+/-- `logLoop` computes `idx = Nat.log 2 n` from `rem = n`, `idx = 0`, `one = 1` in at most
+`4 * Nat.log 2 n + 2` instructions, preserving memory, `one`, and `nOrig`. -/
+theorem logLoop_exec {w n : ℕ} {x : Data 22}
     (hone : x.regs one = 1) (hrem : x.regs rem = n) (hidx : x.regs idx = 0)
     (hnOrig : x.regs nOrig = n)
     (hn_fit : Fits w n) (hlg_fit : Fits w (Nat.log 2 n)) :
@@ -839,7 +841,7 @@ theorem logLoop_exec {w n : ℕ} {x : Data 22} (hn : 1 ≤ n)
       y.regs nOrig = n ∧
       y.regs idx = Nat.log 2 n := by
   obtain ⟨y, he, hm, hidx', hframe⟩ := NatLog.shiftLoop_exec (one := one) (rem := rem)
-    (idx := idx) (by decide) (by decide) (by decide) hn hone hrem hidx hn_fit hlg_fit
+    (idx := idx) (by decide) (by decide) (by decide) hone hrem hidx hn_fit hlg_fit
   exact ⟨y, he, hm, by regs_frame, by regs_frame, hidx'⟩
 
 /-- Setup for `highProbCode` on `Data.init (n :: flattenMatrix W)`: computes `highProbTrials n` in
@@ -864,7 +866,7 @@ theorem highProbSetup_exec {w n : ℕ} {W : Fin n → Fin n → ℕ}
   refine WP.exists_execWithin
     (WP.bounded (Data.Bounded.init (inputFits_single_of_entries hn hw hWfit)) ?_)
   wram_exec * [highProbSetup, hm1]
-  wram_call (logLoop_exec (w := w) (n := n) (by omega) (by wram_simp) (by wram_simp) (by wram_simp)
+  wram_call (logLoop_exec (w := w) (n := n) (by wram_simp) (by wram_simp) (by wram_simp)
     (by wram_simp) (by fits) (by fits)) with s₅ ⟨hm5, ho5, hn5, hidx5⟩
   wram_exec * [hshr, hhp_eq]
   exact fun hbound => ⟨by omega, hbound, hm5, by wram_simp [hn5]⟩
