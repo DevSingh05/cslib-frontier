@@ -15112,7 +15112,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.HypergraphExcess
 public import CslibFrontier.Algorithms.Lean.CDCL.System
 public import CslibFrontier.Computability.Distributed.AtomicCommit.ThreePhaseCommit.PartitionCut
-public import CslibFrontier.Computability.Complexity.FineGrained.Web.OVToFrechet
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit
 public import CslibFrontier.Computability.PCP.TwoProverGame.SynchronousCorrelation
 public import CslibFrontier.Computability.WordRAM.Multiword.BankArithmetic
@@ -18209,7 +18208,6 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.DescendingEval
 public import CslibFrontier.Computability.Circuit.Rational.LaurentReduction
 public import CslibFrontier.Crypto.Protocols.Transparency.SCITTPolyTimeCore
-public import CslibFrontier.Computability.Complexity.FineGrained.Web.FrechetGadgets
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyRegular
 public import CslibFrontier.Crypto.Primitives.Garbling.RerandomizableAsymptotic
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck

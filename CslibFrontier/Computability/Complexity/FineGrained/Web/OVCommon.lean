@@ -28,10 +28,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Shared streaming and hardness-transfer infrastructure for Orthogonal Vectors reductions
 
-This module collects reusable infrastructure shared across fine-grained reductions from
-Orthogonal Vectors (`Cslib.Complexity.OV`), including Edit Distance
-(`CslibFrontier.Computability.Complexity.FineGrained.Web.OVToEditDistance`) and Discrete
-Fréchet Distance (`CslibFrontier.Computability.Complexity.FineGrained.Web.OVToFrechet`):
+This module collects reusable infrastructure for fine-grained reductions from Orthogonal Vectors
+(`Cslib.Complexity.OV`), used by Edit Distance
+(`CslibFrontier.Computability.Complexity.FineGrained.Web.OVToEditDistance`):
 
 1. **Uniform-dimension vector padding (`Cslib.Complexity.OV.padVec`)**: pads or truncates a bit
    vector to a target dimension `d` while preserving coordinatewise orthogonality whenever the
