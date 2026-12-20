@@ -319,7 +319,7 @@ prefix, then divide. -/
   .seq (earlySetup pl ck) <| .seq (scanLoop pl d d hornerStep) (earlyFinish pl ck sq)
 
 /-- The run of `earlySetup`. -/
-private theorem earlySetup_runs {pl ck J B t j N : ℕ} {g : List ℕ} (hR : RoomB W G pl J B g)
+theorem earlySetup_runs {pl ck J B t j N : ℕ} {g : List ℕ} (hR : RoomB W G pl J B g)
     (hF : ∀ i ≤ J, ∀ f' : Frame, (∀ u ∈ f'.regs, u < 2 ^ B) → Fits W G (write g pl i, f'.regs))
     (hck : ∀ i, (write g pl i).getD ck 0 = t) (hB : 2 * J + 24 ≤ B) (hJB : 2 * J + 23 < 2 ^ B)
     (hM1 : 2 ^ (recipCutoff t + 1) < 2 ^ B) (hM5 : 16 * 2 ^ (recipCutoff t + 1) < 2 ^ B)
@@ -343,8 +343,7 @@ private theorem earlySetup_runs {pl ck J B t j N : ℕ} {g : List ℕ} (hR : Roo
       (by simp [zeroFrame, Frame.regs]; omega))
     (by simp [-List.getD_eq_getElem?_getD, zeroFrame])) ?_
   refine .seq (runs_of_start_eq (dblLoop_M_runs (f := { zeroFrame with r0 := t })
-    (n := recipCutoff t + 1) (hF j hj) (by simp [zeroFrame, Frame.regs]; omega) hM1
-    (by omega)) rfl) ?_
+    (n := recipCutoff t + 1) (hF j hj) (by simp [zeroFrame, Frame.regs]; omega) hM1) rfl) ?_
   refine .seq (runs_assign_eq (hF j hj _ (by simp [zeroFrame, Frame.regs]; omega))
     (hF j hj { zeroFrame with r0 := t, M := 16 * 2 ^ (recipCutoff t + 1) }
       (by simp [zeroFrame, Frame.regs]; omega))
@@ -366,7 +365,7 @@ private theorem earlySetup_runs {pl ck J B t j N : ℕ} {g : List ℕ} (hR : Roo
     (by simp [-List.getD_eq_getElem?_getD, zeroFrame])
 
 /-- The run of `earlyFinish` from the Horner value `Q` of the early scan. -/
-private theorem earlyFinish_runs {pl ck J B t j K Q I M0 e c₁ c₂ N : ℕ} (sq : Bool)
+theorem earlyFinish_runs {pl ck J B t j K Q I M0 e c₁ c₂ N : ℕ} (sq : Bool)
     {g : List ℕ}
     (hF : ∀ i ≤ J, ∀ f' : Frame, (∀ u ∈ f'.regs, u < 2 ^ B) → Fits W G (write g pl i, f'.regs))
     (hck : ∀ i, (write g pl i).getD ck 0 = t) (hj : j ≤ J) (hB : 2 * J + 24 ≤ B)
@@ -461,9 +460,7 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
   have hK7 : recipCutoff t = t / 2 + 7 := rfl
   have hM1 : 2 ^ (recipCutoff t + 1) < 2 ^ B := Nat.pow_lt_pow_right (by norm_num) (by omega)
   have hM5 : 16 * 2 ^ (recipCutoff t + 1) < 2 ^ B := by
-    have : 16 * 2 ^ (recipCutoff t + 1) = 2 ^ (recipCutoff t + 5) := by
-      rw [pow_add, pow_add]; ring
-    rw [this]
+    rw [show (16 : ℕ) = 2 ^ 4 from rfl, ← pow_add]
     exact Nat.pow_lt_pow_right (by norm_num) (by omega)
   have h0 : 0 < 2 ^ (recipCutoff t + 1) := Nat.two_pow_pos _
   have hsetup := earlySetup_runs (P := P) (w := w)
@@ -474,9 +471,7 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
   rw [← hK] at hsetup hM1 hM5 h0 hK7 ⊢
   obtain ⟨M0, hM0⟩ : ∃ M, M = 16 * 2 ^ (K + 1) := ⟨_, rfl⟩
   rw [← hM0] at hsetup hM5
-  have hM0' : M0 = 2 ^ (K + 5) := by rw [hM0, pow_add, pow_add]; ring
-  have hlen : ∀ v : ℕ, ∀ L, v < 2 ^ L → (encNat v).length ≤ L :=
-    fun v L h => length_encNat_le_of_lt_two_pow h
+  have hM0' : M0 = 2 ^ (K + 5) := hM0.trans (by ring)
   have hscan := scanLoop_runs (P := P) (w := w) (Inv := fun st => ∃ q < M0, st = hornerSt q M0 j)
     (Ws := 4 * K + 2 * j + 40) (f := hornerF) (step := hornerStep) hd hd (by omega) hg (hx g hg)
     (hx g hg) (hG g hg)
@@ -485,8 +480,9 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
       exact (hR 0 (by omega) _ (by simp [hornerSt]) (by simp [hornerSt]; omega)).2)
     (fun st hst => by
       obtain ⟨q, hq, rfl⟩ := hst
-      have := hlen q (K + 5) (by omega)
-      have := hlen M0 (K + 6) (by rw [hM0']; exact Nat.pow_lt_pow_right (by norm_num) (by omega))
+      have := length_encNat_le_of_lt_two_pow (show q < 2 ^ (K + 5) by omega)
+      have := length_encNat_le_of_lt_two_pow (show M0 < 2 ^ (K + 6) from
+        hM0' ▸ Nat.pow_lt_pow_right (by norm_num) (by omega))
       have := MultiTapeTM.length_encNat_le_self j
       have h00 : (encNat 0).length = 0 := by simp [encNat_apply]
       simp only [hornerSt, width_cons, width_nil, h00]
@@ -504,11 +500,7 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
         (hR i hi.le _ (by simp [hornerSt]) (by simp [hornerSt]; omega))
         (by simp [hornerSt, write, Expr.eval]))
     (n := K + 1) (N := D * j + (b + (D + 4) * K + D + 64)) (j := 0) (st := hornerSt 0 M0 j)
-    (by omega) ⟨0, by omega, rfl⟩ (by
-      have := Nat.mul_le_mul_right j hD
-      have e₁ : D * (0 + (K + 1)) = D * K + D := by ring
-      have e₂ : (D + 4) * K = D * K + 4 * K := by ring
-      omega)
+    (by omega) ⟨0, by omega, rfl⟩ (by nlinarith [Nat.mul_le_mul_right j hD])
   rw [scanFold_hornerF (x g) _ (by omega), Nat.zero_add] at hscan
   have hQ := codeHorner_add_le (hx g hg) (K + 1)
   obtain ⟨Q, hQe⟩ : ∃ Q, Q = codeHorner (x g) (K + 1) := ⟨_, rfl⟩
@@ -517,17 +509,14 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
   -- the finish
   obtain ⟨I, hIe⟩ : ∃ I, I = Q + 6 - 6 * 2 ^ (K + 1) := ⟨_, rfl⟩
   have hI4 : I < 2 ^ (K + 4) := by
-    have : 2 ^ (K + 4) = 8 * 2 ^ (K + 1) := by rw [pow_add, pow_add]; ring
+    have : 2 ^ (K + 4) = 8 * 2 ^ (K + 1) := by ring
     omega
-  have hIp : I ^ coeffPow sq < 2 ^ B := by
-    have h₁ : 2 ^ (K + 4) ≤ 2 ^ B := hpow (by omega)
-    have h₂ : 2 ^ (K + 4) * 2 ^ (K + 4) ≤ 2 ^ B := by
-      rw [← pow_add]; exact hpow (by omega)
-    cases sq
-    · simp only [coeffPow, Bool.false_eq_true, ↓reduceIte, pow_one]; omega
-    · simp only [coeffPow, ↓reduceIte, sq]
-      exact lt_of_lt_of_le (Nat.mul_lt_mul'' hI4 hI4) h₂
   have hp1 : 1 ≤ coeffPow sq ∧ coeffPow sq ≤ 2 := by cases sq <;> simp [coeffPow]
+  have hIp : I ^ coeffPow sq < 2 ^ B := by
+    refine (Nat.pow_lt_pow_left hI4 (by omega)).trans_le ?_
+    have := Nat.mul_le_mul_left (K + 4) hp1.2
+    rw [← pow_mul]
+    exact hpow (by omega)
   obtain ⟨e, he⟩ : ∃ e, e = j - 1 + coeffPow sq * K - 6 := ⟨_, rfl⟩
   have hpK : coeffPow sq * K ≤ 2 * K := Nat.mul_le_mul_right _ hp1.2
   have hpK' : K ≤ coeffPow sq * K := Nat.le_mul_of_pos_left _ hp1.1
@@ -543,8 +532,8 @@ theorem earlyBody_digitProc {p pl ck d J D b B t : ℕ} (sq : Bool) {Ok : List �
   have hpos := intPrefix_recipCutoff_pos hxs (hxv g hg) t
   have hIeq : (intPrefix (x g) (recipCutoff t)).toNat = I := by
     rw [intPrefix_eq_codeHorner hxs, ← hK, ← hQe] at hpos ⊢
-    have h2 : (2 : ℤ) ^ (K + 1) = ((2 ^ (K + 1) : ℕ) : ℤ) := by push_cast; rfl
-    rw [h2] at hpos ⊢
+    have h2 : ((2 ^ (K + 1) : ℕ) : ℤ) = (2 : ℤ) ^ (K + 1) := by norm_cast
+    rw [← h2] at hpos ⊢
     omega
   have hdig : IsSignedDigit (diffDigit (ratApprox (earlyCoeff sq (x g) t)) j) :=
     ratStream_isSignedStream (abs_earlyCoeff_le_one sq hxs (hxv g hg) t) j

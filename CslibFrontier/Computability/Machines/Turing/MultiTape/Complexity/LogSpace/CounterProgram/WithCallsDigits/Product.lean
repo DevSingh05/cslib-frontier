@@ -78,9 +78,10 @@ theorem dblLoop_m_runs {g : List ℕ} {B N : ℕ} {f : Frame} {v n : ℕ}
 
 theorem dblLoop_M_runs {g : List ℕ} {B N : ℕ} {f : Frame} {n : ℕ}
     (hF : ∀ f' : Frame, (∀ u ∈ f'.regs, u < 2 ^ B) → Fits W G (g, f'.regs))
-    (hf : ∀ u ∈ f.regs, u < 2 ^ B) (hv : 2 ^ n < 2 ^ B) (hn : n < 2 ^ B) :
+    (hf : ∀ u ∈ f.regs, u < 2 ^ B) (hv : 2 ^ n < 2 ^ B) :
     P.Runs w W G (dblLoop 7) (g, { f with M := 1, e := n }.regs) N
       (g, { f with M := 2 ^ n, e := 0 }.regs) := by
+  have hn : n < 2 ^ B := Nat.lt_two_pow_self.trans hv
   simp only [Frame.forall_mem_regs] at hf
   have hle : ∀ j ≤ n, 2 ^ j ≤ 2 ^ n := fun j hj => Nat.pow_le_pow_right (by norm_num) hj
   have h := runs_loop_count (P := P) (w := w) (W := W) (G := G) (a := .const 0) (b := .reg 5)
@@ -126,15 +127,13 @@ theorem halfLoop_runs {g : List ℕ} {B N : ℕ} {f : Frame} {a n : ℕ}
 
 /-! ### One band -/
 
-theorem bandStart_eq (k : ℕ) : bandStart k = 2 ^ (k - 1) * (1 - (1 - k)) := by
+private theorem bandStart_eq (k : ℕ) : bandStart k = 2 ^ (k - 1) * (1 - (1 - k)) := by
   cases k <;> simp [bandStart]
 
-theorem bandEnd_eq (k : ℕ) : bandEnd k = 2 * bandStart k + (1 - k) := by
+private theorem bandEnd_eq (k : ℕ) : bandEnd k = 2 * bandStart k + (1 - k) := by
   cases k <;> simp [bandStart, bandEnd, pow_succ]; ring
 
-theorem bandMargin_eq (k : ℕ) : bandMargin k = 16 + bandStart k / 4 := rfl
-
-theorem succ_le_bandStart_add (k : ℕ) : k + 1 ≤ bandStart k + 64 := by
+private theorem succ_le_bandStart_add (k : ℕ) : k + 1 ≤ bandStart k + 64 := by
   cases k with
   | zero => simp
   | succ k => have := (Nat.lt_two_pow_self (n := k)); simp only [bandStart]; omega
@@ -178,13 +177,15 @@ the margin of the band above, the modulus `2 ^ (bandMargin k + 4)` and the bound
 @[expose] def bandBody (pl dx dy : ℕ) : Stmt :=
   .seq (bandSetup pl) <| .seq (bandLoop pl dx dy) (.assign 12 (.sub (.reg 12) (.const 1)))
 
-theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
+private theorem bandEnd_le_two_pow (k : ℕ) : bandEnd k ≤ 2 ^ k := by
+  cases k <;> simp [bandEnd]
+
+private theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
     {x y : List ℕ → ℕ → ℤ} {g : List ℕ} (hg : Ok g)
     (hdx : DigitProc P w W G pl dx Ok x J D b) (hdy : DigitProc P w W G pl dy Ok y J D b)
     (hx : IsSignedStream (x g)) (hy : IsSignedStream (y g)) (hD : 8 ≤ D)
     (hR : RoomB W G pl J B g) (ht : t + 16 ≤ J) (hJB : J < 2 ^ B)
-    (hkB : 2 ^ k < 2 ^ B) (hMB : 2 ^ (bandMargin k + 4) < 2 ^ B)
-    {f : Frame} (hr0 : f.r0 = 0) (hc1 : f.c1 = 0) (hc2 : f.c2 = 0) (hT : f.T = 0)
+    (hMB : 2 ^ (bandMargin k + 4) < 2 ^ B) {f : Frame} (hc1 : f.c1 = 0) (hc2 : f.c2 = 0)
     (hkk : f.kk = k + 1) (haux : f.aux ≤ 64) (hf : ∀ v ∈ f.regs, v < 2 ^ B)
     (hA : f.A / 2 ^ (f.h - bandMargin k) < 2 ^ (bandMargin k + 4)) :
     P.Runs w W G (bandBody pl dx dy) (write g pl t, f.regs) (D * t + (b + 16 * D + 2000))
@@ -192,18 +193,15 @@ theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
         (bandWindowSum (x g) (y g) t 4 k) (2 ^ (bandMargin k + 4)))).regs) := by
   have hF : ∀ f' : Frame, (∀ u ∈ f'.regs, u < 2 ^ B) → Fits W G (write g pl t, f'.regs) :=
     fun f' h => hR.frame (by omega) f' h
-  have hfb := hf
-  simp only [Frame.forall_mem_regs] at hfb
+  have hfb := (Frame.forall_mem_regs f).1 hf
   set bs := bandStart k with hbs
   set hn := bandMargin k with hhn
   have hbs' : bs = 2 ^ (k - 1) * (1 - (1 - k)) := bandStart_eq k
   have hbe' : bandEnd k = 2 * bs + (1 - k) := bandEnd_eq k
   have hhn' : hn = 16 + bs / 4 := rfl
   have hpk : 2 ^ (k - 1) ≤ 2 ^ k := Nat.pow_le_pow_right (by norm_num) (by omega)
-  have hbsk : bs ≤ 2 ^ (k - 1) := by
-    rw [hbs']
-    calc 2 ^ (k - 1) * (1 - (1 - k)) ≤ 2 ^ (k - 1) * 1 := Nat.mul_le_mul_left _ (by omega)
-      _ = 2 ^ (k - 1) := mul_one _
+  have hkB : 2 ^ k < 2 ^ B := lt_of_le_of_lt (Nat.pow_le_pow_right (by norm_num)
+    (((by omega : k ≤ 10 + 2 * k).trans (ten_add_two_mul_le_bandMargin k)).trans (by omega))) hMB
   have hkB' : k < 2 ^ B := lt_of_lt_of_le Nat.lt_two_pow_self hkB.le
   have hn4 : hn + 4 < 2 ^ B := lt_of_lt_of_le Nat.lt_two_pow_self hMB.le
   have hMn : 1 ≤ 2 ^ (hn + 4) := Nat.one_le_two_pow
@@ -211,7 +209,7 @@ theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
   have ha'le : a' ≤ f.A := Nat.div_le_self _ _
   set be := bandEnd k with hbe
   set E := min (hn + 4) (t + hn + 1) with hE
-  have hbek : be ≤ 2 ^ k := by rw [hbe]; cases k <;> simp [bandEnd]
+  have hbek : be ≤ 2 ^ k := bandEnd_le_two_pow k
   have hfs := hF { f with
     m := bs, e := 0, be := be, T := 0, A := a', h := hn, M := 2 ^ (hn + 4),
     r0 := 0, E := E, P := 1 } (by frame_bound)
@@ -241,7 +239,7 @@ theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
     refine .seq (runs_of_start_eq
       (halfLoop_runs (f := { f with m := bs, be := be, T := hn }) (a := f.A) (n := f.h - hn) hF
         (by frame_bound) (by omega) (by omega)) (by simp)) ?_
-    refine .seq (runs_assign_eq (hF _ (by simp only [Frame.forall_mem_regs]; omega))
+    refine .seq (runs_assign_eq (hF _ (by frame_bound))
       (hF { f with m := bs, e := 0, be := be, T := hn, A := a', h := hn } (by frame_bound))
       (by simp [-List.getD_eq_getElem?_getD, ha'])) ?_
     refine .seq (runs_assign_eq (hF _ (by frame_bound))
@@ -256,7 +254,7 @@ theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
       (by simp [-List.getD_eq_getElem?_getD])) ?_
     refine .seq (runs_of_start_eq
       (dblLoop_M_runs (f := { f with m := bs, be := be, T := 0, A := a', h := hn })
-        (n := hn + 4) hF (by frame_bound) hMB hn4) (by simp)) ?_
+        (n := hn + 4) hF (by frame_bound) hMB) (by simp)) ?_
     refine .seq (runs_load_eq (hF _ (by frame_bound))
       (hF { f with
         m := bs, e := 0, be := be, T := 0, A := a', h := hn, M := 2 ^ (hn + 4),
@@ -281,15 +279,13 @@ theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
       m := bs, e := 0, be := be, T := 0, A := a', h := hn, M := 2 ^ (hn + 4), r0 := 0, E := E,
       P := 1 }) (a := a') (k := k) (t := t) hg hdx hdy hx hy hR hc1 hc2 rfl rfl rfl rfl rfl rfl ht
     hJB (by frame_bound) hA
-    (bandNeed_of hD hc2 rfl hhn' (by simp only; omega) (by simp only; omega) rfl
-      (by simp only; omega) (by simp only; omega))
+    (bandNeed_of hD hc2 rfl hhn' (show be ≤ 2 * bs + 1 by omega) (show E ≤ hn + 4 by omega) rfl
+      (show f.kk ≤ bs + 64 by omega) (show f.aux ≤ bs + 64 by omega))
+  have hAM := addMod_lt (M := 2 ^ (hn + 4)) (by omega) a' (bandWindowSum (x g) (y g) t 4 k)
   refine .seq hsetup (.seq (runs_of_start_eq hloop (by simp)) (runs_assign_eq (hF _ ?_)
     (hF _ ?_) ?_))
-  · have := addMod_lt (M := 2 ^ (hn + 4)) (by omega) a' (bandWindowSum (x g) (y g) t 4 k)
-    simp only [Frame.forall_mem_regs]
-    omega
-  · have := addMod_lt (M := 2 ^ (hn + 4)) (by omega) a' (bandWindowSum (x g) (y g) t 4 k)
-    simp only [bandFrame, Frame.forall_mem_regs, ← hhn, ← hbe, ← hE]
+  · frame_bound
+  · simp only [bandFrame, Frame.forall_mem_regs, ← hhn, ← hbe, ← hE]
     omega
   · simp only [Expr.eval_sub, Expr.eval_reg, Expr.eval_const, Frame.getD_regs_12,
       Frame.write_regs_12, bandFrame, ← hhn, ← hbe, ← hE, hkk, hc1, hc2]
@@ -297,7 +293,8 @@ theorem bandBody_runs {pl dx dy J D b B t k : ℕ} {Ok : List ℕ → Prop}
 
 /-! ### The band fold -/
 
-theorem bandStart_le_of_lt_maxBand {t k : ℕ} (hk : k < maxBand t) : bandStart k ≤ t + 16 := by
+private theorem bandStart_le_of_lt_maxBand {t k : ℕ} (hk : k < maxBand t) :
+    bandStart k ≤ t + 16 := by
   cases k with
   | zero => simp
   | succ k =>
@@ -306,7 +303,7 @@ theorem bandStart_le_of_lt_maxBand {t k : ℕ} (hk : k < maxBand t) : bandStart 
     calc 2 ^ k ≤ 2 ^ Nat.log 2 (t + 16) := Nat.pow_le_pow_right (by norm_num) (by omega)
       _ ≤ t + 16 := Nat.pow_log_le_self 2 (by omega)
 
-theorem bandFoldMod_nonneg_lt (x y : ℕ → ℤ) (t : ℕ) {rem : ℕ} (h : rem ≠ 0) :
+private theorem bandFoldMod_nonneg_lt (x y : ℕ → ℤ) (t : ℕ) {rem : ℕ} (h : rem ≠ 0) :
     0 ≤ bandFoldMod x y t 4 rem ∧
       bandFoldMod x y t 4 rem < 2 ^ (4 + bandMargin (maxBand t - rem)) := by
   obtain ⟨r, rfl⟩ := Nat.exists_eq_succ_of_ne_zero h
@@ -315,7 +312,7 @@ theorem bandFoldMod_nonneg_lt (x y : ℕ → ℤ) (t : ℕ) {rem : ℕ} (h : rem
 
 /-- One step of the band fold on natural numbers: the residue `F` of the bands above, shifted to
 the margin of band `k`, plus the band sum of band `k`. -/
-theorem bandFoldMod_succ_toNat (x y : ℕ → ℤ) (t rem : ℕ) (hrem : rem < maxBand t) :
+private theorem bandFoldMod_succ_toNat (x y : ℕ → ℤ) (t rem : ℕ) :
     (bandFoldMod x y t 4 (rem + 1)).toNat = addMod ((bandFoldMod x y t 4 rem).toNat /
       2 ^ (bandMargin (maxBand t - (rem + 1) + 1) - bandMargin (maxBand t - (rem + 1))))
       (bandWindowSum x y t 4 (maxBand t - (rem + 1)))
@@ -331,22 +328,19 @@ theorem bandFoldMod_succ_toNat (x y : ℕ → ℤ) (t rem : ℕ) (hrem : rem < m
 /-- The fold over the bands `maxBand t - 1, …, 0`, counting down the band counter `kk`. -/
 @[expose] def bandsLoop (pl dx dy : ℕ) : Stmt := .loop (.const 0) (.reg 12) (bandBody pl dx dy)
 
-theorem bandFoldMod_toNat_lt (x y : ℕ → ℤ) (t : ℕ) {rem : ℕ} (h : rem ≠ 0) :
+private theorem bandFoldMod_toNat_lt (x y : ℕ → ℤ) (t : ℕ) {rem : ℕ} (h : rem ≠ 0) :
     (bandFoldMod x y t 4 rem).toNat < 2 ^ (bandMargin (maxBand t - rem) + 4) := by
   obtain ⟨h0, h1⟩ := bandFoldMod_nonneg_lt x y t h
   have : ((bandFoldMod x y t 4 rem).toNat : ℤ) < 2 ^ (bandMargin (maxBand t - rem) + 4) := by
     rw [Int.toNat_of_nonneg h0, add_comm]; exact h1
   exact_mod_cast this
 
-theorem div_two_pow_lt_of_lt {a m m' : ℕ} (h : a < 2 ^ (m' + 4)) (hm : m ≤ m') :
+private theorem div_two_pow_lt_of_lt {a m m' : ℕ} (h : a < 2 ^ (m' + 4)) (hm : m ≤ m') :
     a / 2 ^ (m' - m) < 2 ^ (m + 4) := by
   rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add]
   rwa [show m + 4 + (m' - m) = m' + 4 by omega]
 
-theorem bandEnd_le_two_pow (k : ℕ) : bandEnd k ≤ 2 ^ k := by
-  cases k <;> simp [bandEnd]
-
-theorem bandFrame_bound {B t k aux A : ℕ} (hkB : 2 ^ k < 2 ^ B)
+private theorem bandFrame_bound {B t k aux A : ℕ} (hkB : 2 ^ k < 2 ^ B)
     (hMB : 2 ^ (bandMargin k + 4) < 2 ^ B) (hA : A < 2 ^ (bandMargin k + 4)) (haux : aux < 2 ^ B) :
     ∀ v ∈ (bandFrame t k aux A).regs, v < 2 ^ B := by
   have h₁ := bandEnd_le_two_pow k
@@ -356,7 +350,7 @@ theorem bandFrame_bound {B t k aux A : ℕ} (hkB : 2 ^ k < 2 ^ B)
   simp only [Frame.forall_mem_regs, bandFrame]
   omega
 
-theorem two_le_maxBand (t : ℕ) : 2 ≤ maxBand t := by simp [maxBand]
+private theorem two_le_maxBand (t : ℕ) : 2 ≤ maxBand t := by simp [maxBand]
 
 /-- The band fold: from band counter `maxBand t` and residue `0`, the registers end with the
 residue `bandFoldMod` of all bands. -/
@@ -366,7 +360,7 @@ theorem bandsLoop_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
     (hx : IsSignedStream (x g)) (hy : IsSignedStream (y g)) (hD : 8 ≤ D)
     (hR : RoomB W G pl J B g) (ht : t + 16 ≤ J) (hJB : J < 2 ^ B)
     (hMB : ∀ k < maxBand t, 2 ^ (bandMargin k + 4) < 2 ^ B)
-    {f : Frame} (hr0 : f.r0 = 0) (hc1 : f.c1 = 0) (hc2 : f.c2 = 0) (hT : f.T = 0)
+    {f : Frame} (hc1 : f.c1 = 0) (hc2 : f.c2 = 0)
     (hkk : f.kk = maxBand t) (hA : f.A = 0) (haux : f.aux ≤ 64) (hf : ∀ v ∈ f.regs, v < 2 ^ B) :
     P.Runs w W G (bandsLoop pl dx dy) (write g pl t, f.regs) (D * t + (b + 16 * D + 2000))
       (write g pl t,
@@ -401,11 +395,11 @@ theorem bandsLoop_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
       rw [hn]; exact hfr n (by omega)))
     (fun i hi => by
       set k := maxBand t - (i + 1) with hk
-      have hsucc := bandFoldMod_succ_toNat (x g) (y g) t i hi
+      have hsucc := bandFoldMod_succ_toNat (x g) (y g) t i
       rw [← hk] at hsucc
       rcases i with _ | i
       · have hb := bandBody_runs (k := k) hg hdx hdy hx hy hD hR ht hJB
-          (hkB k (by omega)) (hMB k (by omega)) hr0 hc1 hc2 hT (by omega) haux hf
+          (hMB k (by omega)) hc1 hc2 (by omega) haux hf
           (by rw [hA, Nat.zero_div]; positivity)
         refine runs_of_end_eq hb ?_
         change _ = (write g pl t,
@@ -414,7 +408,7 @@ theorem bandsLoop_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
         simp [bandFoldMod]
       · have hk1 : maxBand t - (i + 1) = k + 1 := by omega
         have hb := bandBody_runs (k := k) (f := fr (i + 1)) hg hdx hdy hx hy hD hR ht hJB
-          (hkB k (by omega)) (hMB k (by omega)) rfl rfl rfl rfl
+          (hMB k (by omega)) rfl rfl
           (by simp only [fr, bandFrame]; omega) (by simpa [fr, bandFrame] using haux)
           (hfr i (by omega)) (by
             simp only [fr, bandFrame]
@@ -480,23 +474,30 @@ theorem logLoop_runs {g : List ℕ} {B N t : ℕ} {f : Frame}
   .seq (.assign 12 (.const 0)) <| .seq logLoop <|
   .seq (.assign 12 (.add (.reg 12) (.const 2))) <| .seq (.assign 0 (.const 0)) (bandsLoop pl dx dy)
 
-theorem margin_lt_of_lt_maxBand {J B t k : ℕ} (ht : t + 16 ≤ J) (hB : J / 4 + 24 ≤ B)
+private theorem margin_lt_of_lt_maxBand {J B t k : ℕ} (ht : t + 16 ≤ J) (hB : J / 4 + 24 ≤ B)
     (hk : k < maxBand t) : 2 ^ (bandMargin k + 4) < 2 ^ B :=
   Nat.pow_lt_pow_right (by norm_num) (by
     have := bandStart_le_of_lt_maxBand hk
     simp only [bandMargin, mulBaseMargin]
     omega)
 
-theorem mulRes_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
+private theorem lt_two_pow_of_div {J B : ℕ} (hB : J / 4 + 24 ≤ B) : J < 2 ^ B := by
+  have h₁ : J / 4 < 2 ^ (J / 4) := Nat.lt_two_pow_self
+  have h₂ : 2 ^ (J / 4 + 2) ≤ 2 ^ B := Nat.pow_le_pow_right (by norm_num) (by omega)
+  rw [pow_add] at h₂
+  omega
+
+private theorem mulRes_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
     {x y : List ℕ → ℕ → ℤ} {g : List ℕ} (hg : Ok g)
     (hdx : DigitProc P w W G pl dx Ok x J D b) (hdy : DigitProc P w W G pl dy Ok y J D b)
     (hx : IsSignedStream (x g)) (hy : IsSignedStream (y g)) (hD : 8 ≤ D)
-    (hR : RoomB W G pl J B g) (ht : t + 18 ≤ J) (hJB : J < 2 ^ B) (hB : J / 4 + 24 ≤ B)
-    {f : Frame} (hc1 : f.c1 = 0) (hc2 : f.c2 = 0) (hT : f.T = 0) (haux : f.aux ≤ 64)
+    (hR : RoomB W G pl J B g) (ht : t + 18 ≤ J) (hB : J / 4 + 24 ≤ B)
+    {f : Frame} (hc1 : f.c1 = 0) (hc2 : f.c2 = 0) (haux : f.aux ≤ 64)
     (hf : ∀ v ∈ f.regs, v < 2 ^ B) :
     P.Runs w W G (mulRes pl dx dy) (write g pl t, f.regs) (D * t + (b + 16 * D + 2000))
       (write g pl t,
         (bandFrame t 0 f.aux (bandFoldMod (x g) (y g) t 4 (maxBand t)).toNat).regs) := by
+  have hJB := lt_two_pow_of_div hB
   have hF : ∀ f' : Frame, (∀ u ∈ f'.regs, u < 2 ^ B) → Fits W G (write g pl t, f'.regs) :=
     fun f' h => hR.frame (by omega) f' h
   have hfb := hf
@@ -527,11 +528,11 @@ theorem mulRes_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
       (hF { f with A := 0, r0 := 0, M := 2 ^ L, kk := L + 2 } (by frame_bound))
     (by simp [-List.getD_eq_getElem?_getD])) ?_
   exact bandsLoop_runs (f := { f with A := 0, r0 := 0, M := 2 ^ L, kk := L + 2 }) hg hdx hdy hx hy
-    hD hR (by omega) hJB (fun k hk => margin_lt_of_lt_maxBand (by omega) hB hk) rfl hc1 hc2 hT
+    hD hR (by omega) hJB (fun k hk => margin_lt_of_lt_maxBand (by omega) hB hk) hc1 hc2
     hmb.symm rfl haux (by frame_bound)
 
 /-- The residue modulo `16` of the product approximation from the band fold residue. -/
-theorem bandFoldMod_toNat_div (x y : ℕ → ℤ) (t : ℕ) :
+private theorem bandFoldMod_toNat_div (x y : ℕ → ℤ) (t : ℕ) :
     (bandFoldMod x y t 4 (maxBand t)).toNat / 65536 = (mulApprox x y t % 16).toNat := by
   have h0 := (bandFoldMod_nonneg_lt x y t (rem := maxBand t) (by have := two_le_maxBand t; omega)).1
   have h := mulResidue_eq_mulApprox_emod x y t 4
@@ -574,55 +575,57 @@ theorem prodBody_digitProc {p pl dx dy J J' D b B : ℕ} {Ok : List ℕ → Prop
     (hy : ∀ g, Ok g → IsSignedStream (y g)) (hvx : ∀ g, Ok g → |streamVal (x g)| ≤ 1)
     (hvy : ∀ g, Ok g → |streamVal (y g)| ≤ 1) (hD : 8 ≤ D)
     (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G) (hW : 16 * (2 * B + 1) ≤ W)
-    (hJB : J < 2 ^ B) (hB : J / 4 + 24 ≤ B) (hJ : J' + 18 ≤ J) :
+    (hB : J / 4 + 24 ≤ B) (hJ : J' + 18 ≤ J) :
     DigitProc P w W G pl p Ok (fun g => diffDigit (mulApprox (x g) (y g))) J' D
       (b + 16 * D + 2000) := by
   intro g hg t ht _ rfl
   rw [hp]
   have hR : RoomB W G pl J B g := roomB_of_le hW (hG g hg)
+  have hJB := lt_two_pow_of_div hB
   have hFt : ∀ f' : Frame, (∀ u ∈ f'.regs, u < 2 ^ B) → Fits W G (write g pl t, f'.regs) :=
     fun f' h => hR.frame (by omega) f' h
   have hFt' : ∀ f' : Frame, (∀ u ∈ f'.regs, u < 2 ^ B) → Fits W G (write g pl (t - 1), f'.regs) :=
     fun f' h => hR.frame (by omega) f' h
   have h20 : 2 ^ 20 < 2 ^ B := by
     simpa [bandMargin, mulBaseMargin] using
-      margin_lt_of_lt_maxBand (t := t) (k := 0) (by omega) hB (by have := two_le_maxBand t; omega)
+      margin_lt_of_lt_maxBand (t := t) (k := 0) (by omega) hB (by simp [maxBand])
   have h20' : 2 ^ 20 = 1048576 := by norm_num
   have hlt : ∀ s, (bandFoldMod (x g) (y g) s 4 (maxBand s)).toNat < 2 ^ 20 := fun s => by
     simpa [bandMargin, mulBaseMargin] using
-      bandFoldMod_toNat_lt (x g) (y g) s (rem := maxBand s) (by have := two_le_maxBand s; omega)
+      bandFoldMod_toNat_lt (x g) (y g) s (rem := maxBand s) (by simp [maxBand])
   obtain ⟨A₁, hA₁⟩ : ∃ A, A = (bandFoldMod (x g) (y g) t 4 (maxBand t)).toNat := ⟨_, rfl⟩
   obtain ⟨A₂, hA₂⟩ : ∃ A, A = (bandFoldMod (x g) (y g) (t - 1) 4 (maxBand (t - 1))).toNat :=
     ⟨_, rfl⟩
   have h₁ : A₁ < 2 ^ 20 := hA₁ ▸ hlt t
   have h₂ : A₂ < 2 ^ 20 := hA₂ ▸ hlt (t - 1)
   obtain ⟨a, ha⟩ : ∃ a, a = A₁ / 65536 + 16 * (1 - (1 - t)) := ⟨_, rfl⟩
+  have hta : t - 1 + a / 16 = t := by omega
+  have ham : a % 16 = A₁ / 65536 := by omega
   have hb : ∀ s aux A, aux ≤ 64 → A < 2 ^ 20 → ∀ u ∈ (bandFrame s 0 aux A).regs, u < 2 ^ B :=
-    fun s aux A haux hA => bandFrame_bound (by simpa using Nat.one_lt_two_pow (n := B) (by
-      by_contra h0; simp_all)) (by simpa [bandMargin, mulBaseMargin] using h20)
+    fun s aux A haux hA => bandFrame_bound (by simpa using Nat.one_lt_two_pow (n := B) (by omega))
+      (by simpa [bandMargin, mulBaseMargin] using h20)
       (by simpa [bandMargin, mulBaseMargin] using hA) (by omega)
   obtain ⟨f₁, hf₁⟩ : ∃ f, f = bandFrame t 0 0 A₁ := ⟨_, rfl⟩
   obtain ⟨f₂, hf₂⟩ : ∃ f, f = bandFrame (t - 1) 0 a A₂ := ⟨_, rfl⟩
   have hb₁ : ∀ u ∈ f₁.regs, u < 2 ^ B := hf₁ ▸ hb t 0 A₁ (by omega) h₁
   have hb₂ : ∀ u ∈ f₂.regs, u < 2 ^ B := hf₂ ▸ hb (t - 1) a A₂ (by omega) h₂
   simp only [Frame.forall_mem_regs] at hb₁ hb₂
-  have e₁ : f₁.r0 = 0 ∧ f₁.c1 = 0 ∧ f₁.c2 = 0 ∧ f₁.T = 0 ∧ f₁.A = A₁ := by
-    subst hf₁; simp [bandFrame]
-  have e₂ : f₂.c1 = 0 ∧ f₂.c2 = 0 ∧ f₂.aux = a ∧ f₂.A = A₂ := by subst hf₂; simp [bandFrame]
+  have e₁ : f₁.r0 = 0 ∧ f₁.c1 = 0 ∧ f₁.c2 = 0 ∧ f₁.T = 0 ∧ f₁.A = A₁ := by simp [hf₁, bandFrame]
+  have e₂ : f₂.c1 = 0 ∧ f₂.c2 = 0 ∧ f₂.aux = a ∧ f₂.A = A₂ := by simp [hf₂, bandFrame]
   have hm₁ : P.Runs w W G (mulRes pl dx dy) (write g pl t, zeroFrame.regs)
       (D * t + (b + 16 * D + 2000)) (write g pl t, f₁.regs) := by
     rw [hf₁, hA₁]
-    exact mulRes_runs (f := zeroFrame) hg hdx hdy (hx g hg) (hy g hg) hD hR (by omega) hJB hB
-      rfl rfl rfl (by simp [zeroFrame]) (by simp [zeroFrame, Frame.regs])
-  have hN : D * (t - 1) + (b + 16 * D + 2000) ≤ D * t + (b + 16 * D + 2000) := by
-    have := Nat.mul_le_mul_left D (Nat.sub_le t 1)
-    omega
+    exact mulRes_runs (f := zeroFrame) hg hdx hdy (hx g hg) (hy g hg) hD hR (by omega) hB
+      rfl rfl (by simp [zeroFrame]) (by simp [zeroFrame, Frame.regs])
+  have hN : D * (t - 1) + (b + 16 * D + 2000) ≤ D * t + (b + 16 * D + 2000) :=
+    Nat.add_le_add_right (Nat.mul_le_mul_left D (Nat.sub_le t 1)) _
   have hm₂ : P.Runs w W G (mulRes pl dx dy) (write g pl (t - 1), { f₁ with aux := a }.regs)
       (D * t + (b + 16 * D + 2000)) (write g pl (t - 1), f₂.regs) := by
     rw [hf₂, hA₂]
     exact (mulRes_runs (t := t - 1) (f := { f₁ with aux := a }) hg hdx hdy (hx g hg) (hy g hg)
-      hD hR (by omega) hJB hB e₁.2.1 e₁.2.2.1 e₁.2.2.2.1
-      (by change a ≤ 64; omega) (by frame_bound)).mono hN
+      hD hR (by omega) hB e₁.2.1 e₁.2.2.1
+      (show a ≤ 64 by omega) (by frame_bound)).mono hN
+  have hdc := decodeCode_lt (A₁ / 65536) (A₂ / 65536) t
   have hrun : P.Runs w W G (prodBody pl dx dy) (write g pl t, []) (D * t + (b + 16 * D + 2000))
       (write g pl t, { f₂ with
         r0 := decodeCode (A₁ / 65536) (A₂ / 65536) t, c1 := A₁ / 65536,
@@ -649,19 +652,16 @@ theorem prodBody_digitProc {p pl dx dy J J' D b B : ℕ} {Ok : List ℕ → Prop
         (by simp [-List.getD_eq_getElem?_getD])) <|
       .seq (runs_store_eq (hFt' _ (by frame_bound))
         (hFt { f₂ with r0 := t - 1, c2 := A₂ / 65536 } (by frame_bound))
-        (by
-          simp only [Expr.eval_add, Expr.eval_reg, Expr.eval_div, Expr.eval_const,
-            Frame.getD_regs_0, Frame.getD_regs_13, write_write]
-          congr 1
-          omega)) <|
+        (by simp only [Expr.eval_add, Expr.eval_reg, Expr.eval_div, Expr.eval_const,
+          Frame.getD_regs_0, Frame.getD_regs_13, write_write, e₂, hta])) <|
       .seq (runs_assign_eq (hFt _ (by frame_bound))
         (hFt { f₂ with r0 := t, c2 := A₂ / 65536 } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD, e₂]; congr 2; omega)) <|
+        (by simp [-List.getD_eq_getElem?_getD, e₂, hta])) <|
       .seq (runs_assign_eq (hFt _ (by frame_bound))
         (hFt { f₂ with r0 := t, c1 := A₁ / 65536, c2 := A₂ / 65536 } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD, e₂]; congr 2; omega))
+        (by simp [-List.getD_eq_getElem?_getD, e₂, ham]))
       (runs_assign_eq (hFt _ (by frame_bound))
-        (hFt _ (by have := decodeCode_lt (A₁ / 65536) (A₂ / 65536) t; frame_bound)) rfl)
+        (hFt _ (by frame_bound)) rfl)
   refine ⟨_, hrun, rfl, ?_⟩
   have hz : |streamVal (x g) * streamVal (y g)| ≤ 1 := by
     rw [abs_mul]

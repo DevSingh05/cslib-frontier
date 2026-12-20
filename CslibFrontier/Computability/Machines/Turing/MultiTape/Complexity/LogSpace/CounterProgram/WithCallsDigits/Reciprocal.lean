@@ -65,28 +65,6 @@ open Cslib.SignedDigitStream MultiTapeTM
 
 variable {P : WithCalls} {w : List Bool} {W G : ℕ}
 
-/-! ### Writes to different registers -/
-
-theorem write_comm (r : List ℕ) {i j : ℕ} (h : i ≠ j) (a b : ℕ) :
-    write (write r i a) j b = write (write r j b) i a := by
-  induction i generalizing r j with
-  | zero =>
-    cases j with
-    | zero => exact absurd rfl h
-    | succ j => cases r <;> simp [write]
-  | succ i ih =>
-    cases j with
-    | zero => cases r <;> simp [write]
-    | succ j => cases r <;> simp [write, ih (r := _) (fun e => h (by rw [e]))]
-
-theorem write_getD_self {r : List ℕ} {i : ℕ} (h : i < r.length) : write r i (r.getD i 0) = r := by
-  induction i generalizing r with
-  | zero => cases r <;> simp_all [write]
-  | succ i ih =>
-    cases r with
-    | nil => simp at h
-    | cons a r => simp_all [write]
-
 /-! ### The residue of the reciprocal at one clock -/
 
 /-- The step of the window: the window value of the codes modulo `128` in local register `4`. -/
@@ -344,11 +322,6 @@ theorem recipBody_digitProc {r h dC dH dP dA dB dS dX pl ck J JR D b B : ℕ}
       127 ≤ b + (D + 4) * recipCutoff s + 28 * D + 2246 := by omega
   have hG' : ∀ g, (Ok g ∧ g.getD ck 0 = s) → ∀ j ≤ J, width (write g pl j) ≤ G :=
     fun g hg => hG g hg.1
-  have hX : DigitProc P w W G pl dX (fun g => Ok g ∧ g.getD ck 0 = s) x J D b :=
-    fun g hg => hd g hg.1
-  have hxs : ∀ g, (Ok g ∧ g.getD ck 0 = s) → IsSignedStream (x g) := fun g hg => hx g hg.1
-  have hxvs : ∀ g, (Ok g ∧ g.getD ck 0 = s) → streamVal (x g) ∈ Set.Icc (1 / 4 : ℝ) 1 :=
-    fun g hg => hxv g hg.1
   have hdS := (sufBody_digitProc (t := s) hS hd hx hpc hG hW hJB' (by omega) (by omega)).mono
     (b' := b + (D + 4) * recipCutoff s + D + 64) (by omega)
   have hdA := earlyBody_digitProc (t := s) false hA hd hx hxv hpc (by omega) hG hW (by omega)
@@ -361,7 +334,7 @@ theorem recipBody_digitProc {r h dC dH dP dA dB dS dX pl ck J JR D b B : ℕ}
     (fun g hg => suffixStream_isSignedStream (hx g hg.1) _)
     (fun g hg => abs_streamVal_ratStream_le (abs_recipBeta_le_one (hx g hg.1) (hxv g hg.1) s))
     (fun g hg => (abs_streamVal_suffix_le (hx g hg.1) s).trans (by norm_num))
-    hD hG' hW hJB' (by omega) (by omega)
+    hD hG' hW (by omega) (by omega)
   have hdH := avgBody_digitProc (J' := J - 23) (M := B) hH
     ((hdA.le (J' := J - 18) (by omega)).mono (b' := b + (D + 4) * recipCutoff s + D + 64 +
       16 * D + 2000) (by omega)) hdP

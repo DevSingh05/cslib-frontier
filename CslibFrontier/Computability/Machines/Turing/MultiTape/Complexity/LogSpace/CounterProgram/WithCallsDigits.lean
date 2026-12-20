@@ -107,6 +107,26 @@ theorem width_le_of_lt_two_pow {r : List ℕ} {b : ℕ} (h : ∀ v ∈ r, v < 2 
     rw [width_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
     omega
 
+theorem write_comm (r : List ℕ) {i j : ℕ} (h : i ≠ j) (a b : ℕ) :
+    write (write r i a) j b = write (write r j b) i a := by
+  induction i generalizing r j with
+  | zero =>
+    cases j with
+    | zero => exact absurd rfl h
+    | succ j => cases r <;> simp [write]
+  | succ i ih =>
+    cases j with
+    | zero => cases r <;> simp [write]
+    | succ j => cases r <;> simp [write, ih (r := _) (fun e => h (by rw [e]))]
+
+theorem write_getD_self {r : List ℕ} {i : ℕ} (h : i < r.length) : write r i (r.getD i 0) = r := by
+  induction i generalizing r with
+  | zero => cases r <;> simp_all [write]
+  | succ i ih =>
+    cases r with
+    | nil => simp at h
+    | cons a r => simp_all [write]
+
 theorem length_write (r : List ℕ) (i v : ℕ) : (write r i v).length = max r.length (i + 1) := by
   induction i generalizing r with
   | zero => cases r <;> simp [write]
