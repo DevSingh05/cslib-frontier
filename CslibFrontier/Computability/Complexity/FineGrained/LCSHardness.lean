@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTran
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
@@ -404,22 +405,6 @@ private theorem computableInO_mapBitsConst (wF wT : List Bool) :
         rw [Nat.mul_comm]; exact Nat.mul_le_mul_left _ (Nat.le_succ _)
       exact hl.trans (h1.trans (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))))
 
-private theorem foldl_max_length (l : List (List Bool)) (acc : ℕ) :
-    l.foldl (fun a v => max a v.length) acc = max acc (listMax List.length l) := by
-  induction l generalizing acc with
-  | nil => simp [listMax]
-  | cons v l ih => simp [listMax, ih, max_assoc]
-
-private theorem listMax_length_le_encList (l : List (List Bool)) :
-    listMax List.length l ≤ (encList encBits l).length := by
-  induction l with
-  | nil => simp [listMax]
-  | cons v l ih =>
-    rw [listMax, List.map_cons, List.foldr_cons, encList_cons, List.length_append,
-      length_delimit, encBits_apply]
-    change max v.length (listMax List.length l) ≤ 2 * v.length + 1 + (encList encBits l).length
-    omega
-
 /-- Undelimit the second component of `(s, u)` under `encProd encS (encDelimited encBits)`. -/
 private theorem computableInO_undelimitSnd {S : Type} (encS : S ↪ List Bool) :
     ComputableInOWithOutput (fun q : S × List Bool => q.2)
@@ -556,7 +541,7 @@ private theorem computableInO_listMaxLengthUnary :
     (fun s => by enc_len [id_eq]) (fun q => max q.1 q.2.length) (fun _ => []) id
     (fun x : ℕ × List (List Bool) => max x.1 (listMax List.length x.2))
     (fun s l j => by
-      rw [streamState, foldl_max_length, id_eq, id_eq]
+      rw [streamState, foldl_max_eq_listMax, id_eq, id_eq]
       exact (max_le (le_max_left _ _)
         ((listMax_le fun v hv => le_listMax (List.mem_of_mem_take hv)).trans
           (le_max_right _ _))).trans (by omega))
@@ -564,7 +549,7 @@ private theorem computableInO_listMaxLengthUnary :
       (fun _ => by enc_len [id_eq]) (fun _ => by enc_len [id_eq]))
     (fun x => by
       rw [streamEmit_const_nil, List.nil_append, id_eq, streamState, List.take_length,
-        foldl_max_length])
+        foldl_max_eq_listMax])
   have hpair : ComputableInOWithOutput (fun l : List (List Bool) => (0, l)) (encList encBits)
       (encProd encUnary (encList encBits))
       (fun l => (encList encBits l).length) (fun l => (encList encBits l).length) :=
@@ -782,19 +767,6 @@ private theorem targetFormula_eq_ovToLCS {p : OVInstance}
 
 /-! ### 3. Main `ComputableInOWithOutput` reduction bound for `ovToLCS` -/
 
-private theorem encList_flatten_replicate (m : ℕ) (w : List (Fin 6)) :
-    encList encF6 (List.replicate m w).flatten =
-      (List.replicate m (encList encF6 w)).flatten := by
-  induction m with
-  | zero => simp [encList_nil]
-  | succ m ih => simp [List.replicate_succ, encList_append, ih]
-
-private theorem encList_flatMap {α : Type*} (l : List α) (f : α → List (Fin 6)) :
-    encList encF6 (l.flatMap f) = l.flatMap (fun x => encList encF6 (f x)) := by
-  induction l with
-  | nil => simp [encList_nil]
-  | cons x l ih => simp [List.flatMap_cons, encList_append, ih]
-
 private theorem length_encList_bits_le (l : List (List Bool)) (d : ℕ)
     (hd : ∀ v ∈ l, v.length ≤ d) :
     (encList encBits l).length ≤ l.length * (2 * d + 1) :=
@@ -881,7 +853,8 @@ private theorem computableInO_ovLenB :
     (fun p => by have := length_encOV_add_one_le p; have := (length_encList_ov_le p).2; omega)
     (fun p => by have := length_encOV_add_one_le p; have := (length_encList_ov_le p).2; omega)
 
-private theorem computableInO_ovDim :
+/-- Compute `OV.dim p` in unary in linear time `O((|p.left| + |p.right|) * (OV.dim p + 1))`. -/
+theorem computableInO_dim :
     ComputableInOWithOutput OV.dim encOV encUnary
       (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
       (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) := by
@@ -906,7 +879,7 @@ private theorem computableInO_repSymOV (c : Fin 6) (a b : ℕ) :
       encOV encBits
       (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
       (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
-  ((computableInO_repSymLinear c a b).comp computableInO_ovDim).mono 2
+  ((computableInO_repSymLinear c a b).comp computableInO_dim).mono 2
     (fun p => by have := (left_right_dim_le_M p).2.2; omega)
     (fun p => by have := (left_right_dim_le_M p).2.2; omega)
 
@@ -1004,7 +977,7 @@ private theorem computableInO_streamOVSide
     ComputableInOWithOutput (fun p => f (OV.dim p, side p)) encOV encBits
       (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
       (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) := by
-  refine (hf.comp (computableInO_ovDim.prod hside)).mono 10 (fun p => ?_) (fun p => ?_)
+  refine (hf.comp (OV.computableInO_dim.prod hside)).mono 10 (fun p => ?_) (fun p => ?_)
   all_goals
     have hle := left_right_dim_le_M p
     have hl := hlen p
@@ -1071,7 +1044,7 @@ private theorem computableInO_ovTarget :
   obtain ⟨Kd, hKd⟩ := exists_pow_length_encNat_le d
   have hnA_bin := computableInO_toBinBounded computableInO_ovLenA (left_right_dim_le_M · |>.1)
   have hnB_bin := computableInO_toBinBounded computableInO_ovLenB (left_right_dim_le_M · |>.2.1)
-  have hd_bin := computableInO_toBinBounded computableInO_ovDim (left_right_dim_le_M · |>.2.2)
+  have hd_bin := computableInO_toBinBounded OV.computableInO_dim (left_right_dim_le_M · |>.2.2)
   refine (htf.comp ((hnA_bin.prod hnB_bin).prod hd_bin)).mono (6 + 2 * 7 ^ d * Kd)
     (fun p => ?_) (fun p => ?_)
   all_goals
@@ -1280,28 +1253,8 @@ theorem not_decidableInTimeO_lcsFin6_of_OVH (hOVH : OVH) {ε : ℝ} (hε : 0 < �
 paralleling `not_decidableInTimeO_diameter_size_of_OVH`). -/
 theorem not_decidableInTimeO_lcsFin6_size_of_OVH (hOVH : OVH) {ε : ℝ} (hε : 0 < ε) :
     ¬DecidableInTimeO LCSFin6 encLCSFin6 fun inst =>
-      ((inst.fst.length + inst.snd.length : ℕ) : ℝ) ^ (2 - ε) + (encLCSFin6 inst).length := by
-  intro hS
-  refine not_decidableInTimeO_lcsFin6_of_OVH hOVH (lt_min hε one_pos)
-    (hS.mono 2 (fun inst => ?_) (fun _ => Real.rpow_nonneg (Nat.cast_nonneg _) _))
-  have h1 : (1 : ℝ) ≤ (encLCSFin6 inst).length := by
-    exact_mod_cast (show 1 ≤ (encLCSFin6 inst).length by
-      have := two_le_length_encLCSFin6 inst; omega)
-  have hle : ((inst.fst.length + inst.snd.length : ℕ) : ℝ) ≤ (encLCSFin6 inst).length := by
-    exact_mod_cast length_fst_add_snd_le_encLCSFin6 inst
-  have hr1 : (1 : ℝ) ≤ 2 - min ε 1 := by linarith [min_le_right ε 1]
-  have hA : ((inst.fst.length + inst.snd.length : ℕ) : ℝ) ^ (2 - ε) ≤
-      ((encLCSFin6 inst).length : ℝ) ^ (2 - min ε 1) := by
-    rcases Nat.eq_zero_or_pos (inst.fst.length + inst.snd.length) with h0 | h0
-    · rw [h0, Nat.cast_zero]
-      have h0p : (0 : ℝ) ^ (2 - ε) ≤ 1 := by by_cases h2 : 2 - ε = 0 <;> simp [h2, Real.zero_rpow]
-      exact h0p.trans (Real.one_le_rpow h1 (by linarith))
-    · have hp : (1 : ℝ) ≤ ((inst.fst.length + inst.snd.length : ℕ) : ℝ) := by exact_mod_cast h0
-      exact (Real.rpow_le_rpow_of_exponent_le hp (by linarith [min_le_left ε 1])).trans
-        (Real.rpow_le_rpow (by linarith) hle (by linarith))
-  have hB : ((encLCSFin6 inst).length : ℝ) ≤ ((encLCSFin6 inst).length : ℝ) ^ (2 - min ε 1) :=
-    (Real.rpow_one _).symm.trans_le (Real.rpow_le_rpow_of_exponent_le h1 hr1)
-  simp only [Nat.cast_ofNat]
-  linarith
+      ((inst.fst.length + inst.snd.length : ℕ) : ℝ) ^ (2 - ε) + (encLCSFin6 inst).length :=
+  DecidableInTimeO.not_decidableInTimeO_size_of_length length_fst_add_snd_le_encLCSFin6
+    (fun hε' => not_decidableInTimeO_lcsFin6_of_OVH hOVH hε') hε
 
 end Cslib.Complexity

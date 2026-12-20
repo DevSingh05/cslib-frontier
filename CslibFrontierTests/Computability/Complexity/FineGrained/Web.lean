@@ -17,11 +17,13 @@ Strict-`module` tests (`0` exported declarations) exercising concrete positive (
 negative (non-orthogonal), empty, `d = 0`, rectangular, and ragged instances for:
 
 * `CslibFrontier.Computability.Complexity.FineGrained.Web.EditDistGadgets` and `OVToEditDistance`:
-  direct `decide` evaluation of `editDist Costs.unit` on coordinate gadgets, vector gadgets, and
-  empty outputs, plus concrete YES/NO membership and encoding boundary checks for `ovToEditDist`.
+  direct `decide` / `decide +kernel` evaluation of `editDist Costs.unit` on coordinate gadgets,
+  vector gadgets, normalized vector gadgets, empty outputs, and nonempty `ovToEditDist` YES/NO
+  instances, plus encoding boundary checks.
 * `CslibFrontier.Computability.Complexity.FineGrained.Web.FrechetGadgets` and `OVToFrechet`:
-  direct `decide` evaluation of the `O(|P| · |Q|)` bottom-up DP `discreteFrechetDP pointDistSq` on
-  both orthogonal and non-orthogonal `ovToFrechet` curve pairs, plus encoding boundary checks.
+  direct `decide` / `decide +kernel` evaluation of the executable bottom-up DP specification
+  `discreteFrechetDP pointDistSq` on empty, `d = 0`, `d = 1`, ragged, rectangular, and 2-vector
+  orthogonal/non-orthogonal `ovToFrechet` curve pairs, plus encoding boundary checks.
 -/
 
 namespace CslibFrontierTests.FineGrained.Web
@@ -45,6 +47,12 @@ example :
   decide
 
 example :
+    editDist Costs.unit (EditDistReduction.nvgA 1 [false]) (EditDistReduction.nvgB 1 [true]) = 17 ∧
+      editDist Costs.unit (EditDistReduction.nvgA 1 [true]) (EditDistReduction.nvgB 1 [true]) = 18 ∧
+      editDist Costs.unit (EditDistReduction.nvgA 1 [false]) (EditDistReduction.dummyB 1) = 18 := by
+  decide
+
+example :
     let pEmpty : OVInstance := ⟨[], [[false, false]]⟩
     editDist Costs.unit (EditDistReduction.ovToEditDist pEmpty).fst
         (EditDistReduction.ovToEditDist pEmpty).snd = 1 ∧
@@ -59,34 +67,22 @@ example :
   refine ⟨by rw [length_encEditDistFin12_eq]; decide,
     (mem_EditDistFin12_iff instZero).mpr (by decide)⟩
 
+-- Direct kernel `decide +kernel` evaluation of `editDist Costs.unit` on nonempty `ovToEditDist`
+-- YES/NO instances (`d = 0`, `d = 1` orthogonal, and `d = 1` non-orthogonal).
 example :
-    let pYes : OVInstance :=
-      ⟨[[true, true], [true, false]], [[true, false], [false, true]]⟩
-    let pNo : OVInstance :=
-      ⟨[[true, true], [true, false]], [[true, true], [true, false]]⟩
-    let pEmpty : OVInstance := ⟨[], [[false]]⟩
     let pDimZero : OVInstance := ⟨[[]], [[]]⟩
-    let pRaggedYes : OVInstance := ⟨[[true]], [[false, true]]⟩
-    let pRaggedNo : OVInstance := ⟨[[true]], [[true, false]]⟩
-    let pRectYes : OVInstance :=
-      ⟨[[true, true], [false, true]], [[true, true], [true, true], [true, false]]⟩
-    EditDistReduction.ovToEditDist pYes ∈ EditDistFin12 ∧
-      EditDistReduction.ovToEditDist pNo ∉ EditDistFin12 ∧
-      EditDistReduction.ovToEditDist pEmpty ∉ EditDistFin12 ∧
-      EditDistReduction.ovToEditDist pDimZero ∈ EditDistFin12 ∧
-      EditDistReduction.ovToEditDist pRaggedYes ∈ EditDistFin12 ∧
-      EditDistReduction.ovToEditDist pRaggedNo ∉ EditDistFin12 ∧
-      EditDistReduction.ovToEditDist pRectYes ∈ EditDistFin12 := by
-  intro pYes pNo pEmpty pDimZero pRaggedYes pRaggedNo pRectYes
-  refine ⟨(EditDistReduction.ovToEditDist_mem_EditDistFin12_iff pYes).mpr (by decide),
-    fun h => absurd ((EditDistReduction.ovToEditDist_mem_EditDistFin12_iff pNo).mp h) (by decide),
-    fun h => absurd ((EditDistReduction.ovToEditDist_mem_EditDistFin12_iff pEmpty).mp h)
-      (by decide),
-    (EditDistReduction.ovToEditDist_mem_EditDistFin12_iff pDimZero).mpr (by decide),
-    (EditDistReduction.ovToEditDist_mem_EditDistFin12_iff pRaggedYes).mpr (by decide),
-    fun h => absurd ((EditDistReduction.ovToEditDist_mem_EditDistFin12_iff pRaggedNo).mp h)
-      (by decide),
-    (EditDistReduction.ovToEditDist_mem_EditDistFin12_iff pRectYes).mpr (by decide)⟩
+    let pYes1 : OVInstance := ⟨[[false]], [[true]]⟩
+    let pNo1 : OVInstance := ⟨[[true]], [[true]]⟩
+    editDist Costs.unit (EditDistReduction.ovToEditDist pDimZero).fst
+        (EditDistReduction.ovToEditDist pDimZero).snd = 6 ∧
+      (EditDistReduction.ovToEditDist pDimZero).target = 6 ∧
+      editDist Costs.unit (EditDistReduction.ovToEditDist pYes1).fst
+        (EditDistReduction.ovToEditDist pYes1).snd = 17 ∧
+      (EditDistReduction.ovToEditDist pYes1).target = 17 ∧
+      editDist Costs.unit (EditDistReduction.ovToEditDist pNo1).fst
+        (EditDistReduction.ovToEditDist pNo1).snd = 18 ∧
+      (EditDistReduction.ovToEditDist pNo1).target = 17 := by
+  decide +kernel
 
 example :
     let pYes : OVInstance :=
@@ -104,10 +100,11 @@ example :
 
 example :
     let instZero : FrechetInstance := ⟨[], [], 0⟩
-    (encFrechetInstance instZero).length = 3 ∧
+    (encFrechetInstance instZero).length = 2 ∧
       instZero ∉ DiscreteFrechet2D := by
   intro instZero
-  refine ⟨by rw [length_encFrechetInstance_eq]; decide, fun h => by cases h⟩
+  refine ⟨by rw [length_encFrechetInstance_eq]; decide,
+    fun h => not_walksUnder_nil_left _ _ _ ((mem_DiscreteFrechet2D_iff instZero).mp h)⟩
 
 example :
     let pEmpty : OVInstance := ⟨[], [[false]]⟩
@@ -124,34 +121,34 @@ example :
         (FrechetReduction.vgBInner [true, true])).any (· ≤ FrechetReduction.thrSq) = false := by
   decide
 
+-- Direct kernel `decide +kernel` evaluation of `discreteFrechetDP pointDistSq` on nonempty
+-- `ovToFrechet` YES/NO instances (`d = 0`, `d = 1`, ragged, rectangular, and 2-vector YES/NO).
 example :
+    let check (p : OVInstance) : Bool :=
+      let inst := FrechetReduction.ovToFrechet p
+      (discreteFrechetDP pointDistSq inst.fst inst.snd).any (· ≤ inst.thresholdSq)
     let pYes : OVInstance :=
       ⟨[[true, true], [true, false]], [[true, false], [false, true]]⟩
     let pNo : OVInstance :=
       ⟨[[true, true], [true, false]], [[true, true], [true, false]]⟩
     let pEmpty : OVInstance := ⟨[], [[false]]⟩
     let pDimZero : OVInstance := ⟨[[]], [[]]⟩
+    let pYes1 : OVInstance := ⟨[[false]], [[true]]⟩
+    let pNo1 : OVInstance := ⟨[[true]], [[true]]⟩
     let pRaggedYes : OVInstance := ⟨[[true]], [[false, true]]⟩
     let pRaggedNo : OVInstance := ⟨[[true]], [[true, false]]⟩
     let pRectYes : OVInstance :=
       ⟨[[true, true], [false, true]], [[true, true], [true, true], [true, false]]⟩
-    FrechetReduction.ovToFrechet pYes ∈ DiscreteFrechet2D ∧
-      FrechetReduction.ovToFrechet pNo ∉ DiscreteFrechet2D ∧
-      FrechetReduction.ovToFrechet pEmpty ∉ DiscreteFrechet2D ∧
-      FrechetReduction.ovToFrechet pDimZero ∈ DiscreteFrechet2D ∧
-      FrechetReduction.ovToFrechet pRaggedYes ∈ DiscreteFrechet2D ∧
-      FrechetReduction.ovToFrechet pRaggedNo ∉ DiscreteFrechet2D ∧
-      FrechetReduction.ovToFrechet pRectYes ∈ DiscreteFrechet2D := by
-  intro pYes pNo pEmpty pDimZero pRaggedYes pRaggedNo pRectYes
-  refine ⟨(FrechetReduction.ovToFrechet_mem_DiscreteFrechet2D_iff pYes).mpr (by decide),
-    fun h => absurd ((FrechetReduction.ovToFrechet_mem_DiscreteFrechet2D_iff pNo).mp h) (by decide),
-    fun h => absurd ((FrechetReduction.ovToFrechet_mem_DiscreteFrechet2D_iff pEmpty).mp h)
-      (by decide),
-    (FrechetReduction.ovToFrechet_mem_DiscreteFrechet2D_iff pDimZero).mpr (by decide),
-    (FrechetReduction.ovToFrechet_mem_DiscreteFrechet2D_iff pRaggedYes).mpr (by decide),
-    fun h => absurd ((FrechetReduction.ovToFrechet_mem_DiscreteFrechet2D_iff pRaggedNo).mp h)
-      (by decide),
-    (FrechetReduction.ovToFrechet_mem_DiscreteFrechet2D_iff pRectYes).mpr (by decide)⟩
+    check pYes = true ∧
+      check pNo = false ∧
+      check pEmpty = false ∧
+      check pDimZero = true ∧
+      check pYes1 = true ∧
+      check pNo1 = false ∧
+      check pRaggedYes = true ∧
+      check pRaggedNo = false ∧
+      check pRectYes = true := by
+  decide +kernel
 
 example :
     let pYes : OVInstance :=

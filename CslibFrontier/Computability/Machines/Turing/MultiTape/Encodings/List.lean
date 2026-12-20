@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner
 
 module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
+-- vendored: add encList_flatten_replicate and encList_flatMap helpers.
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
 public import Cslib.Computability.Encoding.Basic
@@ -57,5 +58,21 @@ public instance : ListEncoding encBool encBits where
     (.of_take_one fun ⟨l, hl⟩ => by cases l; exacts [by simp at hl, rfl])
   tail := .of_tail fun _ => rfl
   isEmpty := .of_isEmpty fun _ => rfl
+
+/-- Encoding a flattened list of `k` copies of `w` repeats the encoding of `w` `k` times. -/
+public theorem encList_flatten_replicate (k : ℕ) (w : List α) :
+    encList enc (List.replicate k w).flatten = (List.replicate k (encList enc w)).flatten := by
+  induction k with
+  | zero => simp [encList_nil]
+  | succ k ih =>
+    rw [List.replicate_succ, List.flatten_cons, encList_append, ih, List.replicate_succ,
+      List.flatten_cons]
+
+/-- Encoding a `flatMap` commutes with `encList`. -/
+public theorem encList_flatMap {β : Type*} (l : List β) (f : β → List α) :
+    encList enc (l.flatMap f) = l.flatMap fun x => encList enc (f x) := by
+  induction l with
+  | nil => simp [encList_nil]
+  | cons x l ih => rw [List.flatMap_cons, encList_append, ih, List.flatMap_cons]
 
 end Turing.MultiTapeTM

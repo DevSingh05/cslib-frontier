@@ -259,6 +259,32 @@ theorem editDist_unit_le_add [DecidableEq α] (x y : List α) :
     editDist Costs.unit x y ≤ x.length + y.length := by
   simpa [Costs.unit] using editDist_le_sum_del_ins (Costs.unit (α := α)) x y
 
+/-- Unit-cost edit distance from `[]` to `y` equals `y.length`. -/
+@[simp] theorem editDist_unit_nil_left [DecidableEq α] (y : List α) :
+    editDist Costs.unit [] y = y.length := by
+  rw [editDist_nil_left]
+  simp [Costs.unit]
+
+/-- Unit-cost edit distance from `x` to `[]` equals `x.length`. -/
+@[simp] theorem editDist_unit_nil_right [DecidableEq α] (x : List α) :
+    editDist Costs.unit x [] = x.length := by
+  rw [editDist_nil_right]
+  simp [Costs.unit]
+
+/-- Under unit costs, `editDist Costs.unit x y ≤ max |x| |y|`. -/
+theorem editDist_unit_le_max_length [DecidableEq α] (x y : List α) :
+    editDist Costs.unit x y ≤ max x.length y.length := by
+  induction x generalizing y with
+  | nil => rw [editDist_unit_nil_left]; omega
+  | cons a x ih =>
+    cases y with
+    | nil => rw [editDist_unit_nil_right]; omega
+    | cons b y =>
+      have h1 := editDist_cons_cons_le Costs.unit a b x y
+      have h2 := ih y
+      simp only [Costs.unit_sub, List.length_cons] at h1 ⊢
+      split_ifs at h1 <;> omega
+
 /-- Every script from `x` to `y` costs at least `editDist C x y`. -/
 theorem editDist_le_cost (s : EditScript α) : editDist C s.src s.tgt ≤ s.cost C := by
   induction s with
@@ -369,6 +395,27 @@ theorem EditScript.exists_split_src (s : EditScript α) {u v : List α} (hsrc : 
   rw [← src_eq_filterMap] at hu hv
   refine ⟨s₁, s₂, hs₁₂.symm, hu, hv, ?_, ?_⟩
   · rw [← EditScript.tgt_append, hs₁₂]
+  · rw [← EditScript.cost_append, hs₁₂]
+
+private theorem tgt_eq_filterMap (s : EditScript α) :
+    s.tgt = s.filterMap (fun o => o.tgt.head?) := by
+  induction s with
+  | nil => simp
+  | cons o s ih => cases o <;> simp [List.filterMap_cons, EditOp.tgt, ih]
+
+/-- Splitting an edit script at a chosen target boundary `s.tgt = u ++ v` produces two scripts
+whose targets are `u` and `v`, whose sources concatenate to `s.src`, and whose costs sum to
+`s.cost C`. -/
+theorem EditScript.exists_split_tgt (s : EditScript α) {u v : List α} (htgt : s.tgt = u ++ v) :
+    ∃ s₁ s₂ : EditScript α,
+      s₁ ++ s₂ = s ∧ s₁.tgt = u ∧ s₂.tgt = v ∧
+      s₁.src ++ s₂.src = s.src ∧ s₁.cost C + s₂.cost C = s.cost C := by
+  have hs : s.filterMap (fun o => o.tgt.head?) = u ++ v := by
+    rw [← tgt_eq_filterMap, htgt]
+  obtain ⟨s₁, s₂, hs₁₂, hu, hv⟩ := List.filterMap_eq_append_iff.mp hs
+  rw [← tgt_eq_filterMap] at hu hv
+  refine ⟨s₁, s₂, hs₁₂.symm, hu, hv, ?_, ?_⟩
+  · rw [← EditScript.src_append, hs₁₂]
   · rw [← EditScript.cost_append, hs₁₂]
 
 end Cslib.Algorithms.Lean.EditDistance

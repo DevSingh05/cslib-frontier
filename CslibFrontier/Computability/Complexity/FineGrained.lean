@@ -74,6 +74,8 @@ conditional consequences can still be stated.
   `Cslib.Complexity.DecidableInTimeO.of_computableInO`: deciders within time `O(T)` are the
   Boolean functions computable within time `O(T)`, which compose.
 * `Cslib.Complexity.DecidableInTimeO.inter`: restricting to a set decided in polynomial time.
+* `Cslib.Complexity.DecidableInTimeO.not_decidableInTimeO_size_of_length`: lifting encoding-length
+  subquadratic lower bounds to any instance-size parameter bounded by encoding length.
 * `Cslib.Complexity.DecidableInExpTime.mono`: larger exponents allow more problems.
 * `Cslib.Complexity.ETH_iff_exists_not_decidableInExpTime` gives the positive-rate formulation.
 
@@ -107,6 +109,39 @@ theorem DecidableInTimeO.mono (h : DecidableInTimeO A enc T) (c : ℕ)
   obtain ⟨c₀, t, s, ht, h⟩ := h
   refine ⟨c₀ * c + c₀, t, s, fun a => (ht a).trans ?_, h⟩
   cast_nlinarith [hT a, hT' a]
+
+/-- Lifting an encoding-length subquadratic lower bound `|enc b| ^ (2 - ε)` to any size parameter
+`size b ≤ |enc b|` charged with `+ |enc b|`. -/
+theorem DecidableInTimeO.not_decidableInTimeO_size_of_length {β : Type*} {A : Set β}
+    {encB : β ↪ List Bool} {size : β → ℕ}
+    (hsize : ∀ b, size b ≤ (encB b).length)
+    (hEnc : ∀ {ε : ℝ}, 0 < ε →
+      ¬DecidableInTimeO A encB fun b => ((encB b).length : ℝ) ^ (2 - ε))
+    {ε : ℝ} (hε : 0 < ε) :
+    ¬DecidableInTimeO A encB fun b => (size b : ℝ) ^ (2 - ε) + (encB b).length := by
+  intro hS
+  refine hEnc (lt_min hε one_pos)
+    (hS.mono 2 (fun b => ?_) (fun _ => Real.rpow_nonneg (Nat.cast_nonneg _) _))
+  have hle : (size b : ℝ) ≤ (encB b).length := by exact_mod_cast hsize b
+  have hr1 : (1 : ℝ) ≤ 2 - min ε 1 := by linarith [min_le_right ε 1]
+  rcases Nat.eq_zero_or_pos (encB b).length with hL0 | hLpos
+  · have hs0 : size b = 0 := by have := hsize b; omega
+    rw [hL0, hs0, Nat.cast_zero]
+    have h0p : (0 : ℝ) ^ (2 - ε) ≤ 1 := by by_cases h2 : 2 - ε = 0 <;> simp [h2, Real.zero_rpow]
+    have hnn : (0 : ℝ) ≤ (0 : ℝ) ^ (2 - min ε 1) := Real.rpow_nonneg le_rfl _
+    simp only [Nat.cast_ofNat]; linarith
+  · have h1 : (1 : ℝ) ≤ (encB b).length := by exact_mod_cast hLpos
+    have hA : (size b : ℝ) ^ (2 - ε) ≤ ((encB b).length : ℝ) ^ (2 - min ε 1) := by
+      rcases Nat.eq_zero_or_pos (size b) with h0 | h0
+      · rw [h0, Nat.cast_zero]
+        have h0p : (0 : ℝ) ^ (2 - ε) ≤ 1 := by by_cases h2 : 2 - ε = 0 <;> simp [h2, Real.zero_rpow]
+        exact h0p.trans (Real.one_le_rpow h1 (by linarith))
+      · have hp : (1 : ℝ) ≤ (size b : ℝ) := by exact_mod_cast h0
+        exact (Real.rpow_le_rpow_of_exponent_le hp (by linarith [min_le_left ε 1])).trans
+          (Real.rpow_le_rpow (by linarith) hle (by linarith))
+    have hB : ((encB b).length : ℝ) ≤ ((encB b).length : ℝ) ^ (2 - min ε 1) :=
+      (Real.rpow_one _).symm.trans_le (Real.rpow_le_rpow_of_exponent_le h1 hr1)
+    simp only [Nat.cast_ofNat]; linarith
 
 /-- **`DTIME` in terms of `DecidableInTimeO`.** For a bound that is a function of the length of
 the encoded instance, `Cslib.Complexity.DecidableInTimeO` is membership in

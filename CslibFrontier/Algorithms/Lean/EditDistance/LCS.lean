@@ -304,6 +304,26 @@ theorem isIndel_splitSubs : ∀ s : EditScript α, (splitSubs s).IsIndel := by
     exact isIndel_cons.2 ⟨fun _ _ h => (nomatch h),
       isIndel_cons.2 ⟨fun _ _ h => (nomatch h), ih⟩⟩
 
+/-- Under `Costs.unit`, `max |src| |tgt| ≤ cost Costs.unit + |kept|`. -/
+theorem max_length_le_cost_unit_add_kept : ∀ s : EditScript α,
+    max s.src.length s.tgt.length ≤ s.cost Costs.unit + s.kept.length := by
+  intro s
+  induction s with
+  | nil => simp [kept]
+  | cons op s ih =>
+    cases op with
+    | del a | ins b =>
+      simp only [cost_cons, kept, src_cons, tgt_cons, EditOp.cost, EditOp.src, EditOp.tgt,
+        Costs.unit_del, Costs.unit_ins, List.length_append, List.length_singleton,
+        List.length_nil]
+      omega
+    | sub a b =>
+      simp only [cost_cons, kept, src_cons, tgt_cons, EditOp.cost, EditOp.src, EditOp.tgt,
+        Costs.unit_sub, List.length_append, List.length_singleton]
+      split_ifs
+      · rw [List.length_cons]; omega
+      · omega
+
 end EditScript
 
 theorem editDist_indel_nil_right (x : List α) : editDist Costs.indel x [] = x.length := by
@@ -372,5 +392,29 @@ theorem isLeast_editDist_indel (x y : List α) :
     (src_splitSubs _).trans (src_optScript _ _ _), (tgt_splitSubs _).trans (tgt_optScript _ _ _),
     (cost_indel_splitSubs _).trans (cost_optScript _ _ _)⟩,
     fun _ ⟨s, _, hx, hy, hc⟩ => hc ▸ hx ▸ hy ▸ editDist_le_cost Costs.indel s⟩
+
+/-- Under `Costs.unit`, `max |x| |y| ≤ editDist Costs.unit x y + lcsLength x y`. -/
+theorem length_le_editDist_unit_add_lcsLength (x y : List α) :
+    max x.length y.length ≤ editDist Costs.unit x y + lcsLength x y := by
+  have hk := (optScript Costs.unit x y).max_length_le_cost_unit_add_kept
+  have hle := length_le_lcsLength (optScript Costs.unit x y).kept_sublist_src
+    (optScript Costs.unit x y).kept_sublist_tgt
+  rw [src_optScript, tgt_optScript, cost_optScript] at hk
+  rw [src_optScript, tgt_optScript] at hle
+  omega
+
+/-- Two words over disjoint alphabets have unit-cost edit distance equal to `max |x| |y|`. -/
+theorem editDist_unit_eq_max_of_disjoint {x y : List α} (hdisj : ∀ c, c ∈ x → c ∉ y) :
+    editDist Costs.unit x y = max x.length y.length := by
+  have hlcs : lcsLength x y = 0 := by
+    obtain ⟨hx, hy, hlen⟩ := lcs_spec x y
+    cases h : lcs x y with
+    | nil => simpa [h] using hlen.symm
+    | cons c cs =>
+      exact absurd (hy.subset (h ▸ List.mem_cons_self))
+        (hdisj c (hx.subset (h ▸ List.mem_cons_self)))
+  have hlo := length_le_editDist_unit_add_lcsLength x y
+  have hhi := editDist_unit_le_max_length x y
+  omega
 
 end Cslib.Algorithms.Lean.EditDistance
