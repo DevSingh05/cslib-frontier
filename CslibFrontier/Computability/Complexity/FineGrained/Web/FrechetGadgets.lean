@@ -970,9 +970,7 @@ theorem ovToFrechet_completeness {p : OVInstance} (h : p ∈ OV) :
     (qBlocks_compat_sP p qRem) (fun hk => by omega) (fun _ => by omega)
   obtain ⟨tP, htP⟩ := range_flatMap_wA_cons p kPost (rStar + 1) [gateOut, sP]
   rw [htP] at hpost ⊢
-  have hmatch := walksUnder_vgA_vgBInner (by simp)
-    ((OV.orthogonal_padVec_iff (OV.length_le_dim_of_mem_left (List.getElem_mem hi))).mpr horth)
-    hpost
+  have hmatch := walksUnder_vgA_vgBInner (by simp) (OV.orthogonal_padVec (OV.dim p) horth) hpost
   obtain ⟨tA, htA⟩ := vgA_eq_cons (OV.padVec (OV.dim p) p.left[i])
   obtain ⟨tB, htB⟩ := vgBInner_eq_cons (OV.padVec (OV.dim p) p.right[j])
   simp only [htA, htB, List.cons_append] at hmatch ⊢

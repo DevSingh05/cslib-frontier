@@ -20,13 +20,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTran
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListMax
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -478,7 +480,8 @@ private theorem computableInO_streamBitsList {S φ ω : Type} (encS : S ↪ List
         (2 * cN + 2 * cE + cF + 28) *
           (y.2.length * (bound y.1 + listMax List.length y.2 + 1) +
             (encList encBits y.2).length + bound y.1 + 1) := by
-    have hml := listMax_length_le_encList y.2
+    have hml : listMax List.length y.2 ≤ (encList encBits y.2).length := by
+      simpa only [encBits_apply] using listMax_enc_le_encList encBits y.2
     have hsl := hSlen y.1
     have hbf := hbound y.1 y.2 y.2.length
     simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, length_encProd]
@@ -503,7 +506,8 @@ private theorem computableInO_streamBitsList {S φ ω : Type} (encS : S ↪ List
     (fun y => ?_)
     (fun y => (let ⟨_, _, _, _, htm⟩ := h; (htm y).length_output_le).trans
       ((Nat.mul_le_mul_left c (hbd y)).trans_eq (Nat.mul_assoc _ _ _).symm))
-  have hml := listMax_length_le_encList y.2
+  have hml : listMax List.length y.2 ≤ (encList encBits y.2).length := by
+    simpa only [encBits_apply] using listMax_enc_le_encList encBits y.2
   have hbf := hbound y.1 y.2 y.2.length
   have h1 : cF * (bound (streamState y.1 next y.2 y.2.length) + 1) +
       (2 * cN + 2 * cE) * (bound y.1 + listMax List.length y.2 + 1) +

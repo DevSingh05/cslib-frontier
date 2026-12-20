@@ -393,19 +393,6 @@ theorem length_encList_le_of_listMax {α : Type} (encA : α ↪ List Bool) (l : 
     (encList encA l).length ≤ l.length * (2 * b + 1) :=
   length_encList_le encA l fun _ ha => (le_listMax (f := fun a => (encA a).length) ha).trans hb
 
-/-- The maximum encoded element length is at most the encoded list length. -/
-theorem listMax_enc_le_encList {α : Type} (encA : α ↪ List Bool) (xs : List α) :
-    listMax (fun a => (encA a).length) xs ≤ (encList encA xs).length := by
-  refine listMax_le fun a ha => ?_
-  induction xs with
-  | nil => simp at ha
-  | cons b t ih =>
-    rw [encList_cons, List.length_append, length_delimit]
-    rcases List.mem_cons.mp ha with rfl | ht
-    · omega
-    · have := ih ht
-      omega
-
 /-- Shared single-pass `List.foldl` complexity wrapper parameterized by a per-element/state width
 bound `W q` and linear state-encoding factor `C_st`. -/
 theorem listFoldl_inO_of_width {γ α σ : Type}

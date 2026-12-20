@@ -15,7 +15,7 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.FineGrained.LCSHardness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListMax
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
@@ -98,22 +98,24 @@ private theorem padVec_getD (d : ℕ) (u : List Bool) {i : ℕ} (hi : i < d) :
     rw [ite_eq_left hlt, List.getElem?_eq_none (not_lt.mp hiu)]
     rfl
 
+/-- Padding preserves orthogonality unconditionally (padding appends `false` entries). -/
+theorem orthogonal_padVec (d : ℕ) {u v : List Bool} (h : OV.Orthogonal u v) :
+    OV.Orthogonal (padVec d u) (padVec d v) := fun i => by
+  by_cases hi : i < d
+  · simpa only [padVec_getD d u hi, padVec_getD d v hi] using h i
+  · left
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by rw [padVec_length]; omega)]
+    rfl
+
 /-- Padding vectors when the first vector has length at most `d` preserves orthogonality. -/
 theorem orthogonal_padVec_iff {d : ℕ} {u v : List Bool} (hu : u.length ≤ d) :
     OV.Orthogonal (padVec d u) (padVec d v) ↔ OV.Orthogonal u v := by
-  constructor
-  · intro h i
-    by_cases hi : i < d
-    · simpa only [padVec_getD d u hi, padVec_getD d v hi] using h i
-    · left
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-      rfl
-  · intro h i
-    by_cases hi : i < d
-    · simpa only [padVec_getD d u hi, padVec_getD d v hi] using h i
-    · left
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by rw [padVec_length]; omega)]
-      rfl
+  refine ⟨fun h i => ?_, orthogonal_padVec d⟩
+  by_cases hi : i < d
+  · simpa only [padVec_getD d u hi, padVec_getD d v hi] using h i
+  · left
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
+    rfl
 
 /-! ### 2. Size and encoding-length bounds for `OVInstance` -/
 
@@ -134,8 +136,10 @@ theorem right_length_le_encOV (p : OVInstance) : p.right.length ≤ (encOV p).le
 
 private theorem dim_le_encOV (p : OVInstance) : OV.dim p ≤ (encOV p).length := by
   simp only [OV.dim, listMax_append, encOV_apply, encOVFields, length_encProd]
-  have hL := listMax_length_le_encList p.left
-  have hR := listMax_length_le_encList p.right
+  have hL : listMax List.length p.left ≤ (encList encBits p.left).length := by
+    simpa only [encBits_apply] using listMax_enc_le_encList encBits p.left
+  have hR : listMax List.length p.right ≤ (encList encBits p.right).length := by
+    simpa only [encBits_apply] using listMax_enc_le_encList encBits p.right
   omega
 
 /-- Every vector in `p.left` has length at most `OV.dim p`. -/
@@ -335,8 +339,7 @@ private theorem stream_poly_wrap {α β : Type} {encA : α ↪ List Bool} {encB 
 
 /-- Repeat a polynomial-time `OV.dim p`-dependent bit block `cnt p` times in time
 `O((N + 1) * (d + 1) ^ E)`. -/
-theorem exists_computableInO_repBlock {cnt : OVInstance → ℕ} {K : ℕ}
-    (hcnt_le : ∀ p, cnt p ≤ K * (p.left.length + p.right.length + 1))
+theorem exists_computableInO_repBlock {cnt : OVInstance → ℕ}
     (hcnt : ComputableInOWithOutput cnt encOV encUnary
       (fun p => (encOV p).length) (fun p => (encOV p).length))
     {emit : ℕ → List Bool} (hemit : ComputableInPolyTime emit encUnary encBits) :
@@ -350,11 +353,10 @@ theorem exists_computableInO_repBlock {cnt : OVInstance → ℕ} {K : ℕ}
   obtain ⟨cF, hF⟩ :=
     computableInTimeAndSpace_of_const (α := ℕ) (encIn := encUnary) (encOut := encBits) []
   set Ep := max dN dE + 1
-  have hpow (d : ℕ) :
-      ((encUnary d).length + 1) ^ dN ≤ (d + 1) ^ Ep ∧
-      ((encUnary d).length + 1) ^ dE ≤ (d + 1) ^ Ep ∧ d ≤ (d + 1) ^ Ep := by
-    rw [encUnary_apply, List.length_replicate]
-    exact ⟨Nat.pow_le_pow_right (Nat.succ_pos d) (by omega),
+  have h1 (d : ℕ) : 1 ≤ (d + 1) ^ Ep := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hpow (d : ℕ) : (d + 1) ^ dN ≤ (d + 1) ^ Ep ∧ (d + 1) ^ dE ≤ (d + 1) ^ Ep ∧
+      d ≤ (d + 1) ^ Ep :=
+    ⟨Nat.pow_le_pow_right (Nat.succ_pos d) (by omega),
       Nat.pow_le_pow_right (Nat.succ_pos d) (by omega),
       (Nat.le_succ d).trans (Nat.le_self_pow (by omega) _)⟩
   obtain ⟨c, h⟩ := ComputableInTimeAndSpace.iterate_unary_stream_sum hN hE hF
@@ -362,40 +364,47 @@ theorem exists_computableInO_repBlock {cnt : OVInstance → ℕ} {K : ℕ}
     (Q := fun x => (2 * cN + 2 * cE) * (x.1 + 1) ^ Ep) (B := fun x => x.1)
     (fun x _ _ => by
       have hp := hpow x.1
-      have h1 : 1 ≤ (x.1 + 1) ^ Ep := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      simp only [Function.iterate_id, id_eq, encUnary_apply, List.length_replicate] at hp ⊢
+      have h1x := h1 x.1
+      simp only [Function.iterate_id, id_eq, encUnary_apply, List.length_replicate]
       nlinarith)
     (fun x _ _ => by
       have hp := hpow x.1
-      have h1 : 1 ≤ (x.1 + 1) ^ Ep := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      simp only [Function.iterate_id, id_eq]
+      have h1x := h1 x.1
+      simp only [Function.iterate_id, id_eq, encUnary_apply, List.length_replicate]
       nlinarith)
-    (fun x _ _ => by simp [encUnary_apply])
+    (fun _ _ _ => by simp [encUnary_apply])
   have hiter := stream_poly_wrap (f := fun x : ℕ × ℕ => (List.replicate x.2 (emit x.1)).flatten)
     (by simpa only [Function.iterate_id, id_eq, Function.const_apply, List.append_nil,
       List.map_const', List.length_range] using h)
     (k := Prod.snd) (M := fun x => (x.1 + 1) ^ Ep) (L := fun _ => 0)
     (r₀ := 2 * cN + 2 * cE + 4) (f₀ := cF + 2 * cN + 2 * cE + 1)
     (fun x => by
-      have hd := (hpow x.1).2.2
-      have h1 : 1 ≤ (x.1 + 1) ^ Ep := Nat.one_le_pow _ _ (Nat.succ_pos _)
+      have := (hpow x.1).2.2
+      have := h1 x.1
       simp only [Finset.sum_const, Finset.card_range, smul_eq_mul]
       exact Nat.mul_le_mul_left c (by nlinarith))
-    (fun x => by
-      have hd := (hpow x.1).2.2
-      exact Nat.mul_le_mul_left c (by nlinarith))
-  refine ⟨Ep, (hiter.comp (computableInO_dim.prod hcnt)).mono (16 + K) (fun p => ?_) (fun p => ?_)⟩
+    (fun x => Nat.mul_le_mul_left c (by have := (hpow x.1).2.2; nlinarith))
+  have ⟨cC, _, houtC⟩ := hcnt
+  refine ⟨Ep + 1, (hiter.comp (computableInO_dim.prod hcnt)).mono (16 + 8 * cC)
+    (fun p => ?_) (fun p => ?_)⟩
   all_goals
-    have henc := length_encOV_le_polyDim p (by omega : 1 ≤ Ep)
+    have henc1 : (encOV p).length ≤
+        6 * ((p.left.length + p.right.length + 1) * (OV.dim p + 1)) + 1 := by
+      simpa only [pow_one] using length_encOV_le_polyDim p (le_refl 1)
+    have henc := length_encOV_le_polyDim p (by omega : 1 ≤ Ep + 1)
     have hdim_le : (p.left.length + p.right.length) * (OV.dim p + 1) ≤
-        (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ Ep :=
+        (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ (Ep + 1) :=
       Nat.mul_le_mul (by omega) (Nat.le_self_pow (by omega) _)
-    have hcnt' : cnt p + 1 ≤ (K + 1) * (p.left.length + p.right.length + 1) := by
-      have := hcnt_le p
+    have hcnt' : cnt p + 1 ≤
+        (8 * cC + 1) * ((p.left.length + p.right.length + 1) * (OV.dim p + 1)) := by
+      have h0 : cnt p ≤ cC * ((encOV p).length + 1) := by
+        simpa only [encUnary_apply, List.length_replicate] using houtC p
+      have hpos : 1 ≤ (p.left.length + p.right.length + 1) * (OV.dim p + 1) :=
+        Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
       nlinarith
     have hEp : (cnt p + 1) * (OV.dim p + 1) ^ Ep ≤
-        (K + 1) * ((p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ Ep) :=
-      (Nat.mul_le_mul_right _ hcnt').trans_eq (Nat.mul_assoc _ _ _)
+        (8 * cC + 1) * ((p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ (Ep + 1)) :=
+      (Nat.mul_le_mul_right _ hcnt').trans_eq (by ring)
     nlinarith
 
 private theorem streamState_fst (s : ℕ) (l : List (List Bool)) (j : ℕ) :
@@ -481,7 +490,6 @@ private theorem exists_computableInO_streamPair {emit : ℕ × List Bool → Lis
 /-- Stream a polynomial-time `(OV.dim p, v)` bit emitter across a side (`p.left` or `p.right`) of
 an `OVInstance` in time `O((N + 1) * (d + 1) ^ E)`. -/
 theorem exists_computableInO_streamOV {side : OVInstance → List (List Bool)}
-    (hlen : ∀ p, (side p).length ≤ p.left.length + p.right.length)
     (hmax : ∀ p, listMax List.length (side p) ≤ OV.dim p)
     (hside : ComputableInOWithOutput side encOV (encList encBits)
       (fun p => (encOV p).length) (fun p => (encOV p).length))
@@ -493,28 +501,37 @@ theorem exists_computableInO_streamOV {side : OVInstance → List (List Bool)}
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E) := by
   obtain ⟨Es, hEs1, hstream⟩ := exists_computableInO_streamPair hemit
   have ⟨cS, _, houtS⟩ := hside
-  refine ⟨Es, (hstream.comp (computableInO_dim.prod hside)).mono (20 + 8 * cS + 2 ^ Es)
-    (fun p => ?_) (fun p => ?_)⟩
+  refine ⟨Es + 1, (hstream.comp (computableInO_dim.prod hside)).mono
+    (20 + 8 * cS + (8 * cS + 1) * 2 ^ Es) (fun p => ?_) (fun p => ?_)⟩
   all_goals
-    have henc := length_encOV_le_polyDim p hEs1
+    have henc1 : (encOV p).length ≤
+        6 * ((p.left.length + p.right.length + 1) * (OV.dim p + 1)) + 1 := by
+      simpa only [pow_one] using length_encOV_le_polyDim p (le_refl 1)
+    have henc := length_encOV_le_polyDim p (by omega : 1 ≤ Es + 1)
     have hdim_le : (p.left.length + p.right.length) * (OV.dim p + 1) ≤
-        (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ Es :=
+        (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ (Es + 1) :=
       Nat.mul_le_mul (by omega) (Nat.le_self_pow (by omega) _)
+    have hlen : (side p).length + 1 ≤
+        (8 * cS + 1) * ((p.left.length + p.right.length + 1) * (OV.dim p + 1)) := by
+      have h0 := (length_le_length_encList encBits (side p)).trans (houtS p)
+      have hpos : 1 ≤ (p.left.length + p.right.length + 1) * (OV.dim p + 1) :=
+        Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+      nlinarith
     have hEs : ((side p).length + 1) * (OV.dim p + listMax List.length (side p) + 1) ^ Es ≤
-        2 ^ Es * ((p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ Es) :=
-      (Nat.mul_le_mul (by have := hlen p; omega :
-          (side p).length + 1 ≤ p.left.length + p.right.length + 1)
+        (8 * cS + 1) * 2 ^ Es *
+          ((p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ (Es + 1)) :=
+      (Nat.mul_le_mul hlen
         ((Nat.pow_le_pow_left (by have := hmax p; omega :
           OV.dim p + listMax List.length (side p) + 1 ≤ 2 * (OV.dim p + 1)) Es).trans_eq
             (mul_pow _ _ _))).trans_eq (by ring)
     have hsEnc : (encList encBits (side p)).length ≤
-        8 * cS * ((p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ Es + 1) := by
+        8 * cS * ((p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ (Es + 1) + 1) := by
       have h0 := houtS p
       nlinarith
-    set M := (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ Es
-    have hfin : (20 + 8 * cS + 2 ^ Es) * (M + 1) =
-        20 * M + 20 + 8 * cS * (M + 1) + 2 ^ Es * M + 2 ^ Es := by ring
-    have h2p : 1 ≤ 2 ^ Es := Nat.one_le_two_pow
+    set M := (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ (Es + 1)
+    have hfin : (20 + 8 * cS + (8 * cS + 1) * 2 ^ Es) * (M + 1) =
+        20 * M + 20 + 8 * cS * (M + 1) + (8 * cS + 1) * 2 ^ Es * M + (8 * cS + 1) * 2 ^ Es := by
+      ring
     dsimp only [M] at hfin hsEnc hEs ⊢
     omega
 
@@ -572,7 +589,7 @@ theorem decidableInTimeO_of_reduction {β : Type} {A : Set β} {encB : β ↪ Li
     (hred : ComputableInOWithOutput f encOV encB
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E)
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E))
-    {ε : ℝ} (hε : 0 < ε)
+    {ε : ℝ} (hε : 0 ≤ ε)
     (hA : DecidableInTimeO A encB fun b => ((encB b).length : ℝ) ^ (2 - ε)) :
     DecidableInTimeO OV encOV fun p =>
       ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - min ε 1) * (OV.dim p + 1) ^ (2 * E) := by
@@ -593,7 +610,7 @@ theorem decidableInTimeO_of_reduction {β : Type} {A : Set β} {encB : β ↪ Li
           (Real.rpow_le_rpow (by positivity) (by linarith) (by linarith [min_le_right ε 1]))
     have hsplit := rpow_ovReduction_bound (r := r) (N := p.left.length + p.right.length)
       (d := OV.dim p) (E := E) (C := 2 * cR) (by linarith [min_le_right ε 1])
-      (by linarith [lt_min hε one_pos])
+      (by linarith [le_min hε zero_le_one])
       (fun h0 => by
         simp [OV.dim, List.eq_nil_of_length_eq_zero (by omega : p.left.length = 0),
           List.eq_nil_of_length_eq_zero (by omega : p.right.length = 0), listMax])
@@ -626,7 +643,7 @@ theorem not_decidableInTimeO_of_OVH_reduction {β : Type} {A : Set β} {encB : �
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E))
     (hOVH : OVH) {ε : ℝ} (hε : 0 < ε) :
     ¬DecidableInTimeO A encB fun b => ((encB b).length : ℝ) ^ (2 - ε) := fun hA =>
-  hOVH (min ε 1) (lt_min hε one_pos) (2 * E) (decidableInTimeO_of_reduction hiff hred hε hA)
+  hOVH (min ε 1) (lt_min hε one_pos) (2 * E) (decidableInTimeO_of_reduction hiff hred hε.le hA)
 
 /-- **Word-RAM lift of any `OV` reduction.** Every `OV` reduction in `ComputableInOWithOutput` with
 time and space `O((N + 1) * (d + 1) ^ E)` is computed as a length-prefixed bit array by a single

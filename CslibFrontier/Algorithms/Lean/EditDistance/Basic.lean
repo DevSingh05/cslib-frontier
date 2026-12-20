@@ -418,4 +418,15 @@ theorem EditScript.exists_split_tgt (s : EditScript α) {u v : List α} (htgt : 
   · rw [← EditScript.src_append, hs₁₂]
   · rw [← EditScript.cost_append, hs₁₂]
 
+/-- Edit distance between flattened block lists is at most the sum of pairwise block distances. -/
+theorem editDist_flatten_le_sum_zipWith :
+    ∀ {xs ys : List (List α)}, xs.length = ys.length →
+      editDist C xs.flatten ys.flatten ≤ (List.zipWith (editDist C) xs ys).sum
+  | [], [], _ => by simp
+  | x :: xs, y :: ys, h => by
+    have h1 := editDist_append_le C x xs.flatten y ys.flatten
+    have h2 := editDist_flatten_le_sum_zipWith (Nat.succ.inj h)
+    simp only [List.flatten_cons, List.zipWith_cons_cons, List.sum_cons]
+    omega
+
 end Cslib.Algorithms.Lean.EditDistance

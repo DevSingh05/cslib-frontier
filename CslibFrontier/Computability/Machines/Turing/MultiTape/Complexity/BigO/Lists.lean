@@ -33,37 +33,6 @@ fold rules and independent time and workspace bounds.
 
 public section
 
-namespace Turing.MultiTapeTM
-
-/-- `listMax` distributes over list concatenation as `max`. -/
-theorem listMax_append {α : Type*} (f : α → ℕ) (a b : List α) :
-    listMax f (a ++ b) = max (listMax f a) (listMax f b) := by
-  induction a with
-  | nil => simp [listMax]
-  | cons x a ih =>
-    change max (f x) (listMax f (a ++ b)) = max (max (f x) (listMax f a)) (listMax f b)
-    rw [ih, max_assoc]
-
-/-- Left-folding `max` with `f` equals `max acc (listMax f l)`. -/
-theorem foldl_max_eq_listMax {α : Type*} (f : α → ℕ) (l : List α) (acc : ℕ) :
-    l.foldl (fun a v => max a (f v)) acc = max acc (listMax f l) := by
-  induction l generalizing acc with
-  | nil => simp [listMax]
-  | cons v l ih => simp [listMax, ih, max_assoc]
-
-/-- The maximum bit-vector length in `l` is bounded by the encoded length of `encList encBits l`. -/
-theorem listMax_length_le_encList (l : List (List Bool)) :
-    listMax List.length l ≤ (encList encBits l).length := by
-  induction l with
-  | nil => simp [listMax]
-  | cons v l ih =>
-    rw [listMax, List.map_cons, List.foldr_cons, encList_cons, List.length_append,
-      length_delimit, encBits_apply]
-    change max v.length (listMax List.length l) ≤ 2 * v.length + 1 + (encList encBits l).length
-    omega
-
-end Turing.MultiTapeTM
-
 namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 open ComputableInDegree (findStep foldl_findStep filterStep foldl_filterStep mapStep

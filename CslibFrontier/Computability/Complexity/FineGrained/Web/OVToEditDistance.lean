@@ -13,10 +13,10 @@ import CslibFrontier.Algorithms.Lean.EditDistance.PatternMatching
 import CslibFrontier.Computability.Complexity.FineGrained.LCSHardness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -156,39 +156,28 @@ private theorem editDist_wrap_wrap (d : ℕ) (A B : List (Fin 12)) :
   change editDist Costs.unit (pre ++ A ++ suf) (pre ++ B ++ suf) ≤ editDist Costs.unit A B
   omega
 
+private theorem list_sum_le_length_mul {xs : List ℕ} {M : ℕ} (h : ∀ x ∈ xs, x ≤ M) :
+    xs.sum ≤ xs.length * M := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.sum_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
+    have := h x List.mem_cons_self
+    have := ih fun y hy => h y (List.mem_cons_of_mem x hy)
+    omega
+
 private theorem editDist_flatMap_pad_le (d : ℕ) (Bs : List (List (Fin 12)))
     (hBs : ∀ B ∈ Bs, B.length = vecLen d) :
     editDist Costs.unit (List.replicate Bs.length (padBlock d)).flatten (Bs.flatMap (wrapBlock d)) ≤
       3 * Bs.length * vecLen d := by
-  induction Bs with
-  | nil => simp
-  | cons B Bs ih =>
-    have h1 := editDist_append_le Costs.unit (padBlock d)
-      (List.replicate Bs.length (padBlock d)).flatten (wrapBlock d B) (Bs.flatMap (wrapBlock d))
-    have hhead := editDist_pad_wrap d (hBs B List.mem_cons_self)
-    have hih := ih fun B' hB' => hBs B' (List.mem_cons_of_mem B hB')
-    simp only [List.length_cons, List.replicate_succ, List.flatten_cons, List.flatMap_cons] at h1 ⊢
-    nlinarith
-
-private theorem editDist_flatMap_wrap_le (d : ℕ) (As Bs : List (List (Fin 12)))
-    (hlen : As.length = Bs.length)
-    (hA : ∀ A ∈ As, A.length = vecLen d) (hB : ∀ B ∈ Bs, B.length = vecLen d) :
-    editDist Costs.unit (As.flatMap (wrapBlock d)) (Bs.flatMap (wrapBlock d)) ≤
-      As.length * vecLen d := by
-  induction As generalizing Bs with
-  | nil => cases Bs <;> simp_all
-  | cons A As ih =>
-    cases Bs with
-    | nil => simp at hlen
-    | cons B Bs =>
-      have h1 := editDist_append_le Costs.unit (wrapBlock d A) (As.flatMap (wrapBlock d))
-        (wrapBlock d B) (Bs.flatMap (wrapBlock d))
-      have hhead := (editDist_wrap_wrap d A B).trans (editDist_unit_le_max_length A B)
-      rw [hA A List.mem_cons_self, hB B List.mem_cons_self, max_self] at hhead
-      have htail := ih Bs (by simpa using hlen) (fun x hx => hA x (List.mem_cons_of_mem A hx))
-        (fun x hx => hB x (List.mem_cons_of_mem B hx))
-      simp only [List.flatMap_cons, List.length_cons] at h1 ⊢
-      nlinarith
+  have h := (editDist_flatten_le_sum_zipWith Costs.unit
+    (xs := List.replicate Bs.length (padBlock d)) (ys := Bs.map (wrapBlock d)) (by simp)).trans
+    (list_sum_le_length_mul (M := 3 * vecLen d) fun z hz => by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hz
+      simp only [List.getElem_zipWith, List.getElem_replicate, List.getElem_map]
+      exact editDist_pad_wrap d (hBs _ (List.getElem_mem _)))
+  simpa only [List.flatMap_def, List.length_zipWith, List.length_replicate,
+    List.length_map, min_self, Nat.mul_left_comm, ← Nat.mul_assoc] using h
 
 private theorem editDist_flatMap_wrap_hit (d : ℕ) (As Bs : List (List (Fin 12)))
     (hlen : As.length = Bs.length)
@@ -197,32 +186,34 @@ private theorem editDist_flatMap_wrap_hit (d : ℕ) (As Bs : List (List (Fin 12)
     (hhit : editDist Costs.unit As[i] (Bs[i]'(hlen ▸ hi)) ≤ vecLen d - 1) :
     editDist Costs.unit (As.flatMap (wrapBlock d)) (Bs.flatMap (wrapBlock d)) ≤
       As.length * vecLen d - 1 := by
-  induction As generalizing Bs i with
-  | nil => simp at hi
-  | cons A As ih =>
-    cases Bs with
-    | nil => simp at hlen
-    | cons B Bs =>
-      have h1 := editDist_append_le Costs.unit (wrapBlock d A) (As.flatMap (wrapBlock d))
-        (wrapBlock d B) (Bs.flatMap (wrapBlock d))
-      have hmul : (As.length + 1) * vecLen d = As.length * vecLen d + vecLen d := by ring
-      have hA' : ∀ x ∈ As, x.length = vecLen d := fun x hx => hA x (List.mem_cons_of_mem A hx)
-      have hB' : ∀ x ∈ Bs, x.length = vecLen d := fun x hx => hB x (List.mem_cons_of_mem B hx)
-      cases i with
-      | zero =>
-        have hhead := (editDist_wrap_wrap d A B).trans hhit
-        have htail := editDist_flatMap_wrap_le d As Bs (by simpa using hlen) hA' hB'
-        have hvpos : 1 ≤ vecLen d := by simp only [vecLen]; omega
-        simp only [List.flatMap_cons, List.length_cons] at h1 ⊢
-        omega
-      | succ i =>
-        have hhead := (editDist_wrap_wrap d A B).trans (editDist_unit_le_max_length A B)
-        rw [hA A List.mem_cons_self, hB B List.mem_cons_self, max_self] at hhead
-        have htail := ih Bs (by simpa using hlen) hA' hB' (by simpa using hi) hhit
-        have hvpos : 1 ≤ As.length * vecLen d :=
-          Nat.mul_pos (by simp only [List.length_cons] at hi; omega) (by simp [vecLen])
-        simp only [List.flatMap_cons, List.length_cons] at h1 ⊢
-        omega
+  set zs := List.zipWith (editDist Costs.unit) (As.map (wrapBlock d)) (Bs.map (wrapBlock d))
+  have hlenz : zs.length = As.length := by simp [zs, hlen]
+  have hzi : zs[i]'(hlenz ▸ hi) ≤ vecLen d - 1 := by
+    simpa only [zs, List.getElem_zipWith, List.getElem_map] using
+      (editDist_wrap_wrap d As[i] (Bs[i]'(hlen ▸ hi))).trans hhit
+  have hall : ∀ z ∈ zs, z ≤ vecLen d := fun z hz => by
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hz
+    have hkA : k < As.length := by omega
+    simp only [zs, List.getElem_zipWith, List.getElem_map]
+    have h := (editDist_wrap_wrap d As[k] (Bs[k]'(hlen ▸ hkA))).trans
+      (editDist_unit_le_max_length _ _)
+    rwa [hA _ (List.getElem_mem _), hB _ (List.getElem_mem _), max_self] at h
+  have hsplit : zs.sum = (zs.take i).sum + zs[i]'(hlenz ▸ hi) + (zs.drop (i + 1)).sum := by
+    have := congrArg List.sum (List.take_append_drop i zs)
+    rw [List.sum_append, List.drop_eq_getElem_cons (hlenz ▸ hi), List.sum_cons] at this
+    omega
+  have h1 := list_sum_le_length_mul (xs := zs.take i) fun z hz => hall z (List.mem_of_mem_take hz)
+  have h2 :=
+    list_sum_le_length_mul (xs := zs.drop (i + 1)) fun z hz => hall z (List.mem_of_mem_drop hz)
+  have hflat : editDist Costs.unit (As.map (wrapBlock d)).flatten (Bs.map (wrapBlock d)).flatten ≤
+      zs.sum := editDist_flatten_le_sum_zipWith Costs.unit (by simp [hlen])
+  simp only [List.flatMap_def, List.length_take, List.length_drop, hlenz] at h1 h2 ⊢
+  have hmul : min i As.length * vecLen d + vecLen d + (As.length - (i + 1)) * vecLen d =
+      As.length * vecLen d :=
+    (by ring : _ = (min i As.length + 1 + (As.length - (i + 1))) * vecLen d).trans
+      (congrArg (· * _) (by omega))
+  have hpos : 1 ≤ vecLen d := Nat.le_add_left 1 (11 * d + 6)
+  omega
 
 private theorem editDist_del_pads (d k : ℕ) :
     editDist Costs.unit (List.replicate k (padBlock d)).flatten [] = 4 * k * vecLen d := by
@@ -248,37 +239,33 @@ private theorem editDist_midX_le {p : OVInstance} {i j : ℕ} (hi : i < p.left.l
   set B₁ := Bs.take (P - s)
   set B₂ := (Bs.drop (P - s)).take p.left.length
   set B₃ := Bs.drop (P - s + p.left.length)
+  have hB₁_len : B₁.length = P - s := List.length_take.trans (Nat.min_eq_left (by omega))
+  have hB₂_len : B₂.length = p.left.length :=
+    List.length_take.trans (by rw [List.length_drop]; omega)
+  have hB₃_len : B₃.length = s := List.length_drop.trans (by omega)
   have hBs_eq : Bs = B₁ ++ B₂ ++ B₃ := by
     simp only [B₁, B₂, B₃, List.append_assoc, ← List.drop_drop, List.take_append_drop]
-  have hB₂_hit : B₂[i]'(by simp [B₂]; omega) = nvgB d p.right[j] := by
+  have hB₂_hit : B₂[i]'(hB₂_len.symm ▸ hi) = nvgB d p.right[j] := by
     simp only [B₂, List.getElem_take, List.getElem_drop, Bs, rightBlocks,
       show P - s + i = (p.left.length - 1) + j by omega, List.append_assoc]
-    rw [List.getElem_append_right (by rw [List.length_replicate]; omega),
-      List.getElem_append_left (by simp only [List.length_replicate, List.length_map]; omega)]
+    rw [List.getElem_append_right (by simp), List.getElem_append_left (by simp [hj])]
     simp [d]
-  have h1 := editDist_flatMap_pad_le d B₁ fun B h => mem_rightBlocks_length (List.mem_of_mem_take h)
-  have h3 := editDist_flatMap_pad_le d B₃ fun B h => mem_rightBlocks_length (List.mem_of_mem_drop h)
-  have h2 := editDist_flatMap_wrap_hit d (p.left.map (nvgA d)) B₂ (by simp [B₂]; omega)
+  have h1 := hB₁_len ▸ editDist_flatMap_pad_le d B₁
+    fun B h => mem_rightBlocks_length (List.mem_of_mem_take h)
+  have h3 := hB₃_len ▸ editDist_flatMap_pad_le d B₃
+    fun B h => mem_rightBlocks_length (List.mem_of_mem_drop h)
+  have h2 := editDist_flatMap_wrap_hit d (p.left.map (nvgA d)) B₂ (by simp [hB₂_len])
     (fun _ h => by obtain ⟨u, _, rfl⟩ := List.mem_map.mp h; exact nvgA_length d u)
     (fun B h => mem_rightBlocks_length (List.mem_of_mem_drop (List.mem_of_mem_take h)))
-    (i := i) (by simp [hi]) (by
-      simpa only [List.getElem_map, hB₂_hit] using
-        editDist_nvg_le_of_orthogonal (OV.length_le_dim_of_mem_left (List.getElem_mem hi)) horth)
-  rw [show B₁.length = P - s by rw [List.length_take]; omega] at h1
-  rw [show B₃.length = s by rw [List.length_drop]; omega] at h3
+    (i := i) (by simp [hi]) (by simpa only [List.getElem_map, hB₂_hit] using
+      editDist_nvg_le_of_orthogonal (d := d) horth)
   simp only [List.length_map, List.flatMap_map] at h2
-  set L1 := (List.replicate (P - s) (padBlock d)).flatten
-  set L2 := p.left.flatMap (fun a => wrapBlock d (nvgA d a))
-  set L3 := (List.replicate s (padBlock d)).flatten
   rw [hBs_eq, List.flatMap_append, List.flatMap_append]
-  have ha := editDist_append_le Costs.unit (L1 ++ L2) L3
-    (B₁.flatMap (wrapBlock d) ++ B₂.flatMap (wrapBlock d)) (B₃.flatMap (wrapBlock d))
-  have hb := editDist_append_le Costs.unit L1 L2
-    (B₁.flatMap (wrapBlock d)) (B₂.flatMap (wrapBlock d))
   have hpos : 1 ≤ p.left.length * vecLen d := Nat.mul_pos (by omega) (by simp [vecLen])
   have h3P : 3 * (P - s) * vecLen d + 3 * s * vecLen d = 3 * P * vecLen d := by
     rw [← Nat.add_mul, ← Nat.mul_add, Nat.sub_add_cancel (by omega)]
-  omega
+  exact (editDist_append_le Costs.unit _ _ _ _).trans
+    ((Nat.add_le_add_right (editDist_append_le Costs.unit _ _ _ _) _).trans (by omega))
 
 /-- Completeness of `ovToEditDist`: an orthogonal pair achieves edit distance `≤ target`. -/
 theorem ovToEditDist_completeness {p : OVInstance} (hp : p ∈ OV) :
@@ -296,14 +283,13 @@ theorem ovToEditDist_completeness {p : OVInstance} (hp : p ∈ OV) :
   set padR := (List.replicate (P - s) (padBlock d)).flatten
   set midX := padR ++ p.left.flatMap (fun a => wrapBlock d (nvgA d a)) ++ padS
   set rB := (rightBlocks p).flatMap (wrapBlock d)
-  simp only [ovToEditDist, hne, Bool.false_eq_true, ↓reduceIte]
-  rw [show (List.replicate P (padBlock d)).flatten ++
-        p.left.flatMap (fun a => wrapBlock d (nvgA d a)) ++
-        (List.replicate P (padBlock d)).flatten ++ List.replicate (vecLen d) 5 =
+  have hpad : (List.replicate (p.left.length + p.right.length - 2) (padBlock (OV.dim p))).flatten =
+      padS ++ padR := by
+    rw [← List.flatten_append, ← List.replicate_add, Nat.add_sub_of_le (by omega)]
+  simp only [ovToEditDist, hne, Bool.false_eq_true, ↓reduceIte, hpad]
+  rw [show (padS ++ padR) ++ _ ++ (padS ++ padR) ++ List.replicate (vecLen d) 5 =
       padS ++ midX ++ padR ++ List.replicate (vecLen d) 5 by
-        rw [show (List.replicate P (padBlock d)).flatten = padS ++ padR by
-          rw [← List.flatten_append, ← List.replicate_add, Nat.add_sub_of_le (by omega)]]
-        simp only [midX, List.append_assoc]]
+    simp only [midX, List.append_assoc, d]]
   have he1 := editDist_append_le Costs.unit (padS ++ midX ++ padR) (List.replicate (vecLen d) 5)
     rB (List.replicate (vecLen d) 5)
   have he2 := editDist_append_le Costs.unit (padS ++ midX) padR rB []
@@ -311,13 +297,12 @@ theorem ovToEditDist_completeness {p : OVInstance} (hp : p ∈ OV) :
   rw [editDist_unit_self] at he1
   rw [List.append_nil, editDist_del_pads] at he2
   rw [List.nil_append, editDist_del_pads] at he3
-  have h4P : 4 * s * vecLen d + 4 * (P - s) * vecLen d = 4 * P * vecLen d := by
+  have hsum : 4 * s * vecLen d + 4 * (P - s) * vecLen d +
+      (3 * P * vecLen d + p.left.length * vecLen d) = (7 * P + p.left.length) * vecLen d := by
     rw [← Nat.add_mul, ← Nat.mul_add, Nat.add_sub_of_le (by omega)]
-  have h7P : (7 * P + p.left.length) * vecLen d =
-      4 * P * vecLen d + (3 * P * vecLen d + p.left.length * vecLen d) := by ring
-  have hpos : 1 ≤ 3 * P * vecLen d + p.left.length * vecLen d :=
-    Nat.le_trans (Nat.mul_pos (by omega) (by simp [vecLen])) (Nat.le_add_left _ _)
-  dsimp only [midX, rB, rightBlocks, padS, padR, P, s, d] at hmid he1 he2 he3 h4P h7P hpos ⊢
+    ring
+  have hpos : 1 ≤ p.left.length * vecLen d := Nat.mul_pos (by omega) (by simp [vecLen])
+  dsimp only [midX, rB, rightBlocks, padS, padR, P, s, d] at hmid he1 he2 he3 hpos hsum ⊢
   omega
 
 /-! ### 2. Soundness and exact equivalence -/
@@ -348,6 +333,15 @@ private theorem rightBlock_no_outer {p : OVInstance} {B : List (Fin 12)} (hB : B
     subst h6
     decide
 
+private theorem not_mem_triple {a b c : Fin 12} {m : ℕ} {B : List (Fin 12)}
+    (ha : c ≠ a) (hb : c ≠ b) (hB : c ∉ B) :
+    c ∉ List.replicate m a ++ B ++ List.replicate m b := by
+  simp only [List.mem_append, List.mem_replicate]
+  rintro ((⟨_, rfl⟩ | h) | ⟨_, rfl⟩)
+  · exact ha rfl
+  · exact hB h
+  · exact hb rfl
+
 private theorem script_wrapInner_lower {p : OVInstance} (hno : p ∉ OV) {a : List Bool}
     (ha : a ∈ p.left) {t : EditScript (Fin 12)} {l r : List (Fin 12)}
     (hsrc : t.src = List.replicate (vecLen (OV.dim p)) 10 ++ nvgA (OV.dim p) a ++
@@ -360,33 +354,28 @@ private theorem script_wrapInner_lower {p : OVInstance} (hno : p ∉ OV) {a : Li
   · omega
   · set Ws := (rightBlocks p).map fun B =>
       List.replicate (vecLen d) (10 : Fin 12) ++ B ++ List.replicate (vecLen d) 11
-    have hflat : (rightBlocks p).flatMap (wrapBlock d) =
-        Ws.flatMap fun W => List.replicate (vecLen d) 5 ++ W := by
+    rw [show (rightBlocks p).flatMap (wrapBlock d) =
+        Ws.flatMap fun W => List.replicate (vecLen d) 5 ++ W by
       rw [List.flatMap_map]
-      exact List.flatMap_congr fun B _ => by simp [wrapBlock, List.append_assoc]
-    rw [hflat] at htgt
-    have hno5 : ∀ W ∈ Ws, (5 : Fin 12) ∉ W := fun W hW hmem => by
+      exact List.flatMap_congr fun B _ => by simp [wrapBlock, List.append_assoc]] at htgt
+    have hno5 : ∀ W ∈ Ws, (5 : Fin 12) ∉ W := fun W hW => by
       obtain ⟨B, hB, rfl⟩ := List.mem_map.mp hW
-      simp only [List.mem_append, List.mem_replicate] at hmem
-      rcases hmem with (⟨_, h⟩ | h) | ⟨_, h⟩ <;>
-        first | exact absurd h (by decide) | exact (rightBlock_no_outer hB h).1 rfl
-    have hsrc5 : t.src.filter (· ≠ 5) = t.src := List.filter_eq_self.mpr fun c hc => by
-      rw [hsrc] at hc
-      simp only [decide_eq_true_eq, List.mem_append, List.mem_replicate] at hc ⊢
-      rcases hc with (⟨_, rfl⟩ | h) | ⟨_, rfl⟩ <;> first | decide | exact (nvgA_no_outer d a h).1
-    have hfilt :=
-      (editDist_unit_filter_le (· ≠ 5) t.src t.tgt).trans (editDist_le_cost Costs.unit t)
-    rw [hsrc5] at hfilt
+      exact not_mem_triple (by decide) (by decide) fun h => (rightBlock_no_outer hB h).1 rfl
+    have hsrc5 : t.src.filter (· ≠ 5) = t.src := List.filter_eq_self.mpr fun c hc =>
+      decide_eq_true fun h => not_mem_triple (by decide) (by decide)
+        (fun h' => (nvgA_no_outer d a h').1 rfl) (hsrc ▸ h ▸ hc)
+    have hfilt : editDist Costs.unit t.src (t.tgt.filter (· ≠ 5)) ≤ t.cost Costs.unit := by
+      simpa only [hsrc5] using
+        (editDist_unit_filter_le (· ≠ 5) t.src t.tgt).trans (editDist_le_cost Costs.unit t)
     have hneed (c : Fin 12) (hc : vecLen d ≤ t.src.count c) (hnot : c ∉ t.tgt.filter (· ≠ 5)) :
         vecLen d ≤ t.cost Costs.unit + t.tgt.count 5 := by
-      have hsub := count_sub_le_editDist_unit c t.src (t.tgt.filter (· ≠ 5))
-      rw [List.count_eq_zero.mpr hnot] at hsub
+      have hsub := (List.count_eq_zero.mpr hnot) ▸ count_sub_le_editDist_unit c t.src _
       omega
     have hc10 : vecLen d ≤ t.src.count 10 := by
-      rw [hsrc, List.count_append, List.count_append, List.count_replicate_self]
+      simp only [hsrc, List.count_append, List.count_replicate_self]
       omega
     have hc11 : vecLen d ≤ t.src.count 11 := by
-      rw [hsrc, List.count_append, List.count_replicate_self]
+      simp only [hsrc, List.count_append, List.count_replicate_self]
       omega
     rcases infix_sep_flatMap (5 : Fin 12) (vecLen d) Ws hno5 htgt (by omega) with
       hnil | ⟨W, hW, _, _, hZ'⟩
@@ -406,10 +395,10 @@ private theorem script_wrapInner_lower {p : OVInstance} (hno : p ∉ OV) {a : Li
           have hB_lb : vecLen d ≤ editDist Costs.unit (nvgA d a) B := by
             simp only [rightBlocks, List.mem_append, List.mem_replicate, List.mem_map] at hB
             rcases hB with (⟨_, rfl⟩ | ⟨v, hv, rfl⟩) | ⟨_, rfl⟩
-            · rw [editDist_nvg_dummy]
+            · exact (editDist_nvg_dummy d a).ge
             · exact editDist_nvg_ge_of_not_orthogonal (OV.length_le_dim_of_mem_left ha)
                 fun horth => hno ⟨a, ha, v, hv, horth⟩
-            · rw [editDist_nvg_dummy]
+            · exact (editDist_nvg_dummy d a).ge
           omega
         · exact hneed 11 hc11 h11
       · exact hneed 10 hc10 h10
@@ -693,60 +682,61 @@ private theorem computableInPolyTime_wrapSide (isLeft : Bool) :
       (fun q : ℕ × List Bool => encList encF12
         (wrapBlock q.1 (if isLeft then nvgA q.1 q.2 else nvgB q.1 q.2)))
       (encProd encUnary (encDelimited encBits)) encBits := by
+  let cg := if isLeft then cgA else cgB
   have hd : ComputableInPolyTime (fun q : ℕ × List Bool => q.1)
       (encProd encUnary (encDelimited encBits)) encUnary := by polytime
-  have hu := OV.computableInPolyTime_undelimitSnd encUnary
-  have hpad : ComputableInPolyTime (fun q : ℕ × List Bool => OV.padVec q.1 q.2)
-      (encProd encUnary (encDelimited encBits)) encBits :=
-    OV.computableInPolyTime_padVec.comp (hd.prod hu)
+  have hpad := OV.computableInPolyTime_padVec.comp
+    (hd.prod (OV.computableInPolyTime_undelimitSnd encUnary))
   have h5 := (computableInPolyTime_repSym12 5 11 7).comp hd
   have h10 := (computableInPolyTime_repSym12 10 11 7).comp hd
   have h4 := (computableInPolyTime_repSym12 4 5 3).comp hd
   have h7 := (computableInPolyTime_repSym12 7 1 1).comp hd
   have h8 := (computableInPolyTime_repSym12 8 1 1).comp hd
   have h11 := (computableInPolyTime_repSym12 11 11 7).comp hd
-  let cg := if isLeft then cgA else cgB
   have hmap := (OV.computableInPolyTime_mapBitsConst
     (encList encF12 ([3, 3] ++ cg false)) (encList encF12 ([3, 3] ++ cg true))).comp hpad
-  have hvg : ComputableInPolyTime
-      (fun q : ℕ × List Bool =>
-        ((OV.padVec q.1 q.2).flatMap fun b =>
+  have hmid : ComputableInPolyTime (fun q : ℕ × List Bool =>
+      encList encF12 (List.replicate (1 * q.1 + 1) 7) ++
+        (((OV.padVec q.1 q.2).flatMap fun b =>
           if b then encList encF12 ([3, 3] ++ cg true)
-          else encList encF12 ([3, 3] ++ cg false)) ++ encList encF12 [3, 3])
+          else encList encF12 ([3, 3] ++ cg false)) ++ encList encF12 [3, 3]) ++
+        encList encF12 (List.replicate (1 * q.1 + 1) 8))
       (encProd encUnary (encDelimited encBits)) encBits := by polytime
-  cases isLeft
-  · have hall : ComputableInPolyTime
-        (fun q : ℕ × List Bool =>
-          encList encF12 (List.replicate (11 * q.1 + 7) 5) ++
-            encList encF12 (List.replicate (11 * q.1 + 7) 10) ++
-            encList encF12 (List.replicate (1 * q.1 + 1) 7) ++
+  have hnvg : ComputableInPolyTime (fun q : ℕ × List Bool =>
+      encList encF12 (if isLeft then nvgA q.1 q.2 else nvgB q.1 q.2))
+      (encProd encUnary (encDelimited encBits)) encBits := by
+    cases isLeft
+    · convert (by polytime : ComputableInPolyTime (fun q : ℕ × List Bool =>
+          (encList encF12 (List.replicate (1 * q.1 + 1) 7) ++
             (((OV.padVec q.1 q.2).flatMap fun b =>
               if b then encList encF12 ([3, 3] ++ cg true)
               else encList encF12 ([3, 3] ++ cg false)) ++ encList encF12 [3, 3]) ++
-            encList encF12 (List.replicate (1 * q.1 + 1) 8) ++
-            encList encF12 (List.replicate (5 * q.1 + 3) 4) ++
-            encList encF12 (List.replicate (11 * q.1 + 7) 11))
-        (encProd encUnary (encDelimited encBits)) encBits := by polytime
-    convert hall using 1
-    funext ⟨d, v⟩
-    simp only [cg, Bool.false_eq_true, ↓reduceIte, wrapBlock, nvgB, vecLen, encList_append,
-      encList_vgCore, Nat.one_mul, List.append_assoc]
-  · have hall : ComputableInPolyTime
-        (fun q : ℕ × List Bool =>
-          encList encF12 (List.replicate (11 * q.1 + 7) 5) ++
-            encList encF12 (List.replicate (11 * q.1 + 7) 10) ++
-            encList encF12 (List.replicate (5 * q.1 + 3) 4) ++
-            encList encF12 (List.replicate (1 * q.1 + 1) 7) ++
+            encList encF12 (List.replicate (1 * q.1 + 1) 8)) ++
+          encList encF12 (List.replicate (5 * q.1 + 3) 4))
+        (encProd encUnary (encDelimited encBits)) encBits) using 1
+      funext ⟨d, v⟩
+      simp only [cg, Bool.false_eq_true, ↓reduceIte, nvgB, encList_append, encList_vgCore,
+        Nat.one_mul, List.append_assoc]
+    · convert (by polytime : ComputableInPolyTime (fun q : ℕ × List Bool =>
+          encList encF12 (List.replicate (5 * q.1 + 3) 4) ++
+          (encList encF12 (List.replicate (1 * q.1 + 1) 7) ++
             (((OV.padVec q.1 q.2).flatMap fun b =>
               if b then encList encF12 ([3, 3] ++ cg true)
               else encList encF12 ([3, 3] ++ cg false)) ++ encList encF12 [3, 3]) ++
-            encList encF12 (List.replicate (1 * q.1 + 1) 8) ++
-            encList encF12 (List.replicate (11 * q.1 + 7) 11))
-        (encProd encUnary (encDelimited encBits)) encBits := by polytime
-    convert hall using 1
-    funext ⟨d, u⟩
-    simp only [cg, ↓reduceIte, wrapBlock, nvgA, vecLen, encList_append, encList_vgCore,
-      Nat.one_mul, List.append_assoc]
+            encList encF12 (List.replicate (1 * q.1 + 1) 8)))
+        (encProd encUnary (encDelimited encBits)) encBits) using 1
+      funext ⟨d, u⟩
+      simp only [cg, ↓reduceIte, nvgA, encList_append, encList_vgCore, Nat.one_mul,
+        List.append_assoc]
+  have hall : ComputableInPolyTime (fun q : ℕ × List Bool =>
+      encList encF12 (List.replicate (11 * q.1 + 7) 5) ++
+        encList encF12 (List.replicate (11 * q.1 + 7) 10) ++
+        encList encF12 (if isLeft then nvgA q.1 q.2 else nvgB q.1 q.2) ++
+        encList encF12 (List.replicate (11 * q.1 + 7) 11))
+      (encProd encUnary (encDelimited encBits)) encBits := by polytime
+  convert hall using 1
+  funext ⟨d, v⟩
+  simp only [wrapBlock, vecLen, encList_append, List.append_assoc]
 
 private theorem computableInPolyTime_padBlock :
     ComputableInPolyTime (fun d : ℕ => encList encF12 (padBlock d)) encUnary encBits := by
@@ -786,18 +776,9 @@ private theorem exists_computableInO_ovTarget :
     polytime [targetEditDist, vecLen]
   obtain ⟨k, hk⟩ := hpt.exists_computableInO_pow
   obtain ⟨Kk, hKk⟩ := exists_pow_length_encNat_le k
-  have hlenA_b : ComputableInOWithOutput (fun p : OVInstance => p.left.length) encOV encNat
-      (fun p => (encOV p).length) (fun p => (encOV p).length) :=
-    ((ComputableInOWithOutput.listLengthBin encBits).comp encOV_left_inO).mono 2
-      (fun p => by simp only [encOV_apply, encOVFields, length_encProd]; omega)
-      (fun p => by simp only [encOV_apply, encOVFields, length_encProd]; omega)
-  have hlenB_b : ComputableInOWithOutput (fun p : OVInstance => p.right.length) encOV encNat
-      (fun p => (encOV p).length) (fun p => (encOV p).length) :=
-    ((ComputableInOWithOutput.listLengthBin encBits).comp encOV_right_inO).mono 2
-      (fun p => by simp only [encOV_apply, encOVFields, length_encProd]; omega)
-      (fun p => by simp only [encOV_apply, encOVFields, length_encProd]; omega)
-  refine ⟨1, (hk.comp ((hlenA_b.prod hlenB_b).prod
-    (ComputableInOWithOutput.unaryToNat.comp OV.computableInO_dim))).mono (20 + 2 * 7 ^ k * Kk)
+  refine ⟨1, (hk.comp (((ComputableInOWithOutput.unaryToNat.comp OV.computableInO_lenA).prod
+    (ComputableInOWithOutput.unaryToNat.comp OV.computableInO_lenB)).prod
+    (ComputableInOWithOutput.unaryToNat.comp OV.computableInO_dim))).mono (30 + 2 * 7 ^ k * Kk)
     (fun p => ?_) (fun p => ?_)⟩
   all_goals
     set N := p.left.length + p.right.length
@@ -809,7 +790,9 @@ private theorem exists_computableInO_ovTarget :
     have hlenT : (encT ((p.left.length, p.right.length), d)).length + 1 ≤
         7 * ((encNat s).length + 1) := by enc_len [encT, length_encNat_eq_size]
     set M := (N + 1) * (d + 1)
-    have hM_ge : s + 1 ≤ 2 * M := by dsimp only [s, M]; nlinarith
+    have hM_ge : s + 1 ≤ 2 * M := by
+      dsimp only [s, M]
+      nlinarith
     have hpow : ((encT ((p.left.length, p.right.length), d)).length + 1) ^ k ≤
         2 * 7 ^ k * Kk * M := by
       calc _ ≤ (7 * ((encNat s).length + 1)) ^ k := Nat.pow_le_pow_left hlenT k
@@ -819,21 +802,20 @@ private theorem exists_computableInO_ovTarget :
         _ = 2 * 7 ^ k * Kk * M := by ring
     have henc : (encOV p).length ≤ 6 * M + 1 := by
       simpa only [pow_one] using OV.length_encOV_le_polyDim p (le_refl 1)
-    have hdim_le : N * (d + 1) + d ≤ 2 * M := by dsimp only [M]; nlinarith
-    have hfin : (20 + 2 * 7 ^ k * Kk) * (M + 1) =
-        (20 * M + 20 + 2 * 7 ^ k * Kk * M) + 2 * 7 ^ k * Kk := by ring
+    have hdim_le : N * (d + 1) + d ≤ 2 * M := by
+      dsimp only [M]
+      nlinarith
+    have hfin : (30 + 2 * 7 ^ k * Kk) * (M + 1) =
+        (30 * M + 30 + 2 * 7 ^ k * Kk * M) + 2 * 7 ^ k * Kk := by ring
     simp only [pow_one, Function.comp_apply]
-    dsimp only [N, d, M] at hpow henc hdim_le hfin ⊢
+    dsimp only [N, d, s, M] at hM_ge hpow henc hdim_le hfin ⊢
     omega
 
 private theorem exists_computableInO_ovEditSide {cnt : OVInstance → ℕ}
-    {side : OVInstance → List (List Bool)} {pad : ℕ → List (Fin 12)}
-    {isLeft : Bool}
-    (hcnt_le : ∀ p, cnt p ≤ 1 * (p.left.length + p.right.length + 1))
+    {side : OVInstance → List (List Bool)} {pad : ℕ → List (Fin 12)} {isLeft : Bool}
     (hcnt : ComputableInOWithOutput cnt encOV encUnary
       (fun p => (encOV p).length) (fun p => (encOV p).length))
     (hpad : ComputableInPolyTime (fun d => encList encF12 (pad d)) encUnary encBits)
-    (hlen : ∀ p, (side p).length ≤ p.left.length + p.right.length)
     (hmax : ∀ p, listMax List.length (side p) ≤ OV.dim p)
     (hside : ComputableInOWithOutput side encOV (encList encBits)
       (fun p => (encOV p).length) (fun p => (encOV p).length)) :
@@ -846,8 +828,8 @@ private theorem exists_computableInO_ovEditSide {cnt : OVInstance → ℕ}
           List.replicate (vecLen (OV.dim p)) 5)) encOV encBits
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E)
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E) := by
-  obtain ⟨Ep, hpads⟩ := OV.exists_computableInO_repBlock hcnt_le hcnt hpad
-  obtain ⟨Em, hmid⟩ := OV.exists_computableInO_streamOV hlen hmax hside
+  obtain ⟨Ep, hpads⟩ := OV.exists_computableInO_repBlock hcnt hpad
+  obtain ⟨Em, hmid⟩ := OV.exists_computableInO_streamOV hmax hside
     (computableInPolyTime_wrapSide isLeft)
   obtain ⟨E5, htail⟩ := OV.exists_computableInO_of_dim (computableInPolyTime_repSym12 5 11 7)
   have hall := OV.computableInO_bitsAppend_polyDim
@@ -865,30 +847,33 @@ theorem OV.exists_computableInO_ovToEditDist :
     ∃ E : ℕ, ComputableInOWithOutput EditDistReduction.ovToEditDist encOV encEditDistFin12
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E)
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E) := by
+  have hP_bd (p : OVInstance) :
+      (encOV p).length + (encOV p).length +
+        (encUnary (p.left.length + p.right.length)).length +
+        (encUnary (p.left.length + p.right.length - 1)).length ≤ 8 * ((encOV p).length + 1) := by
+    have hL := OV.left_length_le_encOV p
+    have hR := OV.right_length_le_encOV p
+    enc_len []
   have hP : ComputableInOWithOutput (fun p : OVInstance => p.left.length + p.right.length - 2)
       encOV encUnary (fun p => (encOV p).length) (fun p => (encOV p).length) :=
     (ComputableInOWithOutput.unaryPred'.comp (ComputableInOWithOutput.unaryPred'.comp
       (OV.computableInO_unaryAdd OV.computableInO_lenA OV.computableInO_lenB))).mono 8
-      (fun p => by
-        have hL := OV.left_length_le_encOV p
-        have hR := OV.right_length_le_encOV p
-        enc_len [Function.comp_apply])
-      (fun p => by
-        have hL := OV.left_length_le_encOV p
-        have hR := OV.right_length_le_encOV p
-        enc_len [Function.comp_apply])
+      (fun p => by simpa only [Function.comp_apply] using hP_bd p)
+      (fun p => by simpa only [Function.comp_apply] using hP_bd p)
   have hAm1 : ComputableInOWithOutput (fun p : OVInstance => p.left.length - 1) encOV encUnary
-      (fun p => (encOV p).length) (fun p => (encOV p).length) :=
-    (ComputableInOWithOutput.unaryPred'.comp OV.computableInO_lenA).mono 4
-      (fun p => by have hL := OV.left_length_le_encOV p; enc_len [])
-      (fun p => by have hL := OV.left_length_le_encOV p; enc_len [])
+      (fun p => (encOV p).length) (fun p => (encOV p).length) := by
+    refine (ComputableInOWithOutput.unaryPred'.comp OV.computableInO_lenA).mono 4
+      (fun p => ?_) (fun p => ?_)
+    all_goals
+      have hL := OV.left_length_le_encOV p
+      enc_len []
   obtain ⟨E₁, hX⟩ := EditDistReduction.exists_computableInO_ovEditSide (isLeft := true)
-    (fun _ => by omega) hP EditDistReduction.computableInPolyTime_padBlock (fun _ => by omega)
+    hP EditDistReduction.computableInPolyTime_padBlock
     (fun p => listMax_le fun v hv =>
       le_listMax (f := List.length) (List.mem_append_left p.right hv))
     encOV_left_inO
   obtain ⟨E₂, hY⟩ := EditDistReduction.exists_computableInO_ovEditSide (isLeft := false)
-    (fun _ => by omega) hAm1 EditDistReduction.computableInPolyTime_wrapDummy (fun _ => by omega)
+    hAm1 EditDistReduction.computableInPolyTime_wrapDummy
     (fun p => listMax_le fun v hv =>
       le_listMax (f := List.length) (List.mem_append_right p.left hv))
     encOV_right_inO
@@ -908,12 +893,11 @@ theorem OV.exists_computableInO_ovToEditDist :
     set N := p.left.length + p.right.length
     set d := OV.dim p
     have henc := OV.length_encOV_le_polyDim p (by omega : 1 ≤ E)
-    have hE1 := Nat.mul_le_mul_left (N + 1)
-      (Nat.pow_le_pow_right (by omega : 1 ≤ d + 1) (by omega : E₁ ≤ E))
-    have hE2 := Nat.mul_le_mul_left (N + 1)
-      (Nat.pow_le_pow_right (by omega : 1 ≤ d + 1) (by omega : E₂ ≤ E))
-    have hE3 := Nat.mul_le_mul_left (N + 1)
-      (Nat.pow_le_pow_right (by omega : 1 ≤ d + 1) (by omega : E₃ ≤ E))
+    have hEp (Ei : ℕ) (h : Ei ≤ E) : (N + 1) * (d + 1) ^ Ei ≤ (N + 1) * (d + 1) ^ E :=
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) h)
+    have hE1 := hEp E₁ (by omega)
+    have hE2 := hEp E₂ (by omega)
+    have hE3 := hEp E₃ (by omega)
     dsimp only [N, d] at henc hE1 hE2 hE3 ⊢
     split_ifs <;> omega
 
@@ -928,7 +912,7 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_editDistFin12 {ε : ℝ} (hε : 
       ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - min ε 1) * (OV.dim p + 1) ^ e := by
   obtain ⟨E, hred⟩ := OV.exists_computableInO_ovToEditDist
   exact ⟨2 * E, OV.decidableInTimeO_of_reduction
-    EditDistReduction.ovToEditDist_mem_EditDistFin12_iff hred hε hED⟩
+    EditDistReduction.ovToEditDist_mem_EditDistFin12_iff hred hε.le hED⟩
 
 /-- **Conditional `OVH` hardness of unit-cost Edit Distance (`EditDistFin12`, encoding-length form,
 original 12-symbol gadget construction inspired by [BackursIndyk2015]).** Under moderate-dimension

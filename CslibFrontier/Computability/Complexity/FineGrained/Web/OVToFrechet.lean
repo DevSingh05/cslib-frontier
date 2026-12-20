@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.FineGrained.Web.FrechetGadgets
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
+import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -186,78 +188,6 @@ private inductive QStep (d : ℕ) : QTag → QTag → Prop where
   | vecTagR (c : ℕ) : QStep d (.qVec c (2 * d)) (.qTagR c)
   | tagRWait (c : ℕ) : QStep d (.qTagR c) (.qWait (c + 1))
 
-private theorem isChain_append_of_link {α : Type*} {R : α → α → Prop} {l₁ l₂ : List α}
-    (h₁ : l₁.IsChain R) (h₂ : l₂.IsChain R)
-    (hlink : ∀ a b, l₁.getLast? = some a → l₂.head? = some b → R a b) :
-    (l₁ ++ l₂).IsChain R := by
-  induction l₁ with
-  | nil => simpa using h₂
-  | cons x xs ih =>
-    cases xs with
-    | nil =>
-      cases l₂ with
-      | nil => simp
-      | cons y ys =>
-        rw [List.singleton_append, List.isChain_cons_cons]
-        exact ⟨hlink x y rfl rfl, h₂⟩
-    | cons x' xs' =>
-      rw [List.isChain_cons_cons] at h₁
-      rw [List.cons_append, List.cons_append, List.isChain_cons_cons]
-      exact ⟨h₁.1, ih h₁.2 fun a b ha hb => hlink a b (by simpa using ha) hb⟩
-
-private theorem isChain_and_mem {α : Type*} {R : α → α → Prop} {P : α → Prop} {l : List α}
-    (hc : l.IsChain R) (hm : ∀ x ∈ l, P x) :
-    l.IsChain fun a b => P a ∧ P b ∧ R a b := by
-  induction l with
-  | nil => simp
-  | cons x xs ih =>
-    cases xs with
-    | nil => simp
-    | cons y ys =>
-      rw [List.isChain_cons_cons] at hc ⊢
-      exact ⟨⟨hm x List.mem_cons_self, hm y (List.mem_cons_of_mem x List.mem_cons_self), hc.1⟩,
-        ih hc.2 fun z hz => hm z (List.mem_cons_of_mem x hz)⟩
-
-private theorem isChain_append_of_eq {α : Type*} {R : α → α → Prop} {l₁ l₂ : List α} {a b : α}
-    (h₁ : l₁.IsChain R) (h₂ : l₂.IsChain R) (hl : l₁.getLast? = some a)
-    (hh : l₂.head? = some b) (hab : R a b) : (l₁ ++ l₂).IsChain R :=
-  isChain_append_of_link h₁ h₂ fun _ _ hx hy => by
-    rw [hl, Option.some.injEq] at hx
-    rw [hh, Option.some.injEq] at hy
-    exact hx ▸ hy ▸ hab
-
-private theorem isChain_flatMap_range {α : Type*} {R : α → α → Prop} (seg : ℕ → List α)
-    (hd tl : ℕ → α) :
-    ∀ {n : ℕ}, (∀ i < n, (seg i).IsChain R) → (∀ i < n, (seg i).head? = some (hd i)) →
-      (∀ i < n, (seg i).getLast? = some (tl i)) → (∀ i, i + 1 < n → R (tl i) (hd (i + 1))) →
-      ((List.range n).flatMap seg).IsChain R ∧
-        (0 < n → ((List.range n).flatMap seg).head? = some (hd 0)) ∧
-        (0 < n → ((List.range n).flatMap seg).getLast? = some (tl (n - 1)))
-  | 0, _, _, _, _ => ⟨by simp, fun h => by omega, fun h => by omega⟩
-  | n + 1, hseg, hhd, htl, hlink => by
-    obtain ⟨hc, hh, hl⟩ := isChain_flatMap_range seg hd tl (n := n)
-      (fun i hi => hseg i (by omega)) (fun i hi => hhd i (by omega))
-      (fun i hi => htl i (by omega)) (fun i hi => hlink i (by omega))
-    have hne (i : ℕ) (hi : i < n + 1) : seg i ≠ [] := fun h => by
-      have := hhd i hi
-      simp [h] at this
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-    refine ⟨?_, fun _ => ?_, fun _ => by
-        rw [List.getLast?_append_of_ne_nil _ (hne n (by omega)), htl n (by omega)]
-        rfl⟩
-    · cases n with
-      | zero => simpa using hseg 0 (by omega)
-      | succ m =>
-        exact isChain_append_of_eq hc (hseg (m + 1) (by omega)) (hl (by omega))
-          (hhd (m + 1) (by omega)) (hlink m (by omega))
-    · cases n with
-      | zero => simpa using hhd 0 (by omega)
-      | succ m =>
-        have hneL : (List.range (m + 1)).flatMap seg ≠ [] := by
-          rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-          exact List.append_ne_nil_of_right_ne_nil _ (hne m (by omega))
-        rw [List.head?_append_of_ne_nil _ hneL, hh (by omega)]
-
 private theorem tagAltAux_props {T : Type} (mk : ℕ → T) (sep : Point2D) (f : Bool → Point2D)
     (base : ℕ) (u : List Bool) :
     (tagAltAux mk sep f base u).head? = some (mk base, sep) ∧
@@ -350,28 +280,32 @@ private theorem tagAltAux_ne_nil {T : Type} (mk : ℕ → T) (sep : Point2D) (f 
 private theorem tagCurveP_chain_wf (p : OVInstance) (hA : p.left ≠ []) :
     (tagCurveP p).IsChain (fun a b => PWF p a ∧ PWF p b ∧
       PStep (2 * p.left.length) (OV.dim p) a.1 b.1) := by
-  refine isChain_and_mem ?_ (tagCurveP_mem_PWF p)
+  refine List.IsChain.imp_of_mem_imp
+    (fun _ _ ha hb h => ⟨tagCurveP_mem_PWF p _ ha, tagCurveP_mem_PWF p _ hb, h⟩) ?_
   dsimp only [tagCurveP]
   set N := 2 * p.left.length
-  set d := OV.dim p
-  have hN : 0 < N := by have := List.length_pos_of_ne_nil hA; omega
-  obtain ⟨hmid_c, hmid_h, hmid_l⟩ := isChain_flatMap_range (R := fun a b => PStep N d a.1 b.1)
-    (fun r => (.pWait r, wA) :: tagVgAAux r 0 (OV.padVec d (p.left.getD (r / 2) [])))
-    (fun r => (.pWait r, wA)) (fun r => (.pVec r (2 * d), ptSA)) (n := N)
-    (fun r hr => isChain_cons_tagAlt (R := PStep N d) _ _ _ _ _ (.waitVec r hr) fun k hk =>
-      .vecStep r k hr (by simpa using hk))
-    (fun _ _ => rfl)
-    (fun r _ => by
-      rw [List.getLast?_cons_of_ne_nil (tagAltAux_ne_nil _ _ _ _ _),
-        (tagAltAux_props _ _ _ _ _).2.1, OV.padVec_length, Nat.zero_add])
-    (fun r hr => .vecWait r (by omega))
-  exact isChain_append_of_eq (a := (.pVec (N - 1) (2 * d), ptSA))
-    (isChain_append_of_eq (List.isChain_cons_cons.mpr ⟨.startIn, List.isChain_singleton _⟩)
-      hmid_c rfl (hmid_h hN) .inWait)
+  have hN : 0 < N := Nat.mul_pos (by decide) (List.length_pos_of_ne_nil hA)
+  let seg : ℕ → List (PTag × Point2D) := fun r =>
+    (.pWait r, wA) :: tagVgAAux r 0 (OV.padVec (OV.dim p) (p.left.getD (r / 2) []))
+  have hlast (r : ℕ) : (seg r).getLast? = some (.pVec r (2 * OV.dim p), ptSA) := by
+    rw [List.getLast?_cons_of_ne_nil (tagAltAux_ne_nil _ _ _ _ _),
+      (tagAltAux_props _ _ _ _ _).2.1, OV.padVec_length, Nat.zero_add]
+  have hmid := List.isChain_flatMap_range (n := N) (f := seg) (fun _ _ => List.cons_ne_nil _ _)
+    (fun r hr => isChain_cons_tagAlt (R := PStep N (OV.dim p)) _ _ _ _ _ (.waitVec r hr)
+      fun k hk => .vecStep r k hr (by simpa using hk))
+    fun r hr _ hx _ hy => (Option.some.inj ((hlast r).symm.trans hx)) ▸
+      (Option.some.inj hy) ▸ .vecWait r (by omega)
+  refine ((by simp [PStep.startIn] : [(.pStart, sP), (.pGateIn, gateIn)].IsChain _).append hmid
+    fun _ hx _ hy => (Option.some.inj hx) ▸ (Option.some.inj
+      ((List.head?_flatMap_range (f := seg) hN (List.cons_ne_nil _ _)).symm.trans hy)) ▸
+        .inWait).append
     (List.isChain_cons_cons.mpr
       ⟨.waitOut, List.isChain_cons_cons.mpr ⟨.outEnd, List.isChain_singleton _⟩⟩)
-    (by simp only [List.getLast?_append, hmid_l hN, Option.some_or]) rfl
-    (by convert PStep.vecWait (N := N) (d := d) (N - 1) (by omega); omega)
+    fun _ hx _ hy => by
+      rw [Option.mem_def, List.getLast?_append,
+        List.getLast?_flatMap_range (f := seg) hN (List.cons_ne_nil _ _), hlast (N - 1)] at hx
+      rw [← Option.some.inj hx, ← Option.some.inj hy]
+      exact Nat.sub_add_cancel hN ▸ PStep.vecWait (N := N) (d := OV.dim p) (N - 1) (by omega)
 
 private theorem tagQBlock_props (p : OVInstance) (c : ℕ) :
     (tagQBlock p c).head? = some (.qTagL c, tagPt (decide (c % 2 = 1))) ∧
@@ -383,8 +317,7 @@ private theorem tagQBlock_props (p : OVInstance) (c : ℕ) :
   split_ifs with hgood
   · have hp := tagAltAux_props (QTag.qVec c) ptSB bPt 0
       (OV.padVec d (p.right.getD ((c - 2 * p.left.length) / 2) []))
-    refine ⟨rfl, by rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]; rfl,
-      fun y hy => ?_, ?_⟩
+    refine ⟨rfl, by simp [List.getLast?_cons_of_ne_nil], fun y hy => ?_, ?_⟩
     · simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hy
       rcases hy with (rfl | hy) | rfl
       · rfl
@@ -395,33 +328,42 @@ private theorem tagQBlock_props (p : OVInstance) (c : ℕ) :
         exact ⟨hgood.1, hgood.2, by omega, fun he => h2 (by simpa using he),
           fun t ht => h3 t (by simpa using ht)⟩
       · rfl
-    · exact isChain_append_of_eq
-        (isChain_cons_tagAlt (R := QStep d) _ _ _ _ _ (.tagLVec c) fun l hl =>
-          .vecStep c l (by simpa using hl))
-        (List.isChain_singleton _)
-        (by rw [List.getLast?_cons_of_ne_nil (tagAltAux_ne_nil _ _ _ _ _),
-          hp.2.1, OV.padVec_length, Nat.zero_add])
-        rfl (.vecTagR c)
+    · exact (isChain_cons_tagAlt (R := QStep d) _ _ _ _ _ (.tagLVec c) fun l hl =>
+        .vecStep c l (by simpa using hl)).append (List.isChain_singleton _) fun x hx y hy => by
+          rw [Option.mem_def, List.getLast?_cons_of_ne_nil (tagAltAux_ne_nil _ _ _ _ _),
+            hp.2.1, OV.padVec_length, Nat.zero_add, Option.some.injEq] at hx
+          rw [Option.mem_def, List.head?_cons, Option.some.injEq] at hy
+          exact hx ▸ hy ▸ .vecTagR c
   · refine ⟨rfl, rfl, fun y hy => ?_, by simp [QStep.tagLBad, QStep.badTagR]⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl | rfl <;> rfl
 
 private theorem tagCurveQ_chain_wf (p : OVInstance) (hA : p.left ≠ []) :
     (tagCurveQ p).IsChain (fun a b => QWF p a ∧ QWF p b ∧ QStep (OV.dim p) a.1 b.1) := by
-  obtain ⟨hc, hh, _⟩ := isChain_flatMap_range (R := fun a b => QStep (OV.dim p) a.1 b.1)
-    (fun c => tagQBlock p c ++ [(.qWait (c + 1), wB)])
-    (fun c => (.qTagL c, tagPt (decide (c % 2 = 1)))) (fun c => (.qWait (c + 1), wB))
-    (n := 4 * p.left.length + 2 * p.right.length)
-    (fun c _ => isChain_append_of_eq (tagQBlock_props p c).2.2.2 (List.isChain_singleton _)
-      (tagQBlock_props p c).2.1 rfl (.tagRWait c))
-    (fun c _ => by simp only [List.head?_append, (tagQBlock_props p c).1, Option.some_or])
-    (fun c _ => by simp) (fun c _ => .waitTagL (c + 1))
-  refine isChain_and_mem (show (tagCurveQ p).IsChain _ from
-    isChain_append_of_eq (List.isChain_singleton (QTag.qWait 0, wB)) hc rfl
-      (hh (by have := List.length_pos_of_ne_nil hA; omega)) (.waitTagL 0)) fun y hy => ?_
-  simp only [tagCurveQ, List.mem_cons, List.mem_flatMap, List.mem_append, List.not_mem_nil,
-    or_false] at hy
-  rcases hy with rfl | ⟨c, _, hy | rfl⟩ <;> first | rfl | exact (tagQBlock_props p c).2.2.1 y hy
+  let seg : ℕ → List (QTag × Point2D) := fun c => tagQBlock p c ++ [(.qWait (c + 1), wB)]
+  have hhd (c : ℕ) : (seg c).head? = some (.qTagL c, tagPt (decide (c % 2 = 1))) := by
+    simp [seg, (tagQBlock_props p c).1]
+  have hne (c : ℕ) : seg c ≠ [] := List.append_ne_nil_of_right_ne_nil _ (by simp)
+  have hpos : 0 < 4 * p.left.length + 2 * p.right.length :=
+    Nat.add_pos_left (Nat.mul_pos (by decide) (List.length_pos_of_ne_nil hA)) _
+  have hQ : (tagCurveQ p).IsChain (fun a b => QStep (OV.dim p) a.1 b.1) :=
+    List.isChain_cons.mpr
+      ⟨fun _ hy => (Option.some.inj
+        (((List.head?_flatMap_range (f := seg) hpos (hne 0)).trans (hhd 0)).symm.trans hy)) ▸
+          .waitTagL 0,
+      List.isChain_flatMap_range (f := seg) (fun c _ => hne c)
+        (fun c _ => (tagQBlock_props p c).2.2.2.append (List.isChain_singleton _)
+          fun _ hx _ hy => (Option.some.inj ((tagQBlock_props p c).2.1.symm.trans hx)) ▸
+            (Option.some.inj hy) ▸ .tagRWait c)
+        fun c _ _ hx _ hy => by
+          simp only [Option.mem_def, seg, List.getLast?_append, List.getLast?_singleton,
+            Option.some_or, hhd, Option.some.injEq] at hx hy
+          exact hx ▸ hy ▸ .waitTagL (c + 1)⟩
+  have hmem (y : QTag × Point2D) (hy : y ∈ tagCurveQ p) : QWF p y := by
+    simp only [tagCurveQ, List.mem_cons, List.mem_flatMap, List.mem_append, List.not_mem_nil,
+      or_false] at hy
+    rcases hy with rfl | ⟨c, _, h' | rfl⟩ <;> first | rfl | exact (tagQBlock_props p c).2.2.1 _ h'
+  exact hQ.imp_of_mem_imp fun _ _ ha hb h => ⟨hmem _ ha, hmem _ hb, h⟩
 
 private def SafePos (p : OVInstance) : PTag × Point2D → QTag × Point2D → Prop
   | (.pStart, _), _ => True
@@ -513,32 +455,41 @@ private theorem parity_eq_of_compat_pVec_qVec {p : OVInstance} {r k c l : ℕ} {
       rw [hau] at hd <;> exact absurd hd (by decide)
   · omega
 
+private theorem not_safePos_vec_end {p : OVInstance} {r c l : ℕ} {pa pb : Point2D}
+    (hsafe : SafePos p (.pVec r (2 * OV.dim p), pa) (.qVec c l, pb))
+    (hl : l = 2 * OV.dim p) : False := by
+  obtain ⟨_, _, _, heq⟩ := hsafe
+  obtain ⟨t, ht, h2, _, _⟩ := heq hl.symm
+  omega
+
+private theorem not_compat_gateOut_q {p : OVInstance} {tb : QTag} {pb : Point2D}
+    (hb : QWF p (tb, pb)) (hpar : ∀ c, tb = .qTagL c ∨ tb = .qTagR c → c % 2 = 1)
+    (hd : pointDistSq gateOut pb ≤ thrSq) : False := by
+  cases tb with
+  | qWait _ | qBad _ => exact absurd (hb ▸ hd) (by decide)
+  | qTagL c => exact not_compat_gateOut_odd_tag (hpar c (Or.inl rfl)) (hb ▸ hd)
+  | qTagR c => exact not_compat_gateOut_odd_tag (hpar c (Or.inr rfl)) (hb ▸ hd)
+  | qVec _ _ => exact (not_compat_gate_qVec hb).2 hd
+
 private theorem safePos_stepLeft {p : OVInstance} (hno : p ∉ OV)
-    {a₁ a₂ : PTag × Point2D} {b : QTag × Point2D}
-    (ha₂ : PWF p a₂) (hb : QWF p b) (hstep : PStep (2 * p.left.length) (OV.dim p) a₁.1 a₂.1)
-    (hsafe : SafePos p a₁ b) (hd : pointDistSq a₂.2 b.2 ≤ thrSq) : SafePos p a₂ b := by
-  rcases a₁ with ⟨ta₁, pa₁⟩
-  rcases a₂ with ⟨ta₂, pa₂⟩
-  rcases b with ⟨tb, pb⟩
-  simp only at hstep hd
+    {ta₁ ta₂ : PTag} {pa₁ pa₂ : Point2D} {tb : QTag} {pb : Point2D}
+    (ha₂ : PWF p (ta₂, pa₂)) (hb : QWF p (tb, pb))
+    (hstep : PStep (2 * p.left.length) (OV.dim p) ta₁ ta₂)
+    (hsafe : SafePos p (ta₁, pa₁) (tb, pb)) (hd : pointDistSq pa₂ pb ≤ thrSq) :
+    SafePos p (ta₂, pa₂) (tb, pb) := by
   cases hstep with
   | startIn =>
-    rw [ha₂] at hd
     cases tb with
-    | qWait _ | qBad _ =>
-      rw [hb] at hd
-      exact absurd hd (by decide)
-    | qTagL c | qTagR c => exact odd_of_compat_gateIn_tag (hb ▸ hd)
-    | qVec _ _ => exact absurd hd (not_compat_gate_qVec hb).1
+    | qWait _ | qBad _ => exact absurd (hb ▸ ha₂ ▸ hd) (by decide)
+    | qTagL c | qTagR c => exact odd_of_compat_gateIn_tag (hb ▸ ha₂ ▸ hd)
+    | qVec _ _ => exact absurd (ha₂ ▸ hd) (not_compat_gate_qVec hb).1
   | inWait =>
     cases tb <;> simp only [SafePos] at hsafe ⊢ <;> simpa only [Nat.zero_add] using hsafe
   | waitVec r hr =>
     cases tb with
     | qWait _ => exact absurd hsafe id
     | qTagL c | qTagR c => exact absurd (hb ▸ hd) (not_compat_pVec_tag ha₂ _)
-    | qBad _ =>
-      rw [ha₂.2.2.1 rfl, hb] at hd
-      exact absurd hd (by decide)
+    | qBad _ => exact absurd (hb ▸ ha₂.2.2.1 rfl ▸ hd) (by decide)
     | qVec c l =>
       refine ⟨hsafe, parity_eq_of_compat_pVec_qVec ha₂ hb hd, Nat.zero_le l, fun _ => ?_⟩
       obtain ⟨t, ht, h1, h2⟩ := exists_collision_of_not_OV hno hr hb.1 hb.2.1
@@ -552,26 +503,22 @@ private theorem safePos_stepLeft {p : OVInstance} (hno : p ∉ OV)
       omega
     | _ => exact absurd hsafe id
   | vecWait r hr =>
-    rw [ha₂.1] at hd
     cases tb with
-    | qWait _ =>
-      rw [hb] at hd
-      exact absurd hd (by decide)
+    | qWait _ => exact absurd (hb ▸ ha₂.1 ▸ hd) (by decide)
     | qVec c l =>
-      obtain ⟨_, _, hle, heq⟩ := hsafe
-      obtain ⟨t, ht, h2, _, _⟩ := heq (by have := hb.2.2.1; omega)
-      omega
+      have hl : l = 2 * OV.dim p := by
+        have := hb.2.2.1
+        have := hsafe.2.2.1
+        omega
+      exact absurd (not_safePos_vec_end hsafe hl) id
     | _ => exact absurd hsafe id
   | waitOut =>
-    rw [ha₂] at hd
-    cases tb with
-    | qTagL c | qTagR c =>
-      exact absurd (hb ▸ hd) (not_compat_gateOut_odd_tag (by simp only [SafePos] at hsafe; omega))
-    | qBad _ =>
-      rw [hb] at hd
-      exact absurd hd (by decide)
-    | qVec _ _ => exact absurd hd (not_compat_gate_qVec hb).2
-    | qWait _ => exact absurd hsafe id
+    exact absurd (not_compat_gateOut_q hb (fun c hc => by
+      rcases hc with rfl | rfl
+      · simp only [SafePos] at hsafe
+        omega
+      · simp only [SafePos] at hsafe
+        omega) (ha₂ ▸ hd)) id
   | outEnd => exact absurd hsafe id
 
 private theorem safePos_stepRight {p : OVInstance} {ta : PTag} {pa : Point2D}
@@ -601,23 +548,14 @@ private theorem safePos_stepBoth {p : OVInstance} (hno : p ∉ OV)
     (hsafe : SafePos p (ta₁, pa₁) (tb₁, pb₁)) (hd : pointDistSq pa₂ pb₂ ≤ thrSq) :
     SafePos p (ta₂, pa₂) (tb₂, pb₂) := by
   cases hA with
-  | startIn => exact safePos_stepLeft (a₁ := (.pStart, pa₁)) hno ha₂ hb₂ .startIn trivial hd
-  | inWait =>
-    cases hB <;> simp only [SafePos] at hsafe ⊢ <;>
+  | startIn => exact safePos_stepLeft (pa₁ := pa₁) hno ha₂ hb₂ .startIn trivial hd
+  | inWait => cases hB <;> simp only [SafePos] at hsafe ⊢ <;>
       first | simpa only [Nat.zero_add] using hsafe | exact absurd (hb₂ ▸ ha₂.1 ▸ hd) (by decide)
-  | waitVec r hr =>
-    cases hB with
-    | tagRWait c => simp only [SafePos] at hsafe ⊢; omega
-    | tagLVec c =>
-      obtain ⟨t, ht, h1, h2⟩ := exists_collision_of_not_OV hno hr hb₂.1 hb₂.2.1
-      exact ⟨hsafe, rfl, le_refl 0, fun _ => ⟨t, ht, Nat.zero_le _, h1, h2⟩⟩
-    | vecStep c l hl =>
-      exact ⟨hsafe, parity_eq_of_compat_pVec_qVec ha₂ hb₂ hd, Nat.zero_le _, fun h => by omega⟩
-    | waitTagL _ => exact absurd hsafe id
-    | tagLBad _ => exact absurd (hb₂ ▸ ha₂.2.2.1 rfl ▸ hd) (by decide)
-    | badTagR _ | vecTagR _ => exact absurd (hb₂ ▸ hd) (not_compat_pVec_tag ha₂ _)
-  | vecStep r k hr hk =>
-    cases hB with
+  | waitVec r hr => cases hB with
+    | waitTagL _ => exact hsafe.elim
+    | tagRWait c => exact (by omega : (r + c) % 2 = 1 → (r + (c + 1)) % 2 = 0) hsafe
+    | _ => exact safePos_stepLeft (pa₁ := pa₁) hno ha₂ hb₂ (.waitVec r hr) hsafe hd
+  | vecStep r k hr hk => cases hB with
     | waitTagL _ | vecTagR _ => exact absurd (hb₂ ▸ hd) (not_compat_pVec_tag ha₂ _)
     | vecStep c l hl =>
       obtain ⟨hparC, hparKL, hle, heq⟩ := hsafe
@@ -627,28 +565,17 @@ private theorem safePos_stepBoth {p : OVInstance} (hno : p ∉ OV)
       · rw [ha₂.2.2.2 t (by omega), hb₂.2.2.2.2 t (by omega), hu, hv] at hd
         exact absurd hd (by decide)
       · exact ⟨t, ht, by omega, hu, hv⟩
-    | _ => exact absurd hsafe id
-  | vecWait r hr =>
-    cases hB with
-    | waitTagL c => simp only [SafePos] at hsafe ⊢; omega
-    | vecStep c l hl =>
-      obtain ⟨_, _, hle, heq⟩ := hsafe
-      obtain ⟨t, ht, h2, _, _⟩ := heq (by have := hb₁.2.2.1; omega)
-      omega
-    | vecTagR c =>
-      obtain ⟨_, _, _, heq⟩ := hsafe
-      obtain ⟨t, ht, h2, _, _⟩ := heq rfl
-      omega
-    | _ => exact absurd hsafe id
-  | waitOut =>
-    cases hB with
-    | tagRWait _ | tagLBad _ => exact absurd (hb₂ ▸ ha₂ ▸ hd) (by decide)
-    | badTagR c | vecTagR c =>
-      exact absurd (hb₂ ▸ ha₂ ▸ hd)
-        (not_compat_gateOut_odd_tag (by simp only [SafePos] at hsafe; omega))
-    | tagLVec _ | vecStep _ _ _ => exact absurd (ha₂ ▸ hd) (not_compat_gate_qVec hb₂).2
-    | waitTagL _ => exact absurd hsafe id
-  | outEnd => exact absurd hsafe id
+    | _ => exact hsafe.elim
+  | vecWait r hr => cases hB with
+    | waitTagL c => exact (by omega : (r + c) % 2 = 0 → (r + 1 + c) % 2 = 1) hsafe
+    | vecStep _ l _ => exact (not_safePos_vec_end hsafe (le_antisymm hb₁.2.2.1 hsafe.2.2.1)).elim
+    | vecTagR _ => exact (not_safePos_vec_end hsafe rfl).elim
+    | _ => exact hsafe.elim
+  | waitOut => cases hB with
+    | waitTagL _ => exact hsafe.elim
+    | tagRWait _ => exact absurd (hb₂ ▸ ha₂ ▸ hd) (by decide)
+    | _ => exact safePos_stepLeft (pa₁ := pa₁) hno ha₂ hb₂ .waitOut hsafe hd
+  | outEnd => exact hsafe.elim
 
 /-- Soundness of `ovToFrechet`: when `p ∉ OV`, no discrete Fréchet walk exists within `thrSq`. -/
 theorem ovToFrechet_soundness {p : OVInstance} (hno : p ∉ OV) :
@@ -656,32 +583,23 @@ theorem ovToFrechet_soundness {p : OVInstance} (hno : p ∉ OV) :
       (ovToFrechet p).fst (ovToFrechet p).snd := by
   by_cases hemp : p.left = [] ∨ p.right = []
   · rw [ovToFrechet_of_empty hemp]
-    intro hw
-    cases hw
+    rintro (_ | _)
     exact absurd (by assumption) (by decide)
   · rw [not_or] at hemp
     have hne : (p.left.isEmpty || p.right.isEmpty) = false := by simp [hemp.1, hemp.2]
-    have hthr : (ovToFrechet p).thresholdSq = thrSq := by simp [ovToFrechet, hne]
-    rw [hthr, ← map_snd_tagCurveP p hne, ← map_snd_tagCurveQ p hne, walksUnder_map_iff]
-    refine not_walksUnder_of_barrier (Safe := fun a b => PWF p a ∧ QWF p b ∧ SafePos p a b)
+    rw [show (ovToFrechet p).thresholdSq = thrSq by simp [ovToFrechet, hne],
+      ← map_snd_tagCurveP p hne, ← map_snd_tagCurveQ p hne, walksUnder_map_iff]
+    exact not_walksUnder_of_barrier (Safe := fun a b => PWF p a ∧ QWF p b ∧ SafePos p a b)
       (tagCurveP_chain_wf p hemp.1) (tagCurveQ_chain_wf p hemp.1)
-      (fun _ _ _ ⟨_, ha₂, hs⟩ ⟨_, hb, hsf⟩ hd =>
-        ⟨ha₂, hb, safePos_stepLeft hno ha₂ hb hs hsf hd⟩)
-      (fun ⟨_, _⟩ ⟨_, _⟩ ⟨_, _⟩ ⟨_, hb₂, hs⟩ ⟨ha, _, hsf⟩ hd =>
-        ⟨ha, hb₂, safePos_stepRight ha hb₂ hs hsf hd⟩)
-      (fun ⟨_, _⟩ ⟨_, _⟩ ⟨_, _⟩ ⟨_, _⟩ ⟨_, ha₂, hA⟩ ⟨hb₁, hb₂, hB⟩ ⟨_, _, hsf⟩ hd =>
+      (fun _ _ _ ⟨_, ha₂, hs⟩ ⟨_, hb, hsf⟩ hd => ⟨ha₂, hb, safePos_stepLeft hno ha₂ hb hs hsf hd⟩)
+      (fun _ _ _ ⟨_, hb₂, hs⟩ ⟨ha, _, hsf⟩ hd => ⟨ha, hb₂, safePos_stepRight ha hb₂ hs hsf hd⟩)
+      (fun _ _ _ _ ⟨_, ha₂, hA⟩ ⟨hb₁, hb₂, hB⟩ ⟨_, _, hsf⟩ hd =>
         ⟨ha₂, hb₂, safePos_stepBoth hno ha₂ hb₁ hb₂ hA hB hsf hd⟩)
-      (fun a b ha hb => by
-        simp only [tagCurveP, List.cons_append, List.head?_cons, Option.some.injEq] at ha
-        simp only [tagCurveQ, List.head?_cons, Option.some.injEq] at hb
-        subst ha
-        subst hb
-        exact ⟨rfl, rfl, trivial⟩)
-      (fun a _ ha _ h => by
-        simp only [tagCurveP, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _),
-          List.getLast?_cons_cons, List.getLast?_singleton, Option.some.injEq] at ha
-        subst ha
-        exact h.2.2)
+      (fun _ _ ha hb => (Option.some.inj ha) ▸ (Option.some.inj hb) ▸ ⟨rfl, rfl, trivial⟩)
+      (fun _ _ ha _ h => by
+        simp only [tagCurveP, List.getLast?_append, List.getLast?_cons_cons,
+          List.getLast?_singleton, Option.some_or, Option.some.injEq] at ha
+        exact (ha ▸ h.2.2 : SafePos p (.pEnd, sP) _))
 
 /-- **Exact equivalence (`OV → Discrete Fréchet Distance`).** For every `OV` instance `p`,
 `ovToFrechet p` admits a discrete Fréchet walk within `thresholdSq` iff `p ∈ OV`. -/
@@ -969,7 +887,6 @@ private theorem exists_computableInO_ovFrechetFst :
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E)
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E) := by
   obtain ⟨Em, hmid⟩ := OV.exists_computableInO_streamOV (side := fun p => p.left)
-    (fun _ => by omega)
     (fun p => listMax_le fun v hv =>
       le_listMax (f := List.length) (List.mem_append_left p.right hv))
     encOV_left_inO computableInPolyTime_emitA
@@ -989,11 +906,9 @@ private theorem exists_computableInO_ovFrechetSnd :
       encOV encBits
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E)
       (fun p => (p.left.length + p.right.length + 1) * (OV.dim p + 1) ^ E) := by
-  obtain ⟨Eb, hbad⟩ := OV.exists_computableInO_repBlock (K := 1) (fun _ => by omega)
-    OV.computableInO_lenA
+  obtain ⟨Eb, hbad⟩ := OV.exists_computableInO_repBlock OV.computableInO_lenA
     (by polytime : ComputableInPolyTime (fun _ : ℕ => encList encPoint2D badPair) encUnary encBits)
   obtain ⟨Eg, hgood⟩ := OV.exists_computableInO_streamOV (side := fun p => p.right)
-    (fun _ => by omega)
     (fun p => listMax_le fun v hv =>
       le_listMax (f := List.length) (List.mem_append_right p.left hv))
     encOV_right_inO computableInPolyTime_emitB
@@ -1021,30 +936,12 @@ theorem OV.exists_computableInO_ovToFrechet :
     (ComputableInOWithOutput.const (encMid := encProd encBits (encProd encBits encNat))
       (encList encPoint2D [⟨0, 0⟩], (encList encPoint2D [⟨200, 0⟩], FrechetReduction.thrSq)))
     hbody
-  have henc_eq (p : OVInstance) :
-      encFrechetInstance (FrechetReduction.ovToFrechet p) =
-        encProd encBits (encProd encBits encNat)
-          (if p.left.isEmpty || p.right.isEmpty then
-            (encList encPoint2D [⟨0, 0⟩], (encList encPoint2D [⟨200, 0⟩], FrechetReduction.thrSq))
-           else
-            (encList encPoint2D
-              ([FrechetReduction.sP, FrechetReduction.gateIn, FrechetReduction.wA] ++
-                p.left.flatMap (fun a => FrechetReduction.vgA (OV.padVec (OV.dim p) a) ++
-                  [FrechetReduction.wA] ++ FrechetReduction.vgA (OV.padVec (OV.dim p) a) ++
-                  [FrechetReduction.wA]) ++ [FrechetReduction.gateOut, FrechetReduction.sP]),
-             (encList encPoint2D
-              ([FrechetReduction.wB] ++
-                (List.replicate p.left.length FrechetReduction.badPair).flatten ++
-                p.right.flatMap (fun b => FrechetReduction.vgB (OV.padVec (OV.dim p) b) false ++
-                  [FrechetReduction.wB] ++ FrechetReduction.vgB (OV.padVec (OV.dim p) b) true ++
-                  [FrechetReduction.wB]) ++
-                (List.replicate p.left.length FrechetReduction.badPair).flatten),
-              FrechetReduction.thrSq))) := by
-    by_cases h : p.left.isEmpty || p.right.isEmpty <;>
-      simp [h, FrechetReduction.ovToFrechet, encFrechetInstance_apply, encFrechetInstanceFields,
-        encProd_apply]
   set E := max E1 E2 + 1
-  refine ⟨E, (hcomb.of_enc_eq henc_eq).mono 16 (fun p => ?_) (fun p => ?_)⟩
+  refine ⟨E, (hcomb.of_enc_eq (g := FrechetReduction.ovToFrechet) (encC := encFrechetInstance)
+    fun p => by
+      by_cases h : p.left.isEmpty || p.right.isEmpty <;>
+        simp [h, FrechetReduction.ovToFrechet, encFrechetInstance_apply, encFrechetInstanceFields,
+          encProd_apply]).mono 16 (fun p => ?_) (fun p => ?_)⟩
   all_goals
     set N := p.left.length + p.right.length
     set d := OV.dim p
@@ -1065,7 +962,7 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_discreteFrechet2D {ε : ℝ} (h�
       ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - min ε 1) * (OV.dim p + 1) ^ e := by
   obtain ⟨E, hred⟩ := OV.exists_computableInO_ovToFrechet
   exact ⟨2 * E, OV.decidableInTimeO_of_reduction
-    FrechetReduction.ovToFrechet_mem_DiscreteFrechet2D_iff hred hε hF⟩
+    FrechetReduction.ovToFrechet_mem_DiscreteFrechet2D_iff hred hε.le hF⟩
 
 /-- **Conditional `OVH` hardness of 2D discrete Fréchet distance (`DiscreteFrechet2D`,
 encoding-length form, original 14-point lattice layout inspired by [Bringmann2014]).** Under
