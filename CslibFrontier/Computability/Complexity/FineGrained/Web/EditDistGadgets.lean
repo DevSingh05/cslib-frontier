@@ -15,9 +15,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Foundations.Data.List.ReplicateGuard
 import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 import CslibFrontier.Algorithms.Lean.EditDistance.PatternMatching
-import CslibFrontier.Foundations.Data.List.ReplicateGuard
 import Mathlib.Tactic.Ring
 
 /-!
@@ -33,8 +33,10 @@ or exact gadget parameters; see `#3037` and `#18763`):
    `encEditDistFin12` over `Fin 12`.
 2. **Coordinate, vector, and normalized gadgets over `Fin 12`**: `cgA`, `cgB`, `vgA`, `vgB`,
    `nvgA`, `nvgB`, `dummyB`, `padBlock`, `wrapBlock`, together with exact completeness and
-   soundness thresholds separating orthogonal (`≤ 11 * d + 6`) from non-orthogonal (`≥ 11 * d + 7`)
-   vector pairs.
+   soundness thresholds separating orthogonal (`≤ 11 * d + 6`) from non-orthogonal (`≥ 11 * d + 7`,
+   under the dimension guard `u.length ≤ d` so padding does not truncate active coordinates; for
+   example, at `d = 0` with `u = v = [true]`, truncation yields the empty-vector gadgets at
+   distance `6 < 7 = vecLen 0`) vector pairs.
 
 ## References
 
@@ -115,9 +117,8 @@ namespace EditDistReduction
   | true => [2, 1]
 
 /-- Vector core concatenating `[3, 3]` separators with per-coordinate gadgets `cg`. -/
-@[expose] def vgCore (cg : Bool → List (Fin 12)) : List Bool → List (Fin 12)
-  | [] => [3, 3]
-  | b :: bs => [3, 3] ++ cg b ++ vgCore cg bs
+@[expose] def vgCore (cg : Bool → List (Fin 12)) (bs : List Bool) : List (Fin 12) :=
+  ForMathlib.List.sepFlatMap [3, 3] cg bs
 
 /-- Left vector core `vgA`. -/
 abbrev vgA (u : List Bool) : List (Fin 12) := vgCore cgA u
@@ -150,12 +151,8 @@ abbrev vgB (v : List Bool) : List (Fin 12) := vgCore cgB v
 @[simp] theorem cgB_length (b : Bool) : (cgB b).length = 2 := by cases b <;> rfl
 
 theorem vgCore_length {cg : Bool → List (Fin 12)} (h : ∀ b, (cg b).length = 2) (bs : List Bool) :
-    (vgCore cg bs).length = 4 * bs.length + 2 := by
-  induction bs with
-  | nil => rfl
-  | cons b bs ih =>
-    simp only [vgCore, List.length_append, List.length_cons, List.length_nil, h, ih]
-    omega
+    (vgCore cg bs).length = 4 * bs.length + 2 :=
+  ForMathlib.List.sepFlatMap_length [3, 3] fun b _ => h b
 
 @[simp] theorem nvgA_length (d : ℕ) (u : List Bool) : (nvgA d u).length = vecLen d := by
   simp only [nvgA, vecLen, List.length_append, List.length_replicate, vgCore_length cgA_length,
@@ -178,37 +175,32 @@ theorem wrapBlock_length (d : ℕ) {B : List (Fin 12)} (hB : B.length = vecLen d
   simp only [wrapBlock, List.length_append, List.length_replicate, hB]
   omega
 
+private theorem vgCore_mem_or {cg : Bool → List (Fin 12)} {P : Fin 12 → Prop}
+    (h3 : P 3) (hcg : ∀ b, ∀ c ∈ cg b, P c) {bs : List Bool} {c : Fin 12}
+    (hc : c ∈ vgCore cg bs) : P c := by
+  rcases ForMathlib.List.mem_sepFlatMap.mp hc with h | ⟨b, _, h⟩
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl <;> exact h3
+  · exact hcg b c h
+
 /-- Every symbol of `vgA u` lies in `{0, 1, 3}`. -/
 theorem vgA_mem_vals (u : List Bool) {c : Fin 12} (hc : c ∈ vgA u) :
-    c = 0 ∨ c = 1 ∨ c = 3 := by
-  induction u with
-  | nil =>
-    simp only [vgCore, List.mem_cons, List.not_mem_nil, or_false] at hc
-    rcases hc with rfl | rfl <;> simp
-  | cons a u ih =>
-    simp only [vgCore, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc
-    rcases hc with ((rfl | rfl) | h) | h
-    · right; right; rfl
-    · right; right; rfl
-    · cases a <;> simp only [cgA, List.mem_cons, List.not_mem_nil, or_false] at h <;>
-        rcases h with rfl | rfl <;> simp
-    · exact ih h
+    c = 0 ∨ c = 1 ∨ c = 3 :=
+  vgCore_mem_or (P := fun c => c = 0 ∨ c = 1 ∨ c = 3) (Or.inr (Or.inr rfl)) (fun b c h => by
+    cases b <;> simp only [cgA, List.mem_cons, List.not_mem_nil, or_false] at h <;>
+      rcases h with rfl | rfl <;> decide) hc
 
 /-- Every symbol of `vgB v` lies in `{0, 1, 2, 3}`. -/
 theorem vgB_mem_vals (v : List Bool) {c : Fin 12} (hc : c ∈ vgB v) :
-    c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 := by
-  induction v with
-  | nil =>
-    simp only [vgCore, List.mem_cons, List.not_mem_nil, or_false] at hc
-    rcases hc with rfl | rfl <;> simp
-  | cons b v ih =>
-    simp only [vgCore, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc
-    rcases hc with ((rfl | rfl) | h) | h
-    · right; right; right; rfl
-    · right; right; right; rfl
-    · cases b <;> simp only [cgB, List.mem_cons, List.not_mem_nil, or_false] at h <;>
-        rcases h with rfl | rfl <;> simp
-    · exact ih h
+    c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 :=
+  vgCore_mem_or (P := fun c => c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3) (Or.inr (Or.inr (Or.inr rfl)))
+    (fun b c h => by
+      cases b <;> simp only [cgB, List.mem_cons, List.not_mem_nil, or_false] at h <;>
+        rcases h with rfl | rfl <;> decide) hc
+
+private theorem vgCore_cons (cg : Bool → List (Fin 12)) (b : Bool) (bs : List Bool) :
+    vgCore cg (b :: bs) = [3, 3] ++ cg b ++ vgCore cg bs :=
+  ForMathlib.List.sepFlatMap_cons ..
 
 private theorem editDist_cg (a b : Bool) :
     editDist Costs.unit (cgA a) (cgB b) = if a = true ∧ b = true then 2 else 1 := by
@@ -239,51 +231,33 @@ theorem editDist_vg_le_of_orthogonal {u v : List Bool} (hlen : u.length = v.leng
       have hcg : editDist Costs.unit (cgA a) (cgB b) = 1 := by rw [editDist_cg, ite_eq_right h0]
       have h3 : editDist Costs.unit ([3, 3] : List (Fin 12)) [3, 3] = 0 := editDist_unit_self _
       have hih := ih hlen' horth'
-      change editDist Costs.unit ([3, 3] ++ cgA a ++ vgA u) ([3, 3] ++ cgB b ++ vgB v) ≤
-        (a :: u).length
-      rw [List.length_cons]
+      simp only [vgA, vgB] at hstep hih ⊢
+      rw [vgCore_cons, vgCore_cons, List.length_cons]
       omega
 
 /-- Compressed right core obtained by deleting the `vgA`-absent symbol `2`. -/
-private def vgB' : List Bool → List (Fin 12)
-  | [] => [3, 3]
-  | b :: bs => [3, 3, if b then 1 else 0] ++ vgB' bs
+private abbrev vgB' (v : List Bool) : List (Fin 12) :=
+  ForMathlib.List.sepFlatMap [3, 3] (fun b => [if b then 1 else 0]) v
 
 private theorem filter_ne_two_vgB (v : List Bool) : (vgB v).filter (· ≠ 2) = vgB' v := by
-  have hF : (([3, 3] ++ cgB false).filter (· ≠ 2)) = [3, 3, 0] := by decide
-  have hT : (([3, 3] ++ cgB true).filter (· ≠ 2)) = [3, 3, 1] := by decide
-  induction v with
-  | nil => decide
-  | cons b v ih =>
-    cases b <;>
-      simp only [vgCore, vgB', List.filter_append, hF, hT, ih, Bool.false_eq_true, ↓reduceIte]
+  rw [vgB, vgCore, ForMathlib.List.filter_sepFlatMap]
+  have hsep : ([3, 3] : List (Fin 12)).filter (· ≠ 2) = [3, 3] := by decide
+  rw [hsep]
+  congr 1
+  funext b
+  cases b <;> decide
 
-private theorem vgB'_length (v : List Bool) : (vgB' v).length = 3 * v.length + 2 := by
-  induction v with
-  | nil => rfl
-  | cons b v ih =>
-    simp only [vgB', List.length_append, List.length_cons, List.length_nil, ih]
-    omega
+private theorem vgB'_length (v : List Bool) : (vgB' v).length = 3 * v.length + 2 :=
+  ForMathlib.List.sepFlatMap_length [3, 3]
+    (f := fun b : Bool => [if b then (1 : Fin 12) else 0]) (k := 1) fun _ _ => rfl
 
 private theorem vgB'_count_three (v : List Bool) : (vgB' v).count 3 = 2 * v.length + 2 := by
-  induction v with
-  | nil => decide
-  | cons b v ih =>
-    have h0 : ([3, 3, (0 : Fin 12)] : List (Fin 12)).count 3 = 2 := by decide
-    have h1 : ([3, 3, (1 : Fin 12)] : List (Fin 12)).count 3 = 2 := by decide
-    cases b <;>
-      simp only [vgB', List.count_append, h0, h1, ih, List.length_cons, Bool.false_eq_true,
-        ↓reduceIte] <;> omega
+  simpa [vgB'] using ForMathlib.List.count_sepFlatMap (3 : Fin 12) [3, 3]
+    (f := fun b => [if b then (1 : Fin 12) else 0]) (xs := v) fun b _ => by cases b <;> decide
 
 private theorem vgA_count_three (u : List Bool) : (vgA u).count 3 = 2 * u.length + 2 := by
-  induction u with
-  | nil => decide
-  | cons a u ih =>
-    have h3 : ([3, 3] : List (Fin 12)).count 3 = 2 := by decide
-    have hF : (cgA false).count 3 = 0 := by decide
-    have hT : (cgA true).count 3 = 0 := by decide
-    cases a <;>
-      simp only [vgCore, List.count_append, h3, hF, hT, ih, List.length_cons] <;> omega
+  simpa [vgA, vgCore] using ForMathlib.List.count_sepFlatMap (3 : Fin 12) [3, 3] (f := cgA)
+    (xs := u) fun a _ => by cases a <;> decide
 
 private theorem orthogonal_of_vgB'_sublist_vgA {u v : List Bool} (hlen : u.length = v.length)
     (hsub : vgB' v <+ vgA u) : OV.Orthogonal u v := by
@@ -294,11 +268,13 @@ private theorem orthogonal_of_vgB'_sublist_vgA {u v : List Bool} (hlen : u.lengt
   | cons a u ih => cases v with
     | nil => simp at hlen
     | cons b v =>
-      simp only [vgB', vgCore, List.cons_append, List.nil_append] at hsub
+      simp only [vgB', vgA, vgCore, ForMathlib.List.sepFlatMap_cons,
+        List.cons_append, List.nil_append] at hsub
       have h1 : (if b then (1 : Fin 12) else 0) :: vgB' v <+ cgA a ++ vgA u :=
         hsub.of_cons_cons.of_cons_cons
       have htail : vgB' v <+ vgA u := by
-        obtain ⟨rest, hrest⟩ : ∃ rest, vgB' v = 3 :: rest := by cases v <;> exact ⟨_, rfl⟩
+        obtain ⟨rest, hrest⟩ : ∃ rest, vgB' v = 3 :: rest := by
+          cases v <;> simp [vgB', ForMathlib.List.sepFlatMap]
         have h2 : 3 :: rest <+ cgA a ++ vgA u := hrest ▸ List.sublist_of_cons_sublist h1
         rw [hrest]
         cases a <;> exact (h2.of_cons_of_ne (by decide)).of_cons_of_ne (by decide)
@@ -308,7 +284,8 @@ private theorem orthogonal_of_vgB'_sublist_vgA {u v : List Bool} (hlen : u.lengt
         simp only [cgA, ↓reduceIte, List.cons_append, List.nil_append] at h1
         have h2 : (1 : Fin 12) :: vgB' v <+ vgA u :=
           (h1.of_cons_of_ne (by decide)).of_cons_of_ne (by decide)
-        have hdrop : vgA u = 3 :: 3 :: (vgA u).drop 2 := by cases u <;> rfl
+        have hdrop : vgA u = 3 :: 3 :: (vgA u).drop 2 := by
+          cases u <;> simp [vgA, vgCore, ForMathlib.List.sepFlatMap]
         have h3 := List.sublist_of_cons_sublist
           (((hdrop ▸ h2).of_cons_of_ne (by decide)).of_cons_of_ne (by decide))
         have hcnt := congrArg (List.count (3 : Fin 12)) hdrop
@@ -471,7 +448,10 @@ private theorem nvg_middle_lower {d : ℕ} {u v : List Bool}
       rw [OV.padVec_length] at hvg
       omega
 
-/-- Soundness for normalized vector gadgets: non-orthogonal pairs incur cost ≥ `vecLen d`. -/
+/-- Soundness for normalized vector gadgets: under the dimension guard `u.length ≤ d` (needed so
+`OV.padVec d` does not truncate active coordinates of `u`; for instance, at `d = 0` and
+`u = v = [true]`, truncation yields the empty-vector gadgets at edit distance `6 < 7 = vecLen 0`),
+every non-orthogonal pair incurs edit distance at least `vecLen d`. -/
 theorem editDist_nvg_ge_of_not_orthogonal {d : ℕ} {u v : List Bool} (hu : u.length ≤ d)
     (hno : ¬OV.Orthogonal u v) :
     vecLen d ≤ editDist Costs.unit (nvgA d u) (nvgB d v) := by

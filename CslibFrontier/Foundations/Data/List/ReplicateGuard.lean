@@ -16,8 +16,15 @@ Generic `[DecidableEq α]` list lemmas for decomposing factors inside repeated-s
 `List.replicate m g₁ ++ B ++ List.replicate m g₂` and `List.replicate m c`-separated `List.flatMap`
 concatenations.
 
+## Main definitions
+
+* `Cslib.ForMathlib.List.sepFlatMap`: concatenate a separator `sep` before each image `f x` and
+  once after the last element (`xs.flatMap (fun x => sep ++ f x) ++ sep`).
+
 ## Main results
 
+* `Cslib.ForMathlib.List.sepFlatMap_length`, `.mem_sepFlatMap`, `.filter_sepFlatMap`,
+  `.count_sepFlatMap`: length, membership, filtering, and multiplicity laws for `sepFlatMap`.
 * `Cslib.ForMathlib.List.min_le_count_of_append_eq_replicate_prefix`,
   `Cslib.ForMathlib.List.min_le_count_of_append_eq_replicate_suffix`: lower bounds on symbol
   multiplicity in a prefix or suffix aligned with a `List.replicate m c` block.
@@ -35,7 +42,58 @@ public section
 
 namespace Cslib.ForMathlib.List
 
-variable {α : Type*}
+variable {α β : Type*}
+
+/-- Concatenate separator `sep` before each image `f x` and once after the last element:
+`xs.flatMap (fun x => sep ++ f x) ++ sep`. -/
+@[expose] def sepFlatMap (sep : List α) (f : β → List α) (xs : List β) : List α :=
+  xs.flatMap (fun x => sep ++ f x) ++ sep
+
+@[simp] theorem sepFlatMap_nil (sep : List α) (f : β → List α) :
+    sepFlatMap sep f [] = sep := rfl
+
+@[simp] theorem sepFlatMap_cons (sep : List α) (f : β → List α) (x : β) (xs : List β) :
+    sepFlatMap sep f (x :: xs) = sep ++ f x ++ sepFlatMap sep f xs := by
+  simp [sepFlatMap, List.append_assoc]
+
+/-- Length of `sepFlatMap sep f xs` when every mapped block `f x` has length `k`. -/
+theorem sepFlatMap_length (sep : List α) {f : β → List α} {k : ℕ} {xs : List β}
+    (hf : ∀ x ∈ xs, (f x).length = k) :
+    (sepFlatMap sep f xs).length = (sep.length + k) * xs.length + sep.length := by
+  simp only [sepFlatMap, List.length_append, List.length_flatMap]
+  have h : (xs.map fun x => sep.length + (f x).length) =
+      List.replicate xs.length (sep.length + k) :=
+    List.ext_getElem (by simp) fun i hi _ => by simp [hf _ (List.getElem_mem _)]
+  rw [h, List.sum_replicate_nat, Nat.mul_comm]
+
+/-- Membership characterization for `sepFlatMap sep f xs`. -/
+theorem mem_sepFlatMap {sep : List α} {f : β → List α} {xs : List β} {c : α} :
+    c ∈ sepFlatMap sep f xs ↔ c ∈ sep ∨ ∃ x ∈ xs, c ∈ f x := by
+  simp only [sepFlatMap, List.mem_append, List.mem_flatMap]
+  constructor
+  · rintro (⟨x, hx, h | h⟩ | h)
+    · exact Or.inl h
+    · exact Or.inr ⟨x, hx, h⟩
+    · exact Or.inl h
+  · rintro (h | ⟨x, hx, h⟩)
+    · exact Or.inr h
+    · exact Or.inl ⟨x, hx, Or.inr h⟩
+
+/-- Filtering commutes with `sepFlatMap`. -/
+theorem filter_sepFlatMap (p : α → Bool) (sep : List α) (f : β → List α) (xs : List β) :
+    (sepFlatMap sep f xs).filter p = sepFlatMap (sep.filter p) (fun x => (f x).filter p) xs := by
+  simp [sepFlatMap, List.filter_append, List.filter_flatMap]
+
+/-- Multiplicity of `c` in `sepFlatMap sep f xs` when `c` does not occur in any block `f x`. -/
+theorem count_sepFlatMap [DecidableEq α] (c : α) (sep : List α) {f : β → List α} {xs : List β}
+    (hf : ∀ x ∈ xs, (f x).count c = 0) :
+    (sepFlatMap sep f xs).count c = sep.count c * xs.length + sep.count c := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [sepFlatMap_cons, List.count_append, hf x List.mem_cons_self,
+      ih fun y hy => hf y (List.mem_cons_of_mem x hy), List.length_cons, Nat.mul_succ]
+    omega
 
 /-- If `a ++ b = List.replicate m c ++ rest`, then `a` contains at least `min m a.length` copies
 of `c`. -/

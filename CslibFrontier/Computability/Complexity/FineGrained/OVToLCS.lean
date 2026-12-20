@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 public import CslibFrontier.Computability.Complexity.FineGrained
+import CslibFrontier.Foundations.Data.List.ReplicateGuard
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -174,39 +175,33 @@ private theorem lcsLength_cg (a b : Bool) :
     lcsLength (cgA a) (cgB b) = if a = true ∧ b = true then 0 else 2 := by
   cases a <;> cases b <;> decide
 
-private def vgCore (cg : Bool → List (Fin 6)) : List Bool → List (Fin 6)
-  | [] => List.replicate 4 2
-  | b :: bs => List.replicate 4 2 ++ cg b ++ vgCore cg bs
+private def vgCore (cg : Bool → List (Fin 6)) (bs : List Bool) : List (Fin 6) :=
+  Cslib.ForMathlib.List.sepFlatMap (List.replicate 4 2) cg bs
+
+private theorem vgCore_nil (cg : Bool → List (Fin 6)) : vgCore cg [] = List.replicate 4 2 := rfl
+
+private theorem vgCore_cons (cg : Bool → List (Fin 6)) (b : Bool) (bs : List Bool) :
+    vgCore cg (b :: bs) = List.replicate 4 2 ++ cg b ++ vgCore cg bs :=
+  Cslib.ForMathlib.List.sepFlatMap_cons ..
 
 private theorem vgCore_length {cg : Bool → List (Fin 6)} (hlen : ∀ b, (cg b).length = 3)
     (bs : List Bool) : (vgCore cg bs).length = 7 * bs.length + 4 := by
-  induction bs with
-  | nil => simp [vgCore]
-  | cons b bs ih =>
-    simp only [vgCore, List.length_append, List.length_replicate, hlen, ih, List.length_cons]
-    omega
+  simpa [vgCore] using
+    Cslib.ForMathlib.List.sepFlatMap_length (List.replicate 4 2) (fun b _ => hlen b)
 
 private theorem vgCore_mem_lt_three {cg : Bool → List (Fin 6)}
     (hlt : ∀ b, ∀ c ∈ cg b, c.val < 2) (bs : List Bool) {c : Fin 6} (hc : c ∈ vgCore cg bs) :
     c.val < 3 := by
-  induction bs with
-  | nil =>
-    have h2 := List.eq_of_mem_replicate hc
+  rcases Cslib.ForMathlib.List.mem_sepFlatMap.mp hc with h | ⟨b, _, h⟩
+  · have h2 := List.eq_of_mem_replicate h
     subst h2
     decide
-  | cons b bs ih =>
-    simp only [vgCore, List.mem_append] at hc
-    rcases hc with (h | h) | h
-    · have h2 := List.eq_of_mem_replicate h
-      subst h2
-      decide
-    · exact Nat.lt_trans (hlt b c h) (by decide)
-    · exact ih h
+  · exact Nat.lt_trans (hlt b c h) (by decide)
 
 private theorem lcsLength_vgCore_nil_cons_right (cg : Bool → List (Fin 6))
     {a : Fin 6} (ha2 : a ≠ 2) (xs : List (Fin 6)) :
     lcsLength (a :: xs) (vgCore cg []) = lcsLength xs (vgCore cg []) := by
-  simp only [vgCore]
+  simp only [vgCore_nil]
   rw [← List.append_nil (List.replicate 4 (2 : Fin 6)),
     lcsLength_cons_replicate_of_ne ha2 4 _ [], lcsLength_nil_right]
   exact max_eq_left (Nat.zero_le _)
@@ -234,11 +229,11 @@ private theorem lcsLength_vgCore_le_cons_nil {N : ℕ} {cg₁ cg₂ : Bool → L
     simp only [List.nil_append, lcsLength_nil_right] at h1
     omega
   | cons v vs' =>
-    simp only [vgCore, List.append_assoc]
+    simp only [vgCore_cons, List.append_assoc]
     rw [lcsLength_cons_replicate_of_ne ha2 4 _ _]
     have h1 := ih pA' [] us (v :: vs')
       (by simp only [List.length_cons, List.length_nil] at hN ⊢; omega) hpA' (by simp)
-    simp only [List.nil_append, lcsLength_nil_right, add_zero, vgCore, List.append_assoc] at h1
+    simp only [List.nil_append, lcsLength_nil_right, add_zero, vgCore_cons, List.append_assoc] at h1
     have hlen2 : (cg₂ v).length = 3 := (h₂ v).1
     have h2 := ih (a :: pA') (cg₂ v) us vs'
       (by simp only [List.length_cons, List.length_nil, hlen2] at hN ⊢; omega) hpA (h₂ v).2
@@ -268,8 +263,8 @@ private theorem lcsLength_vgCore_le :
     have hvs : vs = [] := List.eq_nil_of_length_eq_zero (by omega)
     subst hpA hpB hus hvs
     have h4 : lcsLength (List.replicate 4 (2 : Fin 6)) (List.replicate 4 2) = 4 := by decide
-    simp only [List.nil_append, vgCore, lcsLength_nil_left, List.length_nil, add_zero,
-      mul_zero, h4]
+    simp only [List.nil_append, vgCore_nil, lcsLength_nil_left,
+      List.length_nil, add_zero, mul_zero, h4]
     exact le_rfl
   | N + 1, cg₁, cg₂, h₁, h₂, hcg, a :: pA', b :: pB', us, vs, hN, hpA, hpB => by
     simp only [List.cons_append]
@@ -305,7 +300,7 @@ private theorem lcsLength_vgCore_le :
       | nil =>
         exact (lcsLength_le_right _ _).trans (by simp [vgCore])
       | cons v vs' =>
-        simp only [vgCore, List.append_assoc]
+        simp only [vgCore_cons, List.append_assoc]
         rw [lcsLength_replicate_append]
         have ih := lcsLength_vgCore_le N cg₁ cg₂ h₁ h₂ hcg (cg₁ u) (cg₂ v) us' vs'
           (by simp only [List.length_cons, List.length_nil, (h₁ u).1, (h₂ v).1] at hN ⊢; omega)
@@ -337,7 +332,7 @@ private theorem lcsLength_vgCore_prefix_sub_two_cons_nil {cg₁ cg₂ : Bool →
     simp only [List.length_nil, List.length_cons] at hlen h1 ⊢
     omega
   | cons v vs' =>
-    simp only [vgCore, List.append_assoc] at h1 ⊢
+    simp only [vgCore_cons, List.append_assoc] at h1 ⊢
     rw [lcsLength_cons_replicate_of_ne ha2 4 _ _]
     have h2 := lcsLength_vgCore_le _ cg₁ cg₂ h₁ h₂ hcg (a :: pA') (cg₂ v) us vs' le_rfl
       hpA (h₂ v).2
@@ -424,7 +419,7 @@ private theorem lcsLength_vgCore_le_sub_two :
   | [], _, _, ⟨_, hi, _⟩ => absurd hi (Nat.not_lt_zero _)
   | _ :: _, [], hlen, _ => by simp at hlen
   | u :: us', v :: vs', hlen, ⟨i, hi, hu, hv⟩ => by
-    simp only [vgCore, List.append_assoc]
+    simp only [vgCore_cons, List.append_assoc]
     rw [lcsLength_replicate_append]
     have hlen' : us'.length = vs'.length := by
       simp only [List.length_cons] at hlen
@@ -459,10 +454,10 @@ private theorem lcsLength_vgCore_ge_of_orth :
       6 * us.length + 4 ≤ lcsLength (vgCore cgA us) (vgCore cgB vs)
   | [], [], _, _ => by
     have h4 : lcsLength (List.replicate 4 (2 : Fin 6)) (List.replicate 4 2) = 4 := by decide
-    simp only [List.length_nil, mul_zero, zero_add, vgCore, h4, le_refl]
+    simp only [List.length_nil, mul_zero, zero_add, vgCore_nil, h4, le_refl]
   | [], _ :: _, hlen, _ | _ :: _, [], hlen, _ => by simp at hlen
   | u :: us', v :: vs', hlen, horth => by
-    simp only [vgCore, List.append_assoc]
+    simp only [vgCore_cons, List.append_assoc]
     rw [lcsLength_replicate_append]
     have h0 := horth 0 (by simp)
     simp only [List.getElem_cons_zero] at h0
@@ -1325,12 +1320,6 @@ private theorem vecBits_eq_append_replicate {d : ℕ} {u : List Bool} (hu : u.le
   · rw [List.getElem?_eq_none (by omega), Option.getD_none, List.getElem_append_right (by omega),
       List.getElem_replicate]
 
-private theorem vgCore_eq_flatMap (cg : Bool → List (Fin 6)) (bs : List Bool) :
-    vgCore cg bs = bs.flatMap (fun b => List.replicate 4 2 ++ cg b) ++ List.replicate 4 2 := by
-  induction bs with
-  | nil => simp [vgCore]
-  | cons b bs ih => simp [vgCore, ih, List.append_assoc]
-
 private theorem xMid_cons_eq (M K : ℕ) (A : List (Fin 6)) (As : List (List (Fin 6))) :
     xMid M K (A :: As) =
       (List.replicate K 5 ++ A) ++
@@ -1387,9 +1376,9 @@ theorem ovToLCS_fst_of_nonempty {p : OVInstance}
           w.flatMap (fun a => List.replicate 4 2 ++ if a then [1, 1, 1] else [0, 1, 0]) ++
           (List.replicate (OV.dim p - w.length) (List.replicate 4 2 ++ [0, 1, 0])).flatten ++
           List.replicate 4 2 := by
-    simp only [nvgA, h6, ovVecGadgetA, vecBits_eq_append_replicate hw, vgCore_eq_flatMap,
-      List.flatMap_append, flatMap_replicate_eq_flatten, hcgA, Bool.false_eq_true, ↓reduceIte,
-      List.append_assoc]
+    simp only [nvgA, h6, ovVecGadgetA, vecBits_eq_append_replicate hw, vgCore,
+      Cslib.ForMathlib.List.sepFlatMap, List.flatMap_append, flatMap_replicate_eq_flatten, hcgA,
+      Bool.false_eq_true, ↓reduceIte, List.append_assoc]
   simp only [ovToLCS, hemp, ↓reduceIte, pairSelectLCS, List.length_map, h14]
   congr 1; congr 1
   cases h1 : p.left with
@@ -1429,9 +1418,9 @@ theorem ovToLCS_snd_of_nonempty {p : OVInstance}
   refine List.flatMap_congr fun v hv => ?_
   have hvle : v.length ≤ OV.dim p :=
     Turing.MultiTapeTM.le_listMax (List.mem_append_right p.left hv)
-  simp only [nvgB, h6, ovVecGadgetB, vecBits_eq_append_replicate hvle, vgCore_eq_flatMap,
-    List.flatMap_append, flatMap_replicate_eq_flatten, hcgB, Bool.false_eq_true, ↓reduceIte,
-    List.append_assoc]
+  simp only [nvgB, h6, ovVecGadgetB, vecBits_eq_append_replicate hvle, vgCore,
+    Cslib.ForMathlib.List.sepFlatMap, List.flatMap_append, flatMap_replicate_eq_flatten, hcgB,
+    Bool.false_eq_true, ↓reduceIte, List.append_assoc]
 
 private theorem pairSelectLCS_ov_iff {A B : List (List Bool)} {d : ℕ}
     (hA_ne : A ≠ []) (hB_ne : B ≠ []) :

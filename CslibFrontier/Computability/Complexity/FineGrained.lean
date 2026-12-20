@@ -350,7 +350,9 @@ vector. -/
 def OV.dim (p : OVInstance) : ℕ :=
   listMax List.length (p.left ++ p.right)
 
-/-- The encoded length of an instance of `N` vectors of dimension `d` is `O(N d)`. -/
+/-- The encoded length of an `OVInstance` satisfies
+`(encOV p).length + 1 ≤ 4 * (|p.left| + |p.right|) * (OV.dim p + 1) + 2`, with the `OV.dim p + 1`
+factor and additive constant `+ 2` accounting for zero-length vectors and empty instances. -/
 theorem OV.length_encOV_le (p : OVInstance) :
     (encOV p).length + 1 ≤ 4 * (p.left.length + p.right.length) * (OV.dim p + 1) + 2 := by
   have hl (l : List (List Bool)) (hd : ∀ v ∈ l, v.length ≤ OV.dim p) :

@@ -44,7 +44,7 @@ This module collects reusable infrastructure for fine-grained reductions from Or
    * `OV.computableInO_lenA`, `OV.computableInO_lenB`, `OV.computableInO_isEmpty`,
      `OV.computableInO_dim`, `OV.computableInO_unaryAdd`, `OV.computableInO_unarySub`,
      `OV.computableInO_repeatWord`, `OV.computableInO_repeatConst`,
-     `OV.computableInO_replicateConst`, `OV.computableInO_mapBitsConst`,
+     `OV.computableInO_repSymLinear`, `OV.computableInO_mapBitsConst`,
      `OV.computableInO_undelimitSnd`, `OV.computableInO_streamBitsList`,
      `OV.computableInO_of_ovStatsBin`.
    * `OV.computableInO_listAppend_polyDim`, `OV.exists_computableInO_of_dim`,
@@ -408,13 +408,27 @@ theorem computableInO_repeatConst (w : List Bool) :
     simp only [encUnary_apply, List.length_replicate]
     nlinarith
 
-/-- Repeat a constant element `c : β` a unary number of times under `encList encB` in linear
-time `O(m + 1)`. -/
-theorem computableInO_replicateConst {β : Type} (encB : β ↪ List Bool) (c : β) :
-    ComputableInOWithOutput (fun m : ℕ => List.replicate m c) encUnary (encList encB)
-      (fun m => m) (fun m => m) :=
-  (computableInO_repeatConst (delimit (encB c))).of_enc_eq (encC := encList encB) fun m => by
-    rw [encBits_apply, encList_replicate]
+/-- Replicating a flattened `a`-fold repetition `d` times equals flattening `a * d` repetitions. -/
+theorem flatten_replicate_flatten (d a : ℕ) (w : List Bool) :
+    (List.replicate d (List.replicate a w).flatten).flatten =
+      (List.replicate (a * d) w).flatten := by
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    rw [List.replicate_succ, List.flatten_cons, ih, Nat.mul_succ, Nat.add_comm (a * d) a,
+      List.replicate_add, List.flatten_append]
+
+/-- Emit `List.replicate (a * d + b) c` under `encList encA` in linear time and space `O(d + 1)`
+from unary `d`. -/
+theorem computableInO_repSymLinear {α : Type} (encA : α ↪ List Bool) (c : α) (a b : ℕ) :
+    ComputableInOWithOutput (fun d : ℕ => List.replicate (a * d + b) c) encUnary (encList encA)
+      (fun d => d) (fun d => d) :=
+  ((computableInO_repeatConst (List.replicate a (delimit (encA c))).flatten).append
+    (ComputableInOWithOutput.const (List.replicate b (delimit (encA c))).flatten)
+    (fun d => by
+      rw [encBits_apply, encBits_apply, encList_replicate, List.replicate_add,
+        List.flatten_append, flatten_replicate_flatten])).mono 2
+    (fun _ => by enc_len) (fun _ => by enc_len)
 
 /-- Stream a bit list `u`, replacing each bit with constant multi-bit word `wF` or `wT`
 in linear time `O(u.length + 1)`. -/
@@ -891,10 +905,10 @@ private theorem rpow_ovReduction_bound {L N d E C : ℕ} {r : ℝ} (hr_ge : 1 �
           (by positivity) (by positivity))
     linarith [show (0 : ℝ) ≤ (2 * (C : ℝ) + 1) ^ 2 by positivity]
 
-/-- **Generic unconditional subquadratic `OV` transfer.** If `f : OVInstance → β` reduces `OV` to
-`A` in `ComputableInOWithOutput` time and space `O((N + 1) * (d + 1) ^ E)`, then an
-`L ^ (2 - ε)`-time decider for `A` yields a strongly subquadratic
-`N ^ (2 - min ε 1) * (d + 1) ^ (2 * E)`-time decider for `OV`. -/
+/-- **Generic unconditional `OV` transfer.** If `f : OVInstance → β` reduces `OV` to `A` in
+`ComputableInOWithOutput` time and space `O((N + 1) * (d + 1) ^ E)`, then an `L ^ (2 - ε)`-time
+decider for `A` (with `0 ≤ ε`) yields an `N ^ (2 - min ε 1) * (d + 1) ^ (2 * E)`-time decider for
+`OV` (strongly subquadratic in `N` whenever `ε > 0`). -/
 theorem decidableInTimeO_of_reduction {β : Type} {A : Set β} {encB : β ↪ List Bool}
     {f : OVInstance → β} {E : ℕ}
     (hiff : ∀ p, f p ∈ A ↔ p ∈ OV)

@@ -170,39 +170,18 @@ namespace OV
 private abbrev encF6 : Fin 6 ↪ List Bool := encFinEnum (Fin 6)
 
 /-- Constant encoded gadget fragments over `encList (encFinEnum (Fin 6))`. -/
-private def wSym (c : Fin 6) : List Bool := delimit (encF6 c)
 private def w2_4 : List Bool := encList encF6 (List.replicate 4 2)
 private def wA_false : List Bool := encList encF6 (List.replicate 4 2 ++ [0, 1, 0])
 private def wA_true : List Bool := encList encF6 (List.replicate 4 2 ++ [1, 1, 1])
 private def wB_false : List Bool := encList encF6 (List.replicate 4 2 ++ [1, 0, 1])
 private def wB_true : List Bool := encList encF6 (List.replicate 4 2 ++ [0, 0, 0])
 
-private theorem flatten_replicate_flatten (d a : ℕ) (w : List Bool) :
-    (List.replicate d (List.replicate a w).flatten).flatten =
-      (List.replicate (a * d) w).flatten := by
-  induction d with
-  | zero => simp
-  | succ d ih =>
-    rw [List.replicate_succ, List.flatten_cons, ih, Nat.mul_succ, Nat.add_comm (a * d) a,
-      List.replicate_add, List.flatten_append]
-
-private theorem encList_replicate_linear (c : Fin 6) (a b d : ℕ) :
-    encList encF6 (List.replicate (a * d + b) c) =
-      (List.replicate d (List.replicate a (wSym c)).flatten).flatten ++
-        (List.replicate b (wSym c)).flatten := by
-  rw [encList_replicate, List.replicate_add, List.flatten_append, flatten_replicate_flatten]
-  rfl
-
 /-- Emit `encList encF6 (List.replicate (a * d + b) c)` in `O(d + 1)` time from unary `d`. -/
-private theorem computableInO_repSymLinear (c : Fin 6) (a b : ℕ) :
+private theorem computableInO_repSym6 (c : Fin 6) (a b : ℕ) :
     ComputableInOWithOutput
       (fun d : ℕ => encList encF6 (List.replicate (a * d + b) c)) encUnary encBits
       (fun d => d) (fun d => d) :=
-  ((computableInO_repeatConst (List.replicate a (wSym c)).flatten).append
-    (ComputableInOWithOutput.const (List.replicate b (wSym c)).flatten)
-    (fun d => by rw [encBits_apply, encBits_apply, encBits_apply, encList_replicate_linear])).mono 2
-    (fun d => by enc_len)
-    (fun d => by enc_len)
+  (OV.computableInO_repSymLinear encF6 c a b).of_enc_eq (encC := encBits) fun _ => rfl
 
 private def bodyAWord (d : ℕ) (u : List Bool) : List Bool :=
   encList encF6 (List.replicate (14 * d + 9) 5) ++
@@ -259,9 +238,9 @@ private theorem computableInO_streamXMid :
   have hemitO : ComputableInOWithOutput emitFn encInR encBits
       (fun q => q.1.2 + q.2.length) (fun q => q.1.2 + q.2.length) :=
     (((((hfirst.ite (ComputableInOWithOutput.const ([] : List Bool))
-        ((computableInO_repSymLinear 4 14 9).comp hd)).bitsAppend'
-        ((computableInO_repSymLinear 5 14 9).comp hd)).bitsAppend'
-        ((computableInO_repSymLinear 3 6 3).comp hd)).bitsAppend'
+        ((computableInO_repSym6 4 14 9).comp hd)).bitsAppend'
+        ((computableInO_repSym6 5 14 9).comp hd)).bitsAppend'
+        ((computableInO_repSym6 3 6 3).comp hd)).bitsAppend'
         ((computableInO_mapBitsConst wA_false wA_true).comp hu)).bitsAppend'
         ((computableInO_repeatConst wA_false).comp hrem)).bitsAppend'
         (ComputableInOWithOutput.const (encIn := encInR) (encMid := encBits) w2_4)
@@ -326,12 +305,12 @@ private theorem computableInO_streamYBody :
       encDelimited_apply, length_delimit, encBits_apply]
   have hemitO : ComputableInOWithOutput (fun q : ℕ × List Bool => bodyBWord q.1 q.2) encInR encBits
       (fun q => q.1 + q.2.length) (fun q => q.1 + q.2.length) :=
-    ((((((computableInO_repSymLinear 4 14 9).comp hd).bitsAppend'
-        ((computableInO_repSymLinear 5 14 9).comp hd)).bitsAppend'
+    ((((((computableInO_repSym6 4 14 9).comp hd).bitsAppend'
+        ((computableInO_repSym6 5 14 9).comp hd)).bitsAppend'
         ((computableInO_mapBitsConst wB_false wB_true).comp hu)).bitsAppend'
         ((computableInO_repeatConst wB_false).comp hrem)).bitsAppend'
         (ComputableInOWithOutput.const (encIn := encInR) (encMid := encBits) w2_4)).bitsAppend'
-        ((computableInO_repSymLinear 3 6 3).comp hd)
+        ((computableInO_repSym6 3 6 3).comp hd)
       |>.of_enc_eq (fun q => by simp [bodyBWord, List.append_assoc])
       |>.mono 64
         (fun q => by simp only [encInR, encA, hlenR, Function.comp_apply]; omega)
@@ -428,7 +407,7 @@ private theorem computableInO_repSymOV (c : Fin 6) (a b : ℕ) :
       encOV encBits
       (fun p => (p.left.length + p.right.length) * (OV.dim p + 1))
       (fun p => (p.left.length + p.right.length) * (OV.dim p + 1)) :=
-  ((computableInO_repSymLinear c a b).comp computableInO_dim).mono 2
+  ((computableInO_repSym6 c a b).comp computableInO_dim).mono 2
     (fun p => by have := (left_right_dim_le_mul p).2.2; omega)
     (fun p => by have := (left_right_dim_le_mul p).2.2; omega)
 
