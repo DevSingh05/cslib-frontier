@@ -569,12 +569,62 @@ class CandidateModesTests(unittest.TestCase):
     def test_conservative_on_macros_where_deriving_and_errors(self) -> None:
         self.assertEqual(self.check("structure S where\n  a : Nat\nderiving DecidableEq\n"),
                          (True, True))
+        self.assertEqual(self.check("structure S where\n  a : Nat := let rec f := 0; f\n"),
+                         (True, True))
         self.assertEqual(self.check("def f (n : Nat) : Nat := h n\nwhere h k := k\n"),
                          (True, True))
         self.assertEqual(self.check("@[simps]\ndef f (n : Nat) : Nat := n\n"), (True, True))
+        self.assertEqual(self.check("@[to_dual]\ndef f : Nat := 1\n"), (True, True))
+        self.assertEqual(self.check("@[to_dual]\nstructure S where\n  a : Nat\n"), (True, True))
+        self.assertEqual(self.check("@[custom_attr]\nprivate def f : Nat := 1\n"), (True, True))
         self.assertEqual(self.check("mutual\n  def a := 1\nend\n"), (True, True))
         self.assertEqual(self.check("enc_structure Foo\n"), (True, True))
         self.assertEqual(self.check("/- unterminated comment\n"), (True, True))
+        # Pure-metadata allowlisted attributes still allow early-exit.
+        self.assertEqual(self.check("@[simp, inline]\ndef f (n : Nat) : Nat := n\n"), (True, False))
+        self.assertEqual(self.check("@[scoped grind =]\ntheorem t : True := trivial\n"),
+                         (False, True))
+
+    def test_indented_and_same_line_multi_command_fail_closed(self) -> None:
+        self.assertEqual(
+            self.check("namespace Foo\n  def bar : Nat := 1\n  theorem baz : True := trivial\n"
+                       "end Foo\n"),
+            (True, True),
+        )
+        self.assertEqual(
+            self.check("module\npublic import Init\npublic section\n  theorem t : True := trivial\n"
+                       "end\n"),
+            (True, True),
+        )
+        self.assertEqual(
+            self.check("theorem t : True := trivial\n  def bar : Nat := 1\n"),
+            (True, True),
+        )
+        self.assertEqual(self.check("namespace Foo def bar : Nat := 1\n"), (True, True))
+        self.assertEqual(self.check("open Nat def bar : Nat := 1\n"), (True, True))
+
+    def test_attribute_commands_and_prefixes_fail_closed_unless_pure_metadata(self) -> None:
+        self.assertEqual(self.check("attribute [ext] MyStruct\n"), (True, True))
+        self.assertEqual(self.check("attribute [simps] myDef\n"), (True, True))
+        self.assertEqual(self.check("attribute [local to_additive] myMulDef\n"), (True, True))
+        self.assertEqual(
+            self.check("attribute [to_additive] existing in\nprivate def f := 1\n"),
+            (True, True),
+        )
+        # Pure-metadata attribute commands remain non-generating.
+        self.assertEqual(self.check("attribute [simp] existing\n"), (False, False))
+        self.assertEqual(
+            self.check("attribute [scoped grind =] existing in\nprivate def f := 1\n"),
+            (False, False),
+        )
+
+    def test_preamble_safe_lines_anchored_and_unindented(self) -> None:
+        self.assertEqual(self.check("module_def Foo\n"), (True, True))
+        self.assertEqual(
+            self.check("module\npublic import Init\n  open Nat in def f : Nat := 1\n"),
+            (True, True),
+        )
+        self.assertEqual(self.check("public import Init def f : Nat := 1\n"), (True, True))
 
 
 # A compiled module for `CompiledFixtureTests`. Declarations from `-- new` on are examined.

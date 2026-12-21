@@ -218,9 +218,12 @@ def missing_modules(modules: list[str], build_dir: Path) -> list[str]:
             if not (build_dir / path_of(m).removesuffix(".lean")).with_suffix(".olean").is_file()]
 
 
+_IDENT_PATH = r"[A-Za-z_][A-Za-z0-9_'.]*"
 _PREAMBLE_SAFE_LINE = re.compile(
-    r"^(?:module|(?:(?:public|private|meta)\s+)?import\b|"
-    r"(?:(?:public|private)\s+)?section\b|end\b|open\b|set_option\b|universe\b|variable\b)"
+    rf"^(?:module|"
+    rf"(?:(?:public|private|meta)\s+)?import(?:\s+all)?\s+{_IDENT_PATH}|"
+    rf"(?:public\s+|private\s+)?section(?:\s+{_IDENT_PATH})?|"
+    rf"end(?:\s+{_IDENT_PATH})?)\s*$"
 )
 _GUARD_IN = re.compile(r"^#guard_msgs\b")
 _WORD = re.compile(r"^([#A-Za-z_][A-Za-z0-9_']*)\b")
@@ -233,7 +236,7 @@ _DEF_KWS = frozenset({"def", "abbrev", "structure", "class", "inductive", "irred
 _TYPE_DEF_KWS = frozenset({"structure", "class", "inductive"})
 _NON_DECL_KWS = frozenset({
     "import", "module", "open", "namespace", "section", "end", "universe", "variable",
-    "include", "omit", "attribute", "set_option", "unseal", "seal", "notation", "infixl",
+    "include", "omit", "set_option", "unseal", "seal", "notation", "infixl",
     "infixr", "infix", "prefix", "postfix", "export", "add_decl_doc", "opaque", "axiom",
     "constant",
 })
@@ -241,29 +244,99 @@ _SAFE_HASH_CMDS = frozenset({
     "#check", "#print", "#eval", "#lint", "#guard_msgs", "#align", "#where", "#exit",
     "#reduce", "#synth",
 })
-_THM_GENERATING_ATTR = re.compile(
-    r"\b(?:simps|to_additive|ext|mk_iff|reassoc|elementwise)\b"
+_PURE_METADATA_ATTRS = frozenset({
+    "simp", "inline", "always_inline", "noinline", "reducible", "irreducible",
+    "semireducible", "expose", "deprecated", "nolint", "grind", "inherit_doc",
+    "pp_nodot", "match_pattern", "specialize", "nospecialize", "measurability",
+    "fun_prop", "aesop", "gcongr", "positivity", "mono", "continuity",
+    "norm_cast", "push_cast", "refl", "symm", "trans",
+})
+_EMBEDDED_DECL_OR_CMD = re.compile(
+    r"\b(?:def|abbrev|structure|class|inductive|irreducible_def|theorem|lemma|mutual|alias|"
+    r"attribute|syntax|macro|macro_rules|elab|elab_rules|initialize|builtin_initialize|run_cmd|"
+    r"enc_structure|word_enc_structure|enc_inductive|dec_structure|dec_inductive|port_equiv)\b|@\["
 )
 _WHERE_OR_LETREC = re.compile(r"\b(?:where|deriving)\b|\blet\s+rec\b")
-_DERIVING_ONLY = re.compile(r"\bderiving\b")
+_TYPE_DEF_THM_TRIGGERS = re.compile(r"\bderiving\b|\blet\s+rec\b")
 
 
-def _strip_command_header(chunk: str) -> tuple[str, set[str], str, str]:
-    """Return `(attrs_text, modifiers, keyword, rest)` for a masked top-level command chunk."""
+def _extract_bracket_block(text: str, start: int) -> tuple[str, int] | None:
+    """Extract a balanced `[...]` block starting at `start`, or `None` if malformed."""
+    if start >= len(text) or text[start] != "[":
+        return None
+    depth, i = 1, start + 1
+    while i < len(text) and depth:
+        depth += (text[i] == "[") - (text[i] == "]")
+        i += 1
+    if depth != 0:
+        return None
+    return text[start:i], i
+
+
+def _split_top_level_commas(inner: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for i, ch in enumerate(inner):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            parts.append(inner[start:i])
+            start = i + 1
+    parts.append(inner[start:])
+    return parts
+
+
+def _all_attrs_pure_metadata(attrs: list[str]) -> bool:
+    """Return `True` only when every attribute item in `attrs` is strictly pure metadata."""
+    for block in attrs:
+        inner = block.lstrip("@").strip()
+        if not (inner.startswith("[") and inner.endswith("]")):
+            return False
+        inner = inner[1:-1].strip()
+        if not inner:
+            return False
+        for item in _split_top_level_commas(inner):
+            tok = item.strip()
+            if not tok:
+                return False
+            for scope in ("scoped", "local"):
+                if re.match(rf"^{scope}\s+", tok):
+                    tok = tok[len(scope):].lstrip()
+            if tok.startswith("-"):
+                tok = tok[1:].lstrip()
+            m = re.match(r"^([A-Za-z_][A-Za-z0-9_'.]*)", tok)
+            if not m or m.group(1) not in _PURE_METADATA_ATTRS:
+                return False
+    return True
+
+
+def _strip_command_header(chunk: str) -> tuple[list[str], set[str], str, str] | None:
+    """Return `(attrs, modifiers, keyword, rest)` for a masked top-level command chunk, or `None`
+    if the header is malformed and must fail closed."""
     attrs: list[str] = []
     rest = chunk.lstrip()
     while True:
         if rest.startswith("@["):
-            depth, i = 1, 2
-            while i < len(rest) and depth:
-                depth += (rest[i] == "[") - (rest[i] == "]")
-                i += 1
-            attrs.append(rest[:i])
-            rest = rest[i:].lstrip()
+            extracted = _extract_bracket_block(rest, 1)
+            if extracted is None:
+                return None
+            block, end = extracted
+            attrs.append("@" + block)
+            rest = rest[end:].lstrip()
             continue
         if ls.PREFIX_CMD.match(rest) or _GUARD_IN.match(rest):
             span = ls.find_top_level_in(rest)
             if span is not None:
+                prefix = rest[:span[0]].strip()
+                if re.match(r"^attribute\b", prefix):
+                    after_attr = prefix[len("attribute"):].lstrip()
+                    extracted = _extract_bracket_block(after_attr, 0)
+                    if extracted is None:
+                        return None
+                    attrs.append(extracted[0])
                 rest = rest[span[1]:].lstrip()
                 continue
         break
@@ -273,7 +346,7 @@ def _strip_command_header(chunk: str) -> tuple[str, set[str], str, str]:
         rest = rest[m.end():].lstrip()
     m = _WORD.match(rest)
     kw = m.group(1) if m else ""
-    return " ".join(attrs), mods, kw, rest
+    return attrs, mods, kw, rest
 
 
 def candidate_modes(
@@ -284,8 +357,9 @@ def candidate_modes(
 
     Returns `(may_have_defs, may_have_theorems)`. A `False` entry guarantees that the
     corresponding `ParallelDefs.lean` pass would examine 0 declarations, allowing `<1s`
-    early-exit before loading `.olean` files. Any unreadable file, parse error, or
-    unrecognized/macro command conservatively returns `(True, True)`.
+    early-exit before loading `.olean` files. Any unreadable file, parse error, unknown
+    attribute, indented/multi-command chunk, or unrecognized/macro command conservatively
+    returns `(True, True)`.
     """
     may_defs = False
     may_theorems = False
@@ -312,9 +386,8 @@ def candidate_modes(
             p_start = preamble.find(preamble_stripped[0])
             p_end = preamble.rfind(preamble_stripped[-1])
             if overlaps(line_of(p_start), line_of(p_end)):
-                for line in preamble_stripped.splitlines():
-                    stripped_line = line.lstrip()
-                    if stripped_line and not _PREAMBLE_SAFE_LINE.match(stripped_line):
+                for line in preamble.splitlines():
+                    if line.strip() and not _PREAMBLE_SAFE_LINE.match(line):
                         return True, True
 
         for idx, start in enumerate(starts):
@@ -327,28 +400,48 @@ def candidate_modes(
             if not overlaps(first_line, last_line):
                 continue
 
-            attrs_text, mods, kw, rest = _strip_command_header(chunk)
+            header = _strip_command_header(chunk)
+            if header is None:
+                return True, True
+            attrs, mods, kw, rest = header
+            if not _all_attrs_pure_metadata(attrs):
+                return True, True
+
+            rest_after_kw = rest[len(kw):]
             if kw.startswith("#"):
-                if kw not in _SAFE_HASH_CMDS:
+                if (kw not in _SAFE_HASH_CMDS or "\n" in chunk
+                        or _EMBEDDED_DECL_OR_CMD.search(rest_after_kw)):
                     return True, True
                 continue
-            has_thm_attr = bool(_THM_GENERATING_ATTR.search(attrs_text))
+            if kw == "attribute":
+                if "\n" in chunk or _EMBEDDED_DECL_OR_CMD.search(rest_after_kw):
+                    return True, True
+                extracted = _extract_bracket_block(rest_after_kw.lstrip(), 0)
+                if extracted is None or not _all_attrs_pure_metadata([extracted[0]]):
+                    return True, True
+                continue
             if kw in _THEOREM_KWS:
+                if _EMBEDDED_DECL_OR_CMD.search(rest_after_kw):
+                    return True, True
                 may_theorems = True
             elif kw in _DEF_KWS:
+                if _EMBEDDED_DECL_OR_CMD.search(rest_after_kw):
+                    return True, True
                 if "private" not in mods:
                     may_defs = True
-                if has_thm_attr:
-                    may_theorems = True
-                elif kw in _TYPE_DEF_KWS:
-                    if _DERIVING_ONLY.search(rest):
+                if kw in _TYPE_DEF_KWS:
+                    if _TYPE_DEF_THM_TRIGGERS.search(rest_after_kw):
                         may_theorems = True
-                elif _WHERE_OR_LETREC.search(rest):
+                elif _WHERE_OR_LETREC.search(rest_after_kw):
                     may_theorems = True
             elif kw in _NON_DECL_KWS:
+                if "\n" in chunk or _EMBEDDED_DECL_OR_CMD.search(rest_after_kw):
+                    return True, True
                 continue
             elif kw in {"instance", "example"}:
-                if has_thm_attr or _WHERE_OR_LETREC.search(rest):
+                if _EMBEDDED_DECL_OR_CMD.search(rest_after_kw):
+                    return True, True
+                if _WHERE_OR_LETREC.search(rest_after_kw):
                     may_theorems = True
             else:
                 return True, True
