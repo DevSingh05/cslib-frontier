@@ -3,8 +3,8 @@
 whose statement the library or its dependencies already prove.
 
 Usage: python3 scripts/parallel_defs.py [--base REF | --decl NAME... | --all]
-           [--theorems [--no-external]] [--tiers SIZE:SHARE,...] [--max-shared N] [--same-module]
-           [--limit N] [--github] [--summary-file PATH] [--no-build-check]
+           [--theorems | --both] [--no-external] [--tiers SIZE:SHARE,...] [--max-shared N]
+           [--same-module] [--limit N] [--github] [--summary-file PATH] [--no-build-check]
 
 AGENTS.md asks for reuse of existing definitions rather than parallel notions: the same concept
 defined again for another carrier type, or a copied verifier or game. This tool points authors and
@@ -69,6 +69,7 @@ description why the copies are needed.
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import os
 import re
@@ -82,6 +83,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_changed_files as ccf  # noqa: E402
 import lean_outputs as lo  # noqa: E402
+import lean_source as ls  # noqa: E402
 from github_actions import escape_github as escape  # noqa: E402
 
 BUILD_DIR = ROOT / ".lake/build/lib/lean"
@@ -211,11 +213,158 @@ def library_modules(root: Path) -> list[str]:
                   for path in (root / "CslibFrontier").rglob("*.lean"))
 
 
+def missing_modules(modules: list[str], build_dir: Path) -> list[str]:
+    return [m for m in modules
+            if not (build_dir / path_of(m).removesuffix(".lean")).with_suffix(".olean").is_file()]
+
+
+_PREAMBLE_SAFE_LINE = re.compile(
+    r"^(?:module|(?:(?:public|private|meta)\s+)?import\b|"
+    r"(?:(?:public|private)\s+)?section\b|end\b|open\b|set_option\b|universe\b|variable\b)"
+)
+_GUARD_IN = re.compile(r"^#guard_msgs\b")
+_WORD = re.compile(r"^([#A-Za-z_][A-Za-z0-9_']*)\b")
+_MODIFIER_TOKENS = frozenset({
+    "public", "private", "protected", "noncomputable", "unsafe", "partial", "nonrec",
+    "scoped", "local", "meta",
+})
+_THEOREM_KWS = frozenset({"theorem", "lemma"})
+_DEF_KWS = frozenset({"def", "abbrev", "structure", "class", "inductive", "irreducible_def"})
+_TYPE_DEF_KWS = frozenset({"structure", "class", "inductive"})
+_NON_DECL_KWS = frozenset({
+    "import", "module", "open", "namespace", "section", "end", "universe", "variable",
+    "include", "omit", "attribute", "set_option", "unseal", "seal", "notation", "infixl",
+    "infixr", "infix", "prefix", "postfix", "export", "add_decl_doc", "opaque", "axiom",
+    "constant",
+})
+_SAFE_HASH_CMDS = frozenset({
+    "#check", "#print", "#eval", "#lint", "#guard_msgs", "#align", "#where", "#exit",
+    "#reduce", "#synth",
+})
+_THM_GENERATING_ATTR = re.compile(
+    r"\b(?:simps|to_additive|ext|mk_iff|reassoc|elementwise)\b"
+)
+_WHERE_OR_LETREC = re.compile(r"\b(?:where|deriving)\b|\blet\s+rec\b")
+_DERIVING_ONLY = re.compile(r"\bderiving\b")
+
+
+def _strip_command_header(chunk: str) -> tuple[str, set[str], str, str]:
+    """Return `(attrs_text, modifiers, keyword, rest)` for a masked top-level command chunk."""
+    attrs: list[str] = []
+    rest = chunk.lstrip()
+    while True:
+        if rest.startswith("@["):
+            depth, i = 1, 2
+            while i < len(rest) and depth:
+                depth += (rest[i] == "[") - (rest[i] == "]")
+                i += 1
+            attrs.append(rest[:i])
+            rest = rest[i:].lstrip()
+            continue
+        if ls.PREFIX_CMD.match(rest) or _GUARD_IN.match(rest):
+            span = ls.find_top_level_in(rest)
+            if span is not None:
+                rest = rest[span[1]:].lstrip()
+                continue
+        break
+    mods: set[str] = set()
+    while (m := _WORD.match(rest)) and m.group(1) in _MODIFIER_TOKENS:
+        mods.add(m.group(1))
+        rest = rest[m.end():].lstrip()
+    m = _WORD.match(rest)
+    kw = m.group(1) if m else ""
+    return " ".join(attrs), mods, kw, rest
+
+
+def candidate_modes(
+    root: Path,
+    changed: dict[str, list[tuple[int, int]] | None],
+) -> tuple[bool, bool]:
+    """Conservatively check whether `changed` may touch any examined definitions or theorems.
+
+    Returns `(may_have_defs, may_have_theorems)`. A `False` entry guarantees that the
+    corresponding `ParallelDefs.lean` pass would examine 0 declarations, allowing `<1s`
+    early-exit before loading `.olean` files. Any unreadable file, parse error, or
+    unrecognized/macro command conservatively returns `(True, True)`.
+    """
+    may_defs = False
+    may_theorems = False
+    for rel, ranges in changed.items():
+        try:
+            text = (root / rel).read_text(encoding="utf-8")
+            _, syntax = ls.masks(text)
+        except (OSError, ValueError):
+            return True, True
+
+        line_starts = [0] + [i + 1 for i, ch in enumerate(syntax) if ch == "\n"]
+
+        def line_of(pos: int) -> int:
+            return bisect.bisect_right(line_starts, pos)
+
+        def overlaps(first: int, last: int) -> bool:
+            return ranges is None or any(lo <= last and first <= hi for lo, hi in ranges)
+
+        starts = ls.command_starts(syntax)
+        preamble_end = starts[0] if starts else len(syntax)
+        preamble = syntax[:preamble_end]
+        preamble_stripped = preamble.strip()
+        if preamble_stripped:
+            p_start = preamble.find(preamble_stripped[0])
+            p_end = preamble.rfind(preamble_stripped[-1])
+            if overlaps(line_of(p_start), line_of(p_end)):
+                for line in preamble_stripped.splitlines():
+                    stripped_line = line.lstrip()
+                    if stripped_line and not _PREAMBLE_SAFE_LINE.match(stripped_line):
+                        return True, True
+
+        for idx, start in enumerate(starts):
+            end = starts[idx + 1] if idx + 1 < len(starts) else len(syntax)
+            chunk = syntax[start:end].rstrip()
+            if not chunk:
+                continue
+            first_line = line_of(start)
+            last_line = line_of(start + len(chunk) - 1)
+            if not overlaps(first_line, last_line):
+                continue
+
+            attrs_text, mods, kw, rest = _strip_command_header(chunk)
+            if kw.startswith("#"):
+                if kw not in _SAFE_HASH_CMDS:
+                    return True, True
+                continue
+            has_thm_attr = bool(_THM_GENERATING_ATTR.search(attrs_text))
+            if kw in _THEOREM_KWS:
+                may_theorems = True
+            elif kw in _DEF_KWS:
+                if "private" not in mods:
+                    may_defs = True
+                if has_thm_attr:
+                    may_theorems = True
+                elif kw in _TYPE_DEF_KWS:
+                    if _DERIVING_ONLY.search(rest):
+                        may_theorems = True
+                elif _WHERE_OR_LETREC.search(rest):
+                    may_theorems = True
+            elif kw in _NON_DECL_KWS:
+                continue
+            elif kw in {"instance", "example"}:
+                if has_thm_attr or _WHERE_OR_LETREC.search(rest):
+                    may_theorems = True
+            else:
+                return True, True
+
+            if may_defs and may_theorems:
+                return True, True
+
+    return may_defs, may_theorems
+
+
 def requests(modules: list[str], changed: dict[str, list[tuple[int, int]] | None],
-             decls: list[str], theorems: bool = False, external: bool = False) -> str:
+             decls: list[str], theorems: bool = False, external: bool = False,
+             both: bool = False) -> str:
     """The standard input of `scripts/ParallelDefs.lean`."""
-    lines = ["theorems"] if theorems else []
-    if theorems and external:
+    lines = ["both"] if both else (["theorems"] if theorems else [])
+    if (theorems or both) and external:
         lines.append("external")
     for module in modules:
         rel = path_of(module)
@@ -392,8 +541,31 @@ def skip(reason: str, github: bool, title: str = DEFS_TITLE,
     return 0
 
 
+def _publish_result(found: list[Finding] | list[Group], examined: int,
+                    missing: list[str] | None, args: argparse.Namespace, *,
+                    theorems: bool) -> None:
+    summary_file: Path | None = getattr(args, "summary_file", None)
+    report = markdown(found, examined, args.limit, theorems=theorems,
+                      source_url=github_source_url() if args.github else None,
+                      missing=missing)
+    publish(report, args.github, summary_file)
+    if args.github:
+        for line in annotations(found, args.limit):
+            print(line)
+
+
+def _skip_modes(reason: str, args: argparse.Namespace) -> int:
+    summary_file: Path | None = getattr(args, "summary_file", None)
+    if getattr(args, "both", False):
+        skip(reason, args.github, DEFS_TITLE, summary_file)
+        skip(reason, args.github, THEOREMS_TITLE, summary_file)
+        return 0
+    return skip(reason, args.github, THEOREMS_TITLE if args.theorems else DEFS_TITLE,
+                summary_file)
+
+
 def run(args: argparse.Namespace, root: Path, build_dir: Path) -> int:
-    title = THEOREMS_TITLE if args.theorems else DEFS_TITLE
+    both = getattr(args, "both", False)
     summary_file: Path | None = getattr(args, "summary_file", None)
     modules = library_modules(root)
     if args.all:
@@ -401,39 +573,92 @@ def run(args: argparse.Namespace, root: Path, build_dir: Path) -> int:
     else:
         changed = {} if args.decl else changed_ranges(root, args.base)
     if not changed and not args.decl:
+        if both:
+            publish(f"### {DEFS_TITLE} (advisory)\n\n"
+                    f"{DEFS_TITLE}: no `CslibFrontier/` definitions added or modified.\n",
+                    args.github, summary_file)
+            publish(f"### {THEOREMS_TITLE} (advisory)\n\n"
+                    f"{THEOREMS_TITLE}: no `CslibFrontier/` theorems added or modified.\n",
+                    args.github, summary_file)
+            return 0
+        title = THEOREMS_TITLE if args.theorems else DEFS_TITLE
         what = "theorems" if args.theorems else "definitions"
         publish(f"### {title} (advisory)\n\n"
                 f"{title}: no `CslibFrontier/` {what} added or modified.\n",
                 args.github, summary_file)
         return 0
     if not build_dir.is_dir():
-        return skip(f"no build outputs in {build_dir}; run `lake build` first", args.github,
-                    title, summary_file)
+        return _skip_modes(f"no build outputs in {build_dir}; run `lake build` first", args)
     unbuilt = [rel for rel in changed
                if not (build_dir / rel.removesuffix(".lean")).with_suffix(".olean").is_file()]
     if unbuilt and not args.all:
-        return skip(f"{len(unbuilt)} changed module(s) are not built, e.g. {unbuilt[0]}",
-                    args.github, title, summary_file)
+        return _skip_modes(f"{len(unbuilt)} changed module(s) are not built, e.g. {unbuilt[0]}",
+                           args)
     if not args.no_build_check and not outputs_current():
-        return skip("the build outputs are stale; run `lake build` first", args.github, title,
-                    summary_file)
+        return _skip_modes("the build outputs are stale; run `lake build` first", args)
+
     tiers = parse_tiers(args.tiers)
+    min_size = min(size for size, _ in tiers)
+
+    if args.all or args.decl:
+        may_defs, may_theorems = True, True
+    else:
+        may_defs, may_theorems = candidate_modes(root, changed)
+
+    if both:
+        if not may_defs and not may_theorems:
+            missing = missing_modules(modules, build_dir)
+            _publish_result([], 0, missing, args, theorems=False)
+            _publish_result([], 0, missing, args, theorems=True)
+            return 0
+        if may_defs and not may_theorems:
+            stdin = requests(modules, changed, args.decl, theorems=False, external=False)
+            rows = run_reader(build_dir, stdin, min_size, args.max_shared)
+            defs_stats = next((r for r in rows if "examined" in r and "theorems" not in r), None)
+            if defs_stats is None:
+                raise RuntimeError("the reader returned no coverage statistics")
+            _publish_result(select(rows, tiers, args.same_module), defs_stats["examined"],
+                            defs_stats["missing"], args, theorems=False)
+            _publish_result([], 0, defs_stats["missing"], args, theorems=True)
+            return 0
+        if may_theorems and not may_defs:
+            stdin = requests(modules, changed, args.decl, theorems=True,
+                             external=not args.no_external)
+            rows = run_reader(build_dir, stdin, min_size, args.max_shared)
+            thms_stats = next((r for r in rows if "examined" in r), None)
+            if thms_stats is None:
+                raise RuntimeError("the reader returned no coverage statistics")
+            _publish_result([], 0, thms_stats["missing"], args, theorems=False)
+            _publish_result(select_groups(rows, args.same_module), thms_stats["examined"],
+                            thms_stats["missing"], args, theorems=True)
+            return 0
+        stdin = requests(modules, changed, args.decl, external=not args.no_external, both=True)
+        rows = run_reader(build_dir, stdin, min_size, args.max_shared)
+        defs_stats = next((r for r in rows if "examined" in r and "theorems" not in r), None)
+        thms_stats = next((r for r in rows if "examined" in r and "theorems" in r), None)
+        if defs_stats is None or thms_stats is None:
+            raise RuntimeError("the reader returned no coverage statistics")
+        _publish_result(select(rows, tiers, args.same_module), defs_stats["examined"],
+                        defs_stats["missing"], args, theorems=False)
+        _publish_result(select_groups(rows, args.same_module), thms_stats["examined"],
+                        thms_stats["missing"], args, theorems=True)
+        return 0
+
+    if args.theorems and not may_theorems:
+        _publish_result([], 0, missing_modules(modules, build_dir), args, theorems=True)
+        return 0
+    if not args.theorems and not may_defs:
+        _publish_result([], 0, missing_modules(modules, build_dir), args, theorems=False)
+        return 0
+
     stdin = requests(modules, changed, args.decl, args.theorems, not args.no_external)
-    rows = run_reader(build_dir, stdin, min(size for size, _ in tiers), args.max_shared)
+    rows = run_reader(build_dir, stdin, min_size, args.max_shared)
     stats = next((r for r in rows if "examined" in r), None)
     if stats is None:
         raise RuntimeError("the reader returned no coverage statistics")
-    if args.theorems:
-        found: list[Finding] | list[Group] = select_groups(rows, args.same_module)
-    else:
-        found = select(rows, tiers, args.same_module)
-    report = markdown(found, stats["examined"], args.limit, theorems=args.theorems,
-                      source_url=github_source_url() if args.github else None,
-                      missing=stats["missing"])
-    publish(report, args.github, summary_file)
-    if args.github:
-        for line in annotations(found, args.limit):
-            print(line)
+    found: list[Finding] | list[Group] = (select_groups(rows, args.same_module) if args.theorems
+                                          else select(rows, tiers, args.same_module))
+    _publish_result(found, stats["examined"], stats["missing"], args, theorems=args.theorems)
     return 0
 
 
@@ -446,11 +671,15 @@ def main(argv: list[str] | None = None, root: Path = ROOT, build_dir: Path = BUI
                         help="examine this declaration instead of the changed ones (repeatable)")
     parser.add_argument("--all", action="store_true",
                         help="examine every declaration of the library (an audit)")
-    parser.add_argument("--theorems", action="store_true",
-                        help="look for theorems with the same statement instead of parallel "
-                        "definitions")
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument("--theorems", action="store_true",
+                            help="look for theorems with the same statement instead of parallel "
+                            "definitions")
+    mode_group.add_argument("--both", action="store_true",
+                            help="run both parallel-definition and duplicate-statement checks in "
+                            "a single .olean load")
     parser.add_argument("--no-external", action="store_true",
-                        help="with --theorems, do not compare with the theorems of the "
+                        help="with --theorems or --both, do not compare with the theorems of the "
                         "dependencies")
     parser.add_argument("--tiers", default="200:0.3,120:0.6",
                         help="report a pair whose shared subterm has at least SIZE nodes and at "
@@ -471,8 +700,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT, build_dir: Path = BUI
     try:
         return run(args, root, build_dir)
     except (Exception, SystemExit) as error:  # advisory: never fail the caller
-        return skip(f"the tool failed ({error})", args.github,
-                    THEOREMS_TITLE if args.theorems else DEFS_TITLE, args.summary_file)
+        return _skip_modes(f"the tool failed ({error})", args)
 
 
 if __name__ == "__main__":

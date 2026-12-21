@@ -294,7 +294,7 @@ class DriverTests(unittest.TestCase):
         changed.start()
         self.addCleanup(changed.stop)
         (self.root / "CslibFrontier").mkdir()
-        (self.root / "CslibFrontier/New.lean").write_text("def x := 1\n")
+        (self.root / "CslibFrontier/New.lean").write_text("def x := 1\ntheorem t : True := trivial\n")
 
     def run_main(self, *flags: str) -> tuple[int, str]:
         out = io.StringIO()
@@ -426,6 +426,155 @@ class DriverTests(unittest.TestCase):
         self.assertIn("**Incomplete comparison:**", out)
         self.assertIn("**Incomplete comparison:**", self.summary.read_text())
         self.assertIn("`CslibFrontier.Unbuilt`", self.summary.read_text())
+
+    def test_early_exit_skips_reader_when_no_candidates(self) -> None:
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+        (self.root / "CslibFrontier/Unbuilt.lean").write_text("def u := 1\n")
+
+        # Theorem-only file: defs mode exits early without calling `run_reader`.
+        (self.root / "CslibFrontier/New.lean").write_text("theorem t : True := trivial\n")
+        with mock.patch.object(p, "run_reader", side_effect=AssertionError("should not run")):
+            code, out = self.run_main("--github")
+        self.assertEqual(code, 0)
+        self.assertIn("No candidate parallel definitions among the 0 examined declarations.", out)
+        self.assertIn("`CslibFrontier.Unbuilt`", out)
+
+        # Def-only file: `--theorems` mode exits early without calling `run_reader`.
+        (self.root / "CslibFrontier/New.lean").write_text("def x : Nat := 1\n")
+        with mock.patch.object(p, "run_reader", side_effect=AssertionError("should not run")):
+            code, out = self.run_main("--theorems", "--github")
+        self.assertEqual(code, 0)
+        self.assertIn("No theorem among the 0 examined has the statement", out)
+        self.assertIn("`CslibFrontier.Unbuilt`", out)
+
+        # Comment-only / import-only file: `--both` exits early without calling `run_reader`.
+        (self.root / "CslibFrontier/New.lean").write_text("-- only a comment\nimport Init\n")
+        with mock.patch.object(p, "run_reader", side_effect=AssertionError("should not run")):
+            code, out = self.run_main("--both", "--github")
+        self.assertEqual(code, 0)
+        self.assertIn("No candidate parallel definitions among the 0 examined declarations.", out)
+        self.assertIn("No theorem among the 0 examined has the statement", out)
+
+    def test_both_mode_matches_two_pass_output_byte_for_byte(self) -> None:
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+        defs_rows = [ALIAS, {"examined": 3, "modules": 2, "missing": []}]
+        thms_rows = StatementSelectionTests.ROWS
+        both_rows = defs_rows + thms_rows
+
+        two_pass_summary = self.root / "two_pass_summary.md"
+        both_summary = self.root / "both_summary.md"
+        with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "example/library",
+                                          "GITHUB_SHA": "merge-sha"}):
+            with mock.patch.object(p, "run_reader", return_value=defs_rows):
+                c1, out1 = self.run_main("--github", "--summary-file", str(two_pass_summary))
+            with mock.patch.object(p, "run_reader", return_value=thms_rows):
+                c2, out2 = self.run_main("--theorems", "--github", "--summary-file",
+                                         str(two_pass_summary))
+            self.summary.write_text("")
+            with mock.patch.object(p, "run_reader", return_value=both_rows) as reader:
+                cb, outb = self.run_main("--both", "--github", "--summary-file", str(both_summary))
+        self.assertEqual((c1, c2, cb), (0, 0, 0))
+        self.assertEqual(reader.call_count, 1)
+        self.assertEqual(reader.call_args.args[1].splitlines(),
+                         ["both", "external", "lines CslibFrontier.New *"])
+        self.assertEqual(outb, out1 + out2)
+        self.assertEqual(both_summary.read_text(), two_pass_summary.read_text())
+
+    def test_both_mode_narrows_to_single_half_when_other_has_zero_candidates(self) -> None:
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+
+        # Theorem-only file: `--both` invokes reader in `theorems` mode only.
+        (self.root / "CslibFrontier/New.lean").write_text("theorem t : True := trivial\n")
+        with mock.patch.object(p, "run_reader", return_value=StatementSelectionTests.ROWS) as reader:
+            code, out = self.run_main("--both", "--github")
+        self.assertEqual(code, 0)
+        self.assertEqual(reader.call_count, 1)
+        self.assertEqual(reader.call_args.args[1].splitlines(),
+                         ["theorems", "external", "lines CslibFrontier.New *"])
+        self.assertIn("No candidate parallel definitions among the 0 examined declarations.", out)
+        self.assertIn("2 group(s) of theorems with the same statement", out)
+
+        # Def-only file: `--both` invokes reader in defs mode only (no `theorems`, no `external`).
+        (self.root / "CslibFrontier/New.lean").write_text("def x : Nat := 1\n")
+        defs_rows = [ALIAS, {"examined": 1, "modules": 1, "missing": []}]
+        with mock.patch.object(p, "run_reader", return_value=defs_rows) as reader:
+            code, out = self.run_main("--both", "--github")
+        self.assertEqual(code, 0)
+        self.assertEqual(reader.call_count, 1)
+        self.assertEqual(reader.call_args.args[1].splitlines(), ["lines CslibFrontier.New *"])
+        self.assertIn("1 candidate(s) among the 1 examined declarations.", out)
+        self.assertIn("No theorem among the 0 examined has the statement", out)
+
+    def test_both_mode_nothing_changed_and_failure_cover_both_notices(self) -> None:
+        with mock.patch.object(p, "changed_ranges", lambda root, ref: {}):
+            code, out = self.run_main("--both", "--github")
+        self.assertEqual(code, 0)
+        self.assertIn("no `CslibFrontier/` definitions added or modified", out)
+        self.assertIn("no `CslibFrontier/` theorems added or modified", out)
+
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+        with mock.patch.object(p, "run_reader", side_effect=RuntimeError("boom")):
+            code, out = self.run_main("--both")
+        self.assertEqual(code, 0)
+        self.assertIn("Parallel-definition notice skipped: the tool failed (boom)", out)
+        self.assertIn("Duplicate-statement notice skipped: the tool failed (boom)", out)
+
+
+class CandidateModesTests(unittest.TestCase):
+    """Conservative source-level pre-filtering for `<1s` early-exit."""
+
+    def check(self, source: str, ranges: list[tuple[int, int]] | None = None) -> tuple[bool, bool]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            rel = "CslibFrontier/Sample.lean"
+            (root / "CslibFrontier").mkdir()
+            (root / rel).write_text(source, encoding="utf-8")
+            return p.candidate_modes(root, {rel: ranges})
+
+    def test_theorem_only_and_def_only(self) -> None:
+        self.assertEqual(self.check("theorem t : True := trivial\n"), (False, True))
+        self.assertEqual(self.check("private lemma l : True := trivial\n"), (False, True))
+        self.assertEqual(self.check("open Nat in\ntheorem t : True := trivial\n"), (False, True))
+        self.assertEqual(self.check("def f (n : Nat) : Nat := n + 1\n"), (True, False))
+        self.assertEqual(self.check("private def f (n : Nat) : Nat := n + 1\n"), (False, False))
+        self.assertEqual(self.check("structure S where\n  a : Nat\n"), (True, False))
+
+    def test_docstring_and_preamble_only_edits(self) -> None:
+        src = (
+            "module\n"
+            "public import Init\n"
+            "public section\n"
+            "\n"
+            "/-- Docstring line 1\n"
+            "    Docstring line 2 -/\n"
+            "def f (n : Nat) : Nat :=\n"
+            "  -- inside body\n"
+            "  n + 1\n"
+            "\n"
+            "theorem t : f 0 = 1 := rfl\n"
+        )
+        # Preamble / import edit: neither.
+        self.assertEqual(self.check(src, [(2, 2)]), (False, False))
+        # Docstring-only edit before `def f`: neither.
+        self.assertEqual(self.check(src, [(5, 6)]), (False, False))
+        # Comment inside `def f` body overlaps `def f`: defs only.
+        self.assertEqual(self.check(src, [(8, 8)]), (True, False))
+        # Edit inside `theorem t`: theorems only.
+        self.assertEqual(self.check(src, [(11, 11)]), (False, True))
+
+    def test_conservative_on_macros_where_deriving_and_errors(self) -> None:
+        self.assertEqual(self.check("structure S where\n  a : Nat\nderiving DecidableEq\n"),
+                         (True, True))
+        self.assertEqual(self.check("def f (n : Nat) : Nat := h n\nwhere h k := k\n"),
+                         (True, True))
+        self.assertEqual(self.check("@[simps]\ndef f (n : Nat) : Nat := n\n"), (True, True))
+        self.assertEqual(self.check("mutual\n  def a := 1\nend\n"), (True, True))
+        self.assertEqual(self.check("enc_structure Foo\n"), (True, True))
+        self.assertEqual(self.check("/- unterminated comment\n"), (True, True))
 
 
 # A compiled module for `CompiledFixtureTests`. Declarations from `-- new` on are examined.
@@ -974,6 +1123,48 @@ class CompiledListStatementFixtureTests(unittest.TestCase):
             names = {t["n"] for t in row.get("thms", [])}
             self.assertFalse({"index_left", "index_right"} <= names)
             self.assertFalse({"list_left", "list_right"} <= names)
+
+
+@unittest.skipUnless(shutil.which("lake") and (p.ROOT / ".lake/packages").is_dir(),
+                     "needs Lean and the repository's packages (CI runs this after the build)")
+class CompiledBothFixtureTests(unittest.TestCase):
+    """Single-pass `both` mode and lazy early-exit on compiled `.olean` fixtures."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        root = pathlib.Path(tmp.name)
+        cls.build = root / "build"
+        cls.build.mkdir()
+        (root / "BothA.lean").write_text(
+            "def oldVal (n : Nat) : Nat := (n + 1) * (n + 2) + (n + 3) * (n + 4)\n"
+            "theorem old_thm (a b : Nat) (h1 : a ≤ b) (h2 : b ≤ a) : a = b := "
+            "Nat.le_antisymm h1 h2\n"
+        )
+        (root / "BothB.lean").write_text(
+            "def newVal (m : Nat) : Nat := (m + 1) * (m + 2) + (m + 3) * (m + 4)\n"
+            "theorem new_thm (x y : Nat) (h2 : y ≤ x) (h1 : x ≤ y) : x = y := "
+            "Nat.le_antisymm h1 h2\n"
+        )
+        for mod in ("BothA", "BothB"):
+            subprocess.run(["lake", "env", "lean", f"--root={root}", "-o",
+                            str(cls.build / f"{mod}.olean"), str(root / f"{mod}.lean")],
+                           cwd=p.ROOT, check=True, capture_output=True)
+
+    def test_both_matches_two_separate_passes(self) -> None:
+        defs_rows = p.run_reader(self.build, "env BothA\nlines BothB *\n", 10, 4)
+        thms_rows = p.run_reader(self.build, "theorems\nenv BothA\nlines BothB *\n", 10, 4)
+        both_rows = p.run_reader(self.build, "both\nenv BothA\nlines BothB *\n", 10, 4)
+        self.assertEqual(both_rows, defs_rows + thms_rows)
+
+    def test_lazy_early_exit_when_changed_lines_have_zero_examined(self) -> None:
+        zero_defs = p.run_reader(self.build, "env BothA\nlines BothB 2-2\n", 10, 4)
+        self.assertEqual(zero_defs, [{"examined": 0, "modules": 2, "missing": []}])
+        zero_thms = p.run_reader(self.build, "theorems\nexternal\nenv BothA\nlines BothB 1-1\n",
+                                 10, 4)
+        self.assertEqual(zero_thms, [{"examined": 0, "theorems": 0, "modules": 2,
+                                      "external": 0, "missing": []}])
 
 
 if __name__ == "__main__":
