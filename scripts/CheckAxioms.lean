@@ -84,11 +84,13 @@ private def checkDeclarationAxioms (kenv : @& Kernel.Environment) (allowed : @& 
     | some (.ctorInfo v) =>
       st := pushExpr verifiedClean v.type st
     | some (.recInfo v) =>
-      st := pushExpr verifiedClean v.type st
+      st := v.rules.foldl (fun st r => pushExpr verifiedClean r.rhs st)
+        (pushExpr verifiedClean v.type st)
     | some (.inductInfo v) =>
       st := v.ctors.foldl (fun st ctor => pushConst verifiedClean ctor st)
         (pushExpr verifiedClean v.type st)
-    | none => pure ()
+    | none =>
+      disallowed := disallowed.insert (`missingConstant ++ c)
   if disallowed.isEmpty then
     let mut verifiedClean := verifiedClean
     for u in st.queue do
@@ -125,7 +127,10 @@ private def parseArgs (args : List String) : IO Config := do
       rest := tail
     | ["--src-dir"] => throw <| IO.userError "missing directory after --src-dir"
     | "--root-name" :: name :: tail =>
-      cfg := { cfg with rootName := name.toName }
+      let root := name.toName
+      if root.isAnonymous then
+        throw <| IO.userError "invalid empty module name after --root-name"
+      cfg := { cfg with rootName := root }
       rest := tail
     | ["--root-name"] => throw <| IO.userError "missing module name after --root-name"
     | "--module" :: name :: tail =>

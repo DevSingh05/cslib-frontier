@@ -477,7 +477,12 @@ def run_steps(steps: tuple[Step, ...], base: str, root: Path = ROOT,
     """Run every step, as GitHub runs a `run` script (`bash -e`), with `BASE` set; report each."""
     log_dir = Path(tempfile.mkdtemp(prefix="cslib-frontier-check."))
     status = 0
+    build_failed = False
     for number, step in enumerate(steps, 1):
+        if step.name == "Post-build audits" and build_failed:
+            out.write(f"skip  {step.name} (preceding lake build failed)\n")
+            out.flush()
+            continue
         log = log_dir / f"{number}.log"
         env = {**os.environ, **step.env, "BASE": base}
         if step.name == "Post-build audits":
@@ -491,6 +496,8 @@ def run_steps(steps: tuple[Step, ...], base: str, root: Path = ROOT,
                 log=stream, progress=out if step.progress else None)
         if result.returncode:
             status = 1
+            if step.name == "lake build":
+                build_failed = True
             out.write(f"FAIL  {step.name}\n" + log.read_text(errors="replace"))
         else:
             out.write(f"ok    {step.name}\n")

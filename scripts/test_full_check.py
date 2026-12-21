@@ -1074,6 +1074,17 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(selected, post_build.select_checks("pull_request", env["BASE"]))
             self.assertEqual(os.environ["GITHUB_EVENT_NAME"], "push")
 
+    def test_post_build_audits_skipped_when_lake_build_fails(self):
+        steps = (
+            full.Step("lake build", ("false",)),
+            full.Step("Post-build audits", ("echo should-not-run",)),
+        )
+        status, out, _ = self.run_steps(steps)
+        self.assertEqual(status, 1)
+        self.assertIn("FAIL  lake build\n", out)
+        self.assertIn("skip  Post-build audits (preceding lake build failed)\n", out)
+        self.assertNotIn("should-not-run", out)
+
     def test_success_removes_the_logs(self):
         status, out, leftover = self.run_steps((full.Step("only", ("true",)),))
         self.assertEqual((status, out, leftover), (0, "ok    only\n", []))

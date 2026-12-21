@@ -263,9 +263,39 @@ class PullRequestGatingTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         (self.root / "CslibFrontier/Complexity").mkdir(parents=True)
-        (self.root / "CslibFrontier/Complexity/Sample.lean").write_text("-- sample\n", encoding="utf-8")
+        (self.root / "CslibFrontier/Complexity/Sample.lean").write_text(
+            "module\npublic theorem sample_ok : True := trivial\n", encoding="utf-8"
+        )
+        (self.root / "CslibFrontier/Complexity/UpstreamForCrypto.lean").write_text(
+            "module\npublic def sharedPred : Prop := True\n", encoding="utf-8"
+        )
+        (self.root / "CslibFrontier/Complexity/OpensCryptoNs.lean").write_text(
+            "module\nnamespace Cslib.Crypto.External\npublic theorem ext : True := trivial\nend Cslib.Crypto.External\n",
+            encoding="utf-8",
+        )
+        (self.root / "CslibFrontier/Complexity/WithMacro.lean").write_text(
+            "module\nmacro \"my_noop\" : tactic => `(tactic| trivial)\n", encoding="utf-8"
+        )
         (self.root / "CslibFrontier/Crypto").mkdir(parents=True)
-        (self.root / "CslibFrontier/Crypto/Sample.lean").write_text("-- crypto\n", encoding="utf-8")
+        (self.root / "CslibFrontier/Crypto/Sample.lean").write_text(
+            "module\nimport CslibFrontier.Complexity.UpstreamForCrypto\n-- crypto\n",
+            encoding="utf-8",
+        )
+        (self.root / "CslibFrontierTests").mkdir(parents=True)
+        (self.root / "CslibFrontierTests/LinkedNonvacuity.lean").write_text(
+            "theorem linked_test : True := trivial\n", encoding="utf-8"
+        )
+        inv_dir = self.root / "manual/programs-crypto-and-probability"
+        inv_dir.mkdir(parents=True)
+        (inv_dir / "assumptions.md").write_text(
+            "# Assumptions inventory\n\n"
+            "## Group-based assumptions\n\n"
+            "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| `Sample.Hard` | standard | [Ref2026] Def. 1 | none | "
+            "[LinkedNonvacuity.lean](../../CslibFrontierTests/LinkedNonvacuity.lean) `linked_test` |\n",
+            encoding="utf-8",
+        )
         (self.root / "scripts").mkdir()
         (self.root / "scripts/reduction_witnesses_baseline.json").write_text("{}\n", encoding="utf-8")
         self.tmp_dir = self.root / "tmp"
@@ -273,8 +303,8 @@ class PullRequestGatingTests(unittest.TestCase):
 
     def test_non_crypto_lean_pr_skips_security_and_uses_incremental_check_axioms(self) -> None:
         changed = ("CslibFrontier/Complexity/Sample.lean",)
-        self.assertFalse(runner.touches_security_scope(changed))
-        self.assertFalse(runner.needs_full_axiom_scan(changed))
+        self.assertFalse(runner.touches_security_scope(changed, root=self.root))
+        self.assertFalse(runner.needs_full_axiom_scan(changed, root=self.root))
         mods = runner.changed_axiom_modules(changed, root=self.root)
         self.assertEqual(mods, ("CslibFrontier.Complexity.Sample",))
 
@@ -308,19 +338,33 @@ class PullRequestGatingTests(unittest.TestCase):
         self.assertNotIn("Named assumptions (whole library)", names)
         self.assertNotIn("check_axioms", names)
 
-    def test_crypto_and_baseline_changes_activate_security_checks(self) -> None:
+    def test_crypto_results_bib_nonvacuity_and_upstream_changes_activate_security_checks(self) -> None:
         for path in (
             "CslibFrontier/Crypto/Sample.lean",
             "CslibFrontierTests/Crypto/Test.lean",
+            "CslibFrontierTests/LinkedNonvacuity.lean",
+            "CslibFrontier/Complexity/UpstreamForCrypto.lean",
+            "CslibFrontier/Complexity/OpensCryptoNs.lean",
+            "CslibFrontierResults/Entries/Sample.lean",
+            "CslibFrontierResults.lean",
+            "references.bib",
+            "bib/crypto.bib",
             "manual/programs-crypto-and-probability/assumptions.md",
             "scripts/SecurityPremises.lean",
+            "scripts/ExportResults.lean",
+            "scripts/results_registry.py",
+            "scripts/bib_loader.py",
+            "scripts/ci/run_post_build.py",
+            "scripts/lean_outputs.py",
+            "scripts/check_encoding_readability.py",
+            "scripts/check_changed_files.py",
             "scripts/security_premises_baseline.json",
             "scripts/reduction_witnesses_baseline.json",
             "scripts/hardness_assumptions_baseline.json",
             "scripts/custom_security_baseline.txt",
         ):
             with self.subTest(path=path):
-                self.assertTrue(runner.touches_security_scope((path,)))
+                self.assertTrue(runner.touches_security_scope((path,), root=self.root))
                 selected = runner.select_checks(
                     "pull_request", "abc1234", changed_files=(path,), root=self.root
                 )
@@ -329,16 +373,30 @@ class PullRequestGatingTests(unittest.TestCase):
                 self.assertIn("Reduction witness ratchet (changed modules)", names)
                 self.assertIn("Named assumptions (whole library)", names)
 
-    def test_full_axiom_scan_triggers_and_non_pr_events_never_skip(self) -> None:
+    def test_missing_or_malformed_assumptions_inventory_fails_closed(self) -> None:
+        inv = self.root / "manual/programs-crypto-and-probability/assumptions.md"
+        inv.write_text("| broken | row |\n", encoding="utf-8")
+        self.assertTrue(
+            runner.touches_security_scope(("CslibFrontier/Complexity/Sample.lean",), root=self.root)
+        )
+        inv.unlink()
+        self.assertTrue(
+            runner.touches_security_scope(("CslibFrontier/Complexity/Sample.lean",), root=self.root)
+        )
+
+    def test_full_axiom_scan_triggers_metaprograms_and_non_pr_events_never_skip(self) -> None:
         for trigger in (
             "scripts/CheckAxioms.lean",
+            "scripts/ci/run_post_build.py",
             "CslibFrontierTests/Axioms.lean",
+            "CslibFrontier/Tactic/PolyTime.lean",
+            "CslibFrontier/Complexity/WithMacro.lean",
             "lakefile.lean",
             "lakefile.toml",
             "lean-toolchain",
         ):
             with self.subTest(trigger=trigger):
-                self.assertTrue(runner.needs_full_axiom_scan((trigger,)))
+                self.assertTrue(runner.needs_full_axiom_scan((trigger,), root=self.root))
                 selected = runner.select_checks(
                     "pull_request", "abc1234", changed_files=(trigger,), root=self.root
                 )
@@ -363,8 +421,8 @@ class PullRequestGatingTests(unittest.TestCase):
     def test_fail_closed_on_missing_or_empty_changed_files_and_bad_git_ref(self) -> None:
         for changed in (None, ()):
             with self.subTest(changed=changed):
-                self.assertTrue(runner.touches_security_scope(changed))
-                self.assertTrue(runner.needs_full_axiom_scan(changed))
+                self.assertTrue(runner.touches_security_scope(changed, root=self.root))
+                self.assertTrue(runner.needs_full_axiom_scan(changed, root=self.root))
                 selected = runner.select_checks(
                     "pull_request", "abc1234", changed_files=changed, root=self.root
                 )

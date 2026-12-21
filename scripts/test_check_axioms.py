@@ -143,6 +143,34 @@ class CheckAxiomsTests(unittest.TestCase):
                 res_nd.stderr,
             )
 
+            # 3. Incremental mode over a real Lake split `.olean`/`.olean.private` build with a
+            # non-`public` (private) `import` MUST catch disallowed axioms in the imported module.
+            mod.write_text(
+                "module\npublic theorem pub_clean : True := trivial\n",
+                encoding="utf-8",
+            )
+            priv_bad = repo / "CslibFrontier" / "PrivBad.lean"
+            priv_bad.write_text(
+                "module\npublic axiom hiddenPrivAxiom : False\n",
+                encoding="utf-8",
+            )
+            consumer = repo / "CslibFrontier" / "Consumer.lean"
+            consumer.write_text(
+                "module\nimport CslibFrontier.PrivBad\n"
+                "public theorem uses_priv_bad : False := hiddenPrivAxiom\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            self.assertTrue((build_dir / "CslibFrontier" / "Consumer.olean.private").is_file())
+            res_priv = self._run_check(repo, build_dir, "--modules", "CslibFrontier.Consumer")
+            self.assertEqual(res_priv.returncode, 1, res_priv.stdout + res_priv.stderr)
+            self.assertIn("hiddenPrivAxiom", res_priv.stderr)
+
+            # Unrelated clean module still passes in incremental mode on the same split build.
+            res_clean = self._run_check(repo, build_dir, "--modules", "CslibFrontier.Target")
+            self.assertEqual(res_clean.returncode, 0, res_clean.stdout + res_clean.stderr)
+            self.assertIn("incremental, 1 requested", res_clean.stdout)
+
     def test_incremental_modules_and_modules_file_catch_direct_and_transitive_axioms(self) -> None:
         with tempfile.TemporaryDirectory(prefix="test-check-axioms-inc-") as tmp:
             root = Path(tmp)
@@ -219,6 +247,10 @@ class CheckAxiomsTests(unittest.TestCase):
             bare_flag = self._run_check(src, build, "--modules")
             self.assertNotEqual(bare_flag.returncode, 0)
             self.assertIn("missing module name(s)", bare_flag.stderr)
+
+            empty_root = self._run_check(src, build, "--root-name", "")
+            self.assertNotEqual(empty_root.returncode, 0)
+            self.assertIn("empty module name", empty_root.stderr)
 
     def test_empty_directory_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory(prefix="test-check-axioms-empty-") as tmp:

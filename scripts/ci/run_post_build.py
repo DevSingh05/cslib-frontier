@@ -31,6 +31,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -62,24 +63,56 @@ SCAN_WEIGHT_GIB = 15
 SECURITY_BUNDLE_KEY = "security_bundle"
 RESULTS_EXPORT_KEY = "results_export"
 
-# Files that require a whole-library `check_axioms` scan even on `pull_request`.
+# Files and prefixes that require a whole-library `check_axioms` scan even on `pull_request`.
 FULL_AXIOM_SCAN_TRIGGERS = frozenset({
     "scripts/CheckAxioms.lean",
+    "scripts/ci/run_post_build.py",
     "CslibFrontierTests/Axioms.lean",
     "lakefile.lean",
     "lakefile.toml",
     "lake-manifest.json",
     "lean-toolchain",
 })
+FULL_AXIOM_SCAN_PREFIXES = ("CslibFrontier/Tactic/",)
+
+# Conservative pattern for Lean metaprograms/macros/elaborators/syntax whose edits can change
+# axioms in unmodified downstream modules re-elaborated by `lake build`.
+_METAPROGRAM_RE = re.compile(
+    r"(?m)^[ \t]*(?:@\[[^\]\n]*\][ \t]*)*"
+    r"(?:(?:public|private|scoped|local|unsafe|partial|noncomputable|meta)[ \t]+)*"
+    r"(?:macro|macro_rules|elab|elab_rules|syntax|declare_syntax_cat|"
+    r"initialize|builtin_initialize|register_simp_attr|register_tactic_extension|"
+    r"declare_aesop_rule_sets)\b"
+    r"|\bmeta[ \t]+(?:def|section|import|structure|inductive|instance|theorem|abbrev|partial|unsafe)\b"
+    r"|\b(?:addDecl|addAndCompile)\b"
+)
+
+# Import header matcher for `CslibFrontier.*` dependencies.
+_CSLIB_IMPORT_RE = re.compile(
+    r"^[ \t]*(?:(?:public|private|meta)[ \t]+)*import[ \t]+(?:all[ \t]+)?"
+    r"(CslibFrontier(?:\.[A-Za-z0-9_']+)+)",
+    re.M,
+)
 
 # Path prefixes and files that activate the Crypto/security post-build audits on `pull_request`.
 SECURITY_SCOPE_PREFIXES = (
     "CslibFrontier/Crypto/",
     "CslibFrontierTests/Crypto/",
+    "CslibFrontierResults/",
     "manual/programs-crypto-and-probability/",
+    "bib/",
     "scripts/SecurityPremises",
 )
 SECURITY_SCOPE_FILES = frozenset({
+    "CslibFrontierResults.lean",
+    "references.bib",
+    "scripts/ExportResults.lean",
+    "scripts/results_registry.py",
+    "scripts/bib_loader.py",
+    "scripts/ci/run_post_build.py",
+    "scripts/lean_outputs.py",
+    "scripts/check_encoding_readability.py",
+    "scripts/check_changed_files.py",
     "scripts/check_security_premises.py",
     "scripts/check_reduction_witnesses.py",
     "scripts/check_hardness_assumptions.py",
@@ -94,6 +127,7 @@ SECURITY_SCOPE_FILES = frozenset({
     "lean-toolchain",
 })
 SECURITY_BASELINE_TOKENS = ("security", "hardness_assumptions", "reduction_witnesses")
+ASSUMPTIONS_INVENTORY_REL = Path("manual/programs-crypto-and-probability/assumptions.md")
 
 
 @dataclass(frozen=True)
@@ -392,8 +426,118 @@ def detect_changed_files(root: Path, base: str) -> tuple[str, ...] | None:
     return tuple(sorted(paths))
 
 
-def touches_security_scope(changed_files: Sequence[str] | None) -> bool:
-    """Return True if `changed_files` touches Crypto/security code or baselines (fail-closed)."""
+def _linked_nonvacuity_paths(root: Path) -> frozenset[str] | None:
+    """Return repo-relative paths linked from `assumptions.md`'s Nonvacuity column, or `None`
+    on any missing/unparseable inventory (fail-closed)."""
+    inv_path = root / ASSUMPTIONS_INVENTORY_REL
+    if not inv_path.is_file():
+        return None
+    try:
+        rows, format_errors = cha.parse_inventory(inv_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if format_errors or not rows:
+        return None
+    resolved_root = root.resolve()
+    linked: set[str] = set()
+    for row in rows:
+        for raw_link in cha.LINK.findall(row.nonvacuity):
+            file_part = raw_link.split("#", 1)[0].strip()
+            if not file_part:
+                return None
+            try:
+                rel = (inv_path.parent / file_part).resolve().relative_to(resolved_root).as_posix()
+            except (OSError, ValueError):
+                return None
+            linked.add(rel)
+    return frozenset(linked)
+
+
+def _crypto_transitive_import_paths(root: Path) -> frozenset[str] | None:
+    """Return repo-relative paths of every `CslibFrontier/**/*.lean` module in `Crypto/`,
+    mentioning `Cslib.Crypto`, or transitively imported by any such module (or `None` on error)."""
+    cslib_dir = root / "CslibFrontier"
+    if not cslib_dir.is_dir():
+        return frozenset()
+    seeds: list[Path] = []
+    seen_seeds: set[Path] = set()
+    crypto_dir = cslib_dir / "Crypto"
+    try:
+        if crypto_dir.is_dir():
+            for path in crypto_dir.rglob("*.lean"):
+                if path not in seen_seeds:
+                    seen_seeds.add(path)
+                    seeds.append(path)
+        # Fast path via `git grep` for non-Crypto files mentioning `Cslib.Crypto`; fallback to rglob.
+        grep_ok = False
+        try:
+            proc = subprocess.run(
+                ["git", "grep", "-l", "--fixed-strings", "Cslib.Crypto", "--", "CslibFrontier/"],
+                cwd=root,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+            )
+            if proc.returncode in (0, 1):
+                grep_ok = True
+                for rel in proc.stdout.splitlines():
+                    if rel.endswith(".lean"):
+                        p = root / rel
+                        if p.is_file() and p not in seen_seeds:
+                            seen_seeds.add(p)
+                            seeds.append(p)
+        except (OSError, subprocess.SubprocessError):
+            grep_ok = False
+        if not grep_ok:
+            for path in cslib_dir.rglob("*.lean"):
+                if path in seen_seeds:
+                    continue
+                if b"Cslib.Crypto" in path.read_bytes():
+                    seen_seeds.add(path)
+                    seeds.append(path)
+
+        visited_mods: set[str] = set()
+        visited_paths: set[str] = set()
+        stack: list[Path] = []
+        for path in seeds:
+            rel = path.relative_to(root).as_posix()
+            mod = ".".join(Path(rel).with_suffix("").parts)
+            if mod not in visited_mods:
+                visited_mods.add(mod)
+                visited_paths.add(rel)
+                stack.append(path)
+        while stack:
+            cur = stack.pop()
+            text = cur.read_text(encoding="utf-8", errors="replace")
+            for match in _CSLIB_IMPORT_RE.finditer(text):
+                dep_mod = match.group(1)
+                if dep_mod in visited_mods:
+                    continue
+                dep_rel = dep_mod.replace(".", "/") + ".lean"
+                dep_path = root / dep_rel
+                visited_mods.add(dep_mod)
+                visited_paths.add(dep_rel)
+                if dep_path.is_file():
+                    stack.append(dep_path)
+    except OSError:
+        return None
+    return frozenset(visited_paths)
+
+
+def _file_defines_metaprogram(path: Path) -> bool:
+    """Return True if `path` defines Lean macros/elaborators/syntax/metaprograms (fail-closed)."""
+    if not path.exists():
+        return False
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return True
+    return _METAPROGRAM_RE.search(text) is not None
+
+
+def touches_security_scope(changed_files: Sequence[str] | None, root: Path = ROOT) -> bool:
+    """Return True if `changed_files` touches Crypto/security code, baselines, linked nonvacuity
+    tests, `Cslib.Crypto` declarations, or upstream definitions imported by Crypto (fail-closed)."""
     if changed_files is None or not changed_files:
         return True
     for path in changed_files:
@@ -405,14 +549,45 @@ def touches_security_scope(changed_files: Sequence[str] | None) -> bool:
             lower = path.lower()
             if any(tok in lower for tok in SECURITY_BASELINE_TOKENS):
                 return True
+
+    linked_nonvacuity = _linked_nonvacuity_paths(root)
+    if linked_nonvacuity is None:
+        return True
+    if any(path in linked_nonvacuity for path in changed_files):
+        return True
+
+    changed_cslib_lean = [
+        path for path in changed_files
+        if path.startswith("CslibFrontier/") and path.endswith(".lean")
+    ]
+    if changed_cslib_lean:
+        for path in changed_cslib_lean:
+            full_path = root / path
+            if full_path.is_file():
+                try:
+                    if b"Cslib.Crypto" in full_path.read_bytes():
+                        return True
+                except OSError:
+                    return True
+        crypto_closure = _crypto_transitive_import_paths(root)
+        if crypto_closure is None:
+            return True
+        if any(path in crypto_closure for path in changed_cslib_lean):
+            return True
     return False
 
 
-def needs_full_axiom_scan(changed_files: Sequence[str] | None) -> bool:
+def needs_full_axiom_scan(changed_files: Sequence[str] | None, root: Path = ROOT) -> bool:
     """Return True if `changed_files` requires a whole-library `check_axioms` scan (fail-closed)."""
     if changed_files is None or not changed_files:
         return True
-    return any(path in FULL_AXIOM_SCAN_TRIGGERS for path in changed_files)
+    for path in changed_files:
+        if path in FULL_AXIOM_SCAN_TRIGGERS or path.startswith(FULL_AXIOM_SCAN_PREFIXES):
+            return True
+        if path.startswith("CslibFrontier/") and path.endswith(".lean"):
+            if _file_defines_metaprogram(root / path):
+                return True
+    return False
 
 
 def changed_axiom_modules(changed_files: Sequence[str], root: Path = ROOT) -> tuple[str, ...]:
@@ -438,8 +613,8 @@ def select_checks(
     mode = normalize_event(event)
     base_str = (base or "").strip()
     pr_gated = mode == "pull_request" and changed_files is not None
-    run_security = (not pr_gated) or touches_security_scope(changed_files)
-    full_axioms = (not pr_gated) or needs_full_axiom_scan(changed_files)
+    run_security = (not pr_gated) or touches_security_scope(changed_files, root=root)
+    full_axioms = (not pr_gated) or needs_full_axiom_scan(changed_files, root=root)
     axiom_mods = (
         () if (not pr_gated or full_axioms or changed_files is None)
         else changed_axiom_modules(changed_files, root=root)
@@ -1046,9 +1221,9 @@ def main(argv: list[str] | None = None) -> int:
     if mode == "pull_request":
         changed = detect_changed_files(resolved_root, args.base)
         if changed is not None:
-            if not touches_security_scope(changed):
+            if not touches_security_scope(changed, root=resolved_root):
                 print("skip   0.00s  Security checks (pull_request touches no Crypto/security files)")
-            if not needs_full_axiom_scan(changed):
+            if not needs_full_axiom_scan(changed, root=resolved_root):
                 mods = changed_axiom_modules(changed, root=resolved_root)
                 if mods:
                     axiom_modules = mods
