@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compare
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Elementary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.EarlyWord
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Product
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
@@ -95,15 +96,15 @@ window modulo `128`, which is `N (t + 3)` modulo `128`. -/
 `diffDigit (N g)`: it returns `(N g (t + 3) % 128) / 8`, within the budget of the operand at the
 place `t + 4` plus `28`. -/
 theorem winBody_runs {pl d J D b M t : ℕ} {Ok : List ℕ → Prop} {N : List ℕ → ℕ → ℤ}
-    (hd : DigitProc P w W G pl d Ok (fun g => diffDigit (N g)) J D b)
-    (hN : ∀ g, Ok g → IsSignedStream (diffDigit (N g))) (hD : 3 ≤ D)
-    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G) (hM : J + 1024 ≤ 2 ^ M)
-    (hW : 12 * (2 * M + 1) ≤ W) {g : List ℕ} (hg : Ok g) (ht : t + 4 ≤ J) :
+    (hd : DigitProc P w W G pl d Ok (fun g => diffDigit (N g)) J D b) {g : List ℕ} (hg : Ok g)
+    (hN : IsSignedStream (diffDigit (N g))) (hD : 3 ≤ D)
+    (hG : ∀ j ≤ J, width (write g pl j) ≤ G) (hM : J + 1024 ≤ 2 ^ M)
+    (hW : 12 * (2 * M + 1) ≤ W) (ht : t + 4 ≤ J) :
     P.Runs w W G (winBody pl d) (write g pl t, []) (D * (t + 4) + b + 28)
       (write g pl t, [(N g (t + 3) % 128).toNat / 8, 0, 0, 0, (N g (t + 3) % 128).toNat]) := by
-  have hR : Room W G pl J g := room_of_le hW hM (hG g hg)
+  have hR : Room W G pl J g := room_of_le hW hM hG
   have hscan := scanLoop_runs (Inv := fun st => ∃ a, st = [a] ∧ a < 128)
-    (Ws := 15) (f := winF) (step := winStep) hd hd hD hg (hN g hg) (hN g hg) (hG g hg)
+    (Ws := 15) (f := winF) (step := winStep) hd hd hD hg hN hN hG
     (fun a c₁ c₂ r st hst ha hc₁ hc₂ hr => by
       obtain ⟨a', rfl, ha'⟩ := hst
       exact (hR 0 (by omega) _ (by simp) (by simp; omega)).2)
@@ -122,7 +123,7 @@ theorem winBody_runs {pl d J D b M t : ℕ} {Ok : List ℕ → Prop} {N : List �
           bound_entries)) rfl)
     (n := t + 4 - (t - 3)) (N := D * (t + 4) + b + 28) (j := t - 3) (st := [0])
     (by omega) ⟨0, rfl, by omega⟩ (by rw [show t - 3 + (t + 4 - (t - 3)) = t + 4 by omega])
-  rw [scanFold_winF (hN g hg), show t - 3 + (t + 4 - (t - 3)) = t + 4 by omega] at hscan
+  rw [scanFold_winF hN, show t - 3 + (t + 4 - (t - 3)) = t + 4 by omega] at hscan
   have hwin : (windowVal (diffDigit (N g)) (t - 3) (t + 4 - (t - 3)) % 128).toNat =
       (N g (t + 3) % 128).toNat := by
     have h := intPrefix_emod_eq_windowVal_emod (diffDigit (N g)) (K := t + 3) (lo := t - 3)
@@ -196,11 +197,10 @@ theorem recipBody_digitProc_of_clip {r h pl ck d J JR D D' b' M : ℕ} {bC : ℕ
     fun s g hg => diffDigit_isSignedStream (abs_shiftClipVal_le_one 1 _)
       (shiftClipApprox_isScaledApprox 1 (recipHalfStream_isSignedStream (hx g hg.1)
         (hxv g hg.1) s))
-  have hw₁ := winBody_runs (P := P) (w := w) (hd t ht) (hN t) hD (fun g hg => hG g hg.1) hM hW
-    (g := write g ck t) ⟨hg₁, getD_write_self _ _ _⟩ (t := t) (by omega)
-  have hw₂ := winBody_runs (P := P) (w := w) (hd (t - 1) (by omega)) (hN (t - 1)) hD
-    (fun g hg => hG g hg.1) hM hW (g := write g ck (t - 1)) ⟨hg₂, getD_write_self _ _ _⟩
-    (t := t - 1) (by omega)
+  have hw₁ := winBody_runs (P := P) (w := w) (hd t ht) ⟨hg₁, getD_write_self _ _ _⟩
+    (hN t _ ⟨hg₁, getD_write_self _ _ _⟩) hD (hG _ hg₁) hM hW (t := t) (by omega)
+  have hw₂ := winBody_runs (P := P) (w := w) (hd (t - 1) (by omega)) ⟨hg₂, getD_write_self _ _ _⟩
+    (hN (t - 1) _ ⟨hg₂, getD_write_self _ _ _⟩) hD (hG _ hg₂) hM hW (t := t - 1) (by omega)
   rw [hx₁] at hw₁
   rw [hx₂] at hw₂
   rw [← hh] at hw₁ hw₂
