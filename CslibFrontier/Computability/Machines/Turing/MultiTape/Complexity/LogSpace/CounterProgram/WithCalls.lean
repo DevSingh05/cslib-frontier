@@ -45,7 +45,8 @@ does not have has value `0`.
 
 ## Main results
 
-* `Turing.CounterProgram.getD_write`: reading a written register.
+* `Turing.CounterProgram.getD_write`, `Turing.CounterProgram.length_write`,
+  `Turing.CounterProgram.write_write`: reading, the length of, and overwriting a written register.
 * `Turing.CounterProgram.WithCalls.width_cons`: the width of registers, with the `simp` lemmas
   `width_nil` and `width_replicate_zero`.
 * `Turing.CounterProgram.WithCalls.Runs.fits_start`,
@@ -71,6 +72,27 @@ theorem getD_write (r : List ℕ) (i v j : ℕ) :
     cases r <;> cases j <;>
       simp only [write, List.headD, List.tail, List.getD_cons_zero, List.getD_cons_succ, ih,
         List.getD_nil] <;> simp
+
+theorem length_write (r : List ℕ) (i v : ℕ) :
+    (write r i v).length = max r.length (i + 1) := by
+  induction i generalizing r with
+  | zero => cases r <;> simp [write]
+  | succ i ih => cases r <;> simp [write, ih]
+
+/-- A property of all registers survives a write of a value with the property, if `0` has it. -/
+theorem forall_mem_write {p : ℕ → Prop} {r : List ℕ} {i v : ℕ} (hr : ∀ u ∈ r, p u)
+    (h0 : p 0) (hv : p v) : ∀ u ∈ write r i v, p u := by
+  induction i generalizing r with
+  | zero => cases r <;> simp_all [write]
+  | succ i ih =>
+    cases r with
+    | nil => simpa [write] using ⟨h0, ih (r := []) (by simp)⟩
+    | cons a r => simpa [write] using ⟨hr a List.mem_cons_self, ih fun u hu => hr u (by simp [hu])⟩
+
+theorem write_write (r : List ℕ) (i a b : ℕ) : write (write r i a) i b = write r i b := by
+  induction i generalizing r with
+  | zero => cases r <;> rfl
+  | succ i ih => cases r <;> simp [write, ih]
 
 /-- The value that a read stores for an input bit: `1` for `true`, `0` for `false` and `2` past
 the end of the input. -/
