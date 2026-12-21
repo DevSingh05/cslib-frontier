@@ -62,6 +62,39 @@ SCAN_WEIGHT_GIB = 15
 SECURITY_BUNDLE_KEY = "security_bundle"
 RESULTS_EXPORT_KEY = "results_export"
 
+# Files that require a whole-library `check_axioms` scan even on `pull_request`.
+FULL_AXIOM_SCAN_TRIGGERS = frozenset({
+    "scripts/CheckAxioms.lean",
+    "CslibFrontierTests/Axioms.lean",
+    "lakefile.lean",
+    "lakefile.toml",
+    "lake-manifest.json",
+    "lean-toolchain",
+})
+
+# Path prefixes and files that activate the Crypto/security post-build audits on `pull_request`.
+SECURITY_SCOPE_PREFIXES = (
+    "CslibFrontier/Crypto/",
+    "CslibFrontierTests/Crypto/",
+    "manual/programs-crypto-and-probability/",
+    "scripts/SecurityPremises",
+)
+SECURITY_SCOPE_FILES = frozenset({
+    "scripts/check_security_premises.py",
+    "scripts/check_reduction_witnesses.py",
+    "scripts/check_hardness_assumptions.py",
+    "scripts/assumptions_format.py",
+    "scripts/reduction_witnesses_format.py",
+    "scripts/security_premises_baseline.json",
+    "scripts/reduction_witnesses_baseline.json",
+    "scripts/hardness_assumptions_baseline.json",
+    "lakefile.lean",
+    "lakefile.toml",
+    "lake-manifest.json",
+    "lean-toolchain",
+})
+SECURITY_BASELINE_TOKENS = ("security", "hardness_assumptions", "reduction_witnesses")
+
 
 @dataclass(frozen=True)
 class Check:
@@ -303,17 +336,121 @@ def default_memory_budget_gib(meminfo_path: Path = Path("/proc/meminfo")) -> int
     return max(3, int(total * 0.65))
 
 
+def detect_changed_files(root: Path, base: str) -> tuple[str, ...] | None:
+    """Return sorted repo-relative changed paths against `base`, or `None` on git failure.
+
+    Includes added, modified, deleted, type-changed, and untracked files so callers can fail
+    closed whenever a change could affect a gated audit.
+    """
+    base_str = base.strip()
+    if not base_str:
+        return None
+    try:
+        resolved = subprocess.run(
+            ["git", "rev-parse", "--verify", "--end-of-options", f"{base_str}^{{commit}}"],
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+        if resolved.returncode != 0 or not resolved.stdout.strip():
+            return None
+        base_commit = resolved.stdout.strip()
+        mb = subprocess.run(
+            ["git", "merge-base", base_commit, "HEAD"],
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+        cmp_base = mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else base_commit
+        diff = subprocess.run(
+            ["git", "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", cmp_base, "--"],
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+        if diff.returncode != 0:
+            return None
+        untracked = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+        if untracked.returncode != 0:
+            return None
+    except (OSError, subprocess.SubprocessError):
+        return None
+    paths = {
+        p for p in diff.stdout.split("\0") if p
+    } | {
+        p for p in untracked.stdout.split("\0") if p
+    }
+    return tuple(sorted(paths))
+
+
+def touches_security_scope(changed_files: Sequence[str] | None) -> bool:
+    """Return True if `changed_files` touches Crypto/security code or baselines (fail-closed)."""
+    if changed_files is None or not changed_files:
+        return True
+    for path in changed_files:
+        if path in SECURITY_SCOPE_FILES:
+            return True
+        if path.startswith(SECURITY_SCOPE_PREFIXES):
+            return True
+        if path.startswith("scripts/") and path.endswith((".json", ".txt")):
+            lower = path.lower()
+            if any(tok in lower for tok in SECURITY_BASELINE_TOKENS):
+                return True
+    return False
+
+
+def needs_full_axiom_scan(changed_files: Sequence[str] | None) -> bool:
+    """Return True if `changed_files` requires a whole-library `check_axioms` scan (fail-closed)."""
+    if changed_files is None or not changed_files:
+        return True
+    return any(path in FULL_AXIOM_SCAN_TRIGGERS for path in changed_files)
+
+
+def changed_axiom_modules(changed_files: Sequence[str], root: Path = ROOT) -> tuple[str, ...]:
+    """Return sorted existing `CslibFrontier.*` Lean module names touched by `changed_files`."""
+    modules: set[str] = set()
+    for path in changed_files:
+        if not (path.startswith("CslibFrontier/") and path.endswith(".lean")):
+            continue
+        if (root / path).is_file():
+            modules.add(".".join(Path(path).with_suffix("").parts))
+    return tuple(sorted(modules))
+
+
 def select_checks(
     event: str | None,
     base: str | None,
     checks: Sequence[Check] = CHECKS,
+    *,
+    changed_files: Sequence[str] | None = None,
+    root: Path = ROOT,
 ) -> list[tuple[Check, tuple[str, ...]]]:
     """Select the checks for `event` and substitute `{BASE}` into each base-comparing command."""
     mode = normalize_event(event)
     base_str = (base or "").strip()
+    pr_gated = mode == "pull_request" and changed_files is not None
+    run_security = (not pr_gated) or touches_security_scope(changed_files)
+    full_axioms = (not pr_gated) or needs_full_axiom_scan(changed_files)
+    axiom_mods = (
+        () if (not pr_gated or full_axioms or changed_files is None)
+        else changed_axiom_modules(changed_files, root=root)
+    )
     selected: list[tuple[Check, tuple[str, ...]]] = []
     for check in checks:
         if mode not in check.events:
+            continue
+        if pr_gated and check.security_scan_kind is not None and not run_security:
+            continue
+        if pr_gated and check.name == "check_axioms" and not full_axioms and not axiom_mods:
             continue
         if check.needs_base and not base_str:
             raise ValueError(f"{check.name!r} requires a non-empty --base for event {mode!r}")
@@ -350,12 +487,17 @@ def _plan_tasks(
     root: Path,
     tmp_dir: Path,
     use_shared_scans: bool = True,
+    axiom_modules: Sequence[str] | None = None,
 ) -> list[_Task]:
     """Build the DAG of optional shared producers and individual checks."""
     producers: list[_Task] = []
     scan_paths: dict[int, Path] = {}
     results_export_path: Path | None = None
     results_consumers: set[int] = set()
+    axiom_modules_file: Path | None = None
+    if axiom_modules:
+        axiom_modules_file = tmp_dir / "check_axioms_modules.txt"
+        axiom_modules_file.write_text("\n".join(axiom_modules) + "\n", encoding="utf-8")
 
     if use_shared_scans:
         security_by_kind: dict[str, int] = {}
@@ -455,6 +597,10 @@ def _plan_tasks(
                 # `results_registry.py --compiled` still runs `LeanOutputs.lean` on registered
                 # modules, just without `ExportResults.lean` and `lake build --no-build`.
                 est = min(est, 20)
+        if check.name == "check_axioms" and axiom_modules_file is not None:
+            cmd.extend(["--modules-file", str(axiom_modules_file)])
+            mem = min(mem, 2)
+            est = min(est, 15)
         check_tasks.append(
             _Task(
                 task_id=f"check:{idx}",
@@ -588,6 +734,7 @@ def run_checks(
     github_actions: bool | None = None,
     check_build: bool = True,
     use_shared_scans: bool = True,
+    axiom_modules: Sequence[str] | None = None,
     out: TextIO = sys.stdout,
     err: TextIO = sys.stderr,
 ) -> int:
@@ -614,9 +761,18 @@ def run_checks(
 
     with tempfile.TemporaryDirectory(prefix="cslib-post-build-") as tmp_str:
         tmp_dir = Path(tmp_str)
-        tasks = _plan_tasks(
-            selected, root=root, tmp_dir=tmp_dir, use_shared_scans=use_shared_scans
-        )
+        if axiom_modules is not None:
+            tasks = _plan_tasks(
+                selected,
+                root=root,
+                tmp_dir=tmp_dir,
+                use_shared_scans=use_shared_scans,
+                axiom_modules=axiom_modules,
+            )
+        else:
+            tasks = _plan_tasks(
+                selected, root=root, tmp_dir=tmp_dir, use_shared_scans=use_shared_scans
+            )
         max_workers = max(1, min(workers if workers is not None else default_workers(), len(tasks)))
         max_lean = max(
             1,
@@ -883,8 +1039,28 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--lean-workers must be at least 1")
     if args.memory_budget_gib is not None and args.memory_budget_gib < 1:
         parser.error("--memory-budget-gib must be at least 1")
+    resolved_root = args.root.resolve()
+    mode = normalize_event(args.event)
+    changed: tuple[str, ...] | None = None
+    axiom_modules: tuple[str, ...] | None = None
+    if mode == "pull_request":
+        changed = detect_changed_files(resolved_root, args.base)
+        if changed is not None:
+            if not touches_security_scope(changed):
+                print("skip   0.00s  Security checks (pull_request touches no Crypto/security files)")
+            if not needs_full_axiom_scan(changed):
+                mods = changed_axiom_modules(changed, root=resolved_root)
+                if mods:
+                    axiom_modules = mods
+                else:
+                    print(
+                        "skip   0.00s  check_axioms "
+                        "(pull_request adds/modifies no CslibFrontier/*.lean modules)"
+                    )
     try:
-        selected = select_checks(args.event, args.base)
+        selected = select_checks(
+            args.event, args.base, changed_files=changed, root=resolved_root
+        )
         workers = args.workers if args.workers is not None else default_workers()
         lean_workers = (
             args.lean_workers if args.lean_workers is not None else default_lean_workers()
@@ -902,8 +1078,9 @@ def main(argv: list[str] | None = None) -> int:
         workers=workers,
         lean_workers=lean_workers,
         memory_budget_gib=budget,
-        root=args.root.resolve(),
+        root=resolved_root,
         check_build=not args.no_build_check,
+        axiom_modules=axiom_modules,
     )
 
 

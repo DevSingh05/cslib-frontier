@@ -111,7 +111,7 @@ STEPS = (
           'for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done',
           "python3 -B -m unittest -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py")),
     Step("Post-build audits",
-         ('python3 -B scripts/ci/run_post_build.py --base "$BASE"',)),
+         ('python3 -B scripts/ci/run_post_build.py --base "$BASE" --no-build-check',)),
     Step("Test import generation with custom source directories",
          ("test -x .lake/build/bin/mk_all",
           "python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'")),

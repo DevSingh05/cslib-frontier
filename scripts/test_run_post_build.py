@@ -257,6 +257,153 @@ class SharedScanPlanTests(unittest.TestCase):
         self.assertIn("--scan-output", by_name["Named assumptions (whole library)"].command)
 
 
+class PullRequestGatingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="post-build-gate-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "CslibFrontier/Complexity").mkdir(parents=True)
+        (self.root / "CslibFrontier/Complexity/Sample.lean").write_text("-- sample\n", encoding="utf-8")
+        (self.root / "CslibFrontier/Crypto").mkdir(parents=True)
+        (self.root / "CslibFrontier/Crypto/Sample.lean").write_text("-- crypto\n", encoding="utf-8")
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/reduction_witnesses_baseline.json").write_text("{}\n", encoding="utf-8")
+        self.tmp_dir = self.root / "tmp"
+        self.tmp_dir.mkdir()
+
+    def test_non_crypto_lean_pr_skips_security_and_uses_incremental_check_axioms(self) -> None:
+        changed = ("CslibFrontier/Complexity/Sample.lean",)
+        self.assertFalse(runner.touches_security_scope(changed))
+        self.assertFalse(runner.needs_full_axiom_scan(changed))
+        mods = runner.changed_axiom_modules(changed, root=self.root)
+        self.assertEqual(mods, ("CslibFrontier.Complexity.Sample",))
+
+        selected = runner.select_checks(
+            "pull_request", "abc1234", changed_files=changed, root=self.root
+        )
+        names = [c.name for c, _ in selected]
+        self.assertNotIn("Security premise report (changed modules)", names)
+        self.assertNotIn("Reduction witness ratchet (changed modules)", names)
+        self.assertNotIn("Named assumptions (whole library)", names)
+        self.assertIn("check_axioms", names)
+
+        tasks = runner._plan_tasks(
+            selected, root=self.root, tmp_dir=self.tmp_dir, axiom_modules=mods
+        )
+        task_ids = {t.task_id for t in tasks}
+        self.assertNotIn(runner.SECURITY_BUNDLE_KEY, task_ids)
+        ax_task = next(t for t in tasks if t.name == "check_axioms")
+        self.assertIn("--modules-file", ax_task.command)
+        mods_file = Path(ax_task.command[ax_task.command.index("--modules-file") + 1])
+        self.assertEqual(mods_file.read_text(encoding="utf-8").splitlines(), list(mods))
+
+    def test_docs_only_pr_skips_security_and_check_axioms(self) -> None:
+        changed = ("README.md",)
+        selected = runner.select_checks(
+            "pull_request", "abc1234", changed_files=changed, root=self.root
+        )
+        names = [c.name for c, _ in selected]
+        self.assertNotIn("Security premise report (changed modules)", names)
+        self.assertNotIn("Reduction witness ratchet (changed modules)", names)
+        self.assertNotIn("Named assumptions (whole library)", names)
+        self.assertNotIn("check_axioms", names)
+
+    def test_crypto_and_baseline_changes_activate_security_checks(self) -> None:
+        for path in (
+            "CslibFrontier/Crypto/Sample.lean",
+            "CslibFrontierTests/Crypto/Test.lean",
+            "manual/programs-crypto-and-probability/assumptions.md",
+            "scripts/SecurityPremises.lean",
+            "scripts/security_premises_baseline.json",
+            "scripts/reduction_witnesses_baseline.json",
+            "scripts/hardness_assumptions_baseline.json",
+            "scripts/custom_security_baseline.txt",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(runner.touches_security_scope((path,)))
+                selected = runner.select_checks(
+                    "pull_request", "abc1234", changed_files=(path,), root=self.root
+                )
+                names = [c.name for c, _ in selected]
+                self.assertIn("Security premise report (changed modules)", names)
+                self.assertIn("Reduction witness ratchet (changed modules)", names)
+                self.assertIn("Named assumptions (whole library)", names)
+
+    def test_full_axiom_scan_triggers_and_non_pr_events_never_skip(self) -> None:
+        for trigger in (
+            "scripts/CheckAxioms.lean",
+            "CslibFrontierTests/Axioms.lean",
+            "lakefile.lean",
+            "lakefile.toml",
+            "lean-toolchain",
+        ):
+            with self.subTest(trigger=trigger):
+                self.assertTrue(runner.needs_full_axiom_scan((trigger,)))
+                selected = runner.select_checks(
+                    "pull_request", "abc1234", changed_files=(trigger,), root=self.root
+                )
+                names = [c.name for c, _ in selected]
+                self.assertIn("check_axioms", names)
+
+        for event, base in (
+            ("merge_group", "abc1234"),
+            ("push", ""),
+            ("workflow_dispatch", ""),
+            ("local", "origin/main"),
+        ):
+            with self.subTest(event=event):
+                selected = runner.select_checks(
+                    event, base, changed_files=("README.md",), root=self.root
+                )
+                names = [c.name for c, _ in selected]
+                self.assertIn("check_axioms", names)
+                if event != "push":
+                    self.assertIn("Named assumptions (whole library)", names)
+
+    def test_fail_closed_on_missing_or_empty_changed_files_and_bad_git_ref(self) -> None:
+        for changed in (None, ()):
+            with self.subTest(changed=changed):
+                self.assertTrue(runner.touches_security_scope(changed))
+                self.assertTrue(runner.needs_full_axiom_scan(changed))
+                selected = runner.select_checks(
+                    "pull_request", "abc1234", changed_files=changed, root=self.root
+                )
+                names = [c.name for c, _ in selected]
+                self.assertIn("Security premise report (changed modules)", names)
+                self.assertIn("check_axioms", names)
+        self.assertIsNone(runner.detect_changed_files(self.root, "not-a-git-repo"))
+        self.assertIsNone(runner.detect_changed_files(self.root, ""))
+
+    def test_detect_changed_files_in_git_repo_includes_added_modified_deleted_and_untracked(self) -> None:
+        repo = self.root / "gitrepo"
+        repo.mkdir()
+        git_env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
+        }
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True, env=git_env)
+        (repo / "keep.txt").write_text("v1\n", encoding="utf-8")
+        (repo / "remove.txt").write_text("bye\n", encoding="utf-8")
+        subprocess.run(["git", "add", "keep.txt", "remove.txt"], cwd=repo, check=True, env=git_env)
+        subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=repo, check=True, env=git_env)
+        base_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout.strip()
+        (repo / "keep.txt").write_text("v2\n", encoding="utf-8")
+        (repo / "remove.txt").unlink()
+        (repo / "added.txt").write_text("new\n", encoding="utf-8")
+        subprocess.run(["git", "add", "added.txt"], cwd=repo, check=True, env=git_env)
+        (repo / "untracked.txt").write_text("u\n", encoding="utf-8")
+        self.assertEqual(
+            runner.detect_changed_files(repo, base_sha),
+            ("added.txt", "keep.txt", "remove.txt", "untracked.txt"),
+        )
+        self.assertIsNone(runner.detect_changed_files(repo, "0" * 40))
+
+
 class SchedulerTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory(prefix="run-post-build-")

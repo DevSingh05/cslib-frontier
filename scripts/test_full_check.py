@@ -939,7 +939,14 @@ class SplitLakeRestoreTests(unittest.TestCase):
                 self.assertNotIn("actions/cache/save", text)
 
 
-POST_BUILD = '          python3 -B scripts/ci/run_post_build.py --base "$BASE"\n'
+POST_BUILD_PREFIX = (
+    "          RECORDED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
+    "        run: |\n"
+    "          set -e\n"
+    "          BASE=$(bash scripts/ci/comparison_base.sh)\n"
+)
+POST_BUILD_CMD = '          python3 -B scripts/ci/run_post_build.py --base "$BASE" --no-build-check\n'
+POST_BUILD = POST_BUILD_PREFIX + POST_BUILD_CMD
 LINT_STYLE = ('      - name: "lint-style"\n'
               "        run: |\n"
               "          set -e\n"
@@ -964,7 +971,9 @@ class ParityProblemTests(unittest.TestCase):
         for line in ("bash scripts/ci/extra_gate.sh", "cd scripts", "export TIDY_STRICT=1",
                      "python3 -B scripts/extra_gate.py", "if true; then"):
             with self.subTest(line=line):
-                problems = self.report((POST_BUILD, f"          {line}\n{POST_BUILD}"))
+                problems = self.report(
+                    (POST_BUILD, f"{POST_BUILD_PREFIX}          {line}\n{POST_BUILD_CMD}")
+                )
                 self.assertReported(problems, "Post-build audits", line)
 
     def test_changed_arguments(self):
