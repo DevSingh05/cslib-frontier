@@ -122,6 +122,10 @@ private theorem bounded_write {K : ℕ} {g : List ℕ} (hg : Bounded K g) {j v :
     Bounded K (write g j v) :=
   forall_mem_write hg (Nat.two_pow_pos K) hv
 
+/-- A register of `K > a` bits holds a bit: `2 ≤ 2 ^ K`. -/
+private theorem two_le_two_pow_of_lt {a K : ℕ} (h : a < K) : 2 ≤ 2 ^ K :=
+  Nat.le_self_pow (by omega) 2
+
 private theorem length_write_of_lt {g : List ℕ} {j : ℕ} (hj : j < g.length) (v : ℕ) :
     (write g j v).length = g.length := by
   rw [length_write]; omega
@@ -240,11 +244,6 @@ abbrev SweepCoefs (sw : Sweep) (cs : List ℕ) : Prop :=
   cs.length = 6 ∧ sw.mask = cs.getD 0 0 + cs.getD 1 0 * sw.top ∧
     sw.norm = cs.getD 2 0 + cs.getD 3 0 * sw.top ∧ sw.dot = cs.getD 4 0 + cs.getD 5 0 * sw.top
 
-private theorem bounded_write_length {K : ℕ} {r : List ℕ} (hr : Bounded K r) (hl : r.length = 14)
-    {j v : ℕ} (hj : j < 14) (hv : v < 2 ^ K) :
-    Bounded K (write r j v) ∧ (write r j v).length = 14 :=
-  ⟨bounded_write hr hv, by rw [length_write]; omega⟩
-
 private theorem runs_of_eq {P : WithCalls} {w : List Bool} {W G n : ℕ} {s : Stmt}
     {x y y' : List ℕ × List ℕ} (h : P.Runs w W G s x n y) (e : y = y') : P.Runs w W G s x n y' :=
   e ▸ h
@@ -261,107 +260,54 @@ private theorem getD_lt_of_bounded {K : ℕ} {g : List ℕ} (hg : Bounded K g) (
   | none => exact Nat.two_pow_pos K
   | some x => exact hg x (List.mem_of_getElem? h)
 
+/-- The locals of a pass, before and after each entry, are below `2 ^ K`. -/
+private theorem bounded_sweepLocals {K : ℕ} (sw : Sweep) {cs rl : List ℕ} {acc v : ℕ}
+    (hcs : Bounded K cs) (hv : v < 2 ^ K) (hrl : rl.length = sw.len)
+    (hrlM : ∀ x ∈ rl, x < sw.top + 1) (haccM : acc < sw.top + 1) (hM : 1 < sw.top + 1)
+    (hK : (sw.top + 1) ^ sw.len < 2 ^ K ∧ sw.top + 1 < 2 ^ K ∧ sw.digitTop + 1 < 2 ^ K) {i : ℕ}
+    (hi : i ≤ sw.len) : Bounded K (sweepLocals sw cs rl acc v i) := by
+  obtain ⟨hl, hreg, hacc, hrest⟩ := sweepState_bounds (v := v) sw rl haccM i
+  have hR := Nat.ofDigits_lt_base_pow_length hM (l := (sweepState sw rl acc v i).reg ++ rl.drop i)
+    fun x hx => (List.mem_append.1 hx).elim (hreg x) fun hx => hrlM x (List.mem_of_mem_drop hx)
+  rw [List.length_append, hl, List.length_drop, hrl, Nat.min_eq_left hi,
+    Nat.add_sub_cancel' hi] at hR
+  have hpow : (sw.top + 1) ^ i ≤ (sw.top + 1) ^ sw.len := Nat.pow_le_pow_right (by omega) hi
+  have hlen : sw.len < (sw.top + 1) ^ sw.len := Nat.lt_pow_self hM
+  simp only [sweepLocals, Bounded, List.forall_mem_append, List.forall_mem_cons,
+    List.not_mem_nil, IsEmpty.forall_iff, implies_true, and_true]
+  exact ⟨hcs, by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+
 /-- One entry of a pass on the locals of a pass. -/
 private theorem runs_sweepStep {P : WithCalls} {w : List Bool} {W G K n : ℕ} {g : List ℕ}
     {sw : Sweep} {c₀ c₁ c₂ c₃ c₄ c₅ : ℕ} {rl : List ℕ} {acc v i : ℕ}
     (hmask : sw.mask = c₀ + c₁ * sw.top) (hnorm : sw.norm = c₂ + c₃ * sw.top)
     (hdot : sw.dot = c₄ + c₅ * sw.top) (hrl : rl.length = sw.len)
     (hrlM : ∀ x ∈ rl, x < sw.top + 1) (haccM : acc < sw.top + 1) (hM : 1 < sw.top + 1)
-    (hi : i < sw.len) (hgK : Bounded K g) (hG : g.length * (2 * K + 1) ≤ G)
-    (hW : 14 * (2 * K + 1) ≤ W)
+    (hi : i < sw.len) (hfit : ∀ r, Bounded K r → r.length ≤ 14 → Fits W G (g, r))
     (hL : Bounded K (sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v i))
-    (hK : (sw.top + 1) ^ sw.len < 2 ^ K) :
+    (hL' : Bounded K (sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v (i + 1))) :
     P.Runs w W G SweepBody.step (g, sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v i) n
       (g, sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v (i + 1)) := by
-  set M := sw.top + 1 with hMdef
   set st := sweepState sw rl acc v i with hst
   have hir : i < rl.length := hrl ▸ hi
-  obtain ⟨hlen₁, hreg₁, hacc₁, hrest₁⟩ := sweepState_bounds (v := v) sw rl haccM i
-  rw [← hst, Nat.min_eq_left hir.le] at hlen₁
-  rw [← hst] at hreg₁ hacc₁ hrest₁
-  have hdrop : rl.drop i = rl[i] :: rl.drop (i + 1) := List.drop_eq_getElem_cons hir
+  obtain ⟨hlen, hreg, -, -⟩ := sweepState_bounds (v := v) sw rl haccM i
+  rw [← hst, Nat.min_eq_left hir.le] at hlen
   have hnext : sweepState sw rl acc v (i + 1) = sw.step st rl[i] := by
-    simp only [sweepState, hst, List.take_add_one, List.getElem?_eq_getElem hir, Option.toList_some,
-      List.foldl_append, List.foldl_cons, List.foldl_nil]
-  have hr := hrlM _ (List.getElem_mem hir)
-  have hdig := ofDigits_digit (y := (rl[i] + sw.mask * (st.rest % (sw.digitTop + 1))) % M)
-    (l₂ := rl.drop (i + 1)) hM hreg₁ hr
-  rw [hlen₁] at hdig
-  have htop : M - 1 = sw.top := by omega
-  have hpow : M ^ (i + 1) ≤ M ^ sw.len := Nat.pow_le_pow_right (by omega) hi
-  have hnew : Nat.ofDigits M ((sw.step st rl[i]).reg ++ rl.drop (i + 1)) < M ^ sw.len := by
-    have h := Nat.ofDigits_lt_base_pow_length (l := (sw.step st rl[i]).reg ++ rl.drop (i + 1)) hM
-      (by
-        simp only [Sweep.step, List.mem_append, List.mem_singleton]
-        rintro x ((hx | rfl) | hx)
-        exacts [hreg₁ x hx, Nat.mod_lt _ (by omega), hrlM x (List.mem_of_mem_drop hx)])
-    have he : ((sw.step st rl[i]).reg ++ rl.drop (i + 1)).length = sw.len := by
-      simp [Sweep.step, hlen₁, hrl]; omega
-    rwa [he] at h
-  have hL' : sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v (i + 1) =
-      write (write (write (write (write (sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v i) 13
-        ((st.acc + (sw.norm * (st.rest % (sw.digitTop + 1)) + sw.dot * rl[i]) *
-          (st.rest % (sw.digitTop + 1))) % M)) 12
-        (Nat.ofDigits M ((sw.step st rl[i]).reg ++ rl.drop (i + 1)))) 6
-        (st.rest / (sw.digitTop + 1))) 11 (M ^ (i + 1))) 10 (i + 1) := by
-    simp only [sweepLocals, List.cons_append, List.nil_append]
-    rw [hnext, ← hst]
-    simp only [write, List.tail_cons, List.headD_cons, pow_succ, hdrop, Sweep.step]
-    rfl
-  rw [hL']
-  set L := sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v i with hLdef
-  have hLl : L.length = 14 := by simp [hLdef, sweepLocals]
-  have hget : L.getD 2 0 = c₂ ∧ L.getD 3 0 = c₃ ∧ L.getD 4 0 = c₄ ∧ L.getD 5 0 = c₅ ∧
-      L.getD 0 0 = c₀ ∧ L.getD 1 0 = c₁ ∧ L.getD 6 0 = st.rest ∧ L.getD 7 0 = M ∧
-      L.getD 8 0 = sw.digitTop + 1 ∧ L.getD 10 0 = i ∧ L.getD 11 0 = M ^ i ∧
-      L.getD 12 0 = Nat.ofDigits M (st.reg ++ rl[i] :: rl.drop (i + 1)) ∧ L.getD 13 0 = st.acc := by
-    simp only [hLdef, sweepLocals, List.cons_append, List.nil_append, ← hst, ← hdrop]
-    simp only [List.getD_cons_succ, List.getD_cons_zero]
-    and_intros <;> first | rfl | trivial
-  obtain ⟨g2, g3, g4, g5, g0, g1, g6, g7, g8, g10, g11, g12, g13⟩ := hget
-  have hfit {r : List ℕ} (hr : Bounded K r) (hl : r.length = 14) : Fits W G (g, r) :=
-    fits_of_bounded hgK hG hr (by rw [hl]; exact hW)
-  have hstep {r : List ℕ} {j : ℕ} {e : Expr} {v' : ℕ} (hr : Bounded K r) (hl : r.length = 14)
-      (hj : j < 14) (he : e.eval r = v') (hv' : v' < 2 ^ K) :
-      P.Runs w W G (.assign j e) (g, r) n (g, write r j v') ∧ Bounded K (write r j v') ∧
-        (write r j v').length = 14 := by
-    obtain ⟨hb, hl'⟩ := bounded_write_length hr hl hj hv'
-    exact ⟨he ▸ .assign (hfit hr hl) (he ▸ hfit hb hl'), hb, hl'⟩
-  have hMK : M < 2 ^ K := lt_of_le_of_lt (Nat.le_self_pow (by omega) M |>.trans
-    (Nat.pow_le_pow_right (by omega) (Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le i) hi))))
-    hK
-  obtain ⟨h₁, b₁, l₁⟩ := hstep (j := 13) (e := SweepBody.accE)
-    (v' := (st.acc + (sw.norm * (st.rest % (sw.digitTop + 1)) + sw.dot * rl[i]) *
-      (st.rest % (sw.digitTop + 1))) % M) hL hLl (by omega) (by
-      simp only [Expr.eval, g2, g3, g4, g5, g6, g7, g8, g11, g12, g13, hdig.1, htop, ← hnorm,
-        ← hdot])
-      (Nat.mod_lt _ (by omega) |>.trans hMK)
-  obtain ⟨h₂, b₂, l₂⟩ := hstep (j := 12) (e := SweepBody.regE)
-    (v' := Nat.ofDigits M ((sw.step st rl[i]).reg ++ rl.drop (i + 1))) b₁ l₁ (by omega) (by
-      simp only [Expr.eval, getD_write]
-      simp only [show (12 : ℕ) ≠ 13 by omega, show (11 : ℕ) ≠ 13 by omega,
-        show (7 : ℕ) ≠ 13 by omega, show (6 : ℕ) ≠ 13 by omega, show (8 : ℕ) ≠ 13 by omega,
-        show (0 : ℕ) ≠ 13 by omega, show (1 : ℕ) ≠ 13 by omega, ite_false, g0, g1, g6, g7, g8, g11,
-        g12, hdig.1, htop, ← hmask]
-      rw [hdig.2]
-      simp only [Sweep.step, List.append_assoc, List.singleton_append]
-      rfl) (hnew.trans hK)
-  have hmem {x : ℕ} (hx : x ∈ L) : x < 2 ^ K := hL x hx
-  have hrestK : st.rest < 2 ^ K := hmem (by simp [hLdef, sweepLocals, ← hst])
-  have hlenK : sw.len < 2 ^ K := hmem (by simp [hLdef, sweepLocals])
-  obtain ⟨h₃, b₃, l₃⟩ := hstep (j := 6) (e := .div SweepBody.rest SweepBody.D)
-    (v' := st.rest / (sw.digitTop + 1)) b₂ l₂ (by omega) (by
-      simp only [Expr.eval, getD_write]
-      simp [-List.getD_eq_getElem?_getD, g6, g8]) ((Nat.div_le_self _ _).trans_lt hrestK)
-  obtain ⟨h₄, b₄, l₄⟩ := hstep (j := 11) (e := .mul SweepBody.pw SweepBody.M)
-    (v' := M ^ (i + 1)) b₃ l₃ (by omega) (by
-      simp only [Expr.eval, getD_write]
-      simp [-List.getD_eq_getElem?_getD, g11, g7, pow_succ]) (hpow.trans_lt hK)
-  obtain ⟨h₅, -, -⟩ := hstep (j := 10) (e := .add (.reg 10) (.const 1))
-    (v' := i + 1) b₄ l₄ (by omega) (by
-      simp only [Expr.eval, getD_write]
-      simp [-List.getD_eq_getElem?_getD, g10]) (by omega)
-  exact .seq h₁ (.seq h₂ (.seq h₃ (.seq h₄ h₅)))
+    simp only [sweepState, hst, List.take_add_one, List.getElem?_eq_getElem hir,
+      Option.toList_some, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  obtain ⟨h₁, h₂⟩ := ofDigits_digit (l₂ := rl.drop (i + 1)) hM hreg (hrlM _ (List.getElem_mem hir))
+    (y := (rl[i] + sw.mask * (st.rest % (sw.digitTop + 1))) % (sw.top + 1))
+  rw [hlen, ← hst] at h₁ h₂
+  simp only [sweepLocals, hnext, ← hst, List.drop_eq_getElem_cons hir, Sweep.step,
+    List.append_assoc, List.cons_append, List.nil_append, bounded_cons,
+    bounded_nil, and_true, pow_succ] at hL hL' ⊢
+  refine runs_of_eq (.seq (.assign (hfit _ ?_ ?_) (hfit _ ?_ ?_)) <| .seq (.assign (hfit _ ?_ ?_)
+    (hfit _ ?_ ?_)) <| .seq (.assign (hfit _ ?_ ?_) (hfit _ ?_ ?_)) <| .seq (.assign (hfit _ ?_ ?_)
+    (hfit _ ?_ ?_)) (.assign (hfit _ ?_ ?_) (hfit _ ?_ ?_))) ?_
+  all_goals simp only [Expr.eval, write, List.headD_cons, List.tail_cons, List.getD_cons_succ,
+    List.getD_cons_zero, h₁, Nat.add_sub_cancel, ← hmask, ← hnorm, ← hdot, h₂, bounded_cons,
+    bounded_nil, and_true, List.length_cons, List.length_nil]
+  all_goals first | rfl | (and_intros <;> omega)
 
 /-- **A pass on a packed register.** Started with global registers that hold the parameters of a
 pass `sw`, a register `rl` packed in base `sw.top + 1`, an accumulator and a value, and with the
@@ -384,17 +330,14 @@ theorem runs_sweepBody {P : WithCalls} {w : List Bool} {W G K n : ℕ} (s : Swee
     match cs, hcs6 with
     | [c₀, c₁, c₂, c₃, c₄, c₅], _ => exact ⟨c₀, c₁, c₂, c₃, c₄, c₅, rfl⟩
   simp only [List.getD_cons_zero, List.getD_cons_succ] at hmask hnorm hdot
-  obtain ⟨hMK, hMK', hDK⟩ := hK
-  have hlenK : sw.len < 2 ^ K := (Nat.lt_pow_self hM).trans hMK
-  have hcK : c₀ < 2 ^ K ∧ c₁ < 2 ^ K ∧ c₂ < 2 ^ K ∧ c₃ < 2 ^ K ∧ c₄ < 2 ^ K ∧ c₅ < 2 ^ K := by
-    simpa [Bounded] using hcsK
-  have hv : v < 2 ^ K := hval ▸ getD_lt_of_bounded hgK _
-  have hK0 : K ≠ 0 := by rintro rfl; simp at hMK'
-  have hR : Nat.ofDigits (sw.top + 1) rl < 2 ^ K :=
-    (Nat.ofDigits_lt_base_pow_length hM hrlM).trans_le (hrl ▸ hMK.le)
-  have hfit {r : List ℕ} (hr : Bounded K r) (hl : r.length ≤ 14) : Fits W G (g, r) :=
+  have hLK {i : ℕ} := bounded_sweepLocals (i := i) sw hcsK (hval ▸ getD_lt_of_bounded hgK _) hrl
+    hrlM haccM hM hK
+  have hfit (r : List ℕ) (hr : Bounded K r) (hl : r.length ≤ 14) : Fits W G (g, r) :=
     fits_of_bounded hgK hG hr ((Nat.mul_le_mul_right _ hl).trans hW)
   -- the initialization
+  have h₀ := hLK (Nat.zero_le _)
+  simp only [sweepLocals, sweepState, List.take_zero, List.foldl_nil, List.nil_append,
+    List.drop_zero, pow_zero, List.cons_append, bounded_cons, bounded_nil, and_true] at h₀
   have hinit : P.Runs w W G (SweepBody.init s) (g, [c₀, c₁, c₂, c₃, c₄, c₅]) n
       (g, sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v 0) := by
     refine runs_of_eq (.seq (.load ?_ ?_) (.seq (.load ?_ ?_) (.seq (.assign ?_ ?_)
@@ -409,64 +352,30 @@ theorem runs_sweepBody {P : WithCalls} {w : List Bool} {W G K n : ℕ} (s : Swee
           List.getD_cons_succ, List.getD_cons_zero, hval, htop, hdt, hlen, hreg, hacc];
           (and_intros <;> omega))
   -- the loop
-  let I (x : List ℕ × List ℕ) : Prop :=
-    ∃ i ≤ sw.len, x = (g, sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v i)
-  have hLK (i : ℕ) (hi : i ≤ sw.len) :
-      Bounded K (sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v i) := by
-    obtain ⟨hl, hreg', hacc', hrest'⟩ := sweepState_bounds (v := v) sw rl haccM i
-    have hpow : (sw.top + 1) ^ i ≤ (sw.top + 1) ^ sw.len := Nat.pow_le_pow_right (by omega) hi
-    have hlen' : ((sweepState sw rl acc v i).reg ++ rl.drop i).length = sw.len := by
-      simp [hl, hrl]; omega
-    have hRi := Nat.ofDigits_lt_base_pow_length (b := sw.top + 1)
-      (l := (sweepState sw rl acc v i).reg ++ rl.drop i) hM (by
-        simp only [List.mem_append]
-        rintro x (hx | hx)
-        exacts [hreg' x hx, hrlM x (List.mem_of_mem_drop hx)])
-    rw [hlen'] at hRi
-    simp only [sweepLocals, List.cons_append, List.nil_append, bounded_cons, bounded_nil, and_true]
-    omega
-  have hloop := Triple.loop (P := P) (w := w) (W := W) (G := G) (n := n) (I := I)
+  have hloop := Triple.loop (P := P) (w := w) (W := W) (G := G) (n := n)
+    (I := fun x => ∃ i ≤ sw.len, x = (g, sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v i))
     (a := .reg 10) (b := .reg 9) (s := SweepBody.step) (fun x => sw.len - x.2.getD 10 0)
-    (fun x ⟨i, hi, hx⟩ _ => hx ▸ hfit (hLK i hi) (by simp [sweepLocals]))
+    (fun x ⟨i, hi, hx⟩ _ => hx ▸ hfit _ (hLK hi) (by simp [sweepLocals]))
     (fun k x ⟨⟨i, hi, hx⟩, hlt, hk⟩ => by
       subst hx
       have hil : i < sw.len := by simpa [sweepLocals] using hlt
-      refine ⟨_, runs_sweepStep hmask hnorm hdot hrl hrlM haccM hM hil hgK hG hW (hLK i hi) hMK,
+      refine ⟨_, runs_sweepStep hmask hnorm hdot hrl hrlM haccM hM hil hfit (hLK hi) (hLK hil),
         ⟨i + 1, hil, rfl⟩, ?_⟩
       simp [sweepLocals] at hk ⊢
       omega)
   obtain ⟨x, hxr, ⟨i, hi, rfl⟩, hge⟩ := hloop _ ⟨0, Nat.zero_le _, rfl⟩
-  have hil : i = sw.len := by simp [sweepLocals] at hge; omega
-  subst hil
+  obtain rfl : i = sw.len := by simp [sweepLocals] at hge; omega
   -- the stores
-  have hrun : sw.run rl acc v = sweepState sw rl acc v sw.len := rfl
-  obtain ⟨hl, -, haccL, -⟩ := sweepState_bounds (v := v) sw rl haccM sw.len
-  have hdrop : rl.drop sw.len = [] := List.drop_eq_nil_of_le hrl.le
-  have hRn : Nat.ofDigits (sw.top + 1) (sw.run rl acc v).reg < 2 ^ K := by
-    have := Nat.ofDigits_lt_base_pow_length (b := sw.top + 1)
-      (l := (sw.run rl acc v).reg) hM (sweepState_bounds (v := v) sw rl haccM sw.len).2.1
-    rw [hrun, hl, Nat.min_eq_left hrl.symm.le] at this
-    exact this.trans hMK
-  set L := sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v sw.len with hLdef
-  have e12 : (Expr.reg 12).eval L = Nat.ofDigits (sw.top + 1) (sw.run rl acc v).reg := by
-    simp [-List.getD_eq_getElem?_getD, List.getD_cons_succ, List.getD_cons_zero, hLdef,
-      sweepLocals, hdrop, hrun]
-  have e13 : (Expr.reg 13).eval L = (sw.run rl acc v).acc := by
-    simp [-List.getD_eq_getElem?_getD, List.getD_cons_succ, List.getD_cons_zero, hLdef,
-      sweepLocals, hrun]
-  have hLb := hLK sw.len le_rfl
-  have hLl : L.length ≤ 14 := by simp [hLdef, sweepLocals]
-  have hfit' {g' : List ℕ} (hg' : Bounded K g') (hl' : g'.length = g.length) : Fits W G (g', L) :=
-    fits_of_bounded hg' (hl' ▸ hG) hLb ((Nat.mul_le_mul_right _ hLl).trans hW)
-  have hg₁ := bounded_write hgK hRn (j := s.reg)
-  have hl₁ := length_write_of_lt hslots.1 (Nat.ofDigits (sw.top + 1) (sw.run rl acc v).reg)
-  have hacc' : (sw.run rl acc v).acc < 2 ^ K := hrun ▸ haccL.trans hMK'
-  have hg₂ := bounded_write hg₁ hacc' (j := s.acc)
-  have hl₂ := length_write_of_lt (hl₁ ▸ hslots.2) (sw.run rl acc v).acc
-  rw [hl₁] at hl₂
-  exact ⟨L, .seq hinit (.seq hxr (.seq
-    (runs_store' e12 (hfit' hgK rfl) (hfit' hg₁ hl₁))
-    (runs_store' e13 (hfit' hg₁ hl₁) (hfit' hg₂ hl₂)))), hLb⟩
+  have hLb := hLK (le_refl sw.len)
+  simp only [sweepLocals, List.drop_eq_nil_of_le hrl.le, List.append_nil] at hxr hLb
+  have hfit' {g' : List ℕ} (hg' : Small g.length K g') : Fits W G (g', _) :=
+    ⟨hg'.width_le.trans hG, (Small.width_le ⟨by simp, hLb⟩).trans hW⟩
+  have hg₁ := Small.write ⟨le_rfl, hgK⟩ hslots.1 (hLb _ (by simp [sweepState, Sweep.run] :
+    Nat.ofDigits (sw.top + 1) (sw.run rl acc v).reg ∈ _))
+  have hg₂ := hg₁.write hslots.2
+    (hLb _ (by simp [sweepState, Sweep.run] : (sw.run rl acc v).acc ∈ _))
+  exact ⟨_, .seq hinit (.seq hxr (.seq (runs_store' rfl (hfit' ⟨le_rfl, hgK⟩) (hfit' hg₁))
+    (runs_store' rfl (hfit' hg₁) (hfit' hg₂)))), hLb⟩
 
 /-! ### The key test -/
 
@@ -514,7 +423,7 @@ theorem runs_keyBody {P : WithCalls} {w : List Bool} {W G K n : ℕ} (table acc 
     (Nat.pow_le_pow_right (by norm_num) hi).trans_lt haK
   have hfit {r : List ℕ} (hr : Bounded K r) (hl : r.length ≤ 5) : Fits W G (g, r) :=
     fits_of_bounded hgK hG hr ((Nat.mul_le_mul_right _ hl).trans hW)
-  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have h2K := two_le_two_pow_of_lt (ha.trans_le hK)
   have hm : mode < 2 ^ K := by omega
   have hstart : P.Runs w W G (KeyBody.start table acc) (g, [mode]) n
       (g, [mode, a, 1, 0, Nat.ofDigits 2 tl]) := by
@@ -739,9 +648,13 @@ private theorem write_append (pre l : List ℕ) (k v : ℕ) :
     rw [List.cons_append, List.length_cons, show pre.length + 1 + k = (pre.length + k) + 1 by omega]
     simp [write, ih]
 
-private theorem write_append_zero (pre l : List ℕ) (v : ℕ) :
-    write (pre ++ l) pre.length v = pre ++ write l 0 v := by
-  simpa using write_append pre l 0 v
+private theorem write_append_left {l : List ℕ} (post : List ℕ) {k : ℕ} (hk : k < l.length)
+    (v : ℕ) : write (l ++ post) k v = write l k v ++ post := by
+  induction l generalizing k with
+  | nil => simp at hk
+  | cons a l ih => cases k with
+    | zero => rfl
+    | succ k => simp [write, ih (Nat.lt_of_succ_lt_succ hk)]
 
 private theorem getD_append_length (pre l : List ℕ) (k : ℕ) :
     (pre ++ l).getD (pre.length + k) 0 = l.getD k 0 := by
@@ -832,6 +745,22 @@ private theorem glob_length (m : VertexMemory) (val : ℕ) :
     (glob B n₀ pre post m val).length = pre.length + 12 + post.length := by
   simp [vertexBlock]; omega
 
+/-- A write to a register of the block, at `ix.base + k`, writes to the block. -/
+private theorem write_block (hpre : pre.length = ix.base) {l : List ℕ} {k j : ℕ}
+    (hj : j = ix.base + k := by rfl) (hk : k < l.length) (v : ℕ) :
+    write (pre ++ (l ++ post)) j v = pre ++ (write l k v ++ post) := by
+  rw [hj, ← hpre, write_append, write_append_left _ hk]
+
+/-- A store to the global register of the visited value. -/
+private theorem runs_storeVal (hpre : pre.length = ix.base) {m : VertexMemory} {v x : ℕ} {e : Expr}
+    {r : List ℕ} {n : ℕ} (he : e.eval r = x) (h₁ : Fits W G (glob B n₀ pre post m v, r))
+    (h₂ : Fits W G (glob B n₀ pre post m x, r)) :
+    P.Runs word W G (.store (ix.base + 5) e) (glob B n₀ pre post m v, r) n
+      (glob B n₀ pre post m x, r) := by
+  have e₅ : write (glob B n₀ pre post m v) (ix.base + 5) x = glob B n₀ pre post m x :=
+    write_block ix hpre rfl (by simp [vertexBlock]) x
+  exact e₅ ▸ runs_store' he h₁ (e₅ ▸ h₂)
+
 private theorem bounded_glob (hK : vertexCatBits B n₀ < K) (hpreK : Bounded K pre)
     (hpostK : Bounded K post) {m : VertexMemory} (hm : Wf (vertexWidths B n₀) m) {val : ℕ}
     (hval : val < 2 ^ K) : Bounded K (glob B n₀ pre post m val) := by
@@ -861,110 +790,68 @@ private theorem bounded_sweepCoefs (hK : 2 ≤ K) (neg : Bool) (q : ℕ) :
   simp only [sweepCoefs, List.mem_append] at hz
   split_ifs at hz <;> simp at hz <;> omega
 
-omit hpre in
-/-- A call of a pass with the coefficients of a phase, from a run of its body that changes the
-memory `m` to `m'`. -/
-private theorem runs_callSweep {proc : ℕ} {neg : Bool} {q : ℕ} {m m' : VertexMemory}
-    (hm : Wf (vertexWidths B n₀) m) (hm' : Wf (vertexWidths B n₀) m') {v : ℕ} (hv : v < 2 ^ K)
-    {r r' : List ℕ} (hr : Bounded K r) (hrl : r.length = 4) {nb : ℕ} (hn : width r + 1 ≤ nb)
-    (hr'K : Bounded K r')
-    (hbody : P.Runs word W G (P.body proc) (glob B n₀ pre post m v, sweepCoefs neg q) 0
-      (glob B n₀ pre post m' v, r')) :
-    P.Runs word W G (callSweep proc neg q) (glob B n₀ pre post m v, r) nb
-      (glob B n₀ pre post m' v, write r 3 0) := by
+/-- A call of the pass of the first stage (`outer`), or of the second, which reads the accumulator
+of the first. -/
+private theorem runs_callStage (outer : Bool)
+    (hs : P.body (bif outer then ix.sweep₁ else ix.sweep₂) =
+      sweepBody (bif outer then ix.stage₁ else ix.stage₂))
+    {m : VertexMemory} (hm : Wf (vertexWidths B n₀) m) {v : ℕ} (hv : v < 2 ^ K) (neg : Bool)
+    (q : Fin 4) {r : List ℕ} (hr : Bounded K r) (hrl : r.length = 4) {nb : ℕ}
+    (hn : width r + 1 ≤ nb) :
+    P.Runs word W G (callSweep (bif outer then ix.sweep₁ else ix.sweep₂) neg q.val)
+      (glob B n₀ pre post m v, r) nb (glob B n₀ pre post (bif outer then
+        m.outer (vertexWidths B n₀) neg q v else m.inner (vertexWidths B n₀) neg q) v,
+        write r 3 0) ∧
+      Wf (vertexWidths B n₀) (bif outer then m.outer (vertexWidths B n₀) neg q v else
+        m.inner (vertexWidths B n₀) neg q) := by
+  set vw := vertexWidths B n₀
+  obtain ⟨e₁, e₂, e₃, -, e₅, e₆, e₇, -, e₉, e₁₀⟩ := vertexWidths_le B n₀
+  obtain ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩ := id hm
+  have hVK : 2 ^ vertexCatBits B n₀ < 2 ^ K := Nat.pow_lt_pow_right (by norm_num) hK
+  have hV : vertexCatBits B n₀ < 2 ^ vertexCatBits B n₀ := Nat.lt_two_pow_self
+  have hgd (k : ℕ) (hk : k < 12 := by norm_num) {x : ℕ}
+      (hx : (vertexBlock vw m v).getD k 0 = x := by rfl) :
+      (glob B n₀ pre post m v).getD (ix.base + k) 0 = x :=
+    (glob_getD ix hpre m v k hk).trans hx
+  have hgK := bounded_glob hK hpreK hpostK hm hv
+  have hcK := bounded_sweepCoefs (K := K) (by omega) neg q
+  have hgG : (glob B n₀ pre post m v).length * (2 * K + 1) ≤ G := by rw [glob_length]; exact hG
+  -- the body, by stage
+  obtain ⟨r', hbody, hr'K, hm'⟩ : ∃ r', P.Runs word W G (sweepBody (bif outer then ix.stage₁ else
+      ix.stage₂)) (glob B n₀ pre post m v, sweepCoefs neg q) 0 (glob B n₀ pre post
+        (bif outer then m.outer vw neg q v else m.inner vw neg q) v, r') ∧ Bounded K r' ∧
+      Wf vw (bif outer then m.outer vw neg q v else m.inner vw neg q) := by
+    cases outer
+    · obtain ⟨h₁, h₂, h₃, -⟩ := sweepState_bounds (v := m.acc₁)
+        (sqDistSweep vw.top₂ vw.digitTop₂ vw.len₂ neg q) m.reg₂ m₆ vw.len₂
+      obtain ⟨r', hr', hr'K⟩ := runs_sweepBody (P := P) (w := word) (n := 0) ix.stage₂
+        (rl := m.reg₂) (sweepCoefs_spec _ _ _ neg q) (hgd 9) (hgd 10) (hgd 11) (hgd 2) (hgd 3)
+        (hgd 1) m₄ m₅ m₆ e₁₀ hgK hcK hgG hW (by simp only [glob_length]; omega)
+        ⟨lt_of_le_of_lt e₅ hVK, lt_of_le_of_lt e₆ (hV.trans hVK), lt_of_le_of_lt e₇ hVK⟩
+      rw [write_block ix hpre (k := 2) rfl (by simp [vertexBlock]),
+        write_block ix hpre (k := 3) rfl (by simp [vertexBlock, write])] at hr'
+      exact ⟨r', hr', hr'K, m₁, m₂, m₃, h₁.trans (min_eq_left m₄.ge), h₂, h₃, m₇, m₈⟩
+    · obtain ⟨h₁, h₂, h₃, -⟩ := sweepState_bounds (v := v)
+        (sqDistSweep vw.top₁ vw.digitTop₁ vw.len₁ neg q) m.reg₁ m₃ vw.len₁
+      obtain ⟨r', hr', hr'K⟩ := runs_sweepBody (P := P) (w := word) (n := 0) ix.stage₁
+        (rl := m.reg₁) (sweepCoefs_spec _ _ _ neg q) (hgd 6) (hgd 7) (hgd 8) (hgd 0) (hgd 1)
+        (hgd 5) m₁ m₂ m₃ e₉ hgK hcK hgG hW (by simp only [glob_length]; omega)
+        ⟨lt_of_le_of_lt e₁ hVK, lt_of_le_of_lt e₂ hVK, lt_of_le_of_lt e₃ hVK⟩
+      rw [write_block ix hpre (j := ix.base) (k := 0) rfl (by simp [vertexBlock]),
+        write_block ix hpre (k := 1) rfl (by simp [vertexBlock, write])] at hr'
+      exact ⟨r', hr', hr'K, h₁.trans (min_eq_left m₁.ge), h₂, h₃, m₄, m₅, m₆, m₇, m₈⟩
+  -- the call
   have hargs : ((sweepCoefs neg q).map Expr.const).map (·.eval r) = sweepCoefs neg q := by
     simp [List.map_map, Function.comp_def]
   have hr3 : Bounded K (write r 3 (r'.getD 0 0)) := bounded_write hr (getD_lt_of_bounded hr'K 0)
-  have hl3 : (write r 3 (r'.getD 0 0)).length ≤ 14 := by
-    rw [length_write_of_lt (by omega)]
-    omega
+  have hl3 : (write r 3 (r'.getD 0 0)).length ≤ 14 := by rw [length_write_of_lt (by omega)]; omega
   have hf := fits_glob hK hpreK hpostK hG hW hm' hv hr3 hl3
-  refine .seq (.call (fits_glob hK hpreK hpostK hG hW hm hv hr (by omega))
-    (by rw [hargs]; exact hbody) hf (by omega)) ?_
+  refine ⟨.seq (.call (fits_glob hK hpreK hpostK hG hW hm hv hr (by omega))
+    (by rw [hargs, hs]; exact hbody) hf (by omega)) ?_, hm'⟩
   have := Runs.assign (P := P) (w := word) (n := nb) (i := 3) (e := .const 0) hf
     (fits_glob hK hpreK hpostK hG hW hm' hv (bounded_write hr3 (Nat.two_pow_pos K))
       (by rw [length_write, length_write_of_lt (by omega)]; omega))
   simpa [write_write] using this
-
-/-- A call of the pass of the first stage. -/
-private theorem runs_callOuter (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁) {m : VertexMemory}
-    (hm : Wf (vertexWidths B n₀) m) {v : ℕ} (hv : v < 2 ^ K) (neg : Bool) (q : Fin 4)
-    {r : List ℕ} (hr : Bounded K r) (hrl : r.length = 4) {nb : ℕ} (hn : width r + 1 ≤ nb) :
-    P.Runs word W G (callSweep ix.sweep₁ neg q.val) (glob B n₀ pre post m v, r) nb
-      (glob B n₀ pre post (m.outer (vertexWidths B n₀) neg q v) v, write r 3 0) ∧
-      Wf (vertexWidths B n₀) (m.outer (vertexWidths B n₀) neg q v) := by
-  set vw := vertexWidths B n₀
-  obtain ⟨e₁, e₂, e₃, -, -, e₆, -, -, e₉, e₁₀⟩ := vertexWidths_le B n₀
-  obtain ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩ := hm
-  have hVK : 2 ^ vertexCatBits B n₀ < 2 ^ K := Nat.pow_lt_pow_right (by norm_num) hK
-  have hgd (k : ℕ) (hk : k < 12) := glob_getD (B := B) (n₀ := n₀) (post := post) ix hpre m v k hk
-  set sw := sqDistSweep vw.top₁ vw.digitTop₁ vw.len₁ neg q
-  obtain ⟨r', hr', hr'K⟩ := runs_sweepBody (P := P) (w := word) (n := 0) (K := K) (W := W) (G := G)
-    ix.stage₁ (g := glob B n₀ pre post m v) (sw := sw) (rl := m.reg₁) (acc := m.acc₁) (v := v)
-    (sweepCoefs_spec vw.top₁ vw.digitTop₁ vw.len₁ neg q) ((hgd 6 (by norm_num)).trans rfl)
-    ((hgd 7 (by norm_num)).trans rfl) ((hgd 8 (by norm_num)).trans rfl)
-    ((hgd 0 (by norm_num)).trans rfl) ((hgd 1 (by norm_num)).trans rfl)
-    ((hgd 5 (by norm_num)).trans rfl) m₁ m₂ m₃ e₉
-    (bounded_glob hK hpreK hpostK ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩ hv)
-    (bounded_sweepCoefs (by omega) neg q) (by rw [glob_length]; exact hG) hW
-    (by simp only [glob_length]; omega)
-    ⟨lt_of_le_of_lt e₁ hVK, lt_of_le_of_lt e₂ hVK, lt_of_le_of_lt e₃ hVK⟩
-  have hm' : Wf vw (m.outer vw neg q v) := by
-    obtain ⟨h₁, h₂, h₃, -⟩ := sweepState_bounds (v := v) sw m.reg₁ m₃ vw.len₁
-    refine ⟨?_, h₂, h₃, m₄, m₅, m₆, m₇, m₈⟩
-    simp only [VertexMemory.outer]
-    rw [show sw.run m.reg₁ m.acc₁ v = sweepState sw m.reg₁ m.acc₁ v vw.len₁ from rfl, h₁, m₁]
-    simp
-  have hg' : write (write (glob B n₀ pre post m v) ix.base
-      (Nat.ofDigits (sw.top + 1) (sw.run m.reg₁ m.acc₁ v).reg)) (ix.base + 1)
-      (sw.run m.reg₁ m.acc₁ v).acc = glob B n₀ pre post (m.outer vw neg q v) v := by
-    rw [← hpre, glob, write_append_zero, write_append pre _ 1]
-    simp only [glob, vertexBlock, write, List.tail_cons, List.headD_cons, VertexMemory.outer]
-    rfl
-  rw [hg'] at hr'
-  exact ⟨runs_callSweep hK hpreK hpostK hG hW ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩ hm' hv hr hrl hn
-    hr'K (by rw [hs₁]; exact hr'), hm'⟩
-
-/-- A call of the pass of the second stage; it reads the accumulator of the first. -/
-private theorem runs_callInner (hs₂ : P.body ix.sweep₂ = sweepBody ix.stage₂) {m : VertexMemory}
-    (hm : Wf (vertexWidths B n₀) m) {v : ℕ} (hv : v < 2 ^ K) (neg : Bool) (q : Fin 4)
-    {r : List ℕ} (hr : Bounded K r) (hrl : r.length = 4) {nb : ℕ} (hn : width r + 1 ≤ nb) :
-    P.Runs word W G (callSweep ix.sweep₂ neg q.val) (glob B n₀ pre post m v, r) nb
-      (glob B n₀ pre post (m.inner (vertexWidths B n₀) neg q) v, write r 3 0) ∧
-      Wf (vertexWidths B n₀) (m.inner (vertexWidths B n₀) neg q) := by
-  set vw := vertexWidths B n₀
-  obtain ⟨-, -, -, -, e₅, e₆, e₇, -, -, e₁₀⟩ := vertexWidths_le B n₀
-  obtain ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩ := hm
-  have hVK : 2 ^ vertexCatBits B n₀ < 2 ^ K := Nat.pow_lt_pow_right (by norm_num) hK
-  have hV : vertexCatBits B n₀ < 2 ^ vertexCatBits B n₀ := Nat.lt_two_pow_self
-  have hgd (k : ℕ) (hk : k < 12) := glob_getD (B := B) (n₀ := n₀) (post := post) ix hpre m v k hk
-  set sw := sqDistSweep vw.top₂ vw.digitTop₂ vw.len₂ neg q
-  obtain ⟨r', hr', hr'K⟩ := runs_sweepBody (P := P) (w := word) (n := 0) (K := K) (W := W) (G := G)
-    ix.stage₂ (g := glob B n₀ pre post m v) (sw := sw) (rl := m.reg₂) (acc := m.acc₂)
-    (v := m.acc₁) (sweepCoefs_spec vw.top₂ vw.digitTop₂ vw.len₂ neg q)
-    ((hgd 9 (by norm_num)).trans rfl) ((hgd 10 (by norm_num)).trans rfl)
-    ((hgd 11 (by norm_num)).trans rfl) ((hgd 2 (by norm_num)).trans rfl)
-    ((hgd 3 (by norm_num)).trans rfl) ((hgd 1 (by norm_num)).trans rfl) m₄ m₅ m₆ e₁₀
-    (bounded_glob hK hpreK hpostK ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩ hv)
-    (bounded_sweepCoefs (by omega) neg q) (by rw [glob_length]; exact hG) hW
-    (by simp only [glob_length]; omega)
-    ⟨lt_of_le_of_lt e₅ hVK, lt_of_le_of_lt e₆ (hV.trans hVK), lt_of_le_of_lt e₇ hVK⟩
-  have hm' : Wf vw (m.inner vw neg q) := by
-    obtain ⟨h₁, h₂, h₃, -⟩ := sweepState_bounds (v := m.acc₁) sw m.reg₂ m₆ vw.len₂
-    refine ⟨m₁, m₂, m₃, ?_, h₂, h₃, m₇, m₈⟩
-    simp only [VertexMemory.inner]
-    rw [show sw.run m.reg₂ m.acc₂ m.acc₁ = sweepState sw m.reg₂ m.acc₂ m.acc₁ vw.len₂ from rfl, h₁,
-      m₄]
-    simp
-  have hg' : write (write (glob B n₀ pre post m v) (ix.base + 2)
-      (Nat.ofDigits (sw.top + 1) (sw.run m.reg₂ m.acc₂ m.acc₁).reg)) (ix.base + 3)
-      (sw.run m.reg₂ m.acc₂ m.acc₁).acc = glob B n₀ pre post (m.inner vw neg q) v := by
-    rw [← hpre, glob, write_append pre _ 2, write_append pre _ 3]
-    simp only [glob, vertexBlock, write, List.tail_cons, List.headD_cons, VertexMemory.inner]
-    rfl
-  rw [hg'] at hr'
-  exact ⟨runs_callSweep hK hpreK hpostK hG hW ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩ hm' hv hr hrl hn
-    hr'K (by rw [hs₂]; exact hr'), hm'⟩
 
 /-- A call of the key test. -/
 private theorem runs_callKey (hk : P.body ix.key = keyBody (ix.base + 4) (ix.base + 3))
@@ -975,70 +862,55 @@ private theorem runs_callKey (hk : P.body ix.key = keyBody (ix.base + 4) (ix.bas
         [u, 0, (VertexMemory.key kp (m, l)).2.val, 0]) ∧
       Wf (vertexWidths B n₀) (VertexMemory.key kp (m, l)).1 := by
   obtain ⟨-, -, -, -, -, e₆, -, -, -, -⟩ := vertexWidths_le B n₀
-  set vw := vertexWidths B n₀
-  obtain ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩ := hm
-  have hm : Wf vw m := ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩
+  obtain ⟨m₁, m₂, m₃, m₄, m₅, m₆, m₇, m₈⟩ := id hm
   have hV : vertexCatBits B n₀ < 2 ^ vertexCatBits B n₀ := Nat.lt_two_pow_self
-  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
-  have hgd (k : ℕ) (hk : k < 12) := glob_getD (B := B) (n₀ := n₀) (post := post) ix hpre m v k hk
+  have h2K := two_le_two_pow_of_lt hK
   have hl2 : l.val < 2 := ZMod.val_lt l
   set t := m.table.getD m.acc₂ 0 with ht
   have ht2 : t < 2 := by
     rw [ht, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
     exact m₈ _ (List.getElem_mem _)
-  have hfit {m' : VertexMemory} (hm' : Wf vw m') (c d : ℕ) (hc : c < 2 ^ K) (hd : d < 2 ^ K) :
-      Fits W G (glob B n₀ pre post m' v, [u, 0, c, d]) :=
-    fits_glob hK hpreK hpostK hG hW hm' hv (bounded_four hu (by omega) hc hd) (by simp)
-  have hmd : kp.val % 2 < 2 := Nat.mod_lt _ (by norm_num)
+  have hfit {m' : VertexMemory} (hm' : Wf (vertexWidths B n₀) m') (c d : ℕ) (hc : c < 2)
+      (hd : d < 2) : Fits W G (glob B n₀ pre post m' v, [u, 0, c, d]) :=
+    fits_glob hK hpreK hpostK hG hW hm' hv (bounded_four hu (by omega) (by omega) (by omega))
+      (by simp)
   obtain ⟨r', hr', hr'0⟩ := runs_keyBody (P := P) (w := word) (n := 0) (K := K) (W := W) (G := G)
     (ix.base + 4) (ix.base + 3) (g := glob B n₀ pre post m v) (tl := m.table) (a := m.acc₂)
-    (mode := kp.val % 2) ((hgd 4 (by norm_num)).trans rfl) ((hgd 3 (by norm_num)).trans rfl)
-    (by omega) m₈ hmd (bounded_glob hK hpreK hpostK hm hv) (by rw [glob_length]; exact hG)
-    ((Nat.mul_le_mul_right _ (by norm_num : 5 ≤ 14)).trans hW)
-    (by simp only [glob_length]; omega) (by omega)
-  have hcall := fun (hfit₂ : Fits W G (_, write [u, 0, l.val, 0] 3 (r'.getD 0 0))) =>
-    Runs.call (i := 3) (args := [.const (kp.val % 2)]) (n := nb)
-      (hfit hm _ _ (by omega) (by omega)) (by rw [hk]; exact hr') hfit₂ (by omega)
-  rw [hr'0, ← ht] at hcall
-  have hw3 : write [u, 0, l.val, 0] 3 t = [u, 0, l.val, t] := rfl
-  rw [hw3] at hcall
+    (mode := kp.val % 2) ((glob_getD ix hpre m v 4 (by norm_num)).trans rfl)
+    ((glob_getD ix hpre m v 3 (by norm_num)).trans rfl) (by omega) m₈ (Nat.mod_lt _ (by norm_num))
+    (bounded_glob hK hpreK hpostK hm hv) (by rw [glob_length]; exact hG)
+    ((Nat.mul_le_mul_right _ (by norm_num : 5 ≤ 14)).trans hW) (by simp only [glob_length]; omega)
+    (by omega)
+  rw [← ht] at hr' hr'0
+  have hcall {m' : VertexMemory} (hm' : Wf (vertexWidths B n₀) m')
+      (h : P.Runs word W G (keyBody (ix.base + 4) (ix.base + 3)) (glob B n₀ pre post m v,
+        [kp.val % 2]) 0 (glob B n₀ pre post m' v, r')) :
+      P.Runs word W G (.call 3 ix.key [.const (kp.val % 2)]) (glob B n₀ pre post m v,
+        [u, 0, l.val, 0]) nb (glob B n₀ pre post m' v, [u, 0, l.val, t]) :=
+    runs_of_eq (.call (hfit hm _ _ hl2 (by omega)) (hk ▸ h)
+      (by rw [hr'0]; exact hfit hm' _ _ hl2 ht2) (by omega)) (by rw [hr'0]; rfl)
   rcases Nat.mod_two_eq_zero_or_one kp.val with h | h
   · -- flip the entry
-    have hm' : Wf vw { m with table := m.table.set m.acc₂ (1 - t) } := by
+    have hm' : Wf (vertexWidths B n₀) { m with table := m.table.set m.acc₂ (1 - t) } := by
       refine ⟨m₁, m₂, m₃, m₄, m₅, m₆, by simpa using m₇, fun x hx => ?_⟩
       rcases List.mem_or_eq_of_mem_set hx with hx | rfl
       exacts [m₈ x hx, by omega]
-    have hg : (if kp.val % 2 = 0 then write (glob B n₀ pre post m v) (ix.base + 4)
-        (Nat.ofDigits 2 (m.table.set m.acc₂ (1 - t))) else glob B n₀ pre post m v) =
-        glob B n₀ pre post { m with table := m.table.set m.acc₂ (1 - t) } v := by
-      rw [ite_eq_left h, ← hpre, glob, write_append pre _ 4]
-      simp only [glob, vertexBlock, List.cons_append, List.nil_append, write, List.tail_cons,
-      List.headD_cons]
-    have hkey :
-        VertexMemory.key kp (m, l) = ({ m with table := m.table.set m.acc₂ (1 - t) }, l) := by
-      simp [VertexMemory.key, h, ht]
-    rw [hg] at hcall
-    rw [hkey]
-    refine ⟨?_, hm'⟩
-    simp only [callKey, h, Nat.zero_ne_one, ↓reduceIte]
-    rw [h] at hcall
-    have h₁ := hfit hm' l.val t (by omega) (by omega)
-    exact .seq (hcall h₁) (.seq (.skip h₁) (.assign h₁ (hfit hm' l.val 0 (by omega) (by omega))))
+    rw [ite_eq_left h, write_block ix hpre (k := 4) rfl (by simp [vertexBlock])] at hr'
+    rw [h] at hcall hr'
+    simp only [callKey, VertexMemory.key, h, Nat.zero_ne_one, ↓reduceIte, ← ht]
+    have h₁ := hfit hm' l.val t hl2 ht2
+    exact ⟨.seq (hcall hm' hr') (.seq (.skip h₁) (.assign h₁ (hfit hm' l.val 0 hl2 (by omega)))),
+      hm'⟩
   · -- add the entry to the bit
-    have hkey : VertexMemory.key kp (m, l) = (m, l + (t : ZMod 2)) := by
-      simp [VertexMemory.key, h, ht]
     have hval : (l + (t : ZMod 2)).val = (l.val + t) % 2 := by
       rw [ZMod.val_add, ZMod.val_natCast, Nat.mod_eq_of_lt ht2]
-    rw [ite_eq_right_of_eq_false _ _ (by simp [h])] at hcall
-    rw [hkey, hval]
-    refine ⟨?_, hm⟩
-    simp only [callKey, h, ↓reduceIte]
-    rw [h] at hcall
-    have hc : (l.val + t) % 2 < 2 ^ K := by omega
-    have h₁ := hfit hm l.val t (by omega) (by omega)
-    have h₂ := hfit hm _ t hc (by omega)
-    exact .seq (hcall h₁) (.seq (.assign h₁ h₂) (.assign h₂ (hfit hm _ 0 hc (by omega))))
-
+    rw [ite_eq_right_of_eq_false _ _ (by simp [h])] at hr'
+    rw [h] at hcall hr'
+    simp only [callKey, VertexMemory.key, h, ↓reduceIte, one_ne_zero, ← ht, hval]
+    have h₁ := hfit hm l.val t hl2 ht2
+    have h₂ := hfit hm ((l.val + t) % 2) t (Nat.mod_lt _ (by norm_num)) ht2
+    exact ⟨.seq (hcall hm hr') (.seq (.assign h₁ h₂)
+      (.assign h₂ (hfit hm _ 0 (Nat.mod_lt _ (by norm_num)) (by omega)))), hm⟩
 
 /-- **The work of a phase** follows the visit of the vertex test on stored numbers, once the visited
 value is in its global register. -/
@@ -1051,70 +923,43 @@ private theorem runs_phaseRest (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage�
       nb (glob B n₀ pre post (.ofState ((vertexEqProc B n₀).step p val (T, l)).1) 0,
         [u, 0, ((vertexEqProc B n₀).step p val (T, l)).2.val, 0]) := by
   set vw := vertexWidths B n₀
-  have hm := wf_ofState T
-  have hl2 : l.val < 2 := ZMod.val_lt l
-  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
-  have hfit {m : VertexMemory} (hm : Wf vw m) (v : ℕ) (hv : v < 2 ^ K) (b c : ℕ)
-      (hb : b < 2 ^ K) (hc : c < 2 ^ K) : Fits W G (glob B n₀ pre post m v, [u, b, c, 0]) :=
-    fits_glob hK hpreK hpostK hG hW hm hv (bounded_four hu hb hc (by omega)) (by simp)
+  have h2K := two_le_two_pow_of_lt hK
+  have hfit {m : VertexMemory} (hm : Wf vw m) (v : ℕ) (hv : v < 2 ^ K) (c : ℕ) (hc : c < 2) :
+      Fits W G (glob B n₀ pre post m v, [u, 0, c, 0]) :=
+    fits_glob hK hpreK hpostK hG hW hm hv (bounded_four hu (by omega) (by omega) (by omega))
+      (by simp)
   have hw (c : ℕ) (hc : c < 2) : width [u, 0, c, 0] + 1 ≤ nb := by
     have := width_le_one (u := u) hc; omega
+  have hr (c : ℕ) (hc : c < 2) : Bounded K [u, 0, c, 0] :=
+    bounded_four hu (by omega) (by omega) (by omega)
   -- the key test
-  set s₁ := VertexMemory.keyStep p (.ofState T, l) with hs₁def
-  have hkey : P.Runs word W G (if p.val % 16 = 0 then callKey ix.key (p.val / 16 % 2) else .skip)
-      (glob B n₀ pre post (.ofState T) val, [u, 0, l.val, 0]) nb
-      (glob B n₀ pre post s₁.1 val, [u, 0, s₁.2.val, 0]) ∧ Wf vw s₁.1 := by
-    by_cases h : p.val % 16 = 0
-    · rw [ite_eq_left h]
-      have e : s₁ = VertexMemory.key (vertexPhase p).key (.ofState T, l) := by
-        rw [hs₁def, VertexMemory.keyStep, ite_eq_left h]
-      rw [e]
-      exact runs_callKey ix hpre hK hpreK hpostK hG hW hk hm hvK (vertexPhase p).key l hu (hw _ hl2)
-    · rw [ite_eq_right h]
-      have e : s₁ = (.ofState T, l) := by rw [hs₁def, VertexMemory.keyStep, ite_eq_right h]
-      rw [e]
-      exact ⟨.skip (hfit hm val hvK 0 l.val (by omega) (by omega)), hm⟩
-  obtain ⟨hkey, hm₁⟩ := hkey
+  set s₁ := VertexMemory.keyStep p (.ofState T, l) with hs₁d
   have hl₁ : s₁.2.val < 2 := ZMod.val_lt _
+  obtain ⟨hkey, hm₁⟩ : P.Runs word W G (if p.val % 16 = 0 then callKey ix.key (p.val / 16 % 2)
+      else .skip) (glob B n₀ pre post (.ofState T) val, [u, 0, l.val, 0]) nb
+      (glob B n₀ pre post s₁.1 val, [u, 0, s₁.2.val, 0]) ∧ Wf vw s₁.1 := by
+    by_cases h : p.val % 16 = 0 <;> simp only [hs₁d, VertexMemory.keyStep, h, ↓reduceIte]
+    · exact runs_callKey ix hpre hK hpreK hpostK hG hW hk (wf_ofState T) hvK (vertexPhase p).key l
+        hu (hw _ (ZMod.val_lt l))
+    · exact ⟨.skip (hfit (wf_ofState T) val hvK _ (ZMod.val_lt l)), wf_ofState T⟩
   -- the second stage
-  set m₂ := s₁.1.innerStep vw p with hm₂def
-  have hinner : P.Runs word W G (if p.val % 4 = 0 then
+  set m₂ := s₁.1.innerStep vw p with hm₂
+  obtain ⟨hinner, hm₂'⟩ : P.Runs word W G (if p.val % 4 = 0 then
       callSweep ix.sweep₂ (decide (p.val / 16 % 2 = 1)) (p.val / 4 % 4) else .skip)
       (glob B n₀ pre post s₁.1 val, [u, 0, s₁.2.val, 0]) nb
       (glob B n₀ pre post m₂ val, [u, 0, s₁.2.val, 0]) ∧ Wf vw m₂ := by
-    by_cases h : p.val % 4 = 0
-    · rw [ite_eq_left h]
-      have e :
-          m₂ = s₁.1.inner vw (decide ((vertexPhase p).key.val % 2 = 1)) (vertexPhase p).inner := by
-        rw [hm₂def, VertexMemory.innerStep, ite_eq_left h]
-      rw [e]
-      exact runs_callInner ix hpre hK hpreK hpostK hG hW hs₂ hm₁ hvK _ (vertexPhase p).inner
-        (bounded_four hu (by omega) (by omega) (by omega)) rfl (hw _ hl₁)
-    · rw [ite_eq_right h]
-      have e : m₂ = s₁.1 := by rw [hm₂def, VertexMemory.innerStep, ite_eq_right h]
-      rw [e]
-      exact ⟨.skip (hfit hm₁ val hvK 0 _ (by omega) (by omega)), hm₁⟩
-  obtain ⟨hinner, hm₂⟩ := hinner
+    by_cases h : p.val % 4 = 0 <;> simp only [hm₂, VertexMemory.innerStep, h, ↓reduceIte]
+    · exact runs_callStage ix hpre hK hpreK hpostK hG hW false hs₂ hm₁ hvK _ (vertexPhase p).inner
+        (hr _ hl₁) rfl (hw _ hl₁)
+    · exact ⟨.skip (hfit hm₁ val hvK _ hl₁), hm₁⟩
   -- the first stage
-  obtain ⟨houter, hm₃⟩ := runs_callOuter ix hpre hK hpreK hpostK hG hW hs₁ hm₂ hvK
-    (decide ((vertexPhase p).inner.val % 2 = 1)) (vertexPhase p).outer
-    (bounded_four hu (by omega) (by omega) (by omega)) rfl (hw _ hl₁)
-  set m₃ := m₂.outer vw (decide ((vertexPhase p).inner.val % 2 = 1)) (vertexPhase p).outer val
-  have hst' : write (glob B n₀ pre post m₃ val) (ix.base + 5) 0 = glob B n₀ pre post m₃ 0 := by
-    rw [← hpre, glob, write_append pre _ 5]
-    simp only [glob, vertexBlock, List.cons_append, List.nil_append, write, List.tail_cons,
-      List.headD_cons]
-  have hstep : (m₃, s₁.2) = _ :=
-    (show (nativeVertexProc vw).step p val (.ofState T, l) = (m₃, s₁.2) from rfl).symm.trans
-      (nativeVertexProc_step B n₀ p val (T, l))
-  obtain ⟨e₁, e₂⟩ := Prod.mk.inj hstep
+  obtain ⟨houter, hm₃⟩ := runs_callStage ix hpre hK hpreK hpostK hG hW true hs₁ hm₂' hvK
+    (decide ((vertexPhase p).inner.val % 2 = 1)) (vertexPhase p).outer (hr _ hl₁) rfl (hw _ hl₁)
+  obtain ⟨e₁, e₂⟩ := Prod.mk.inj ((show (nativeVertexProc vw).step p val (.ofState T, l) =
+    (_, s₁.2) from rfl).symm.trans (nativeVertexProc_step B n₀ p val (T, l)))
   rw [← e₁, ← e₂]
-  have hclear : P.Runs word W G (.store (ix.base + 5) (.const 0))
-      (glob B n₀ pre post m₃ val, [u, 0, s₁.2.val, 0]) nb
-      (glob B n₀ pre post m₃ 0, [u, 0, s₁.2.val, 0]) :=
-    hst' ▸ runs_store' rfl (hfit hm₃ val hvK 0 _ (by omega) (by omega))
-      (hst' ▸ hfit hm₃ 0 (by omega) 0 _ (by omega) (by omega))
-  exact .seq hkey (.seq hinner (.seq houter hclear))
+  exact .seq hkey (.seq hinner (.seq houter (runs_storeVal ix hpre rfl (hfit hm₃ val hvK _ hl₁)
+    (hfit hm₃ 0 (by omega) _ hl₁))))
 
 /-- **One phase of the test** follows the visit of the vertex test on stored numbers. -/
 private theorem runs_phase (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
@@ -1134,7 +979,7 @@ private theorem runs_phase (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
   have hvK : val < 2 ^ K := by rw [hval]; cases decide (p.val % 2 = 1) <;> assumption
   have hm := wf_ofState T
   have hl2 : l.val < 2 := ZMod.val_lt l
-  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have h2K := two_le_two_pow_of_lt hK
   have hfit (v : ℕ) (hv : v < 2 ^ K) (b : ℕ) (hb : b < 2 ^ K) :
       Fits W G (glob B n₀ pre post (.ofState T) v, [u, b, l.val, 0]) :=
     fits_glob hK hpreK hpostK hG hW hm hv
@@ -1153,16 +998,8 @@ private theorem runs_phase (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁)
       (hfit 0 (by omega) 0 (by omega)) hr₁ (by rw [hv₁]; exact hfit 0 (by omega) val hvK)
       (by have := width_le_one (u := u) hl2; omega)
     rwa [hv₁] at this
-  have hst : write (glob B n₀ pre post (.ofState T) 0) (ix.base + 5) val =
-      glob B n₀ pre post (.ofState T) val := by
-    rw [← hpre, glob, write_append pre _ 5]
-    simp only [glob, vertexBlock, List.cons_append, List.nil_append, write, List.tail_cons,
-      List.headD_cons]
-  have hstore : P.Runs word W G (.store (ix.base + 5) (.reg 1))
-      (glob B n₀ pre post (.ofState T) 0, [u, val, l.val, 0]) nb
-      (glob B n₀ pre post (.ofState T) val, [u, val, l.val, 0]) :=
-    hst ▸ runs_store' rfl (hfit 0 (by omega) val hvK) (hst ▸ hfit val hvK val hvK)
-  exact .seq hcall (.seq hstore (.seq (.assign (hfit val hvK val hvK) (hfit val hvK 0 (by omega)))
+  exact .seq hcall (.seq (runs_storeVal ix hpre rfl (hfit 0 (by omega) val hvK)
+    (hfit val hvK val hvK)) (.seq (.assign (hfit val hvK val hvK) (hfit val hvK 0 (by omega)))
     (runs_phaseRest ix hpre hK hpreK hpostK hG hW hs₁ hs₂ hk hu hvK (by omega) p T l)))
 
 omit hpre hW in
@@ -1186,7 +1023,7 @@ private theorem runs_phaseList (hW : 4 * (2 * K + 1) ≤ W) (ph : Fin 64 → Stm
         (glob B n₀ pre post (.ofState T') 0, [u, 0, l'.val, 0]) := by
   induction ps generalizing T l with
   | nil =>
-    have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+    have h2K := two_le_two_pow_of_lt hK
     have := ZMod.val_lt l
     exact ⟨T, l, rfl, .skip (fits_glob hK hpreK hpostK hG hW (wf_ofState T) (Nat.two_pow_pos K)
       (bounded_four hu (Nat.two_pow_pos K) (by omega) (Nat.two_pow_pos K)) (by simp))⟩
@@ -1216,7 +1053,7 @@ private theorem triple_of_phases (hW : 4 * (2 * K + 1) ≤ W) (ph : Fin 64 → S
         .seq ((List.finRange 64).foldr (fun p s => .seq (ph p) s) .skip) (.assign 0 (.reg 2)))
       fun z => z.1 = glob B n₀ pre post (.ofState T) 0 ∧ z.2.getD 0 0 = if x = y then 1 else 0 := by
   rintro _ rfl
-  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have h2K := two_le_two_pow_of_lt hK
   obtain ⟨T', l', h, hr⟩ := runs_phaseList hK hpreK hpostK hG hW ph hu hph (List.finRange 64) T 0
   have hrun := run_nativeVertexProc B n₀ hx hy T 0
   simp only [ExcursionProc.run, Fin.foldl_eq_finRange_foldl] at hrun
@@ -1249,7 +1086,7 @@ private theorem primVisit_triple {k₀ k₁ : ℕ} {args₀ args₁ : List Expr}
         if s = 0 then primEndpoint P word k₀ args₀ u 0 else primEndpoint P word k₁ args₁ u 1 := by
   rintro _ rfl
   rw [hv]
-  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have h2K := two_le_two_pow_of_lt hK
   have hfit (a b : ℕ) (ha : a < 2 ^ K) (hb : b < 2 ^ K) :
       Fits W G (glob B n₀ pre post (.ofState T) 0, [a, b]) := by
     refine fits_glob hK hpreK hpostK hG hW (wf_ofState T) (Nat.two_pow_pos K) ?_ (by simp)
@@ -1367,7 +1204,7 @@ private theorem runs_leafPhase {u x y Bv nb : ℕ} (hu : u < 2 ^ K)
   rw [e₁, e₂]
   set s₀ := (vertexEqProc B n₀).step p val (T, 0)
   subst hg₁
-  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have h2K := two_le_two_pow_of_lt hK
   have hb : s₀.2.val < 2 := ZMod.val_lt _
   have hl : l.val < 2 := ZMod.val_lt _
   have hlb : (l + s₀.2).val < 2 := ZMod.val_lt _
@@ -1411,14 +1248,13 @@ theorem vertexPhaseBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
           (.ofState ((vertexEqProc B n₀).step p v (T, 0)).1) 0 ++ post) ∧
           z.2.getD 0 0 = ((vertexEqProc B n₀).step p v (T, 0)).2.val := by
   rintro _ rfl
-  have h2K : 2 ≤ 2 ^ K := (Nat.pow_le_pow_right (by norm_num) (by omega : 1 ≤ K)).trans' le_rfl
+  have h2K := two_le_two_pow_of_lt hK
   have h64 : 64 ≤ 2 ^ K := by
     have h₁ : 3 ≤ innerAccBits B n₀ := by
       have := le_max_left 1 (outerChunkBits B / 2)
       simp only [innerAccBits, innerChunkBits]; omega
     have h₂ : 2 ^ 3 ≤ 2 ^ innerAccBits B n₀ := Nat.pow_le_pow_right (by norm_num) h₁
     have h₃ : 2 ^ innerAccBits B n₀ ≤ vertexCatBits B n₀ := by simp only [vertexCatBits]; omega
-    have h₄ : K < 2 ^ K := Nat.lt_two_pow_self
     have h₅ : 2 ^ 9 ≤ 2 ^ K := Nat.pow_le_pow_right (by norm_num) (by omega)
     omega
   have hp : p.val < 2 ^ K := by have := p.isLt; omega
@@ -1430,11 +1266,6 @@ theorem vertexPhaseBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
   have hbd₂ : Bounded K [p.val, v] := by
     simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
     rintro z (rfl | rfl) <;> assumption
-  have hst : write (glob B n₀ pre post (.ofState T) 0) (ix.base + 5) v =
-      glob B n₀ pre post (.ofState T) v := by
-    rw [← hpre, glob, write_append pre _ 5]
-    simp only [glob, vertexBlock, List.cons_append, List.nil_append, write, List.tail_cons,
-      List.headD_cons]
   have hrest :=
     runs_phaseRest (word := word) ix hpre hK hpreK hpostK hG hW hs₁ hs₂ hk hp hv hn p T 0
   rw [ZMod.val_zero] at hrest
@@ -1443,8 +1274,8 @@ theorem vertexPhaseBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
     bounded_four hp (Nat.two_pow_pos K) hbK (Nat.two_pow_pos K)
   have hl₂ : Bounded K [s₀.2.val, 0, s₀.2.val, 0] :=
     bounded_four hbK (Nat.two_pow_pos K) hbK (Nat.two_pow_pos K)
-  refine ⟨_, .seq (hst ▸ runs_store' rfl (hfit T 0 (Nat.two_pow_pos K) hbd₂ (by simp))
-      (hst ▸ hfit T v hv hbd₂ (by simp))) <|
+  refine ⟨_, .seq (runs_storeVal ix hpre rfl (hfit T 0 (Nat.two_pow_pos K) hbd₂ (by simp))
+      (hfit T v hv hbd₂ (by simp))) <|
     .seq (runs_of_eq (.assign (hfit T v hv hbd₂ (by simp)) ?_) ?_) <|
     .seq (runs_of_eq (.assign (hfit T v hv (r := [p.val, 0]) ?_ (by simp)) ?_) ?_) <|
     .seq (runs_vertexPhaseSwitch ix p.isLt rfl hrest 0 64 (Nat.zero_le _) (by omega))
