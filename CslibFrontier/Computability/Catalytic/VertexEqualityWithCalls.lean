@@ -10,11 +10,7 @@ module
 public import CslibFrontier.Computability.Catalytic.VertexEqualityNative
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
 public import Mathlib.Data.Nat.Digits.Defs
-import CslibFrontier.Computability.Catalytic.VertexEqualitySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -41,8 +37,6 @@ state it returns the value of the side and leaves the global registers unchanged
   register, as a procedure.
 * `Cslib.Catalytic.keyBody`: the key test, as a procedure.
 * `Cslib.Catalytic.VertexEqIndex`, `Cslib.Catalytic.vertexEqBody`: the vertex test.
-* `Cslib.Catalytic.primVisitBody`: endpoints from primitives
-  (`Turing.CounterProgram.WithCalls.Prim`).
 * `Cslib.Catalytic.vertexEqLeafBody`, `Cslib.Catalytic.vertexPhaseBody`: the vertex test whose
   visits run each phase at the endpoint and return only its bit, and the phase as a procedure.
 * `Cslib.Catalytic.vertexBlock`: the twelve global registers that hold a memory.
@@ -58,8 +52,8 @@ state it returns the value of the side and leaves the global registers unchanged
   law for the test with the phases at the endpoints. A visit that finds its endpoint only at the
   end of a deep computation, and restores its own state afterwards, keeps nothing of the endpoint:
   the memory of the test, in global registers, is the only store that the phase changes.
-* `Cslib.Catalytic.vertexEqBody_computableInLogSpace`: with endpoints from primitives computed in
-  the space of primitives, the test is computable in logarithmic space.
+* `Cslib.Catalytic.vertexBlock_ofState_lt`: the registers of the block of a stored catalytic state
+  are below `2 ^ K` once `vertexCatBits B n < K`, as the runs of a visit need.
 
 ## References
 
@@ -98,7 +92,7 @@ private theorem ofDigits_digit {b x y : ℕ} {l₁ l₂ : List ℕ} (hb : 1 < b)
 /-! ### Bounds of the registers -/
 
 /-- All registers are below `2 ^ K`. -/
-abbrev Bounded (K : ℕ) (l : List ℕ) : Prop := ∀ x ∈ l, x < 2 ^ K
+private abbrev Bounded (K : ℕ) (l : List ℕ) : Prop := ∀ x ∈ l, x < 2 ^ K
 
 private theorem bounded_cons {K a : ℕ} {l : List ℕ} :
     Bounded K (a :: l) ↔ a < 2 ^ K ∧ Bounded K l :=
@@ -205,30 +199,36 @@ def sweepBody (s : SweepSlots) : Stmt :=
 private abbrev sweepState (sw : Sweep) (rl : List ℕ) (acc v i : ℕ) : SweepState :=
   (rl.take i).foldl sw.step ⟨[], acc, v⟩
 
-private theorem sweepState_bounds (sw : Sweep) (rl : List ℕ) {acc v : ℕ}
-    (hacc : acc < sw.top + 1) (i : ℕ) :
+/-- The register of a pass after `i` entries has `min i rl.length` entries below `sw.top + 1`; the
+accumulator is the one it started with or below `sw.top + 1`. -/
+private theorem sweepState_bounds (sw : Sweep) (rl : List ℕ) {acc v : ℕ} (i : ℕ) :
     (sweepState sw rl acc v i).reg.length = min i rl.length ∧
       (∀ x ∈ (sweepState sw rl acc v i).reg, x < sw.top + 1) ∧
-      (sweepState sw rl acc v i).acc < sw.top + 1 ∧ (sweepState sw rl acc v i).rest ≤ v := by
+      (sweepState sw rl acc v i).acc < max (sw.top + 1) (acc + 1) ∧
+      (sweepState sw rl acc v i).rest ≤ v := by
   suffices ∀ (l : List ℕ) (s : SweepState), (∀ x ∈ s.reg, x < sw.top + 1) →
-      s.acc < sw.top + 1 → (l.foldl sw.step s).reg.length = s.reg.length + l.length ∧
-        (∀ x ∈ (l.foldl sw.step s).reg, x < sw.top + 1) ∧ (l.foldl sw.step s).acc < sw.top + 1 ∧
+      (l.foldl sw.step s).reg.length = s.reg.length + l.length ∧
+        (∀ x ∈ (l.foldl sw.step s).reg, x < sw.top + 1) ∧
+        (l.foldl sw.step s).acc < max (sw.top + 1) (s.acc + 1) ∧
         (l.foldl sw.step s).rest ≤ s.rest by
-    obtain ⟨h₁, h₂, h₃, h₄⟩ := this (rl.take i) ⟨[], acc, v⟩ (by simp) hacc
+    obtain ⟨h₁, h₂, h₃, h₄⟩ := this (rl.take i) ⟨[], acc, v⟩ (by simp)
     exact ⟨by simpa using h₁, h₂, h₃, h₄⟩
   intro l
   induction l with
-  | nil => intro s h₁ h₂; exact ⟨by simp, h₁, h₂, le_rfl⟩
+  | nil =>
+    intro s h₁
+    exact ⟨by simp, h₁, Nat.lt_of_lt_of_le (Nat.lt_succ_self s.acc) (le_max_right _ _), le_rfl⟩
   | cons r l ih =>
-    intro s h₁ h₂
+    intro s h₁
     have hpos : 0 < sw.top + 1 := Nat.succ_pos _
     obtain ⟨e₁, e₂, e₃, e₄⟩ := ih (sw.step s r)
       (by
         simp only [Sweep.step, List.mem_append, List.mem_singleton]
         rintro x (hx | rfl)
         exacts [h₁ x hx, Nat.mod_lt _ hpos])
-      (Nat.mod_lt _ hpos)
-    refine ⟨?_, e₂, e₃, e₄.trans (Nat.div_le_self _ _)⟩
+    have hs : (sw.step s r).acc < sw.top + 1 := Nat.mod_lt _ hpos
+    refine ⟨?_, e₂, e₃.trans_le (max_le (le_max_left _ _) (hs.trans_le (le_max_left _ _))),
+      e₄.trans (Nat.div_le_self _ _)⟩
     rw [List.foldl_cons, e₁]
     simp [Sweep.step]
     omega
@@ -263,10 +263,10 @@ private theorem getD_lt_of_bounded {K : ℕ} {g : List ℕ} (hg : Bounded K g) (
 /-- The locals of a pass, before and after each entry, are below `2 ^ K`. -/
 private theorem bounded_sweepLocals {K : ℕ} (sw : Sweep) {cs rl : List ℕ} {acc v : ℕ}
     (hcs : Bounded K cs) (hv : v < 2 ^ K) (hrl : rl.length = sw.len)
-    (hrlM : ∀ x ∈ rl, x < sw.top + 1) (haccM : acc < sw.top + 1) (hM : 1 < sw.top + 1)
+    (hrlM : ∀ x ∈ rl, x < sw.top + 1) (hacc : acc < 2 ^ K) (hM : 1 < sw.top + 1)
     (hK : (sw.top + 1) ^ sw.len < 2 ^ K ∧ sw.top + 1 < 2 ^ K ∧ sw.digitTop + 1 < 2 ^ K) {i : ℕ}
     (hi : i ≤ sw.len) : Bounded K (sweepLocals sw cs rl acc v i) := by
-  obtain ⟨hl, hreg, hacc, hrest⟩ := sweepState_bounds (v := v) sw rl haccM i
+  obtain ⟨hl, hreg, hacc', hrest⟩ := sweepState_bounds (acc := acc) (v := v) sw rl i
   have hR := Nat.ofDigits_lt_base_pow_length hM (l := (sweepState sw rl acc v i).reg ++ rl.drop i)
     fun x hx => (List.mem_append.1 hx).elim (hreg x) fun hx => hrlM x (List.mem_of_mem_drop hx)
   rw [List.length_append, hl, List.length_drop, hrl, Nat.min_eq_left hi,
@@ -282,15 +282,15 @@ private theorem runs_sweepStep {P : WithCalls} {w : List Bool} {W G K n : ℕ} {
     {sw : Sweep} {c₀ c₁ c₂ c₃ c₄ c₅ : ℕ} {rl : List ℕ} {acc v i : ℕ}
     (hmask : sw.mask = c₀ + c₁ * sw.top) (hnorm : sw.norm = c₂ + c₃ * sw.top)
     (hdot : sw.dot = c₄ + c₅ * sw.top) (hrl : rl.length = sw.len)
-    (hrlM : ∀ x ∈ rl, x < sw.top + 1) (haccM : acc < sw.top + 1) (hM : 1 < sw.top + 1)
-    (hi : i < sw.len) (hfit : ∀ r, Bounded K r → r.length ≤ 14 → Fits W G (g, r))
+    (hrlM : ∀ x ∈ rl, x < sw.top + 1) (hM : 1 < sw.top + 1) (hi : i < sw.len)
+    (hfit : ∀ r, Bounded K r → r.length ≤ 14 → Fits W G (g, r))
     (hL : Bounded K (sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v i))
     (hL' : Bounded K (sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v (i + 1))) :
     P.Runs w W G SweepBody.step (g, sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v i) n
       (g, sweepLocals sw [c₀, c₁, c₂, c₃, c₄, c₅] rl acc v (i + 1)) := by
   set st := sweepState sw rl acc v i with hst
   have hir : i < rl.length := hrl ▸ hi
-  obtain ⟨hlen, hreg, -, -⟩ := sweepState_bounds (v := v) sw rl haccM i
+  obtain ⟨hlen, hreg, -, -⟩ := sweepState_bounds (acc := acc) (v := v) sw rl i
   rw [← hst, Nat.min_eq_left hir.le] at hlen
   have hnext : sweepState sw rl acc v (i + 1) = sw.step st rl[i] := by
     simp only [sweepState, hst, List.take_add_one, List.getElem?_eq_getElem hir,
@@ -318,20 +318,20 @@ theorem runs_sweepBody {P : WithCalls} {w : List Bool} {W G K n : ℕ} (s : Swee
     (htop : g.getD s.top 0 = sw.top) (hdt : g.getD s.digitTop 0 = sw.digitTop)
     (hlen : g.getD s.len 0 = sw.len) (hreg : g.getD s.reg 0 = Nat.ofDigits (sw.top + 1) rl)
     (hacc : g.getD s.acc 0 = acc) (hval : g.getD s.value 0 = v) (hrl : rl.length = sw.len)
-    (hrlM : ∀ x ∈ rl, x < sw.top + 1) (haccM : acc < sw.top + 1) (hM : 1 < sw.top + 1)
-    (hgK : Bounded K g) (hcsK : Bounded K cs) (hG : g.length * (2 * K + 1) ≤ G)
+    (hrlM : ∀ x ∈ rl, x < sw.top + 1) (hM : 1 < sw.top + 1)
+    (hgK : ∀ x ∈ g, x < 2 ^ K) (hcsK : ∀ x ∈ cs, x < 2 ^ K) (hG : g.length * (2 * K + 1) ≤ G)
     (hW : 14 * (2 * K + 1) ≤ W) (hslots : s.reg < g.length ∧ s.acc < g.length)
     (hK : (sw.top + 1) ^ sw.len < 2 ^ K ∧ sw.top + 1 < 2 ^ K ∧ sw.digitTop + 1 < 2 ^ K) :
     ∃ r, P.Runs w W G (sweepBody s) (g, cs) n
       (write (write g s.reg (Nat.ofDigits (sw.top + 1) (sw.run rl acc v).reg)) s.acc
-        (sw.run rl acc v).acc, r) ∧ Bounded K r := by
+        (sw.run rl acc v).acc, r) ∧ ∀ x ∈ r, x < 2 ^ K := by
   obtain ⟨hcs6, hmask, hnorm, hdot⟩ := hcs
   obtain ⟨c₀, c₁, c₂, c₃, c₄, c₅, rfl⟩ : ∃ c₀ c₁ c₂ c₃ c₄ c₅, cs = [c₀, c₁, c₂, c₃, c₄, c₅] := by
     match cs, hcs6 with
     | [c₀, c₁, c₂, c₃, c₄, c₅], _ => exact ⟨c₀, c₁, c₂, c₃, c₄, c₅, rfl⟩
   simp only [List.getD_cons_zero, List.getD_cons_succ] at hmask hnorm hdot
   have hLK {i : ℕ} := bounded_sweepLocals (i := i) sw hcsK (hval ▸ getD_lt_of_bounded hgK _) hrl
-    hrlM haccM hM hK
+    hrlM (hacc ▸ getD_lt_of_bounded hgK _) hM hK
   have hfit (r : List ℕ) (hr : Bounded K r) (hl : r.length ≤ 14) : Fits W G (g, r) :=
     fits_of_bounded hgK hG hr ((Nat.mul_le_mul_right _ hl).trans hW)
   -- the initialization
@@ -359,7 +359,7 @@ theorem runs_sweepBody {P : WithCalls} {w : List Bool} {W G K n : ℕ} (s : Swee
     (fun k x ⟨⟨i, hi, hx⟩, hlt, hk⟩ => by
       subst hx
       have hil : i < sw.len := by simpa [sweepLocals] using hlt
-      refine ⟨_, runs_sweepStep hmask hnorm hdot hrl hrlM haccM hM hil hfit (hLK hi) (hLK hil),
+      refine ⟨_, runs_sweepStep hmask hnorm hdot hrl hrlM hM hil hfit (hLK hi) (hLK hil),
         ⟨i + 1, hil, rfl⟩, ?_⟩
       simp [sweepLocals] at hk ⊢
       omega)
@@ -410,7 +410,7 @@ def keyBody (table acc : ℕ) : Stmt :=
 theorem runs_keyBody {P : WithCalls} {w : List Bool} {W G K n : ℕ} (table acc : ℕ)
     {g tl : List ℕ} {a mode : ℕ} (htab : g.getD table 0 = Nat.ofDigits 2 tl)
     (hacc : g.getD acc 0 = a) (ha : a < tl.length) (htl : ∀ x ∈ tl, x < 2) (hmode : mode < 2)
-    (hgK : Bounded K g) (hG : g.length * (2 * K + 1) ≤ G) (hW : 5 * (2 * K + 1) ≤ W)
+    (hgK : ∀ x ∈ g, x < 2 ^ K) (hG : g.length * (2 * K + 1) ≤ G) (hW : 5 * (2 * K + 1) ≤ W)
     (hslot : table < g.length) (hK : tl.length ≤ K) :
     ∃ r, P.Runs w W G (keyBody table acc) (g, [mode]) n
       ((if mode = 0 then write g table (Nat.ofDigits 2 (tl.set a (1 - tl.getD a 0))) else g), r) ∧
@@ -626,18 +626,6 @@ def vertexEqLeafBody (ix : VertexEqIndex) : Stmt :=
   .seq ((List.finRange 64).foldr (fun p s => .seq (vertexEqLeafPhase ix p) s) .skip)
     (.assign 0 (.reg 2))
 
-/-- **Endpoints from primitives.** With side `0` (local register `1`) the procedure returns the
-value of primitive `k₀` on the arguments `args₀`, with side `1` that of primitive `k₁` on `args₁`.
-The arguments are expressions in the argument `u` of the test (local register `0`) and the side. -/
-def primVisitBody (k₀ k₁ : ℕ) (args₀ args₁ : List Expr) : Stmt :=
-  .ite (.reg 1) (.const 1) (.prim 0 k₀ args₀) (.prim 0 k₁ args₁)
-
-/-- The endpoint of `Cslib.Catalytic.primVisitBody` from primitive `k` on the arguments `args`, for
-the argument `u` and the side `s`, on the input word `w`. -/
-@[expose] def primEndpoint (P : WithCalls) (w : List Bool) (k : ℕ) (args : List Expr) (u s : ℕ) :
-    ℕ :=
-  (P.prim k).f (args.map (·.eval [u, s]), w)
-
 /-! #### Registers of a block in a list of global registers -/
 
 private theorem write_append (pre l : List ℕ) (k v : ℕ) :
@@ -719,6 +707,14 @@ private theorem bounded_block {B n K : ℕ} (hK : vertexCatBits B n < K) {m : Ve
   simp only [Bounded, vertexBlock, List.mem_cons, List.not_mem_nil, or_false]
   rintro x (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;> omega
 
+/-- **The block of a stored state is small.** The twelve global registers of the vertex test that
+hold the stored form of a catalytic state and a visited value below `2 ^ K` are below `2 ^ K`, once
+`vertexCatBits B n < K`. A visit that starts on these registers needs this bound to fit. -/
+theorem vertexBlock_ofState_lt {B n K : ℕ} (hK : vertexCatBits B n < K) (T : VertexCatState B n)
+    {val : ℕ} (hval : val < 2 ^ K) :
+    ∀ x ∈ vertexBlock (vertexWidths B n) (.ofState T) val, x < 2 ^ K :=
+  bounded_block hK (wf_ofState T) hval
+
 /-! #### The phases -/
 
 private theorem width_le_one {u c : ℕ} (hc : c < 2) : width [u, 0, c, 0] ≤ width [u, 0, 1, 0] := by
@@ -769,8 +765,9 @@ private theorem bounded_glob (hK : vertexCatBits B n₀ < K) (hpreK : Bounded K 
   rcases hz with hz | hz | hz
   exacts [hpreK z hz, bounded_block hK hm hval z hz, hpostK z hz]
 
-variable (hpre : pre.length = ix.base) (hK : vertexCatBits B n₀ < K) (hpreK : Bounded K pre)
-  (hpostK : Bounded K post) (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G)
+variable (hpre : pre.length = ix.base) (hK : vertexCatBits B n₀ < K)
+  (hpreK : ∀ x ∈ pre, x < 2 ^ K) (hpostK : ∀ x ∈ post, x < 2 ^ K)
+  (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G)
   (hW : 14 * (2 * K + 1) ≤ W)
 include hpre hK hpreK hpostK hG hW
 
@@ -823,23 +820,25 @@ private theorem runs_callStage (outer : Bool)
       Wf vw (bif outer then m.outer vw neg q v else m.inner vw neg q) := by
     cases outer
     · obtain ⟨h₁, h₂, h₃, -⟩ := sweepState_bounds (v := m.acc₁)
-        (sqDistSweep vw.top₂ vw.digitTop₂ vw.len₂ neg q) m.reg₂ m₆ vw.len₂
+        (sqDistSweep vw.top₂ vw.digitTop₂ vw.len₂ neg q) m.reg₂ vw.len₂
       obtain ⟨r', hr', hr'K⟩ := runs_sweepBody (P := P) (w := word) (n := 0) ix.stage₂
         (rl := m.reg₂) (sweepCoefs_spec _ _ _ neg q) (hgd 9) (hgd 10) (hgd 11) (hgd 2) (hgd 3)
-        (hgd 1) m₄ m₅ m₆ e₁₀ hgK hcK hgG hW (by simp only [glob_length]; omega)
+        (hgd 1) m₄ m₅ e₁₀ hgK hcK hgG hW (by simp only [glob_length]; omega)
         ⟨lt_of_le_of_lt e₅ hVK, lt_of_le_of_lt e₆ (hV.trans hVK), lt_of_le_of_lt e₇ hVK⟩
       rw [write_block ix hpre (k := 2) rfl (by simp [vertexBlock]),
         write_block ix hpre (k := 3) rfl (by simp [vertexBlock, write])] at hr'
-      exact ⟨r', hr', hr'K, m₁, m₂, m₃, h₁.trans (min_eq_left m₄.ge), h₂, h₃, m₇, m₈⟩
+      exact ⟨r', hr', hr'K, m₁, m₂, m₃, h₁.trans (min_eq_left m₄.ge), h₂,
+        h₃.trans_le (max_le le_rfl m₆), m₇, m₈⟩
     · obtain ⟨h₁, h₂, h₃, -⟩ := sweepState_bounds (v := v)
-        (sqDistSweep vw.top₁ vw.digitTop₁ vw.len₁ neg q) m.reg₁ m₃ vw.len₁
+        (sqDistSweep vw.top₁ vw.digitTop₁ vw.len₁ neg q) m.reg₁ vw.len₁
       obtain ⟨r', hr', hr'K⟩ := runs_sweepBody (P := P) (w := word) (n := 0) ix.stage₁
         (rl := m.reg₁) (sweepCoefs_spec _ _ _ neg q) (hgd 6) (hgd 7) (hgd 8) (hgd 0) (hgd 1)
-        (hgd 5) m₁ m₂ m₃ e₉ hgK hcK hgG hW (by simp only [glob_length]; omega)
+        (hgd 5) m₁ m₂ e₉ hgK hcK hgG hW (by simp only [glob_length]; omega)
         ⟨lt_of_le_of_lt e₁ hVK, lt_of_le_of_lt e₂ hVK, lt_of_le_of_lt e₃ hVK⟩
       rw [write_block ix hpre (j := ix.base) (k := 0) rfl (by simp [vertexBlock]),
         write_block ix hpre (k := 1) rfl (by simp [vertexBlock, write])] at hr'
-      exact ⟨r', hr', hr'K, h₁.trans (min_eq_left m₁.ge), h₂, h₃, m₄, m₅, m₆, m₇, m₈⟩
+      exact ⟨r', hr', hr'K, h₁.trans (min_eq_left m₁.ge), h₂,
+        h₃.trans_le (max_le le_rfl m₃), m₄, m₅, m₆, m₇, m₈⟩
   -- the call
   have hargs : ((sweepCoefs neg q).map Expr.const).map (·.eval r) = sweepCoefs neg q := by
     simp [List.map_map, Function.comp_def]
@@ -1074,30 +1073,6 @@ private theorem triple_of_phases (hW : 4 * (2 * K + 1) ≤ W) (ph : Fin 64 → S
   exact ⟨_, .seq (.assign hfit₀ (hfit u 0 hu (by omega) rfl))
     (.seq hr (.assign (hfit u _ hu hb rfl) (hfit _ _ hb hb rfl))), rfl, rfl⟩
 
-omit hpre in
-/-- The endpoints from primitives meet the specification of `visit`. -/
-private theorem primVisit_triple {k₀ k₁ : ℕ} {args₀ args₁ : List Expr}
-    (hv : P.body ix.visit = primVisitBody k₀ k₁ args₀ args₁) {u : ℕ} (hu : u < 2 ^ K)
-    (hx : primEndpoint P word k₀ args₀ u 0 < 2 ^ K)
-    (hy : primEndpoint P word k₁ args₁ u 1 < 2 ^ K) (T : VertexCatState B n₀) (s : ℕ)
-    (hs : s < 2) :
-    P.Triple word W G 0 (· = (glob B n₀ pre post (.ofState T) 0, [u, s])) (P.body ix.visit)
-      fun z => z.1 = glob B n₀ pre post (.ofState T) 0 ∧ z.2.getD 0 0 =
-        if s = 0 then primEndpoint P word k₀ args₀ u 0 else primEndpoint P word k₁ args₁ u 1 := by
-  rintro _ rfl
-  rw [hv]
-  have h2K := two_le_two_pow_of_lt hK
-  have hfit (a b : ℕ) (ha : a < 2 ^ K) (hb : b < 2 ^ K) :
-      Fits W G (glob B n₀ pre post (.ofState T) 0, [a, b]) := by
-    refine fits_glob hK hpreK hpostK hG hW (wf_ofState T) (Nat.two_pow_pos K) ?_ (by simp)
-    simp only [Bounded, List.mem_cons, List.not_mem_nil, or_false]
-    rintro z (rfl | rfl) <;> assumption
-  interval_cases s
-  · exact ⟨_, .ite_lt (by simp) (.prim (hfit u 0 hu (by omega)) (hfit _ 0 hx (by omega))),
-      rfl, rfl⟩
-  · exact ⟨_, .ite_ge (by simp) (.prim (hfit u 1 hu (by omega)) (hfit _ 1 hy (by omega))),
-      rfl, rfl⟩
-
 end Phase
 
 /-- **The catalytic vertex test.** Let the program have the bodies of the test at the indices
@@ -1108,7 +1083,7 @@ with `u`, returns `1` if `x = y` and `0` otherwise, and it restores all global r
 budget covers four local registers and the budget of the endpoints. -/
 theorem vertexEqBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ} (ix : VertexEqIndex)
     {B n₀ : ℕ} {pre post : List ℕ} (hpre : pre.length = ix.base) (hK : vertexCatBits B n₀ < K)
-    (hpreK : Bounded K pre) (hpostK : Bounded K post)
+    (hpreK : ∀ x ∈ pre, x < 2 ^ K) (hpostK : ∀ x ∈ post, x < 2 ^ K)
     (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G) (hW : 14 * (2 * K + 1) ≤ W)
     (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁) (hs₂ : P.body ix.sweep₂ = sweepBody ix.stage₂)
     (hk : P.body ix.key = keyBody (ix.base + 4) (ix.base + 3)) {u x y Bv nb : ℕ}
@@ -1173,8 +1148,9 @@ private theorem runs_vertexPhaseSwitch {p : ℕ} (hp : p < 64) {g r : List ℕ} 
     · exact .ite_ge (by change k + 1 ≤ r.getD 0 0; omega)
         (runs_vertexPhaseSwitch hp hr h (k + 1) n (by omega) (by omega))
 
-variable (hpre : pre.length = ix.base) (hK : vertexCatBits B n₀ < K) (hpreK : Bounded K pre)
-  (hpostK : Bounded K post) (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G)
+variable (hpre : pre.length = ix.base) (hK : vertexCatBits B n₀ < K)
+  (hpreK : ∀ x ∈ pre, x < 2 ^ K) (hpostK : ∀ x ∈ post, x < 2 ^ K)
+  (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G)
   (hW : 4 * (2 * K + 1) ≤ W)
 include hpre hK hpreK hpostK hG hW
 
@@ -1236,7 +1212,7 @@ value `v` adds to the result bit, and leaves the stored form of the state after 
 other global registers are unchanged. The budget covers four local registers. -/
 theorem vertexPhaseBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
     (ix : VertexEqIndex) {B n₀ : ℕ} {pre post : List ℕ} (hpre : pre.length = ix.base)
-    (hK : vertexCatBits B n₀ < K) (hpreK : Bounded K pre) (hpostK : Bounded K post)
+    (hK : vertexCatBits B n₀ < K) (hpreK : ∀ x ∈ pre, x < 2 ^ K) (hpostK : ∀ x ∈ post, x < 2 ^ K)
     (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G) (hW : 14 * (2 * K + 1) ≤ W)
     (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁) (hs₂ : P.body ix.sweep₂ = sweepBody ix.stage₂)
     (hk : P.body ix.key = keyBody (ix.base + 4) (ix.base + 3)) (p : Fin 64) {v nb : ℕ}
@@ -1292,19 +1268,18 @@ theorem vertexPhaseBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
   · simpa [write] using hfit s₀.1 0 (Nat.two_pow_pos K) hl₂ (by simp)
   · simp only [write, List.getD_cons_zero]; rfl
 
-/-- **The catalytic vertex test with the phases at the endpoints.** Let the program have the bodies
-of the test at the indices `ix`, and let the visit `ix.visit`, called with `u`, the side `p % 2`
-and a phase `p`, while the twelve global registers after `pre` hold the stored form of any
-catalytic state `T`, return the bit that phase `p` adds to the result bit on the endpoint of the
-side (`x` for side `0`, `y` for side `1`), leave the stored form of the state after the phase, and
-leave the other global registers unchanged. Then the test, called with `u`, returns `1` if `x = y`
-and `0` otherwise, and it restores all global registers. The visit never hands an endpoint back
-to the test: it is to run the phase where it finds the endpoint, by a call of
-`Cslib.Catalytic.vertexPhaseBody` (`Cslib.Catalytic.vertexPhaseBody_triple`). The budget covers
-four local registers and the budget of the visits. -/
+/-- **The catalytic vertex test with the phases at the endpoints.** Let the visit `ix.visit`, called
+with `u`, the side `p % 2` and a phase `p`, while the twelve global registers after `pre` hold the
+stored form of any catalytic state `T`, return the bit that phase `p` adds to the result bit on the
+endpoint of the side (`x` for side `0`, `y` for side `1`), leave the stored form of the state after
+the phase, and leave the other global registers unchanged. Then the test, called with `u`, returns
+`1` if `x = y` and `0` otherwise, and it restores all global registers. The visit never hands an
+endpoint back to the test: it is to run the phase where it finds the endpoint, by a call of
+`Cslib.Catalytic.vertexPhaseBody` (`Cslib.Catalytic.vertexPhaseBody_triple`). The budget covers four
+local registers and the budget of the visits. -/
 theorem vertexEqLeafBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
     (ix : VertexEqIndex) {B n₀ : ℕ} {pre post : List ℕ} (hK : vertexCatBits B n₀ < K)
-    (hpreK : Bounded K pre) (hpostK : Bounded K post)
+    (hpreK : ∀ x ∈ pre, x < 2 ^ K) (hpostK : ∀ x ∈ post, x < 2 ^ K)
     (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G) (hW : 4 * (2 * K + 1) ≤ W)
     {u x y Bv nb : ℕ} (hu : u < 2 ^ K) (hx : x < 2 ^ n₀) (hy : y < 2 ^ n₀)
     (hvisit : ∀ (T : VertexCatState B n₀) (p : Fin 64),
@@ -1324,92 +1299,5 @@ theorem vertexEqLeafBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
           z.2.getD 0 0 = if x = y then 1 else 0 :=
   triple_of_phases hK hpreK hpostK hG hW (vertexEqLeafPhase ix) hu hx hy
     (runs_leafPhase ix hK hpreK hpostK hG hW hu hvisit hn) T
-
-/-! ### In logarithmic space -/
-
-section LogSpace
-
-open MultiTapeTM ComputableInSpaceWithOutput
-
-private theorem vertexBlock_zero (B n : ℕ) :
-    vertexBlock (vertexWidths B n) (.ofState (0 : VertexCatState B n)) 0 =
-      [0, 0, 0, 0, 0, 0, (vertexWidths B n).top₁, (vertexWidths B n).digitTop₁,
-        (vertexWidths B n).len₁, (vertexWidths B n).top₂, (vertexWidths B n).digitTop₂,
-        (vertexWidths B n).len₂] := by
-  simp [vertexBlock, VertexMemory.ofState, residues, List.ofFn_const, Nat.ofDigits_replicate_zero]
-
-/-- **The catalytic vertex test in logarithmic space.** Let procedure `p` be the vertex test with
-the endpoints from primitives (`Cslib.Catalytic.primVisitBody`), and let the primitives be
-computed in the space of primitives (`Turing.CounterProgram.WithCalls.Prim.InSpace`), such as
-those of `Cslib.Complexity.PairedTimeLayerFamily`. Let the endpoints have `n a` bits with
-`n ≼ S`, and let the argument `u a` be computed within `S`, where `S` is logarithmic. Started with
-the stored form of the zero catalytic state, after `ix.base` zeros, the test computes the equality
-of the endpoints in logarithmic space. The registers have
-`K = vertexCatBits (n a) (n a) + c * (S a + 1) + 1` bits, for a bound `c` on the length of `u`,
-which is `O(log N)` on inputs of length `N`. -/
-theorem vertexEqBody_computableInLogSpace {α : Type} {encA : α ↪ List Bool} (P : WithCalls)
-    (p : ℕ) (ix : VertexEqIndex) (hp : P.body p = vertexEqBody ix)
-    (hs₁ : P.body ix.sweep₁ = sweepBody ix.stage₁) (hs₂ : P.body ix.sweep₂ = sweepBody ix.stage₂)
-    (hk : P.body ix.key = keyBody (ix.base + 4) (ix.base + 3)) {k₀ k₁ : ℕ}
-    {args₀ args₁ : List Expr} (hv : P.body ix.visit = primVisitBody k₀ k₁ args₀ args₁)
-    (hP : ∀ q ∈ P.prims, q.InSpace encA) {S n u : α → ℕ}
-    (hS : S ≼ fun a => Nat.log2 (encA a).length) (hn : ComputableInSpaceWithOutput n encA encNat S)
-    (hnS : n ≼ S) (hu : ComputableInSpaceWithOutput u encA encNat S)
-    (hx : ∀ a, primEndpoint P (encA a) k₀ args₀ (u a) 0 < 2 ^ n a)
-    (hy : ∀ a, primEndpoint P (encA a) k₁ args₁ (u a) 1 < 2 ^ n a) :
-    ComputableInLogSpace (fun a => if primEndpoint P (encA a) k₀ args₀ (u a) 0 =
-      primEndpoint P (encA a) k₁ args₁ (u a) 1 then 1 else 0) encA encNat := by
-  obtain ⟨cu, hcu⟩ := hu.length_le
-  obtain ⟨K, hKdef⟩ : ∃ K : α → ℕ, ∀ a, K a = vertexCatBits (n a) (n a) + cu * (S a + 1) + 1 :=
-    ⟨_, fun _ => rfl⟩
-  have hcat : (fun a => vertexCatBits (n a) (n a)) ≼ S :=
-    BigOLe.trans ⟨vertexCatLinearConst 1, fun a => vertexCatBits_le (by omega)⟩ hnS
-  obtain ⟨c, hc⟩ := hcat
-  have hKS (a : α) : K a ≤ (c + cu + 1) * (S a + 1) := by
-    have := hc a
-    rw [hKdef]
-    nlinarith
-  have hlt {a : α} {v m : ℕ} (hv : v < 2 ^ m) (hm : m ≤ K a) : v < 2 ^ K a :=
-    hv.trans_le (Nat.pow_le_pow_right (by norm_num) hm)
-  have hglob : ComputableInSpaceWithOutput (fun a => List.replicate ix.base 0 ++
-      (vertexBlock (vertexWidths (n a) (n a)) (.ofState (0 : VertexCatState (n a) (n a))) 0 ++ []))
-      encA (encList encNat) S := by
-    have hw := vertexWidthsList_inSpace hn hn ⟨c, hc⟩
-    simp only [vertexBlock_zero, List.append_nil]
-    space
-  refine P.computableInLogSpace p hP hglob (args := fun a => [u a]) (by space)
-    (W := fun a => 14 * (2 * K a + 1))
-    (G := fun a => (ix.base + 12 + 0) * (2 * K a + 1))
-    (B := fun a => width [u a, 0, 1, 0] + 1 + 0) (fun a => ?_) hS ?_ ?_ ?_
-  · have hpre : (List.replicate ix.base 0).length = ix.base := List.length_replicate
-    have hKa' := hKdef a
-    have hnK := self_le_vertexCatBits (n a) (n a)
-    have hKa : vertexCatBits (n a) (n a) < K a := by omega
-    have hpreK : Bounded (K a) (List.replicate ix.base 0) := by
-      intro z hz
-      rw [List.eq_of_mem_replicate hz]
-      exact Nat.two_pow_pos _
-    have hpostK : Bounded (K a) [] := by simp [Bounded]
-    have hu₀ : u a < 2 ^ (encNat (u a)).length := by
-      rw [length_encNat_eq_size]
-      exact Nat.lt_size_self _
-    have hcua : (encNat (u a)).length ≤ cu * (S a + 1) := hcu a
-    have hlen : (encNat (u a)).length ≤ K a := by omega
-    have hux := hlt hu₀ hlen
-    obtain ⟨z, hz, hz₁, hz₂⟩ := vertexEqBody_triple ix hpre hKa hpreK hpostK
-      (by rw [hpre]) le_rfl hs₁ hs₂ hk (u := u a) hux (hx a) (hy a)
-      (fun T s hs => primVisit_triple ix hKa hpreK hpostK (by rw [hpre]) le_rfl hv
-        hux (hlt (hx a) (by omega)) (hlt (hy a) (by omega)) T s hs) le_rfl 0 _ rfl
-    exact ⟨z, hp ▸ hz, hz₂⟩
-  · exact BigOLe.trans ⟨14 * (2 * (c + cu + 1) + 1), fun a => by nlinarith [hKS a]⟩ hS
-  · exact BigOLe.trans ⟨(ix.base + 12) * (2 * (c + cu + 1) + 1), fun a => by nlinarith [hKS a]⟩ hS
-  · refine BigOLe.trans ⟨2 * cu + 7, fun a => ?_⟩ hS
-    have h₀ : (encNat 0).length = 0 := rfl
-    have h₁ : (encNat 1).length = 1 := rfl
-    have : (encNat (u a)).length ≤ cu * (S a + 1) := hcu a
-    simp only [width_cons, width_nil, h₀, h₁]
-    nlinarith
-
-end LogSpace
 
 end Cslib.Catalytic
