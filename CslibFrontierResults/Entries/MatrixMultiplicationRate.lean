@@ -27,9 +27,11 @@ register_result "matrix-multiplication-conversion-rate-bounds" where
   scope := "The source defines the rate with asymptotic degenerations; Lean takes the same \
     supremum over single degenerations of tensor powers, which the module docstring shows is \
     equal. The source's exponent is the asymptotic-rank exponent; Lean uses the circuit \
-    exponent `omega K`, which equals it by `asymptoticRank_mm`. Both bounds hold over every \
-    field, and the lower bound drops the source's hypothesis that the asymptotic subrank \
-    exceeds one."
+    exponent `omega K`, which equals it by `asymptoticRank_mm`. The source assumes Q̃(T) > 1 \
+    for both inequalities; Lean proves both over every field without that hypothesis. The \
+    source does not specify the boundary cases, which Lean settles by sSup ∅ = 0 and \
+    logb 2 0 = 0: the zero tensor has an empty witness set and rate 0, and both bounds read \
+    0 ≤ 0 there."
 
 register_result "matrix-multiplication-conversion-rate-w-state" where
   title := "The W-tensor converts into matrix multiplication at rate at most 1 / ω"

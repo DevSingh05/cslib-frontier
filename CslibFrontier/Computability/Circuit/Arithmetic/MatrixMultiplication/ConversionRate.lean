@@ -33,25 +33,31 @@ this one, equal to it by Strassen's theorem that degenerations of tensor powers 
 restrictions with polynomial overhead ([Strassen][Strassen1988]); that theorem is not formalized,
 and the lower bounds below are in fact witnessed by restrictions.
 
+Source-to-Lean mapping of the bounds: [Singh][Singh2026WRate], Proposition 3.1, assumes
+`Q̃(T) > 1` for both inequalities; Lean proves both for every tensor. The source does not specify
+the boundary cases, which Lean settles by its conventions `sSup ∅ = 0` and `Real.logb 2 0 = 0`.
+For the zero tensor the witness set is empty, so `mmRate 0 = 0`, and `R̃(0) = Q̃(0) = 0`, so both
+bounds read `0 ≤ 0`. When `Q̃(T) ≤ 1` the lower bound is at most `0`, so it holds by
+`mmRate_nonneg`.
+
 Write `ω` for `omega K`, the matrix multiplication exponent defined by circuits; `n ^ ω` is the
 asymptotic rank of `mm n n n`
 (`Cslib.Circuits.Arithmetic.MatrixMultiplication.asymptoticRank_mm`). The rate lies between
 `log₂ Q̃(T) / ω` and `log₂ R̃(T) / ω`, for the asymptotic subrank `Q̃` and asymptotic rank `R̃`
 ([Singh][Singh2026WRate], Proposition 3.1).
 
-* **Upper bound** (`mmRate_le`). If `mm N N N` degenerates to `tpow n T`, then
+* **Upper bound** (`mmRate_le`). If `mm N N N` is a degeneration of `tpow n T`, then
   `N ^ ω ≤ R̃(tpow n T) = R̃(T) ^ n`. Monotonicity of `R̃` under degeneration comes from Bini's
   conversion and needs an infinite field (`Cslib.Tensor.asymptoticRank_le_of_isDegen`), so the
   degeneration is first mapped to the algebraic closure, where the exponent is the same
   (`omega_eq_of_algebra`) and the asymptotic rank is at most that over the base field. The bound
-  holds over every field. In the border-rank form `mmRate_le_logb_of_isDegen_unit`, a degeneration
-  of `unit r` to `T` bounds the rate by `log₂ r / ω`.
+  holds over every field. In the border-rank form `mmRate_le_logb_of_isDegen_unit`, if `T` is a
+  degeneration of `unit r`, the rate is at most `log₂ r / ω`.
 * **Lower bound** (`logb_asymptoticSubrank_div_le_mmRate`). For `s > ω`, rank decompositions of
   `mm M M M` with `c M ^ s` terms exist (`exists_rank_mm_le_rpow`), so `mm M M M` is a restriction
   of `unit (Q(T^{⊗ n}) ^ k)` for `M ≈ (Q(T^{⊗ n}) ^ k / c) ^ (1 / s)`, which is a restriction of
   `T^{⊗ n k}` by supermultiplicativity of the subrank. Letting `k → ∞` and `s → ω` gives
-  `log₂ Q(T^{⊗ n}) / (n ω) ≤ mmRate T` for every `n`. The source assumes `Q̃(T) > 1`; the bound
-  holds for every tensor. With `omega_le_nine_quarters` it gives
+  `log₂ Q(T^{⊗ n}) / (n ω) ≤ mmRate T` for every `n`. With `omega_le_nine_quarters` it gives
   `4 / 9 * log₂ Q̃(T) ≤ mmRate T` unconditionally.
 
 For matrix multiplication itself the upper bound is attained: `mmRate (mm M M M) = log₂ M`
@@ -69,8 +75,8 @@ formalized.
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.MatrixMultiplication.rpow_omega_le_asymptoticRank_of_isDegen`: a
-  degeneration of `mm N N N` to `S` gives `N ^ omega K ≤ asymptoticRank S` over every field.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.rpow_omega_le_asymptoticRank_of_isDegen`: if
+  `mm N N N` is a degeneration of `S`, then `N ^ omega K ≤ asymptoticRank S`, over every field.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.logb_div_le_mmRate`,
   `Cslib.Circuits.Arithmetic.MatrixMultiplication.mmRate_nonneg`: witnessed rates.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.mmRate_le`: `r(T) ≤ log₂ R̃(T) / ω`.
@@ -103,7 +109,8 @@ variable {K : Type*} [Field K] {X Y Z : Type*} [Fintype X] [Fintype Y] [Fintype 
 /-- The **matrix multiplication rate** `r(T)` ([Singh][Singh2026WRate], Definition 2.1, with
 degenerations in place of asymptotic degenerations, which gives the same supremum): the supremum
 of `log₂ N / n` over all `n, N ≥ 1` such that `mm N N N` is a degeneration of `tpow n T`. The set
-is bounded (`mmRate_le`); it is empty, and the rate `0`, only for the zero tensor. -/
+of witnessed rates is bounded (`mmRate_le`) and is empty only for the zero tensor, whose rate is
+then `sSup ∅ = 0`; nonzero tensors can also have rate `0`, such as `mm 1 1 1` (`mmRate_mm`). -/
 noncomputable def mmRate (T : Tensor K X Y Z) : ℝ :=
   sSup {x : ℝ | ∃ n N h : ℕ, 0 < n ∧ 0 < N ∧
     IsDegen h (mm N N N : Tensor K _ _ _) (tpow n T) ∧ x = Real.logb 2 N / n}
@@ -111,9 +118,9 @@ noncomputable def mmRate (T : Tensor K X Y Z) : ℝ :=
 private theorem omega_pos : 0 < omega K :=
   two_pos.trans_le (two_le_omega K)
 
-/-- A degeneration of `mm N N N` to `S` gives `N ^ omega K ≤ asymptoticRank S`, over every field:
-over the algebraic closure, asymptotic rank is monotone under degeneration, the exponent is the
-same, and the asymptotic rank of `S` is at most that over `K`. -/
+/-- If `mm N N N` is a degeneration of `S`, then `N ^ omega K ≤ asymptoticRank S`, over every
+field: over the algebraic closure, asymptotic rank is monotone under degeneration, the exponent is
+the same, and the asymptotic rank of `S` is at most that over `K`. -/
 theorem rpow_omega_le_asymptoticRank_of_isDegen {X' Y' Z' : Type*} [Fintype X'] [Fintype Y']
     [Fintype Z'] {N h : ℕ} {S : Tensor K X' Y' Z'} (hS : IsDegen h (mm N N N : Tensor K _ _ _) S) :
     (N : ℝ) ^ omega K ≤ asymptoticRank S := by
@@ -129,15 +136,10 @@ theorem rpow_omega_le_asymptoticRank_of_isDegen {X' Y' Z' : Type*} [Fintype X'] 
 
 /-- `N ^ ω ≤ a ^ n` gives `log₂ N / n ≤ log₂ a / ω`. -/
 private theorem logb_div_le_of_rpow_omega_le {N n : ℕ} {a : ℝ} (hN : 0 < N) (hn : 0 < n)
-    (ha : 0 ≤ a) (h : (N : ℝ) ^ omega K ≤ a ^ n) :
+    (h : (N : ℝ) ^ omega K ≤ a ^ n) :
     Real.logb 2 N / n ≤ Real.logb 2 a / omega K := by
   have hNpos : (0 : ℝ) < N := by exact_mod_cast hN
   have hnpos : (0 : ℝ) < n := by exact_mod_cast hn
-  have hapos : 0 < a := by
-    refine ha.lt_of_ne fun h0 => ?_
-    have := (Real.rpow_pos_of_pos hNpos (omega K)).trans_le h
-    rw [← h0, zero_pow hn.ne'] at this
-    exact lt_irrefl 0 this
   have hlog := Real.logb_le_logb_of_le one_lt_two (Real.rpow_pos_of_pos hNpos _) h
   rw [Real.logb_rpow_eq_mul_logb_of_pos hNpos, Real.logb_pow] at hlog
   rw [div_le_div_iff₀ hnpos omega_pos]
@@ -147,7 +149,7 @@ private theorem logb_div_le_of_rpow_omega_le {N n : ℕ} {a : ℝ} (hN : 0 < N) 
 private theorem logb_div_le_logb_asymptoticRank {T : Tensor K X Y Z} {n N h : ℕ} (hn : 0 < n)
     (hN : 0 < N) (hT : IsDegen h (mm N N N : Tensor K _ _ _) (tpow n T)) :
     Real.logb 2 N / n ≤ Real.logb 2 (asymptoticRank T) / omega K :=
-  logb_div_le_of_rpow_omega_le hN hn (asymptoticRank_nonneg T)
+  logb_div_le_of_rpow_omega_le hN hn
     (asymptoticRank_tpow T hn.ne' ▸ rpow_omega_le_asymptoticRank_of_isDegen hT)
 
 private theorem bddAbove_rates (T : Tensor K X Y Z) :
@@ -155,7 +157,7 @@ private theorem bddAbove_rates (T : Tensor K X Y Z) :
       IsDegen h (mm N N N : Tensor K _ _ _) (tpow n T) ∧ x = Real.logb 2 N / n} :=
   ⟨_, fun _ ⟨_, _, _, hn, hN, hT, hx⟩ => hx ▸ logb_div_le_logb_asymptoticRank hn hN hT⟩
 
-/-- A degeneration of `mm N N N` to `tpow n T` witnesses the rate `log₂ N / n`. -/
+/-- If `mm N N N` is a degeneration of `tpow n T`, the rate is at least `log₂ N / n`. -/
 theorem logb_div_le_mmRate {T : Tensor K X Y Z} {n N h : ℕ} (hn : 0 < n) (hN : 0 < N)
     (hT : IsDegen h (mm N N N : Tensor K _ _ _) (tpow n T)) :
     Real.logb 2 N / n ≤ mmRate T :=
@@ -165,8 +167,9 @@ theorem mmRate_nonneg (T : Tensor K X Y Z) : 0 ≤ mmRate T :=
   Real.sSup_nonneg fun _ ⟨n, N, _, _, hN, _, hx⟩ => hx ▸
     div_nonneg (Real.logb_nonneg one_lt_two (by exact_mod_cast hN)) (Nat.cast_nonneg n)
 
-/-- **Upper bound** ([Singh][Singh2026WRate], Proposition 3.1): the rate is at most
-`log₂ R̃(T) / ω`, over every field. -/
+/-- **Upper bound** ([Singh][Singh2026WRate], Proposition 3.1, without its hypothesis
+`Q̃(T) > 1`): the rate is at most `log₂ R̃(T) / ω`, over every field. For the zero tensor both
+sides are `0`, by `sSup ∅ = 0` and `Real.logb 2 0 = 0`. -/
 theorem mmRate_le (T : Tensor K X Y Z) :
     mmRate T ≤ Real.logb 2 (asymptoticRank T) / omega K := by
   refine Real.sSup_le (fun _ ⟨_, _, _, hn, hN, hT, hx⟩ => hx ▸
@@ -186,7 +189,7 @@ theorem mmRate_le_logb_of_isDegen_unit {T : Tensor K X Y Z} {h r : ℕ}
   refine Real.sSup_le (fun _ ⟨n, N, e, hn, hN, hdeg, hx⟩ => hx ▸ ?_) (div_nonneg hr omega_pos.le)
   have hU := (hdeg.trans (hT.tpow n)).trans_isRestriction
     (Rank.tpow (IsRestriction.refl (unit r : Tensor K _ _ _)) n)
-  refine logb_div_le_of_rpow_omega_le hN hn (Nat.cast_nonneg r) ?_
+  refine logb_div_le_of_rpow_omega_le hN hn ?_
   calc (N : ℝ) ^ omega K ≤ asymptoticRank (unit (r ^ n) : Tensor K _ _ _) :=
         rpow_omega_le_asymptoticRank_of_isDegen hU
     _ ≤ rank (unit (r ^ n) : Tensor K _ _ _) := asymptoticRank_le_rank _

@@ -22,8 +22,9 @@ exists by submultiplicativity, including for a zero tensor and over a commutativ
 
 Asymptotic rank is at most rank, monotone under restriction, multiplicative on tensor powers and
 does not increase under a change of coefficients. Over an infinite field it is also monotone under
-degeneration: a degeneration of `T` to `S`, composed with a minimal decomposition of a power
-`tpow k T`, is a degeneration of a unit tensor to `tpow k S`, and Bini's conversion
+degeneration: if `S` is a degeneration of `T`, then `tpow k S` is a degeneration of `tpow k T`,
+which is a restriction of the unit tensor of a minimal decomposition, so `tpow k S` is a
+degeneration of that unit tensor, and Bini's conversion
 `Cslib.Tensor.IsDegen.exists_rank_tpow` ([Bini][Bini1980]) bounds the ranks of the powers of
 `tpow k S` by `rank (tpow k T)` up to a factor polynomial in the exponent, which taking roots
 removes.
@@ -159,8 +160,8 @@ private theorem tendsto_mul_add_one_rpow_inv (D : ℕ) :
     exact_mod_cast h
 
 /-- **Asymptotic rank is monotone under degeneration** over an infinite field: for every `k`,
-Bini's conversion ([Bini][Bini1980]) applied to the degeneration of `tpow k S` to a minimal
-decomposition of `tpow k T` gives `asymptoticRank S ^ k ≤ rank (tpow k T)`. -/
+Bini's conversion ([Bini][Bini1980]) applied to `tpow k S` as a degeneration of the unit tensor
+`unit (rank (tpow k T))` gives `asymptoticRank S ^ k ≤ rank (tpow k T)`. -/
 theorem asymptoticRank_le_of_isDegen {K X' Y' Z' : Type*} [Field K] [Infinite K] [Finite Z]
     [Fintype X'] [Fintype Y'] [Fintype Z'] {h : ℕ} {S : Tensor K X Y Z} {T : Tensor K X' Y' Z'}
     (hST : IsDegen h S T) : asymptoticRank S ≤ asymptoticRank T := by
