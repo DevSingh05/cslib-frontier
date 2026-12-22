@@ -4692,7 +4692,7 @@ def _human_review_banner(review_status: str, theorem_count: int) -> str:
     if review_status == "human_reviewed":
         return f"human_reviewed ({theorem_count}/{theorem_count} theorem(s) human source-verified)"
     detail = {
-        "recorded": "citation recorded from repo docs; not independently checked against primary source",
+        "recorded": "registry metadata only, no independent source check recorded",
         "agent_reviewed": "non-author agent source check recorded; agent review is NOT human review",
         "external_agent_reviewed": "outside-fleet agent source check recorded; agent review is NOT human review",
     }.get(review_status, review_status)
@@ -5182,7 +5182,7 @@ def render_queue_markdown(queue: list[dict], total_entries: int, human_reviewed:
         "# Human Source-Audit Priority Queue",
         "",
         f"Registered headlines: **{total_entries}** total · **{human_reviewed}** human-reviewed · "
-        f"**{total_entries - human_reviewed}** awaiting human source verification "
+        f"**{total_entries - human_reviewed}** without recorded human review "
         "*(agent review is never counted as human review)*.",
         "",
         "Ranked by downstream module reach, assumption/security risk flags, 2026 frontier preprints, "
@@ -5201,6 +5201,8 @@ def render_queue_markdown(queue: list[dict], total_entries: int, human_reviewed:
         ])
     for row in queue:
         signals = "; ".join(row["reasons"])
+        if row.get("original"):
+            signals = "Independent formulation. " + signals
         if has_staleness:
             st_label = (row.get("staleness") or {}).get("label", "—")
             lines.append(
@@ -5297,7 +5299,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     target.add_argument(
         "--queue",
         action="store_true",
-        help="rank highest-impact headlines awaiting human source verification",
+        help="rank highest-impact headlines without recorded human review",
     )
     action = parser.add_mutually_exclusive_group()
     action.add_argument(

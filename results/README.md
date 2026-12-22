@@ -247,18 +247,13 @@ python3 scripts/audit_packet.py --check-stale --since HEAD~20                 # 
 python3 scripts/audit_packet.py --write-hashes /tmp/hashes.json               # export external snapshot (not committed)
 ```
 
-Each packet combines (1) explicit human-versus-agent review status, deterministic meaning hash,
-module/registry `#L` links,
-and downstream library reach; (2) verbatim `references.bib` entries with DOI/arXiv/ePrint links,
-edition-pinning notes, matching [sources.md](../manual/sources.md) entries and textbook-audit rows;
-(3) theorem docstrings, signatures, active `variable` binders and a hypothesis table for
-[AGENTS.md](../AGENTS.md#review-cycle) `(i)`–`(iv)` classification; (4) opened `CslibFrontier/`
-definitions, structures and `enc_structure` declarations up to `--depth` (default `2`); (5) matched
-[assumptions.md](../manual/programs-crypto-and-probability/assumptions.md) rows, advisory baseline
-hits, nearby `CslibFrontierTests/` witnesses and `scope`; and (6) a pasteable checklist covering
-the six-point correspondence check of [policy/statements.md](../policy/statements.md). It falls
-back to reading `CslibFrontierResults/` from source when `--from-source` is passed or build outputs
-are absent.
+Each packet reports review status, meaning hash, registry links, downstream reach, available
+sources and textbook rows. It opens definitions to `--depth` (default `2`) and shows signatures,
+hypotheses, matched assumptions, baseline hits, witnesses and scope. Cited endpoints get the
+[six-point correspondence checklist](../policy/statements.md). Independent formulations get
+a review of the stated mathematics and attribution, including any background references.
+The queue ranks both kinds for inspection. It does not impose a human review requirement.
+The tool reads source when `--from-source` is passed or build outputs are absent.
 
 `--meaning-hash` and `--check-stale` compute deterministic SHA-256 meaning hashes over each
 headline's normalized theorem signature(s), active `variable` binders, and definitions resolved

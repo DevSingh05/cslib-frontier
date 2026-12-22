@@ -355,6 +355,10 @@ register_result "widget-original-note" where
         self.assertEqual(rc, 0)
         q_data = json.loads(q_buf.getvalue())
         self.assertEqual(q_data["human_reviewed"], 0)
+        queue = ap.render_queue_markdown(q_data["queue"], 2, 0)
+        self.assertIn("Independent formulation", queue)
+        self.assertNotIn("awaiting human source verification", queue)
+        self.assertNotIn("citation recorded", orig_buf.getvalue())
         self.assertEqual(q_data["queue"][0]["id"], "widget-security")
         self.assertGreater(
             q_data["queue"][0]["priority_score"], q_data["queue"][1]["priority_score"]
