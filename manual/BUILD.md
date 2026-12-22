@@ -219,7 +219,7 @@ HTML, and gzip-compresses `declarations/declaration-data.bmp` once the generator
 It reports every broken link in one run. Broken links within the site fail the build. Broken links
 to Mathlib's published documentation are warnings unless there are more than 100. Pull requests
 that render the guide run `python3 scripts/check_docs.py --guide-mathlib-links`, where they fail. A
-failed nightly build opens or updates an issue.
+failed scheduled build opens an issue, which closes itself when a later one succeeds.
 The module shell and the introduction before the first declaration remain in static HTML; module
 docstrings between declarations are packed with them. The browser decompresses the declaration
 content in place at the existing module URL and decompresses the index for API search. Viewing

@@ -2330,14 +2330,29 @@ class DocsWorkflowCacheTests(unittest.TestCase):
         self.assertIn('rm -rf "$dest"\n              cp -R "$dir/_site" "$dest"', docs)
 
 
-    def test_failed_nightly_build_opens_an_issue_without_giving_the_build_write_access(self):
+    def test_scheduled_builds_keep_one_failure_issue_without_giving_the_build_write_access(self):
         docs = (Path(__file__).resolve().parents[1] / ".github/workflows/docs.yml").read_text()
-        build, report = docs.split("\n  report-failure:\n")
-        self.assertIn("needs: [docs, deploy]\n    if: failure() && github.event_name == 'schedule'\n",
-                      report)
+        build, report = docs.split("\n  report-status:\n")
+        self.assertIn("needs: [docs, deploy]\n"
+                      "    if: ${{ !cancelled() && github.event_name == 'schedule' }}\n", report)
         self.assertIn("permissions:\n      issues: write\n", report)
         self.assertNotIn("issues: write", build)
-        self.assertLess(report.index("gh issue comment"), report.index("gh issue create"))
+        script = textwrap.dedent(report[report.index("run: |\n") + len("run: |\n"):])
+        for failed, open_issue, expected in (
+            ("true", "", "create"), ("true", "7", None), ("false", "7", "close"), ("false", "", None),
+        ):
+            with self.subTest(failed=failed, open_issue=open_issue), \
+                    tempfile.TemporaryDirectory() as tmp:
+                log = Path(tmp) / "log"
+                gh = Path(tmp) / "gh"
+                gh.write_text(f'#!/bin/sh\nif [ "$2" = list ]; then echo "{open_issue}"; '
+                              f'else echo "$2" >> "{log}"; fi\n')
+                gh.chmod(0o755)
+                subprocess.run(["bash", "-c", script], check=True, env={
+                    "PATH": f"{tmp}:/usr/bin:/bin", "FAILED": failed, "TITLE": "t", "RUN_URL": "u",
+                    "GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "s"})
+                self.assertEqual(log.read_text().split() if log.exists() else [],
+                                 [expected] if expected else [])
 
 
 class ModuleDocstringPrChatterTests(unittest.TestCase):

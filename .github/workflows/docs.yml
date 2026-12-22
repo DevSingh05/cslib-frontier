@@ -412,29 +412,29 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-  # One open issue at a time, as in daily-lint.yml: later failures comment on it until someone
-  # closes it. A separate job keeps issue write access away from the build.
-  report-failure:
+  # Keeps one issue open while the site cannot be published, and closes it when a build succeeds.
+  # A separate job keeps issue write access away from the build.
+  report-status:
     needs: [docs, deploy]
-    if: failure() && github.event_name == 'schedule'
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write
     steps:
-      - name: Open or update the failure issue
+      - name: Open or close the failure issue
         env:
           GH_TOKEN: ${{ github.token }}
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: "ci: nightly documentation build failed on main"
+          TITLE: "ci: documentation site build failed on main"
         run: |
           set -e
-          body="The nightly documentation build failed at \`$GITHUB_SHA\`: $RUN_URL
-
-          The published site stays at the last successful build until this is fixed."
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          if [ "$FAILED" = true ] && [ -z "$number" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "The documentation site build failed at \`$GITHUB_SHA\`: $RUN_URL
+
+          The published site stays at the last successful build until this is fixed. This issue closes itself after the next successful scheduled build."
+          elif [ "$FAILED" != true ] && [ -n "$number" ]; then
+            gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "The site built and published again at \`$GITHUB_SHA\`: $RUN_URL"
           fi
