@@ -7,7 +7,6 @@ Authors: Dev Pratap Singh
 module
 -- upstream: candidate (Mathlib, bilinear complexity: the value of a tensor)
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.LevelBlock
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Degeneration
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -17,8 +16,9 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 
 The *cyclic rotation* of a tensor `T ∈ U ⊗ V ⊗ W` is `T^C ∈ V ⊗ W ⊗ U` with the same
 coefficients (`Cslib.Tensor.cycRot`), and its *cyclic symmetrization* is
-`T ⊗ T^C ⊗ T^{C²}` (`Cslib.Tensor.cycSym`). Following [Le Gall][LeGall2014], §2.2, which follows
-[Coppersmith and Winograd][CoppersmithWinograd1990], the *value* of `T` at `ρ ∈ [2, 3]` is
+`T ⊗ T^C ⊗ T^{C²}` (`Cslib.Tensor.cycSym`). Following [Le Gall][LeGall2014], §2.2, whose
+presentation follows A. M. Davie and A. J. Stothers (*Improved bound for complexity of matrix
+multiplication*, Proc. Roy. Soc. Edinburgh 143A (2013)), the *value* of `T` at `ρ ∈ [2, 3]` is
 `V_ρ(T) = lim_N V_{ρ,N}(T)`, where `V_{ρ,N}(T)` is the maximum of `(e m^ρ)^{1/(3N)}` over all
 pairs `(e, m)` such that `e` disjoint copies of `⟨m, m, m⟩` are a degeneration of
 `(T ⊗ T^C ⊗ T^{C²})^{⊗N}` ([Le Gall][LeGall2014], Definition 2.1).
@@ -53,13 +53,12 @@ since the cyclic symmetrization of `⟨p, q, r⟩` restricts to `⟨pqr, pqr, pq
   rotated level triple.
 * `Cslib.Tensor.leLogValue_of_isRestriction_mm`, `Cslib.Tensor.LeLogValue.cycRot`,
   `Cslib.Tensor.LeLogValue.of_isRestriction`, `Cslib.Tensor.LeLogValue.mono`.
-* `Cslib.Tensor.IsRestriction.ne_zero`, `Cslib.Tensor.mm_ne_zero`: nonzero tensors.
+* `Cslib.Tensor.IsRestriction.ne_zero`, `Cslib.Tensor.mm_ne_zero`, `Cslib.Tensor.tprod_ne_zero`:
+  nonzero tensors.
 
 ## References
 
 * [F. Le Gall, *Powers of tensors and fast matrix multiplication*][LeGall2014], §2.2
-* [D. Coppersmith, S. Winograd, *Matrix multiplication via arithmetic
-  progressions*][CoppersmithWinograd1990]
 -/
 
 public section
@@ -86,12 +85,12 @@ private theorem cycRot_eq_swap23_swap12 (T : Tensor R X Y Z) : cycRot T = swap23
   rfl
 
 /-- Rotation commutes with tensor products. -/
-theorem cycRot_tprod [Mul R] (T : Tensor R X Y Z) (T' : Tensor R X' Y' Z') :
+@[simp] theorem cycRot_tprod [Mul R] (T : Tensor R X Y Z) (T' : Tensor R X' Y' Z') :
     cycRot (tprod T T') = tprod (cycRot T) (cycRot T') :=
   rfl
 
 /-- Rotation commutes with tensor powers. -/
-theorem cycRot_tpow [CommMonoid R] (d : ℕ) (T : Tensor R X Y Z) :
+@[simp] theorem cycRot_tpow [CommMonoid R] (d : ℕ) (T : Tensor R X Y Z) :
     cycRot (tpow d T) = tpow d (cycRot T) :=
   rfl
 
@@ -218,6 +217,20 @@ theorem mm_ne_zero [Nontrivial R] {p q r : ℕ} (hp : 0 < p) (hq : 0 < q) (hr : 
   simp at this
 
 end Semiring
+
+/-- The tensor product of two nonzero tensors over a ring without zero divisors is nonzero. -/
+theorem tprod_ne_zero [MulZeroClass R] [NoZeroDivisors R] {T : Tensor R X Y Z}
+    {T' : Tensor R X' Y' Z'} (hT : T ≠ 0) (hT' : T' ≠ 0) : tprod T T' ≠ 0 := by
+  obtain ⟨x, hx⟩ := Function.ne_iff.mp hT
+  obtain ⟨y, hy⟩ := Function.ne_iff.mp hx
+  obtain ⟨z, hz⟩ := Function.ne_iff.mp hy
+  obtain ⟨x', hx'⟩ := Function.ne_iff.mp hT'
+  obtain ⟨y', hy'⟩ := Function.ne_iff.mp hx'
+  obtain ⟨z', hz'⟩ := Function.ne_iff.mp hy'
+  intro h
+  have := congrFun (congrFun (congrFun h (x, x')) (y, y')) (z, z')
+  simp only [tprod_apply, Pi.zero_apply] at this hz hz'
+  exact mul_ne_zero hz hz' this
 
 /-! ### Lower bounds on the value -/
 

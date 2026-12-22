@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplicatio
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Subrank
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Value
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.WState
-public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.AsymptoticRank
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
@@ -88,10 +87,9 @@ formalized.
   `log₂ Q̃(T) / ω ≤ r(T)`.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.four_ninths_mul_logb_asymptoticSubrank_le_mmRate`:
   `4 / 9 · log₂ Q̃(T) ≤ r(T)`.
-* `Cslib.Circuits.Arithmetic.MatrixMultiplication.logb_div_add_logb_div_le_mmRate`,
-  `Cslib.Circuits.Arithmetic.MatrixMultiplication.logb_div_add_logb_div_le_mmRate_of_omega_le`:
-  if `⟨e⟩ ⊗ ⟨m, m, m⟩` is a degeneration of `T^{⊗ n}`, then `(log₂ e / ρ + log₂ m) / n ≤ r(T)`
-  for `ρ ≥ ω`, over every field.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.logb_div_add_logb_div_le_mmRate`:
+  if `⟨e⟩ ⊗ ⟨m, m, m⟩` is a degeneration of `T^{⊗ n}`, then `(log₂ e / ω + log₂ m) / n ≤ r(T)`,
+  over every field.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.three_mul_div_le_mmRate_cycSym_of_leLogValue`:
   a lower bound `v` on `log₂ V_ρ(T)` in the sense of `Cslib.Tensor.LeLogValue` gives
   `3 v / ρ ≤ r(T ⊗ T^C ⊗ T^{C²})` for `ρ ≥ ω`.
@@ -221,10 +219,9 @@ private theorem isRestriction_mm_mul_pow_tpow {e m k M : ℕ}
   refine IsRestriction.reindex_source _ _ _ (IsRestriction.tprod ?_ (isRestriction_mm_pow_tpow m k))
   rw [unit_pow]
   exact isRestriction_reindex _ _ _ _
-
-/-- For `s > ω`, with `c` and the rank bounds `c D ^ s` of `exists_rank_mm_le_rpow`, every
-`E ≥ c` gives a side `M = ⌊(E / c) ^ {1 / s}⌋ ≥ 1` with `⟨M, M, M⟩` of rank at most `E` and
-`log₂ M ≥ (log₂ E - log₂ c) / s - 1`. -/
+/-- For `s > 0` and rank bounds `c D ^ s` on `⟨D, D, D⟩` (as `exists_rank_mm_le_rpow` gives for
+`s > ω`), every `E ≥ c` gives a side `M = ⌊(E / c) ^ {1 / s}⌋ ≥ 1` with `⟨M, M, M⟩` of rank at most
+`E` and `log₂ M ≥ (log₂ E - log₂ c) / s - 1`. -/
 private theorem exists_rank_mm_le_of_le {s c : ℝ} (hs0 : 0 < s) (hc : 0 < c)
     (hcost : ∀ D : ℕ, 1 ≤ D →
       ∃ r : ℕ, (r : ℝ) ≤ c * (D : ℝ) ^ s ∧ Rank r (mm D D D : Tensor K _ _ _))
@@ -294,8 +291,8 @@ private theorem logb_div_add_logb_div_le_mmRate_of_lt {T : Tensor K X Y Z} {n e 
 /-- **Rate from copies of a matrix product**: if `e ≥ 1` copies of `⟨m, m, m⟩` are a
 degeneration of `T^{⊗ n}`, then `(log₂ e / ω + log₂ m) / n ≤ r(T)`, over every field. Since
 `⟨e⟩ ⊗ ⟨m, m, m⟩` asymptotically degenerates to `⟨e ^ {1 / ω} m⟩` (the limit `s → ω` of rank
-decompositions of `⟨M, M, M⟩` with `c M ^ s` terms), this is the rate of the side
-`e ^ {1 / ω} m` per copy of `T`. -/
+decompositions of `⟨M, M, M⟩` with `c M ^ s` terms), `T^{⊗ n}` converts at the rate of a matrix
+product of side `e ^ {1 / ω} m`. -/
 theorem logb_div_add_logb_div_le_mmRate {T : Tensor K X Y Z} {n e m h : ℕ} (hn : 0 < n)
     (he : 0 < e) (hm : 0 < m) (hT : IsDegen h (tprod (unit e) (mm m m m)) (tpow n T)) :
     (Real.logb 2 e / omega K + Real.logb 2 m) / n ≤ mmRate T := by
@@ -312,7 +309,7 @@ theorem logb_div_add_logb_div_le_mmRate {T : Tensor K X Y Z} {n e m h : ℕ} (hn
 
 /-- The rate from copies of a matrix product with any `ρ ≥ ω` in place of `ω`:
 `(log₂ e / ρ + log₂ m) / n ≤ r(T)`. -/
-theorem logb_div_add_logb_div_le_mmRate_of_omega_le {T : Tensor K X Y Z} {n e m h : ℕ}
+private theorem logb_div_add_logb_div_le_mmRate_of_omega_le {T : Tensor K X Y Z} {n e m h : ℕ}
     (hn : 0 < n) (he : 0 < e) (hm : 0 < m)
     (hT : IsDegen h (tprod (unit e) (mm m m m)) (tpow n T)) {ρ : ℝ} (hρ : omega K ≤ ρ) :
     (Real.logb 2 e / ρ + Real.logb 2 m) / n ≤ mmRate T := by
@@ -323,11 +320,12 @@ theorem logb_div_add_logb_div_le_mmRate_of_omega_le {T : Tensor K X Y Z} {n e m 
 
 /-- **Rate from the value**: if `v ≤ log₂ V_ρ(T)` (`Cslib.Tensor.LeLogValue`) and `ω ≤ ρ`, then
 the cyclic symmetrization `T ⊗ T^C ⊗ T^{C²}` converts at rate at least `3 v / ρ`. This is the
-conversion in [Singh][Singh2026WRate], proof of Theorem 5.2 (`main.tex`, lines 347–353): `K`
+conversion in [Singh][Singh2026WRate], proof of Theorem 5.2 (`main.tex`, lines 347–353): `E`
 copies of `⟨M, M, M⟩` that are a degeneration of a power of the symmetrization, with
-`log₂ K + ρ log₂ M ≥ 3 N v`, give `⟨K⟩ ⊗ ⟨M, M, M⟩ ≳ ⟨L, L, L⟩` with `log₂ L ≥ 3 N v / ρ`, for
-`L = ⌊K^{1/ρ}⌋ M`. Here the witnesses `e · ⟨m, m, m⟩` of the value are converted by
-`logb_div_add_logb_div_le_mmRate_of_omega_le` instead of the rounding `⌊K^{1/ρ}⌋`. -/
+`log₂ E + ρ log₂ M ≥ 3 N v`, give `⟨E⟩ ⊗ ⟨M, M, M⟩ ≳ ⟨L, L, L⟩` with `log₂ L ≥ 3 N v / ρ`, for
+`L = ⌊E^{1/ρ}⌋ M` (the paper writes `K` for this number of copies). Here the witnesses
+`e · ⟨m, m, m⟩` of the value are converted by `logb_div_add_logb_div_le_mmRate` (with `ρ ≥ ω` in
+place of `ω`) instead of the rounding `⌊E^{1/ρ}⌋`. -/
 theorem three_mul_div_le_mmRate_cycSym_of_leLogValue {T : Tensor K X Y Z} {ρ v : ℝ}
     (hv : LeLogValue ρ T v) (hρ : omega K ≤ ρ) : 3 * v / ρ ≤ mmRate (cycSym T) := by
   have hρ0 : 0 < ρ := omega_pos.trans_le hρ

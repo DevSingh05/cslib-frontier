@@ -9,28 +9,33 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.LaserMethod
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.WState
+public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Block structure of the powers of the `W` tensor
 
-The tensor power `W^{⊗ n} = tpow n (wState K)` has index `x : Fin n → Fin 2` in each party, and
-its coefficient at `(x, y, z)` is `1` when every position `i` carries exactly one `1` among
-`x i, y i, z i`, and `0` otherwise (`Cslib.Tensor.tpow_wState_apply`). Grouping each party's
-basis by Hamming weight (`Cslib.Tensor.hammingLevel`) gives a tight block decomposition with level
-triples summing to `n` (`Cslib.Circuits.Arithmetic.MatrixMultiplication.isTight_tpow_wState`).
-For `n = 2 m` this is the decomposition of `CW_2^{⊗ m}` with levels added over the factors used by
-[Singh][Singh2026WRate], §5: block by block, `W ⊗ W` is `CW_2`
-(`Cslib.Tensor.exists_reindex_levelBlock_tprod_wState`), and the Hamming weight of a pair of bits
-is the level of `CW_2`. Working with the Hamming weight of `W^{⊗ n}` directly avoids the change of
-basis and holds over every field.
+The tensor power `W^{⊗ n} = tpow n (wState K)` has index `x : Fin n → Fin 2` in each party, and its
+coefficient at `(x, y, z)` is `1` when every position `i` carries exactly one `1` among
+`x i, y i, z i`, and `0` otherwise (`Cslib.Tensor.tpow_wState_apply`). Grouping each party's basis
+by Hamming weight (`Cslib.Tensor.hammingLevel`, Mathlib's `hammingNorm`) gives a tight block
+decomposition with level triples summing to `n`
+(`Cslib.Circuits.Arithmetic.MatrixMultiplication.isTight_tpow_wState`). For `n = 2 m` this is the
+decomposition of `CW_2^{⊗ m}` with levels added over the factors used by [Singh][Singh2026WRate],
+§5: block by block, `W ⊗ W` is `CW_2` (`Cslib.Tensor.exists_reindex_levelBlock_tprod_wState`), and
+the Hamming weight of a pair of bits is the level of `CW_2`. Working with the Hamming weight of
+`W^{⊗ n}` directly avoids the change of basis and holds over every field.
 
-A block of level triple `(0, k, n - k)` is an EPR pair: `e₀ ⊗ (∑ e_y ⊗ e_{ȳ})` over the
-`y` of weight `k`, with `ȳ` the complement of `y`. It restricts to the matrix product
-`⟨1, 1, N⟩` (that is, `⟨1, 1, N⟩` is a restriction of the block), for `N` the number of such `y`
-(`Cslib.Tensor.isRestriction_mm_levelBlock_tpow_wState`), so its value is at least
-`N ^ {ρ/3}`. The `W` tensor and its powers are invariant under rotation
-(`Cslib.Tensor.cycRot_tpow_wState`), so the blocks of level triples with a zero in another
+A block of level triple `(0, k, n - k)` is an EPR pair: `e₀ ⊗ (∑ e_y ⊗ e_{ȳ})` over the `y` of
+weight `k`, with `ȳ` the complement of `y`. There are `C(n, k)` such `y`
+(`Cslib.Tensor.card_hammingLevel_eq`, from `Cslib.BitString.card_filter_weight_eq`), so the block
+restricts to the matrix product `⟨1, 1, C(n, k)⟩` (that is, `⟨1, 1, C(n, k)⟩` is a restriction of
+the block) and its value is at least `C(n, k) ^ {ρ/3}`
+(`Cslib.Circuits.Arithmetic.MatrixMultiplication.leLogValue_levelBlock_tpow_wState_zero_left`).
+Every level triple summing to `n` is a nonzero block
+(`Cslib.Tensor.levelBlock_tpow_wState_ne_zero`). The `W` tensor and its powers are invariant under
+rotation (`Cslib.Tensor.cycRot_tpow_wState`), so the blocks of level triples with a zero in another
 position are rotations of these.
 
 ## Main definitions
@@ -44,8 +49,11 @@ position are rotations of these.
 * `Cslib.Tensor.cycRot_tpow_wState`: `W^{⊗ n}` is invariant under rotation.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.isTight_tpow_wState`: the Hamming-weight
   decomposition is tight.
-* `Cslib.Tensor.isRestriction_mm_levelBlock_tpow_wState`: the blocks `(0, k, n - k)` restrict
-  to the matrix product `⟨1, 1, N⟩`.
+* `Cslib.Tensor.card_hammingLevel_eq`: there are `C(n, k)` vectors of weight `k`.
+* `Cslib.Tensor.levelBlock_tpow_wState_ne_zero`: the blocks of level triples summing to `n` are
+  nonzero.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.leLogValue_levelBlock_tpow_wState_zero_left`:
+  the block `(0, j, k)` has value at least `C(n, j) ^ {ρ/3}`.
 
 ## References
 
@@ -59,17 +67,36 @@ namespace Cslib.Tensor
 
 open Matrix
 
-/-- The Hamming weight `∑ i, x i` of a `0/1` vector `x : Fin n → Fin 2`, in `Fin (n + 1)`. -/
+/-- The Hamming weight `hammingNorm x` of a `0/1` vector `x : Fin n → Fin 2`, in `Fin (n + 1)`.
+-/
 @[expose] def hammingLevel {n : ℕ} (x : Fin n → Fin 2) : Fin (n + 1) :=
-  ⟨∑ i, (x i : ℕ), Nat.lt_succ_of_le <| calc
-    ∑ i, (x i : ℕ) ≤ ∑ _i : Fin n, 1 :=
-      Finset.sum_le_sum fun i _ => Nat.lt_succ_iff.mp (x i).isLt
-    _ = n := by simp⟩
+  ⟨hammingNorm x, Nat.lt_succ_of_le (hammingNorm_le_card_fintype.trans (Fintype.card_fin n).le)⟩
 
 /-- The weight of a `0/1` vector is the sum of its entries. -/
-theorem val_hammingLevel {n : ℕ} (x : Fin n → Fin 2) :
-    (hammingLevel x : ℕ) = ∑ i, (x i : ℕ) :=
-  rfl
+@[simp] theorem val_hammingLevel {n : ℕ} (x : Fin n → Fin 2) :
+    (hammingLevel x : ℕ) = ∑ i, (x i : ℕ) := by
+  change hammingNorm x = _
+  simp only [hammingNorm, Finset.card_filter]
+  exact Finset.sum_congr rfl fun i _ => by
+    generalize x i = a
+    fin_cases a <;> rfl
+
+/-- **There are `C(n, k)` vectors of weight `k`**: through `Fin 2 ≃ Bool` they are the words of
+weight `k` (`Cslib.BitString.card_filter_weight_eq`). -/
+theorem card_hammingLevel_eq (n k : ℕ) :
+    Fintype.card {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = k} = n.choose k := by
+  classical
+  have e : {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = k} ≃
+      {x : Fin n → Bool // Cslib.BitString.weight x = k} :=
+    (Equiv.arrowCongr (Equiv.refl _) finTwoEquiv).subtypeEquiv fun y => by
+      change hammingNorm y = k ↔ _
+      rw [Cslib.BitString.weight_eq_hammingNorm]
+      refine Eq.congr_left (congrArg Finset.card (Finset.filter_congr fun i _ => ?_))
+      simp only [Equiv.arrowCongr_apply, Equiv.refl_symm, Equiv.refl_apply, Function.comp_apply]
+      generalize y i = a
+      fin_cases a <;> simp [finTwoEquiv]
+  rw [Fintype.card_congr e, Fintype.card_subtype, Cslib.BitString.card_filter_weight_eq,
+    Fintype.card_fin]
 
 /-- The coefficients of `W^{⊗ n}`: `1` when every position carries exactly one `1`. -/
 theorem tpow_wState_apply (R : Type*) [CommMonoidWithZero R] (n : ℕ) (x y z : Fin n → Fin 2) :
@@ -83,8 +110,8 @@ theorem tpow_wState_apply (R : Type*) [CommMonoidWithZero R] (n : ℕ) (x y z : 
   simp only [cycRot_apply, wState_apply]
   exact if_congr (by omega) rfl rfl
 
-/-- `W^{⊗ n}` is invariant under rotation. -/
-@[simp] theorem cycRot_tpow_wState (R : Type*) [CommMonoid R] [Zero R] (n : ℕ) :
+/-- `W^{⊗ n}` is invariant under rotation; `simp` derives it from `cycRot_tpow`. -/
+theorem cycRot_tpow_wState (R : Type*) [CommMonoid R] [Zero R] (n : ℕ) :
     cycRot (tpow n (wState R)) = tpow n (wState R) := by
   rw [cycRot_tpow, cycRot_wState]
 
@@ -102,17 +129,15 @@ private theorem val_hammingLevel_rev {n : ℕ} (x : Fin n → Fin 2) :
   omega
 
 /-- **Blocks with a party at level `0` are EPR pairs**: the block of `W^{⊗ n}` at the level
-triple `(0, k, n - k)` restricts to the matrix product `⟨1, 1, N⟩`, for `N` the number of `0/1`
-vectors of weight `k`.
+triple `(0, k, n - k)` restricts to the matrix product `⟨1, 1, C(n, k)⟩`.
 The block is `e₀ ⊗ ∑_y e_y ⊗ e_{ȳ}` over the `y` of weight `k`. -/
-theorem isRestriction_mm_levelBlock_tpow_wState (R : Type*) [CommSemiring R] {n k : ℕ}
+private theorem isRestriction_mm_levelBlock_tpow_wState (R : Type*) [CommSemiring R] {n k : ℕ}
     (hk : k ≤ n) :
-    IsRestriction
-      (mm 1 1 (Fintype.card {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = k}) : Tensor R _ _ _)
+    IsRestriction (mm 1 1 (n.choose k) : Tensor R _ _ _)
       (levelBlock hammingLevel hammingLevel hammingLevel (0, ⟨k, by omega⟩, ⟨n - k, by omega⟩)
         (tpow n (wState R))) := by
   classical
-  set e := (Fintype.equivFin {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = k}).symm
+  set e := (Fintype.equivFinOfCardEq (card_hammingLevel_eq n k)).symm
   refine ⟨incl fun _ => fun _ => 0, incl fun b => (e b.2).val,
     (incl fun c => fun i => Fin.rev ((e c.2).val i))ᵀ, ?_⟩
   rw [restrict_incl]
@@ -132,6 +157,47 @@ theorem isRestriction_mm_levelBlock_tpow_wState (R : Type*) [CommSemiring R] {n 
     fin_index
   rw [hiff]
   simp [Subsingleton.elim a.1 c.1, Subsingleton.elim a.2 b.1]
+
+/-- The vector with ones exactly at the positions `a ≤ i < b`. -/
+private def intervalVec (n a b : ℕ) : Fin n → Fin 2 :=
+  fun i => if a ≤ (i : ℕ) ∧ (i : ℕ) < b then 1 else 0
+
+/-- The interval vector of `a ≤ i < b` has weight `b - a`. -/
+private theorem val_hammingLevel_intervalVec {n a b : ℕ} (hb : b ≤ n) :
+    (hammingLevel (intervalVec n a b) : ℕ) = b - a := by
+  have h : (hammingLevel (intervalVec n a b) : ℕ) =
+      ∑ i ∈ Finset.range n, if a ≤ i ∧ i < b then 1 else 0 := by
+    rw [val_hammingLevel, ← Fin.sum_univ_eq_sum_range (fun i => if a ≤ i ∧ i < b then 1 else 0)]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    simp only [intervalVec]
+    split_ifs <;> rfl
+  rw [h, Finset.sum_boole]
+  have : (Finset.range n).filter (fun i => a ≤ i ∧ i < b) = Finset.Ico a b := by
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_Ico]
+    omega
+  rw [this, Nat.card_Ico, Nat.cast_id]
+
+/-- **Every level triple summing to `n` is a nonzero block of `W^{⊗ n}`**: the vectors with
+ones in the first `i`, the next `j` and the last `k` positions give a coefficient `1`. -/
+theorem levelBlock_tpow_wState_ne_zero (R : Type*) [CommSemiring R] [Nontrivial R] {n : ℕ}
+    (i j k : Fin (n + 1)) (hs : (i : ℕ) + j + k = n) :
+    levelBlock hammingLevel hammingLevel hammingLevel (i, j, k) (tpow n (wState R)) ≠ 0 := by
+  intro h
+  have := congrFun (congrFun (congrFun h (intervalVec n 0 i))
+    (intervalVec n i (i + j))) (intervalVec n (i + j) n)
+  have hl : (hammingLevel (intervalVec n 0 i), hammingLevel (intervalVec n i (i + j)),
+      hammingLevel (intervalVec n (i + j) n)) = (i, j, k) := by
+    simp only [Prod.ext_iff, Fin.ext_iff]
+    rw [val_hammingLevel_intervalVec (by omega), val_hammingLevel_intervalVec (by omega),
+      val_hammingLevel_intervalVec le_rfl]
+    omega
+  have hT : ∀ t : Fin n, (intervalVec n 0 i t : ℕ) + (intervalVec n i (i + j) t : ℕ) +
+      (intervalVec n (i + j) n t : ℕ) = 1 := fun t => by
+    have := t.isLt
+    simp only [intervalVec]
+    split_ifs <;> simp only [Fin.val_one, Fin.val_zero] <;> omega
+  simp [levelBlock_apply, hl, hT] at this
 
 end Cslib.Tensor
 
@@ -157,30 +223,19 @@ theorem isTight_tpow_wState (K : Type*) [Field K] (n : ℕ) :
   push_cast [← val_hammingLevel_add_of_tpow_wState_ne_zero hxyz]
   ring
 
-/-- Some `0/1` vector of length `n` has weight `k`, for `k ≤ n`. -/
-private theorem nonempty_hammingLevel_eq {n k : ℕ} (hk : k ≤ n) :
-    Nonempty {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = k} := by
-  classical
-  refine ⟨⟨fun i => if (i : ℕ) < k then 1 else 0, ?_⟩⟩
-  rw [val_hammingLevel]
-  simp only [apply_ite Fin.val, Fin.val_one, Fin.val_zero, Finset.sum_boole]
-  rw [Fin.card_filter_val_lt, min_eq_right hk, Nat.cast_id]
-
 variable {K : Type*} [Field K]
 
-/-- The block of `W^{⊗ n}` at `(0, j, k)` has value at least `N ^ {ρ/3}`, for `N` the number of
-`0/1` vectors of weight `j`. -/
+/-- The block of `W^{⊗ n}` at `(0, j, k)` has value at least `C(n, j) ^ {ρ/3}`. -/
 theorem leLogValue_levelBlock_tpow_wState_zero_left {n : ℕ} (ρ : ℝ) (j k : Fin (n + 1))
     (hjk : (j : ℕ) + k = n) :
     LeLogValue ρ (levelBlock hammingLevel hammingLevel hammingLevel (0, j, k)
       (tpow n (wState K)))
-      (ρ / 3 * Real.logb 2 (Fintype.card {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = j})) := by
+      (ρ / 3 * Real.logb 2 (n.choose j)) := by
   obtain ⟨j, hj⟩ := j
   obtain ⟨k, hk⟩ := k
   simp only at hjk
   obtain rfl : k = n - j := by omega
-  have hN := Fintype.card_pos (α := {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = j})
-    (h := nonempty_hammingLevel_eq (by omega))
+  have hN := Nat.choose_pos (n := n) (k := j) (by omega)
   simpa using leLogValue_of_isRestriction_mm one_pos one_pos hN ρ
     (isRestriction_mm_levelBlock_tpow_wState K (n := n) (k := j) (by omega))
 

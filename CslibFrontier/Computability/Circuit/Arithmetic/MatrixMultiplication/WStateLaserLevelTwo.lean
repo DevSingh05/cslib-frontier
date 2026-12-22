@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQ
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Power
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.FinCases
 
 /-!
 # The laser-method bound on the rate of `W`, at level two
@@ -36,8 +35,9 @@ Its fifteen blocks are, up to rotation of the parties:
 * `(0, 2, 2)`: an EPR pair `⟨1, 1, 6⟩`, value bound `τ log₂ 6`;
 * `(1, 1, 2)`: the union of four blocks for the levels of the first two positions: two copies
   of `⟨2, 1, 2⟩` (levels `(1, 0, 1)`, `(0, 1, 1)`) and two of `⟨1, 2, 1⟩` (levels `(1, 1, 0)`,
-  `(0, 0, 2)`). With weights `x/2, x/2, (1-x)/2, (1-x)/2`, which have product form, the laser
-  method gives the value bound `2/3 + τ + (1/3)(h(x) + (1 - x) + 3 x τ)`; at
+  `(0, 0, 2)`), which agree up to rotation with the paper's `⟨1, 1, q⟩ ⊗ ⟨1, q, 1⟩` and
+  `⟨1, 1, q⟩` at `q = 2`. With weights `x/2, x/2, (1-x)/2, (1-x)/2`, which have product form,
+  the laser method gives the value bound `2/3 + τ + (1/3)(h(x) + (1 - x) + 3 x τ)`; at
   `x = 2^{3τ} / (2^{3τ} + 2)` this is `v₁₁₂ = 2/3 + τ + (1/3) log₂ (2^{3τ} + 2)`
   (`leLogValue_block_one_one_two_of_laserMethodZeroPenalty`).
 
@@ -130,18 +130,6 @@ private theorem isRestriction_mm_block112_one_zero_one :
   rw [levelBlock_block112_apply, mm_apply]
   exact if_congr (by decide +revert) rfl rfl
 
-/-- The block `(0, 1, 1)` of the block `(1, 1, 2)` is `⟨2, 1, 2⟩`. -/
-private theorem isRestriction_mm_block112_zero_one_one :
-    IsRestriction (mm 2 1 2 : Tensor K _ _ _)
-      (levelBlock pairLevel pairLevel pairLevel (0, 1, 1) (block112 K)) := by
-  refine ⟨incl fun a => fun t : Fin 4 => if (t : ℕ) = 2 + a.1 then 1 else 0,
-    incl fun b => fun t : Fin 4 => if (t : ℕ) = b.2 then 1 else 0,
-    (incl fun c => fun t : Fin 4 => if (t : ℕ) = 2 + c.1 ∨ (t : ℕ) = c.2 then 0 else 1)ᵀ, ?_⟩
-  rw [restrict_incl]
-  funext a b c
-  rw [levelBlock_block112_apply, mm_apply]
-  exact if_congr (by decide +revert) rfl rfl
-
 /-- The block `(1, 1, 0)` of the block `(1, 1, 2)` is `⟨1, 2, 1⟩`. -/
 private theorem isRestriction_mm_block112_one_one_zero :
     IsRestriction (mm 1 2 1 : Tensor K _ _ _)
@@ -154,17 +142,26 @@ private theorem isRestriction_mm_block112_one_one_zero :
   rw [levelBlock_block112_apply, mm_apply]
   exact if_congr (by decide +revert) rfl rfl
 
-/-- The block `(0, 0, 2)` of the block `(1, 1, 2)` is `⟨1, 2, 1⟩`. -/
-private theorem isRestriction_mm_block112_zero_zero_two :
-    IsRestriction (mm 1 2 1 : Tensor K _ _ _)
-      (levelBlock pairLevel pairLevel pairLevel (0, 0, 2) (block112 K)) := by
-  refine ⟨incl fun a => fun t : Fin 4 => if (t : ℕ) = 2 + a.2 then 1 else 0,
-    incl fun b => fun t : Fin 4 => if (t : ℕ) = 3 - b.1 then 1 else 0,
-    (incl fun _ => fun t : Fin 4 => if (t : ℕ) < 2 then 1 else 0)ᵀ, ?_⟩
+/-- Exchanging the halves `{0, 1}` and `{2, 3}` of the positions takes the block `s` of the
+block `(1, 1, 2)` to the block at the complementary levels `s'`, with `s + s' = (1, 1, 2)`. -/
+private theorem isRestriction_levelBlock_block112_swap {s s' : Fin 3 × Fin 3 × Fin 3}
+    (h₁ : (s.1 : ℕ) + s'.1 = 1) (h₂ : (s.2.1 : ℕ) + s'.2.1 = 1) (h₃ : (s.2.2 : ℕ) + s'.2.2 = 2) :
+    IsRestriction (levelBlock pairLevel pairLevel pairLevel s' (block112 K))
+      (levelBlock pairLevel pairLevel pairLevel s (block112 K)) := by
+  refine ⟨incl fun x => x ∘ (· + 2), incl fun y => y ∘ (· + 2), (incl fun z => z ∘ (· + 2))ᵀ, ?_⟩
   rw [restrict_incl]
-  funext a b c
-  rw [levelBlock_block112_apply, mm_apply]
-  exact if_congr (by decide +revert) rfl rfl
+  funext x y z
+  rw [levelBlock_block112_apply, levelBlock_block112_apply]
+  refine if_congr ?_ rfl rfl
+  have hσ : ∀ i : Fin 4, i + 2 + 2 = i := by decide
+  have hall : (∀ i, ((x ∘ (· + 2)) i : ℕ) + ((y ∘ (· + 2)) i : ℕ) + ((z ∘ (· + 2)) i : ℕ) = 1) ↔
+      ∀ i, (x i : ℕ) + (y i : ℕ) + (z i : ℕ) = 1 :=
+    ⟨fun H i => by simpa [hσ] using H (i + 2), fun H i => H (i + 2)⟩
+  rw [hall]
+  simp only [Prod.ext_iff, Fin.ext_iff, pairLevel, val_hammingLevel, Fin.sum_univ_four,
+    Function.comp_apply, Fin.reduceAdd, Fin.isValue, Fin.val_one, Fin.val_two]
+  constructor <;> rintro ⟨⟨a₁, a₂, a₃⟩, ⟨b₁, b₂, b₃⟩, c⟩ <;>
+    exact ⟨⟨by omega, by omega, by omega⟩, ⟨by omega, by omega, by omega⟩, c⟩
 
 /-- The four level triples of the nonzero blocks of the block `(1, 1, 2)`. -/
 private def support112 : Finset (Fin 3 × Fin 3 × Fin 3) :=
@@ -186,7 +183,6 @@ private theorem mem_support112_of_ne_zero {s : Fin 3 × Fin 3 × Fin 3}
     revert x y z
     decide +kernel
   · exact absurd rfl hz
-
 
 /-- The weights `x/2, x/2, (1-x)/2, (1-x)/2` on the levels `(1,0,1), (0,1,1), (1,1,0), (0,0,2)`
 of the block `(1, 1, 2)`. -/
@@ -236,11 +232,15 @@ private theorem block112_bounds {s : Fin 3 × Fin 3 × Fin 3} (hs : s ∈ suppor
   · exact ne_zero_and_leLogValue_of_isRestriction_mm two_pos one_pos two_pos
       isRestriction_mm_block112_one_zero_one (by norm_num [value112])
   · exact ne_zero_and_leLogValue_of_isRestriction_mm two_pos one_pos two_pos
-      isRestriction_mm_block112_zero_one_one (by norm_num [value112])
+      (isRestriction_mm_block112_one_zero_one.trans
+        (isRestriction_levelBlock_block112_swap (s := (0, 1, 1)) (s' := (1, 0, 1)) rfl rfl rfl))
+      (by norm_num [value112])
   · exact ne_zero_and_leLogValue_of_isRestriction_mm one_pos two_pos one_pos
       isRestriction_mm_block112_one_one_zero (by norm_num [value112])
   · exact ne_zero_and_leLogValue_of_isRestriction_mm one_pos two_pos one_pos
-      isRestriction_mm_block112_zero_zero_two (by norm_num [value112])
+      (isRestriction_mm_block112_one_one_zero.trans
+        (isRestriction_levelBlock_block112_swap (s := (0, 0, 2)) (s' := (1, 1, 0)) rfl rfl rfl))
+      (by norm_num [value112])
 
 /-- The laser bound on the block `(1, 1, 2)` in closed form: at `x = A / (A + 2)` with
 `A = 2 ^ ρ`, the entropy and value terms sum to `2/3 + ρ/3 + (1/3) log₂ (A + 2)`. -/
@@ -295,16 +295,17 @@ theorem leLogValue_block_one_one_two_of_laserMethodZeroPenalty
       simp [weight112]
   refine (leLogValue_of_productWeights_of_laserMethodZeroPenalty hlaser isTight_block112
     (S := (support112 : Set _))
-    (fun s hs => mem_support112_of_ne_zero hs) ⟨weight112_nonneg hx0.le hx1.le, sum_weight112 x⟩
-    (fun s hs => weight112_eq_zero_of_not_mem x hs) (fun _ => one_pos) (fun _ => one_pos)
-    (fun k => by split_ifs <;> linarith) hw
+    (fun s => ⟨fun hs => (block112_bounds hs ρ).1, mem_support112_of_ne_zero⟩)
+    ⟨weight112_nonneg hx0.le hx1.le, sum_weight112 x⟩
+    (fun s hs => weight112_eq_zero_of_not_mem x hs)
+    (fun _ _ k _ => ⟨one_pos, one_pos, by split_ifs <;> linarith⟩) hw
     (m₁ := ![1 / 2, 1 / 2, 0]) (m₂ := ![1 / 2, 1 / 2, 0]) (m₃ := ![(1 - x) / 2, x, (1 - x) / 2])
     (fun b => by
       fin_cases b <;> simp [Fintype.sum_prod_type, Fin.sum_univ_three, weight112] <;> ring)
     (fun b => by
       fin_cases b <;> simp [Fintype.sum_prod_type, Fin.sum_univ_three, weight112] <;> ring)
     (fun b => by fin_cases b <;> simp [Fintype.sum_prod_type, Fin.sum_univ_three, weight112])
-    hρ2 hρ3 (fun s hs => (block112_bounds hs ρ).1) (fun s hs => (block112_bounds hs ρ).2)).mono
+    hρ2 hρ3 (fun s hs => (block112_bounds hs ρ).2)).mono
     (le_of_eq ?_)
   have e4 : ∑ s : Fin 3 × Fin 3 × Fin 3, weight112 x s.1 s.2.1 s.2.2 * value112 ρ s.1 s.2.1 s.2.2 =
       x * (ρ / 3 * Real.logb 2 4) + (1 - x) * (ρ / 3 * Real.logb 2 2) := by
@@ -316,11 +317,6 @@ theorem leLogValue_block_one_one_two_of_laserMethodZeroPenalty
   ring
 
 /-! ### The blocks of `W^{⊗ 4}` -/
-
-/-- The numbers of `0/1` vectors of length `4` of each weight. -/
-private theorem card_hammingLevel_four : ∀ j : Fin 5,
-    Fintype.card {y : Fin 4 → Fin 2 // (hammingLevel y : ℕ) = j} = ![1, 4, 6, 4, 1] j := by
-  decide
 
 /-- The weights `a, b, c, d` on the blocks of types `(0,0,4)`, `(0,1,3)`, `(0,2,2)`, `(1,1,2)`
 and their permutations. -/
@@ -340,13 +336,11 @@ private noncomputable def value4 (ρ : ℝ) (i j k : ℕ) : ℝ :=
   else 2 / 3 + ρ / 3 + Real.logb 2 (2 ^ ρ + 2) / 3
 
 /-- On a level triple `(0, j, k)` summing to `4`, `value4` is the edge-block bound
-`ρ / 3 · log₂ C(4, j)`, with `C(4, j)` the number of weight-`j` vectors of length `4`. -/
+`ρ / 3 · log₂ C(4, j)`. -/
 private theorem value4_zero_left (ρ : ℝ) (j k : Fin 5) (h : (j : ℕ) + k = 4) :
-    value4 ρ 0 j k = ρ / 3 * Real.logb 2
-      (Fintype.card {y : Fin 4 → Fin 2 // (hammingLevel y : ℕ) = j}) := by
-  rw [card_hammingLevel_four]
+    value4 ρ 0 j k = ρ / 3 * Real.logb 2 ((4 : ℕ).choose j) := by
   revert h
-  fin_cases j <;> fin_cases k <;> norm_num [value4]
+  fin_cases j <;> fin_cases k <;> norm_num [value4, Nat.choose]
 
 /-- `value4` is invariant under rotation of the level triple. -/
 private theorem value4_rot (ρ : ℝ) (i j k : ℕ) : value4 ρ i j k = value4 ρ j k i := by
@@ -397,31 +391,6 @@ private theorem leLogValue_block4 (hlaser : LaserMethodZeroPenalty K) {ρ : ℝ}
     exact rot _ _ _ h112
   · obtain ⟨rfl, rfl, rfl⟩ : i = 2 ∧ j = 1 ∧ k = 1 := ⟨Fin.ext h1, Fin.ext h2, Fin.ext h3⟩
     exact rot _ _ _ (rot _ _ _ h112)
-
-/-- The vector with ones exactly at the positions `t` with `m ≤ t < m'`. -/
-private def intervalVec (m m' : ℕ) : Fin 4 → Fin 2 :=
-  fun t => if m ≤ (t : ℕ) ∧ (t : ℕ) < m' then 1 else 0
-
-/-- The vectors with ones in the first `i`, the next `j` and the last `k` positions give a
-nonzero entry of the block `(i, j, k)`. -/
-private theorem intervalVec_spec (s : Fin 5 × Fin 5 × Fin 5)
-    (hs : (s.1 : ℕ) + s.2.1 + s.2.2 = 4) :
-    (hammingLevel (intervalVec 0 s.1), hammingLevel (intervalVec s.1 (s.1 + s.2.1)),
-        hammingLevel (intervalVec (s.1 + s.2.1) 4)) = s ∧
-      ∀ t, (intervalVec 0 s.1 t : ℕ) + (intervalVec s.1 (s.1 + s.2.1) t : ℕ) +
-        (intervalVec (s.1 + s.2.1) 4 t : ℕ) = 1 := by
-  revert s
-  decide +kernel
-
-/-- Every level triple summing to `4` is a nonzero block of `W^{⊗ 4}`. -/
-private theorem levelBlock_tpow_four_wState_ne_zero (s : Fin 5 × Fin 5 × Fin 5)
-    (hs : (s.1 : ℕ) + s.2.1 + s.2.2 = 4) :
-    levelBlock hammingLevel hammingLevel hammingLevel s (tpow 4 (wState K)) ≠ 0 := by
-  obtain ⟨hl, hT⟩ := intervalVec_spec s hs
-  intro h
-  have := congrFun (congrFun (congrFun h (intervalVec 0 s.1))
-    (intervalVec s.1 (s.1 + s.2.1))) (intervalVec (s.1 + s.2.1) 4)
-  simp [levelBlock_apply, hl, hT] at this
 
 /-- The weights `weight4` are nonnegative for nonnegative `a, b, c, d`. -/
 private theorem weight4_nonneg {a b c d : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) (hd : 0 ≤ d)
@@ -492,13 +461,13 @@ theorem leLogValue_tpow_four_wState_of_laserMethodZeroPenalty
   have hf := factor4_pos ha hb hc hd
   refine (leLogValue_of_productWeights_of_laserMethodZeroPenalty hlaser (isTight_tpow_wState K 4)
     (S := {s | (s.1 : ℕ) + s.2.1 + s.2.2 = 4})
-    (fun s hs => val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero hs)
+    (fun s => ⟨fun hs => levelBlock_tpow_wState_ne_zero K _ _ _ hs,
+      val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero⟩)
     ⟨weight4_nonneg ha.le hb.le hc.le hd.le, sum_weight4 hsum⟩
-    (fun s hs => weight4_eq_zero a b c d hs) hf hf hf
+    (fun s hs => weight4_eq_zero a b c d hs) (fun i j k _ => ⟨hf i, hf j, hf k⟩)
     (fun i j k hs => weight4_eq_mul a b c d hc hd (i, j, k) hs)
     (marginal_weight4 a b c d _ (Or.inl rfl)) (marginal_weight4 a b c d _ (Or.inr (Or.inl rfl)))
     (marginal_weight4 a b c d _ (Or.inr (Or.inr rfl))) hρ2 hρ3
-    (fun s hs => levelBlock_tpow_four_wState_ne_zero s hs)
     (fun s hs => leLogValue_block4 hlaser hρ2 hρ3 s hs)).mono (le_of_eq ?_)
   rw [sum_weight4_mul_value4, wLaserExponent, Fin.sum_univ_five]
   simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.cons_val_three,

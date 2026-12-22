@@ -20,7 +20,7 @@ from below by the values of its blocks. This file states its zero-penalty case a
 `Cslib.Circuits.Arithmetic.MatrixMultiplication.LaserMethodZeroPenalty K`, over a field `K`. It
 is **not proved here**: results that use it take it as a hypothesis and carry `_of_laserMethod…`
 in their names. Proving it is the remaining step of the formalization, tracked in
-[#ISSUE](https://github.com/cslib-community/cslib-frontier/issues/ISSUE).
+[#20861](https://github.com/cslib-community/cslib-frontier/issues/20861).
 
 ## The source statement
 
@@ -47,8 +47,8 @@ bases of the three spaces:
   `a`, `b`, `c` of the labels into `ℤ` with `a i + b j + c k = 0` on every nonzero coefficient.
   This is Le Gall's condition after relabelling: his labels are integers with `i + j + k = d`
   on `S`, so take `a = b = id` and `c = id − d`; conversely, relabelling by the images
-  `a i`, `b j`, `c k` gives integer labels with constant sum `0`. It is also the original
-  condition of [Coppersmith and Winograd][CoppersmithWinograd1990];
+  `a i`, `b j`, `c k` gives integer labels with constant sum `0`. Le Gall notes that the same
+  notion is used in [Bürgisser, Clausen and Shokrollahi][BurgisserClausenShokrollahi1997];
 * `P` is a distribution on label triples whose support consists of nonzero blocks, and the
   hypothesis `Γ_S(P) = 0` is stated as: every distribution `Q` on nonzero blocks with the three
   marginals of `P` has `H(Q) ≤ H(P)` (entropy `Cslib.Probability.PMF.entropy`, in bits);
@@ -63,7 +63,8 @@ also uses `Cslib.Tensor.LeLogValue`, the supremum of `log₂ V_{ρ,N}` over `N`,
 `log₂` of the limit `V_ρ`: by Fekete's lemma the limit equals the supremum, because witnesses
 `e · ⟨m, m, m⟩` multiply under tensor products. With that identification, which is not
 formalized, `LaserMethodZeroPenalty K` follows from Theorem 4.1 over `K`. The base of the
-logarithm does not matter, since entropies and values scale together.
+logarithm does not matter, since entropies and values scale together. The index and label types
+that `LaserMethodZeroPenalty` quantifies over live in `Type` (universe `0`) only.
 
 The distributions used here are of *product form*, `P(i, j, k) = f(i) g(j) h(k)` on the support;
 they have `Γ_S(P) = 0` by `Cslib.Probability.PMF.entropy_le_entropy_of_eq_mul_mul`, and
@@ -87,6 +88,8 @@ they have `Γ_S(P) = 0` by `Cslib.Probability.PMF.entropy_le_entropy_of_eq_mul_m
   3.1, 3.3, §3 and Theorem 4.1
 * [D. Coppersmith, S. Winograd, *Matrix multiplication via arithmetic
   progressions*][CoppersmithWinograd1990]
+* [P. Bürgisser, M. Clausen, M. A. Shokrollahi, *Algebraic complexity
+  theory*][BurgisserClausenShokrollahi1997]
 * [D. P. Singh, *The rate of conversion of W-tensors into matrix
   multiplication*][Singh2026WRate], §5
 -/
@@ -99,8 +102,7 @@ open Cslib.Tensor Cslib.Probability.PMF
 
 /-- A block decomposition of `T` along the label functions `lx`, `ly`, `lz` is **tight** if
 there are injective maps `a`, `b`, `c` of the labels into `ℤ` with `a i + b j + c k = 0` at every
-nonzero coefficient of `T` ([Le Gall][LeGall2014], Definition 3.1, after relabelling;
-[Coppersmith and Winograd][CoppersmithWinograd1990]). -/
+nonzero coefficient of `T` ([Le Gall][LeGall2014], Definition 3.1, after relabelling). -/
 @[expose] def IsTight {K X Y Z I J L : Type*} [Zero K] (lx : X → I) (ly : Y → J) (lz : Z → L)
     (T : Tensor K X Y Z) : Prop :=
   ∃ (a : I → ℤ) (b : J → ℤ) (c : L → ℤ), Function.Injective a ∧ Function.Injective b ∧
@@ -115,8 +117,9 @@ three marginals has `H(Q) ≤ H(P)`, every `ρ ∈ [2, 3]`, and every family of 
 `(H(P₁) + H(P₂) + H(P₃)) / 3 + ∑_s P(s) v(s) ≤ log₂ V_ρ(T)`.
 
 This proposition is a hypothesis of the results that use it; it is not proved in the library
-(tracked in [#ISSUE](https://github.com/cslib-community/cslib-frontier/issues/ISSUE)).
-See the module docstring for its relation to the source. -/
+(tracked in [#20861](https://github.com/cslib-community/cslib-frontier/issues/20861)).
+The types `X`, `Y`, `Z`, `I`, `J`, `L` range over `Type` only. See the module docstring for its
+relation to the source. -/
 @[expose] def LaserMethodZeroPenalty (K : Type*) [Field K] : Prop :=
   ∀ ⦃X Y Z I J L : Type⦄ [Fintype X] [Fintype Y] [Fintype Z] [Fintype I] [Fintype J]
     [Fintype L] [DecidableEq I] [DecidableEq J] [DecidableEq L]
@@ -132,28 +135,26 @@ See the module docstring for its relation to the source. -/
           entropy (P.map (Prod.snd ∘ Prod.snd))) / 3 + ∑ s, (P s).toReal * v s)
 
 /-- **The zero-penalty laser method for product-form weights, assuming**
-`LaserMethodZeroPenalty K`, which the library does not prove. Let the real weights `w` on label
-triples be nonnegative with sum `1`, vanish off a set `S` of nonzero blocks that contains every
-nonzero block, and equal `f i · g j · h k` on `S` with `f, g, h > 0`. The distribution with
-weights `w` (`Cslib.Probability.PMF.ofRealWeights`) then has penalty `0`
-(`Cslib.Probability.PMF.entropy_le_entropy_of_eq_mul_mul`), and for lower bounds `v s` on the
-block values,
-`(∑ -m₁ log m₁ + ∑ -m₂ log m₂ + ∑ -m₃ log m₃) / (3 log 2) + ∑ w s v s ≤ log₂ V_ρ(T)` for the
+`LaserMethodZeroPenalty K`, which the library does not prove. Let `S` be the set of label triples of
+the nonzero blocks, and let the real weights `w` on label triples be nonnegative with sum `1`,
+vanish off `S`, and equal `f i · g j · h k` on `S` with `f i, g j, h k > 0` there. The distribution
+with weights `w` (`Cslib.Probability.PMF.ofRealWeights`) then has penalty `0`
+(`Cslib.Probability.PMF.entropy_le_entropy_of_eq_mul_mul`), and for lower bounds `v s` on the block
+values, `(∑ -m₁ log m₁ + ∑ -m₂ log m₂ + ∑ -m₃ log m₃) / (3 log 2) + ∑ w s v s ≤ log₂ V_ρ(T)` for the
 three marginals `m₁, m₂, m₃` of `w`. -/
 theorem leLogValue_of_productWeights_of_laserMethodZeroPenalty {K : Type*} [Field K]
     (hlaser : LaserMethodZeroPenalty K) {X Y Z I J L : Type} [Fintype X] [Fintype Y]
     [Fintype Z] [Fintype I] [Fintype J] [Fintype L] [DecidableEq I] [DecidableEq J]
     [DecidableEq L] {T : Tensor K X Y Z} {lx : X → I} {ly : Y → J} {lz : Z → L}
     (hT : IsTight lx ly lz T) {S : Set (I × J × L)}
-    (hS : ∀ s, levelBlock lx ly lz s T ≠ 0 → s ∈ S) {w : I × J × L → ℝ}
+    (hS : ∀ s, s ∈ S ↔ levelBlock lx ly lz s T ≠ 0) {w : I × J × L → ℝ}
     (hw : (∀ s, 0 ≤ w s) ∧ ∑ s, w s = 1) (hw0 : ∀ s, s ∉ S → w s = 0) {f : I → ℝ}
-    {g : J → ℝ} {h : L → ℝ} (hf : ∀ i, 0 < f i) (hg : ∀ j, 0 < g j) (hh : ∀ k, 0 < h k)
+    {g : J → ℝ} {h : L → ℝ} (hpos : ∀ i j k, (i, j, k) ∈ S → 0 < f i ∧ 0 < g j ∧ 0 < h k)
     (hwS : ∀ i j k, (i, j, k) ∈ S → w (i, j, k) = f i * g j * h k) {m₁ : I → ℝ}
     {m₂ : J → ℝ} {m₃ : L → ℝ} (h₁ : ∀ i, (∑ s, if i = Prod.fst s then w s else 0) = m₁ i)
     (h₂ : ∀ j, (∑ s, if j = (Prod.fst ∘ Prod.snd) s then w s else 0) = m₂ j)
     (h₃ : ∀ k, (∑ s, if k = (Prod.snd ∘ Prod.snd) s then w s else 0) = m₃ k)
     {ρ : ℝ} (hρ2 : 2 ≤ ρ) (hρ3 : ρ ≤ 3) {v : I × J × L → ℝ}
-    (hne : ∀ s ∈ S, levelBlock lx ly lz s T ≠ 0)
     (hv : ∀ s ∈ S, LeLogValue ρ (levelBlock lx ly lz s T) (v s)) :
     LeLogValue ρ T ((∑ i, Real.negMulLog (m₁ i) + ∑ j, Real.negMulLog (m₂ j) +
       ∑ k, Real.negMulLog (m₃ k)) / Real.log 2 / 3 + ∑ s, w s * v s) := by
@@ -162,10 +163,10 @@ theorem leLogValue_of_productWeights_of_laserMethodZeroPenalty {K : Type*} [Fiel
     rw [← PMF.mem_support_iff, hP, mem_support_ofRealWeights_iff] at hs
     by_contra h
     exact hs.ne' (hw0 s h)
-  have hval := hlaser T lx ly lz hT P (fun s hs => hne s (hPS s hs))
-    (fun Q hQ e₁ e₂ e₃ => entropy_le_entropy_of_eq_mul_mul hf hg hh hPS
+  have hval := hlaser T lx ly lz hT P (fun s hs => (hS s).mp (hPS s hs))
+    (fun Q hQ e₁ e₂ e₃ => entropy_le_entropy_of_eq_mul_mul hpos hPS
       (fun i j k hs => (ofRealWeights_toReal hw _).trans (hwS i j k hs))
-      (fun s hs => hS s (hQ s hs)) e₁ e₂ e₃)
+      (fun s hs => (hS s).mpr (hQ s hs)) e₁ e₂ e₃)
     ρ hρ2 hρ3 v (fun s hs => hv s (hPS s hs))
   refine hval.mono (le_of_eq ?_)
   simp only [hP, entropy_map_ofRealWeights, ofRealWeights_toReal, h₁, h₂, h₃]
