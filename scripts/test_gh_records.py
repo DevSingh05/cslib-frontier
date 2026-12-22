@@ -720,6 +720,10 @@ class FreeTextHoldTests(unittest.TestCase):
         self.assertEqual(left(request, post(line, 1, seq=2, author="other-fleet")), [1])
         self.assertEqual(left(request, post(line, 1, seq=2, author="SamuelSchlesinger",
                                             writer=False)), [1])
+        for condition in (" Please hold until it comes in.", " Do not merge.", "\nPlease wait."):
+            text = "Human review requested." + condition
+            self.assertEqual(left(text, post(line, 1, seq=2, author="other-fleet")), [1])
+            self.assertEqual(left(text, post(line, 1, seq=2, author="SamuelSchlesinger")), [])
         # Any other free-text hold: any account with write access, and no other.
         waiting = "HOLD: waiting for #5"
         self.assertEqual(left(waiting, post(line, 1, seq=2, author="other-fleet")), [])

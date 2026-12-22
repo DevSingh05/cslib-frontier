@@ -756,6 +756,10 @@ HUMAN_REVIEW = re.compile(
     r"|\bhuman review (?:is |was )?(?:required|pending)\b"
     r"|\bhuman review (?:is |was )?(?:requested )?(?:before|prior to)\b",
     re.IGNORECASE)
+HUMAN_REQUEST = re.compile(
+    r"\brequest(?:s|ed|ing)? (?:for )?(?:an? )?human review\b"
+    r"|\bhuman review (?:is |was )?requested\b", re.IGNORECASE)
+WAIT_WORD = re.compile(r"\b(?:hold(?:ing)?|held|wait(?:s|ing)?|awaiting)\b", re.IGNORECASE)
 STRONG_PHRASE = re.compile(
     r"\bon hold\b|\b(?:do not|don't) (?:yet )?(?:queue|merge)\b",
     re.IGNORECASE)
@@ -773,10 +777,6 @@ QUEUE_TALK = re.compile(
     r"\bconflict(?:s|ing)? with #\d+", re.IGNORECASE)
 
 
-def _strong(line: str) -> bool:
-    return bool(STRONG_WORD.search(line) or STRONG_PHRASE.search(line) or HUMAN_REVIEW.search(line))
-
-
 def free_text_holds(items: list[Post], since: Post | None,
                     maintainer: str = MAINTAINER) -> list[tuple[Post, str]]:
     """Lines outside fenced code blocks that look like holds not written in the line format.
@@ -792,15 +792,19 @@ def free_text_holds(items: list[Post], since: Post | None,
         weak_ok = since is not None and post.seq >= since.seq
         talk_ok = (since is not None and post.seq > since.seq and post.kind != "body"
                    and not post.author.endswith("[bot]"))
-        for _, line in post.unfenced_lines():
-            if is_record_line(line):
-                continue
-            human = bool(HUMAN_REVIEW.search(line))
+        lines = [line for _, line in post.unfenced_lines() if not is_record_line(line)]
+        # A separate sentence in the same comment can make an invitation a condition.
+        requested = any(HUMAN_REQUEST.search(line) for line in lines)
+        for line in lines:
+            human = HUMAN_REVIEW.search(line) or (
+                requested and (WAIT_WORD.search(line) or STRONG_PHRASE.search(line)
+                               or WEAK_HOLD.search(line)))
             if any(seq > post.seq
                    and (not human or releases("maintainer", by, account, maintainer))
                    for seq, by, account in unmatched_releases):
                 continue
-            if (_strong(line) or (weak_ok and WEAK_HOLD.search(line))
+            if (human or STRONG_WORD.search(line) or STRONG_PHRASE.search(line)
+                    or (weak_ok and WEAK_HOLD.search(line))
                     or (talk_ok and QUEUE_TALK.search(line))):
                 found.append((post, excerpt(line)))
                 break
