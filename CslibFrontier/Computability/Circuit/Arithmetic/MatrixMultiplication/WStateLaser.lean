@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.WState
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.ProductFormEntropy
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Tactic.FinCases
 
 /-!
 # Block structure of the powers of the `W` tensor
@@ -202,16 +201,15 @@ theorem leLogValue_levelBlock_tpow_wState_zero_right {n : ℕ} (ρ : ℝ) (i j :
   rwa [cycRot_levelBlock, cycRot_tpow_wState] at h
 
 /-- A nonzero block of `W^{⊗ n}` has level triple summing to `n`. -/
-theorem val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero {n : ℕ}
-    {s : Fin (n + 1) × Fin (n + 1) × Fin (n + 1)}
-    (hs : levelBlock hammingLevel hammingLevel hammingLevel s (tpow n (wState K)) ≠ 0) :
-    (s.1 : ℕ) + s.2.1 + s.2.2 = n := by
+theorem val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero {n : ℕ} {i j k : Fin (n + 1)}
+    (hs : levelBlock hammingLevel hammingLevel hammingLevel (i, j, k) (tpow n (wState K)) ≠ 0) :
+    (i : ℕ) + j + k = n := by
   obtain ⟨x, hx⟩ := Function.ne_iff.mp hs
   obtain ⟨y, hy⟩ := Function.ne_iff.mp hx
   obtain ⟨z, hz⟩ := Function.ne_iff.mp hy
   simp only [levelBlock_apply, Pi.zero_apply, ne_eq, ite_eq_right_iff, Classical.not_imp] at hz
   obtain ⟨hl, hT⟩ := hz
-  subst hl
+  obtain ⟨rfl, rfl, rfl⟩ : _ ∧ _ ∧ _ := by simpa only [Prod.mk.injEq] using hl
   exact val_hammingLevel_add_of_tpow_wState_ne_zero hT
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication

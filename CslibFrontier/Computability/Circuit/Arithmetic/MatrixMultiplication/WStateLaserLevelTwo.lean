@@ -235,8 +235,8 @@ theorem leLogValue_block_one_one_two_of_laserMethodZeroPenalty
   set x : ℝ := A / (A + 2) with hx
   have hx0 : 0 < x := by positivity
   have hx1 : x < 1 := by rw [hx, div_lt_one (by positivity)]; linarith
-  set P := ofRealWeights (fun s : Fin 3 × Fin 3 × Fin 3 => weight112 x s.1 s.2.1 s.2.2)
-    (weight112_nonneg hx0.le hx1.le) (sum_weight112 x) with hP
+  set P := ofRealWeights (w := fun s : Fin 3 × Fin 3 × Fin 3 => weight112 x s.1 s.2.1 s.2.2)
+    ⟨weight112_nonneg hx0.le hx1.le, sum_weight112 x⟩ with hP
   have hPsupp : ∀ s, P s ≠ 0 → s ∈ support112 := fun s hs => by
     rw [hP, ofRealWeights_ne_zero_iff] at hs
     by_contra h
@@ -258,11 +258,12 @@ theorem leLogValue_block_one_one_two_of_laserMethodZeroPenalty
       (f := fun _ => 1) (g := fun _ => 1)
       (h := fun k => if (k : ℕ) = 1 then x / 2 else (1 - x) / 2)
       (fun _ => one_pos) (fun _ => one_pos) (fun k => by split_ifs <;> linarith) hPsupp
-      (fun s hs => by
-        rw [hP, toReal_ofRealWeights]
+      (fun i j k hs => by
+        rw [hP, ofRealWeights_toReal]
         simp only [support112, Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-          Set.mem_singleton_iff] at hs
-        rcases hs with rfl | rfl | rfl | rfl <;> simp [weight112])
+          Set.mem_singleton_iff, Prod.mk.injEq] at hs
+        rcases hs with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;>
+          simp [weight112])
       (fun s hs => mem_support112_of_ne_zero (hQ s hs)) h₁ h₂ h₃)
     ρ hρ2 hρ3 (fun s => value112 ρ s.1 s.2.1 s.2.2) (fun s hs => by
       have := hPsupp s hs
@@ -285,13 +286,13 @@ theorem leLogValue_block_one_one_two_of_laserMethodZeroPenalty
     exact congrArg (· / Real.log 2) (Finset.sum_congr rfl fun b _ => by rw [h b])
   have e1 := hent Prod.fst ![1 / 2, 1 / 2, 0] fun b => by
     fin_cases b <;> simp [Fintype.sum_prod_type, Fin.sum_univ_three, weight112] <;> ring
-  have e2 := hent (fun s => s.2.1) ![1 / 2, 1 / 2, 0] fun b => by
+  have e2 := hent (Prod.fst ∘ Prod.snd) ![1 / 2, 1 / 2, 0] fun b => by
     fin_cases b <;> simp [Fintype.sum_prod_type, Fin.sum_univ_three, weight112] <;> ring
-  have e3 := hent (fun s => s.2.2) ![(1 - x) / 2, x, (1 - x) / 2] fun b => by
+  have e3 := hent (Prod.snd ∘ Prod.snd) ![(1 - x) / 2, x, (1 - x) / 2] fun b => by
     fin_cases b <;> simp [Fintype.sum_prod_type, Fin.sum_univ_three, weight112]
   have e4 : ∑ s, (P s).toReal * value112 ρ s.1 s.2.1 s.2.2 =
       x * (ρ / 3 * Real.logb 2 4) + (1 - x) * (ρ / 3 * Real.logb 2 2) := by
-    simp only [hP, toReal_ofRealWeights]
+    simp only [hP, ofRealWeights_toReal]
     simp [Fintype.sum_prod_type, Fin.sum_univ_three, weight112, value112]
     ring
   rw [e1, e2, e3, e4]
@@ -470,7 +471,7 @@ private theorem weight4_eq_mul (a b c d : ℝ) (hc : 0 < c) (hd : 0 < d)
   fin_cases i <;> fin_cases j <;> fin_cases k <;> norm_num [weight4, factor4] <;> field_simp
 
 private theorem marginal_weight4 (a b c d : ℝ) (g : Fin 5 × Fin 5 × Fin 5 → Fin 5)
-    (hg : g = Prod.fst ∨ g = (fun s => s.2.1) ∨ g = (fun s => s.2.2)) (i : Fin 5) :
+    (hg : g = Prod.fst ∨ g = Prod.fst ∘ Prod.snd ∨ g = Prod.snd ∘ Prod.snd) (i : Fin 5) :
     (∑ s, if i = g s then weight4 a b c d s.1 s.2.1 s.2.2 else 0) =
       ![2 * a + 2 * b + c, 2 * b + 2 * d, 2 * c + d, 2 * b, a] i := by
   rcases hg with rfl | rfl | rfl <;>
@@ -493,8 +494,8 @@ theorem leLogValue_tpow_four_wState_of_laserMethodZeroPenalty
     (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) (hd : 0 < d)
     (hsum : 3 * a + 6 * b + 3 * c + 3 * d = 1) :
     LeLogValue ρ (tpow 4 (wState K)) (wLaserExponent ρ a b c d) := by
-  set P := ofRealWeights (fun s : Fin 5 × Fin 5 × Fin 5 => weight4 a b c d s.1 s.2.1 s.2.2)
-    (weight4_nonneg ha.le hb.le hc.le hd.le) (sum_weight4 hsum) with hP
+  set P := ofRealWeights (w := fun s : Fin 5 × Fin 5 × Fin 5 => weight4 a b c d s.1 s.2.1 s.2.2)
+    ⟨weight4_nonneg ha.le hb.le hc.le hd.le, sum_weight4 hsum⟩ with hP
   have hPsupp : ∀ s, P s ≠ 0 → (s.1 : ℕ) + s.2.1 + s.2.2 = 4 := fun s hs => by
     rw [hP, ofRealWeights_ne_zero_iff] at hs
     by_contra h
@@ -504,13 +505,14 @@ theorem leLogValue_tpow_four_wState_of_laserMethodZeroPenalty
     (isTight_tpow_wState K 4) P (fun s hs => levelBlock_tpow_four_wState_ne_zero s (hPsupp s hs))
     (fun Q hQ h₁ h₂ h₃ => entropy_le_entropy_of_eq_mul_mul
       (S := {s | (s.1 : ℕ) + s.2.1 + s.2.2 = 4}) hf hf hf hPsupp
-      (fun s hs => by rw [hP, toReal_ofRealWeights]; exact weight4_eq_mul a b c d hc hd s hs)
+      (fun i j k hs => by
+        rw [hP, ofRealWeights_toReal]; exact weight4_eq_mul a b c d hc hd (i, j, k) hs)
       (fun s hs => val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero (hQ s hs)) h₁ h₂ h₃)
     ρ hρ2 hρ3 (fun s => value4 ρ s.1 s.2.1 s.2.2)
     (fun s hs => leLogValue_block4 hlaser hρ2 hρ3 s (hPsupp s hs))
   refine hval.mono (le_of_eq ?_)
   have hent : ∀ (g : Fin 5 × Fin 5 × Fin 5 → Fin 5),
-      (g = Prod.fst ∨ g = (fun s => s.2.1) ∨ g = (fun s => s.2.2)) →
+      (g = Prod.fst ∨ g = Prod.fst ∘ Prod.snd ∨ g = Prod.snd ∘ Prod.snd) →
       entropy (P.map g) = (Real.negMulLog (2 * a + 2 * b + c) + Real.negMulLog (2 * b + 2 * d) +
         Real.negMulLog (2 * c + d) + Real.negMulLog (2 * b) + Real.negMulLog a) /
           Real.log 2 := fun g hg => by
@@ -518,7 +520,7 @@ theorem leLogValue_tpow_four_wState_of_laserMethodZeroPenalty
       Finset.sum_congr rfl fun i _ => by rw [marginal_weight4 a b c d g hg i], Fin.sum_univ_five]
     rfl
   rw [hent _ (Or.inl rfl), hent _ (Or.inr (Or.inl rfl)), hent _ (Or.inr (Or.inr rfl))]
-  simp only [hP, toReal_ofRealWeights]
+  simp only [hP, ofRealWeights_toReal]
   rw [sum_weight4_mul_value4, wLaserExponent]
   ring
 

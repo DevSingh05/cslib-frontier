@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Entropy
+public import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 
@@ -33,8 +34,8 @@ its marginals.
 
 * `Cslib.Probability.PMF.entropy_le_entropy_of_eq_mul_mul`: product form maximizes entropy among
   distributions on `S` with the same marginals.
-* `Cslib.Probability.PMF.ofRealWeights`, `Cslib.Probability.PMF.entropy_map_ofRealWeights`:
-  distributions given by real weights, and the entropies of their images.
+* `Cslib.Probability.PMF.entropy_map_ofRealWeights`: the entropies of the images of a
+  distribution given by real weights (`Cslib.Probability.PMF.ofRealWeights`).
 
 ## References
 
@@ -62,23 +63,25 @@ theorem entropy_le_entropy_of_eq_mul_mul [Finite I] [Finite J] [Finite L] {P Q :
     {S : Set (I × J × L)}
     {f : I → ℝ} {g : J → ℝ} {h : L → ℝ} (hf : ∀ i, 0 < f i) (hg : ∀ j, 0 < g j)
     (hh : ∀ k, 0 < h k) (hPS : ∀ s, P s ≠ 0 → s ∈ S)
-    (hP : ∀ s ∈ S, (P s).toReal = f s.1 * g s.2.1 * h s.2.2) (hQS : ∀ s, Q s ≠ 0 → s ∈ S)
-    (h₁ : Q.map Prod.fst = P.map Prod.fst)
-    (h₂ : Q.map (fun s => s.2.1) = P.map (fun s => s.2.1))
-    (h₃ : Q.map (fun s => s.2.2) = P.map (fun s => s.2.2)) :
+    (hP : ∀ i j k, (i, j, k) ∈ S → (P (i, j, k)).toReal = f i * g j * h k)
+    (hQS : ∀ s, Q s ≠ 0 → s ∈ S) (h₁ : Q.map Prod.fst = P.map Prod.fst)
+    (h₂ : Q.map (Prod.fst ∘ Prod.snd) = P.map (Prod.fst ∘ Prod.snd))
+    (h₃ : Q.map (Prod.snd ∘ Prod.snd) = P.map (Prod.snd ∘ Prod.snd)) :
     entropy Q ≤ entropy P := by
   let := Fintype.ofFinite I
   let := Fintype.ofFinite J
   let := Fintype.ofFinite L
+  replace hP : ∀ s ∈ S, (P s).toReal = f s.1 * g s.2.1 * h s.2.2 := fun ⟨i, j, k⟩ hs =>
+    hP i j k hs
   set ℓ : I × J × L → ℝ := fun s => Real.log (f s.1) + Real.log (g s.2.1) + Real.log (h s.2.2)
   -- `∑ Q ℓ = ∑ P ℓ`: each summand of `ℓ` sees one marginal
   have hmarg : ∑ s, (Q s).toReal * ℓ s = ∑ s, (P s).toReal * ℓ s := by
     have e2 : ∀ (R : PMF (I × J × L)), ∑ s, (R s).toReal * Real.log (g s.2.1) =
-        ∑ j, ((R.map fun s => s.2.1) j).toReal * Real.log (g j) := fun R =>
-      (sum_map_mul R (fun s => s.2.1) fun j => Real.log (g j)).symm
+        ∑ j, ((R.map (Prod.fst ∘ Prod.snd)) j).toReal * Real.log (g j) := fun R =>
+      (sum_map_mul R (Prod.fst ∘ Prod.snd) fun j => Real.log (g j)).symm
     have e3 : ∀ (R : PMF (I × J × L)), ∑ s, (R s).toReal * Real.log (h s.2.2) =
-        ∑ k, ((R.map fun s => s.2.2) k).toReal * Real.log (h k) := fun R =>
-      (sum_map_mul R (fun s => s.2.2) fun k => Real.log (h k)).symm
+        ∑ k, ((R.map (Prod.snd ∘ Prod.snd)) k).toReal * Real.log (h k) := fun R =>
+      (sum_map_mul R (Prod.snd ∘ Prod.snd) fun k => Real.log (h k)).symm
     simp only [ℓ, mul_add, Finset.sum_add_distrib, sum_mul_fst_eq h₁ fun i => Real.log (f i),
       e2, e3, h₂, h₃]
   -- `-∑ P log P = -∑ P ℓ`
@@ -118,28 +121,20 @@ theorem entropy_le_entropy_of_eq_mul_mul [Finite I] [Finite J] [Finite L] {P Q :
 
 /-! ### Distributions given by real weights -/
 
-/-- The distribution on a finite type with nonnegative real weights `w` summing to `1`. -/
-@[expose] noncomputable def ofRealWeights {Ω : Type*} [Fintype Ω] (w : Ω → ℝ)
-    (h₀ : ∀ s, 0 ≤ w s) (h₁ : ∑ s, w s = 1) : PMF Ω :=
-  PMF.ofFintype (fun s => ENNReal.ofReal (w s)) <| by
-    rw [← ENNReal.ofReal_sum_of_nonneg fun s _ => h₀ s, h₁, ENNReal.ofReal_one]
-
-theorem toReal_ofRealWeights {Ω : Type*} [Fintype Ω] (w : Ω → ℝ) (h₀ : ∀ s, 0 ≤ w s)
-    (h₁ : ∑ s, w s = 1) (s : Ω) : (ofRealWeights w h₀ h₁ s).toReal = w s := by
-  simp [ofRealWeights, ENNReal.toReal_ofReal (h₀ s)]
-
-theorem ofRealWeights_ne_zero_iff {Ω : Type*} [Fintype Ω] (w : Ω → ℝ) (h₀ : ∀ s, 0 ≤ w s)
-    (h₁ : ∑ s, w s = 1) (s : Ω) : ofRealWeights w h₀ h₁ s ≠ 0 ↔ w s ≠ 0 := by
-  simp only [ofRealWeights, PMF.ofFintype_apply, ne_eq, ENNReal.ofReal_eq_zero, not_le]
-  exact ⟨fun h => h.ne', fun h => (h₀ s).lt_of_ne' h⟩
+/-- A distribution given by real weights (`Cslib.Probability.PMF.ofRealWeights`) has mass at `s`
+exactly when its weight there is nonzero. -/
+theorem ofRealWeights_ne_zero_iff {Ω : Type*} [Fintype Ω] {w : Ω → ℝ}
+    (h : (∀ s, 0 ≤ w s) ∧ ∑ s, w s = 1) (s : Ω) : ofRealWeights h s ≠ 0 ↔ w s ≠ 0 := by
+  rw [ofRealWeights_apply, ne_eq, ENNReal.ofReal_eq_zero, not_le]
+  exact ⟨fun h' => h'.ne', fun h' => (h.1 s).lt_of_ne' h'⟩
 
 /-- The entropy of an image of a distribution with real weights: the fibre sums of the
 weights. -/
 theorem entropy_map_ofRealWeights {Ω β : Type*} [Fintype Ω] [Fintype β] [DecidableEq β]
-    (w : Ω → ℝ) (h₀ : ∀ s, 0 ≤ w s) (h₁ : ∑ s, w s = 1) (f : Ω → β) :
-    entropy ((ofRealWeights w h₀ h₁).map f) =
+    {w : Ω → ℝ} (h : (∀ s, 0 ≤ w s) ∧ ∑ s, w s = 1) (f : Ω → β) :
+    entropy ((ofRealWeights h).map f) =
       (∑ b, Real.negMulLog (∑ a, if b = f a then w a else 0)) / Real.log 2 := by
   rw [entropy_eq_sum]
-  simp only [map_apply_toReal, toReal_ofRealWeights]
+  simp only [map_apply_toReal, ofRealWeights_toReal]
 
 end Cslib.Probability.PMF

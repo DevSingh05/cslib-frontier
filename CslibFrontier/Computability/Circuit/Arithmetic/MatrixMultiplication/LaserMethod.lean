@@ -114,11 +114,12 @@ See the module docstring for its relation to the source. -/
     (T : Tensor K X Y Z) (lx : X → I) (ly : Y → J) (lz : Z → L), IsTight lx ly lz T →
     ∀ P : PMF (I × J × L), (∀ s, P s ≠ 0 → levelBlock lx ly lz s T ≠ 0) →
       (∀ Q : PMF (I × J × L), (∀ s, Q s ≠ 0 → levelBlock lx ly lz s T ≠ 0) →
-        Q.map Prod.fst = P.map Prod.fst → Q.map (fun s => s.2.1) = P.map (fun s => s.2.1) →
-        Q.map (fun s => s.2.2) = P.map (fun s => s.2.2) → entropy Q ≤ entropy P) →
+        Q.map Prod.fst = P.map Prod.fst →
+        Q.map (Prod.fst ∘ Prod.snd) = P.map (Prod.fst ∘ Prod.snd) →
+        Q.map (Prod.snd ∘ Prod.snd) = P.map (Prod.snd ∘ Prod.snd) → entropy Q ≤ entropy P) →
       ∀ ρ : ℝ, 2 ≤ ρ → ρ ≤ 3 → ∀ v : I × J × L → ℝ,
         (∀ s, P s ≠ 0 → LeLogValue ρ (levelBlock lx ly lz s T) (v s)) →
-        LeLogValue ρ T ((entropy (P.map Prod.fst) + entropy (P.map fun s => s.2.1) +
-          entropy (P.map fun s => s.2.2)) / 3 + ∑ s, (P s).toReal * v s)
+        LeLogValue ρ T ((entropy (P.map Prod.fst) + entropy (P.map (Prod.fst ∘ Prod.snd)) +
+          entropy (P.map (Prod.snd ∘ Prod.snd))) / 3 + ∑ s, (P s).toReal * v s)
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication
