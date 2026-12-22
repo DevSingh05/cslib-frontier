@@ -33,9 +33,9 @@ identification is not formalized, and nothing below depends on it. The positivit
 is essential: `unit 0 ⊗ mm m m m` lives on empty index types and is a degeneration of everything.
 
 The bound is invariant under cyclic rotation (`Cslib.Tensor.LeLogValue.cycRot`), monotone under
-restriction (`Cslib.Tensor.LeLogValue.of_isRestriction`), and a tensor that restricts
+restriction (`Cslib.Tensor.LeLogValue.of_isRestriction`), and a tensor that restricts to
 `⟨p, q, r⟩` has value at least `(pqr)^{ρ/3}` (`Cslib.Tensor.leLogValue_of_isRestriction_mm`),
-since the cyclic symmetrization of `⟨p, q, r⟩` restricts `⟨pqr, pqr, pqr⟩`
+since the cyclic symmetrization of `⟨p, q, r⟩` restricts to `⟨pqr, pqr, pqr⟩`
 (`Cslib.Tensor.isRestriction_mm_cycSym_mm`); this is the inequality
 `V_ρ(⟨m, n, p⟩) ≥ (mnp)^{ρ/3}` of [Le Gall][LeGall2014], §2.2.
 
@@ -76,12 +76,13 @@ variable {R : Type*} {X Y Z X' Y' Z' : Type*}
 `T^C y z x = T x y z`. -/
 @[expose] def cycRot (T : Tensor R X Y Z) : Tensor R Y Z X := fun y z x => T x y z
 
+/-- The coefficients of the rotation. -/
 @[simp] theorem cycRot_apply (T : Tensor R X Y Z) (y : Y) (z : Z) (x : X) :
     cycRot T y z x = T x y z :=
   rfl
 
 /-- The rotation is the composite of two leg exchanges. -/
-theorem cycRot_eq_swap23_swap12 (T : Tensor R X Y Z) : cycRot T = swap23 (swap12 T) :=
+private theorem cycRot_eq_swap23_swap12 (T : Tensor R X Y Z) : cycRot T = swap23 (swap12 T) :=
   rfl
 
 /-- Rotation commutes with tensor products. -/
@@ -101,14 +102,16 @@ theorem cycRot_tpow [CommMonoid R] (d : ℕ) (T : Tensor R X Y Z) :
   simp only [cycRot_apply, unit_apply]
   exact if_congr (by grind) rfl rfl
 
-/-- The **cyclic symmetrization** `T ⊗ T^C ⊗ T^{C²}` of `T` ([Le Gall][LeGall2014], §2.2). -/
+/-- The **cyclic symmetrization** `T ⊗ T^C ⊗ T^{C²}` of `T`
+([Le Gall][LeGall2014], §§2.1–2.2). -/
 @[expose] def cycSym [Mul R] (T : Tensor R X Y Z) :
     Tensor R (X × Y × Z) (Y × Z × X) (Z × X × Y) :=
   tprod T (tprod (cycRot T) (cycRot (cycRot T)))
 
 /-- The cyclic symmetrization of the rotation is the rotation of the cyclic symmetrization:
 `T^C ⊗ T^{C²} ⊗ T^{C³}` with `T^{C³} = T`. -/
-theorem cycSym_cycRot [Mul R] (T : Tensor R X Y Z) : cycSym (cycRot T) = cycRot (cycSym T) :=
+private theorem cycSym_cycRot [Mul R] (T : Tensor R X Y Z) :
+    cycSym (cycRot T) = cycRot (cycSym T) :=
   rfl
 
 /-- Rotating a block at level triple `(i, j, k)`, for level functions with values in a common
@@ -125,10 +128,12 @@ section Semiring
 
 variable [CommSemiring R]
 
+/-- Rotation preserves restrictions. -/
 theorem IsRestriction.cycRot [Fintype X'] [Fintype Y'] [Fintype Z'] {T : Tensor R X Y Z}
     {S : Tensor R X' Y' Z'} (h : IsRestriction T S) : IsRestriction (cycRot T) (cycRot S) :=
   h.swap12.swap23
 
+/-- Cyclic symmetrization preserves restrictions. -/
 theorem IsRestriction.cycSym [Fintype X'] [Fintype Y'] [Fintype Z'] {T : Tensor R X Y Z}
     {S : Tensor R X' Y' Z'} (h : IsRestriction T S) : IsRestriction (cycSym T) (cycSym S) :=
   h.tprod (h.cycRot.tprod h.cycRot.cycRot)
@@ -144,17 +149,20 @@ theorem cycRot_mm (p q r : ℕ) :
     Equiv.refl_symm, Equiv.coe_refl, id_eq, Prod.swap_prod_mk]
   grind
 
-/-- The cyclic symmetrization of `⟨p, q, r⟩` restricts `⟨pqr, pqr, pqr⟩`: it is
+/-- The cyclic symmetrization of `⟨p, q, r⟩` restricts to `⟨pqr, pqr, pqr⟩`: it is
 `⟨p, q, r⟩ ⊗ ⟨q, r, p⟩ ⊗ ⟨r, p, q⟩` up to reindexing. -/
 theorem isRestriction_mm_cycSym_mm (p q r : ℕ) :
     IsRestriction (mm (p * q * r) (p * q * r) (p * q * r) : Tensor R _ _ _)
       (cycSym (mm p q r)) := by
   have h1 : IsRestriction (mm q r p : Tensor R _ _ _) (cycRot (mm p q r)) := by
-    rw [cycRot_mm]; exact isRestriction_of_reindex _ _ _ _
+    rw [cycRot_mm]
+    exact isRestriction_of_reindex _ _ _ _
   have h2 : IsRestriction (mm r p q : Tensor R _ _ _) (cycRot (cycRot (mm p q r))) := by
     have := (isRestriction_of_reindex (R := R) (Equiv.refl _) (Equiv.prodComm (Fin p) (Fin q))
       (Equiv.prodComm (Fin r) (Fin q)) (mm r p q)).trans
-        (by rw [← cycRot_mm]; exact IsRestriction.refl _)
+        (by
+          rw [← cycRot_mm]
+          exact IsRestriction.refl _)
     exact this.trans h1.cycRot
   have h3 : IsRestriction (mm (q * r) (r * p) (p * q) : Tensor R _ _ _)
       (tprod (mm q r p) (mm r p q)) :=
@@ -175,7 +183,8 @@ theorem isRestriction_tprod_unit_one (T : Tensor R X Y Z) [Fintype X] [Fintype Y
   simp
 
 /-- `unit 1 ⊗ T` is a restriction of `T`. -/
-theorem isRestriction_unit_one_tprod (T : Tensor R X Y Z) [Fintype X] [Fintype Y] [Fintype Z] :
+private theorem isRestriction_unit_one_tprod (T : Tensor R X Y Z) [Fintype X] [Fintype Y]
+    [Fintype Z] :
     IsRestriction (tprod (unit 1) T) T := by
   classical
   refine ⟨incl Prod.snd, incl Prod.snd, (incl Prod.snd)ᵀ, ?_⟩
@@ -184,7 +193,8 @@ theorem isRestriction_unit_one_tprod (T : Tensor R X Y Z) [Fintype X] [Fintype Y
   simp [Fin.fin_one_eq_zero]
 
 /-- `T` is a restriction of its first tensor power. -/
-theorem isRestriction_tpow_one (T : Tensor R X Y Z) [Fintype X] [Fintype Y] [Fintype Z] :
+private theorem isRestriction_tpow_one (T : Tensor R X Y Z) [Fintype X] [Fintype Y]
+    [Fintype Z] :
     IsRestriction T (tpow 1 T) := by
   have h : reindex (Equiv.funUnique (Fin 1) X) (Equiv.funUnique (Fin 1) Y)
       (Equiv.funUnique (Fin 1) Z) (tpow 1 T) = T := by
@@ -194,7 +204,7 @@ theorem isRestriction_tpow_one (T : Tensor R X Y Z) [Fintype X] [Fintype Y] [Fin
     (Equiv.funUnique (Fin 1) Z) (tpow 1 T)
   rwa [h] at this
 
-/-- A tensor that restricts a nonzero tensor is nonzero. -/
+/-- A tensor that restricts to a nonzero tensor is nonzero. -/
 theorem IsRestriction.ne_zero [Fintype X'] [Fintype Y'] [Fintype Z'] {T : Tensor R X Y Z}
     {S : Tensor R X' Y' Z'} (h : IsRestriction T S) (hT : T ≠ 0) : S ≠ 0 := by
   rintro rfl
@@ -224,6 +234,7 @@ supremum over `N` in place of the limit): for every `ε > 0` there are `N, e, m 
     IsDegen h (tprod (unit e) (mm m m m)) (tpow N (cycSym T)) ∧
     3 * N * (v - ε) ≤ Real.logb 2 e + ρ * Real.logb 2 m
 
+/-- A value bound is monotone in the bound. -/
 theorem LeLogValue.mono {ρ v v' : ℝ} {T : Tensor K X Y Z} (h : LeLogValue ρ T v) (hv : v' ≤ v) :
     LeLogValue ρ T v' := by
   intro ε hε
@@ -241,8 +252,8 @@ theorem LeLogValue.of_isRestriction [Fintype X'] [Fintype Y'] [Fintype Z'] {ρ v
   exact ⟨N, e, m, k, hN, he, hm, hT.trans_isRestriction (hTS.cycSym.tpow N), hval⟩
 
 /-- The value is invariant under cyclic rotation: a witness for `T`, rotated, is a witness for
-`T^C`, since `cycSym (cycRot T) = cycRot (cycSym T)` and `unit e ⊗ ⟨m, m, m⟩` restricts its
-own rotation. -/
+`T^C`, since `cycSym (cycRot T) = cycRot (cycSym T)` and `unit e ⊗ ⟨m, m, m⟩` is a
+restriction of its own rotation. -/
 theorem LeLogValue.cycRot {ρ v : ℝ} {T : Tensor K X Y Z} (h : LeLogValue ρ T v) :
     LeLogValue ρ (cycRot T) v := by
   intro ε hε

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.PMF.Simplex
+import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 
@@ -20,15 +21,15 @@ Let `P` be a distribution on triples `I × J × L` that, on a set `S` containing
 supported in `S` with the same three marginals as `P` has `H(Q) ≤ H(P)`
 (`Cslib.Probability.PMF.entropy_le_entropy_of_eq_mul_mul`).
 
-The proof is Gibbs' inequality. Write `ℓ (i, j, k) = log f i + log g j + log h k`. Then
-`-∑ P log P = -∑ P ℓ`, and `∑ Q ℓ` depends only on the marginals of `Q`, so it equals `∑ P ℓ`.
-Termwise `-Q log Q + Q ℓ ≤ P - Q` (from `log x ≤ x - 1` where `Q > 0`), and summing gives
-`H(Q) ≤ -∑ Q ℓ = H(P)`.
+The proof is Gibbs' inequality (`Cslib.Probability.PMF.entropy_le_sum_mul_surprisal`):
+`H(Q)` is at most the cross-entropy `∑ Q · surprisal P`. Write
+`ℓ (i, j, k) = log f i + log g j + log h k`. On `S` the surprisal of `P` is `-ℓ / log 2`, and
+`∑ Q ℓ` depends only on the marginals of `Q`, so the cross-entropy equals
+`-∑ P ℓ / log 2 = H(P)`.
 
-In the notation of [Le Gall][LeGall2014], §3, such a `P` has penalty `Γ_S(P) = 0`; this is the
-observation of [Le Gall][LeGall2014], §4.2, and of [Singh][Singh2026WRate], §5 (the paragraph
-before Theorem 5.4), that a product-form distribution is the maximum-entropy distribution with
-its marginals.
+In the notation of [Le Gall][LeGall2014], §3, such a `P` has penalty `Γ_S(P) = 0`. That a
+product-form distribution is the maximum-entropy distribution with its marginals is stated in
+[Singh][Singh2026WRate], §5 (the paragraph "Higher powers" before Theorem 5.4).
 
 ## Main results
 
@@ -84,49 +85,28 @@ theorem entropy_le_entropy_of_eq_mul_mul [Finite I] [Finite J] [Finite L] {P Q :
       (sum_map_mul R (Prod.snd ∘ Prod.snd) fun k => Real.log (h k)).symm
     simp only [ℓ, mul_add, Finset.sum_add_distrib, sum_mul_fst_eq h₁ fun i => Real.log (f i),
       e2, e3, h₂, h₃]
-  -- `-∑ P log P = -∑ P ℓ`
-  have hPℓ : ∑ s, Real.negMulLog (P s).toReal = -∑ s, (P s).toReal * ℓ s := by
-    rw [← Finset.sum_neg_distrib]
+  -- on distributions vanishing off `S`, the surprisal of `P` is `-ℓ / log 2`
+  have hsur : ∀ R : PMF (I × J × L), (∀ s, R s ≠ 0 → s ∈ S) →
+      ∑ s, (R s).toReal * surprisal P s = -(∑ s, (R s).toReal * ℓ s) / Real.log 2 := by
+    intro R hR
+    rw [← Finset.sum_neg_distrib, Finset.sum_div]
     refine Finset.sum_congr rfl fun s _ => ?_
-    by_cases hs : P s = 0
+    by_cases hs : R s = 0
     · simp [hs]
-    · rw [Real.negMulLog, hP s (hPS s hs), Real.log_mul (mul_pos (hf _) (hg _)).ne' (hh _).ne',
+    · rw [surprisal, Real.logb, hP s (hR s hs), Real.log_mul (mul_pos (hf _) (hg _)).ne' (hh _).ne',
         Real.log_mul (hf _).ne' (hg _).ne']
+      simp only [ℓ]
       ring
-  -- termwise Gibbs: `-q log q + q ℓ ≤ p - q`
-  have hterm : ∀ s, Real.negMulLog (Q s).toReal + (Q s).toReal * ℓ s ≤
-      (P s).toReal - (Q s).toReal := by
-    intro s
-    rcases (ENNReal.toReal_nonneg (a := Q s)).eq_or_lt with hq | hq
-    · rw [← hq, Real.negMulLog_zero, zero_mul, add_zero, sub_zero]
-      exact ENNReal.toReal_nonneg
-    · have hsS : s ∈ S := hQS s fun h0 => by simp [h0] at hq
-      have hp : 0 < (P s).toReal := by
-        rw [hP s hsS]; exact mul_pos (mul_pos (hf _) (hg _)) (hh _)
-      have hℓ : ℓ s = Real.log (P s).toReal := by
-        rw [hP s hsS, Real.log_mul (mul_pos (hf _) (hg _)).ne' (hh _).ne',
-          Real.log_mul (hf _).ne' (hg _).ne']
-      have hlog := Real.log_le_sub_one_of_pos (div_pos hp hq)
-      rw [Real.log_div hp.ne' hq.ne'] at hlog
-      rw [hℓ, Real.negMulLog]
-      have := mul_le_mul_of_nonneg_left hlog hq.le
-      have e : (Q s).toReal * ((P s).toReal / (Q s).toReal - 1) = (P s).toReal - (Q s).toReal := by
-        field_simp
-      linarith
-  have hsum := Finset.sum_le_sum fun s (_ : s ∈ Finset.univ) => hterm s
-  rw [Finset.sum_add_distrib, Finset.sum_sub_distrib, sum_toReal, sum_toReal, sub_self,
-    hmarg] at hsum
-  rw [entropy_eq_sum, entropy_eq_sum, hPℓ]
-  exact div_le_div_of_nonneg_right (by linarith) (Real.log_pos one_lt_two).le
+  have hsupp : Q.support ⊆ P.support := fun s hs => by
+    rw [PMF.mem_support_iff] at hs ⊢
+    intro h0
+    have hPs := hP s (hQS s hs)
+    rw [h0, ENNReal.toReal_zero] at hPs
+    exact (mul_pos (mul_pos (hf _) (hg _)) (hh _)).ne hPs
+  calc entropy Q ≤ ∑ s, (Q s).toReal * surprisal P s := entropy_le_sum_mul_surprisal hsupp
+    _ = entropy P := by rw [hsur Q hQS, hmarg, ← hsur P hPS, entropy_eq_sum_surprisal]
 
 /-! ### Distributions given by real weights -/
-
-/-- A distribution given by real weights (`Cslib.Probability.PMF.ofRealWeights`) has mass at `s`
-exactly when its weight there is nonzero. -/
-theorem ofRealWeights_ne_zero_iff {Ω : Type*} [Fintype Ω] {w : Ω → ℝ}
-    (h : (∀ s, 0 ≤ w s) ∧ ∑ s, w s = 1) (s : Ω) : ofRealWeights h s ≠ 0 ↔ w s ≠ 0 := by
-  rw [ofRealWeights_apply, ne_eq, ENNReal.ofReal_eq_zero, not_le]
-  exact ⟨fun h' => h'.ne', fun h' => (h.1 s).lt_of_ne' h'⟩
 
 /-- The entropy of an image of a distribution with real weights: the fibre sums of the
 weights. -/

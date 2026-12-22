@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.LaserMethod
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.WState
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.ProductFormEntropy
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -28,9 +26,10 @@ is the level of `CW_2`. Working with the Hamming weight of `W^{⊗ n}` directly 
 basis and holds over every field.
 
 A block of level triple `(0, k, n - k)` is an EPR pair: `e₀ ⊗ (∑ e_y ⊗ e_{ȳ})` over the
-`y` of weight `k`, with `ȳ` the complement of `y`. It is a restriction of `⟨1, 1, N⟩` for `N` the
-number of such `y` (`Cslib.Tensor.isRestriction_mm_levelBlock_tpow_wState`), so its value is at
-least `N ^ {ρ/3}`. The `W` tensor and its powers are invariant under rotation
+`y` of weight `k`, with `ȳ` the complement of `y`. It restricts to the matrix product
+`⟨1, 1, N⟩` (that is, `⟨1, 1, N⟩` is a restriction of the block), for `N` the number of such `y`
+(`Cslib.Tensor.isRestriction_mm_levelBlock_tpow_wState`), so its value is at least
+`N ^ {ρ/3}`. The `W` tensor and its powers are invariant under rotation
 (`Cslib.Tensor.cycRot_tpow_wState`), so the blocks of level triples with a zero in another
 position are rotations of these.
 
@@ -46,7 +45,7 @@ position are rotations of these.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.isTight_tpow_wState`: the Hamming-weight
   decomposition is tight.
 * `Cslib.Tensor.isRestriction_mm_levelBlock_tpow_wState`: the blocks `(0, k, n - k)` restrict
-  `⟨1, 1, N⟩`.
+  to the matrix product `⟨1, 1, N⟩`.
 
 ## References
 
@@ -67,6 +66,7 @@ open Matrix
       Finset.sum_le_sum fun i _ => Nat.lt_succ_iff.mp (x i).isLt
     _ = n := by simp⟩
 
+/-- The weight of a `0/1` vector is the sum of its entries. -/
 theorem val_hammingLevel {n : ℕ} (x : Fin n → Fin 2) :
     (hammingLevel x : ℕ) = ∑ i, (x i : ℕ) :=
   rfl
@@ -89,10 +89,12 @@ theorem tpow_wState_apply (R : Type*) [CommMonoidWithZero R] (n : ℕ) (x y z : 
   rw [cycRot_tpow, cycRot_wState]
 
 /-- The Hamming weight of the complement `i ↦ 1 - x i` is `n` minus the Hamming weight. -/
-theorem val_hammingLevel_rev {n : ℕ} (x : Fin n → Fin 2) :
+private theorem val_hammingLevel_rev {n : ℕ} (x : Fin n → Fin 2) :
     (hammingLevel fun i => Fin.rev (x i) : ℕ) = n - hammingLevel x := by
   have h : ∀ i, ((Fin.rev (x i) : Fin 2) : ℕ) + (x i : ℕ) = 1 := fun i => by
-    have := (x i).isLt; simp only [Fin.val_rev]; omega
+    have := (x i).isLt
+    simp only [Fin.val_rev]
+    omega
   have hsum : (hammingLevel fun i => Fin.rev (x i) : ℕ) + hammingLevel x = n := by
     rw [val_hammingLevel, val_hammingLevel, ← Finset.sum_add_distrib, Finset.sum_congr rfl
       fun i _ => h i]
@@ -100,7 +102,8 @@ theorem val_hammingLevel_rev {n : ℕ} (x : Fin n → Fin 2) :
   omega
 
 /-- **Blocks with a party at level `0` are EPR pairs**: the block of `W^{⊗ n}` at the level
-triple `(0, k, n - k)` restricts `⟨1, 1, N⟩`, for `N` the number of `0/1` vectors of weight `k`.
+triple `(0, k, n - k)` restricts to the matrix product `⟨1, 1, N⟩`, for `N` the number of `0/1`
+vectors of weight `k`.
 The block is `e₀ ⊗ ∑_y e_y ⊗ e_{ȳ}` over the `y` of weight `k`. -/
 theorem isRestriction_mm_levelBlock_tpow_wState (R : Type*) [CommSemiring R] {n k : ℕ}
     (hk : k ≤ n) :
@@ -174,31 +177,12 @@ theorem leLogValue_levelBlock_tpow_wState_zero_left {n : ℕ} (ρ : ℝ) (j k : 
       (ρ / 3 * Real.logb 2 (Fintype.card {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = j})) := by
   obtain ⟨j, hj⟩ := j
   obtain ⟨k, hk⟩ := k
-  obtain rfl : k = n - j := by simp only at hjk; omega
+  simp only at hjk
+  obtain rfl : k = n - j := by omega
   have hN := Fintype.card_pos (α := {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = j})
-    (h := nonempty_hammingLevel_eq (by simp only at hjk; omega))
+    (h := nonempty_hammingLevel_eq (by omega))
   simpa using leLogValue_of_isRestriction_mm one_pos one_pos hN ρ
-    (isRestriction_mm_levelBlock_tpow_wState K (n := n) (k := j) (by simp only at hjk; omega))
-
-/-- The block of `W^{⊗ n}` at `(i, 0, k)` is the rotation of the rotation of the block at
-`(0, k, i)`, so it has the same value bound. -/
-theorem leLogValue_levelBlock_tpow_wState_zero_mid {n : ℕ} (ρ : ℝ) (i k : Fin (n + 1))
-    (hik : (i : ℕ) + k = n) :
-    LeLogValue ρ (levelBlock hammingLevel hammingLevel hammingLevel (i, 0, k)
-      (tpow n (wState K)))
-      (ρ / 3 * Real.logb 2 (Fintype.card {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = k})) := by
-  have h := (leLogValue_levelBlock_tpow_wState_zero_left (K := K) ρ k i
-    (by omega)).cycRot.cycRot
-  rwa [cycRot_levelBlock, cycRot_tpow_wState, cycRot_levelBlock, cycRot_tpow_wState] at h
-
-/-- The block of `W^{⊗ n}` at `(i, j, 0)` is the rotation of the block at `(0, i, j)`. -/
-theorem leLogValue_levelBlock_tpow_wState_zero_right {n : ℕ} (ρ : ℝ) (i j : Fin (n + 1))
-    (hij : (i : ℕ) + j = n) :
-    LeLogValue ρ (levelBlock hammingLevel hammingLevel hammingLevel (i, j, 0)
-      (tpow n (wState K)))
-      (ρ / 3 * Real.logb 2 (Fintype.card {y : Fin n → Fin 2 // (hammingLevel y : ℕ) = i})) := by
-  have h := (leLogValue_levelBlock_tpow_wState_zero_left (K := K) ρ i j hij).cycRot
-  rwa [cycRot_levelBlock, cycRot_tpow_wState] at h
+    (isRestriction_mm_levelBlock_tpow_wState K (n := n) (k := j) (by omega))
 
 /-- A nonzero block of `W^{⊗ n}` has level triple summing to `n`. -/
 theorem val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero {n : ℕ} {i j k : Fin (n + 1)}

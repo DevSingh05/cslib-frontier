@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Chara
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Power
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
-import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.Order.Floor.Semifield
 
 /-!
 # The rate of conversion of a tensor into matrix multiplication
@@ -89,10 +89,9 @@ formalized.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.four_ninths_mul_logb_asymptoticSubrank_le_mmRate`:
   `4 / 9 · log₂ Q̃(T) ≤ r(T)`.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.logb_div_add_logb_div_le_mmRate`,
-  `Cslib.Circuits.Arithmetic.MatrixMultiplication.logb_div_add_logb_div_le_mmRate_of_omega_le`,
-  `Cslib.Circuits.Arithmetic.MatrixMultiplication.logb_floor_rpow_mul_div_le_mmRate`: a
-  degeneration of `⟨e⟩ ⊗ ⟨m, m, m⟩` to `T^{⊗ n}` gives `(log₂ e / ρ + log₂ m) / n ≤ r(T)` and
-  `log₂ (⌊e^{1/ρ}⌋ m) / n ≤ r(T)` for `ρ ≥ ω`, over every field.
+  `Cslib.Circuits.Arithmetic.MatrixMultiplication.logb_div_add_logb_div_le_mmRate_of_omega_le`:
+  if `⟨e⟩ ⊗ ⟨m, m, m⟩` is a degeneration of `T^{⊗ n}`, then `(log₂ e / ρ + log₂ m) / n ≤ r(T)`
+  for `ρ ≥ ω`, over every field.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.three_mul_div_le_mmRate_cycSym_of_leLogValue`:
   a lower bound `v` on `log₂ V_ρ(T)` in the sense of `Cslib.Tensor.LeLogValue` gives
   `3 v / ρ ≤ r(T ⊗ T^C ⊗ T^{C²})` for `ρ ≥ ω`.
@@ -208,79 +207,76 @@ theorem mmRate_le_logb_of_isDegen_unit {T : Tensor K X Y Z} {h r : ℕ}
     _ ≤ rank (unit (r ^ n) : Tensor K _ _ _) := asymptoticRank_le_rank _
     _ ≤ (r : ℝ) ^ n := by exact_mod_cast rank_le_iff.mpr (IsRestriction.refl _)
 
-/-- `x / 2 ≤ ⌊x⌋₊` for `x ≥ 1`. -/
-private theorem half_le_floor {x : ℝ} (hx : 1 ≤ x) : x / 2 ≤ (⌊x⌋₊ : ℝ) := by
-  rcases lt_or_ge x 2 with h | h
-  · cast_linarith [(Nat.one_le_floor_iff x).mpr hx]
-  · have := Nat.lt_floor_add_one x
-    linarith
-
-/-- `e` copies of `⟨m, m, m⟩` to the `k`-th power are `e ^ k` copies of `⟨m ^ k, m ^ k, m ^ k⟩`. -/
-private theorem isRestriction_unit_tprod_mm_pow (e m k : ℕ) :
-    IsRestriction (tprod (unit (e ^ k)) (mm (m ^ k) (m ^ k) (m ^ k)) : Tensor K _ _ _)
+/-- If `⟨M, M, M⟩` has rank at most `e ^ k`, then `⟨M m^k, M m^k, M m^k⟩` is a restriction of
+`(⟨e⟩ ⊗ ⟨m, m, m⟩)^{⊗ k}`, which is `⟨e ^ k⟩ ⊗ ⟨m ^ k, m ^ k, m ^ k⟩` up to reindexing. -/
+private theorem isRestriction_mm_mul_pow_tpow {e m k M : ℕ}
+    (hM : Rank (e ^ k) (mm M M M : Tensor K _ _ _)) :
+    IsRestriction (mm (M * m ^ k) (M * m ^ k) (M * m ^ k) : Tensor K _ _ _)
       (tpow k (tprod (unit e) (mm m m m))) := by
+  have h1 : IsRestriction (mm (M * m ^ k) (M * m ^ k) (M * m ^ k) : Tensor K _ _ _)
+      (tprod (mm M M M) (mm (m ^ k) (m ^ k) (m ^ k))) :=
+    (tprod_mm_mm (R := K) M M M (m ^ k) (m ^ k) (m ^ k)).symm ▸ isRestriction_of_reindex _ _ _ _
+  refine h1.trans ((IsRestriction.tprod hM (IsRestriction.refl _)).trans ?_)
   rw [tpow_tprod]
   refine IsRestriction.reindex_source _ _ _ (IsRestriction.tprod ?_ (isRestriction_mm_pow_tpow m k))
   rw [unit_pow]
   exact isRestriction_reindex _ _ _ _
 
-/-- For `s > ω`, a degeneration of `e ≥ 2` copies of `⟨m, m, m⟩` to `T^{⊗ n}` gives
+/-- For `s > ω`, with `c` and the rank bounds `c D ^ s` of `exists_rank_mm_le_rpow`, every
+`E ≥ c` gives a side `M = ⌊(E / c) ^ {1 / s}⌋ ≥ 1` with `⟨M, M, M⟩` of rank at most `E` and
+`log₂ M ≥ (log₂ E - log₂ c) / s - 1`. -/
+private theorem exists_rank_mm_le_of_le {s c : ℝ} (hs0 : 0 < s) (hc : 0 < c)
+    (hcost : ∀ D : ℕ, 1 ≤ D →
+      ∃ r : ℕ, (r : ℝ) ≤ c * (D : ℝ) ^ s ∧ Rank r (mm D D D : Tensor K _ _ _))
+    {E : ℕ} (hE : c ≤ E) :
+    ∃ M : ℕ, 0 < M ∧ Rank E (mm M M M : Tensor K _ _ _) ∧
+      s⁻¹ * (Real.logb 2 E - Real.logb 2 c) - 1 ≤ Real.logb 2 M := by
+  have hE0 : (0 : ℝ) < E := hc.trans_le hE
+  have hEc : 0 < (E : ℝ) / c := div_pos hE0 hc
+  set y := ((E : ℝ) / c) ^ s⁻¹ with hy
+  have hy1 : 1 ≤ y := Real.one_le_rpow ((one_le_div hc).2 hE) (inv_nonneg.2 hs0.le)
+  have hypos : 0 < y := zero_lt_one.trans_le hy1
+  have hM : 0 < ⌊y⌋₊ := Nat.floor_pos.mpr hy1
+  obtain ⟨r, hr, hrank⟩ := hcost _ hM
+  refine ⟨⌊y⌋₊, hM, hrank.mono ?_, ?_⟩
+  · have hle : (r : ℝ) ≤ E := hr.trans <| calc
+        c * (⌊y⌋₊ : ℝ) ^ s ≤ c * y ^ s := mul_le_mul_of_nonneg_left
+            (Real.rpow_le_rpow (Nat.cast_nonneg _) (Nat.floor_le hypos.le) hs0.le) hc.le
+        _ = E := by
+            rw [hy, ← Real.rpow_mul hEc.le, inv_mul_cancel₀ hs0.ne', Real.rpow_one,
+              mul_div_cancel₀ _ hc.ne']
+    exact_mod_cast hle
+  · have e1 : Real.logb 2 (y / 2) ≤ Real.logb 2 ⌊y⌋₊ :=
+      Real.logb_le_logb_of_le one_lt_two (by positivity) (Nat.div_two_lt_floor hy1).le
+    have e2 : Real.logb 2 (y / 2) = s⁻¹ * (Real.logb 2 E - Real.logb 2 c) - 1 := by
+      rw [Real.logb_div hypos.ne' two_ne_zero, Real.logb_self_eq_one one_lt_two, hy,
+        Real.logb_rpow_eq_mul_logb_of_pos hEc, Real.logb_div hE0.ne' hc.ne']
+    linarith
+
+/-- For `s > ω`, if `e ≥ 2` copies of `⟨m, m, m⟩` are a degeneration of `T^{⊗ n}`, then
 `(log₂ e / s + log₂ m) / n ≤ r(T)`: matrix products of side about
 `(e ^ k / c) ^ (1 / s) · m ^ k` are degenerations of `T^{⊗ n k}`. -/
 private theorem logb_div_add_logb_div_le_mmRate_of_lt {T : Tensor K X Y Z} {n e m h : ℕ}
     (hn : 0 < n) (he : 2 ≤ e) (hm : 0 < m)
     (hT : IsDegen h (tprod (unit e) (mm m m m)) (tpow n T)) {s : ℝ} (hs : omega K < s) :
     (Real.logb 2 e / s + Real.logb 2 m) / n ≤ mmRate T := by
-  have hs0 : 0 < s := omega_pos.trans hs
-  have he' : (2 : ℝ) ≤ e := by exact_mod_cast he
-  have hm' : (0 : ℝ) < m := by exact_mod_cast hm
   obtain ⟨c, hc, hcost⟩ := exists_rank_mm_le_rpow K hs
   obtain ⟨k₀, hk₀⟩ := pow_unbounded_of_one_lt c one_lt_two
   have hrate : ∀ᶠ k : ℕ in atTop,
       (Real.logb 2 e / s + Real.logb 2 m) / n - (Real.logb 2 c / s + 1) / n / k ≤ mmRate T := by
     filter_upwards [eventually_ge_atTop (max k₀ 1)] with k hk
     have hk1 : 1 ≤ k := le_of_max_le_right hk
-    have hk' : (0 : ℝ) < k := by exact_mod_cast hk1
-    have hek : c ≤ (e : ℝ) ^ k := hk₀.le.trans ((pow_le_pow_right₀ one_le_two
-      (le_of_max_le_left hk)).trans (pow_le_pow_left₀ zero_le_two he' k))
-    have hec : 0 < (e : ℝ) ^ k / c := div_pos (pow_pos (by linarith) k) hc
-    set y := ((e : ℝ) ^ k / c) ^ s⁻¹ with hy
-    have hy1 : 1 ≤ y := Real.one_le_rpow ((one_le_div hc).2 hek) (inv_nonneg.2 hs0.le)
-    have hypos : 0 < y := zero_lt_one.trans_le hy1
-    set M := ⌊y⌋₊
-    have hM1 : (1 : ℝ) ≤ M := by exact_mod_cast Nat.one_le_floor_iff y |>.mpr hy1
-    have hM : 0 < M := by exact_mod_cast zero_lt_one.trans_le hM1
-    -- `mm M M M` is a restriction of `unit (e ^ k)`
-    obtain ⟨r, hr, hrank⟩ := hcost M hM
-    have hre : r ≤ e ^ k := by
-      have hle : (r : ℝ) ≤ (e : ℝ) ^ k := hr.trans <| calc
-        c * (M : ℝ) ^ s ≤ c * y ^ s := mul_le_mul_of_nonneg_left
-            (Real.rpow_le_rpow (Nat.cast_nonneg _) (Nat.floor_le hypos.le) hs0.le) hc.le
-        _ = (e : ℝ) ^ k := by
-            rw [hy, ← Real.rpow_mul hec.le, inv_mul_cancel₀ hs0.ne', Real.rpow_one,
-              mul_div_cancel₀ _ hc.ne']
-      exact_mod_cast hle
-    -- so `mm (M * m ^ k)` is a degeneration of `tpow (k * n) T`
-    have hres : IsRestriction (mm (M * m ^ k) (M * m ^ k) (M * m ^ k) : Tensor K _ _ _)
-        (tpow k (tprod (unit e) (mm m m m))) := by
-      have h1 : IsRestriction (mm (M * m ^ k) (M * m ^ k) (M * m ^ k) : Tensor K _ _ _)
-          (tprod (mm M M M) (mm (m ^ k) (m ^ k) (m ^ k))) :=
-        (tprod_mm_mm (R := K) M M M (m ^ k) (m ^ k) (m ^ k)).symm ▸
-          isRestriction_of_reindex _ _ _ _
-      exact h1.trans ((IsRestriction.tprod (hrank.mono hre) (IsRestriction.refl _)).trans
-        (isRestriction_unit_tprod_mm_pow e m k))
+    have hek : c ≤ ((e ^ k : ℕ) : ℝ) := by
+      rw [Nat.cast_pow]
+      exact hk₀.le.trans ((pow_le_pow_right₀ one_le_two (le_of_max_le_left hk)).trans
+        (pow_le_pow_left₀ zero_le_two (by exact_mod_cast he) k))
+    obtain ⟨M, hM, hrank, hlog⟩ := exists_rank_mm_le_of_le (omega_pos.trans hs) hc hcost hek
     obtain ⟨e₁, e₂, e₃, hpow⟩ := exists_reindex_tpow_mul k n T
-    have hkn : IsRestriction (tpow k (tpow n T)) (tpow (k * n) T) := by
-      rw [hpow]; exact isRestriction_reindex _ _ _ _
     refine le_trans ?_ (logb_div_le_mmRate (Nat.mul_pos hk1 hn) (Nat.mul_pos hM (pow_pos hm k))
-      ((hres.trans_isDegen (hT.tpow k)).trans_isRestriction hkn))
-    -- `log₂ (M m ^ k) ≥ log₂ (y / 2) + k log₂ m = (k log₂ e - log₂ c) / s - 1 + k log₂ m`
-    have e1 : Real.logb 2 (y / 2) ≤ Real.logb 2 M :=
-      Real.logb_le_logb_of_le one_lt_two (by positivity) (half_le_floor hy1)
-    have e2 : Real.logb 2 (y / 2) = s⁻¹ * (k * Real.logb 2 e - Real.logb 2 c) - 1 := by
-      rw [Real.logb_div hypos.ne' two_ne_zero, Real.logb_self_eq_one one_lt_two, hy,
-        Real.logb_rpow_eq_mul_logb_of_pos hec, Real.logb_div (pow_pos (by linarith) k).ne' hc.ne',
-        Real.logb_pow]
+      (((isRestriction_mm_mul_pow_tpow hrank).trans_isDegen (hT.tpow k)).trans_isRestriction
+        (hpow ▸ isRestriction_reindex _ _ _ _)))
+    -- `log₂ (M m ^ k) ≥ (k log₂ e - log₂ c) / s - 1 + k log₂ m`
+    rw [Nat.cast_pow, Real.logb_pow] at hlog
     have e3 : Real.logb 2 ((M * m ^ k : ℕ) : ℝ) = Real.logb 2 M + k * Real.logb 2 m := by
       rw [Nat.cast_mul, Nat.cast_pow, Real.logb_mul (by positivity) (by positivity),
         Real.logb_pow]
@@ -325,28 +321,13 @@ theorem logb_div_add_logb_div_le_mmRate_of_omega_le {T : Tensor K X Y Z} {n e m 
   exact div_le_div_of_nonneg_right (add_le_add_left
     (div_le_div_of_nonneg_left hle omega_pos hρ) _) (Nat.cast_nonneg _)
 
-/-- The rate from copies of a matrix product, with the side rounded down: for `ρ ≥ ω`,
-`log₂ (⌊e ^ {1 / ρ}⌋ m) / n ≤ r(T)` ([Singh][Singh2026WRate], proof of Theorem 5.2). -/
-theorem logb_floor_rpow_mul_div_le_mmRate {T : Tensor K X Y Z} {n e m h : ℕ}
-    (hn : 0 < n) (he : 0 < e) (hm : 0 < m)
-    (hT : IsDegen h (tprod (unit e) (mm m m m)) (tpow n T)) {ρ : ℝ} (hρ : omega K ≤ ρ) :
-    Real.logb 2 (⌊(e : ℝ) ^ ρ⁻¹⌋₊ * m) / n ≤ mmRate T := by
-  have hρ0 : 0 < ρ := omega_pos.trans_le hρ
-  have he' : (0 : ℝ) < e := by exact_mod_cast he
-  have hm' : (0 : ℝ) < m := by exact_mod_cast hm
-  refine le_trans (div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _))
-    (logb_div_add_logb_div_le_mmRate_of_omega_le hn he hm hT hρ)
-  have hpos : (0 : ℝ) < ⌊(e : ℝ) ^ ρ⁻¹⌋₊ := by
-    exact_mod_cast Nat.floor_pos.mpr
-      (Real.one_le_rpow (by exact_mod_cast he) (inv_nonneg.mpr hρ0.le))
-  rw [Real.logb_mul hpos.ne' hm'.ne', div_eq_inv_mul, ← Real.logb_rpow_eq_mul_logb_of_pos he']
-  exact add_le_add_left (Real.logb_le_logb_of_le one_lt_two hpos
-    (Nat.floor_le (by positivity))) _
-
 /-- **Rate from the value**: if `v ≤ log₂ V_ρ(T)` (`Cslib.Tensor.LeLogValue`) and `ω ≤ ρ`, then
-the cyclic symmetrization `T ⊗ T^C ⊗ T^{C²}` converts at rate at least `3 v / ρ`. This is the step
-`log₂ V_{ω/3}(T) ≥ ω r(T)` of [Singh][Singh2026WRate], Remark 2.2 and proof of Theorem 5.2,
-for the witnesses `e · ⟨m, m, m⟩` of the value. -/
+the cyclic symmetrization `T ⊗ T^C ⊗ T^{C²}` converts at rate at least `3 v / ρ`. This is the
+conversion in [Singh][Singh2026WRate], proof of Theorem 5.2 (`main.tex`, lines 347–353): `K`
+copies of `⟨M, M, M⟩` that are a degeneration of a power of the symmetrization, with
+`log₂ K + ρ log₂ M ≥ 3 N v`, give `⟨K⟩ ⊗ ⟨M, M, M⟩ ≳ ⟨L, L, L⟩` with `log₂ L ≥ 3 N v / ρ`, for
+`L = ⌊K^{1/ρ}⌋ M`. Here the witnesses `e · ⟨m, m, m⟩` of the value are converted by
+`logb_div_add_logb_div_le_mmRate_of_omega_le` instead of the rounding `⌊K^{1/ρ}⌋`. -/
 theorem three_mul_div_le_mmRate_cycSym_of_leLogValue {T : Tensor K X Y Z} {ρ v : ℝ}
     (hv : LeLogValue ρ T v) (hρ : omega K ≤ ρ) : 3 * v / ρ ≤ mmRate (cycSym T) := by
   have hρ0 : 0 < ρ := omega_pos.trans_le hρ
@@ -371,7 +352,7 @@ theorem mmRate_le_mul_of_isRestriction_tpow {X' Y' Z' : Type*} [Fintype X'] [Fin
     (mul_nonneg hk'.le (mmRate_nonneg T))
   obtain ⟨e₁, e₂, e₃, hpow⟩ := exists_reindex_tpow_mul n k T
   have hres : IsRestriction (tpow n S) (tpow (n * k) T) :=
-    (hS.tpow n).trans (by rw [hpow]; exact isRestriction_reindex _ _ _ _)
+    (hS.tpow n).trans (hpow ▸ isRestriction_reindex _ _ _ _)
   have h := logb_div_le_mmRate (Nat.mul_pos hn hk) hN (hdeg.trans_isRestriction hres)
   rw [Nat.cast_mul, ← div_div, div_le_iff₀ hk'] at h
   linarith

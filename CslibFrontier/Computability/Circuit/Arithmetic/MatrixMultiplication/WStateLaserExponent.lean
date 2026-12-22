@@ -12,7 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 
 /-!
 # The laser exponent of `W^{⊗ 4}` and its value at `ω' = 9 / 4`
@@ -132,44 +131,10 @@ theorem nine_mul_le_wLaserExponent :
   have e4 : Real.logb 2 4 = 2 := by
     rw [show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, Real.logb_pow, Real.logb_self_eq_one one_lt_two]
     norm_num
-  rw [wLaserExponent, e4, Real.logb, Real.logb, e6, ← sub_nonneg]
+  rw [wLaserExponent, e4, Real.logb, Real.logb, e6]
   simp only [Real.negMulLog]
-  have key : 0 ≤ (-(2 * (1 / 120) + 2 * (253 / 5000) + 213 / 2500) *
-        Real.log (2 * (1 / 120) + 2 * (253 / 5000) + 213 / 2500) -
-      (2 * (253 / 5000) + 2 * (693 / 5000)) * Real.log (2 * (253 / 5000) + 2 * (693 / 5000)) -
-      (2 * (213 / 2500) + 693 / 5000) * Real.log (2 * (213 / 2500) + 693 / 5000) -
-      2 * (253 / 5000) * Real.log (2 * (253 / 5000)) - 1 / 120 * Real.log (1 / 120) +
-      Real.log 2 * (6 * (253 / 5000) * (9 / 4 / 3 * 2)) +
-      3 * (213 / 2500) * (9 / 4 / 3) * (Real.log 2 + Real.log 3) +
-      3 * (693 / 5000) * ((2 / 3 + 9 / 4 / 3) * Real.log 2 +
-        Real.log ((2 : ℝ) ^ (9 / 4 : ℝ) + 2) / 3)) -
-      9 * (426125 / 1000000) * Real.log 2 := by
-    norm_num
-    linarith
-  have hexp : (-(2 * (1 / 120) + 2 * (253 / 5000) + 213 / 2500) *
-        Real.log (2 * (1 / 120) + 2 * (253 / 5000) + 213 / 2500) -
-      (2 * (253 / 5000) + 2 * (693 / 5000)) * Real.log (2 * (253 / 5000) + 2 * (693 / 5000)) -
-      (2 * (213 / 2500) + 693 / 5000) * Real.log (2 * (213 / 2500) + 693 / 5000) -
-      2 * (253 / 5000) * Real.log (2 * (253 / 5000)) - 1 / 120 * Real.log (1 / 120) +
-      Real.log 2 * (6 * (253 / 5000) * (9 / 4 / 3 * 2)) +
-      3 * (213 / 2500) * (9 / 4 / 3) * (Real.log 2 + Real.log 3) +
-      3 * (693 / 5000) * ((2 / 3 + 9 / 4 / 3) * Real.log 2 +
-        Real.log ((2 : ℝ) ^ (9 / 4 : ℝ) + 2) / 3)) -
-      9 * (426125 / 1000000) * Real.log 2 =
-      ((-(2 * (1 / 120) + 2 * (253 / 5000) + 213 / 2500) *
-        Real.log (2 * (1 / 120) + 2 * (253 / 5000) + 213 / 2500) +
-      -(2 * (253 / 5000) + 2 * (693 / 5000)) * Real.log (2 * (253 / 5000) + 2 * (693 / 5000)) +
-      -(2 * (213 / 2500) + 693 / 5000) * Real.log (2 * (213 / 2500) + 693 / 5000) +
-      -(2 * (253 / 5000)) * Real.log (2 * (253 / 5000)) + -(1 / 120) * Real.log (1 / 120)) /
-          Real.log 2 +
-        6 * (253 / 5000) * (9 / 4 / 3 * 2) +
-        3 * (213 / 2500) * (9 / 4 / 3 * ((Real.log 2 + Real.log 3) / Real.log 2)) +
-        3 * (693 / 5000) * (2 / 3 + 9 / 4 / 3 +
-          Real.log ((2 : ℝ) ^ (9 / 4 : ℝ) + 2) / Real.log 2 / 3) -
-        9 * (426125 / 1000000)) * Real.log 2 := by
-    field_simp
-    ring
-  rw [hexp] at key
-  exact nonneg_of_mul_nonneg_left key hl2
+  field_simp
+  norm_num
+  linarith
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication
