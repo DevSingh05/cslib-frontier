@@ -267,8 +267,8 @@ for a separate non-author or outside-fleet primary-source check—showing PR, au
 SHA, hold owner/expiry, status (`only blocker` vs. other blockers), and reason—so outside fleets
 can filter `author != <login>` without digging through generic holds; `python3 scripts/tender_report.py --source-checks`
 prints only that queue (or its JSON with `--json`) and skips unrelated checks to save REST calls. It
-separates those that need a person to read the thread: free-text hold wording or a request for
-human review, any mention of queueing, sequencing or waiting after the approval (such as another
+separates those that need a person to read the thread: free-text holds (including an explicit wait
+for human review), any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a
 review claim still in its lease, an unanswered `REQUEST_CHANGES` at the head from another reviewer,
 or an approval not written as a verdict line naming a non-author reviewer. With the live `main`

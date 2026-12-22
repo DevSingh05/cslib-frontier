@@ -746,15 +746,15 @@ def claims(items: list[Post]) -> list[Claim]:
     return sorted(latest.values(), key=lambda claim: claim.post.seq)
 
 
-# Wording that usually marks a free-text hold. STRONG wording (an upper-case `HOLD`, one of the
-# phrases, or a request for human review, which AGENTS.md says the queueing reviewer waits for) is
-# read across the PR unless an unmatched `HOLD-RELEASED` line later released it; WEAK wording,
-# which also appears in ordinary discussion, only in the approval at the current head and the posts
+# Flag explicit waits and conditions across the PR. An ordinary invitation for human review
+# does not defer review (policy/review.md, Approve and queue). Weak wording also appears in
+# ordinary discussion, so check it only in the approval at the current head and the posts
 # after it. "Agent review is not human review" matches neither.
 STRONG_WORD = re.compile(r"\bHOLD\b")
 HUMAN_REVIEW = re.compile(
-    r"\b(?:hold|held|wait(?:s|ing)?|awaiting|needs?|requires?|request(?:s|ed|ing)?) (?:for )?"
-    r"(?:an? )?human review\b|\bhuman review (?:is |was )?(?:requested|required|pending)\b",
+    r"\b(?:hold|held|wait(?:s|ing)?|awaiting|needs?|requires?) (?:for )?(?:an? )?human review\b"
+    r"|\bhuman review (?:is |was )?(?:required|pending)\b"
+    r"|\bhuman review (?:is |was )?(?:requested )?(?:before|prior to)\b",
     re.IGNORECASE)
 STRONG_PHRASE = re.compile(
     r"\bon hold\b|\b(?:do not|don't) (?:yet )?(?:queue|merge)\b",
@@ -784,7 +784,7 @@ def free_text_holds(items: list[Post], since: Post | None,
     `since` is the approval at the current head; weak wording counts only from it on, and any
     mention of queueing, sequencing or waiting in a later post by a person (not a `[bot]`). An
     earlier free-text hold is cleared only by a later `HOLD-RELEASED` line that was not paired with
-    an earlier formatted `HOLD` (and for a human-review request, only from `maintainer`).
+    an earlier formatted `HOLD` (for a human-review hold, only from `maintainer`).
     """
     _, unmatched_releases = _scan_holds(items, maintainer)
     found = []
