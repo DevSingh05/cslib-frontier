@@ -14,9 +14,8 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.AsymptoticRank
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
-import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
-import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The rate of conversion of a tensor into matrix multiplication
@@ -196,8 +195,7 @@ theorem mmRate_le_logb_of_isDegen_unit {T : Tensor K X Y Z} {h r : ℕ}
 /-- `x / 2 ≤ ⌊x⌋₊` for `x ≥ 1`. -/
 private theorem half_le_floor {x : ℝ} (hx : 1 ≤ x) : x / 2 ≤ (⌊x⌋₊ : ℝ) := by
   rcases lt_or_ge x 2 with h | h
-  · have : (1 : ℝ) ≤ ⌊x⌋₊ := by exact_mod_cast Nat.one_le_floor_iff x |>.mpr hx
-    linarith
+  · cast_linarith [(Nat.one_le_floor_iff x).mpr hx]
   · have := Nat.lt_floor_add_one x
     linarith
 

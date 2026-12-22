@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Rank
 public import Mathlib.Analysis.Subadditive
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Power
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # Asymptotic rank of a tensor
