@@ -219,6 +219,7 @@ private theorem isRestriction_mm_mul_pow_tpow {e m k M : ℕ}
   refine IsRestriction.reindex_source _ _ _ (IsRestriction.tprod ?_ (isRestriction_mm_pow_tpow m k))
   rw [unit_pow]
   exact isRestriction_reindex _ _ _ _
+
 /-- For `s > 0` and rank bounds `c D ^ s` on `⟨D, D, D⟩` (as `exists_rank_mm_le_rpow` gives for
 `s > ω`), every `E ≥ c` gives a side `M = ⌊(E / c) ^ {1 / s}⌋ ≥ 1` with `⟨M, M, M⟩` of rank at most
 `E` and `log₂ M ≥ (log₂ E - log₂ c) / s - 1`. -/

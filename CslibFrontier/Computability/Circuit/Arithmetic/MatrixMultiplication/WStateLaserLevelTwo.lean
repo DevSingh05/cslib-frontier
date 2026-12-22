@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplicatio
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.WStateLaserExponent
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Power
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -53,7 +52,9 @@ so `λ / (4 ρ) ≤ r(W)`. With `ω ≤ 9 / 4` (`omega_le_nine_quarters`) and th
 `0.426125 ≤ r(W)`.
 
 Everything here holds over every field: the blocks are matched with matrix products by
-inclusions of basis vectors, so no change of basis (and no `√(-1)`) is used.
+inclusions of basis vectors, so no change of basis (and no `√(-1)`) is used. The value bounds
+hold over every nontrivial commutative ring; only the rate, through `mmRate` and `omega`, needs
+a field.
 
 ## Main results
 
@@ -63,8 +64,6 @@ inclusions of basis vectors, so no change of basis (and no `√(-1)`) is used.
   `λ / (4 ρ) ≤ r(W)` for `ω ≤ ρ ≤ 3`.
 * `mmRate_wState_ge_of_laserMethodZeroPenalty`:
   `0.426125 ≤ r(W)`.
-* `isRestriction_cycSym_tpow_wState`: `W^{⊗ n} ⊗ (W^{⊗ n})^C ⊗ (W^{⊗ n})^{C²}` is a restriction
-  of `W^{⊗ 3n}`.
 
 ## References
 
@@ -81,7 +80,9 @@ namespace Cslib.Circuits.Arithmetic.MatrixMultiplication
 
 open Cslib.Tensor Matrix
 
-variable {K : Type*} [Field K]
+section Value
+
+variable {K : Type*} [CommRing K]
 
 /-! ### The block `(1, 1, 2)` of `W^{⊗ 4}` -/
 
@@ -90,13 +91,14 @@ private def pairLevel (x : Fin 4 → Fin 2) : Fin 3 :=
   ⟨(x 0 : ℕ) + x 1, by omega⟩
 
 /-- The block of `W^{⊗ 4}` at the level triple `(1, 1, 2)`. -/
-private abbrev block112 (K : Type*) [Field K] : Tensor K (Fin 4 → Fin 2) (Fin 4 → Fin 2)
+private abbrev block112 (K : Type*) [CommRing K] : Tensor K (Fin 4 → Fin 2) (Fin 4 → Fin 2)
     (Fin 4 → Fin 2) :=
   levelBlock hammingLevel hammingLevel hammingLevel (1, 1, 2) (tpow 4 (wState K))
 
 /-- The levels of the first two positions are a tight decomposition of the block `(1, 1, 2)`:
 they sum to `2`. -/
-private theorem isTight_block112 : IsTight pairLevel pairLevel pairLevel (block112 K) := by
+private theorem isTight_block112 [Nontrivial K] :
+    IsTight pairLevel pairLevel pairLevel (block112 K) := by
   refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - 2,
     fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
     fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
@@ -216,14 +218,15 @@ private theorem weight112_eq_zero_of_not_mem (x : ℝ) {s : Fin 3 × Fin 3 × Fi
 
 /-- A block that restricts to a nonzero matrix product `⟨p, q, r⟩` is nonzero and has the value
 bound `τ log₂ (pqr)`. -/
-private theorem ne_zero_and_leLogValue_of_isRestriction_mm {X Y Z : Type*} [Fintype X]
-    [Fintype Y] [Fintype Z] {p q r : ℕ} (hp : 0 < p) (hq : 0 < q) (hr : 0 < r)
+private theorem ne_zero_and_leLogValue_of_isRestriction_mm [Nontrivial K] {X Y Z : Type*}
+    [Fintype X] [Fintype Y] [Fintype Z] {p q r : ℕ} (hp : 0 < p) (hq : 0 < q) (hr : 0 < r)
     {T : Tensor K X Y Z} (hT : IsRestriction (mm p q r : Tensor K _ _ _) T) {ρ v : ℝ}
     (hv : v = ρ / 3 * Real.logb 2 (p * q * r)) : T ≠ 0 ∧ LeLogValue ρ T v :=
   ⟨hT.ne_zero (mm_ne_zero hp hq hr), hv ▸ leLogValue_of_isRestriction_mm hp hq hr ρ hT⟩
 
 /-- Each of the four blocks of the block `(1, 1, 2)` is nonzero with value bound `value112`. -/
-private theorem block112_bounds {s : Fin 3 × Fin 3 × Fin 3} (hs : s ∈ support112) (ρ : ℝ) :
+private theorem block112_bounds [Nontrivial K] {s : Fin 3 × Fin 3 × Fin 3} (hs : s ∈ support112)
+    (ρ : ℝ) :
     levelBlock pairLevel pairLevel pairLevel s (block112 K) ≠ 0 ∧
       LeLogValue ρ (levelBlock pairLevel pairLevel pairLevel s (block112 K))
         (value112 ρ s.1 s.2.1 s.2.2) := by
@@ -276,7 +279,7 @@ private theorem laser112_closedForm {ρ A x : ℝ} (hA : A = 2 ^ ρ) (hx : x = A
 method `LaserMethodZeroPenalty K`: the value of the block `(1, 1, 2)`. From the laser method on
 its four blocks, with weights `x/2, x/2, (1-x)/2, (1-x)/2` at
 `x = 2^ρ / (2^ρ + 2)`, `2/3 + ρ/3 + (1/3) log₂ (2^ρ + 2) ≤ log₂ V_ρ`. -/
-theorem leLogValue_block_one_one_two_of_laserMethodZeroPenalty
+theorem leLogValue_block_one_one_two_of_laserMethodZeroPenalty [Nontrivial K]
     (hlaser : LaserMethodZeroPenalty K) {ρ : ℝ} (hρ2 : 2 ≤ ρ) (hρ3 : ρ ≤ 3) :
     LeLogValue ρ (levelBlock hammingLevel hammingLevel hammingLevel (1, 1, 2)
       (tpow 4 (wState K))) (2 / 3 + ρ / 3 + Real.logb 2 (2 ^ ρ + 2) / 3) := by
@@ -350,8 +353,9 @@ private theorem value4_rot (ρ : ℝ) (i j k : ℕ) : value4 ρ i j k = value4 �
 /-- Every block of `W^{⊗ 4}` with level triple summing to `4` has the value bound `value4`:
 blocks with a zero level are matrix products `⟨1, 1, C(4, j)⟩` up to rotation, and the others
 are rotations of the block `(1, 1, 2)`. -/
-private theorem leLogValue_block4 (hlaser : LaserMethodZeroPenalty K) {ρ : ℝ} (hρ2 : 2 ≤ ρ)
-    (hρ3 : ρ ≤ 3) (s : Fin 5 × Fin 5 × Fin 5) (hs : (s.1 : ℕ) + s.2.1 + s.2.2 = 4) :
+private theorem leLogValue_block4 [Nontrivial K] (hlaser : LaserMethodZeroPenalty K) {ρ : ℝ}
+    (hρ2 : 2 ≤ ρ) (hρ3 : ρ ≤ 3) (s : Fin 5 × Fin 5 × Fin 5)
+    (hs : (s.1 : ℕ) + s.2.1 + s.2.2 = 4) :
     LeLogValue ρ (levelBlock hammingLevel hammingLevel hammingLevel s (tpow 4 (wState K)))
       (value4 ρ s.1 s.2.1 s.2.2) := by
   have rot : ∀ i j k : Fin 5,
@@ -453,7 +457,7 @@ zero-penalty laser method `LaserMethodZeroPenalty K`: the laser bound on the val
 `W^{⊗ 4}`. For `ρ ∈ [2, 3]` and positive weights with
 `3 a + 6 b + 3 c + 3 d = 1`, `λ ≤ log₂ V_ρ(W^{⊗ 4})` with
 `λ = wLaserExponent ρ a b c d`. -/
-theorem leLogValue_tpow_four_wState_of_laserMethodZeroPenalty
+theorem leLogValue_tpow_four_wState_of_laserMethodZeroPenalty [Nontrivial K]
     (hlaser : LaserMethodZeroPenalty K) {ρ : ℝ} (hρ2 : 2 ≤ ρ) (hρ3 : ρ ≤ 3) {a b c d : ℝ}
     (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) (hd : 0 < d)
     (hsum : 3 * a + 6 * b + 3 * c + 3 * d = 1) :
@@ -474,15 +478,11 @@ theorem leLogValue_tpow_four_wState_of_laserMethodZeroPenalty
     Matrix.cons_val_four, Matrix.head_cons, Matrix.tail_cons]
   ring
 
+end Value
+
 /-! ### The rate -/
 
-/-- `W^{⊗ n} ⊗ (W^{⊗ n})^C ⊗ (W^{⊗ n})^{C²}` is a restriction of `W^{⊗ (n + (n + n))}`, since
-`W` is invariant under rotation. -/
-theorem isRestriction_cycSym_tpow_wState (n : ℕ) :
-    IsRestriction (cycSym (tpow n (wState K))) (tpow (n + (n + n)) (wState K)) := by
-  rw [cycSym, cycRot_tpow_wState, cycRot_tpow_wState, tpow_add, tpow_add]
-  exact ((IsRestriction.refl _).tprod (isRestriction_of_reindex _ _ _ _)).trans
-    (isRestriction_of_reindex _ _ _ _)
+variable {K : Type*} [Field K]
 
 /-- **A step of** [Singh][Singh2026WRate], Theorem 5.2, which stays open: **assuming** the
 zero-penalty laser method `LaserMethodZeroPenalty K` ([Le Gall][LeGall2014], Theorem 4.1 with
@@ -499,7 +499,7 @@ theorem div_le_mmRate_wState_of_laserMethodZeroPenalty (hlaser : LaserMethodZero
   have h1 := three_mul_div_le_mmRate_cycSym_of_leLogValue
     (leLogValue_tpow_four_wState_of_laserMethodZeroPenalty hlaser hρ2 hρ3 ha hb hc hd hsum) hω
   have h2 := mmRate_le_mul_of_isRestriction_tpow (by norm_num)
-    (isRestriction_cycSym_tpow_wState (K := K) 4)
+    (isRestriction_cycSym_tpow_wState K 4)
   have e : wLaserExponent ρ a b c d / (4 * ρ) = 3 * wLaserExponent ρ a b c d / ρ / 12 := by
     field_simp
     ring

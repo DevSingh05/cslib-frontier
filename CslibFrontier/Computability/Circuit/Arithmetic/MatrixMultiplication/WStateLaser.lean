@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplicatio
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.WState
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Power
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -25,7 +26,8 @@ decomposition with level triples summing to `n`
 decomposition of `CW_2^{⊗ m}` with levels added over the factors used by [Singh][Singh2026WRate],
 §5: block by block, `W ⊗ W` is `CW_2` (`Cslib.Tensor.exists_reindex_levelBlock_tprod_wState`), and
 the Hamming weight of a pair of bits is the level of `CW_2`. Working with the Hamming weight of
-`W^{⊗ n}` directly avoids the change of basis and holds over every field.
+`W^{⊗ n}` directly avoids the change of basis, so the facts here hold over every commutative
+semiring (values need a commutative ring).
 
 A block of level triple `(0, k, n - k)` is an EPR pair: `e₀ ⊗ (∑ e_y ⊗ e_{ȳ})` over the `y` of
 weight `k`, with `ȳ` the complement of `y`. There are `C(n, k)` such `y`
@@ -46,7 +48,8 @@ position are rotations of these.
 ## Main results
 
 * `Cslib.Tensor.tpow_wState_apply`: the coefficients of `W^{⊗ n}`.
-* `Cslib.Tensor.cycRot_tpow_wState`: `W^{⊗ n}` is invariant under rotation.
+* `Cslib.Tensor.isRestriction_cycSym_tpow_wState`: the cyclic symmetrization of `W^{⊗ n}` is a
+  restriction of `W^{⊗ 3n}`.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.isTight_tpow_wState`: the Hamming-weight
   decomposition is tight.
 * `Cslib.Tensor.card_hammingLevel_eq`: there are `C(n, k)` vectors of weight `k`.
@@ -115,6 +118,14 @@ theorem cycRot_tpow_wState (R : Type*) [CommMonoid R] [Zero R] (n : ℕ) :
     cycRot (tpow n (wState R)) = tpow n (wState R) := by
   rw [cycRot_tpow, cycRot_wState]
 
+/-- `W^{⊗ n} ⊗ (W^{⊗ n})^C ⊗ (W^{⊗ n})^{C²}` is a restriction of `W^{⊗ (n + (n + n))}`, since
+`W` is invariant under rotation. -/
+theorem isRestriction_cycSym_tpow_wState (R : Type*) [CommSemiring R] (n : ℕ) :
+    IsRestriction (cycSym (tpow n (wState R))) (tpow (n + (n + n)) (wState R)) := by
+  rw [cycSym, cycRot_tpow_wState, cycRot_tpow_wState, tpow_add, tpow_add]
+  exact ((IsRestriction.refl _).tprod (isRestriction_of_reindex _ _ _ _)).trans
+    (isRestriction_of_reindex _ _ _ _)
+
 /-- The Hamming weight of the complement `i ↦ 1 - x i` is `n` minus the Hamming weight. -/
 private theorem val_hammingLevel_rev {n : ℕ} (x : Fin n → Fin 2) :
     (hammingLevel fun i => Fin.rev (x i) : ℕ) = n - hammingLevel x := by
@@ -180,7 +191,7 @@ private theorem val_hammingLevel_intervalVec {n a b : ℕ} (hb : b ≤ n) :
 
 /-- **Every level triple summing to `n` is a nonzero block of `W^{⊗ n}`**: the vectors with
 ones in the first `i`, the next `j` and the last `k` positions give a coefficient `1`. -/
-theorem levelBlock_tpow_wState_ne_zero (R : Type*) [CommSemiring R] [Nontrivial R] {n : ℕ}
+theorem levelBlock_tpow_wState_ne_zero (R : Type*) [CommMonoidWithZero R] [Nontrivial R] {n : ℕ}
     (i j k : Fin (n + 1)) (hs : (i : ℕ) + j + k = n) :
     levelBlock hammingLevel hammingLevel hammingLevel (i, j, k) (tpow n (wState R)) ≠ 0 := by
   intro h
@@ -206,8 +217,8 @@ namespace Cslib.Circuits.Arithmetic.MatrixMultiplication
 open Cslib.Tensor
 
 /-- The levels of every nonzero coefficient of `W^{⊗ n}` sum to `n`. -/
-theorem val_hammingLevel_add_of_tpow_wState_ne_zero {K : Type*} [Field K] {n : ℕ}
-    {x y z : Fin n → Fin 2} (h : tpow n (wState K) x y z ≠ 0) :
+theorem val_hammingLevel_add_of_tpow_wState_ne_zero {R : Type*} [CommMonoidWithZero R] {n : ℕ}
+    {x y z : Fin n → Fin 2} (h : tpow n (wState R) x y z ≠ 0) :
     (hammingLevel x : ℕ) + hammingLevel y + hammingLevel z = n := by
   rw [tpow_wState_apply] at h
   simp only [val_hammingLevel, ← Finset.sum_add_distrib, (ite_ne_right_iff.mp h).1,
@@ -215,19 +226,17 @@ theorem val_hammingLevel_add_of_tpow_wState_ne_zero {K : Type*} [Field K] {n : �
 
 /-- The Hamming-weight decomposition of `W^{⊗ n}` is tight: the levels of every nonzero
 coefficient sum to `n`. -/
-theorem isTight_tpow_wState (K : Type*) [Field K] (n : ℕ) :
-    IsTight hammingLevel hammingLevel hammingLevel (tpow n (wState K)) := by
+theorem isTight_tpow_wState (R : Type*) [CommMonoidWithZero R] (n : ℕ) :
+    IsTight hammingLevel hammingLevel hammingLevel (tpow n (wState R)) := by
   refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - n,
     fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
     fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
   push_cast [← val_hammingLevel_add_of_tpow_wState_ne_zero hxyz]
   ring
 
-variable {K : Type*} [Field K]
-
 /-- The block of `W^{⊗ n}` at `(0, j, k)` has value at least `C(n, j) ^ {ρ/3}`. -/
-theorem leLogValue_levelBlock_tpow_wState_zero_left {n : ℕ} (ρ : ℝ) (j k : Fin (n + 1))
-    (hjk : (j : ℕ) + k = n) :
+theorem leLogValue_levelBlock_tpow_wState_zero_left {K : Type*} [CommRing K] {n : ℕ} (ρ : ℝ)
+    (j k : Fin (n + 1)) (hjk : (j : ℕ) + k = n) :
     LeLogValue ρ (levelBlock hammingLevel hammingLevel hammingLevel (0, j, k)
       (tpow n (wState K)))
       (ρ / 3 * Real.logb 2 (n.choose j)) := by
@@ -240,8 +249,9 @@ theorem leLogValue_levelBlock_tpow_wState_zero_left {n : ℕ} (ρ : ℝ) (j k : 
     (isRestriction_mm_levelBlock_tpow_wState K (n := n) (k := j) (by omega))
 
 /-- A nonzero block of `W^{⊗ n}` has level triple summing to `n`. -/
-theorem val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero {n : ℕ} {i j k : Fin (n + 1)}
-    (hs : levelBlock hammingLevel hammingLevel hammingLevel (i, j, k) (tpow n (wState K)) ≠ 0) :
+theorem val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero {R : Type*} [CommMonoidWithZero R]
+    {n : ℕ} {i j k : Fin (n + 1)}
+    (hs : levelBlock hammingLevel hammingLevel hammingLevel (i, j, k) (tpow n (wState R)) ≠ 0) :
     (i : ℕ) + j + k = n := by
   obtain ⟨x, hx⟩ := Function.ne_iff.mp hs
   obtain ⟨y, hy⟩ := Function.ne_iff.mp hx

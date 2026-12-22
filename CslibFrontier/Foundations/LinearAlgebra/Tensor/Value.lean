@@ -113,8 +113,8 @@ private theorem cycSym_cycRot [Mul R] (T : Tensor R X Y Z) :
     cycSym (cycRot T) = cycRot (cycSym T) :=
   rfl
 
-/-- Rotating a block at level triple `(i, j, k)`, for level functions with values in a common
-type, gives the block of the rotated tensor at `(j, k, i)`. -/
+/-- Rotating a block at level triple `(i, j, k)`, for level functions `lx`, `ly`, `lz` with values
+in types `I`, `J`, `L`, gives the block of the rotated tensor at `(j, k, i)`. -/
 theorem cycRot_levelBlock [Zero R] {I J L : Type*} [DecidableEq I] [DecidableEq J]
     [DecidableEq L] (lx : X → I) (ly : Y → J) (lz : Z → L) (i : I) (j : J) (k : L)
     (T : Tensor R X Y Z) :

@@ -17,10 +17,10 @@ import CslibFrontier.Probability.ProductFormEntropy
 The *laser method* of [Coppersmith and Winograd][CoppersmithWinograd1990], in the form of
 [Le Gall][LeGall2014], Theorem 4.1, bounds the value of a tensor with a tight block decomposition
 from below by the values of its blocks. This file states its zero-penalty case as a proposition,
-`Cslib.Circuits.Arithmetic.MatrixMultiplication.LaserMethodZeroPenalty K`, over a field `K`. It
-is **not proved here**: results that use it take it as a hypothesis and carry `_of_laserMethod…`
-in their names. Proving it is the remaining step of the formalization, tracked in
-[#20861](https://github.com/cslib-community/cslib-frontier/issues/20861).
+`Cslib.Circuits.Arithmetic.MatrixMultiplication.LaserMethodZeroPenalty K`, over a commutative
+ring `K`. It is **not proved here**: results that use it take it as a hypothesis and carry
+`_of_laserMethod…` in their names. Proving it is the remaining step of the formalization, tracked
+in [#20861](https://github.com/cslib-community/cslib-frontier/issues/20861).
 
 ## The source statement
 
@@ -109,10 +109,10 @@ nonzero coefficient of `T` ([Le Gall][LeGall2014], Definition 3.1, after relabel
     Function.Injective c ∧ ∀ x y z, T x y z ≠ 0 → a (lx x) + b (ly y) + c (lz z) = 0
 
 /-- **The laser method without penalty** ([Le Gall][LeGall2014], Theorem 4.1, in the case
-`Γ_S(P) = 0`), over the field `K`, for decompositions along bases. For every tensor `T` with a
-tight block decomposition along `lx`, `ly`, `lz`, every distribution `P` on label triples
-supported on nonzero blocks such that every distribution `Q` on nonzero blocks with the same
-three marginals has `H(Q) ≤ H(P)`, every `ρ ∈ [2, 3]`, and every family of lower bounds
+`Γ_S(P) = 0`), over the commutative ring `K`, for decompositions along bases. For every tensor
+`T` with a tight block decomposition along `lx`, `ly`, `lz`, every distribution `P` on label
+triples supported on nonzero blocks such that every distribution `Q` on nonzero blocks with the
+same three marginals has `H(Q) ≤ H(P)`, every `ρ ∈ [2, 3]`, and every family of lower bounds
 `v s ≤ log₂ V_ρ(T_s)` for the blocks `T_s` with `P(s) > 0`:
 `(H(P₁) + H(P₂) + H(P₃)) / 3 + ∑_s P(s) v(s) ≤ log₂ V_ρ(T)`.
 
@@ -120,7 +120,7 @@ This proposition is a hypothesis of the results that use it; it is not proved in
 (tracked in [#20861](https://github.com/cslib-community/cslib-frontier/issues/20861)).
 The types `X`, `Y`, `Z`, `I`, `J`, `L` range over `Type` only. See the module docstring for its
 relation to the source. -/
-@[expose] def LaserMethodZeroPenalty (K : Type*) [Field K] : Prop :=
+@[expose] def LaserMethodZeroPenalty (K : Type*) [CommRing K] : Prop :=
   ∀ ⦃X Y Z I J L : Type⦄ [Fintype X] [Fintype Y] [Fintype Z] [Fintype I] [Fintype J]
     [Fintype L] [DecidableEq I] [DecidableEq J] [DecidableEq L]
     (T : Tensor K X Y Z) (lx : X → I) (ly : Y → J) (lz : Z → L), IsTight lx ly lz T →
@@ -142,7 +142,7 @@ with weights `w` (`Cslib.Probability.PMF.ofRealWeights`) then has penalty `0`
 (`Cslib.Probability.PMF.entropy_le_entropy_of_eq_mul_mul`), and for lower bounds `v s` on the block
 values, `(∑ -m₁ log m₁ + ∑ -m₂ log m₂ + ∑ -m₃ log m₃) / (3 log 2) + ∑ w s v s ≤ log₂ V_ρ(T)` for the
 three marginals `m₁, m₂, m₃` of `w`. -/
-theorem leLogValue_of_productWeights_of_laserMethodZeroPenalty {K : Type*} [Field K]
+theorem leLogValue_of_productWeights_of_laserMethodZeroPenalty {K : Type*} [CommRing K]
     (hlaser : LaserMethodZeroPenalty K) {X Y Z I J L : Type} [Fintype X] [Fintype Y]
     [Fintype Z] [Fintype I] [Fintype J] [Fintype L] [DecidableEq I] [DecidableEq J]
     [DecidableEq L] {T : Tensor K X Y Z} {lx : X → I} {ly : Y → J} {lz : Z → L}
