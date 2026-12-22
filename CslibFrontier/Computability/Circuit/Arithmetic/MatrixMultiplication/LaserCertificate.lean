@@ -64,7 +64,9 @@ open Cslib.Tensor Cslib.Probability.PMF Finset
 /-! ### Logarithm bounds in the constants `log 2` and `log (999/1000)` -/
 
 /-- The constant `log (999 / 1000)`. -/
-noncomputable def logC : ℝ := Real.log (999 / 1000)
+@[expose] noncomputable def logC : ℝ := Real.log (999 / 1000)
+
+theorem logC_def : logC = Real.log (999 / 1000) := rfl
 
 theorem logC_neg : logC < 0 := Real.log_neg (by norm_num) (by norm_num)
 
@@ -120,8 +122,8 @@ theorem coeffValue_edgeCoeff_le {N : ℕ} (hN : 0 < N) (k j : ℕ) :
 /-! ### Certificates -/
 
 /-- **A product-form certificate** for one application of the zero-penalty laser method: the
-factors `f₀, f₁, f₂` of the distribution, the grid exponents `(k, j)` for every marginal entry,
-and the certified coefficient triple of the value. -/
+factors `f₀, f₁, f₂` of the distribution, the grid exponents `(k, j)` and the value of every
+marginal entry, and the certified coefficient triple of the value. -/
 structure NodeCert where
   /-- The factor of the first label. -/
   f₀ : List ℚ
@@ -135,6 +137,12 @@ structure NodeCert where
   kj₁ : List (ℕ × ℕ)
   /-- The grid exponents for the third marginal. -/
   kj₂ : List (ℕ × ℕ)
+  /-- The first marginal. -/
+  mg₀ : List ℚ
+  /-- The second marginal. -/
+  mg₁ : List ℚ
+  /-- The third marginal. -/
+  mg₂ : List ℚ
   /-- The certified value coefficients. -/
   val : ℚ × ℚ × ℚ
 
@@ -157,30 +165,35 @@ variable (c : NodeCert) (m : ℕ) (inS : ℕ → ℕ → ℕ → Bool)
 @[expose] def marg (ℓ b : ℕ) : ℚ :=
   simplexSum m fun i j k => if sel ℓ i j k = b then c.wt inS i j k else 0
 
+/-- The stored marginal entry `P_ℓ(b)`. -/
+@[expose] def mg (ℓ b : ℕ) : ℚ :=
+  (if ℓ = 0 then c.mg₀ else if ℓ = 1 then c.mg₁ else c.mg₂).getD b 0
+
 /-- The grid exponents of the marginal entry `P_ℓ(b)`. -/
 @[expose] def kj (ℓ b : ℕ) : ℕ × ℕ :=
   (if ℓ = 0 then c.kj₀ else if ℓ = 1 then c.kj₁ else c.kj₂).getD b (0, 0)
 
 /-- The coefficients of the lower bound on `-P_ℓ(b) log P_ℓ(b)`. -/
 @[expose] def entTerm (ℓ b : ℕ) : ℚ × ℚ × ℚ :=
-  (-(c.marg m inS ℓ b * (c.marg m inS ℓ b / gridPt (c.kj ℓ b).1 (c.kj ℓ b).2 - 1)),
-    c.marg m inS ℓ b * (c.kj ℓ b).1, -(c.marg m inS ℓ b * (c.kj ℓ b).2))
+  (-(c.mg ℓ b * (c.mg ℓ b / gridPt (c.kj ℓ b).1 (c.kj ℓ b).2 - 1)),
+    c.mg ℓ b * (c.kj ℓ b).1, -(c.mg ℓ b * (c.kj ℓ b).2))
 
 /-- The certified lower bound, coefficient by coefficient: entropy terms divided by `3` plus the
 weighted block values. -/
 @[expose] def lb (cv : ℕ → ℕ → ℕ → ℚ × ℚ × ℚ) : ℚ × ℚ × ℚ :=
-  ((∑ ℓ ∈ range 3, ∑ b ∈ range (m + 1), (c.entTerm m inS ℓ b).1) / 3 +
+  ((∑ ℓ ∈ range 3, ∑ b ∈ range (m + 1), (c.entTerm ℓ b).1) / 3 +
       simplexSum m (fun i j k => c.wt inS i j k * (cv i j k).1),
-    (∑ ℓ ∈ range 3, ∑ b ∈ range (m + 1), (c.entTerm m inS ℓ b).2.1) / 3 +
+    (∑ ℓ ∈ range 3, ∑ b ∈ range (m + 1), (c.entTerm ℓ b).2.1) / 3 +
       simplexSum m (fun i j k => c.wt inS i j k * (cv i j k).2.1),
-    (∑ ℓ ∈ range 3, ∑ b ∈ range (m + 1), (c.entTerm m inS ℓ b).2.2) / 3 +
+    (∑ ℓ ∈ range 3, ∑ b ∈ range (m + 1), (c.entTerm ℓ b).2.2) / 3 +
       simplexSum m (fun i j k => c.wt inS i j k * (cv i j k).2.2))
 
-/-- **Validity of a certificate**: positive factors, total weight `1`, and the certified value
-below the lower bound (the coefficient of `log (999/1000) < 0` above it). -/
+/-- **Validity of a certificate**: positive factors, total weight `1`, the stored marginals, and
+the certified value below the lower bound (the coefficient of `log (999/1000) < 0` above it). -/
 @[expose] def Valid (cv : ℕ → ℕ → ℕ → ℚ × ℚ × ℚ) : Prop :=
   (∀ i, i < m + 1 → 0 < c.f₀.getD i 1) ∧ (∀ i, i < m + 1 → 0 < c.f₁.getD i 1) ∧
     (∀ i, i < m + 1 → 0 < c.f₂.getD i 1) ∧ simplexSum m (c.wt inS) = 1 ∧
+    (∀ ℓ, ℓ < 3 → ∀ b, b < m + 1 → c.marg m inS ℓ b = c.mg ℓ b) ∧
     c.val.1 ≤ (c.lb m inS cv).1 ∧ c.val.2.1 ≤ (c.lb m inS cv).2.1 ∧
     (c.lb m inS cv).2.2 ≤ c.val.2.2
 
@@ -233,7 +246,7 @@ theorem leLogValue_of_nodeCert {K : Type*} [Field K] (hlaser : LaserMethodZeroPe
       inS s.1 s.2.1 s.2.2 = true →
       LeLogValue ρ (levelBlock lx ly lz s T) (coeffValue (cv s.1 s.2.1 s.2.2)))
     (hc : c.Valid m inS cv) : LeLogValue ρ T (coeffValue c.val) := by
-  obtain ⟨h₀, h₁, h₂, hsum, hA, hB, hC⟩ := hc
+  obtain ⟨h₀, h₁, h₂, hsum, hmg, hA, hB, hC⟩ := hc
   have hl2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hlc := logC_neg
   -- the weights
@@ -278,15 +291,15 @@ theorem leLogValue_of_nodeCert {K : Type*} [Field K] (hlaser : LaserMethodZeroPe
     (fun s hs => hval s (hS s hs).1 (hS s hs).2)
   refine hlas.mono ?_
   -- the marginal entropies
-  have hent : ∀ (ℓ : ℕ) (g : Fin (m + 1) × Fin (m + 1) × Fin (m + 1) → Fin (m + 1)),
+  have hent : ∀ (ℓ : ℕ) (g : Fin (m + 1) × Fin (m + 1) × Fin (m + 1) → Fin (m + 1)), ℓ < 3 →
       (∀ s, (g s : ℕ) = NodeCert.sel ℓ s.1 s.2.1 s.2.2) →
-      ∑ b ∈ range (m + 1), (((c.entTerm m inS ℓ b).1 : ℝ) +
-          (c.entTerm m inS ℓ b).2.1 * Real.log 2 + (c.entTerm m inS ℓ b).2.2 * logC) ≤
-        entropy (P.map g) * Real.log 2 := fun ℓ g hg => by
+      ∑ b ∈ range (m + 1), (((c.entTerm ℓ b).1 : ℝ) +
+          (c.entTerm ℓ b).2.1 * Real.log 2 + (c.entTerm ℓ b).2.2 * logC) ≤
+        entropy (P.map g) * Real.log 2 := fun ℓ g hℓ hg => by
     rw [hP, entropy_map_ofRealWeights, div_mul_cancel₀ _ hl2.ne']
-    have hm : ∀ b : Fin (m + 1), (∑ a, if b = g a then w a else 0) = (c.marg m inS ℓ b : ℝ) :=
+    have hm : ∀ b : Fin (m + 1), (∑ a, if b = g a then w a else 0) = (c.mg ℓ b : ℝ) :=
       fun b => by
-        rw [NodeCert.marg, ← sum_fin_eq_simplexSum]
+        rw [← hmg ℓ hℓ b b.isLt, NodeCert.marg, ← sum_fin_eq_simplexSum]
         refine Finset.sum_congr rfl fun a _ => ?_
         simp only [hw]
         by_cases hb : b = g a
@@ -294,20 +307,20 @@ theorem leLogValue_of_nodeCert {K : Type*} [Field K] (hlaser : LaserMethodZeroPe
           simp [hb, this]
         · have : NodeCert.sel ℓ a.1 a.2.1 a.2.2 ≠ b := fun h => hb (Fin.ext (by rw [hg, h]))
           simp [hb, this]
-    have hmnn : ∀ b : Fin (m + 1), 0 ≤ (c.marg m inS ℓ b : ℝ) := fun b => by
+    have hmnn : ∀ b : Fin (m + 1), 0 ≤ (c.mg ℓ b : ℝ) := fun b => by
       rw [← hm b]
       exact Finset.sum_nonneg fun a _ => by split_ifs; exacts [hw0 a, le_rfl]
     simp_rw [hm]
-    rw [← Fin.sum_univ_eq_sum_range (fun b => ((c.entTerm m inS ℓ b).1 : ℝ) +
-      (c.entTerm m inS ℓ b).2.1 * Real.log 2 + (c.entTerm m inS ℓ b).2.2 * logC)]
+    rw [← Fin.sum_univ_eq_sum_range (fun b => ((c.entTerm ℓ b).1 : ℝ) +
+      (c.entTerm ℓ b).2.1 * Real.log 2 + (c.entTerm ℓ b).2.2 * logC)]
     refine Finset.sum_le_sum fun b _ => ?_
     have := le_negMulLog_of_gridPt (hmnn b) (c.kj ℓ b).1 (c.kj ℓ b).2
     simp only [NodeCert.entTerm]
     push_cast
     linarith
-  have e₀ := hent 0 Prod.fst fun s => by simp [NodeCert.sel]
-  have e₁ := hent 1 (fun s => s.2.1) fun s => by simp [NodeCert.sel]
-  have e₂ := hent 2 (fun s => s.2.2) fun s => by simp [NodeCert.sel]
+  have e₀ := hent 0 Prod.fst (by norm_num) fun s => by simp [NodeCert.sel]
+  have e₁ := hent 1 (fun s => s.2.1) (by norm_num) fun s => by simp [NodeCert.sel]
+  have e₂ := hent 2 (fun s => s.2.2) (by norm_num) fun s => by simp [NodeCert.sel]
   -- the weighted block values
   have hv : (∑ s, (P s).toReal * coeffValue (cv s.1 s.2.1 s.2.2)) * Real.log 2 =
       (simplexSum m (fun i j k => c.wt inS i j k * (cv i j k).1) : ℝ) +
