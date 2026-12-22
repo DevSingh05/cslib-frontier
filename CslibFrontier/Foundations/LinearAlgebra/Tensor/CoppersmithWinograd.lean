@@ -32,7 +32,7 @@ whose level triple is `s` and zeroes the rest.
 * `Cslib.Tensor.cwTensor`: the big Coppersmith–Winograd tensor `CW_q`.
 * `Cslib.Tensor.cwLevel`: the level `0`, `1` or `2` of a basis index of `CW_q`.
 * `Cslib.Tensor.levelBlock`: the block of a tensor at a level triple, for level functions on the
-  three index types.
+  three index types with values in any types with decidable equality.
 
 ## Main results
 
@@ -96,13 +96,16 @@ theorem cwLevel_add_of_cwTensor_ne_zero {R : Type*} [Zero R] [One R] {q : ℕ}
 
 /-- The block of `T` at the level triple `s`, for level functions `lx`, `ly`, `lz` on the three
 index types: the coefficient at `(x, y, z)` is kept when `(lx x, ly y, lz z) = s` and replaced by
-`0` otherwise. -/
-@[expose] def levelBlock {R X Y Z : Type*} [Zero R] (lx : X → ℕ) (ly : Y → ℕ) (lz : Z → ℕ)
-    (s : ℕ × ℕ × ℕ) (T : Tensor R X Y Z) : Tensor R X Y Z :=
+`0` otherwise. The levels may take values in any types with decidable equality; for `CW_q` they
+are natural numbers (`cwLevel`). -/
+@[expose] def levelBlock {R X Y Z I J L : Type*} [Zero R] [DecidableEq I] [DecidableEq J]
+    [DecidableEq L] (lx : X → I) (ly : Y → J) (lz : Z → L) (s : I × J × L)
+    (T : Tensor R X Y Z) : Tensor R X Y Z :=
   fun x y z => if (lx x, ly y, lz z) = s then T x y z else 0
 
-theorem levelBlock_apply {R X Y Z : Type*} [Zero R] (lx : X → ℕ) (ly : Y → ℕ) (lz : Z → ℕ)
-    (s : ℕ × ℕ × ℕ) (T : Tensor R X Y Z) (x : X) (y : Y) (z : Z) :
+theorem levelBlock_apply {R X Y Z I J L : Type*} [Zero R] [DecidableEq I] [DecidableEq J]
+    [DecidableEq L] (lx : X → I) (ly : Y → J) (lz : Z → L) (s : I × J × L)
+    (T : Tensor R X Y Z) (x : X) (y : Y) (z : Z) :
     levelBlock lx ly lz s T x y z = if (lx x, ly y, lz z) = s then T x y z else 0 :=
   rfl
 
