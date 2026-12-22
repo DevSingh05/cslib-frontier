@@ -9,22 +9,26 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.CoppersmithWinograd
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.LevelBlock
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.WState
 public import Mathlib.Algebra.Field.Defs
 import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Ring
+import Mathlib.Tactic.NormNum
 
 /-!
 # The square of the `W` state and the Coppersmith–Winograd tensor `CW_2`
 
+The results of this module are original: they formalize Lemma 5.1 of the unrefereed preprint
+[Singh][Singh2026WRate], whose author is the author of this module, and are not taken from a
+refereed source.
+
 The tensor square `W ⊗ W = tprod (wState R) (wState R)` lives on `(Fin 2 × Fin 2)³`; index each
 party's basis by two bits `ab` and give `e_ab` the Hamming weight `a + b` as its level
-(`Cslib.Tensor.wLevel`). Its nine terms are `e₁₁ ⊗ e₀₀ ⊗ e₀₀` with its two permutations and
-`e₀₀ ⊗ (e₀₁ ⊗ e₁₀ + e₁₀ ⊗ e₀₁)` with its two cyclic permutations
-(`Cslib.Tensor.tprod_wState_eq_ite_mem`).
+(`Cslib.Tensor.wLevel`). Its coefficients are `1` at nine index triples and `0` elsewhere
+(`Cslib.Tensor.tprod_wState_eq_ite_mem`): `e₁₁ ⊗ e₀₀ ⊗ e₀₀` with its two permutations and
+`e₀₀ ⊗ (e₀₁ ⊗ e₁₀ + e₁₀ ⊗ e₀₁)` with its two cyclic permutations. Over a nontrivial `R` these
+nine triples are the support; over the zero ring the support is empty.
 
 1. **Block structure over every semiring.** For every level triple `s`, the block of
    `W ⊗ W` at `s` is carried onto the block of `CW_2` at `s` by a *level-preserving bijection* of
@@ -33,12 +37,13 @@ party's basis by two bits `ab` and give `e_ab` the Hamming weight `a + b` as its
    `(0, 1, 1)`, `(1, 0, 1)`, `(1, 1, 0)` the block of `W ⊗ W` is `e₀₀` times the swap form
    `e₀₁ ⊗ e₁₀ + e₁₀ ⊗ e₀₁`, and the block of `CW_2` is `e₀` times the identity form
    `e₁ ⊗ e₁ + e₂ ⊗ e₂`; exchanging `e₀₁` and `e₁₀` in one of the two level-`1` parties turns the
-   first into the second. This is [Singh][Singh2026WRate], Lemma 5.1(1), and the form in which the
-   laser method uses it: zeroing out whole blocks and then mapping each surviving block
-   separately. The bijections depend on the block: each of the three level-`(0, 1, 1)`-type
-   blocks needs the two level-`1` parties it involves to be matched with opposite orientations,
-   which no single choice for the three parties achieves. The global isomorphism below instead
-   mixes `e₀₁` and `e₁₀` linearly, using `√(-1)`.
+   first into the second. This is [Singh][Singh2026WRate], Lemma 5.1(1). The lemma gives one
+   block at a time, with bijections that depend on the block: each of the three
+   level-`(0, 1, 1)`-type blocks needs the two level-`1` parties it involves to be matched with
+   opposite orientations, which no single choice for the three parties achieves. In the laser
+   method whole blocks are zeroed out first; when the surviving blocks use disjoint coordinates
+   of each party, the separate maps given here for each of them can be assembled into one map on
+   their sum. That assembly is not formalized here.
 2. **Global isomorphism.** If `2 ≠ 0` in a field `K` and `i * i = -1`, the map `φ` with
    `φ(e₀₀) = ½ e₀`, `φ(e₀₁) = e₁ + i e₂`, `φ(e₁₀) = e₁ - i e₂`, `φ(e₁₁) = 4 e₃`
    (`Cslib.Tensor.wSquareToCW`), applied to every party, sends `W ⊗ W` to `CW_2`
@@ -46,23 +51,29 @@ party's basis by two bits `ab` and give `e_ab` the Hamming weight `a + b` as its
    `Cslib.Tensor.cwToWSquare` sends `CW_2` back to `W ⊗ W`
    (`Cslib.Tensor.restrict_cwToWSquare_cwTensor_two`). So each is a restriction of the other
    by invertible maps ([Singh][Singh2026WRate], Lemma 5.1(2)). In the `restrict` convention the
-   encoders are the transposes `φᵀ` and the decoder is `φ` itself.
+   encoders are the transposes `φᵀ` and the decoder is `φ` itself. Both hypotheses are needed for
+   this `φ`: over `ZMod 2` with `i = 1` the coefficient at `(0, 0, 3)` is wrong, and over
+   `ZMod 5` with `i = 1` the coefficient at `(0, 2, 2)` is wrong.
+
+*Remark.* The hypothesis `i * i = -1` is used by this choice of `φ`. Whether `W ⊗ W` and `CW_2`
+are isomorphic over fields without a square root of `-1`, such as `ℝ`, is not addressed here, and
+no source for either answer is claimed.
 
 ## Main definitions
 
 * `Cslib.Tensor.wLevel`: the Hamming weight `a + b` of the two-bit index `ab`.
 * `Cslib.Tensor.wSquareToCW`, `Cslib.Tensor.cwToWSquare`: the change of basis `φ` and its
-  inverse, as matrices between `Fin 2 × Fin 2` and `Fin (2 + 2)`.
+  inverse, as matrices between `Fin 2 × Fin 2` and `Fin 4`.
 
 ## Main results
 
-* `Cslib.Tensor.tprod_wState_eq_ite_mem`: the nine-term support of `W ⊗ W`.
+* `Cslib.Tensor.tprod_wState_eq_ite_mem`: the nine nonzero-coefficient positions of `W ⊗ W`.
 * `Cslib.Tensor.exists_reindex_levelBlock_tprod_wState`: block by block, `W ⊗ W` and `CW_2` agree
   up to level-preserving permutations of the bases, over every semiring.
 * `Cslib.Tensor.restrict_wSquareToCW_tprod_wState`,
   `Cslib.Tensor.restrict_cwToWSquare_cwTensor_two`, `Cslib.Tensor.wSquareToCW_mul_cwToWSquare`,
-  `Cslib.Tensor.cwToWSquare_mul_wSquareToCW`:
-  `(φ ⊗ φ ⊗ φ)(W ⊗ W) = CW_2` with `φ` invertible.
+  `Cslib.Tensor.cwToWSquare_mul_wSquareToCW`: `(φ ⊗ φ ⊗ φ)(W ⊗ W) = CW_2` with `φ` invertible,
+  over a field with `2 ≠ 0` and `i * i = -1`.
 * `Cslib.Tensor.isRestriction_cwTensor_two_tprod_wState`,
   `Cslib.Tensor.isRestriction_tprod_wState_cwTensor_two`: `W ⊗ W` and `CW_2` are restrictions of
   each other.
@@ -70,9 +81,9 @@ party's basis by two bits `ab` and give `e_ab` the Hamming weight `a + b` as its
 ## References
 
 * [D. Coppersmith, S. Winograd, *Matrix multiplication via arithmetic
-  progressions*][CoppersmithWinograd1990]
+  progressions*][CoppersmithWinograd1990], §7, eq. (10), p. 262
 * [D. P. Singh, *The rate of conversion of W-tensors into matrix
-  multiplication*][Singh2026WRate], Lemma 5.1
+  multiplication*][Singh2026WRate], Lemma 5.1 (unrefereed preprint)
 -/
 
 public section
@@ -93,8 +104,10 @@ theorem tprod_wState_apply (R : Type*) [MulZeroOneClass R] (x y z : Fin 2 × Fin
       if x.1.val + y.1.val + z.1.val = 1 ∧ x.2.val + y.2.val + z.2.val = 1 then 1 else 0 := by
   simp only [tprod_apply, wState_apply, ite_zero_mul_ite_zero, mul_one]
 
-/-- The support of `W ⊗ W` is the nine triples `e₁₁ ⊗ e₀₀ ⊗ e₀₀`, `e₀₀ ⊗ e₁₁ ⊗ e₀₀`,
-`e₀₀ ⊗ e₀₀ ⊗ e₁₁` and `e₀₀ ⊗ e₀₁ ⊗ e₁₀`, `e₀₀ ⊗ e₁₀ ⊗ e₀₁` with their cyclic permutations. -/
+/-- The coefficients of `W ⊗ W` are `1` at the nine triples `e₁₁ ⊗ e₀₀ ⊗ e₀₀`,
+`e₀₀ ⊗ e₁₁ ⊗ e₀₀`, `e₀₀ ⊗ e₀₀ ⊗ e₁₁` and `e₀₀ ⊗ e₀₁ ⊗ e₁₀`, `e₀₀ ⊗ e₁₀ ⊗ e₀₁` with their cyclic
+permutations, and `0` elsewhere. Over a nontrivial `R` these nine triples are the support of
+`W ⊗ W`; over the zero ring the support is empty. -/
 theorem tprod_wState_eq_ite_mem (R : Type*) [MulZeroOneClass R] (x y z : Fin 2 × Fin 2) :
     tprod (wState R) (wState R) x y z =
       if (x, y, z) ∈ ({((1, 1), (0, 0), (0, 0)), ((0, 0), (1, 1), (0, 0)),
@@ -107,25 +120,19 @@ theorem tprod_wState_eq_ite_mem (R : Type*) [MulZeroOneClass R] (x y z : Fin 2 �
   rw [tprod_wState_apply]
   exact if_congr (by revert x y z; decide) rfl rfl
 
-/-- The level-preserving bijection `e₀₀ ↦ e₀`, `e₀₁ ↦ e₁`, `e₁₀ ↦ e₂`, `e₁₁ ↦ e₃`. -/
-private def wIdx : Fin 2 × Fin 2 ≃ Fin (2 + 2) where
-  toFun x := ⟨2 * x.1.val + x.2.val, by omega⟩
-  invFun i := (⟨i.val / 2, by omega⟩, ⟨i.val % 2, by omega⟩)
-  left_inv x := by revert x; decide
-  right_inv i := by revert i; decide
+/-- The level-preserving bijection `e₀₀ ↦ e₀`, `e₀₁ ↦ e₁`, `e₁₀ ↦ e₂`, `e₁₁ ↦ e₃`:
+`finProdFinEquiv`, `(a, b) ↦ 2 a + b`. -/
+private def wIdx : Fin 2 × Fin 2 ≃ Fin (2 + 2) := finProdFinEquiv
 
-/-- The level-preserving bijection `e₀₀ ↦ e₀`, `e₀₁ ↦ e₂`, `e₁₀ ↦ e₁`, `e₁₁ ↦ e₃`. -/
-private def wIdxSwap : Fin 2 × Fin 2 ≃ Fin (2 + 2) where
-  toFun x := ⟨x.1.val + 2 * x.2.val, by omega⟩
-  invFun i := (⟨i.val % 2, by omega⟩, ⟨i.val / 2, by omega⟩)
-  left_inv x := by revert x; decide
-  right_inv i := by revert i; decide
+/-- The level-preserving bijection `e₀₀ ↦ e₀`, `e₀₁ ↦ e₂`, `e₁₀ ↦ e₁`, `e₁₁ ↦ e₃`: `wIdx` after
+exchanging the two bits. -/
+private def wIdxSwap : Fin 2 × Fin 2 ≃ Fin (2 + 2) := (Equiv.prodComm _ _).trans wIdx
 
 private theorem cwLevel_wIdx (x : Fin 2 × Fin 2) : cwLevel (wIdx x) = wLevel x := by
   revert x; decide
 
-private theorem cwLevel_wIdxSwap (x : Fin 2 × Fin 2) : cwLevel (wIdxSwap x) = wLevel x := by
-  revert x; decide
+private theorem cwLevel_wIdxSwap (x : Fin 2 × Fin 2) : cwLevel (wIdxSwap x) = wLevel x :=
+  (cwLevel_wIdx x.swap).trans (Nat.add_comm _ _)
 
 /-- Off the level `(1, 1, 0)`, exchanging `e₀₁` and `e₁₀` in the third party matches `W ⊗ W` with
 `CW_2`. -/
@@ -201,6 +208,7 @@ is `φ⁻¹(e_r)`: `e₀ ↦ 2 e₀₀`, `e₁ ↦ ½ (e₀₁ + e₁₀)`, `e�
     else if r = 2 then (if x = (0, 1) then -(i * 2⁻¹) else i * 2⁻¹)
     else 0
 
+/-- `cwToWSquare i` is a right inverse of `wSquareToCW i` when `2 ≠ 0` and `i * i = -1`. -/
 theorem wSquareToCW_mul_cwToWSquare {i : K} (h2 : (2 : K) ≠ 0) (hi : i * i = -1) :
     wSquareToCW i * cwToWSquare i = 1 := by
   have h4 : (4 : K) ≠ 0 := by
@@ -211,15 +219,11 @@ theorem wSquareToCW_mul_cwToWSquare {i : K} (h2 : (2 : K) ≠ 0) (hi : i * i = -
     cwToWSquare, Matrix.of_apply, Matrix.one_apply]
   fin_cases r <;> fin_cases s <;> grind
 
+/-- `cwToWSquare i` is also a left inverse of `wSquareToCW i`: both are square up to the
+reindexing `finProdFinEquiv`, so a one-sided inverse is two-sided. -/
 theorem cwToWSquare_mul_wSquareToCW {i : K} (h2 : (2 : K) ≠ 0) (hi : i * i = -1) :
-    cwToWSquare i * wSquareToCW i = 1 := by
-  have h4 : (4 : K) ≠ 0 := by
-    have : (4 : K) = 2 * 2 := by norm_num
-    rw [this]; exact mul_ne_zero h2 h2
-  ext x y
-  simp only [Matrix.mul_apply, Fin.sum_univ_four, wSquareToCW, cwToWSquare, Matrix.of_apply,
-    Matrix.one_apply]
-  fin_cases x <;> fin_cases y <;> grind
+    cwToWSquare i * wSquareToCW i = 1 :=
+  (Matrix.mul_eq_one_comm_of_equiv finProdFinEquiv.symm).mp (wSquareToCW_mul_cwToWSquare h2 hi)
 
 /-- **`(φ ⊗ φ ⊗ φ)(W ⊗ W) = CW_2`** ([Singh][Singh2026WRate], Lemma 5.1(2)) over a field with
 `2 ≠ 0` and `i * i = -1`. In the `restrict` convention the two input legs are encoded by the
@@ -232,11 +236,10 @@ theorem restrict_wSquareToCW_tprod_wState {i : K} (h2 : (2 : K) ≠ 0) (hi : i *
   simp only [restrict, Fintype.sum_prod_type, Fin.sum_univ_two, tprod_wState_apply,
     Matrix.transpose_apply]
   fin_cases r <;> fin_cases s <;> fin_cases t <;>
-    simp only [wSquareToCW, cwTensor, of_apply, Prod.mk.injEq, Fin.isValue, Fin.reduceEq,
+    simp only [wSquareToCW, cwTensor_apply, of_apply, Prod.mk.injEq, Fin.isValue, Fin.reduceEq,
       Fin.reduceFinMk, Fin.zero_eta, Fin.mk_one, Fin.coe_ofNat_eq_mod, Nat.mod_succ, Nat.zero_mod,
-      Nat.reduceAdd, Nat.reduceEqDiff, Nat.reduceLeDiff, Nat.ofNat_pos, Nat.one_le_ofNat,
-      Order.lt_one_iff, Order.lt_two_iff, lt_self_iff_false, zero_le, Std.le_refl,
-      OfNat.ofNat_ne_one, OfNat.ofNat_ne_zero, OfNat.one_ne_ofNat, OfNat.zero_ne_ofNat,
+      Nat.reduceAdd, Nat.reduceLeDiff, Nat.ofNat_pos, lt_self_iff_false, zero_le, Std.le_refl,
+      OfNat.ofNat_ne_one, OfNat.ofNat_ne_zero, OfNat.zero_ne_ofNat,
       one_ne_zero, zero_ne_one, and_false, and_self, and_true, or_false, or_self, or_true,
       ↓reduceIte, add_zero, zero_add, mul_one, one_mul, mul_zero, zero_mul, mul_neg, neg_mul,
       neg_neg, neg_zero, add_neg_cancel, neg_add_cancel] <;>
@@ -284,6 +287,32 @@ private example :
 private example :
     levelBlock wLevel wLevel wLevel (0, 1, 1) (tprod (wState ℕ) (wState ℕ)) (0, 0) (0, 1) (1, 0) =
       1 := by
+  rw [levelBlock_apply]
+  decide
+
+-- Boundary: without `2 ≠ 0` the displayed `φ` fails, at `(0, 0, 3)` over `ZMod 2` with `i = 1`.
+private example :
+    restrict (wSquareToCW (1 : ZMod 2))ᵀ (wSquareToCW (1 : ZMod 2))ᵀ (wSquareToCW (1 : ZMod 2))
+        (tprod (wState (ZMod 2)) (wState (ZMod 2))) 0 0 3 ≠ cwTensor (ZMod 2) 2 0 0 3 := by
+  rw [cwTensor_apply]
+  decide
+
+-- Boundary: without `i * i = -1` the displayed `φ` fails, at `(0, 2, 2)` over `ZMod 5` with
+-- `i = 1`.
+private example :
+    let _ : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
+    restrict (wSquareToCW (1 : ZMod 5))ᵀ (wSquareToCW (1 : ZMod 5))ᵀ (wSquareToCW (1 : ZMod 5))
+        (tprod (wState (ZMod 5)) (wState (ZMod 5))) 0 2 2 ≠ cwTensor (ZMod 5) 2 0 2 2 := by
+  intro _
+  simp only [restrict, wSquareToCW, Fin.isValue, transpose_apply, of_apply, ↓reduceIte,
+    Fin.reduceEq, zero_ne_one, ite_self, mul_ite, mul_zero, mul_one, mul_neg, tprod_apply,
+    wState_apply, Fintype.sum_prod_type, Prod.mk.injEq, Fin.sum_univ_two, Fin.coe_ofNat_eq_mod,
+    Nat.zero_mod, add_zero, and_true, and_false, Nat.mod_succ, Nat.add_eq_right,
+    Nat.add_eq_zero_iff, Fin.val_eq_zero_iff, one_ne_zero, zero_add, neg_zero, cwTensor_apply,
+    Nat.reduceAdd, Nat.reduceMod, Order.lt_two_iff, zero_le, Std.le_refl, and_self,
+    OfNat.ofNat_ne_zero, lt_self_iff_false, Nat.reduceEqDiff, OfNat.zero_ne_ofNat, or_self,
+    or_false, ne_eq]
+  rw [← neg_add, ← two_mul, mul_inv_cancel₀ (by decide)]
   decide
 
 end Cslib.Tensor

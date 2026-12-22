@@ -15,35 +15,33 @@ import Mathlib.Tactic.FinCases
 # The big Coppersmith–Winograd tensor `CW_q`
 
 The *big Coppersmith–Winograd tensor* of [Coppersmith and Winograd][CoppersmithWinograd1990],
-on `Fin (q + 2) × Fin (q + 2) × Fin (q + 2)` is
+§7, eq. (10), p. 262 (the right-hand side of that equation without its `O(λ)` term, and with the
+superscripts that record the blocks dropped), on `Fin (q + 2) × Fin (q + 2) × Fin (q + 2)` is
 `CW_q = ∑_{i=1}^q (e₀ ⊗ eᵢ ⊗ eᵢ + eᵢ ⊗ e₀ ⊗ eᵢ + eᵢ ⊗ eᵢ ⊗ e₀)`
 `  + e₀ ⊗ e₀ ⊗ e_{q+1} + e₀ ⊗ e_{q+1} ⊗ e₀ + e_{q+1} ⊗ e₀ ⊗ e₀`.
-It is stated here by its structure constants (`Cslib.Tensor.cwTensor`): the `3q + 3` listed
-basis triples are pairwise distinct, so every coefficient is `0` or `1`.
+It is stated here by its structure constants (`Cslib.Tensor.cwTensor`, read through
+`Cslib.Tensor.cwTensor_apply`): the `3q + 3` listed basis triples are pairwise distinct, so every
+coefficient is `0` or `1`.
 
 Grouping each party's basis as `{e₀}`, `{e₁, …, e_q}`, `{e_{q+1}}` (levels `0`, `1`, `2`,
 `Cslib.Tensor.cwLevel`) gives the block decomposition used by the laser method: every nonzero
-coefficient has level triple summing to `2` (`Cslib.Tensor.cwLevel_add_of_cwTensor_ne_zero`).
-The block of a tensor at a level triple `s` (`Cslib.Tensor.levelBlock`) keeps the coefficients
-whose level triple is `s` and zeroes the rest.
+coefficient has level triple summing to `2` (`Cslib.Tensor.cwLevel_add_of_cwTensor_ne_zero`), as
+in [Coppersmith and Winograd][CoppersmithWinograd1990], §7, p. 262.
 
 ## Main definitions
 
 * `Cslib.Tensor.cwTensor`: the big Coppersmith–Winograd tensor `CW_q`.
 * `Cslib.Tensor.cwLevel`: the level `0`, `1` or `2` of a basis index of `CW_q`.
-* `Cslib.Tensor.levelBlock`: the block of a tensor at a level triple, for level functions on the
-  three index types.
 
 ## Main results
 
-* `Cslib.Tensor.cwTensor_apply`: the structure constants of `CW_q`.
 * `Cslib.Tensor.cwLevel_add_of_cwTensor_ne_zero`: the block decomposition of `CW_q` is tight,
   with level triples summing to `2`.
 
 ## References
 
 * [D. Coppersmith, S. Winograd, *Matrix multiplication via arithmetic
-  progressions*][CoppersmithWinograd1990]
+  progressions*][CoppersmithWinograd1990], §7, eq. (10), p. 262
 -/
 
 public section
@@ -53,8 +51,8 @@ namespace Cslib.Tensor
 /-- The big Coppersmith–Winograd tensor `CW_q` on `Fin (q + 2)` in each party:
 `∑_{i=1}^q (e₀ ⊗ eᵢ ⊗ eᵢ + eᵢ ⊗ e₀ ⊗ eᵢ + eᵢ ⊗ eᵢ ⊗ e₀) + e₀ ⊗ e₀ ⊗ e_{q+1} +
 e₀ ⊗ e_{q+1} ⊗ e₀ + e_{q+1} ⊗ e₀ ⊗ e₀`. The coefficient at `(i, j, k)` is `1` when `(i, j, k)` is
-one of these `3q + 3` distinct triples and `0` otherwise. -/
-@[expose] def cwTensor (R : Type*) [Zero R] [One R] (q : ℕ) :
+one of these `3q + 3` distinct triples and `0` otherwise (`cwTensor_apply`). -/
+def cwTensor (R : Type*) [Zero R] [One R] (q : ℕ) :
     Tensor R (Fin (q + 2)) (Fin (q + 2)) (Fin (q + 2)) :=
   fun i j k =>
     if (i.val = 0 ∧ j = k ∧ 0 < j.val ∧ j.val ≤ q) ∨
@@ -65,6 +63,9 @@ one of these `3q + 3` distinct triples and `0` otherwise. -/
         (i.val = q + 1 ∧ j.val = 0 ∧ k.val = 0)
     then 1 else 0
 
+/-- The structure constants of `CW_q`: the coefficient at `(i, j, k)` is `1` exactly at the
+`3q + 3` triples `(0, j, j)`, `(j, 0, j)`, `(j, j, 0)` for `1 ≤ j ≤ q` and `(0, 0, q + 1)`,
+`(0, q + 1, 0)`, `(q + 1, 0, 0)`. -/
 theorem cwTensor_apply (R : Type*) [Zero R] [One R] (q : ℕ) (i j k : Fin (q + 2)) :
     cwTensor R q i j k =
       if (i.val = 0 ∧ j = k ∧ 0 < j.val ∧ j.val ≤ q) ∨
@@ -73,7 +74,8 @@ theorem cwTensor_apply (R : Type*) [Zero R] [One R] (q : ℕ) (i j k : Fin (q + 
           (i.val = 0 ∧ j.val = 0 ∧ k.val = q + 1) ∨
           (i.val = 0 ∧ j.val = q + 1 ∧ k.val = 0) ∨
           (i.val = q + 1 ∧ j.val = 0 ∧ k.val = 0)
-      then 1 else 0 :=
+      then 1 else 0 := by
+  unfold cwTensor
   rfl
 
 /-- The level of a basis index of `CW_q`: `e₀` has level `0`, `e₁, …, e_q` have level `1`, and
@@ -93,18 +95,6 @@ theorem cwLevel_add_of_cwTensor_ne_zero {R : Type*} [Zero R] [One R] {q : ℕ}
   rcases h.1 with ⟨h1, rfl, h2, h3⟩ | ⟨h1, rfl, h2, h3⟩ | ⟨h1, rfl, h2, h3⟩ |
       ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;>
     simp only [cwLevel] <;> split_ifs <;> omega
-
-/-- The block of `T` at the level triple `s`, for level functions `lx`, `ly`, `lz` on the three
-index types: the coefficient at `(x, y, z)` is kept when `(lx x, ly y, lz z) = s` and replaced by
-`0` otherwise. -/
-@[expose] def levelBlock {R X Y Z : Type*} [Zero R] (lx : X → ℕ) (ly : Y → ℕ) (lz : Z → ℕ)
-    (s : ℕ × ℕ × ℕ) (T : Tensor R X Y Z) : Tensor R X Y Z :=
-  fun x y z => if (lx x, ly y, lz z) = s then T x y z else 0
-
-theorem levelBlock_apply {R X Y Z : Type*} [Zero R] (lx : X → ℕ) (ly : Y → ℕ) (lz : Z → ℕ)
-    (s : ℕ × ℕ × ℕ) (T : Tensor R X Y Z) (x : X) (y : Y) (z : Z) :
-    levelBlock lx ly lz s T x y z = if (lx x, ly y, lz z) = s then T x y z else 0 :=
-  rfl
 
 /-! ### Boundary witnesses -/
 
