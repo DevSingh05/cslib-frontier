@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -2330,6 +2331,7 @@ class DocsWorkflowCacheTests(unittest.TestCase):
         self.assertIn('rm -rf "$dest"\n              cp -R "$dir/_site" "$dest"', docs)
 
 
+    @unittest.skipUnless(shutil.which("jq"), "needs jq")
     def test_scheduled_builds_keep_one_failure_issue_without_giving_the_build_write_access(self):
         docs = (Path(__file__).resolve().parents[1] / ".github/workflows/docs.yml").read_text()
         build, report = docs.split("\n  report-status:\n")
@@ -2337,22 +2339,53 @@ class DocsWorkflowCacheTests(unittest.TestCase):
                       "    if: ${{ !cancelled() && github.event_name == 'schedule' }}\n", report)
         self.assertIn("permissions:\n      issues: write\n", report)
         self.assertNotIn("issues: write", build)
+        self.assertIn("synced: ${{ steps.sync.outcome == 'success' }}\n", build)
+        self.assertIn("id: sync\n", self.step(docs, "Sync site to external object storage"))
         script = textwrap.dedent(report[report.index("run: |\n") + len("run: |\n"):])
-        for failed, open_issue, expected in (
-            ("true", "", "create"), ("true", "7", None), ("false", "7", "close"), ("false", "", None),
+        marker = re.search(r'MARKER: "(.+)"', report)[1]
+
+        def expression(name, docs_result, deploy_result, synced):
+            text = re.search(rf"{name}: \${{{{ (.+) }}}}", report)[1]
+            for key, value in (("needs.*.result", [docs_result, deploy_result]),
+                               ("needs.deploy.result", deploy_result),
+                               ("needs.docs.outputs.synced", synced)):
+                text = text.replace(key, repr(value))
+            return str(eval(text.replace("||", " or "), {
+                "__builtins__": {}, "contains": lambda values, item: item in values})).lower()
+
+        def issue(number, login, body):
+            return {"number": number, "user": {"login": login}, "body": body,
+                    "title": "ci: documentation site build failed on main"}
+
+        others = [issue(1, "someone", f"{marker}\ncopied"), issue(2, "github-actions[bot]", "x"),
+                  issue(3, "github-actions[bot]", None)]
+        ours = [*others, issue(7, "github-actions[bot]", f"{marker}\nfailed")]
+        for docs_result, deploy_result, synced, issues, expected in (
+            ("failure", "skipped", "false", [], "issue create"),
+            ("failure", "skipped", "false", others, "issue create"),
+            ("failure", "skipped", "false", ours, ""),
+            ("cancelled", "skipped", "false", others, "issue create"),  # out of time
+            ("success", "failure", "true", ours, ""),
+            ("success", "success", "false", ours, "issue close 7"),
+            ("success", "skipped", "true", ours, "issue close 7"),  # external storage only
+            ("success", "skipped", "false", ours, ""),  # built, but published nowhere
+            ("success", "success", "false", others, ""),
         ):
-            with self.subTest(failed=failed, open_issue=open_issue), \
-                    tempfile.TemporaryDirectory() as tmp:
-                log = Path(tmp) / "log"
-                gh = Path(tmp) / "gh"
-                gh.write_text(f'#!/bin/sh\nif [ "$2" = list ]; then echo "{open_issue}"; '
-                              f'else echo "$2" >> "{log}"; fi\n')
+            with self.subTest(docs=docs_result, deploy=deploy_result, synced=synced,
+                              issues=len(issues)), tempfile.TemporaryDirectory() as tmp:
+                log, gh = Path(tmp) / "log", Path(tmp) / "gh"
+                (Path(tmp) / "issues").write_text(json.dumps(issues))
+                gh.write_text(f'#!/bin/sh\nif [ "$1" = api ]; then cat "{tmp}/issues"; '
+                              f'elif [ "$2" = close ]; then echo "$1 $2 $3" >> "{log}"; '
+                              f'else echo "$1 $2" >> "{log}"; fi\n')
                 gh.chmod(0o755)
+                results = (docs_result, deploy_result, synced)
                 subprocess.run(["bash", "-c", script], check=True, env={
-                    "PATH": f"{tmp}:/usr/bin:/bin", "FAILED": failed, "TITLE": "t", "RUN_URL": "u",
+                    "PATH": f"{tmp}:{os.environ['PATH']}", "MARKER": marker, "RUN_URL": "u",
+                    "FAILED": expression("FAILED", *results),
+                    "PUBLISHED": expression("PUBLISHED", *results),
                     "GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "s"})
-                self.assertEqual(log.read_text().split() if log.exists() else [],
-                                 [expected] if expected else [])
+                self.assertEqual(log.read_text().strip() if log.exists() else "", expected)
 
 
 class ModuleDocstringPrChatterTests(unittest.TestCase):
