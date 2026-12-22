@@ -156,9 +156,13 @@ idea and what the change enables, using the
 [PR-writing guidance](../../AGENTS.md#writing-in-issues-and-prs). Explain important
 limitations and put validation after the explanation, linking detailed evidence.
 
-Link its task issue and source references, preserve contributor credit, and disclose AI tools and their role under the applicable policy. Obtain independent correctness/API review of the current revision. Reviewers read new and changed proofs against the rest of the file and nearby modules, because a diff does not show the existing proof that a new block repeats; a new copy of an argument the library already makes is a [review finding](../../AGENTS.md#review-cycle) when a shared lemma would pay under the [library quality standard](../../CONTRIBUTING.md#library-quality-standard). A reviewer who helped design or implement the change cannot supply that independence; agent review is not human approval.
+Link the relevant issue and sources, preserve contributor credit and disclose AI assistance.
+State what remains open after a milestone. Push fixes or reply on GitHub. The
+[review team](../../review/rubrics/_conduct.md) arranges independent review of the latest
+revision, including a fresh reviewer when required, and checks the surrounding code for
+duplication. Contributors need no separate re-review request.
 
-After fixes, request review of the affected delta. Changed reasoning, statement semantics and uncertain conflict resolutions require fresh review; a clean rebase may sometimes preserve existing approval. Integration requires validation and independent review of the final revision, not human review; someone with write access other than the author queues it. State what is complete and what remains. When only a milestone is delivered, keep the broader objective visible and open or explicitly disposed of.
+### For reviewers
 
 Keep a source approval conditional while notices or other source questions still
 need review. When releasing that hold, link the earlier proof/API/caller assessment and record

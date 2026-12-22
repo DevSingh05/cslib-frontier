@@ -10,7 +10,8 @@ head. A pass preserves each substantive finding and asks for no redundant action
 - [#19067, statement](https://github.com/cslib-community/cslib-frontier/pull/19067#pullrequestreview-6428028136).
   Request changes when the space claim ignores the supplied bound or the existential hides
   the work-tape count. [Check the encoding](https://github.com/cslib-community/cslib-frontier/pull/19067#pullrequestreview-6428446661)
-  too. A width-one Boolean block cannot encode three reachable values including blank.
+  too. One bit cannot encode three reachable values. Native `Option Bool` has a third
+  value for blank. Check which alphabet the theorem claims and which symbols can occur.
   [Check halting](https://github.com/cslib-community/cslib-frontier/pull/19067#pullrequestreview-6433544982)
   against the transition function. The simulated halt occurs on microstep `w`, not the first.
   Consolidate all defects visible at each revision and arrange the fresh review after a split.
