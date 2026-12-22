@@ -4876,7 +4876,7 @@ def render_packet_markdown(packet: dict) -> str:
         f"# Source-Audit Packet: {packet['title']}",
         "",
         f"- **Result ID:** `{packet['id']}`"
-        + (" · **Original library result** (`original := true`)" if packet["original"] else ""),
+        + (" · **Independent formulation** (`original := true`)" if packet["original"] else ""),
         f"- **Area / Topic:** {packet['area']} → {packet['canonical_topic']}"
         + (f" *(authored: `{packet['topic']}`)*" if packet["topic"] != packet["canonical_topic"] else ""),
         f"- **Review status:** **{rev['label']}**",
@@ -4916,9 +4916,9 @@ def render_packet_markdown(packet: dict) -> str:
 
     # Section 2: Source claim block
     lines.extend(["", "## 1. Source Claim & Provenance", ""])
-    if not packet["sources"]:
+    if packet["original"]:
         lines.append(
-            "> **Original library result** (`original := true`, no cited external theorem endpoint). "
+            "> **Independent formulation** (`original := true`, no cited external theorem endpoint). "
             "Audit against `policy/statements.md`: confirm the name, docstring, and scope match "
             "the actual hypotheses and conclusion, that the theorem is genuinely reusable, and that "
             "it does not imply an unproved literature endpoint."
@@ -4934,7 +4934,8 @@ def render_packet_markdown(packet: dict) -> str:
         lines.extend([
             f"### Source {idx}: `[{sc['bib_key']}]` ({bib_ref})",
             "",
-            f"- **Claimed source theorem:** {thm_label}",
+            (f"- **Background theorem:** {thm_label}" if packet["original"] else
+             f"- **Claimed source theorem:** {thm_label}"),
             f"- **Claimed section / page locator:** {loc_label}",
             f"- **Edition & version pinning:** {sc['edition_note']}",
         ])
@@ -5001,8 +5002,10 @@ def render_packet_markdown(packet: dict) -> str:
         if blk["hypotheses"]:
             lines.extend([
                 "**Hypotheses for `AGENTS.md` (i)/(ii)/(iii)/(iv) audit:**",
-                "*(i) source-named assumption · (ii) admitted adversary/input class · "
-                "(iii) generic component property from source · (iv) anything else = **blocks approval***",
+                ("*Check necessity and consistency of every premise, including hidden assumptions.*"
+                 if packet["original"] else
+                 "*(i) source-named assumption · (ii) admitted adversary/input class · "
+                 "(iii) generic component property from source · (iv) anything else = **blocks approval***"),
                 "",
                 "| # | Binder / Premise | Origin | Audit hint | Class |",
                 "|---:|---|---|---|---|",
@@ -5011,8 +5014,9 @@ def render_packet_markdown(packet: dict) -> str:
                 cell = hyp["binder"].replace("|", "\\|")
                 if len(cell) > 120:
                     cell = cell[:117] + "…"
+                check = "necessary?" if packet["original"] else "(i)/(ii)/(iii)/(iv)"
                 lines.append(
-                    f"| {h_idx} | `{cell}` | {hyp['source']} | {hyp['role_hint']} | `[ ]` (i)/(ii)/(iii)/(iv) |"
+                    f"| {h_idx} | `{cell}` | {hyp['source']} | {hyp['role_hint']} | `[ ]` {check} |"
                 )
             lines.append("")
         if blk["conclusion"]:
@@ -5126,6 +5130,16 @@ def render_packet_markdown(packet: dict) -> str:
             else:
                 lines.append(f"- {_repo_link(tw['file'])} (imports module)")
     lines.append("")
+
+    if packet["original"]:
+        lines.extend([
+            "## 5. Independent formulation",
+            "",
+            "Check the native model, resources, quantifiers, non-vacuity and significance. "
+            "Verify historical credit and any comparison, correction or generalization. "
+            "Keep unresolved correspondence open. No source coverage follows from this entry.",
+        ])
+        return "\n".join(lines)
 
     # Section 6: Ready-to-paste verification checklist
     reg_target = loc["registry_file"] or "CslibFrontierResults/Entries/<Topic>.lean"

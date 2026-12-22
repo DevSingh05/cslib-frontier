@@ -339,7 +339,14 @@ register_result "widget-original-note" where
         orig_buf = io.StringIO()
         with contextlib.redirect_stdout(orig_buf):
             ap.main(["--id", "widget-original-note", "--from-source"], root=self.root)
-        self.assertIn("Original library result", orig_buf.getvalue())
+        self.assertIn("Independent formulation", orig_buf.getvalue())
+        self.assertNotIn("Pinned source inspected", orig_buf.getvalue())
+        packet = json.loads(mod_buf.getvalue())["packets"][0]
+        self.assertIn("Pinned source inspected", ap.render_packet_markdown(packet))
+        background = ap.render_packet_markdown(dict(packet, original=True))
+        self.assertIn("Background theorem", background)
+        self.assertNotIn("Claimed source theorem", background)
+        self.assertNotIn("Pinned source inspected", background)
 
         # Priority queue ranks the high-risk, downstream-imported 2026 result #1.
         q_buf = io.StringIO()

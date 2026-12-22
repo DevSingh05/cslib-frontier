@@ -170,9 +170,12 @@ Do not guess an identifier or use a section number as if it were a theorem numbe
 
 Four optional clauses extend `register_result` while keeping existing entries unchanged:
 
-- **`original := true`** (default `false`): marks a library-original result that does not claim a
-  cited external endpoint ([policy/statements.md](../policy/statements.md)). `sources` may then be
-  `[]` or omitted; cited entries (`original := false`) still require at least one source.
+- **`original := true`** (default `false`): records an [independent formulation](../policy/statements.md#what-does-the-theorem-claim).
+  This includes classical results in native models and asserts no historical novelty. Credit
+  prior work in the docstring and describe material differences and open correspondences in
+  `scope`. Optional `sources` give background only and may be empty or omitted. An entry that
+  claims an external endpoint must use `original := false` with at least one source. Only verified
+  correspondence earns coverage for that endpoint.
 - **`corollaries := [Decl₁, Decl₂]`**: optional public theorems related to or accompanying the
   headline (such as cross-module optimality or scheme-correctness theorems), validated as public
   theorems without relaxing the single-module ownership invariant on primary `theorems`.
@@ -317,7 +320,7 @@ setting of a faithful statement; it does not excuse a gap between the listed the
 cited result. A stand-in—such as a helper that assumes a property of its own reduction, or a
 bound for parameters chosen after the adversary—never occupies the cited result's entry (if a
 step is listed at all, its own title and `theorem` field say it is a step of that result), and
-original results are not registered as proofs of a nearby source theorem. A published theorem
+independent formulations do not count as proofs of a nearby source theorem. A source endpoint
 enters the inventory only after a non-author working in a separate context, who may be an agent
 of the authoring fleet, has checked its statement against the source and recorded who checked and
 what was read ([review cycle](../AGENTS.md#review-cycle)).
