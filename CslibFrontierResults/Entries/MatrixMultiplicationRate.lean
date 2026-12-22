@@ -23,7 +23,13 @@ register_result "matrix-multiplication-conversion-rate-bounds" where
   corollaries := [Cslib.Circuits.Arithmetic.MatrixMultiplication.mmRate_le_logb_of_isDegen_unit,
     Cslib.Circuits.Arithmetic.MatrixMultiplication.four_ninths_mul_logb_asymptoticSubrank_le_mmRate,
     Cslib.Circuits.Arithmetic.MatrixMultiplication.mmRate_mm]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    codex-source-tensor-rate-20721 at 9165633951e78c9202b7adedd99e72d4a6e8267f \
+    (https://github.com/cslib-community/cslib-frontier/pull/20721#issuecomment-7947621178). \
+    Compared Definition 2.1, Proposition 3.1 and Remark 3.2 of tag w-rate-v1 (7c02a2f5) \
+    with `mmRate`, `mmRate_le`, `logb_asymptoticSubrank_div_le_mmRate` and `mmRate_mm`, \
+    including the Q̃(T) > 1 guard and the zero-tensor conventions."
   scope := "The source defines the rate with asymptotic degenerations; Lean takes the same \
     supremum over single degenerations of tensor powers, which the module docstring shows is \
     equal. The source's exponent is the asymptotic-rank exponent; Lean uses the circuit \
@@ -42,7 +48,12 @@ register_result "matrix-multiplication-conversion-rate-w-state" where
   ]
   theorems := [Cslib.Circuits.Arithmetic.MatrixMultiplication.mmRate_wState_le]
   corollaries := [Cslib.Circuits.Arithmetic.MatrixMultiplication.mmRate_wState_le_four_ninths]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    codex-source-tensor-rate-20721 at 9165633951e78c9202b7adedd99e72d4a6e8267f \
+    (https://github.com/cslib-community/cslib-frontier/pull/20721#issuecomment-7947621178). \
+    Compared the upper half of Corollary 4.1 of tag w-rate-v1 (7c02a2f5) and its \
+    omega = 9/4 premise with `mmRate_wState_le` and `mmRate_wState_le_four_ninths`."
   scope := "The source assumes omega = 9/4 and states both bounds; Lean proves the upper bound \
     r(W) ≤ 1 / omega K unconditionally over every field, and r(W) ≤ 4/9 under the hypothesis \
     9/4 ≤ omega K. The lower bound (4/9) h(1/3) ≤ r(W) needs the asymptotic subrank of W, \
