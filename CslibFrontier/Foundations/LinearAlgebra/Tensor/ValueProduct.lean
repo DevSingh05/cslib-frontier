@@ -181,11 +181,10 @@ theorem LeLogValue.ne_zero [Nontrivial K] [Fintype X] [Fintype Y] [Fintype Z] {�
     {T : Tensor K X Y Z} (h : LeLogValue ρ T v) : T ≠ 0 := by
   rintro rfl
   obtain ⟨N, e, m, k, hN, he, hm, ⟨α, β, γ, E, hD⟩, -⟩ := h 1 one_pos
-  have hz : tpow N (cycSym (0 : Tensor K X Y Z)) = 0 := by
+  have hc : cycSym (0 : Tensor K X Y Z) = 0 := by
     funext x y z
-    rw [tpow_apply]
-    exact Finset.prod_eq_zero (Finset.mem_univ (⟨0, hN⟩ : Fin N)) (by simp [cycSym])
-  rw [hz] at hD
+    simp [cycSym]
+  rw [hc, zero_tpow hN.ne'] at hD
   let i : Fin e × Fin m × Fin m := (⟨0, he⟩, ⟨0, hm⟩, ⟨0, hm⟩)
   have h1 := congrArg (fun p : Polynomial K => p.coeff k)
     (congrFun (congrFun (congrFun hD i) i) i)

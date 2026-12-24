@@ -128,14 +128,6 @@ private theorem val_firstLevel_add_of_tpow_wState_ne_zero {R : Type*} [CommMonoi
   rw [tpow_add, reindex_apply, Tensor.tprod_apply] at h
   exact val_hammingLevel_add_of_tpow_wState_ne_zero (left_ne_zero_of_mul h)
 
-/-- A nonzero tensor has a nonzero coefficient. -/
-private theorem exists_apply_ne_zero {R X Y Z : Type*} [Zero R] {T : Tensor R X Y Z}
-    (h : T ≠ 0) : ∃ x y z, T x y z ≠ 0 := by
-  obtain ⟨x, hx⟩ := Function.ne_iff.mp h
-  obtain ⟨y, hy⟩ := Function.ne_iff.mp hx
-  obtain ⟨z, hz⟩ := Function.ne_iff.mp hy
-  exact ⟨x, y, z, hz⟩
-
 /-- Every nonzero coefficient of a block of `W^{⊗ n}` is `1`. -/
 private theorem levelBlock_tpow_wState_apply_eq_one {R : Type*} [CommMonoidWithZero R] {n : ℕ}
     {t : Fin (n + 1) × Fin (n + 1) × Fin (n + 1)} {x y z : Fin n → Fin 2}

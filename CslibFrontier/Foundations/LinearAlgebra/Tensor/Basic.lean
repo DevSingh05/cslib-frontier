@@ -122,6 +122,14 @@ def map (f : R → R') (T : Tensor R X Y Z) : Tensor R' X Y Z :=
     map f T x y z = f (T x y z) :=
   rfl
 
+/-- **A nonzero tensor has a nonzero coefficient.** -/
+theorem exists_apply_ne_zero [Zero R] {T : Tensor R X Y Z} (h : T ≠ 0) :
+    ∃ x y z, T x y z ≠ 0 := by
+  obtain ⟨x, hx⟩ := Function.ne_iff.mp h
+  obtain ⟨y, hy⟩ := Function.ne_iff.mp hx
+  obtain ⟨z, hz⟩ := Function.ne_iff.mp hy
+  exact ⟨x, y, z, hz⟩
+
 /-- Exchange the two input legs. -/
 def swap12 (T : Tensor R X Y Z) : Tensor R Y X Z := fun y x z => T x y z
 

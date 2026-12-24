@@ -68,7 +68,7 @@ open Cslib.Tensor Finset
 @[expose] noncomputable def logC : ℝ := Real.log (999 / 1000)
 
 /-- `log (999/1000) < 0`. -/
-theorem logC_neg : logC < 0 := Real.log_neg (by norm_num) (by norm_num)
+private theorem logC_neg : logC < 0 := Real.log_neg (by norm_num) (by norm_num)
 
 /-- **A coefficient triple** `(a, b, c)`, standing for the real number
 `(a + b log 2 + c log (999/1000)) / log 2`
@@ -396,10 +396,8 @@ theorem leLogValue_of_nodeCert_of_laserMethodZeroPenalty {K : Type*} [CommRing K
       LeLogValue ρ (levelBlock lx ly lz (i, j, k) T) (coeffValue (cv i j k)))
     (hc : c.Valid m inS cv) : LeLogValue ρ T (coeffValue c.val) := by
   -- the levels of a nonzero coefficient sum to `m`, so the labels are tight
-  have htight : IsTight lx ly lz T := IsTight.of_levels_eq fun x y z hxyz =>
-    (hsupp _ _ _ fun h0 => hxyz (by
-      simpa only [levelBlock_apply, ite_true, Pi.zero_apply] using
-        congrFun (congrFun (congrFun h0 x) y) z)).1
+  have htight : IsTight lx ly lz T := IsTight.of_levels_eq fun _ _ _ hxyz =>
+    (hsupp _ _ _ (levelBlock_ne_zero_of_apply_ne_zero hxyz)).1
   rcases subsingleton_or_nontrivial K with _ | _
   · exact LeLogValue.of_subsingleton _ _ _
   -- a selected block has a value bound, so it is nonzero
