@@ -132,7 +132,6 @@ private theorem injective_base {A B C : Type*} {f : A → ℤ} {g : B → ℤ} {
   have h₁ := eq_of_add_mul_eq (hfM x x') (w := g y + M * h z) (w' := g y' + M * h z')
     (by linear_combination hxyz)
   have h₂ := eq_of_add_mul_eq (hgM y y') h₁.2
-  have hM : M ≠ 0 := (lt_of_le_of_lt (abs_nonneg _) (hfM x x)).ne'
   rw [hf h₁.1, hg h₂.1, hh h₂.2]
 
 /-- Differences of integer weights on a finite type are below `2 ∑ |f| + 1`. -/

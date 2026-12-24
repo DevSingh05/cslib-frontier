@@ -7,7 +7,7 @@ Authors: Dev Pratap Singh
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.LaserMethod
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.LevelBlock
 public import CslibFrontier.Probability.MethodOfTypes.Fibres
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Combinatorics.Additive.AP.Three.Defs
