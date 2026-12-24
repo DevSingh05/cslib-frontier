@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Laser.Restriction
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Value
 import CslibFrontier.Foundations.Combinatorics.Additive.ThreeAPFreeZMod
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.ValueOps
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.ValueProduct
