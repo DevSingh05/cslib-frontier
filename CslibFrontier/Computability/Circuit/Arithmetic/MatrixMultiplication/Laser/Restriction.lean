@@ -163,8 +163,8 @@ private theorem labels_mem_compatSeqs {S : Tensor K X Y Z}
   rw [tpow_apply] at hS
   refine ⟨fun t h0 => hS (Finset.prod_eq_zero (Finset.mem_univ t) ?_),
     (congrArg _ e₁).mpr h₁.2.1, (congrArg _ e₂).mpr h₂.2.2.1, (congrArg _ e₃).mpr h₃.2.2.2⟩
-  have := congrFun (congrFun (congrFun h0 (x t)) (y t)) (z t)
-  rwa [levelBlock_apply, ite_eq_left rfl] at this
+  by_contra hxyz
+  exact levelBlock_ne_zero_of_apply_ne_zero hxyz h0
 
 /-- The blocks of two sequences of the same type are reindexings of each other. -/
 private theorem isRestriction_tprodPi_of_mem_typeClass (S : Tensor K X Y Z) (lx : X → I)
