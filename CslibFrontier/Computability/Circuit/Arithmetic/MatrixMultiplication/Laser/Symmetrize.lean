@@ -352,9 +352,7 @@ open Finset Cslib.Tensor Cslib.Probability.PMF Laser
 Theorem 4.1 with `Γ_S(P) = 0`), over every commutative ring, for every real `ρ` and types in
 any universe: the bound of `LaserMethodZeroPenalty`. The proof symmetrizes, as Le Gall's proof in
 Appendix A.3 does, and applies
-`Cslib.Circuits.Arithmetic.MatrixMultiplication.Laser.leLogValue_of_isTight`. Unlike
-`LaserMethodZeroPenalty`, it does not ask that the support of `P` lie on nonzero blocks: the
-blocks on the support have value bounds, so over a nontrivial ring they are nonzero. -/
+`Cslib.Circuits.Arithmetic.MatrixMultiplication.Laser.leLogValue_of_isTight`. -/
 theorem leLogValue_of_zeroPenalty {K : Type*} [CommRing K] {X Y Z I J L : Type*}
     [Fintype X] [Fintype Y] [Fintype Z] [Fintype I] [Fintype J] [Fintype L] [DecidableEq I]
     [DecidableEq J] [DecidableEq L] {T : Tensor K X Y Z} {lx : X → I} {ly : Y → J} {lz : Z → L}
@@ -393,7 +391,7 @@ definition quantifies over types in `Type`; `leLogValue_of_zeroPenalty` is the s
 in any universe. -/
 theorem laserMethodZeroPenalty (K : Type*) [CommRing K] :
     LaserMethodZeroPenalty K :=
-  fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hT P _ hΓ ρ v hv =>
+  fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hT P hΓ ρ v hv =>
     leLogValue_of_zeroPenalty hT P hΓ ρ v hv
 
 /-- **The zero-penalty laser method for product-form weights.** Let `S` contain the label triples

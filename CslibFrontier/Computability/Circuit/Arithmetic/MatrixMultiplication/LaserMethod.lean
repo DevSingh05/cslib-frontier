@@ -48,9 +48,9 @@ bases of the three spaces:
   on `S`, so take `a = b = id` and `c = id − d`; conversely, relabelling by the images
   `a i`, `b j`, `c k` gives integer labels with constant sum `0`. Le Gall notes that the same
   notion is used in [Bürgisser, Clausen and Shokrollahi][BurgisserClausenShokrollahi1997];
-* `P` is a distribution on label triples whose support consists of nonzero blocks, and the
-  hypothesis `Γ_S(P) = 0` is stated as: every distribution `Q` on nonzero blocks with the three
-  marginals of `P` has `H(Q) ≤ H(P)` (entropy `Cslib.Probability.PMF.entropy`, in bits);
+* `P` is a distribution on label triples, and the hypothesis `Γ_S(P) = 0` is stated as: every
+  distribution `Q` on nonzero blocks with the three marginals of `P` has `H(Q) ≤ H(P)` (entropy
+  `Cslib.Probability.PMF.entropy`, in bits);
 * the block values enter through lower bounds `v s ≤ log₂ V_ρ(t(s))`
   (`Cslib.Tensor.LeLogValue`) for the blocks of positive probability, and the conclusion is
   `(H(P₁) + H(P₂) + H(P₃)) / 3 + ∑ P(s) v(s) ≤ log₂ V_ρ(t)`;
@@ -121,10 +121,12 @@ theorem IsTight.of_levels_eq {K X Y Z : Type*} [Zero K] {m : ℕ} {lx : X → Fi
 /-- **The laser method without penalty** ([Le Gall][LeGall2014], Theorem 4.1, in the case
 `Γ_S(P) = 0`), over the commutative ring `K`, for decompositions along bases. For every
 tensor `T` with a tight block decomposition along `lx`, `ly`, `lz`, every distribution `P` on label
-triples supported on nonzero blocks such that every distribution `Q` on nonzero blocks with the
+triples such that every distribution `Q` on nonzero blocks with the
 same three marginals has `H(Q) ≤ H(P)`, every real `ρ`, and every family of lower bounds
 `v s ≤ log₂ V_ρ(T_s)` for the blocks `T_s` with `P(s) > 0`:
-`(H(P₁) + H(P₂) + H(P₃)) / 3 + ∑_s P(s) v(s) ≤ log₂ V_ρ(T)`.
+`(H(P₁) + H(P₂) + H(P₃)) / 3 + ∑_s P(s) v(s) ≤ log₂ V_ρ(T)`. The source's `P` lives on nonzero
+blocks; here that is not a premise, since over a nontrivial ring a block with a value bound is
+nonzero (`Cslib.Tensor.LeLogValue.ne_zero`), and over the zero ring every bound holds.
 
 `Cslib.Circuits.Arithmetic.MatrixMultiplication.laserMethodZeroPenalty` proves it over every
 commutative ring. The types `X`, `Y`, `Z`, `I`, `J`, `L` range over `Type` only. See the module
@@ -133,7 +135,7 @@ docstring for its relation to the source. -/
   ∀ ⦃X Y Z I J L : Type⦄ [Fintype X] [Fintype Y] [Fintype Z] [Fintype I] [Fintype J]
     [Fintype L] [DecidableEq I] [DecidableEq J] [DecidableEq L]
     (T : Tensor K X Y Z) (lx : X → I) (ly : Y → J) (lz : Z → L), IsTight lx ly lz T →
-    ∀ P : PMF (I × J × L), (∀ s, P s ≠ 0 → levelBlock lx ly lz s T ≠ 0) →
+    ∀ P : PMF (I × J × L),
       (∀ Q : PMF (I × J × L), (∀ s, Q s ≠ 0 → levelBlock lx ly lz s T ≠ 0) →
         Q.map Prod.fst = P.map Prod.fst →
         Q.map (Prod.fst ∘ Prod.snd) = P.map (Prod.fst ∘ Prod.snd) →
