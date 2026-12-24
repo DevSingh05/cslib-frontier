@@ -85,7 +85,9 @@ register_result "laser-method-zero-penalty" where
     relabelling. Values enter through \
     `LeLogValue`, the supremum of log₂ V_{ρ,N} over N, in place of the limit V_ρ; the two \
     agree by Fekete's lemma; that identification is not formalized. The source takes \
-    ρ ∈ [2, 3]; Lean proves the statement for every real ρ. Entropies are in bits."
+    ρ ∈ [2, 3]; Lean proves the statement for every real ρ. The source takes P on the \
+    support; Lean does not ask that P be supported on nonzero blocks, since over a \
+    nontrivial ring this follows from the block value bounds. Entropies are in bits."
 
 register_result "matrix-multiplication-conversion-rate-w-state-laser-level-two" where
   title := "The W-tensor converts into matrix multiplication at rate at least 0.426125"
