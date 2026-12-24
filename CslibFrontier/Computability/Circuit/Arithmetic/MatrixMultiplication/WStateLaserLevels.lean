@@ -17,8 +17,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.ValueProduct
 
 The recursion of [Le Gall][LeGall2014], §5, as in [Singh][Singh2026WRate], Theorem 5.4, with
 distributions of product form (the case `α = β` of the paper's penalty formula), bounds the
-values of all blocks
-`B_n(t)` of `W^{⊗ n}` for `n = 2, 4, 8, 16` from below. A table
+values of all blocks `B_{m+m}(t)` of `W^{⊗ (m + m)}` from those of `B_m`, level by level. A table
 (`Cslib.Circuits.Arithmetic.MatrixMultiplication.LevelData`) records, for every sorted level
 triple, a coefficient triple of its value bound (`coeffValue`), grid exponents for the edge
 blocks `(0, j, n - j)`, and a laser certificate (`NodeCert`) for every other sorted triple. Two
@@ -74,26 +73,6 @@ private theorem sort3_swap (a b c : ℕ) : sort3 (b, a, c) = sort3 (a, b, c) := 
   simp only [sort3, Prod.mk.injEq]
   omega
 
-/-- Coefficientwise comparison of coefficient triples, giving `coeffValue x ≤ coeffValue y`. -/
-@[expose] def Le3 (x y : LogCoeff) : Prop := x.rat ≤ y.rat ∧ x.two ≤ y.two ∧ y.ratio ≤ x.ratio
-
-/-- `Le3` is decidable. -/
-instance (x y : LogCoeff) : Decidable (Le3 x y) := by
-  unfold Le3
-  infer_instance
-
-/-- Coefficientwise comparison bounds the values, since `log 2 > 0 > log (999/1000)`. -/
-private theorem coeffValue_le_of_le3 {x y : LogCoeff} (h : Le3 x y) :
-    coeffValue x ≤ coeffValue y := by
-  obtain ⟨h₁, h₂, h₃⟩ := h
-  have hl2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have h₁' : (x.rat : ℝ) ≤ y.rat := by exact_mod_cast h₁
-  have h₂' : (x.two : ℝ) ≤ y.two := by exact_mod_cast h₂
-  have h₃' : (y.ratio : ℝ) ≤ x.ratio := by exact_mod_cast h₃
-  rw [coeffValue, coeffValue]
-  refine div_le_div_of_nonneg_right ?_ hl2.le
-  nlinarith [mul_le_mul_of_nonneg_right h₂' hl2.le, mul_le_mul_of_nonpos_right h₃' logC_neg.le]
-
 /-- Coefficientwise sum of coefficient triples. -/
 @[expose] def add3 (x y : LogCoeff) : LogCoeff :=
   ⟨x.rat + y.rat, x.two + y.two, x.ratio + y.ratio⟩
@@ -104,9 +83,6 @@ private theorem coeffValue_add3 (x y : LogCoeff) :
   rw [coeffValue, coeffValue, coeffValue, add3]
   push_cast
   ring
-
-/-- The empty certificate. -/
-@[expose] def NodeCert.empty : NodeCert := ⟨[], [], [], [], [], [], [], [], [], ⟨0, 0, 0⟩⟩
 
 /-- **A table for one level**: value coefficients of the sorted level triples, grid exponents
 of the edge blocks, and laser certificates of the other sorted triples. -/

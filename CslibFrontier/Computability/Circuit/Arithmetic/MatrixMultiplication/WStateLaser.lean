@@ -227,12 +227,8 @@ theorem val_hammingLevel_add_of_tpow_wState_ne_zero {R : Type*} [CommMonoidWithZ
 /-- The Hamming-weight decomposition of `W^{⊗ n}` is tight: the levels of every nonzero
 coefficient sum to `n`. -/
 theorem isTight_tpow_wState (R : Type*) [CommMonoidWithZero R] (n : ℕ) :
-    IsTight hammingLevel hammingLevel hammingLevel (tpow n (wState R)) := by
-  refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - n,
-    fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
-    fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
-  push_cast [← val_hammingLevel_add_of_tpow_wState_ne_zero hxyz]
-  ring
+    IsTight hammingLevel hammingLevel hammingLevel (tpow n (wState R)) :=
+  IsTight.of_levels_eq fun _ _ _ => val_hammingLevel_add_of_tpow_wState_ne_zero
 
 /-- The block of `W^{⊗ n}` at `(0, j, k)` has value at least `C(n, j) ^ {ρ/3}`. -/
 theorem leLogValue_levelBlock_tpow_wState_zero_left {K : Type*} [CommRing K] {n : ℕ} (ρ : ℝ)

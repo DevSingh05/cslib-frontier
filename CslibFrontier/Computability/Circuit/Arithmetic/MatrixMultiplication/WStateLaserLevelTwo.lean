@@ -99,15 +99,12 @@ private abbrev block112 (K : Type*) [CommRing K] : Tensor K (Fin 4 → Fin 2) (F
 they sum to `2`. -/
 private theorem isTight_block112 [Nontrivial K] :
     IsTight pairLevel pairLevel pairLevel (block112 K) := by
-  refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - 2,
-    fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
-    fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
+  refine IsTight.of_levels_eq (m := 2) fun x y z hxyz => ?_
   simp only [levelBlock_apply, tpow_wState_apply, ne_eq, ite_eq_right_iff, Classical.not_imp,
     one_ne_zero, not_false_eq_true, and_true] at hxyz
   have h0 := hxyz.2 0
   have h1 := hxyz.2 1
   simp only [pairLevel]
-  push_cast
   omega
 
 /-- The rewriting used to evaluate a block of a block of `W^{⊗ 4}` at basis vectors. -/

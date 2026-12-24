@@ -85,6 +85,26 @@ structure LogCoeff where
 @[expose] noncomputable def coeffValue (c : LogCoeff) : ℝ :=
   ((c.rat : ℝ) + c.two * Real.log 2 + c.ratio * logC) / Real.log 2
 
+/-- Coefficientwise comparison of coefficient triples, giving `coeffValue x ≤ coeffValue y`. -/
+@[expose] def Le3 (x y : LogCoeff) : Prop := x.rat ≤ y.rat ∧ x.two ≤ y.two ∧ y.ratio ≤ x.ratio
+
+/-- `Le3` is decidable. -/
+instance (x y : LogCoeff) : Decidable (Le3 x y) := by
+  unfold Le3
+  infer_instance
+
+/-- Coefficientwise comparison bounds the values, since `log 2 > 0 > log (999/1000)`. -/
+theorem coeffValue_le_of_le3 {x y : LogCoeff} (h : Le3 x y) :
+    coeffValue x ≤ coeffValue y := by
+  obtain ⟨h₁, h₂, h₃⟩ := h
+  have hl2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have h₁' : (x.rat : ℝ) ≤ y.rat := by exact_mod_cast h₁
+  have h₂' : (x.two : ℝ) ≤ y.two := by exact_mod_cast h₂
+  have h₃' : (y.ratio : ℝ) ≤ x.ratio := by exact_mod_cast h₃
+  rw [coeffValue, coeffValue]
+  refine div_le_div_of_nonneg_right ?_ hl2.le
+  nlinarith [mul_le_mul_of_nonneg_right h₂' hl2.le, mul_le_mul_of_nonpos_right h₃' logC_neg.le]
+
 /-- The grid point `2^{-k} (999/1000)^j`. -/
 @[expose] def gridPt (k j : ℕ) : ℚ := (1 / 2) ^ k * (999 / 1000) ^ j
 
@@ -163,6 +183,9 @@ structure NodeCert where
   /-- The certified value coefficients. -/
   val : LogCoeff
 
+/-- The empty certificate. -/
+@[expose] def NodeCert.empty : NodeCert := ⟨[], [], [], [], [], [], [], [], [], ⟨0, 0, 0⟩⟩
+
 /-- A sum over the triples `(i, j, m - i - j)` with `i + j ≤ m`. -/
 @[expose] def simplexSum (m : ℕ) (g : ℕ → ℕ → ℕ → ℚ) : ℚ :=
   ∑ i ∈ range (m + 1), ∑ j ∈ range (m + 1), if i + j ≤ m then g i j (m - i - j) else 0
@@ -205,18 +228,18 @@ weighted block values. -/
     (∑ ℓ ∈ range 3, ∑ b ∈ range (m + 1), (c.entTerm ℓ b).ratio) / 3 +
       simplexSum m (fun i j k => c.wt inS i j k * (cv i j k).ratio)⟩
 
-/-- **Validity of a certificate**: positive factors, total weight `1`, the stored marginals, and
-the certified value below the lower bound (the coefficient of `log (999/1000) < 0` above it). -/
+/-- **Validity of a certificate**: positive factors on the selected triples, total weight `1`,
+the stored marginals, and the certified value below the lower bound (`Le3`). -/
 @[expose] def Valid (cv : ℕ → ℕ → ℕ → LogCoeff) : Prop :=
-  (∀ i, i < m + 1 → 0 < c.f₀.getD i 1) ∧ (∀ i, i < m + 1 → 0 < c.f₁.getD i 1) ∧
-    (∀ i, i < m + 1 → 0 < c.f₂.getD i 1) ∧ simplexSum m (c.wt inS) = 1 ∧
-    (∀ ℓ, ℓ < 3 → ∀ b, b < m + 1 → c.marg m inS ℓ b = c.mg ℓ b) ∧
-    c.val.rat ≤ (c.lb m inS cv).rat ∧ c.val.two ≤ (c.lb m inS cv).two ∧
-    (c.lb m inS cv).ratio ≤ c.val.ratio
+  (∀ i, i < m + 1 → ∀ j, j < m + 1 → ∀ k, k < m + 1 → i + j + k = m → inS i j k = true →
+      0 < c.f₀.getD i 1 ∧ 0 < c.f₁.getD j 1 ∧ 0 < c.f₂.getD k 1) ∧ simplexSum m (c.wt inS) = 1 ∧
+    (∀ ℓ, ℓ < 3 → ∀ b, b < m + 1 → c.marg m inS ℓ b = c.mg ℓ b) ∧ Le3 c.val (c.lb m inS cv)
 
 /-- Validity of a certificate is decidable, by evaluation. -/
 instance (cv : ℕ → ℕ → ℕ → LogCoeff) : Decidable (c.Valid m inS cv) := by
   unfold Valid
+  have : ∀ i j k : ℕ, Decidable (i + j + k = m → inS i j k = true →
+      0 < c.f₀.getD i 1 ∧ 0 < c.f₁.getD j 1 ∧ 0 < c.f₂.getD k 1) := fun _ _ _ => inferInstance
   infer_instance
 
 end NodeCert
@@ -256,15 +279,18 @@ private noncomputable def certWeight (c : NodeCert) (m : ℕ) (inS : ℕ → ℕ
     (s : Fin (m + 1) × Fin (m + 1) × Fin (m + 1)) : ℝ :=
   if (s.1 : ℕ) + s.2.1 + s.2.2 = m then (c.wt inS s.1 s.2.1 s.2.2 : ℝ) else 0
 
-/-- The certificate weights are nonnegative when the factors are positive. -/
+/-- The certificate weights are nonnegative when the factors are positive on the selected
+triples. -/
 private theorem certWeight_nonneg {c : NodeCert} {m : ℕ} {inS : ℕ → ℕ → ℕ → Bool}
-    (h₀ : ∀ i, i < m + 1 → 0 < c.f₀.getD i 1) (h₁ : ∀ i, i < m + 1 → 0 < c.f₁.getD i 1)
-    (h₂ : ∀ i, i < m + 1 → 0 < c.f₂.getD i 1) (s : Fin (m + 1) × Fin (m + 1) × Fin (m + 1)) :
+    (hp : ∀ i, i < m + 1 → ∀ j, j < m + 1 → ∀ k, k < m + 1 → i + j + k = m → inS i j k = true →
+      0 < c.f₀.getD i 1 ∧ 0 < c.f₁.getD j 1 ∧ 0 < c.f₂.getD k 1)
+    (s : Fin (m + 1) × Fin (m + 1) × Fin (m + 1)) :
     0 ≤ certWeight c m inS s := by
   obtain ⟨i, j, k⟩ := s
   simp only [certWeight, NodeCert.wt]
-  split_ifs
-  · have := mul_pos (mul_pos (h₀ (i : ℕ) i.isLt) (h₁ (j : ℕ) j.isLt)) (h₂ (k : ℕ) k.isLt)
+  split_ifs with h1 h2
+  · obtain ⟨p₀, p₁, p₂⟩ := hp i i.isLt j j.isLt k k.isLt h1 h2
+    have := mul_pos (mul_pos p₀ p₁) p₂
     exact_mod_cast this.le
   all_goals simp
 
@@ -287,8 +313,8 @@ private theorem sum_ite_certWeight {c : NodeCert} {m ℓ : ℕ} {inS : ℕ → �
 `∑_b (a_b + b_b log 2 + c_b log (999/1000)) ≤ ∑_b -M_b log M_b` for the stored marginal `M`,
 which is nonnegative as a marginal of nonnegative weights. -/
 private theorem sum_entTerm_le {c : NodeCert} {m ℓ : ℕ} {inS : ℕ → ℕ → ℕ → Bool}
-    (h₀ : ∀ i, i < m + 1 → 0 < c.f₀.getD i 1) (h₁ : ∀ i, i < m + 1 → 0 < c.f₁.getD i 1)
-    (h₂ : ∀ i, i < m + 1 → 0 < c.f₂.getD i 1)
+    (hp : ∀ i, i < m + 1 → ∀ j, j < m + 1 → ∀ k, k < m + 1 → i + j + k = m → inS i j k = true →
+      0 < c.f₀.getD i 1 ∧ 0 < c.f₁.getD j 1 ∧ 0 < c.f₂.getD k 1)
     (hmg : ∀ b, b < m + 1 → c.marg m inS ℓ b = c.mg ℓ b)
     {g : Fin (m + 1) × Fin (m + 1) × Fin (m + 1) → Fin (m + 1)}
     (hg : ∀ s, (g s : ℕ) = NodeCert.sel ℓ s.1 s.2.1 s.2.2) :
@@ -298,7 +324,7 @@ private theorem sum_entTerm_le {c : NodeCert} {m ℓ : ℕ} {inS : ℕ → ℕ �
     (c.entTerm ℓ b).two * Real.log 2 + (c.entTerm ℓ b).ratio * logC)]
   refine Finset.sum_le_sum fun b _ => ?_
   have hM : 0 ≤ (c.mg ℓ b : ℝ) := sum_ite_certWeight hmg hg b ▸
-    Finset.sum_nonneg fun a _ => ite_nonneg (certWeight_nonneg h₀ h₁ h₂ a) le_rfl
+    Finset.sum_nonneg fun a _ => ite_nonneg (certWeight_nonneg hp a) le_rfl
   have := le_negMulLog_of_gridPt hM (c.kj ℓ b).1 (c.kj ℓ b).2
   simp only [NodeCert.entTerm]
   cast_linarith
@@ -323,23 +349,20 @@ private theorem sum_certWeight_mul_coeffValue (c : NodeCert) (m : ℕ) (inS : �
 /-- The certified value is at most the laser bound: from lower bounds `E_ℓ ≤ H_ℓ` on the
 marginal entropies (in nats) and the three coefficient inequalities of `NodeCert.Valid`. -/
 private theorem coeffValue_val_le {c : NodeCert} {m : ℕ} {inS : ℕ → ℕ → ℕ → Bool}
-    {cv : ℕ → ℕ → ℕ → LogCoeff} (hA : c.val.rat ≤ (c.lb m inS cv).rat)
-    (hB : c.val.two ≤ (c.lb m inS cv).two) (hC : (c.lb m inS cv).ratio ≤ c.val.ratio)
+    {cv : ℕ → ℕ → ℕ → LogCoeff} (hle : Le3 c.val (c.lb m inS cv))
     {H : ℕ → ℝ} (e : ∀ ℓ, ℓ < 3 → ∑ b ∈ range (m + 1), (((c.entTerm ℓ b).rat : ℝ) +
       (c.entTerm ℓ b).two * Real.log 2 + (c.entTerm ℓ b).ratio * logC) ≤ H ℓ) :
     coeffValue c.val ≤
       (H 0 + H 1 + H 2) / Real.log 2 / 3 +
         ∑ s, certWeight c m inS s * coeffValue (cv s.1 s.2.1 s.2.2) := by
+  refine (coeffValue_le_of_le3 hle).trans ?_
   have hl2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   have h3 : ∀ f : ℕ → ℚ, ∑ ℓ ∈ range 3, f ℓ = f 0 + f 1 + f 2 := fun f => by
     simp [Finset.sum_range_succ]
-  simp only [NodeCert.lb, h3] at hA hB hC
-  have hA' : (c.val.rat : ℝ) ≤ _ := Rat.cast_le.mpr hA
-  have kB := mul_le_mul_of_nonneg_right (Rat.cast_le (K := ℝ) |>.mpr hB) hl2.le
-  have kC := mul_le_mul_of_nonpos_right (Rat.cast_le (K := ℝ) |>.mpr hC) logC_neg.le
-  push_cast at hA' kB kC
   rw [coeffValue, div_le_iff₀ hl2, add_mul, sum_certWeight_mul_coeffValue,
     show ∀ x : ℝ, x / Real.log 2 / 3 * Real.log 2 = x / 3 from fun x => by field_simp]
+  simp only [NodeCert.lb, h3]
+  push_cast
   have e' := add_le_add (add_le_add (e 0 (by norm_num)) (e 1 (by norm_num))) (e 2 (by norm_num))
   simp only [Finset.sum_add_distrib, ← Finset.sum_mul] at e'
   linarith
@@ -373,33 +396,29 @@ theorem leLogValue_of_nodeCert_of_laserMethodZeroPenalty {K : Type*} [CommRing K
       LeLogValue ρ (levelBlock lx ly lz (i, j, k) T) (coeffValue (cv i j k)))
     (hc : c.Valid m inS cv) : LeLogValue ρ T (coeffValue c.val) := by
   -- the levels of a nonzero coefficient sum to `m`, so the labels are tight
-  have htight : IsTight lx ly lz T := by
-    refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - m,
-      fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
-      fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
-    have hblock : levelBlock lx ly lz (lx x, ly y, lz z) T ≠ 0 := fun h0 => hxyz (by
+  have htight : IsTight lx ly lz T := IsTight.of_levels_eq fun x y z hxyz =>
+    (hsupp _ _ _ fun h0 => hxyz (by
       simpa only [levelBlock_apply, ite_true, Pi.zero_apply] using
-        congrFun (congrFun (congrFun h0 x) y) z)
-    push_cast [← (hsupp _ _ _ hblock).1]
-    ring
+        congrFun (congrFun (congrFun h0 x) y) z)).1
   rcases subsingleton_or_nontrivial K with _ | _
   · exact LeLogValue.of_subsingleton _ _ _
   -- a selected block has a value bound, so it is nonzero
   replace hsupp : ∀ i j k : Fin (m + 1), levelBlock lx ly lz (i, j, k) T ≠ 0 ↔
       ((i : ℕ) + j + k = m ∧ inS i j k = true) := fun i j k =>
     ⟨hsupp i j k, fun h => (hval i j k h.1 h.2).ne_zero⟩
-  obtain ⟨h₀, h₁, h₂, hsum, hmg, hA, hB, hC⟩ := hc
+  obtain ⟨hp, hsum, hmg, hle⟩ := hc
   refine (leLogValue_of_productWeights_of_laserMethodZeroPenalty hlaser htight
     (S := {s | (s.1 : ℕ) + s.2.1 + s.2.2 = m ∧ inS s.1 s.2.1 s.2.2 = true})
     (fun s => (hsupp s.1 s.2.1 s.2.2).symm)
-    ⟨certWeight_nonneg h₀ h₁ h₂, (sum_fin_eq_simplexSum m (c.wt inS)).trans (by simp [hsum])⟩
+    ⟨certWeight_nonneg hp, (sum_fin_eq_simplexSum m (c.wt inS)).trans (by simp [hsum])⟩
     (fun s hs => by
       simp only [certWeight, NodeCert.wt]
       split_ifs <;> simp_all)
     (f := fun i => (c.f₀.getD i 1 : ℝ)) (g := fun i => (c.f₁.getD i 1 : ℝ))
     (h := fun i => (c.f₂.getD i 1 : ℝ))
-    (fun i j k _ => ⟨by exact_mod_cast h₀ i i.isLt, by exact_mod_cast h₁ j j.isLt,
-      by exact_mod_cast h₂ k k.isLt⟩)
+    (fun i j k hs => by
+      obtain ⟨p₀, p₁, p₂⟩ := hp i i.isLt j j.isLt k k.isLt hs.1 hs.2
+      exact ⟨by exact_mod_cast p₀, by exact_mod_cast p₁, by exact_mod_cast p₂⟩)
     (fun i j k hs => by
       simp only [certWeight, hs.1, NodeCert.wt, hs.2, ↓reduceIte]
       push_cast
@@ -408,8 +427,8 @@ theorem leLogValue_of_nodeCert_of_laserMethodZeroPenalty {K : Type*} [CommRing K
     (sum_ite_certWeight (hmg 1 (by norm_num)) (val_coord 1))
     (sum_ite_certWeight (hmg 2 (by norm_num)) (val_coord 2)) hρ2 hρ3
     (v := fun s => coeffValue (cv s.1 s.2.1 s.2.2))
-    (fun s hs => hval _ _ _ hs.1 hs.2)).mono (coeffValue_val_le hA hB hC
+    (fun s hs => hval _ _ _ hs.1 hs.2)).mono (coeffValue_val_le hle
       (H := fun ℓ => ∑ b : Fin (m + 1), Real.negMulLog (c.mg ℓ b))
-      fun ℓ hℓ => sum_entTerm_le h₀ h₁ h₂ (hmg ℓ hℓ) (val_coord ℓ))
+      fun ℓ hℓ => sum_entTerm_le hp (hmg ℓ hℓ) (val_coord ℓ))
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication
