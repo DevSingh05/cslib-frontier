@@ -66,7 +66,7 @@ variable {K : Type*} [CommRing K]
 
 /-- The value bounds on the blocks of `W^{⊗ 2}`, all of which are edges. -/
 private theorem levelBound_wLevelData2 : LevelBound K 2 wLevelData2 :=
-  leLogValue_level_of_edges wLevelData2_edgeOK fun _ _ _ hab hbc h => by omega
+  leLogValue_level_of_edges wLevelData2_edgeOK le_rfl
 
 /-- The value bounds on the blocks of `W^{⊗ 16}`, **assuming** the zero-penalty laser method
 `LaserMethodZeroPenalty K`, by three steps of Le Gall's recursion from `W^{⊗ 2}`. -/
@@ -111,8 +111,7 @@ theorem leLogValue_tpow_sixteen_wState_of_laserMethodZeroPenalty
     LeLogValue (9 / 4) (tpow 16 (wState K)) (15375744 / 1000000) := by
   have h16 := levelBound_wLevelData16_of_laserMethodZeroPenalty hlaser
   refine (leLogValue_of_nodeCert_of_laserMethodZeroPenalty hlaser (by norm_num) (by norm_num)
-    (tpow 16 (wState K)) hammingLevel hammingLevel hammingLevel (isTight_tpow_wState K 16)
-    (fun _ _ _ => true)
+    (tpow 16 (wState K)) hammingLevel hammingLevel hammingLevel (fun _ _ _ => true)
     wCertTop (fun i j k => wLevelData16.tbl (i, j, k))
     (fun i j k h => ⟨val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero h, rfl⟩)
     (fun i j k hs _ => h16 i j k hs) wCertTop_valid).mono le_coeffValue_wCertTop_val

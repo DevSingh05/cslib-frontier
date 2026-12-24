@@ -8,9 +8,14 @@ run of `papers/01-w-rate/compute/legall/cw_certificates.json` at tag w-rate-v1 o
 https://github.com/DevSingh05/tensor-geometry. See `scripts/generators/README.md`.
 
 The script mirrors, in exact rational arithmetic, the Lean definitions
-`NodeCert.Valid`, `NodeCert.lb`, `LevelData.tbl` and `edgeCoeff`, and asserts the
-same conditions that the Lean modules `WStateLaserChecks` and
-`WStateLaserChecks16` decide in the kernel. Nothing it computes is trusted by Lean.
+`NodeCert.Valid`, `NodeCert.lb`, `LevelData.tbl` and `edgeCoeff`. For each
+certificate it asserts the support, the positivity of the factors and the total
+weight 1. The other conditions hold by construction: the marginals are computed
+exactly, the certified values are rounded down (up for the coefficient of
+log(999/1000)) from the lower bounds, and the edge entries are `edgeCoeff` with
+the rational part rounded down. The Lean modules `WStateLaserChecks` and
+`WStateLaserChecks16` decide all conditions in the kernel; nothing the script
+computes is trusted by Lean.
 
 Usage:
     python3 -I scripts/generators/w_laser_tables.py CERTIFICATES.json [OUT_DIR]
@@ -136,7 +141,7 @@ def coeff_bits(c):
 
 
 def compute(path):
-    run = json.loads(Path(path).read_text())[0]
+    run = json.loads(Path(path).read_text(encoding='utf-8'))[0]
     assert run['mode'] == 'B' and run['rho'] == '2.25' and run['q'] == 2
     nodes = run['nodes']
     tables, levels = {}, {}
