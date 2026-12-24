@@ -18,18 +18,24 @@ and `t'`, and so `t^{⊗ 2m}` through `t^{⊗ m}`; §6.2 applies it to `CW_q^{�
 the square is a sum of products of two blocks of the factor. For the `W`-tensor this
 file proves the corresponding facts about the Hamming-weight blocks
 `B_n(t) = levelBlock hammingLevel hammingLevel hammingLevel t (W^{⊗ n})`, over every commutative
-semiring (the criterion for nonzero blocks needs only `1 ≠ 0`, since every nonzero
-coefficient of a block is `1`):
+semiring: exchanging the first two legs of a block, and splitting `W^{⊗ (m + m)}` into its two
+halves. The block of `B_{m+m}(t)` at first-half levels `s` restricts to `B_m(s) ⊗ B_m(t - s)`,
+and it is nonzero exactly when `s` sums to `m` and `s ≤ t`. This criterion needs only `1 ≠ 0`,
+since every nonzero coefficient of a block is `1`.
+
+## Main definitions
+
+* `Cslib.Tensor.firstLevel`: the weight of the first half of a vector of length `m + m`.
+
+## Main results
 
 * `Cslib.Tensor.swap12_levelBlock_tpow_wState`: exchanging the first two legs of `B_n(i, j, k)`
-  gives `B_n(j, i, k)`;
-* splitting `W^{⊗ (m + m)}` into its two halves, with `Cslib.Tensor.firstLevel` the weight of
-  the first half: the block of `B_{m+m}(t)` at first-half levels `s` restricts to
-  `B_m(s) ⊗ B_m(t - s)` (`Cslib.Tensor.isRestriction_tprod_levelBlock_firstLevel`), the
-  first-half levels are a tight decomposition of `B_{m+m}(t)`
-  (`Cslib.Circuits.Arithmetic.MatrixMultiplication.isTight_firstLevel`), and its nonzero blocks
-  are exactly the `s` summing to `m` with `s ≤ t`
-  (`Cslib.Circuits.Arithmetic.MatrixMultiplication.levelBlock_firstLevel_ne_zero_iff`).
+  gives `B_n(j, i, k)`.
+* `Cslib.Tensor.isRestriction_tprod_levelBlock_firstLevel`: the block of `B_{m+m}(t)` at
+  first-half levels `s` restricts to `B_m(s) ⊗ B_m(t - s)`.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.levelBlock_firstLevel_ne_zero_iff`: the
+  nonzero blocks of `B_{m+m}(t)` at first-half levels are exactly the `s` summing to `m` with
+  `s ≤ t`.
 
 ## References
 
@@ -80,7 +86,7 @@ private theorem levelBlock_firstLevel_eq_reindex (R : Type*) [CommMonoidWithZero
             (tpow m (wState R)))) := by
   funext x y z
   simp only [levelBlock_apply, reindex_apply, Fin.appendEquiv_symm_apply, tprod_apply,
-    tpow_add, reindex_apply]
+    tpow_add]
   have ex := val_hammingLevel_add m x
   have ey := val_hammingLevel_add m y
   have ez := val_hammingLevel_add m z
@@ -96,8 +102,7 @@ private theorem levelBlock_firstLevel_eq_reindex (R : Type*) [CommMonoidWithZero
   · simp only [hA, ite_false, zero_mul]
 
 /-- **Splitting a block of `W^{⊗ (m + m)}`**: for level triples `s + u = t`, the block of
-`B_{m+m}(t)` at first-half levels `s` is `B_m(s) ⊗ B_m(u)`, up to splitting index vectors into
-halves. -/
+`B_{m+m}(t)` at first-half levels `s` restricts to `B_m(s) ⊗ B_m(u)`. -/
 theorem isRestriction_tprod_levelBlock_firstLevel (R : Type*) [CommSemiring R] (m : ℕ)
     {i j k i' j' k' : Fin (m + 1)} {a b c : Fin (m + m + 1)} (h₁ : (i : ℕ) + i' = a)
     (h₂ : (j : ℕ) + j' = b) (h₃ : (k : ℕ) + k' = c) :
@@ -122,19 +127,6 @@ private theorem val_firstLevel_add_of_tpow_wState_ne_zero {R : Type*} [CommMonoi
     (firstLevel m x : ℕ) + firstLevel m y + firstLevel m z = m := by
   rw [tpow_add, reindex_apply, Tensor.tprod_apply] at h
   exact val_hammingLevel_add_of_tpow_wState_ne_zero (left_ne_zero_of_mul h)
-
-/-- **The first-half levels are a tight decomposition** of every block of `W^{⊗ (m + m)}`. -/
-theorem isTight_firstLevel {R : Type*} [CommMonoidWithZero R] (m : ℕ)
-    (t : Fin (m + m + 1) × Fin (m + m + 1) × Fin (m + m + 1)) :
-    IsTight (firstLevel m) (firstLevel m) (firstLevel m)
-      (levelBlock hammingLevel hammingLevel hammingLevel t (tpow (m + m) (wState R))) := by
-  refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - m,
-    fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
-    fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
-  rw [levelBlock_apply] at hxyz
-  have h := val_firstLevel_add_of_tpow_wState_ne_zero (ite_ne_right_iff.mp hxyz).2
-  push_cast [← h]
-  ring
 
 /-- A nonzero tensor has a nonzero coefficient. -/
 private theorem exists_apply_ne_zero {R X Y Z : Type*} [Zero R] {T : Tensor R X Y Z}

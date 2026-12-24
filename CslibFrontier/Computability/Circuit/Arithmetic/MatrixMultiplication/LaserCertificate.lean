@@ -15,14 +15,14 @@ import CslibFrontier.Tactic.LinarithCast
 # Rational certificates for the zero-penalty laser method
 
 One application of `Cslib.Circuits.Arithmetic.MatrixMultiplication.LaserMethodZeroPenalty` to
-a tight tensor `T` whose labels all lie in `Fin (m + 1)`, with nonzero blocks on the level
-triples `(i, j, k)` with `i + j + k = m` selected by a Boolean predicate `inS`, is checked here
-from rational data (`Cslib.Circuits.Arithmetic.MatrixMultiplication.NodeCert`):
+a tensor `T` whose labels all lie in `Fin (m + 1)`, with nonzero blocks on the level triples
+`(i, j, k)` with `i + j + k = m` selected by a Boolean predicate `inS` (so the labels are tight),
+is checked here from rational data (`Cslib.Circuits.Arithmetic.MatrixMultiplication.NodeCert`):
 
 * the distribution is the product form `P(i, j, k) = f₀(i) f₁(j) f₂(k)` on the selected
-  triples, with positive rational factors summing to `1` there, so that it has zero penalty
-  (the case `α = β` of the penalty formula in [Singh][Singh2026WRate], §5, paragraph "Higher
-  powers"), and the laser method applies through
+  triples, with positive rational factors whose products sum to `1` over these triples, so that
+  it has zero penalty (the case `α = β` of the penalty formula in [Singh][Singh2026WRate], §5,
+  paragraph "Higher powers"), and the laser method applies through
   `leLogValue_of_productWeights_of_laserMethodZeroPenalty`;
 * block values are lower bounds of the form `(a + b log 2 + c log(999/1000)) / log 2`
   (`Cslib.Circuits.Arithmetic.MatrixMultiplication.coeffValue`), with rational `a, b, c`;
@@ -355,22 +355,33 @@ private theorem val_coord {m : ℕ} (ℓ : ℕ) (s : Fin (m + 1) × Fin (m + 1) 
   split_ifs <;> rfl
 
 /-- **A valid certificate gives a value bound, assuming** the zero-penalty laser method
-`LaserMethodZeroPenalty K`, which the library does not prove: for a tight tensor with labels in
+`LaserMethodZeroPenalty K`, which the library does not prove: for a tensor with labels in
 `Fin (m + 1)` whose nonzero blocks are among the selected triples summing to `m`, and lower bounds
 `coeffValue (cv s)` on the values of those blocks, a valid certificate gives the lower bound
 `coeffValue c.val` on the value of `T`, by the zero-penalty laser method
-(`leLogValue_of_productWeights_of_laserMethodZeroPenalty`). -/
+(`leLogValue_of_productWeights_of_laserMethodZeroPenalty`). The labels are a tight decomposition
+of `T`, since every nonzero block lies on a level triple summing to `m`. -/
 theorem leLogValue_of_nodeCert_of_laserMethodZeroPenalty {K : Type*} [CommRing K]
     (hlaser : LaserMethodZeroPenalty K)
     {ρ : ℝ} (hρ2 : 2 ≤ ρ) (hρ3 : ρ ≤ 3) {X Y Z : Type} [Fintype X] [Fintype Y] [Fintype Z]
     (T : Tensor K X Y Z) {m : ℕ} (lx : X → Fin (m + 1)) (ly : Y → Fin (m + 1))
-    (lz : Z → Fin (m + 1)) (htight : IsTight lx ly lz T) (inS : ℕ → ℕ → ℕ → Bool)
+    (lz : Z → Fin (m + 1)) (inS : ℕ → ℕ → ℕ → Bool)
     (c : NodeCert) (cv : ℕ → ℕ → ℕ → LogCoeff)
     (hsupp : ∀ i j k : Fin (m + 1), levelBlock lx ly lz (i, j, k) T ≠ 0 →
       ((i : ℕ) + j + k = m ∧ inS i j k = true))
     (hval : ∀ i j k : Fin (m + 1), (i : ℕ) + j + k = m → inS i j k = true →
       LeLogValue ρ (levelBlock lx ly lz (i, j, k) T) (coeffValue (cv i j k)))
     (hc : c.Valid m inS cv) : LeLogValue ρ T (coeffValue c.val) := by
+  -- the levels of a nonzero coefficient sum to `m`, so the labels are tight
+  have htight : IsTight lx ly lz T := by
+    refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - m,
+      fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
+      fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
+    have hblock : levelBlock lx ly lz (lx x, ly y, lz z) T ≠ 0 := fun h0 => hxyz (by
+      simpa only [levelBlock_apply, ite_true, Pi.zero_apply] using
+        congrFun (congrFun (congrFun h0 x) y) z)
+    push_cast [← (hsupp _ _ _ hblock).1]
+    ring
   rcases subsingleton_or_nontrivial K with _ | _
   · exact LeLogValue.of_subsingleton _ _ _
   -- a selected block has a value bound, so it is nonzero

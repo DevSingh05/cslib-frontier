@@ -158,7 +158,7 @@ instance (n : ℕ) : Decidable (D.EdgeOK n) := by
 /-- The sorted triple `(a, b, m + m - a - b)` with no zero entry is certified from the table `E`
 of level `m`. -/
 @[expose] def NodeAt (E : LevelData) (m a b : ℕ) : Prop :=
-  0 < a → a ≤ b → a + b ≤ m + m → b ≤ m + m - a - b →
+  0 < a → a ≤ b → b ≤ m + m - a - b →
     (D.cert (a, b, m + m - a - b)).Valid m (inSt (a, b, m + m - a - b))
         (E.cvt (a, b, m + m - a - b)) ∧
       Le3 (D.tbl (a, b, m + m - a - b)) (D.cert (a, b, m + m - a - b)).val
@@ -245,12 +245,14 @@ private theorem leLogValue_edge_of_edgeOK {n : ℕ} {D : LevelData} (hedge : D.E
   rw [hc]
   exact coeffValue_le_of_le3 (hedge b (by omega) (by omega))
 
-/-- **A level of edges only**: if every sorted triple summing to `n` starts with `0`, the edge
-entries give the bounds. -/
-theorem leLogValue_level_of_edges {n : ℕ} {D : LevelData} (hedge : D.EdgeOK n)
-    (hall : ∀ a b c : ℕ, a ≤ b → b ≤ c → a + b + c = n → a = 0) : LevelBound K n D :=
-  levelBound_of_sorted fun _ _ _ hab hbc hsum =>
-    leLogValue_edge_of_edgeOK hedge (hall _ _ _ hab hbc hsum) hbc hsum
+/-- **A level of edges only**: for `n ≤ 2` every sorted triple summing to `n` starts with `0`,
+so the edge entries give the bounds. -/
+theorem leLogValue_level_of_edges {n : ℕ} {D : LevelData} (hedge : D.EdgeOK n) (hn : n ≤ 2) :
+    LevelBound K n D :=
+  levelBound_of_sorted fun a b c hab hbc hsum => by
+    have hab' : (a : ℕ) ≤ b := hab
+    have hbc' : (b : ℕ) ≤ c := hbc
+    exact leLogValue_edge_of_edgeOK hedge (by omega) hbc hsum
 
 end Edges
 
@@ -270,11 +272,10 @@ theorem leLogValue_level_of_laserMethodZeroPenalty (hlaser : LaserMethodZeroPena
   have hab' : (a : ℕ) ≤ b := hab
   have hbc' : (b : ℕ) ≤ c := hbc
   have hc : (c : ℕ) = m + m - a - b := by omega
-  obtain ⟨hvalid, hle⟩ := hnode a a.isLt b b.isLt (by omega) hab' (by omega) (by omega)
+  obtain ⟨hvalid, hle⟩ := hnode a a.isLt b b.isLt (by omega) hab' (by omega)
   rw [← hc] at hvalid hle
   refine (leLogValue_of_nodeCert_of_laserMethodZeroPenalty hlaser (by norm_num) (by norm_num) _
-    (firstLevel m) (firstLevel m) (firstLevel m) (isTight_firstLevel m (a, b, c)) _ _ _ ?_ ?_
-    hvalid).mono
+    (firstLevel m) (firstLevel m) (firstLevel m) _ _ _ ?_ ?_ hvalid).mono
     (coeffValue_le_of_le3 hle)
   · intro i j k h
     simpa [LevelData.inSt] using (levelBlock_firstLevel_ne_zero_iff m hsum i j k).mp h
