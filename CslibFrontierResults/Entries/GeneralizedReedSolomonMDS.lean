@@ -37,6 +37,30 @@ register_result "grs-codes-are-mds" where
     accompanying theorem identifies this code with the evaluation code {(v_i' p(α_i))_i \
     : deg p < k}, v_i' = w_i / v_i with w the barycentric weights."
 
+register_result "grs-systematic-generator-entries" where
+  title := "Systematic GRS generator rows have scaled Cauchy entries"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Problem 5.8",
+      locator := "Ch. 5, Problems, pp. 167–168" }
+  ]
+  theorems := [Cslib.Code.generalizedReedSolomon_systematic_row_eq_prod]
+  corollaries := [Cslib.Code.generalizedReedSolomon_systematic_row_eq_cauchy,
+    Cslib.Code.generalizedReedSolomon_systematic_row_infinity]
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check at e6789be572 with a delta check \
+    at d6c954ac97 against Roth 2006, pp. 150–151, 163–164, and 166–168. The record checks \
+    the weighted evaluation convention and the finite and infinity formulas. \
+    No human review was performed. \
+    https://github.com/cslib-community/cslib-frontier/pull/23001#issuecomment-8103429525"
+  scope := "A row of the evaluation GRS code has a single unit coordinate on the designated \
+    information set. Its entries are the corresponding Lagrange basis values scaled by \
+    the ratio of column multipliers. Away from the pivot locator this gives the source's \
+    scaled Cauchy formula. For an appended infinity coordinate given by η times the \
+    coefficient of X^(k−1), the last entry is η divided by the product of the pivot \
+    multiplier and the pivot nodal denominator. The information coordinates may form any \
+    embedding, and their locators must be distinct and multipliers nonzero."
+
 register_result "grs-dual-is-grs" where
   title := "The dual of a generalized Reed–Solomon code is a GRS code on the same locators"
   topic := "coding theory"
