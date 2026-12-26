@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 88 | 0 | 27 | 0 | 21 | **64.7%** | 58.7% |
-| Theorem | 309 | 9 | 2.9% | 300 | 145 | 4 | 62 | 0 | 89 | **49.7%** | 48.2% |
+| Theorem | 309 | 9 | 2.9% | 300 | 146 | 4 | 61 | 0 | 89 | **50.0%** | 48.5% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
 | Exercise | 440 | 115 | 26.1% | 325 | 93 | 2 | 35 | 0 | 195 | **29.2%** | 21.6% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **360** | **6** | **138** | **0** | **323** | **44.3%** | **35.2%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **361** | **6** | **137** | **0** | **323** | **44.4%** | **35.3%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 71 | 2 | 2 | 0 | **97.3%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 2 | 1 | 0 | **98.7%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **73 covered** (97.3% of formalizable; 71 direct, 2 source corrected), 2 partial, 0 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **74 covered** (98.7% of formalizable; 72 direct, 2 source corrected), 1 partial, 0 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -291,7 +291,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **73 covered** (97.3% of fo
 | 3.37, Theorem 3.37 (Query-learning functions concentrated on M sets) | Theorem | 83 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `isOraclePPTOn_kmCode` and `kmCode_learns_concentrated`. From unary n, M and ⌈1/ε⌉ the query learner computes its budgets and emits a circuit of error at most ε with probability at least 9/10 under ε/4-concentration on M unknown sets. |
 | 3.38, Theorem 3.38 (Kushilevitz–Mansour: query-learning bounded spectral 1-norm) | Theorem | 83 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `isOraclePPTOn_kmCode` and `kmCode_learns_spectralNorm`. From unary n, ⌈L⌉ and ⌈1/ε⌉ the polynomial-time query learner achieves error at most ε with probability at least 9/10 for spectral norm at most L. |
 | 3.39, Definition 3.39 (Bucket Fourier weight W^{S ∣ J̄}[f]) | Definition | 84 | **Covered.** `Cslib.BitString.bucketWeight` and `Cslib.BitString.bucketWeight_eq_expect_sample` in [BucketWeight.lean](../CslibFrontier/Foundations/BooleanAnalysis/BucketWeight.lean). |
-| 3.40, Proposition 3.40 (Query estimation of bucket weights) | Theorem | 84 | **Partial.** `Cslib.MachineLearning.UniformLearning.uniform_abs_bucketMean_sub_ge_le` and `Cslib.MachineLearning.UniformLearning.uniform_abs_bucketEstimate_sub_ge_le_of_log` in [GoldreichLevin.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/GoldreichLevin.lean) certify the Hoeffding sample bound; query-tree packaging and `poly(n, 1/ε) log(1/δ)` running time remain open. |
+| 3.40, Proposition 3.40 (Query estimation of bucket weights) | Theorem | 84 | **Covered.** [BucketTime.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/BucketTime.lean) proves `BucketCounter.estimate_failure_le` and `BucketCounter.estimate_time_le` for the same oracle program. It computes the budget from separate precisions and switches to exact enumeration to bound the counter width. |
 | Ex. 3.1, Fourier transform under invertible linear/affine transformations | Exercise | 85 | **Covered.** `Cslib.BitString.fourierCoeff_units_mulVec_add` and `Cslib.BitString.fourierCoeff_mulVec_add` in [Subspace.lean](../CslibFrontier/Foundations/BooleanAnalysis/Subspace.lean) give the inverse transpose formula with a translation phase and the general sum over fibers, including singular maps. |
 | Ex. 3.2, Optimality of constant 2/(1 - e^{-2}) in Proposition 3.3 | Exercise | 86 | **Covered.** `Cslib.BitString.le_of_sum_fourierCoeff_sq_le_mul_noiseSensitivity` in [Concentration.lean](../CslibFrontier/Foundations/BooleanAnalysis/Concentration.lean) uses parity on `n + 1` bits at rate `1/n` to force the sharp constant. |
 | Ex. 3.3, Generalization of Proposition 3.3 to real-valued functions | Exercise | 86 | **Covered.** `Cslib.BitString.sum_fourierCoeff_sq_le_sub_noiseStability_div` in [Concentration.lean](../CslibFrontier/Foundations/BooleanAnalysis/Concentration.lean) at `c = 1` gives the stated real-valued bound with denominator `1 - exp(-1)`. |
