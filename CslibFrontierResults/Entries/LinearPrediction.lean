@@ -191,8 +191,8 @@ register_result "infinite-memory-prediction" where
   topic := "signal processing"
   sources := [
     { paper := GershoGray1992,
-      theorem := "Theorem 4.9.1, Theorem 4.9.2 for finite memory, and the Wiener-Hopf equation \
-        (4.9.7)",
+      theorem := "Theorem 4.9.1, Theorem 4.9.2 for finite memory, the Wiener-Hopf equation \
+        (4.9.7), and purely nondeterministic sequences (4.8.8)",
       locator := "Sections 4.8 and 4.9, pp. 117-120" }
   ]
   theorems := [
@@ -204,36 +204,41 @@ register_result "infinite-memory-prediction" where
   corollaries := [
     Cslib.LinearPrediction.HasAutocorrelation.tendsto_error_levinson,
     Cslib.LinearPrediction.HasAutocorrelation.antitone_error_levinson,
+    Cslib.LinearPrediction.HasAutocorrelation.notMem_past_iff,
     Cslib.LinearPrediction.eq_innovation_of_whitening
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author agent fable-source-checker-178 (Claude Fable 5.2, \
     authoring fleet, not human review), in a context separate from the code review, checked all \
-    registered statements, the definitions and the entry at commit 4230abdff3 against the page \
-    images of Sections 4.8 and 4.9. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8107482467. \
-    Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, authoring fleet, not \
-    human review) then checked the scope and the reworded docstrings at commit 81385c9a58. \
-    Record: https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8109701921. \
-    After that, the statement on condition (4.8.8) was removed; no other registered statement has \
-    changed"
+    statements registered then, the definitions and the entry at commit 4230abdff3 against the \
+    page images of Sections 4.8 and 4.9. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8107482467 \
+    Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, authoring fleet, \
+    not human review) then checked the statement on condition (4.8.8), the statements with \
+    weaker hypotheses and the changed entry at commit ab776a5cca. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23159#issuecomment-8114126780 The \
+    same agent checked the last changes at commit f7d93c9791. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23159#issuecomment-8114127087"
   scope := "A stationary sequence in a real inner product space, for example a random process \
     with finite second moments; it need not be nondeterministic. The projection onto the closed \
-    span of the earlier values must exist, which is always so in a complete space. This \
-    projection is the best prediction from the infinite past; it need not be a convergent series \
-    of the earlier values. The minimality and the second form of Theorem 4.9.2 need no \
-    stationarity and also hold over the complex numbers. The prediction errors are orthogonal and \
-    have the same mean square, and the errors of the Levinson-Durbin recursion decrease to it. If \
-    a prediction is an unconditionally convergent series of the earlier values, it is optimal \
-    exactly if its coefficients solve the Wiener-Hopf equations. Theorem 4.9.2 is stated twice. \
-    For a filter with finite memory, coefficient one at lag zero and no zeros in the closed unit \
-    disc of the delay, an orthogonal output sequence implies that the filter is optimal; the \
-    assumption of the source that the spectral density is nonzero almost everywhere is not \
-    needed. For any prediction error, optimality follows if the errors are orthogonal and the \
-    values can be recovered from the present and earlier errors. Not included: condition (4.8.8) \
-    for purely nondeterministic sequences, a minimum delay filter with infinite memory in terms \
-    of its transfer function, that the optimal filter has minimum delay, spectral factorization, \
-    and the error formula of Theorem 4.9.3, which has the entry infinite-past-prediction-error."
+    span of the earlier values must exist, which is always so in a complete space; condition \
+    (4.8.8) does not need it. This projection is the best prediction from the infinite past; it \
+    need not be a convergent series of the earlier values. The minimality and the second form of \
+    Theorem 4.9.2 need no stationarity and also hold over the complex numbers. The prediction \
+    errors are orthogonal and have the same mean square, and the errors of the Levinson-Durbin \
+    recursion decrease to it. If a prediction is an unconditionally convergent series of the \
+    earlier values, it is optimal exactly if its coefficients solve the Wiener-Hopf equations. \
+    Theorem 4.9.2 is stated twice. For a filter with finite memory, coefficient one at lag zero \
+    and no zeros in the open unit disc of the delay, an orthogonal output sequence implies that \
+    the filter is optimal; the assumption of the source that the spectral density is nonzero \
+    almost everywhere is not needed. The minimum delay filter of the source also has no zeros on \
+    the unit circle. For any prediction error, optimality follows if the errors are orthogonal \
+    and the earlier values can be recovered from the earlier errors. The present value is not \
+    determined by the past exactly if the finite memory errors have a positive lower bound, which \
+    is condition (4.8.8). Not included: a minimum delay filter with infinite memory in terms of \
+    its transfer function, that the optimal filter has minimum delay, spectral factorization, and \
+    the error formula of Theorem 4.9.3, which has the entry \
+    infinite-past-prediction-error."
 
 register_result "infinite-past-prediction-error" where
   title := "The least error of a prediction from the infinite past is the geometric mean of the \
@@ -349,8 +354,10 @@ register_result "rational-density-simulation" where
     against the page images of Sections 4.7 and 4.10 of Gersho and Gray. Record: \
     https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556689 The \
     same agent then checked the later changes of the title and the scope at commit 03deb68237. \
-    Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556964"
+    Record: https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556964 \
+    After that, poly_levinson_eq got a weaker hypothesis, which the same agent checked at commit \
+    ab776a5cca. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23159#issuecomment-8114126780"
   scope := "Sequences in a real inner product space, for example random processes with finite \
     second moments. The white noise is an orthogonal sequence with constant mean square; \
     independence and Gaussian values are not needed. The recursion is A y = B e for two \
