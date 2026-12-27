@@ -85,16 +85,13 @@ private def hy (b : J → ℤ) (w : (Fin n → ZMod p) × ZMod p × ZMod p) (β 
 private def hz (c : L → ℤ) (w : (Fin n → ZMod p) × ZMod p × ZMod p) (γ : Fin n → L) : ZMod p :=
   (w.2.1 + w.2.2 - ∑ t, w.1 t * (c (γ t) : ZMod p)) * 2⁻¹
 
-private theorem two_ne_zero_of_ne (hp2 : p ≠ 2) : (2 : ZMod p) ≠ 0 :=
-  Ring.two_ne_zero (by rwa [ZMod.ringChar_zmod_n])
-
 /-- On a tight triple of sequences, `hx + hy = 2 hz` ([Coppersmith and
 Winograd][CoppersmithWinograd1990], p. 259, equation (6)). -/
 private theorem hx_add_hy (hp2 : p ≠ 2) {a : I → ℤ} {b : J → ℤ} {c : L → ℤ}
     (w : (Fin n → ZMod p) × ZMod p × ZMod p) {α : Fin n → I} {β : Fin n → J} {γ : Fin n → L}
     (h : ∀ t, a (α t) + b (β t) + c (γ t) = 0) :
     hx a w α + hy b w β = 2 * hz c w γ := by
-  have h2 := two_ne_zero_of_ne (p := p) hp2
+  have h2 : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero (by rwa [ZMod.ringChar_zmod_n])
   have hc : ∀ t, (c (γ t) : ZMod p) = -((a (α t) : ZMod p) + b (β t)) := fun t => by
     have := congrArg (fun z : ℤ => (z : ZMod p)) (h t)
     push_cast at this
@@ -257,7 +254,8 @@ private theorem hz_eq_of_mem_retained (hp2 : p ≠ 2) (hGC : G ⊆ C)
   simp only [retained, mem_filter] at hτ
   have := hx_add_hy hp2 w (htight τ (hGC hτ.1))
   rw [hτ.2.2] at this
-  exact mul_left_cancel₀ (two_ne_zero_of_ne hp2) (this.symm.trans (two_mul _).symm)
+  exact mul_left_cancel₀ (Ring.two_ne_zero (by rwa [ZMod.ringChar_zmod_n]))
+    (this.symm.trans (two_mul _).symm)
 
 omit [DecidableEq I] [DecidableEq J] [DecidableEq L] [DecidableEq Ω] in
 /-- A compatible triple with its three hashes in `B` has three equal hashes. -/
