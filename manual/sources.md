@@ -10527,6 +10527,16 @@ Of the assignments to these variables, one satisfies the term and only the other
 [PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) gives the weight ratio for fixing a set of variables.
 Summing over the possible sets and their falsifying assignments gives the constant five without conditioning on the number of free coordinates.
 The numerical estimate uses `exp(2x) ≤ 2 + x` on `[0,4/9]` from [ExpBounds](../CslibFrontier/Foundations/Analysis/SpecialFunctions/ExpBounds.lean).
+§4.4, p. 100, Baby Switching Lemma, and §4.6, p. 110, Exercise 4.19.
+[DecisionTree/BabySwitching](../CslibFrontier/Computability/DecisionTree/BabySwitching.lean) bounds the probability of a nonconstant restricted DNF or CNF by `3δw`, improving the lemma’s constant five.
+Each coordinate independently stays free with probability `δ` or takes either bit with probability `(1−δ)/2` each.
+For a nonconstant restricted DNF with consistent terms, the first unfalsified term has a free variable.
+[DecisionTree/Switching](../CslibFrontier/Computability/DecisionTree/Switching.lean) proves the uniqueness in (a) via `existsUnique_firstTerm_update` for any such variable, including the least one.
+Its position in the term recovers the old restriction, so each output has at most `w` preimages in (b).
+For (c), [RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) proves that the old weight equals `2δ/(1−δ)` times the new weight for `δ < 1` via `rpWeight_eq_mul_update_some`.
+Summing over the fibers proves (d) for `δ ≤ 1/3`, and the unit probability bound suffices for larger `δ` and positive width.
+Width zero gives a constant directly.
+Cleaning handles repeated literals and inconsistent terms, and negation transfers the bound to CNFs.
 §4.4, pp. 101–102, Lemma 4.21, Theorem 4.22 and Lemma 4.23.
 [DecisionTree/RestrictionSpectrum](../CslibFrontier/Computability/DecisionTree/RestrictionSpectrum.lean) proves both lemmas using independent restrictions with free probability `p`.
 For a frequency `U`, let `X` count the surviving coordinates.
