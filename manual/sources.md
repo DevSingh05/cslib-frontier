@@ -10503,6 +10503,21 @@ For width at most `w` and `ε > 0`, Proposition 3.2 then bounds the Fourier weig
 For minimum size `s`, the same module proves the explicit bound `2 log₂(s + 1)`, including the empty formula.
 Each true-to-false pivotal coordinate must occur in every satisfied term.
 If there are `k` such coordinates, the expectation of `2^k` is at most `s + 1` because each term on `r` distinct variables is satisfied with probability at most `2^(-r)`.
+§4.3, pp. 98–99, Definitions 4.15–4.16, Proposition 4.17 and Corollary 4.18.
+[PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) assigns each coordinate weight `p` for a free bit and `(1 - p)/2` for each fixed value.
+[BooleanAnalysis/RandomRestriction](../CslibFrontier/Foundations/BooleanAnalysis/RandomRestriction.lean) proves that the same expectation results from sampling a Bernoulli free set and then independent uniform fixed bits.
+A full uniform assignment supplies those bits, with its unused coordinates ignored.
+The restricted function on the original cube is `fun x => f (ρ.fill x)`.
+Its expected coefficient on `S` is `p^|S|` times the original coefficient.
+For its expected square each superset `U` contributes the original squared coefficient times `p^|S| (1-p)^(|U| - |S|)`.
+For each free set, averaging over fixed bits preserves the influence of each free coordinate and gives zero for each fixed coordinate.
+Averaging over free sets gives the factor `p` for coordinate and total influences.
+These polynomial identities hold for every real `p`, with the probability interpretation for `0 ≤ p ≤ 1`.
+For Lemma 4.19 (p. 99), [DecisionTree/TermRestriction](../CslibFrontier/Computability/DecisionTree/TermRestriction.lean) gives each distinct variable in a consistent term probability `(1 + p)/2` of escaping falsification.
+For `p = 1/2`, retaining width at least a positive `w` requires at least `w` variables initially and survival of every literal, giving probability at most `(3/4)^w`.
+The bound also holds at `w = 0` and for terms outside Definition 4.1 with both signs of some variable.
+In the latter case, survival requires at least one chosen literal per variable to escape falsification.
+The width counts distinct free variables, which for consistent terms counts each remaining literal once by `Term.length_dedup_of_consistent` in [DNF/ModelCount](../CslibFrontier/Logics/Propositional/DNF/ModelCount.lean).
 §4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorem 4.30 and Corollary 4.32.
 The AND/OR gate count of a layered circuit of size `s` is `M = s + 1` including the output, with negations of input literals free.
 Its AND/OR depth is at most the number of layers above the literals.
